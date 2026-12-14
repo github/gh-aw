@@ -84,11 +84,35 @@ func (c *Compiler) validateEngineRuntimeRequirements(workflowData *WorkflowData)
 	if workflowData == nil {
 		return nil
 	}
+	if err := validateEngineFeatures(workflowData.EngineConfig); err != nil {
+		return err
+	}
 	definition := workflowData.engineDefinition
 	if definition == nil && workflowData.EngineConfig != nil && c.engineCatalog != nil {
 		definition = c.engineCatalog.Get(workflowData.EngineConfig.ID)
 	}
+
 	return validatePipInstallationRuntime(definition, workflowData)
+}
+
+func validateEngineFeatures(config *EngineConfig) error {
+	if config == nil {
+		return nil
+	}
+	if config.featuresError != nil {
+		return config.featuresError
+	}
+	for name, value := range config.Features {
+		if strings.HasPrefix(strings.ToLower(name), "codex-") && config.ID != "codex" {
+			return fmt.Errorf("engine.features.%s requires engine.id: codex", name)
+		}
+		if strings.EqualFold(name, "codex-daybreak-blue") {
+			if _, ok := value.(bool); !ok {
+				return fmt.Errorf("engine.features.%s must be a boolean; runtime expressions are not supported", name)
+			}
+		}
+	}
+	return nil
 }
 
 // validateEngineMCPSessionTimeout validates optional engine.mcp.session-timeout configuration.

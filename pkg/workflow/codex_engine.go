@@ -80,6 +80,19 @@ func (e *CodexEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvider
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderOpenAI)
 }
 
+func codexDaybreakBlueEnabled(workflowData *WorkflowData) bool {
+	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.ID != "codex" {
+		return false
+	}
+	for name, value := range workflowData.EngineConfig.Features {
+		if strings.EqualFold(name, string(constants.CodexDaybreakBlueFeatureFlag)) {
+			enabled, ok := value.(bool)
+			return ok && enabled
+		}
+	}
+	return false
+}
+
 func (e *CodexEngine) GetHostedWebCapabilities(workflowData *WorkflowData) HostedWebCapabilities {
 	if e.ResolveLLMProvider(workflowData) != LLMProviderOpenAI {
 		return HostedWebCapabilities{
@@ -328,10 +341,10 @@ func (e *CodexEngine) getExecutionSteps(workflowData *WorkflowData, logFile stri
 }
 
 func (e *CodexEngine) codexModelEnvVar(workflowData *WorkflowData) string {
-	switch {
-	case workflowRunPhase(workflowData) == runPhaseEvals:
+	switch workflowRunPhase(workflowData) {
+	case runPhaseEvals:
 		return constants.EnvVarModelEvalsCodex
-	case isDetectionRun(workflowData):
+	case runPhaseDetection:
 		return constants.EnvVarModelDetectionCodex
 	default:
 		return constants.EnvVarModelAgentCodex
@@ -377,11 +390,11 @@ func (e *CodexEngine) buildCodexCommand(workflowData *WorkflowData, commandName,
 		executionPolicyParam = " --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "
 	}
 	webSearchParam := ` -c web_search="disabled"`
-	if workflowData.ParsedTools != nil && (workflowData.ParsedTools.WebSearch != nil || workflowData.ParsedTools.WebFetch != nil) {
+	if workflowData.Tools != nil && (workflowData.Tools.WebSearch != nil || workflowData.Tools.WebFetch != nil) {
 		webSearchParam = ""
 	}
 	shellToolParam := ""
-	if workflowData.BashDisabled {
+	if workflowData.effectiveTools().bashDisabled {
 		// tools.bash was fully disabled (bash: false, or bash: []). Codex cannot enforce a
 		// per-command allowlist, but it can refuse all shell execution via this feature flag.
 		shellToolParam = ` -c features.shell_tool=false`
@@ -469,7 +482,7 @@ mkdir -p "$CODEX_HOME/logs"
 func (e *CodexEngine) codexAllowedDomains(workflowData *WorkflowData, pins actionPinServices) string {
 	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)
@@ -539,6 +552,10 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *WorkflowData, firewal
 	applyCodexModelEnv(env, workflowData, modelConfigured, modelEnvVar)
 	applyEngineCwdEnv(env, workflowData)
 	applyEngineAndAgentEnv(env, workflowData, codexEngineLog)
+	if firewallEnabled && provider == LLMProviderOpenAI && oidcAuth == "" && codexDaybreakBlueEnabled(workflowData) {
+		// Codex's native daybreak option requires account state that stays outside the sandbox.
+		env["AWF_OPENAI_CYBER_ACCESS_PROGRAM"] = "daybreak_blue"
+	}
 	env["CODEX_HOME"] = codexHome(workflowData)
 	if oidcAuth != "" {
 		// Non-secret launch policy; the harness also verifies fresh AWF reflection.
@@ -578,6 +595,7 @@ func (e *CodexEngine) buildCodexExecutionStep(workflowData *WorkflowData, comman
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
 	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
 	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv))
 }

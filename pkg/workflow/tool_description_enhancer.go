@@ -12,8 +12,6 @@ var toolDescriptionEnhancerLog = logger.New("workflow:tool_description_enhancer"
 
 type toolConstraintBuilder func(*SafeOutputsConfig) []string
 
-var toolConstraintBuilders = make(map[string]toolConstraintBuilder)
-
 // formatStringList formats a slice of strings with proper quoting for readability
 // Example: ["bug", "feature request", "docs"] -> ["bug" "feature request" "docs"]
 func formatStringList(items []string) string {
@@ -95,11 +93,11 @@ func enhanceToolDescription(toolName, baseDescription string, safeOutputs *SafeO
 }
 
 func buildToolDescriptionConstraints(toolName string, safeOutputs *SafeOutputsConfig) []string {
-	builder, ok := toolConstraintBuilders[toolName]
-	if !ok {
+	handler, ok := lookupSafeOutputTool(toolName)
+	if !ok || handler.typed.constraints == nil {
 		return nil
 	}
-	return builder(safeOutputs)
+	return handler.typed.constraints(safeOutputs)
 }
 
 func createIssueConstraints(config *CreateIssuesConfig) []string {

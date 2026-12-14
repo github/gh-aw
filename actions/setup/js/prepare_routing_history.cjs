@@ -17,7 +17,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { averages, counts, editScope, emptyState, lastOkOf, memory, tokenAverages } = require("./routing_history.cjs");
+const { activeUnexplainedWindow, averages, counts, editScope, emptyState, lastOkOf, memory, tokenAverages } = require("./routing_history.cjs");
 const { STATE_FILE, isRecord, routingHistoryBranch, routingScope, isConcreteLevel, readRoutingIdentity, hasRetiredUnexplainedUnverified, persistedStateValidationError, routingStateReadGuidance } = require("./routing_history_contract.cjs");
 const {
   LIST_PER_PAGE,
@@ -247,7 +247,7 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
   if (!beforeReset && gen !== null && run.generation !== gen.hash && run.run.number > gen.since_run) {
     for (const scope of Object.values(state.scopes)) editScope(scope, nowS);
   }
-  const unexplained = Array.isArray(state.unexplained_window?.charged) ? state.unexplained_window.charged.length : state.unexplained;
+  const unexplained = state.unexplained_window ? activeUnexplainedWindow(state).charged.length : state.unexplained;
 
   const scope = state.scopes[run.scope] || { incumbent: null, seq: 0, pairs: {} };
   const scopeSeq = typeof scope.seq === "number" ? scope.seq : 0;

@@ -42,8 +42,6 @@ tools:
   github:
     mode: gh-proxy
   web-fetch:
-features:
-  gh-aw-detection: true
 imports:
   - shared/reporting.md
   - uses: shared/pr-review-base.md

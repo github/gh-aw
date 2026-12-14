@@ -82,7 +82,7 @@ func TestTokenBrokerGitHubCompileConsumers(t *testing.T) {
 			}
 			data, output, jobs := compileGitHubBrokerTest(t, "tools:\n  github:\n    "+mode+"\n    token-broker: true\nsafe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-issue:\n")
 			assert.True(t, data.Slices.TokenBroker.Enabled())
-			assert.True(t, data.ParsedTools.GitHub.TokenBroker)
+			assert.True(t, data.Tools.GitHub.TokenBroker)
 			assert.True(t, data.SafeOutputs.TokenBroker)
 			assertGitHubBrokerConsumer(t, jobs["agent"], "github-mcp-app-token")
 			assert.Contains(t, output, "\n    permissions:\n          contents: read\n          id-token: write")
@@ -246,7 +246,7 @@ func TestTokenBrokerGitHubCredentialConflicts(t *testing.T) {
 
 func TestTokenBrokerGitHubTopLevelAppFallback(t *testing.T) {
 	data, output, _ := compileGitHubBrokerTest(t, "github-app:\n  client-id: ${{ vars.APP_ID }}\n  private-key: ${{ secrets.APP_KEY }}\ntools:\n  github:\n    token-broker: true\nsafe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-issue:\n")
-	assert.Nil(t, data.ParsedTools.GitHub.GitHubApp)
+	assert.Nil(t, data.Tools.GitHub.GitHubApp)
 	assert.Nil(t, data.SafeOutputs.GitHubApp)
 	assert.NotContains(t, output, "id: github-mcp-app-token\n        uses: actions/create-github-app-token")
 	assert.NotContains(t, output, "id: safe-outputs-app-token\n        uses: actions/create-github-app-token")
@@ -256,7 +256,7 @@ func TestTokenBrokerGitHubCheckoutAndOverrides(t *testing.T) {
 	data, output, jobs := compileGitHubBrokerTest(t, "safe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-pull-request:\n  update-issue:\n    github-token: ${{ secrets.ISSUE_TOKEN }}\n")
 	assertGitHubBrokerConsumer(t, jobs["safe_outputs"], "safe-outputs-app-token")
 	assert.Contains(t, output, "token: ${{ steps.safe-outputs-app-token.outputs.token }}")
-	assert.Equal(t, "${{ secrets.ISSUE_TOKEN }}", handlerRegistry["update_issue"](data.SafeOutputs)["github-token"])
+	assert.Equal(t, "${{ secrets.ISSUE_TOKEN }}", runtimeSafeOutputBuilder("update_issue")(data.SafeOutputs)["github-token"])
 	token, custom := resolvePRCheckoutToken(data.SafeOutputs, nil)
 	assert.True(t, custom)
 	assert.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)

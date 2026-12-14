@@ -389,7 +389,10 @@ func (c *Compiler) ensureSharedActionCacheAndResolver() (*ActionCache, *ActionRe
 	} else if c.forceRefreshActionPins && !c.actionCacheCleared {
 		// If cache already exists but force refresh is set and we haven't cleared it yet, clear it once
 		logTypes.Print("Force refresh action pins: clearing existing cache once for this run")
-		c.actionCache.Entries = make(map[string]ActionCacheEntry)
+		c.actionCache.clearEntries()
+		if c.actionResolver != nil {
+			c.actionResolver.ResetResolutionMemo()
+		}
 		c.actionCacheCleared = true
 	}
 	return c.actionCache, c.actionResolver

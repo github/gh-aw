@@ -11,7 +11,7 @@ func TestCopilotEngine_HTTPMCPWithHeaderSecrets_Integration(t *testing.T) {
 	// Create workflow data with HTTP MCP tool using header secrets
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"datadog": map[string]any{
 				"type": "http",
 				"url":  "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp",
@@ -27,7 +27,7 @@ func TestCopilotEngine_HTTPMCPWithHeaderSecrets_Integration(t *testing.T) {
 					"get_datadog_metric",
 				},
 			},
-		},
+		}),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
@@ -38,7 +38,7 @@ func TestCopilotEngine_HTTPMCPWithHeaderSecrets_Integration(t *testing.T) {
 	// Test MCP config rendering
 	var mcpConfig strings.Builder
 	mcpTools := []string{"datadog"}
-	if err := engine.RenderMCPConfig(&mcpConfig, workflowData.Tools, mcpTools, workflowData); err != nil {
+	if err := engine.RenderMCPConfig(&mcpConfig, workflowData.Tools.ToMap(), mcpTools, workflowData); err != nil {
 		t.Fatalf("RenderMCPConfig returned unexpected error: %v", err)
 	}
 
@@ -115,7 +115,7 @@ func TestCopilotEngine_MultipleHTTPMCPTools_Integration(t *testing.T) {
 	// Create workflow data with multiple HTTP MCP tools
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"datadog": map[string]any{
 				"type": "http",
 				"url":  "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp",
@@ -134,7 +134,7 @@ func TestCopilotEngine_MultipleHTTPMCPTools_Integration(t *testing.T) {
 			"github": map[string]any{
 				"allowed": []string{"get_file_contents"},
 			},
-		},
+		}),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
@@ -186,7 +186,7 @@ func TestCopilotEngine_HTTPMCPWithoutSecrets_Integration(t *testing.T) {
 	// Create workflow data with HTTP MCP tool without secrets
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"custom": map[string]any{
 				"type": "http",
 				"url":  "https://api.example.com/mcp",
@@ -194,7 +194,7 @@ func TestCopilotEngine_HTTPMCPWithoutSecrets_Integration(t *testing.T) {
 					"X-Static-Header": "static-value",
 				},
 			},
-		},
+		}),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
@@ -205,7 +205,7 @@ func TestCopilotEngine_HTTPMCPWithoutSecrets_Integration(t *testing.T) {
 	// Test MCP config rendering
 	var mcpConfig strings.Builder
 	mcpTools := []string{"custom"}
-	if err := engine.RenderMCPConfig(&mcpConfig, workflowData.Tools, mcpTools, workflowData); err != nil {
+	if err := engine.RenderMCPConfig(&mcpConfig, workflowData.Tools.ToMap(), mcpTools, workflowData); err != nil {
 		t.Fatalf("RenderMCPConfig returned unexpected error: %v", err)
 	}
 

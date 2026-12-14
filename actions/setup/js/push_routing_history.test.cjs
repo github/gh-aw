@@ -1305,13 +1305,14 @@ describe("push_routing_history saves", () => {
         generation: { hash: GENERATION, since_run: 1 },
         last_run: 300,
         reconciled_through: 0,
-        unexplained: 2,
-        unexplained_window: { runs: Array.from({ length: 50 }, (_, i) => 251 + i), charged: [251, 252] },
+        unexplained: 3,
+        // A legacy 50-entry window: only #291 and #292 fall in the newest 10, and the save trims to 10.
+        unexplained_window: { runs: Array.from({ length: 50 }, (_, i) => 251 + i), charged: [251, 291, 292] },
       },
       []
     );
     await save(remote, 301, "success", { generation: edited ? `${"c".repeat(64)}:${"d".repeat(64)}` : GENERATION });
-    expect(remoteState(remote)).toMatchObject({ unexplained: 1, reconciled_through: 0 });
+    expect(remoteState(remote)).toMatchObject({ unexplained: 1, reconciled_through: 0, unexplained_window: { runs: Array.from({ length: 10 }, (_, i) => 292 + i), charged: [292] } });
     const summary = global.core.summary.addRaw.mock.calls.map(([text]) => text).join("\n");
     expect(summary).toContain("reconciliation_unverified");
     expect(summary).not.toContain("exploration resumed");
@@ -1320,7 +1321,7 @@ describe("push_routing_history saves", () => {
 
   it("ages the window using eligible clean runs and unsaved agent runs without definition lookups", async () => {
     const remote = bareRemote();
-    // Seed 49 runs #2..#50 with 2 charges (#7 and #30), so exploration is paused.
+    // Seed 10 runs #41..#50 with 2 charges (#44 and #47), so exploration is paused.
     seedHistory(
       remote,
       {
@@ -1331,8 +1332,8 @@ describe("push_routing_history saves", () => {
         unresolved_runs: [],
         unexplained: 2,
         unexplained_window: {
-          runs: Array.from({ length: 49 }, (_, i) => 2 + i),
-          charged: [7, 30],
+          runs: Array.from({ length: 10 }, (_, i) => 41 + i),
+          charged: [44, 47],
         },
       },
       []
@@ -1358,15 +1359,15 @@ describe("push_routing_history saves", () => {
     await save(remote, 60, "success", { github });
     expect(github.calls.contents).toEqual([]);
     expect(github.calls.jobs).toEqual([9051, 9057, 9058, 9059]);
-    // #55..#58 cover their positions without aging out #7.
+    // #55..#58 cover their positions without aging out #47.
     const state = remoteState(remote);
     expect(state.reconciled_through).toBe(60);
     expect(state.unexplained_window).toEqual({
-      runs: [...Array.from({ length: 48 }, (_, i) => 7 + i), 59, 60],
-      charged: [7, 30, 51],
+      runs: [...Array.from({ length: 8 }, (_, i) => 47 + i), 59, 60],
+      charged: [47, 51],
     });
     expect(state.unexplained_window).not.toHaveProperty("unverified");
-    expect(state.unexplained).toBe(3);
+    expect(state.unexplained).toBe(2);
     expect(remoteRuns(remote)).toMatchObject([
       { number: 51, generation: null, unexplained: true, note: "unsaved" },
       { number: 59, generation: null, unexplained: false, note: "no_agent" },
@@ -1604,13 +1605,13 @@ describe("push_routing_history saves", () => {
 
     expect(githubPage2.calls.lists).toHaveLength(2);
     // #4880 is recorded as unsaved in runs.jsonl, while the 120 newer clean runs (#4881..#5000)
-    // displace it from the 50-run sliding window (#4951..#5000) so unexplained stays 0.
+    // displace it from the 10-run sliding window (#4991..#5000) so unexplained stays 0.
     expect(remoteState(remote)).toMatchObject({
       last_run: 5000,
       reconciled_through: 5000,
       unresolved_runs: [],
       unexplained: 0,
-      unexplained_window: { runs: Array.from({ length: 50 }, (_, i) => 4951 + i), charged: [] },
+      unexplained_window: { runs: Array.from({ length: 10 }, (_, i) => 4991 + i), charged: [] },
     });
     expect(remoteRuns(remote).filter(line => line.number === 4880)).toEqual([expect.objectContaining({ number: 4880, note: "unsaved", unexplained: false })]);
 
@@ -2727,6 +2728,23 @@ describe("routing history writer parity between full agent artifact and fallback
   });
 
   it.each([
+    ["over the 50-entry read bound", { unexplained_window: { runs: Array.from({ length: 51 }, (_, i) => 50 + i), charged: [] } }],
+    ["duplicate run numbers", { unexplained_window: { runs: [98, 99, 99, 100], charged: [] } }],
+    ["a charge outside the window", { unexplained_window: { runs: [99, 100], charged: [97] } }],
+    ["a non-integer reset fence", { reset_after_run: "9", unexplained_window: { runs: [99, 100], charged: [] } }],
+  ])("fails closed on a persisted unexplained_window with %s without mutating the branch", async (_name, patch) => {
+    const remote = bareRemote();
+    const badState = { ...emptyState("triage"), generation: { hash: GENERATION, since_run: 1 }, last_run: 100, reconciled_through: 100, unresolved_runs: [], unexplained: 0, ...patch };
+    seedHistory(remote, badState, []);
+    const headBefore = remoteHead(remote);
+    const push = vi.fn();
+    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(/invalid unexplained_window; invalid v3 state\.json for triage/);
+    expect(push).not.toHaveBeenCalled();
+    expect(remoteHead(remote)).toBe(headBefore);
+    expect(remoteState(remote)).toEqual(badState);
+  });
+
+  it.each([
     {
       label: "v2 history",
       state: { v: 2, workflow: "triage", scopes: {} },
@@ -2999,6 +3017,111 @@ describe("routing history writer parity between full agent artifact and fallback
     await save(remote, 1, null, { github: fakeGitHub(remote), exploreAllowed: false, session: file });
     expect(remoteState(remote).unexplained).toBe(0);
     expect(remoteRuns(remote)).toMatchObject([{ run: "9001", note, counted: false, unexplained: false }]);
+  });
+
+  it("counts a confirmed threat failure as a model loss even when routing_environment is YES, and rejects untrusted threat events", async () => {
+    const remote = bareRemote();
+    const session = sessionFile("threat-env-yes", "failure", { number: 1 });
+    const events = [
+      {
+        type: "detection.result",
+        data: { jobResult: "failure", conclusion: "failure", reason: "threat_detected", promptInjection: true },
+        provenance: { component: "detection", phase: "detection", path: "usage/detection/detection_result.json", index: 0 },
+      },
+      { type: "eval.result", data: { id: "routing_environment", answer: "YES" }, provenance: { component: "eval", phase: "evals" } },
+    ];
+    fs.appendFileSync(session, events.map(event => `${JSON.stringify(event)}\n`).join(""));
+
+    await save(remote, 1, "failure", { session });
+    expect(remoteRuns(remote)).toMatchObject([{ run: "9001", outcome: "failure", counted: true, unexplained: false, note: null, environment: "YES" }]);
+    expect(remoteState(remote).scopes["copilot/cost/shared"].pairs[PAIR].summary.last_ok).toBe(false);
+    expect(remoteState(remote).unexplained).toBe(0);
+
+    // Fallback detection file with a boolean threat flag also prevents environment excusal.
+    const fallbackFlagSession = sessionFile("threat-fallback-flag", "failure", { number: 2 });
+    fs.appendFileSync(
+      fallbackFlagSession,
+      [
+        {
+          type: "detection.result",
+          data: { secretLeak: true },
+          provenance: { component: "detection", phase: "detection", path: "threat-detection/detection_result.json", index: 0 },
+        },
+        { type: "eval.result", data: { id: "routing_environment", answer: "YES" }, provenance: { component: "eval", phase: "evals" } },
+      ]
+        .map(event => `${JSON.stringify(event)}\n`)
+        .join("")
+    );
+    await save(remote, 2, "failure", { session: fallbackFlagSession });
+    expect(remoteRuns(remote).at(-1)).toMatchObject({ run: "9002", outcome: "failure", counted: true, note: null, environment: "YES" });
+
+    // Spoofed agent detection event and untrusted fallback reason do not block normal environment_failure excusal.
+    const untrustedSession = sessionFile("threat-untrusted", "failure", { number: 3 });
+    fs.appendFileSync(
+      untrustedSession,
+      [
+        {
+          type: "detection.result",
+          data: { reason: "threat_detected", promptInjection: true },
+          provenance: { component: "agent", phase: "agent", path: "agent-session.jsonl", index: 0 },
+        },
+        {
+          type: "detection.result",
+          data: { reason: "threat_detected", promptInjection: false, secretLeak: false, maliciousPatch: false },
+          provenance: { component: "detection", phase: "detection", path: "threat-detection/detection_result.json", index: 0 },
+        },
+        { type: "eval.result", data: { id: "routing_environment", answer: "YES" }, provenance: { component: "eval", phase: "evals" } },
+      ]
+        .map(event => `${JSON.stringify(event)}\n`)
+        .join("")
+    );
+    await save(remote, 3, "failure", { session: untrustedSession });
+    expect(remoteRuns(remote).at(-1)).toMatchObject({ run: "9003", outcome: "failure", counted: false, note: "environment_failure", environment: "YES" });
+  });
+
+  it("degrades an unpaired confirmed threat failure to unknown_evidence instead of excusing it with environment YES", async () => {
+    const remote = bareRemote();
+    const file = path.join(root, "threat-missing-wire-model.jsonl");
+    const events = [
+      {
+        type: "firewall.model_routing",
+        data: { stage: "selection", selectedProvider: "copilot", selectedEffort: "high" },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl" },
+      },
+      {
+        type: "detection.result",
+        data: { jobResult: "failure", conclusion: "failure", reason: "threat_detected" },
+        provenance: { component: "detection", phase: "detection", path: "usage/detection/detection_result.json", index: 0 },
+      },
+      { type: "routing.observation", data: { outcome: "failure" }, provenance: { component: "collector", phase: "conclusion" } },
+      { type: "eval.result", data: { id: "routing_environment", answer: "YES" }, provenance: { component: "eval", phase: "evals" } },
+    ];
+    fs.writeFileSync(file, events.map(event => `${JSON.stringify(event)}\n`).join(""));
+
+    await save(remote, 1, null, { github: fakeGitHub(remote), exploreAllowed: false, session: file });
+    expect(remoteState(remote).unexplained).toBe(1);
+    expect(remoteRuns(remote)).toMatchObject([{ run: "9001", pair: null, outcome: "skip", note: "unknown_evidence", counted: false, unexplained: true }]);
+  });
+
+  it("counts a serialized confirmed threat finding end-to-end through writeUnifiedSession even when routing_environment is YES", async () => {
+    const remote = bareRemote();
+    const dir = path.join(root, "serialized-threat-e2e");
+    const fixturePair = "github-copilot/gpt-5.6-luna@max";
+    fs.cpSync(fixtures.runDir("39147795806"), dir, { recursive: true, filter: file => path.basename(file) !== "aw_session.jsonl" });
+    fs.writeFileSync(path.join(dir, "agent_output.json"), JSON.stringify({ items: [{ type: "create_issue" }], errors: [] }));
+    fs.writeFileSync(path.join(dir, "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl"), `${JSON.stringify(ordinaryReceipt(9001, { pair: fixturePair }))}\n`);
+    fs.mkdirSync(path.join(dir, "usage/detection"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "usage/detection/detection_result.json"), JSON.stringify({ job_result: "failure", conclusion: "failure", reason: "threat_detected", prompt_injection: true }));
+    fs.mkdirSync(path.join(dir, "evals"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "evals/evals.jsonl"), `${JSON.stringify({ id: "routing_environment", answer: "YES", runid: "9001" })}\n`);
+    const outputPath = path.join(dir, "usage/aw_session.jsonl");
+    const jobResults = JSON.stringify({ activation: { result: "success" }, agent: { result: "success" }, safe_outputs: { result: "skipped" } });
+    writeUnifiedSession({ rootDir: dir, outputPath, warn: () => {}, dailyAIC: {}, admission: {}, jobDurations: {}, jobResults, executionIdentity: { runId: "9001", runAttempt: 1 }, routingObservation: true });
+
+    await save(remote, 1, null, { session: outputPath });
+    expect(remoteRuns(remote)).toMatchObject([{ run: "9001", pair: fixturePair, outcome: "failure", counted: true, unexplained: false, note: null, environment: "YES" }]);
+    expect(remoteState(remote).scopes["copilot/cost/shared"].pairs[fixturePair].summary.last_ok).toBe(false);
+    expect(remoteState(remote).unexplained).toBe(0);
   });
 });
 

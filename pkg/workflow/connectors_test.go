@@ -69,7 +69,7 @@ func TestConnectorIndependentFrontmatter(t *testing.T) {
 			require.NoError(t, err)
 			if test.name == "registration" {
 				assert.Empty(t, data.Connectors.Resolved)
-				assert.NotContains(t, data.Tools, "tracker")
+				assert.NotContains(t, data.Tools.ToMap(), "tracker")
 				return
 			}
 			require.Contains(t, data.Connectors.Resolved, "tracker")
@@ -79,14 +79,14 @@ func TestConnectorIndependentFrontmatter(t *testing.T) {
 			assert.Equal(t, test.write, config.SafeOutputs != nil)
 			if test.agent {
 				assert.Equal(t, []string{"CONNECTOR_READ_TOKEN"}, config.Agent.Secrets())
-				assert.Contains(t, data.Tools, "tracker")
-				tool, ok := data.Tools["tracker"].(map[string]any)
+				assert.Contains(t, data.Tools.ToMap(), "tracker")
+				tool, ok := data.Tools.ToMap()["tracker"].(map[string]any)
 				require.True(t, ok)
 				encoded, err := json.Marshal(tool)
 				require.NoError(t, err)
 				assert.Equal(t, "node", tool["entrypoint"])
 				assert.Contains(t, string(encoded), `"entrypointArgs":["${RUNNER_TEMP}/gh-aw/actions/connector_runtime.cjs","serve"]`)
-				assert.NotContains(t, data.Tools, "connector-tracker")
+				assert.NotContains(t, data.Tools.ToMap(), "connector-tracker")
 				assert.NotContains(t, string(encoded), "CONNECTOR_WRITE_TOKEN")
 				assert.NotContains(t, string(encoded), "CONNECTOR_CONTEXT_TOKEN")
 			}

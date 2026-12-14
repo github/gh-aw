@@ -188,7 +188,7 @@ func TestValidateGitHubAppOnlyPermissions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				Permissions: NewPermissionsParser(tt.permissions).ToPermissions(),
-				ParsedTools: tt.parsedTools,
+				Tools:       tt.parsedTools,
 				SafeOutputs: tt.safeOutputs,
 				Slices: FeatureSlices{
 					ActivationCredentials: activationcredentials.Config{GitHubApp: tt.activationApp},

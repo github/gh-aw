@@ -69,7 +69,7 @@ func TestEnclaveGitHubMCPAgentPolicy(t *testing.T) {
 
 func TestEnclaveGitHubMCPGatewayConfiguration(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
-	data.Tools["github"] = map[string]any{}
+	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 	data.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
 	config := buildMCPGatewayConfig(data)
 
@@ -125,7 +125,7 @@ func TestDynamicEnclaveRegistersGitHubBackend(t *testing.T) {
 
 func TestDynamicEnclaveWithPrimaryGitHubRetainsPrimaryAccess(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
-	data.Tools["github"] = map[string]any{}
+	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 	config := buildMCPGatewayConfig(data)
 
 	assert.Contains(t, config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"].Servers, "github")
@@ -134,7 +134,7 @@ func TestDynamicEnclaveWithPrimaryGitHubRetainsPrimaryAccess(t *testing.T) {
 
 func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *testing.T) {
 	workflowData := dynamicEnclaveWorkflowData()
-	workflowData.Tools["github"] = false
+	workflowData.Tools = NewTools(map[string]any{"github": false})
 	workflowData.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
 	workflowData.Slices.Sandbox.MCP.Version = ""
 	workflowData.TimeoutMinutes = "timeout-minutes: 20"
@@ -166,7 +166,7 @@ func TestDynamicEnclaveWriteSinkPolicyUsesWorkflowDestinationVisibility(t *testi
 	for _, sensitivity := range []string{"internal", "confidential"} {
 		t.Run(sensitivity, func(t *testing.T) {
 			workflowData := dynamicEnclaveWorkflowData()
-			workflowData.Tools["github"] = false
+			workflowData.Tools = NewTools(map[string]any{"github": false})
 			workflowData.Slices.Enclaves.Entries[0].Dynamic.Sensitivity = sensitivity
 			workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
 			workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
@@ -183,7 +183,7 @@ func TestDynamicEnclaveWriteSinkPolicyUsesWorkflowDestinationVisibility(t *testi
 
 func TestStaticEnclaveWriteSinkPolicyDeduplicatesAcceptEntries(t *testing.T) {
 	workflowData := enclaveGitHubToolsWorkflowData()
-	workflowData.Tools["github"] = false
+	workflowData.Tools = NewTools(map[string]any{"github": false})
 	workflowData.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{
 		"octo-org/*",
 		"octo-org/private-service",
@@ -559,8 +559,8 @@ Read the private repository's issues through the enclave and post a triage comme
 func TestBuildMCPGatewayConfigForcePublicReposForStaticEnclave(t *testing.T) {
 	t.Run("enclave-only GitHub backend disables the override", func(t *testing.T) {
 		data := enclaveGitHubToolsWorkflowData()
-		delete(data.Tools, "github")
-		data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
+		data.Tools.GitHub = nil
+		data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
 
 		cfg := buildMCPGatewayConfig(data)
 		require.NotNil(t, cfg)
@@ -570,7 +570,7 @@ func TestBuildMCPGatewayConfigForcePublicReposForStaticEnclave(t *testing.T) {
 
 	t.Run("primary GitHub access keeps the override enabled", func(t *testing.T) {
 		data := enclaveGitHubToolsWorkflowData()
-		data.Tools["github"] = map[string]any{}
+		data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 
 		cfg := buildMCPGatewayConfig(data)
 		require.NotNil(t, cfg)
@@ -579,7 +579,7 @@ func TestBuildMCPGatewayConfigForcePublicReposForStaticEnclave(t *testing.T) {
 
 	t.Run("workflows without enclaves keep the override enabled", func(t *testing.T) {
 		data := enclaveWorkflowData(true, false, 120, 0)
-		data.Tools["github"] = map[string]any{}
+		data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 
 		cfg := buildMCPGatewayConfig(data)
 		require.NotNil(t, cfg)
@@ -591,8 +591,8 @@ func TestGitHubGuardPoliciesFromStepSkipsEnclaveOnlyBackend(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
 	// applyDefaultTools removes the "github" key when tools.github is false; the explicit
 	// refusal survives in ExplicitlyDisabledTools.
-	delete(data.Tools, "github")
-	data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
+	data.Tools.GitHub = nil
+	data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
 
 	// The determine-automatic-lockdown step is still generated for an enclave-only static
 	// backend, solely to supply GH_AW_SINK_VISIBILITY for the write-sink policy — but its
@@ -602,7 +602,7 @@ func TestGitHubGuardPoliciesFromStepSkipsEnclaveOnlyBackend(t *testing.T) {
 	assert.False(t, githubGuardPoliciesFromStep(data, nil))
 	assert.True(t, githubBackendIsStaticEnclaveDelegationOnly(data))
 
-	data.Tools["github"] = map[string]any{}
+	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 	assert.True(t, githubLockdownDetectionStepEnabled(data))
 	assert.True(t, githubGuardPoliciesFromStep(data, nil))
 	assert.False(t, githubBackendIsStaticEnclaveDelegationOnly(data))
@@ -656,11 +656,11 @@ func TestEnclaveGitHubToolsVersionGates(t *testing.T) {
 // forcePublicRepos override cannot be disabled without also relaxing the primary read path.
 func TestStaticEnclaveGitHubScopeOverrideWarning(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
-	delete(data.Tools, "github")
-	data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
+	data.Tools.GitHub = nil
+	data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
 	assert.Empty(t, staticEnclaveGitHubScopeOverrideWarning(data))
 
-	data.Tools["github"] = map[string]any{}
+	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 	assert.Contains(t, staticEnclaveGitHubScopeOverrideWarning(data), "static GitHub agent enclave is combined with primary 'tools.github'")
 
 	assert.Empty(t, staticEnclaveGitHubScopeOverrideWarning(enclaveWorkflowData(true, false, 120, 0)))
@@ -670,7 +670,7 @@ func TestStaticEnclaveGitHubScopeOverrideWarningIncrementsWarningCount(t *testin
 	compiler := NewCompiler()
 	data := enclaveGitHubToolsWorkflowData()
 	data.ParsedFrontmatter = &FrontmatterConfig{}
-	data.Tools["github"] = map[string]any{}
+	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 
 	require.NoError(t, compiler.validateCoreToolConfiguration(data, ""))
 

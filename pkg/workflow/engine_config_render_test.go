@@ -76,7 +76,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
-		ParsedTools:     &ToolsConfig{},
+		Tools:           &ToolsConfig{},
 		EngineConfigSteps: []map[string]any{
 			{
 				"name": configStepName,
@@ -86,7 +86,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error with EngineConfigSteps")
 
 	result := yaml.String()
@@ -114,12 +114,12 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
-		ParsedTools:     &ToolsConfig{},
+		Tools:           &ToolsConfig{},
 		// EngineConfigSteps intentionally not set
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error without EngineConfigSteps")
 
 	result := yaml.String()

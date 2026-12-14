@@ -157,8 +157,11 @@ describe("routingOutcome", () => {
     ["agent rate limit before a safe-outputs failure", { safeOutputsResult: "failure", safeOutputsContractRejected: true, agentResult: "failure", proxyStatuses: [429] }, skip("rate_limited")],
     ["a contract rejection cannot override a pair mismatch", { safeOutputsResult: "failure", safeOutputsContractRejected: true, pair: "mismatch" }, skip("pair_mismatch")],
     ["a contract rejection cannot be charged to an unattributed pair", { safeOutputsResult: "failure", safeOutputsContractRejected: true, pair: "unknown" }, skip("unknown_evidence")],
-    ["a contract rejection cannot override a threat finding", { safeOutputsResult: "failure", safeOutputsContractRejected: true, detection: "threat" }, skip("unknown_evidence")],
-    ["a contract rejection cannot settle inconclusive detection", { safeOutputsResult: "failure", safeOutputsContractRejected: true, detection: "inconclusive" }, skip("unknown_evidence")],
+    ["a threat finding counts as failure even when safe outputs failed with contract rejection", { safeOutputsResult: "failure", safeOutputsContractRejected: true, detection: "threat" }, { outcome: "failure" }],
+    ["a threat finding counts as failure even when safe outputs failed without contract rejection", { safeOutputsResult: "failure", safeOutputsContractRejected: false, detection: "threat" }, { outcome: "failure" }],
+    ["a threat finding counts as failure even when safe outputs were skipped", { safeOutputsResult: "skipped", detection: "threat" }, { outcome: "failure" }],
+    ["inconclusive detection proceeds through safe-outputs contract rejection", { safeOutputsResult: "failure", safeOutputsContractRejected: true, detection: "inconclusive" }, { outcome: "failure" }],
+    ["inconclusive detection proceeds through safe-outputs infrastructure failure", { safeOutputsResult: "failure", safeOutputsContractRejected: false, detection: "inconclusive" }, skip("infrastructure")],
     ["only a continuation request", { output: output(["request_continuation"]) }, skip("unknown_evidence")],
     ["a cancelled agent job, before the pair check", { agentResult: "cancelled", pair: "mismatch" }, skip("cancelled")],
     ["a harness attempt cancelled or timed out", { agentResult: "failure", harness: { outcome: "failure", failureClasses: ["cancelled_or_timed_out"] } }, skip("cancelled")],
@@ -378,9 +381,18 @@ describe("routingOutcome", () => {
       },
       skip("infrastructure"),
     ],
-    ["a threat detection finding", { detection: "threat" }, skip("unknown_evidence")],
-    ["rejected output that threat detection flagged", { agentResult: "failure", detection: "threat", output: summarizeAgentOutput({ items: [], errors: ["invalid"] }) }, skip("unknown_evidence")],
-    ["detection that could not reach a result", { detection: "inconclusive" }, skip("unknown_evidence")],
+    ["a threat detection finding", { detection: "threat" }, { outcome: "failure" }],
+    ["a threat finding after recovered passing-agent 5xx and 429 errors", { detection: "threat", execution: { categories: [], errorCodes: [429] }, proxyStatuses: [503] }, { outcome: "failure" }],
+    ["cancellation takes precedence over a threat finding", { agentResult: "cancelled", detection: "threat" }, skip("cancelled")],
+    ["failed-agent infrastructure error takes precedence over a threat finding", { agentResult: "failure", proxyStatuses: [503], detection: "threat" }, skip("infrastructure")],
+    ["failed-agent rate limit takes precedence over a threat finding", { agentResult: "failure", proxyStatuses: [429], detection: "threat" }, skip("rate_limited")],
+    ["a threat finding cannot override a pair mismatch", { pair: "mismatch", detection: "threat" }, skip("pair_mismatch")],
+    ["a threat finding cannot be charged to an unattributed pair", { pair: "unknown", detection: "threat" }, skip("unknown_evidence")],
+    ["rejected output that threat detection flagged", { agentResult: "failure", detection: "threat", output: summarizeAgentOutput({ items: [], errors: ["invalid"] }) }, { outcome: "failure" }],
+    ["inconclusive detection does not block a passing agent run", { detection: "inconclusive" }, { outcome: "success" }],
+    ["inconclusive detection in strict mode can skip safe outputs without vetoing a passing agent run", { detection: "inconclusive", safeOutputsResult: "skipped" }, { outcome: "success" }],
+    ["inconclusive detection on a passing agent run with recovered 5xx and 429 errors", { detection: "inconclusive", proxyStatuses: [429, 503] }, { outcome: "success" }],
+    ["inconclusive detection preserves unclassifiable agent failures", { agentResult: "failure", output: undefined, detection: "inconclusive" }, skip("unknown_evidence")],
     ["missing agent output", { agentResult: "failure", output: undefined }, skip("unknown_evidence")],
   ])("%s", (_name, overrides, expected) => {
     expect(routingOutcome(evidence(overrides))).toEqual(expected);
@@ -668,7 +680,7 @@ describe("routing.observation in the unified session", () => {
 
     fs.mkdirSync(path.join(root, "usage/detection"), { recursive: true });
     fs.writeFileSync(path.join(root, "usage/detection/detection_result.json"), JSON.stringify({ job_result: "failure", conclusion: "failure", reason: "threat_detected" }));
-    expect(verdicts(collect(root)).map(event => event.data)).toEqual([skip("unknown_evidence")]);
+    expect(verdicts(collect(root)).map(event => event.data)).toEqual([{ outcome: "failure" }]);
   });
 
   it("replaces dynamically bound sub-agent patterns only from protected proxy-written subagent_selection records", () => {
@@ -849,11 +861,11 @@ describe("routing.observation in the unified session", () => {
     const threat = prepare(fixtures.runDir(routed.id));
     fs.mkdirSync(path.join(threat, "usage/detection"), { recursive: true });
     fs.writeFileSync(path.join(threat, "usage/detection/detection_result.json"), JSON.stringify({ job_result: "failure", conclusion: "failure", reason: "threat_detected" }));
-    expect(verdicts(collect(threat)).map(event => event.data)).toEqual([skip("unknown_evidence")]);
-    // A detector that failed before writing any result leaves no clean verdict either.
+    expect(verdicts(collect(threat)).map(event => event.data)).toEqual([{ outcome: "failure" }]);
+    // A detector that failed before writing any result is inconclusive and does not block a passing agent run.
     const failedDetector = prepare(fixtures.runDir(routed.id));
     fs.rmSync(path.join(failedDetector, "usage/detection"), { recursive: true, force: true });
-    expect(verdicts(collect(failedDetector, { detection: "failure" })).map(event => event.data)).toEqual([skip("unknown_evidence")]);
+    expect(verdicts(collect(failedDetector, { detection: "failure" })).map(event => event.data)).toEqual([{ outcome: "success" }]);
 
     // A failed agent that left no output is unknown evidence, unless AWF recorded a provider outage.
     const outage = prepare(fixtures.runDir(routed.id), empty);
@@ -870,8 +882,27 @@ describe("routing.observation in the unified session", () => {
     const fallback = prepare(fixtures.runDir(routed.id));
     fs.rmSync(path.join(fallback, "usage/detection"), { recursive: true, force: true });
     fs.mkdirSync(path.join(fallback, "threat-detection"), { recursive: true });
-    fs.writeFileSync(path.join(fallback, "threat-detection/detection_result.json"), JSON.stringify({ prompt_injection: false, secret_leak: false, malicious_patch: false, reason: "agent_failure" }));
+    fs.writeFileSync(path.join(fallback, "threat-detection/detection_result.json"), JSON.stringify({ prompt_injection: false, secret_leak: false, malicious_patch: false, reason: "threat_detected" }));
     expect(verdicts(collect(fallback)).map(event => event.data)).toEqual([{ outcome: "success" }]);
+  });
+
+  it.each([
+    [PROXY_LOGS, "model-routing.jsonl"],
+    [PROXY_LOGS, "token-usage.jsonl"],
+    ["sandbox/firewall-audit-logs/api-proxy-logs", "model-routing.jsonl"],
+    ["firewall-logs", "token-usage.jsonl"],
+  ])("does not attribute a threat to the selected pair when %s/%s is truncated", (layout, file) => {
+    const root = prepare(fixtures.runDir(routed.id));
+    fs.mkdirSync(path.join(root, "usage/detection"), { recursive: true });
+    fs.writeFileSync(path.join(root, "usage/detection/detection_result.json"), JSON.stringify({ job_result: "failure", conclusion: "failure", reason: "threat_detected" }));
+    const log = path.join(root, layout, file);
+    if (layout !== PROXY_LOGS) {
+      fs.mkdirSync(path.dirname(log), { recursive: true });
+      fs.renameSync(path.join(root, PROXY_LOGS, file), log);
+    }
+    expect(verdicts(collect(root)).map(event => event.data)).toEqual([{ outcome: "failure" }]);
+    fs.appendFileSync(log, "{truncated\n");
+    expect(verdicts(collect(root)).map(event => event.data)).toEqual([skip("unknown_evidence")]);
   });
 
   it("has no verdict outside the conclusion job, for an unrouted run, or when the agent made no request", () => {

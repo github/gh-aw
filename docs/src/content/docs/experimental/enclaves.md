@@ -5,7 +5,7 @@ description: Configure AWF script, agent, and isolated HTTP server enclaves thro
 
 The top-level `enclaves` array selects one isolated HTTP server or finite-disclosure access to approved repositories. Omit the array to disable enclaves.
 
-Enclaves require AWF network isolation, which every supported `sandbox.agent.runtime` profile provides, so the compiler launches mcpg in bridge mode and AWF can attach it to the isolated topology.
+Enclaves require the AWF firewall, AWF `v0.25.3` or newer, and network isolation, which every supported `sandbox.agent.runtime` profile provides. The compiler launches mcpg in bridge mode so AWF can attach it to the isolated topology.
 
 ## Standalone HTTP server
 

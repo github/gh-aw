@@ -824,6 +824,7 @@ async function main(options = {}) {
       prepare: config.prepare,
       quality: evidence.quality ?? null,
       environment: evidence.environment ?? null,
+      threat_detected: Boolean(evidence.threatDetected),
       pre_selection_failure: Boolean(evidence.preSelectionFailure),
       listing,
       reconciliation,

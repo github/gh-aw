@@ -82,7 +82,7 @@ var githubConfigLog = logger.New("workflow:mcp_github_config")
 // the GitHub MCP pull_request_read tool to the primary agent.
 func (data *WorkflowData) PRTriggerExposesPullRequestRead() bool {
 	return primaryGitHubMCPEnabled(data) &&
-		configuredMCPToolAvailable(data.Tools, "github", "pull_request_read") &&
+		configuredMCPToolAvailable(data.Tools.ToMap(), "github", "pull_request_read") &&
 		onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment")
 }
 
@@ -179,8 +179,11 @@ func githubGuardPoliciesFromStep(workflowData *WorkflowData, explicitGuardPolici
 	if githubBackendIsEnclaveOnly(workflowData) {
 		return false
 	}
-	githubTool, hasGitHub := workflowData.Tools["github"]
-	if !hasGitHub {
+	tools := workflowData.effectiveTools()
+	if tools.GitHub == nil {
+		if !tools.defaultsApplied && tools.isDisabled("github") {
+			return false
+		}
 		// Default-tool resolution removes the "github" key when tools.github is false. The
 		// static/dynamic enclave-only backends that could otherwise cause
 		// githubLockdownDetectionStepEnabled to return true here (via its own enclave checks)
@@ -190,7 +193,7 @@ func githubGuardPoliciesFromStep(workflowData *WorkflowData, explicitGuardPolici
 		// determine-automatic-lockdown step is actually generated.
 		return githubLockdownDetectionStepEnabled(workflowData)
 	}
-	return githubTool != false
+	return true
 }
 
 // dynamicEnclaveWriteSinkGuardPolicy builds a write-sink guard policy for data returned
@@ -243,7 +246,7 @@ func writeSinkGuardPolicy(accept []string) map[string]any {
 	}
 }
 
-// hasGitHubTool checks if the GitHub tool is configured (using ParsedTools)
+// hasGitHubTool checks whether the effective GitHub tool is configured.
 func hasGitHubTool(parsedTools *Tools) bool {
 	if parsedTools == nil {
 		return false
@@ -271,7 +274,7 @@ func isGitHubAppTokenForCLIProxy(data *WorkflowData) bool {
 	if usesTokenBrokerGitHubTool(data) {
 		return isGitHubCLIModeEnabled(data)
 	}
-	if data == nil || data.ParsedTools == nil || data.ParsedTools.GitHub == nil || data.ParsedTools.GitHub.GitHubApp == nil {
+	if data == nil || data.Tools == nil || data.Tools.GitHub == nil || data.Tools.GitHub.GitHubApp == nil {
 		return false
 	}
 	return isGitHubCLIModeEnabled(data)
@@ -703,21 +706,19 @@ func deriveWriteSinkGuardPolicyFromWorkflow(workflowData *WorkflowData) map[stri
 	if workflowData == nil || workflowData.Tools == nil {
 		return dynamicEnclaveWriteSinkGuardPolicy(workflowData)
 	}
-	rawGithubTool, hasGitHub := workflowData.Tools["github"]
-	if !hasGitHub {
+	github := workflowData.Tools.GitHub
+	if github == nil {
 		if policy := staticEnclaveWriteSinkGuardPolicy(workflowData); policy != nil {
 			return policy
 		}
 		return dynamicEnclaveWriteSinkGuardPolicy(workflowData)
 	}
 
-	toolConfig, _ := rawGithubTool.(map[string]any) //nolint:typeassertionokdiscarded // A non-map tool has no explicit guard policy.
+	toolConfig := github.toMap()
 
 	// Detect blanket opt-out: private-to-public-flows: allow.
 	// Per Section 10.9.3, allow disables sink-visibility enforcement in addition to forcePublicRepos.
-	blanketAllow := workflowData.ParsedTools != nil &&
-		workflowData.ParsedTools.GitHub != nil &&
-		workflowData.ParsedTools.GitHub.PrivateToPublicFlows == "allow"
+	blanketAllow := github.PrivateToPublicFlows == "allow"
 
 	// Try to derive from explicit guard policy first
 	policy := deriveSafeOutputsGuardPolicyFromGitHub(toolConfig)
@@ -737,7 +738,7 @@ func deriveWriteSinkGuardPolicyFromWorkflow(workflowData *WorkflowData) map[stri
 	// substitute for the DIFC sink labels enforced by the MCP gateway.
 	// sink-visibility is set as a runtime expression so that the write-sink guard can enforce
 	// public/private/internal semantics based on the actual repository visibility at workflow execution time.
-	if rawGithubTool != false && len(getGitHubGuardPolicies(toolConfig)) == 0 {
+	if len(getGitHubGuardPolicies(toolConfig)) == 0 {
 		writeSink := map[string]any{
 			"accept": []string{"*"},
 		}
@@ -747,13 +748,6 @@ func deriveWriteSinkGuardPolicyFromWorkflow(workflowData *WorkflowData) map[stri
 		return map[string]any{
 			"write-sink": writeSink,
 		}
-	}
-
-	if rawGithubTool == false {
-		if policy := staticEnclaveWriteSinkGuardPolicy(workflowData); policy != nil {
-			return policy
-		}
-		return dynamicEnclaveWriteSinkGuardPolicy(workflowData)
 	}
 
 	return nil

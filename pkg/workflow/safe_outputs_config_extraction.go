@@ -68,29 +68,14 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 			if enabled, ok := outputMap["create-issue"].(bool); ok {
 				config.CreateIssuesDisabled = !enabled
 			}
-			c.decodeTypedSafeOutputs(config, outputMap,
-				createIssueHandler, createIssueArtifactHandler, createAgentSessionHandler,
-				updateProjectHandler, createProjectHandler, createProjectStatusUpdateHandler,
-				createDiscussionHandler, closeDiscussionHandler, closeIssueHandler,
-				closePullRequestHandler, markReadyHandler, createSecurityAdvisoryHandler,
-				addSecurityAdvisoryCommentHandler, approveRunHandler, dismissPullRequestReviewHandler,
-				addCommentHandler, createPullRequestHandler, createPullRequestReviewCommentHandler,
-				submitPullRequestReviewHandler, replyToPullRequestReviewCommentHandler, resolvePullRequestReviewThreadHandler,
-				createCodeScanningAlertHandler, autofixCodeScanningAlertHandler, createCheckRunHandler,
-				addLabelsHandler, removeLabelsHandler, replaceLabelHandler,
-				addReviewerHandler, assignMilestoneHandler, assignToAgentHandler,
-				assignToUserHandler, unassignFromUserHandler, updateIssueHandler,
-				updateDiscussionHandler, updatePullRequestHandler, mergePullRequestHandler,
-				pushToPullRequestBranchHandler, uploadAssetHandler, uploadArtifactHandler,
-				uploadCodeCoverageHandler, updateReleaseHandler, linkSubIssueHandler,
-				hideCommentHandler, setIssueStatusHandler, setIssueTypeHandler,
-				setIssueFieldHandler, dispatchWorkflowHandler, dispatchRepositoryHandler,
-				callWorkflowHandler, reportMissingToolHandler, reportMissingDataHandler,
-				noopHandler,
-			)
+			for _, handler := range safeOutputHandlers {
+				if handler.Key != reportIncompleteHandler.Key {
+					handler.typed.decode(c, config, outputMap)
+				}
+			}
 			c.extractGlobalConfigFields(outputMap, config)
 			// The implicit report-incomplete policy depends on connectors and routed continuations.
-			c.decodeTypedSafeOutputs(config, outputMap, requestContinuationHandler, reportIncompleteHandler)
+			reportIncompleteHandler.typed.decode(c, config, outputMap)
 		}
 	}
 

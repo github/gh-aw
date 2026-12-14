@@ -24,8 +24,6 @@ jobs:
   agent:
     timeout-minutes: 10
 max-ai-credits: 50
-features:
-  gh-aw-detection: false
 engine:
   id: agy
   env:

@@ -458,11 +458,11 @@ func TestBuildMainJobEnv(t *testing.T) {
 		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"playwright": map[string]any{
 					"mode": "cli",
 				},
-			},
+			}),
 		}
 		env := c.buildMainJobEnv(data)
 		require.NotNil(t, env)
@@ -474,11 +474,11 @@ func TestBuildMainJobEnv(t *testing.T) {
 		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"playwright": map[string]any{
 					"mode": "cli",
 				},
-			},
+			}),
 			SafeOutputs: &SafeOutputsConfig{},
 		}
 		env := c.buildMainJobEnv(data)

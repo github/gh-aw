@@ -878,11 +878,11 @@ Prompt.
 		compiler := NewCompiler()
 		data, err := compiler.ParseWorkflowFile(mainPath)
 		require.NoError(t, err)
-		docsTool, ok := data.Tools["docs"].(map[string]any)
+		docsTool, ok := data.Tools.ToMap()["docs"].(map[string]any)
 		require.True(t, ok, "expected merged docs MCP server in data.Tools")
 		assert.Equal(t, []any{"search"}, docsTool["allowed"], "earlier import allowlist must survive when a later import omits allowed")
 
-		resolvedDocs, ok := data.ResolvedMCPServers["docs"].(map[string]any)
+		resolvedDocs, ok := data.Tools.mcpServerDeclarations()["docs"].(map[string]any)
 		require.True(t, ok)
 		assert.Nil(t, resolvedDocs["allowed"], "ResolvedMCPServers should remain last-wins")
 	})
@@ -896,7 +896,7 @@ Prompt.
 
 		data, err := NewCompiler().ParseWorkflowFile(mainPath)
 		require.NoError(t, err)
-		server, ok := data.Tools["docs"].(map[string]any)
+		server, ok := data.Tools.ToMap()["docs"].(map[string]any)
 		require.True(t, ok)
 		assert.Equal(t, []any{"read"}, server["allowed"])
 		assert.NotContains(t, server, "headers")
@@ -929,10 +929,38 @@ Prompt.
 		compiler := NewCompiler()
 		data, err := compiler.ParseWorkflowFile(mainPath)
 		require.NoError(t, err, "shadowed tools.github.mode: gh-proxy must not trigger bash: false compatibility error")
-		githubTool, ok := data.Tools["github"].(map[string]any)
+		githubTool, ok := data.Tools.ToMap()["github"].(map[string]any)
 		require.True(t, ok)
 		assert.Equal(t, "https://github-mcp.example.com/mcp", githubTool["url"])
 		assert.NotContains(t, githubTool, "mode")
+	})
+
+	t.Run("imported MCP server sharing a memory tool name still reaches the gateway", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "tools-memory-mcp-shadow")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "shared.md"), []byte(`---
+mcp-servers:
+  drive-memory:
+    type: http
+    url: https://docs.example.com/mcp
+    allowed: [search]
+---
+`), 0o600))
+		mainPath := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+imports: [shared.md]
+---
+Prompt.
+`), 0o600))
+
+		compiler := NewCompiler()
+		data, err := compiler.ParseWorkflowFile(mainPath)
+		require.NoError(t, err)
+		setup := data.gatewaySetupServers()
+		require.Contains(t, setup.names, "drive-memory")
+		require.Equal(t, "https://docs.example.com/mcp", setup.tools["drive-memory"].(map[string]any)["url"])
 	})
 
 	t.Run("imported integer tool versions are preserved from YAML", func(t *testing.T) {
@@ -961,11 +989,11 @@ Prompt.
 		compiler := NewCompiler()
 		data, err := compiler.ParseWorkflowFile(mainPath)
 		require.NoError(t, err)
-		require.NotNil(t, data.ParsedTools)
-		require.NotNil(t, data.ParsedTools.Playwright)
-		assert.Equal(t, "1", data.ParsedTools.Playwright.Version)
-		require.Contains(t, data.ParsedTools.Custom, "custom")
-		assert.Equal(t, "2", data.ParsedTools.Custom["custom"].Version)
+		require.NotNil(t, data.Tools)
+		require.NotNil(t, data.Tools.Playwright)
+		assert.Equal(t, "1", data.Tools.Playwright.Version)
+		require.Contains(t, data.Tools.Custom, "custom")
+		assert.Equal(t, "2", data.Tools.Custom["custom"].Version)
 
 		require.NoError(t, compiler.CompileWorkflow(mainPath))
 		lock, err := os.ReadFile(strings.TrimSuffix(mainPath, ".md") + ".lock.yml")

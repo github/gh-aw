@@ -1438,8 +1438,9 @@ func TestComputePermissionsForSafeOutputs_StagedReads(t *testing.T) {
 					safeOutputs := SafeOutputsConfigFromKeys([]string{handler.key})
 					descriptor, ok := getSafeOutputHandlerByKey(handler.key)
 					require.True(t, ok)
-					field, ok := safeOutputPointerFieldValue(safeOutputs, descriptor.StructField)
-					require.True(t, ok)
+					field := reflect.ValueOf(safeOutputs).Elem().FieldByName(descriptor.StructField)
+					require.True(t, field.IsValid())
+					require.False(t, field.IsNil())
 					if globalStaged {
 						safeOutputs.Staged = templatableBoolPtr("true")
 					} else {

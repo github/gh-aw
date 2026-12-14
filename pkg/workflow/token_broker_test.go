@@ -187,7 +187,7 @@ func TestTokenBrokerBootstrapExcluded(t *testing.T) {
 		},
 		{
 			name: "unresolved programmatic github-tool",
-			data: &WorkflowData{ParsedTools: &ToolsConfig{GitHub: &GitHubToolConfig{TokenBroker: true}}},
+			data: &WorkflowData{Tools: &ToolsConfig{GitHub: &GitHubToolConfig{TokenBroker: true}}},
 		},
 		{
 			name: "unresolved programmatic safe-outputs",

@@ -125,7 +125,7 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 	}
 
 	// MCP gateway agent ID is always a secret when MCP servers are present.
-	if HasMCPServers(workflowData) {
+	if HasMCPServers(workflowData) || enclavesEnabled(workflowData) {
 		addUnique("MCP_GATEWAY_AGENT_ID")
 	}
 	if enclavesEnabled(workflowData) {
@@ -138,12 +138,12 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 	}
 
 	// GitHub MCP server token is always a secret when the GitHub tool is present.
-	if hasGitHubTool(workflowData.ParsedTools) {
+	if hasGitHubTool(workflowData.Tools) {
 		addUnique("GITHUB_MCP_SERVER_TOKEN")
 	}
 
 	// HTTP MCP header secrets: values are always ${{ secrets.* }} references.
-	for varName := range collectHTTPMCPHeaderSecrets(workflowData.Tools) {
+	for varName := range collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools()) {
 		addUnique(varName)
 	}
 
@@ -224,6 +224,14 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 
 	awfHelpersLog.Printf("Computed %d AWF env vars to exclude", len(names))
 	return names
+}
+
+// AWF needs the gateway key on the host to prepare enclaves. ComputeAWFExcludeEnvVarNames
+// keeps it out of the agent container.
+func addEnclaveGatewayKeyToEnv(env map[string]string, workflowData *WorkflowData) {
+	if enclavesEnabled(workflowData) && isFirewallEnabled(workflowData) && awfSupportsExcludeEnv(getFirewallConfig(workflowData)) {
+		env["MCP_GATEWAY_API_KEY"] = "${{ steps.start-mcp-gateway.outputs.gateway-api-key }}"
+	}
 }
 
 // addCliProxyGHTokenToEnv adds GH_TOKEN to the AWF step environment when GitHub

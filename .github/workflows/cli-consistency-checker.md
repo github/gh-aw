@@ -88,8 +88,6 @@ safe-outputs:
     labels: [automation, cli, documentation, cookie]
     max: 1
 timeout-minutes: 20
-features:
-  gh-aw-detection: true
 evals:
   - id: cli_inspected
     question: Did the agent inspect the gh-aw CLI commands and analyze their output for inconsistencies, typos, or documentation gaps? Return UNKNOWN when the output records a skip-if-decision no-op before agent execution.

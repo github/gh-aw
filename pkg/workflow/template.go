@@ -105,7 +105,7 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 
 	// Check if we need template rendering
 	hasTemplatePattern := strings.Contains(data.MarkdownContent+"\n"+data.PromptMarkdown, "{{#if ")
-	hasGitHubContext := hasGitHubTool(data.ParsedTools)
+	hasGitHubContext := hasGitHubTool(data.Tools)
 	hasInlineSubAgents := inlineSubAgentPattern.MatchString(data.MarkdownContent + "\n" + data.PromptMarkdown)
 	// hasRuntimeImports is true when the compiled prompt contains {{#runtime-import}} macros that
 	// must be resolved by interpolate_prompt.cjs. The compiler always emits a self-import macro in

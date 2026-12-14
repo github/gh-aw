@@ -86,7 +86,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 	})
 
 	// 3. Playwright instructions (if playwright tool is enabled)
-	if hasPlaywrightTool(data.ParsedTools) {
+	if hasPlaywrightTool(data.Tools) {
 		unifiedPromptLog.Print("Adding playwright section")
 		sections = append(sections, PromptSection{
 			Content: playwrightPromptFile,
@@ -97,7 +97,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 		// This reinforces the secure loopback/proxy topology and takes precedence
 		// over generic Playwright CLI skill guidance such as runtime npm installs
 		// or navigation to arbitrary example domains.
-		if isPlaywrightCLIMode(data.Tools) && isFirewallEnabled(data) {
+		if isFirewallEnabled(data) {
 			unifiedPromptLog.Print("Adding playwright AWF policy section")
 			sections = append(sections, PromptSection{
 				Content: playwrightAWFPromptFile,
@@ -189,7 +189,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 		})
 	}
 	// 9. GitHub context (if GitHub tool is enabled)
-	if hasGitHubTool(data.ParsedTools) {
+	if hasGitHubTool(data.Tools) {
 		unifiedPromptLog.Print("Adding GitHub context section")
 
 		// Build the combined prompt text: base github context + optional checkout list.
@@ -250,12 +250,12 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 			Content: cliProxyFile,
 			IsFile:  true,
 		})
-	} else if hasGitHubTool(data.ParsedTools) && githubCLIOnly {
+	} else if hasGitHubTool(data.Tools) && githubCLIOnly {
 		sections = append(sections, PromptSection{
 			Content: githubMCPCLIToolsPromptFile,
 			IsFile:  true,
 		})
-	} else if hasGitHubTool(data.ParsedTools) {
+	} else if hasGitHubTool(data.Tools) {
 		// GitHub MCP tool-use guidance: clarifies that the MCP server is read-only and
 		// directs the model to use it for GitHub reads. When safe-outputs is also enabled,
 		// the guidance explicitly separates reads (GitHub MCP) from writes (safeoutputs) so
@@ -544,8 +544,11 @@ func sharedToolBudget(family string, names []string, max *string) string {
 	return fmt.Sprintf("%s [%s](max:%s total)", family, strings.Join(names, ", "), maxValue)
 }
 
-func appendTypedTools(tools []string, cfg *SafeOutputsConfig, handlers ...safeOutputHandlerDescriptor) []string {
-	for _, h := range handlers {
+func appendStaticSafeOutputTools(tools []string, cfg *SafeOutputsConfig, diagnostics bool) []string {
+	for _, h := range safeOutputsPromptOrder {
+		if h.promptOrder == 0 || h.Builtin != diagnostics {
+			continue
+		}
 		if base := h.typed.base(cfg); base != nil {
 			tools = append(tools, toolWithMaxBudget(h.ToolName, base.Max))
 		}
@@ -582,23 +585,7 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 	// Build compact list of enabled tool names, annotated with max budget when > 1.
 	var tools []string
 	var sharedBudgets []string
-	tools = appendTypedTools(tools, safeOutputs,
-		createSecurityAdvisoryHandler, addSecurityAdvisoryCommentHandler, addCommentHandler,
-		createIssueHandler, createIssueArtifactHandler, closeIssueHandler,
-		updateIssueHandler, createDiscussionHandler, updateDiscussionHandler,
-		closeDiscussionHandler, createAgentSessionHandler, createPullRequestHandler,
-		closePullRequestHandler, updatePullRequestHandler, markReadyHandler,
-		approveRunHandler, dismissPullRequestReviewHandler, createPullRequestReviewCommentHandler,
-		submitPullRequestReviewHandler, replyToPullRequestReviewCommentHandler, resolvePullRequestReviewThreadHandler,
-		addLabelsHandler, removeLabelsHandler, replaceLabelHandler,
-		addReviewerHandler, assignMilestoneHandler, assignToAgentHandler,
-		assignToUserHandler, unassignFromUserHandler, pushToPullRequestBranchHandler,
-		createCodeScanningAlertHandler, autofixCodeScanningAlertHandler, createCheckRunHandler,
-		uploadAssetHandler, uploadCodeCoverageHandler, updateReleaseHandler,
-		updateProjectHandler, createProjectHandler, createProjectStatusUpdateHandler,
-		linkSubIssueHandler, hideCommentHandler, setIssueStatusHandler,
-		setIssueTypeHandler, setIssueFieldHandler,
-	)
+	tools = appendStaticSafeOutputTools(tools, safeOutputs, false)
 	if safeOutputs.DispatchWorkflow != nil {
 		if len(safeOutputs.DispatchWorkflow.Workflows) == 0 {
 			tools = append(tools, toolWithMaxBudget("dispatch_workflow", safeOutputs.DispatchWorkflow.Max))
@@ -632,10 +619,7 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 			sharedBudgets = append(sharedBudgets, sharedToolBudget("call-workflow", workflowTools, safeOutputs.CallWorkflow.Max))
 		}
 	}
-	tools = appendTypedTools(tools, safeOutputs,
-		reportMissingToolHandler, reportMissingDataHandler, reportIncompleteHandler,
-		requestContinuationHandler, noopHandler,
-	)
+	tools = appendStaticSafeOutputTools(tools, safeOutputs, true)
 
 	tools = append(tools, collectLedgerSafeOutputToolNames(ledgerConfig)...)
 

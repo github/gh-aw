@@ -57,8 +57,6 @@ safe-outputs:
     labels: [automation, dependencies, cookie]
     close-older-pull-requests: true
 timeout-minutes: 45
-features:
-  gh-aw-detection: true
 evals:
   - id: cli_versions_checked
     question: Did the agent check for new versions of agentic CLI tools (Claude Code, GitHub Copilot CLI, Codex, MCP servers, etc.)?

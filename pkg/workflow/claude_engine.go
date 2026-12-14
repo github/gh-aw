@@ -259,6 +259,7 @@ func (e *ClaudeEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 		allowedSecrets = append(allowedSecrets, "AWF_AUTH_DATABRICKS_HOST", "AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE")
 	}
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 
 	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
 	// fallback expression that is always allowed when cli-proxy is enabled)
@@ -425,15 +426,7 @@ func (e *ClaudeEngine) buildClaudeCommandString(workflowData *WorkflowData, clau
 	// When model IS configured, ANTHROPIC_MODEL is set in the env block and the Claude CLI
 	// reads it natively — no --model flag in the shell command needed.
 	if !modelConfigured && !isModelRoutingUnconditional(workflowData) {
-		isDetectionJob := isDetectionRun(workflowData)
-		var modelEnvVar string
-		if workflowRunPhase(workflowData) == runPhaseEvals {
-			modelEnvVar = constants.EnvVarModelEvalsClaude
-		} else if isDetectionJob {
-			modelEnvVar = constants.EnvVarModelDetectionClaude
-		} else {
-			modelEnvVar = constants.EnvVarModelAgentClaude
-		}
+		modelEnvVar := getClaudeModelEnvVar(workflowData)
 		claudeCommand = fmt.Sprintf(`%s${%s:+ --model "$%s"}`, claudeCommand, modelEnvVar, modelEnvVar)
 	}
 
@@ -497,7 +490,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claude
 func (e *ClaudeEngine) claudeAllowedDomains(data *WorkflowData, pins actionPinServices) string {
 	domains, ok := pins.cachedAllowedDomains(data)
 	if !ok {
-		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.Tools, data.Slices.Runtimes.Merged)
+		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.engineVisibleTools(), data.Slices.Runtimes.Merged)
 	}
 	// The default Anthropic target is reached through the AWF proxy; only an
 	// explicitly configured target is added by mergeAPITargetDomains below.
@@ -624,35 +617,34 @@ func applyClaudeTimeoutEnvVars(env map[string]string, workflowData *WorkflowData
 	env["BASH_MAX_TIMEOUT_MS"] = strconv.Itoa(timeoutMs)
 }
 
+func getClaudeModelEnvVar(data *WorkflowData) string {
+	switch workflowRunPhase(data) {
+	case runPhaseEvals:
+		return constants.EnvVarModelEvalsClaude
+	case runPhaseDetection:
+		return constants.EnvVarModelDetectionClaude
+	default:
+		return constants.EnvVarModelAgentClaude
+	}
+}
+
 // applyClaudeModelEnvVars configures ANTHROPIC_MODEL (or fallback env vars) in env.
 // When model is configured, the Claude CLI reads ANTHROPIC_MODEL natively, avoiding
 // template injection issues from embedding the value in shell commands.
 // When model is not configured, honor GH_AW_MODEL_AGENT/DETECTION/EVALS_CLAUDE.
 // Modern main launches let the harness choose the default; compatibility paths use Sonnet.
 func applyClaudeModelEnvVars(env map[string]string, workflowData *WorkflowData) {
-	phase := workflowRunPhase(workflowData)
+	claudeModelVar := getClaudeModelEnvVar(workflowData)
 	if workflowData.Model == "" {
 		customHarness := workflowData.EngineConfig != nil && workflowData.EngineConfig.HarnessScript != ""
-		if phase == runPhaseEvals {
-			env[constants.EnvVarModelEvalsClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelEvalsClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
-		} else if phase == runPhaseDetection || isDetectionRun(workflowData) {
-			env[constants.EnvVarModelDetectionClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelDetectionClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
-		} else if isFirewallEnabled(workflowData) && apiProxySupportsModelSelector(workflowData) &&
+		if claudeModelVar == constants.EnvVarModelAgentClaude && isFirewallEnabled(workflowData) && apiProxySupportsModelSelector(workflowData) &&
 			(workflowData.EngineConfig == nil || !workflowData.EngineConfig.ModelCatalogDisabled) &&
 			(!customHarness || len(workflowData.Slices.ModelPolicy.Aliases[""]) == 0) {
-			env[constants.EnvVarModelAgentClaude] = compilerenv.BuildModelOverrideExpressionEmptyFallback(constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude)
+			env[claudeModelVar] = compilerenv.BuildModelOverrideExpressionEmptyFallback(claudeModelVar, compilerenv.DefaultModelClaude)
 		} else {
-			env[constants.EnvVarModelAgentClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
+			env[claudeModelVar] = compilerenv.BuildModelOverrideExpression(claudeModelVar, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
 		}
 		return
-	}
-	var claudeModelVar string
-	if phase == runPhaseEvals {
-		claudeModelVar = constants.EnvVarModelEvalsClaude
-	} else if phase == runPhaseDetection || isDetectionRun(workflowData) {
-		claudeModelVar = constants.EnvVarModelDetectionClaude
-	} else {
-		claudeModelVar = constants.EnvVarModelAgentClaude
 	}
 	if containsExpression(workflowData.Model) {
 		env[constants.EnvVarModelFallback] = compilerenv.BuildModelOverrideExpression(claudeModelVar, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)

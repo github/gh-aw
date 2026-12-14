@@ -415,7 +415,7 @@ func (e *PiEngine) buildPiArgs(workflowData *WorkflowData) []string {
 	}
 	piArgs = append(piArgs, "--no-approve")
 	tools := workflowData.engineVisibleTools()
-	if workflowData.BashDisabled || hasBashFullyDisabled(tools) {
+	if workflowData.effectiveTools().bashDisabled || hasBashFullyDisabled(tools) {
 		piArgs = append(piArgs, "--exclude-tools", "bash")
 	}
 	if tools["edit"] == false {
@@ -678,7 +678,7 @@ func (e *PiEngine) piAllowedDomains(workflowData *WorkflowData, modelConfigured 
 		if modelConfigured {
 			model = workflowData.Model
 		}
-		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
+		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)
@@ -753,6 +753,7 @@ func (e *PiEngine) buildPiExecutionStep(workflowData *WorkflowData, command stri
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
 	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
 	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv))
 }

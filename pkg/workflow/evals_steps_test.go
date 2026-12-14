@@ -43,9 +43,8 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 		ID: "claude", HarnessScript: "custom.cjs", HarnessMaxRetries: "7",
 		Env: map[string]string{"AGENT_AUTH": "${{ secrets.AGENT_AUTH }}"},
 	}
-	data.ParsedTools = &Tools{GitHub: &GitHubToolConfig{GitHubToken: "${{ secrets.WORKFLOW_AUTH }}"}}
-	data.Tools = map[string]any{"github": map[string]any{}}
-	data.ResolvedMCPServers = map[string]any{"private-server": map[string]any{"command": "custom-mcp"}}
+	data.Tools = &Tools{GitHub: &GitHubToolConfig{GitHubToken: "${{ secrets.WORKFLOW_AUTH }}"}}
+	data.Tools.resolvedMCPServers = map[string]*MCPServerConfig{"private-server": {Command: "custom-mcp"}}
 	data.Slices.Network.Allowed = []string{"agent.example.com"}
 	data.Slices.Sandbox.Agent = &AgentSandboxConfig{Mounts: []string{"/agent:/agent:ro"}}
 	data.Slices.Budgets.MaxTurns = "12"

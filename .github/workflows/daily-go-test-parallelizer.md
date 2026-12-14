@@ -73,8 +73,6 @@ evals:
 imports:
   - shared/pr-safe-output-defaults.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 ---
 
 # Daily Go Test Parallelizer

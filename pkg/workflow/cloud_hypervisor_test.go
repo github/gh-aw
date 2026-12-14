@@ -558,7 +558,7 @@ func TestCloudHypervisorAWFConfigJSON(t *testing.T) {
 		WorkflowData: &WorkflowData{
 			EngineConfig:   &EngineConfig{ID: "copilot"},
 			TimeoutMinutes: "timeout-minutes: 60",
-			Tools:          map[string]any{"github": map[string]any{"mode": "gh-proxy"}},
+			Tools:          NewTools(map[string]any{"github": map[string]any{"mode": "gh-proxy"}}),
 			Slices: FeatureSlices{
 				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
@@ -587,7 +587,7 @@ func TestCloudHypervisorValidationArcDindIncompatible(t *testing.T) {
 			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			}, Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}},
-		Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
+		Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
 	}
 
 	err := validateSandboxConfig(workflowData)
@@ -606,7 +606,7 @@ func TestCloudHypervisorValidationRequiresPreviewVersion(t *testing.T) {
 				Runtime: AgentRuntimeCloudHypervisor,
 				Version: string(constants.AWFCloudHypervisorMinVersion),
 			}}},
-		Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
+		Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
 	}
 
 	require.NoError(t, validateSandboxConfig(workflowData))
@@ -632,7 +632,7 @@ func TestCloudHypervisorValidationRejectsGHProxy(t *testing.T) {
 				Runtime: AgentRuntimeCloudHypervisor,
 				Version: string(constants.AWFCloudHypervisorMinVersion),
 			}}},
-		Tools: map[string]any{"github": map[string]any{"mode": "gh-proxy"}},
+		Tools: NewTools(map[string]any{"github": map[string]any{"mode": "gh-proxy"}}),
 	}
 
 	err := validateSandboxConfig(workflowData)
@@ -652,7 +652,7 @@ func TestCloudHypervisorValidationRejectsAllowHostPorts(t *testing.T) {
 				Version:        string(constants.AWFCloudHypervisorMinVersion),
 				AllowHostPorts: []int{8080},
 			}}},
-		Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
+		Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
 	}
 
 	err := validateSandboxConfig(workflowData)
@@ -663,7 +663,7 @@ func TestCloudHypervisorValidationRejectsAllowHostPorts(t *testing.T) {
 
 func TestCloudHypervisorValidationAllowsEnclaves(t *testing.T) {
 	workflowData := &WorkflowData{
-		Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
+		Tools: NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),
 		Slices: FeatureSlices{
 			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},

@@ -22,7 +22,7 @@ func computeEnabledToolNames(data *WorkflowData) map[string]struct{} {
 		return enabledTools
 	}
 
-	for _, handler := range typedSafeOutputHandlers {
+	for _, handler := range safeOutputHandlers {
 		if !handler.typed.runtimeOnly && handler.typed.enabled(data.SafeOutputs) {
 			enabledTools[handler.ToolName] = struct{}{}
 		}

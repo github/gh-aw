@@ -298,24 +298,24 @@ func (c *Compiler) validateWorkflowToolConfigurations(ctx *workflowBuildContext)
 				"Remove 'inlined-imports: true' or do not import agent files.",
 				ctx.engineSetup.importsResult.AgentFile), nil)
 	}
-	if err := validateBashToolConfig(ctx.workflowData.ParsedTools, ctx.workflowData.Name); err != nil {
+	if err := validateBashToolConfig(ctx.workflowData.Tools, ctx.workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
-	if err := validateCLIProxyBashCompatibility(ctx.workflowData.ParsedTools, ctx.workflowData.Name); err != nil {
+	if err := validateCLIProxyBashCompatibility(ctx.workflowData.Tools, ctx.workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
-	if err := validateGitHubToolConfig(ctx.workflowData.ParsedTools, ctx.workflowData.Name); err != nil {
+	if err := validateGitHubToolConfig(ctx.workflowData.Tools, ctx.workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
-	if err := validateGitHubReadOnly(ctx.workflowData.ParsedTools, ctx.workflowData.Name); err != nil {
+	if err := validateGitHubReadOnly(ctx.workflowData.Tools, ctx.workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
-	if err := validateGitHubGuardPolicy(ctx.workflowData.ParsedTools, ctx.workflowData.Name); err != nil {
+	if err := validateGitHubGuardPolicy(ctx.workflowData.Tools, ctx.workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
-	emitGitHubLockdownGuardPolicyWarning(c, ctx.workflowData.ParsedTools, ctx.cleanPath)
-	emitMinIntegrityNoneBashWarning(c, ctx.workflowData.ParsedTools, ctx.cleanPath)
-	if err := validateIntegrityReactions(ctx.workflowData.ParsedTools, ctx.workflowData.Name, ctx.workflowData, ctx.workflowData.Slices.Sandbox.MCP); err != nil {
+	emitGitHubLockdownGuardPolicyWarning(c, ctx.workflowData.Tools, ctx.cleanPath)
+	emitMinIntegrityNoneBashWarning(c, ctx.workflowData.Tools, ctx.cleanPath)
+	if err := validateIntegrityReactions(ctx.workflowData.Tools, ctx.workflowData.Name, ctx.workflowData, ctx.workflowData.Slices.Sandbox.MCP); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	return nil
