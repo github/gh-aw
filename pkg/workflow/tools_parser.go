@@ -298,7 +298,10 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 				config.Toolset = append(config.Toolset, GitHubToolset(name))
 			}
 		}
-		config.Lockdown, config.lockdownSet = configMap["lockdown"].(bool)
+		if lockdown, ok := configMap["lockdown"].(bool); ok {
+			config.Lockdown = lockdown
+			config.lockdownSet = true
+		}
 
 		// Parse app configuration for GitHub App token minting
 		config.TokenBroker = sectionTokenBrokerEnabled(configMap)

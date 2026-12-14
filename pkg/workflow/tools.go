@@ -470,6 +470,10 @@ func (g *GitHubToolConfig) ensureIssueRead() {
 	g.Toolset = append(g.Toolset, "issues")
 }
 
+func (b *BashToolConfig) restricted() bool {
+	return b != nil && b.AllowedCommands != nil && !slices.Contains(b.AllowedCommands, "*") && !slices.Contains(b.AllowedCommands, ":*")
+}
+
 func (t *ToolsConfig) applyBashDefaults(sandbox, git bool) {
 	switch {
 	case t.invalidBash:
@@ -496,7 +500,7 @@ func (t *ToolsConfig) applyBashDefaults(sandbox, git bool) {
 	commands := t.Bash.AllowedCommands
 	if git {
 		delete(t.disabled, "bash")
-		if !slices.Contains(commands, "*") && !slices.Contains(commands, ":*") {
+		if t.Bash.restricted() {
 			for _, cmd := range []string{"git checkout:*", "git branch:*", "git switch:*", "git add:*", "git rm:*", "git commit:*", "git merge:*", "git status"} {
 				if !slices.Contains(commands, cmd) {
 					commands = append(commands, cmd)
