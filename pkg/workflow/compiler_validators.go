@@ -586,7 +586,7 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 	}
 
 	c.emitExperimentalFeatureWarnings(workflowData)
-	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.RepoMemoryConfig) {
+	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.Slices.Memory.Repo) {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", warning))
 		c.IncrementWarningCount()
 	}
@@ -666,7 +666,9 @@ var experimentalFeatureChecks = []struct {
 	}},
 	{"enclaves", hasCloudHypervisorEnclaves},
 	{"plugins", isPluginsEnabled},
-	{"drive-memory", func(w *WorkflowData) bool { return w.DriveMemoryConfig != nil && len(w.DriveMemoryConfig.Drives) > 0 }},
+	{"drive-memory", func(w *WorkflowData) bool {
+		return w.Slices.Memory.Drive != nil && len(w.Slices.Memory.Drive.Drives) > 0
+	}},
 	{"continual-experiments", func(w *WorkflowData) bool { return hasContinualExperiment(w.ExperimentConfigs) }},
 	{"issue-intent", hasIssueIntentEnabled},
 }

@@ -76,7 +76,7 @@ func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	// Ledger compaction dispatches the Agentic Maintenance workflow.
-	if buildLedgerRequestCompactionHandlerConfig(data.LedgerConfig) != nil {
+	if buildLedgerRequestCompactionHandlerConfig(data.Slices.Memory.Ledger) != nil {
 		permissions.Set(PermissionActions, PermissionWrite)
 	}
 	if isWorkQueueParticipant(data) {

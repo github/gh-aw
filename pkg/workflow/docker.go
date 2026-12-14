@@ -59,7 +59,7 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 	}
 
 	// Safe outputs and ledger MCP servers share the published gh-aw node container.
-	if workflowData != nil && (HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.RepoMemoryConfig.ledgerEntry() != nil) {
+	if workflowData != nil && (HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.Slices.Memory.Repo.LedgerEntry() != nil) {
 		image := constants.DefaultGhAwNodeImage
 		if !setutil.Contains(imageSet, image) {
 			images = append(images, image)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/require"
 )
 
@@ -1713,9 +1714,9 @@ func TestGeneratedArtifactStepsHonorGHESCompat(t *testing.T) {
 		c.SetGHESCompat(true)
 		c.configureGHESCompatibility()
 		data := &WorkflowData{
-			RepoMemoryConfig: &RepoMemoryConfig{
+			Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
 				Memories: []RepoMemoryEntry{{ID: "default"}},
-			},
+			}}},
 		}
 		step := strings.Join(c.buildPushRepoMemoryDownloadSteps(data, false), "\n")
 		if !strings.Contains(step, "actions/download-artifact@a9bc5e6ef2cb54c177f32aa5726adaa15e7e2d59 # v3.1.0") {

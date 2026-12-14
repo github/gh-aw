@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,17 +33,17 @@ func TestPushRepoMemoryJobConditionalDetection(t *testing.T) {
 		Name:   "Test Workflow",
 		AI:     "copilot",
 		RunsOn: "runs-on: ubuntu-latest",
-		RepoMemoryConfig: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default"},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
 				EnabledExpr: &expr,
 			},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
+			Memories: []RepoMemoryEntry{
+				{ID: "default"},
+			},
+		}}},
 	}
 
 	// When detection is conditional, IsDetectionJobEnabled returns true
@@ -85,17 +86,17 @@ func TestUpdateCacheMemoryJobConditionalDetection(t *testing.T) {
 		Name:   "Test Workflow",
 		AI:     "copilot",
 		RunsOn: "runs-on: ubuntu-latest",
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
 				EnabledExpr: &expr,
 			},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{
+				{ID: "default"},
+			},
+		}}},
 	}
 
 	// When detection is conditional, IsDetectionJobEnabled returns true

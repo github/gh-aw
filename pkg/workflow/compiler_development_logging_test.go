@@ -68,11 +68,9 @@ func TestDryRunMutationLogging(t *testing.T) {
 				"observability":        map[string]any{"endpoint": "private-config-canary"},
 				"max-daily-ai-credits": 25,
 			},
-			EngineConfig:      &EngineConfig{},
-			Tools:             map[string]any{"github": true},
-			SafeOutputs:       &SafeOutputsConfig{NoOp: &NoOpConfig{}},
-			CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "test"}}},
-			DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "test"}}},
+			EngineConfig: &EngineConfig{},
+			Tools:        map[string]any{"github": true},
+			SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		}
 		compiler := NewCompiler()
 		compiler.SetDryRun(true)
@@ -99,7 +97,6 @@ func TestDryRunMutationLogging(t *testing.T) {
 		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "EngineConfig.MaxAICredits", "Tools.github", "Slices.WorkQueue.DryRunSuppressed",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",
 		"Slices.Memory.Cache.Caches[0].RestoreOnly", "Slices.Memory.Drive.Drives[0].RestoreOnly",
-		"CacheMemoryConfig.Caches[0].RestoreOnly", "DriveMemoryConfig.Drives[0].RestoreOnly",
 		"OTEL_SERVICE_NAME", "RawFrontmatter.on", "push_custom",
 	} {
 		assert.Contains(t, string(output), path)

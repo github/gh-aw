@@ -285,8 +285,8 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 
 	// Expose restore step outputs so downstream failure handling can compute whether
 	// any cache-memory restore matched an existing cache entry.
-	if data.CacheMemoryConfig != nil && len(data.CacheMemoryConfig.Caches) > 0 {
-		for i := range data.CacheMemoryConfig.Caches {
+	if data.Slices.Memory.Cache != nil && len(data.Slices.Memory.Cache.Caches) > 0 {
+		for i := range data.Slices.Memory.Cache.Caches {
 			stepID := fmt.Sprintf("restore_cache_memory_%d", i)
 			outputs[fmt.Sprintf("cache_memory_restore_%d_matched_key", i)] = fmt.Sprintf("${{ steps.%s.outputs.cache-matched-key || '' }}", stepID)
 			outputs[fmt.Sprintf("cache_memory_restore_%d_cache_hit", i)] = fmt.Sprintf("${{ steps.%s.outputs.cache-hit || 'false' }}", stepID)
@@ -455,7 +455,7 @@ func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (string, error) {
 }
 
 func augmentPermissionsForLedger(data *WorkflowData, permissions string) string {
-	if data.LedgerConfig == nil || !data.LedgerConfig.Enabled() {
+	if data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled() {
 		return permissions
 	}
 	if permissions == "" {

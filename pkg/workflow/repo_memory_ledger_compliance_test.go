@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -34,7 +35,7 @@ func TestRepoMemoryLedgerDoesNotEmitExperimentalWarning(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			var output bytes.Buffer
-			compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{RepoMemoryConfig: tt.config}, &output)
+			compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{Slices: FeatureSlices{Memory: memory.Config{Repo: tt.config}}}, &output)
 
 			assert.Empty(t, output.String())
 			assert.Zero(t, compiler.GetWarningCount())
@@ -47,9 +48,9 @@ func TestRepoMemoryLedgerDoesNotTrackExperimentalUsageInBatchMode(t *testing.T) 
 	compiler.SetBatchMode(true)
 	var output bytes.Buffer
 	compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
 			{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
-		}},
+		}}}},
 	}, &output)
 
 	assert.Empty(t, output.String())
@@ -70,10 +71,9 @@ func TestRepoMemoryLedgerPreservesOtherExperimentalWarnings(t *testing.T) {
 			compiler.SetBatchMode(mode.batch)
 			var output bytes.Buffer
 			compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
-				RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+				Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}, Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
 					{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
-				}},
-				Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}},
+				}}}},
 			}, &output)
 
 			assert.Equal(t, 1, compiler.GetWarningCount())

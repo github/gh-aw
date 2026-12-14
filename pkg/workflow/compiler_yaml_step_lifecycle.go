@@ -238,7 +238,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		}
 	}
 	// Only emit the cache-memory flag when at least one cache is configured.
-	if data.CacheMemoryConfig != nil && len(data.CacheMemoryConfig.Caches) > 0 {
+	if data.Slices.Memory.Cache != nil && len(data.Slices.Memory.Cache.Caches) > 0 {
 		yaml.WriteString("          GH_AW_INFO_CACHE_MEMORY: \"true\"\n")
 	}
 	if data.Source != "" {

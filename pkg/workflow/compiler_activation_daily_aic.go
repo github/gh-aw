@@ -195,15 +195,15 @@ func (c *Compiler) buildDailyAICScanObservationRestoreStep(data *WorkflowData) [
 // daily AIC backend. It prefers the memory with id "default" and otherwise
 // falls back to the first configured memory.
 func dailyAICRepoMemoryEntry(data *WorkflowData) (RepoMemoryEntry, bool) {
-	if data == nil || !data.Slices.DailyAICredits.UsesRepoMemory() || data.RepoMemoryConfig == nil {
+	if data == nil || !data.Slices.DailyAICredits.UsesRepoMemory() || data.Slices.Memory.Repo == nil {
 		return RepoMemoryEntry{}, false
 	}
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.Slices.Memory.Repo.Memories {
 		if memory.ID == dailyAICDefaultRepoMemoryID {
 			return memory, true
 		}
 	}
-	return firstRepoMemoryEntry(data.RepoMemoryConfig.Memories)
+	return firstRepoMemoryEntry(data.Slices.Memory.Repo.Memories)
 }
 
 func firstRepoMemoryEntry(memories []RepoMemoryEntry) (RepoMemoryEntry, bool) {
@@ -242,12 +242,12 @@ func (c *Compiler) buildDailyAICRepoMemoryCloneStep(memory RepoMemoryEntry) []st
 	}
 	memoryDir := dailyAICRepoMemoryDir(memory)
 	token := "${{ github.token }}"
-	if memory.githubApp(PermissionRead) != nil {
+	if memory.GitHubAppForRead() != nil {
 		token = repoMemoryAppToken(memory, PermissionRead)
 	}
 	var steps []string
 	condition := admissionDailyAICFallbackIfExpr
-	if memory.githubApp(PermissionRead) != nil {
+	if memory.GitHubAppForRead() != nil {
 		steps = append(steps, c.buildRepoMemoryAppTokenMintStep(memory, PermissionRead, string(constants.ActivationJobName), condition)...)
 	}
 	if targetCondition := repoMemoryAppTargetCondition(memory, PermissionRead); targetCondition != "" {

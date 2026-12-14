@@ -127,7 +127,7 @@ func validateWorkQueueSafeOutputs(data *WorkflowData) error {
 			return errors.New("work-queue: delegated workflow/repository dispatch requires a trusted per-Claim delivery adapter; use work_queue_dispatch_next")
 		}
 	}
-	if data.LedgerConfig != nil || data.DriveMemoryConfig != nil || (data.RepoMemoryConfig != nil && workQueueRuntimeRole(data) != "dispatcher") {
+	if data.Slices.Memory.Ledger != nil || data.Slices.Memory.Drive != nil || (data.Slices.Memory.Repo != nil && workQueueRuntimeRole(data) != "dispatcher") {
 		return errors.New("work-queue: standalone persistent ledger/repository/drive writes require a trusted per-Claim delivery adapter")
 	}
 	return nil

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
@@ -144,9 +145,9 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 						"allowed-repos": "all",
 					},
 				},
-				RepoMemoryConfig: &RepoMemoryConfig{
+				Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
 					Memories: []RepoMemoryEntry{{ID: "memory"}},
-				},
+				}}},
 			},
 			expected: false,
 			desc:     "guard policy + repo-memory should NOT trigger proxy: repo-memory clones use direct git URLs, not GH_HOST",
@@ -209,9 +210,9 @@ func TestHasPreAgentStepsWithGHToken(t *testing.T) {
 		{
 			name: "repo-memory configured",
 			data: &WorkflowData{
-				RepoMemoryConfig: &RepoMemoryConfig{
+				Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
 					Memories: []RepoMemoryEntry{{ID: "memory"}},
-				},
+				}}},
 			},
 			expected: false,
 			// repo-memory clone steps use direct "git clone https://x-access-token:${GH_TOKEN}@..."
@@ -220,7 +221,7 @@ func TestHasPreAgentStepsWithGHToken(t *testing.T) {
 		{
 			name: "repo-memory with empty memories (no clone steps generated)",
 			data: &WorkflowData{
-				RepoMemoryConfig: &RepoMemoryConfig{},
+				Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{}}},
 			},
 			expected: false,
 		},

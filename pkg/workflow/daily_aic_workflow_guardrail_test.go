@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 )
 
@@ -641,18 +642,18 @@ func TestDailyAICRepoMemorySelectionAndValidation(t *testing.T) {
 	data := &WorkflowData{
 		Slices: FeatureSlices{
 			DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory},
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+				{ID: "first"},
+				{ID: "second"},
+			}}},
 		},
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
-			{ID: "first"},
-			{ID: "second"},
-		}},
 	}
 	entry, ok := dailyAICRepoMemoryEntry(data)
 	if !ok || entry.ID != "first" {
 		t.Fatalf("expected first configured repo-memory entry, got %+v", entry)
 	}
 
-	data.RepoMemoryConfig = nil
+	data.Slices.Memory.Repo = nil
 	if err := validateDailyAICredits(data); err == nil || !strings.Contains(err.Error(), "requires tools.repo-memory") {
 		t.Fatalf("expected imported repo-memory backend to require repo-memory, got %v", err)
 	}

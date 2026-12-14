@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -512,7 +513,7 @@ func TestBuildSafeOutputsSectionsLedgerTools(t *testing.T) {
 			require.Equal(t, tt.expected, extractToolNamesFromSections(t, sections))
 
 			for _, safeOutputs := range []*SafeOutputsConfig{nil, {NoOp: &NoOpConfig{}}} {
-				data := &WorkflowData{SafeOutputs: safeOutputs, LedgerConfig: config}
+				data := &WorkflowData{SafeOutputs: safeOutputs, Slices: FeatureSlices{Memory: memory.Config{Ledger: config}}}
 				names := extractToolNamesFromSections(t, NewCompiler().collectPromptSections(data))
 				require.Subset(t, names, tt.expected)
 				assert.ElementsMatch(t, names, collectSafeOutputsManifestTools(data))
