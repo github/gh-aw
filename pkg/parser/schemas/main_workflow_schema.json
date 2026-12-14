@@ -14814,7 +14814,8 @@
               },
               "pattern": {
                 "type": "string",
-                "description": "Go RE2 regular expression a provided string input must match. Anchor it with ^ and $ to constrain the whole value. Defaults are not checked."
+                "maxLength": 1024,
+                "description": "Go RE2 regular expression, at most 1024 bytes, that a provided string input must match. Anchor it with ^ and $ to constrain the whole value. Defaults are not checked."
               },
               "items": {
                 "type": "object",

@@ -30,7 +30,7 @@ Forces:
 - **Agent-chosen SQL:** queries must not be able to write, whatever the reader's Unity Catalog grants.
 - **Writer isolation:** the writer identity must never be available during the agent phase.
 - **Bounded jobs:** only jobs the workflow author approved may run, and a run must never be retried.
-- **No custom code:** the connector must be a declaration with no provider runtime code and no shared-infrastructure change.
+- **No custom code:** the connector must be a declaration with no provider runtime code. The only shared change allowed is a small, generic import-schema extension.
 - **Body-plain footer:** agent-supplied text published through `body-plain` carries a protected footer of up to about 500 characters (about 480 measured in CI). The footer counts against `maxLength`.
 
 ## Decision
@@ -55,6 +55,10 @@ Add an experimental, declaration-only connector, `.github/workflows/connectors/a
 5. **Pass MCP results through unchanged.**
    - The Databricks SQL MCP returns failed statements as `isError: false`, with `status.state: FAILED` in the payload.
    - The connector documents this for prompt authors and does not reinterpret results.
+6. **Constrain bound values with import-schema patterns.**
+   - The workspace `host` and `genie-space` are fixed into endpoint URLs and native tool names, so they are checked at compile time against anchored patterns: `^adb-[0-9]+\.[0-9]+\.azuredatabricks\.net$` and `^[0-9a-f]{32}$`.
+   - Import-schema had no `pattern` keyword, so this PR extends the shared contract: string inputs accept `pattern`, a Go RE2 expression of at most 1024 bytes, and the JSON schema now exposes top-level `maxLength` and `pattern`.
+   - Patterns apply only to supplied `with` values, not to defaults.
 
 ## Alternatives Considered
 
@@ -86,7 +90,7 @@ Add an experimental, declaration-only connector, `.github/workflows/connectors/a
 - Databricks reads and job hand-offs need no stored secrets or personal access tokens (PATs).
 - Agent-chosen SQL cannot write, enforced server-side.
 - Only granted job IDs can run. The writer token exists only in `safe_outputs`, and staged runs acquire none.
-- No runtime code and no shared-infrastructure change. Reuse uses a typed `import-schema`.
+- No provider runtime code. The only shared-infrastructure change is the generic import-schema `pattern` keyword (and top-level `maxLength` in the JSON schema), which any shared workflow can use. Reuse uses a typed `import-schema`.
 - Live validation against a real workspace covered:
   - SQL and Genie reads, and a write rejected server-side;
   - staged `run-job` with no token or run;

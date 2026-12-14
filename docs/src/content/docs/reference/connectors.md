@@ -1291,6 +1291,7 @@ Returned grounding text is untrusted and may contain private document content.
 The adapter does not independently verify document identity, completeness, freshness,
 source ACLs or sensitivity-label policy. The MCP content is not the REST
 activity/references envelope, and citation IDs do not authorize URL fetches.
+Approve disclosure to the agent and intended GitHub audience before live use.
 
 The golden stages one GitHub issue and makes no provider mutation. Staging does not
 suppress retrieval or its possible Azure/model charges. No plugin installation,
@@ -1306,7 +1307,9 @@ exact `jobs` allowlist of numeric job IDs as strings. Approve the workspace host
 `network.allowed`. Importing selects no tools.
 
 Both credentials are keyless `azure-oidc` routes for the Azure Databricks resource
-`2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default`. Create two Entra applications and add
+`2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default`. Set `azure-tenant-id` (default
+`vars.AZURE_DATABRICKS_TENANT_ID`) to the Entra tenant that owns the workspace and both
+applications; without it, neither token exchange can run. Create two Entra applications and add
 each to the workspace as a service principal:
 
 - **Reader** (`reader-client-id`, default `vars.AZURE_DATABRICKS_READER_CLIENT_ID`):
@@ -1353,7 +1356,7 @@ Report staged, not delivered.
 | --- | --- | --- |
 | `sql: [execute_sql_read_only]` | Managed SQL MCP, one SQL string of at most 4,000 characters | Databricks rejects writes server-side; the write-capable `execute_sql` is not declared. |
 | `sql: [poll_sql_result]` | Poll a long-running statement by `statement_id` | Same reader and warehouse. |
-| `genie: [query_space_<id>, poll_response_<id>]` | Natural-language question against the `genie-space` binding | Native names embed the Genie space ID. |
+| `genie: [query_space_<id>, poll_response_<id>]` | Natural-language question against the `genie-space` binding | Native names embed the Genie space ID. Supply `genie-space` before selecting `genie`; the unsupplied default compiles but every Genie call fails. |
 | `azure-databricks-run-job` | `POST /api/2.1/jobs/run-now` with `job_id` and job parameter `reason` | Exact `jobs` grant, `max` budget, never retried; projects `run-id` only. |
 
 SQL text is agent-chosen. Restrict what the reader can see with Unity Catalog grants

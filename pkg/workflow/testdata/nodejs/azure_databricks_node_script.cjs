@@ -4,6 +4,7 @@ require = require("node:module").createRequire(require("node:path").join(process
 
 const assert = require("node:assert/strict");
 const { decodePlan, executeConnector } = require(process.argv[1]);
+const { formatConnectorArguments } = require(require("node:path").join(require("node:path").dirname(process.argv[1]), "connector_content.cjs"));
 const fixture = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 const writer = decodePlan(fixture.plan).connection.credentials["job-runner"].secret;
 const env = { ["GH_AW_CONNECTOR_SECRET_" + writer]: "synthetic-token" };
@@ -36,10 +37,10 @@ const valid = { "job-id": fixture.job, reason: fixture.reason };
   assert.equal(forbiddenSecrets, 0);
   assert.equal(forbiddenHTTP, 0);
 
-  async function execute(body, status = 200) {
+  async function execute(body, status = 200, args = valid) {
     let calls = 0;
     try {
-      return await executeConnector(fixture.plan, "safe-output", "run-job", valid, {
+      return await executeConnector(fixture.plan, "safe-output", "run-job", args, {
         env,
         fetchImpl: async (target, init) => {
           calls++;
@@ -53,7 +54,7 @@ const valid = { "job-id": fixture.job, reason: fixture.reason };
           assert.deepEqual(Object.keys(sent).sort(), ["job_id", "job_parameters"]);
           assert.equal(sent.job_id, fixture.job);
           assert.deepEqual(Object.keys(sent.job_parameters), ["reason"]);
-          assert.ok(sent.job_parameters.reason.startsWith(fixture.reason));
+          assert.equal(sent.job_parameters.reason, args.reason);
           return new Response(body, { status });
         },
       });
@@ -67,4 +68,28 @@ const valid = { "job-id": fixture.job, reason: fixture.reason };
   // 9007199254740993 exceeds Number.MAX_SAFE_INTEGER; the shared parser rejects it after the POST.
   for (const body of ['{"run_id":"42"}', "{}", '{"run_id":9007199254740993}']) await assert.rejects(execute(body), rejectsWithoutAssertionFailure, body);
   for (const status of [403, 503]) await assert.rejects(execute('{"error_code":"X"}', status), rejectsWithoutAssertionFailure);
+
+  // body-plain publication: formatted reasons keep literal text and attribution within the 2,000-character bound.
+  process.env.GH_AW_WORKFLOW_NAME = "Trusted review";
+  process.env.GH_AW_WORKFLOW_ID = "trusted-review";
+  process.env.GITHUB_REPOSITORY = "owner/repo";
+  process.env.GITHUB_RUN_ID = "123";
+  const plan = decodePlan(fixture.plan);
+  const literal = "Rows x < y && y > z";
+  for (const footer of [true, false]) {
+    for (const reason of [fixture.reason, literal, "Rows: **bold**", "x".repeat(2000), "😀".repeat(2000)]) {
+      const args = formatConnectorArguments(plan, "run-job", { "job-id": fixture.job, reason }, { config: { footer } });
+      assert.equal(args["job-id"], fixture.job);
+      assert.ok(Array.from(args.reason).length <= 2000, "formatted reason must fit maxLength");
+      assert.ok(args.reason.includes("gh-aw-agentic-workflow: Trusted review"), "provenance must survive trimming");
+      assert.ok(!args.reason.includes("&lt;") && !args.reason.includes("&amp;"), "plain text must not be HTML-escaped");
+      assert.ok(!args.reason.includes("**"), "body-plain sends plain text, not Markdown");
+      if (reason.length < 100 && !reason.includes("**")) assert.ok(args.reason.startsWith(reason), "short literal reasons are kept verbatim");
+      const staged = await executeConnector(fixture.plan, "safe-output", "run-job", args, { ...forbidden, staged: true });
+      assert.deepEqual(JSON.parse(JSON.stringify(staged.request.arguments)), args);
+      assert.deepEqual({ ...(await execute(JSON.stringify({ run_id: 7 }), 200, args)).data }, { "run-id": 7 });
+    }
+  }
+  assert.equal(forbiddenSecrets, 0);
+  assert.equal(forbiddenHTTP, 0);
 })();
