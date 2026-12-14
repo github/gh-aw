@@ -89,7 +89,7 @@ func externalDetectorCodexRuntimeHome(arcDind, candidateMode bool) string {
 // buildExternalDetectorCodexCatalogSetup generates the direct-tool model catalog
 // inside the continue-on-error execution step so CLI/catalog failures honor detector
 // warn mode instead of hard-failing the detection job.
-func buildExternalDetectorCodexCatalogSetup(detectionData *WorkflowData, arcDind, candidateMode bool) string {
+func buildExternalDetectorCodexCatalogSetup(detectionData *EngineRun, arcDind, candidateMode bool) string {
 	managedHome := externalDetectorCodexManagedHome(arcDind)
 	// Unset CODEX_HOME for codex so it does not load the pre-written config.toml
 	// referencing model_catalog_json before models.json exists.
