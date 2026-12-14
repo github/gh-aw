@@ -144,6 +144,8 @@ func newRemoteDispatchWorkflowFetch(ctx context.Context, content string, spec *W
 	return &remoteDispatchWorkflowFetch{ctx: ctx, owner: parts[0], repo: parts[1], ref: ref, workflowBaseDir: getParentDir(spec.WorkflowPath), targetDir: targetDir, absTargetDir: absTargetDir, spec: spec, verbose: verbose, force: force, tracker: tracker, downloader: downloader, workflowNames: workflowNames}, true
 }
 
+// resolveRemoteWorkflowRef returns spec.Version, resolving and persisting the
+// source repository default branch (falling back to "main") when it is unset.
 func resolveRemoteWorkflowRef(ctx context.Context, spec *WorkflowSpec) string {
 	if spec.Version != "" {
 		return spec.Version
@@ -508,17 +510,7 @@ func fetchAndSaveRemoteCallWorkflows(ctx context.Context, content string, spec *
 		return nil
 	}
 	owner, repo := parts[0], parts[1]
-	ref := spec.Version
-	if ref == "" {
-		defaultBranch, err := getRepoDefaultBranch(ctx, spec.RepoSlug)
-		if err != nil {
-			remoteWorkflowLog.Printf("Failed to resolve default branch for %s, falling back to 'main': %v", spec.RepoSlug, err)
-			ref = "main"
-		} else {
-			ref = defaultBranch
-		}
-		spec.Version = ref
-	}
+	ref := resolveRemoteWorkflowRef(ctx, spec)
 
 	workflowNames := extractCallWorkflowNames(content)
 	if len(workflowNames) == 0 {
