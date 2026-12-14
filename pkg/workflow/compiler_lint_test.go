@@ -760,7 +760,9 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				require.NoError(t, os.MkdirAll(configDir, 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(configDir, "aw.json"), []byte(`{"strict":true}`), 0o600))
 			}
-			resolvedPolicy, err := compiler.resolveWorkflowPolicy(document.FrontmatterResult().Frontmatter, nil)
+			parseCompiler := NewCompiler()
+			parseCompiler.SetStrictMode(policy == "authored")
+			resolvedPolicy, err := parseCompiler.resolveWorkflowPolicy(document.FrontmatterResult().Frontmatter, nil)
 			require.NoError(t, err)
 			data := &WorkflowData{
 				SourceDocument:    document,
@@ -768,6 +770,8 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				ParsedFrontmatter: &FrontmatterConfig{},
 				Slices:            FeatureSlices{WorkflowPolicy: resolvedPolicy},
 			}
+			compiler.resetForCompile(data, "test.md")
+			defer compiler.clearCompileState()
 			err = compiler.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
 			if policy == "authored" {
 				require.NoError(t, err)

@@ -339,7 +339,7 @@ tools:
 			workflowData, err := compiler.ParseWorkflowString(markdown, "workflow.md")
 			require.NoError(t, err)
 
-			workflowData.Slices.WorkflowPolicy.StrictDisabled = false
+			compiler.SetStrictMode(true)
 			require.NotNil(t, workflowData.ParsedTools)
 			require.NotNil(t, workflowData.ParsedTools.GitHub)
 			workflowData.ParsedTools.GitHub.PrivateToPublicFlows = "allow"
