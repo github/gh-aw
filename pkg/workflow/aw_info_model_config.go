@@ -88,16 +88,17 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (st
 		if !slices.ContainsFunc(allowed, containsExpression) && !slices.ContainsFunc(blocked, containsExpression) {
 			config.Models = &awInfoModelPolicy{Allowed: append([]string{}, allowed...), Blocked: append([]string{}, blocked...)}
 		}
+		creditLimit := data.Slices.Budgets.MaxAICredits
 		switch {
-		case data.EngineConfig != nil && data.EngineConfig.MaxAICredits > 0:
-			budget = strconv.FormatInt(data.EngineConfig.MaxAICredits, 10)
+		case creditLimit.Numeric > 0:
+			budget = strconv.FormatInt(creditLimit.Numeric, 10)
 			config.MaxAICreditsSource = "frontmatter"
-		case data.EngineConfig == nil || data.EngineConfig.MaxAICredits == 0:
+		case creditLimit.Numeric == 0:
 			env := map[string]string{}
 			applyDefaultMaxAICreditsEnvToMap(env, data)
 			budget = env[awfMaxAICreditsVarName]
 			config.MaxAICreditsSource = "default"
-			if raw, ok := data.RawFrontmatter["max-ai-credits"].(string); ok && data.DryRun && raw == budget {
+			if data.DryRun && creditLimit.IsExpression() && creditLimit.Expression == budget {
 				config.MaxAICreditsSource = "frontmatter"
 			}
 		}

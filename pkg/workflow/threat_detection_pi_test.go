@@ -102,7 +102,7 @@ func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
 	require.Equal(t, data.Model, detector.Model)
 	require.Equal(t, "https://openrouter.ai/api/v1", detector.EngineConfig.Env["OPENAI_BASE_URL"])
 	require.Equal(t, "10000", detector.EngineConfig.Env["GH_AW_PI_GATEWAY_FALLBACK_PORT"])
-	require.Equal(t, defaultThreatDetectionMaxTurns, detector.EngineConfig.MaxRuns)
+	require.Equal(t, defaultThreatDetectionMaxTurns, detector.Slices.Budgets.MaxRuns)
 	require.Empty(t, detector.EngineConfig.Command)
 	require.Empty(t, detector.EngineConfig.Driver)
 	require.JSONEq(t, `{"model":{"api":"openai-completions"}}`, detector.EngineConfig.Config)

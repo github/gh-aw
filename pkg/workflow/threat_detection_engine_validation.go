@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 )
 
 // The bundled path never silently substitutes a harness. Keep legacy inline
@@ -31,7 +32,7 @@ func (c *Compiler) validateBundledDetectionEngine(data *WorkflowData) error {
 		if config.Command != "" {
 			return errors.New("bundled agy detection does not yet support engine.command; use the verified default installation or select an explicit copilot, claude, or codex detector")
 		}
-		if err := validateAgyEngineConfig(config); err != nil {
+		if err := validateAgyEngineConfig(config, budgets.Config{}); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
