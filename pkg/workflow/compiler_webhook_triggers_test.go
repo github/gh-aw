@@ -258,8 +258,8 @@ func TestGatewayExclusiveRouteCannotBeBypassedByPreparsedData(t *testing.T) {
 		func(data *WorkflowData) { data.On += "\n  push: {}\n" },
 		func(data *WorkflowData) { data.On = "on:\n  workflow_call:\n" },
 		func(data *WorkflowData) { data.On = "on:\n  repository_dispatch: {}\n" },
-		func(data *WorkflowData) { data.Command = []string{"review"} },
-		func(data *WorkflowData) { data.LabelCommand = []string{"review"} },
+		func(data *WorkflowData) { data.Slices.Commands.Slash.Names = []string{"review"} },
+		func(data *WorkflowData) { data.Slices.Commands.Label.Names = []string{"review"} },
 	} {
 		data, err := newWebhookCompiler().ParseWorkflowString(webhookWorkflow("strict: false\non:\n  gateway-dispatch:\n    slash-command: review\n"), "exclusive.md")
 		require.NoError(t, err)

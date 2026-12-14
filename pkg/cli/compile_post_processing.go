@@ -360,12 +360,12 @@ func displayCentralizedSlashCommandRecommendation(compiler *workflow.Compiler, w
 	totalSlashCommands := 0
 	nonCentralizedSlashCommands := 0
 	for _, wd := range workflowDataList {
-		if wd == nil || len(wd.Command) == 0 {
+		if wd == nil || !wd.Slices.Commands.Slash.Enabled() {
 			continue
 		}
-		totalSlashCommands += len(wd.Command)
-		if !wd.CommandCentralized {
-			nonCentralizedSlashCommands += len(wd.Command)
+		totalSlashCommands += len(wd.Slices.Commands.Slash.Names)
+		if !wd.Slices.Commands.Slash.Centralized {
+			nonCentralizedSlashCommands += len(wd.Slices.Commands.Slash.Names)
 		}
 	}
 

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/require"
 )
 
@@ -92,11 +93,15 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
 	data := []*WorkflowData{{
-		WorkflowID:         "test",
-		Command:            []string{"test"},
-		CommandEvents:      []string{"issue_comment"},
-		CommandCentralized: true,
+		WorkflowID: "test",
 		Slices: FeatureSlices{
+			Commands: commands.Config{
+				Slash: commands.SlashConfig{
+					Names:       []string{"test"},
+					Events:      []string{"issue_comment"},
+					Centralized: true,
+				},
+			},
 			WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"issues": true}),
 			Checkout:  checkout.Resolved{Entries: []*CheckoutConfig{{Repository: "my-org/target-repo", Current: true}}},
 		},

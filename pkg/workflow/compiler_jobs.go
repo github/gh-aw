@@ -514,7 +514,7 @@ func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, front
 	needsPermissionCheck := c.needsRoleCheck(data, frontmatter)
 	hasStopTime := data.Slices.RunGating.HasStopTime()
 	hasSkipConditions := skipConditionsRequirePreActivationJob(data)
-	hasCommandTrigger := len(data.Command) > 0
+	hasCommandTrigger := data.Slices.Commands.Slash.Enabled()
 	hasRateLimit := data.Slices.TriggerAccess.RateLimit != nil
 	hasCooldown := data.Slices.RunGating.HasCooldown()
 	hasOnSteps := len(data.Slices.ActivationHooks.Steps) > 0

@@ -3,7 +3,6 @@ package workflow
 import (
 	"fmt"
 	"maps"
-	"os"
 	"strings"
 	"time"
 
@@ -21,10 +20,10 @@ var toolsLog = logger.New("workflow:tools")
 func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error {
 	toolsLog.Printf("Applying defaults to workflow: name=%s, path=%s", data.Name, markdownPath)
 
-	isCommandTrigger, isLabelCommandTrigger := detectTriggerType(data, markdownPath)
+	isCommandTrigger := data.On == "" && data.Slices.Commands.HasAny()
 
 	if data.On == "" {
-		if err := c.applyDefaultOnSection(data, isCommandTrigger, isLabelCommandTrigger); err != nil {
+		if err := c.applyDefaultOnSection(data); err != nil {
 			return err
 		}
 	}
@@ -33,7 +32,7 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 		data.On = c.injectWorkflowDispatchForIssue(data.On)
 	}
 
-	data.Concurrency = GenerateConcurrencyConfig(data, isCommandTrigger || isLabelCommandTrigger)
+	data.Concurrency = GenerateConcurrencyConfig(data, isCommandTrigger)
 
 	if data.RunName == "" {
 		data.RunName = fmt.Sprintf("run-name: %q", data.Name)
@@ -100,56 +99,13 @@ func collectExplicitlyDisabledTools(tools map[string]any) map[string]struct{} {
 	return disabled
 }
 
-// detectTriggerType checks whether the workflow is a slash_command/command or label_command trigger
-// by inspecting already-parsed WorkflowData fields and, if needed, reading the frontmatter from disk.
-// It is intentionally a free function (not a *Compiler method) because it reads only WorkflowData
-// and on-disk frontmatter and has no dependency on Compiler state.
-func detectTriggerType(data *WorkflowData, markdownPath string) (isCommand, isLabelCommand bool) {
-	if data.On != "" {
-		return false, false
-	}
-	if len(data.Command) > 0 {
-		return true, false
-	}
-	if len(data.LabelCommand) > 0 {
-		return false, true
-	}
-	// Fall back to reading the frontmatter file
-	content, err := os.ReadFile(markdownPath)
-	if err != nil {
-		return false, false
-	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
-	if err != nil {
-		return false, false
-	}
-	onValue, exists := result.Frontmatter["on"]
-	if !exists {
-		return false, false
-	}
-	onMap, ok := onValue.(map[string]any)
-	if !ok {
-		return false, false
-	}
-	if _, has := onMap["slash_command"]; has {
-		return true, false
-	}
-	if _, has := onMap["command"]; has {
-		return true, false
-	}
-	if _, has := onMap["label_command"]; has {
-		return false, true
-	}
-	return false, false
-}
-
 // applyDefaultOnSection sets data.On when it is empty by dispatching to the appropriate
 // trigger handler (command, label-command, or the catch-all polling schedule).
-func (c *Compiler) applyDefaultOnSection(data *WorkflowData, isCommand, isLabelCommand bool) error {
-	if isCommand {
+func (c *Compiler) applyDefaultOnSection(data *WorkflowData) error {
+	if data.Slices.Commands.Slash.Enabled() {
 		return c.applyCommandTriggerOnSection(data)
 	}
-	if isLabelCommand {
+	if data.Slices.Commands.Label.Enabled() {
 		return c.applyLabelCommandTriggerOnSection(data)
 	}
 	data.On = `on:
@@ -211,26 +167,27 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 	data.On = yamlStr
 
 	// Add conditional logic for command workflows unless centralized mode is enabled.
-	if !data.CommandCentralized {
+	cmds := data.Slices.Commands
+	if !cmds.Slash.Centralized {
 		// Inherited search gates used to be present in the other-events map.
-		hasOtherEvents := len(data.CommandOtherEvents) > 0 || hasSkipConditionsSearchGate(data)
-		commandConditionTree, err := buildEventAwareCommandCondition(data.Command, data.CommandEvents, hasOtherEvents)
+		hasOtherEvents := len(cmds.Slash.OtherEvents) > 0 || hasSkipConditionsSearchGate(data)
+		commandConditionTree, err := buildEventAwareCommandCondition(cmds.Slash.Names, cmds.Slash.Events, hasOtherEvents)
 		if err != nil {
 			return fmt.Errorf("failed to build command condition: %w", err)
 		}
 
 		derivedConditionTree := commandConditionTree
-		if len(data.LabelCommand) > 0 {
-			labelConditionTree, err := buildLabelCommandCondition(data.LabelCommand, data.LabelCommandEvents, false)
+		if cmds.Label.Enabled() {
+			labelConditionTree, err := buildLabelCommandCondition(cmds.Label.Names, cmds.Label.Events, false)
 			if err != nil {
 				return fmt.Errorf("failed to build combined label-command condition: %w", err)
 			}
 			derivedConditionTree = &OrNode{Left: commandConditionTree, Right: labelConditionTree}
 		}
 		data.If = RenderCondition(BuildConditionTree(data.If, derivedConditionTree.Render()))
-	} else if len(data.LabelCommand) > 0 {
+	} else if cmds.Label.Enabled() {
 		// Centralized command mode: label checks for dispatches derive from aw_context metadata.
-		labelConditionTree, err := buildDispatchLabelCommandCondition(data.LabelCommand, data.LabelCommandEvents)
+		labelConditionTree, err := buildDispatchLabelCommandCondition(cmds.Label.Names, cmds.Label.Events)
 		if err != nil {
 			return fmt.Errorf("failed to build label-command condition: %w", err)
 		}
@@ -243,10 +200,11 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 // In centralized mode it uses workflow_dispatch; in decentralized mode it merges comment events.
 // If label_command is also configured alongside the command trigger, it merges label events too.
 func (c *Compiler) buildCommandTriggerEventsMap(data *WorkflowData) (map[string]any, error) {
+	cmds := data.Slices.Commands
 	commandEventsMap := make(map[string]any)
-	if data.CommandCentralized {
-		if len(data.CommandOtherEvents) > 0 {
-			maps.Copy(commandEventsMap, data.CommandOtherEvents)
+	if cmds.Slash.Centralized {
+		if len(cmds.Slash.OtherEvents) > 0 {
+			maps.Copy(commandEventsMap, cmds.Slash.OtherEvents)
 		}
 		if _, hasWorkflowDispatch := commandEventsMap["workflow_dispatch"]; !hasWorkflowDispatch {
 			commandEventsMap["workflow_dispatch"] = nil
@@ -254,15 +212,15 @@ func (c *Compiler) buildCommandTriggerEventsMap(data *WorkflowData) (map[string]
 		return commandEventsMap, nil
 	}
 	// Decentralized: merge comment events for YAML (combines pull_request_comment → issue_comment)
-	for _, event := range MergeEventsForYAML(FilterCommentEvents(data.CommandEvents)) {
+	for _, event := range MergeEventsForYAML(FilterCommentEvents(cmds.Slash.Events)) {
 		commandEventsMap[event.EventName] = map[string]any{"types": event.Types}
 	}
-	if len(data.CommandOtherEvents) > 0 {
-		maps.Copy(commandEventsMap, data.CommandOtherEvents)
+	if len(cmds.Slash.OtherEvents) > 0 {
+		maps.Copy(commandEventsMap, cmds.Slash.OtherEvents)
 	}
 	// Merge label events if label_command is configured alongside slash_command.
-	if len(data.LabelCommand) > 0 {
-		for _, eventName := range FilterLabelCommandEvents(data.LabelCommandEvents) {
+	if cmds.Label.Enabled() {
+		for _, eventName := range FilterLabelCommandEvents(cmds.Label.Events) {
 			if existingAny, ok := commandEventsMap[eventName]; ok {
 				if existingMap, ok := existingAny.(map[string]any); ok {
 					switch t := existingMap["types"].(type) {
@@ -307,13 +265,14 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	data.On = yamlStr
 
 	// Build the label-command condition
-	hasOtherEvents := len(data.LabelCommandOtherEvents) > 0 || hasSkipConditionsSearchGate(data)
-	labelConditionTree, err := buildLabelCommandCondition(data.LabelCommand, data.LabelCommandEvents, hasOtherEvents)
+	label := data.Slices.Commands.Label
+	hasOtherEvents := len(label.OtherEvents) > 0 || hasSkipConditionsSearchGate(data)
+	labelConditionTree, err := buildLabelCommandCondition(label.Names, label.Events, hasOtherEvents)
 	if err != nil {
 		return fmt.Errorf("failed to build label-command condition: %w", err)
 	}
-	if data.LabelCommandDecentralized {
-		labelConditionTree, err = buildDispatchLabelCommandCondition(data.LabelCommand, data.LabelCommandEvents)
+	if label.Decentralized {
+		labelConditionTree, err = buildDispatchLabelCommandCondition(label.Names, label.Events)
 		if err != nil {
 			return fmt.Errorf("failed to build decentralized label-command condition: %w", err)
 		}
@@ -327,20 +286,21 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 // The returned bool is true when a workflow_dispatch item-number input was added, requiring
 // the caller to set data.HasDispatchItemNumber.
 func (c *Compiler) buildLabelCommandEventsMap(data *WorkflowData) (map[string]any, bool) {
+	label := data.Slices.Commands.Label
 	labelEventsMap := make(map[string]any)
-	if data.LabelCommandDecentralized {
-		if len(data.LabelCommandOtherEvents) > 0 {
-			maps.Copy(labelEventsMap, data.LabelCommandOtherEvents)
+	if label.Decentralized {
+		if len(label.OtherEvents) > 0 {
+			maps.Copy(labelEventsMap, label.OtherEvents)
 		}
 		hasDispatch := ensureWorkflowDispatchItemNumberInput(labelEventsMap)
 		return labelEventsMap, hasDispatch
 	}
 	// Generate events: issues, pull_request, discussion with types: [labeled]
-	for _, eventName := range FilterLabelCommandEvents(data.LabelCommandEvents) {
+	for _, eventName := range FilterLabelCommandEvents(label.Events) {
 		labelEventsMap[eventName] = map[string]any{"types": []any{"labeled"}}
 	}
 	hasDispatch := ensureWorkflowDispatchItemNumberInput(labelEventsMap)
-	mergeLabelCommandOtherEvents(labelEventsMap, data.LabelCommandOtherEvents)
+	mergeLabelCommandOtherEvents(labelEventsMap, label.OtherEvents)
 	return labelEventsMap, hasDispatch
 }
 
