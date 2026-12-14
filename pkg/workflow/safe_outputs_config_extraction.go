@@ -127,10 +127,10 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 			}
 
 			// Preserve the extraction order around the legacy advisory parsers.
-			markReadyHandler.typed.decode(c, config, outputMap)
+			c.decodeTypedSafeOutputs(config, outputMap, false)
 			config.CreateSecurityAdvisory = c.parseCreateSecurityAdvisoryConfig(outputMap)
 			config.AddSecurityAdvisoryComment = c.parseAddSecurityAdvisoryCommentConfig(outputMap)
-			approveRunHandler.typed.decode(c, config, outputMap)
+			c.decodeTypedSafeOutputs(config, outputMap, true)
 
 			// Handle dismiss-pull-request-review (and dismiss-review alias)
 			dismissPRReviewConfig := c.parseDismissPullRequestReviewConfig(outputMap)

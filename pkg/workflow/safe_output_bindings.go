@@ -3,13 +3,14 @@ package workflow
 // A binding keeps the concrete field and its decoder paired. StructField remains
 // a metadata key for legacy callers, never a reflective lookup for these rows.
 type safeOutputBinding struct {
-	base        func(*SafeOutputsConfig) *BaseSafeOutputConfig
-	decode      func(*Compiler, *SafeOutputsConfig, map[string]any)
-	set         func(*SafeOutputsConfig, any) bool
-	merge       func(*SafeOutputsConfig, *SafeOutputsConfig)
-	build       handlerBuilder
-	constraints toolConstraintBuilder
-	repoTarget  repoTargetAccessor
+	base                  func(*SafeOutputsConfig) *BaseSafeOutputConfig
+	decode                func(*Compiler, *SafeOutputsConfig, map[string]any)
+	decodeAfterAdvisories bool
+	set                   func(*SafeOutputsConfig, any) bool
+	merge                 func(*SafeOutputsConfig, *SafeOutputsConfig)
+	build                 handlerBuilder
+	constraints           toolConstraintBuilder
+	repoTarget            repoTargetAccessor
 }
 
 type staticSafeOutput[T any] struct {
@@ -17,6 +18,7 @@ type staticSafeOutput[T any] struct {
 	field                    func(*SafeOutputsConfig) **T
 	base                     func(*T) *BaseSafeOutputConfig
 	parse                    func(*Compiler, map[string]any) *T
+	decodeAfterAdvisories    bool
 	permissions              func(*T, bool) *Permissions
 	build                    func(*SafeOutputsConfig, *T) map[string]any
 	constraints              toolConstraintBuilder
@@ -37,6 +39,7 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 			decode: func(c *Compiler, cfg *SafeOutputsConfig, raw map[string]any) {
 				*s.field(cfg) = s.parse(c, raw)
 			},
+			decodeAfterAdvisories: s.decodeAfterAdvisories,
 			set: func(cfg *SafeOutputsConfig, value any) bool {
 				v, ok := value.(*T)
 				if cfg == nil || !ok {
@@ -67,6 +70,14 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 			v := *s.field(cfg)
 			return s.permissions(v, isHandlerStaged(templatableBoolIsTrue(cfg.Staged), s.base(v).Staged))
 		},
+	}
+}
+
+func (c *Compiler) decodeTypedSafeOutputs(cfg *SafeOutputsConfig, raw map[string]any, afterAdvisories bool) {
+	for _, handler := range typedSafeOutputHandlers {
+		if handler.typed.decodeAfterAdvisories == afterAdvisories {
+			handler.typed.decode(c, cfg, raw)
+		}
 	}
 }
 
@@ -115,12 +126,13 @@ var markReadyHandler = staticSafeOutput[MarkPullRequestAsReadyForReviewConfig]{
 }.descriptor()
 
 var approveRunHandler = staticSafeOutput[ApproveWorkflowRunConfig]{
-	key:       "approve-workflow-run",
-	fieldName: "ApproveWorkflowRun",
-	toolName:  "approve_workflow_run",
-	field:     func(cfg *SafeOutputsConfig) **ApproveWorkflowRunConfig { return &cfg.ApproveWorkflowRun },
-	base:      func(c *ApproveWorkflowRunConfig) *BaseSafeOutputConfig { return &c.BaseSafeOutputConfig },
-	parse:     (*Compiler).parseApproveWorkflowRunConfig,
+	decodeAfterAdvisories: true,
+	key:                   "approve-workflow-run",
+	fieldName:             "ApproveWorkflowRun",
+	toolName:              "approve_workflow_run",
+	field:                 func(cfg *SafeOutputsConfig) **ApproveWorkflowRunConfig { return &cfg.ApproveWorkflowRun },
+	base:                  func(c *ApproveWorkflowRunConfig) *BaseSafeOutputConfig { return &c.BaseSafeOutputConfig },
+	parse:                 (*Compiler).parseApproveWorkflowRunConfig,
 	permissions: func(c *ApproveWorkflowRunConfig, staged bool) *Permissions {
 		if staged {
 			return nil
