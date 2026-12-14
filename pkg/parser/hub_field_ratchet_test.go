@@ -40,7 +40,7 @@ func TestHubStructFieldCountRatchet(t *testing.T) {
 				t,
 				got,
 				tc.maxFields,
-				"%s has %d root fields (cap %d): put new features in a standalone feature slice under pkg/workflow/feature/<name>/ (see DEVGUIDE.md) instead of adding flattened fields to shared hub structs, and lower this cap as migrations delete fields",
+				"%s has %d root fields (cap %d): merge Frontmatters and YAMLWorkflowImports in the owning compiler subsystem or feature slice, not the parser (see DEVGUIDE.md). Lower the cap when removing fields.",
 				tc.name,
 				got,
 				tc.maxFields,

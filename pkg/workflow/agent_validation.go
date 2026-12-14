@@ -164,10 +164,7 @@ func (c *Compiler) validateContextWindowSupport(engineConfig *EngineConfig, engi
 }
 
 // validateMaxContinuationsSupport validates that max-continuations is only used with engines that support this feature
-func (c *Compiler) validateMaxContinuationsSupport(frontmatter map[string]any, engine CodingAgentEngine) error {
-	// Check if max-continuations is specified in the engine config
-	_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
-
+func (c *Compiler) validateMaxContinuationsSupport(engineConfig *EngineConfig, engine CodingAgentEngine) error {
 	hasMaxContinuations := engineConfig != nil && engineConfig.MaxContinuations != 0
 
 	if hasMaxContinuations {
@@ -303,9 +300,7 @@ func (c *Compiler) validateWebSearchSupport(tools *Tools, engine CodingAgentEngi
 
 // validateBareModeSupport validates that bare mode is only used with engines that support this feature.
 // Emits a warning and has no effect on engines that do not support bare mode.
-func (c *Compiler) validateBareModeSupport(frontmatter map[string]any, engine CodingAgentEngine) {
-	_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
-
+func (c *Compiler) validateBareModeSupport(engineConfig *EngineConfig, engine CodingAgentEngine) {
 	if engineConfig == nil || !engineConfig.Bare {
 		// bare mode not requested, no validation needed
 		return
