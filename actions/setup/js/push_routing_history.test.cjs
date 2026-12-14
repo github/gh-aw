@@ -2997,6 +2997,111 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(remoteState(remote).unexplained).toBe(0);
     expect(remoteRuns(remote)).toMatchObject([{ run: "9001", note, counted: false, unexplained: false }]);
   });
+
+  it("counts a confirmed threat failure as a model loss even when routing_environment is YES, and rejects untrusted threat events", async () => {
+    const remote = bareRemote();
+    const session = sessionFile("threat-env-yes", "failure", { number: 1 });
+    const events = [
+      {
+        type: "detection.result",
+        data: { jobResult: "failure", conclusion: "failure", reason: "threat_detected", promptInjection: true },
+        provenance: { component: "detection", phase: "detection", path: "usage/detection/detection_result.json", index: 0 },
+      },
+      { type: "eval.result", data: { id: "routing_environment", answer: "YES" }, provenance: { component: "eval", phase: "evals" } },
+    ];
+    fs.appendFileSync(session, events.map(event => `${JSON.stringify(event)}\n`).join(""));
+
+    await save(remote, 1, "failure", { session });
+    expect(remoteRuns(remote)).toMatchObject([{ run: "9001", outcome: "failure", counted: true, unexplained: false, note: null, environment: "YES" }]);
+    expect(remoteState(remote).scopes["copilot/cost/shared"].pairs[PAIR].summary.last_ok).toBe(false);
+    expect(remoteState(remote).unexplained).toBe(0);
+
+    // Fallback detection file with a boolean threat flag also prevents environment excusal.
+    const fallbackFlagSession = sessionFile("threat-fallback-flag", "failure", { number: 2 });
+    fs.appendFileSync(
+      fallbackFlagSession,
+      [
+        {
+          type: "detection.result",
+          data: { secretLeak: true },
+          provenance: { component: "detection", phase: "detection", path: "threat-detection/detection_result.json", index: 0 },
+        },
+        { type: "eval.result", data: { id: "routing_environment", answer: "YES" }, provenance: { component: "eval", phase: "evals" } },
+      ]
+        .map(event => `${JSON.stringify(event)}\n`)
+        .join("")
+    );
+    await save(remote, 2, "failure", { session: fallbackFlagSession });
+    expect(remoteRuns(remote).at(-1)).toMatchObject({ run: "9002", outcome: "failure", counted: true, note: null, environment: "YES" });
+
+    // Spoofed agent detection event and untrusted fallback reason do not block normal environment_failure excusal.
+    const untrustedSession = sessionFile("threat-untrusted", "failure", { number: 3 });
+    fs.appendFileSync(
+      untrustedSession,
+      [
+        {
+          type: "detection.result",
+          data: { reason: "threat_detected", promptInjection: true },
+          provenance: { component: "agent", phase: "agent", path: "agent-session.jsonl", index: 0 },
+        },
+        {
+          type: "detection.result",
+          data: { reason: "threat_detected", promptInjection: false, secretLeak: false, maliciousPatch: false },
+          provenance: { component: "detection", phase: "detection", path: "threat-detection/detection_result.json", index: 0 },
+        },
+        { type: "eval.result", data: { id: "routing_environment", answer: "YES" }, provenance: { component: "eval", phase: "evals" } },
+      ]
+        .map(event => `${JSON.stringify(event)}\n`)
+        .join("")
+    );
+    await save(remote, 3, "failure", { session: untrustedSession });
+    expect(remoteRuns(remote).at(-1)).toMatchObject({ run: "9003", outcome: "failure", counted: false, note: "environment_failure", environment: "YES" });
+  });
+
+  it("degrades an unpaired confirmed threat failure to unknown_evidence instead of excusing it with environment YES", async () => {
+    const remote = bareRemote();
+    const file = path.join(root, "threat-missing-wire-model.jsonl");
+    const events = [
+      {
+        type: "firewall.model_routing",
+        data: { stage: "selection", selectedProvider: "copilot", selectedEffort: "high" },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl" },
+      },
+      {
+        type: "detection.result",
+        data: { jobResult: "failure", conclusion: "failure", reason: "threat_detected" },
+        provenance: { component: "detection", phase: "detection", path: "usage/detection/detection_result.json", index: 0 },
+      },
+      { type: "routing.observation", data: { outcome: "failure" }, provenance: { component: "collector", phase: "conclusion" } },
+      { type: "eval.result", data: { id: "routing_environment", answer: "YES" }, provenance: { component: "eval", phase: "evals" } },
+    ];
+    fs.writeFileSync(file, events.map(event => `${JSON.stringify(event)}\n`).join(""));
+
+    await save(remote, 1, null, { github: fakeGitHub(remote), exploreAllowed: false, session: file });
+    expect(remoteState(remote).unexplained).toBe(1);
+    expect(remoteRuns(remote)).toMatchObject([{ run: "9001", pair: null, outcome: "skip", note: "unknown_evidence", counted: false, unexplained: true }]);
+  });
+
+  it("counts a serialized confirmed threat finding end-to-end through writeUnifiedSession even when routing_environment is YES", async () => {
+    const remote = bareRemote();
+    const dir = path.join(root, "serialized-threat-e2e");
+    const fixturePair = "github-copilot/gpt-5.6-luna@max";
+    fs.cpSync(fixtures.runDir("39147795806"), dir, { recursive: true, filter: file => path.basename(file) !== "aw_session.jsonl" });
+    fs.writeFileSync(path.join(dir, "agent_output.json"), JSON.stringify({ items: [{ type: "create_issue" }], errors: [] }));
+    fs.writeFileSync(path.join(dir, "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl"), `${JSON.stringify(ordinaryReceipt(9001, { pair: fixturePair }))}\n`);
+    fs.mkdirSync(path.join(dir, "usage/detection"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "usage/detection/detection_result.json"), JSON.stringify({ job_result: "failure", conclusion: "failure", reason: "threat_detected", prompt_injection: true }));
+    fs.mkdirSync(path.join(dir, "evals"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "evals/evals.jsonl"), `${JSON.stringify({ id: "routing_environment", answer: "YES", runid: "9001" })}\n`);
+    const outputPath = path.join(dir, "usage/aw_session.jsonl");
+    const jobResults = JSON.stringify({ activation: { result: "success" }, agent: { result: "success" }, safe_outputs: { result: "skipped" } });
+    writeUnifiedSession({ rootDir: dir, outputPath, warn: () => {}, dailyAIC: {}, admission: {}, jobDurations: {}, jobResults, executionIdentity: { runId: "9001", runAttempt: 1 }, routingObservation: true });
+
+    await save(remote, 1, null, { session: outputPath });
+    expect(remoteRuns(remote)).toMatchObject([{ run: "9001", pair: fixturePair, outcome: "failure", counted: true, unexplained: false, note: null, environment: "YES" }]);
+    expect(remoteState(remote).scopes["copilot/cost/shared"].pairs[fixturePair].summary.last_ok).toBe(false);
+    expect(remoteState(remote).unexplained).toBe(0);
+  });
 });
 
 describe("reconciliation phase boundaries and pure post-reducer annotation", () => {
