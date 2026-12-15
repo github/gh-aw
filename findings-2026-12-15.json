@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-15",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/patterns/multi-repo-ops.md",
+      "docs/src/content/docs/reference/frontmatter.md (first ~100 lines)"
+    ],
+    "cli": ["gh aw compile (help output)"],
+    "messages": [
+      ".github/workflows/technical-doc-writer.md",
+      ".github/workflows/stale-pr-cleanup.md"
+    ],
+    "validation": ["pkg/workflow/lsp_validation.go"]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "multi-repo-ops.md: precise side-repo definition, diagram, runnable example, explicit security constraints",
+    "stale-pr-cleanup.md: closure comments give reason, reopen path and run ID; run-failure states consequence",
+    "lsp_validation.go: version errors use NewValidationError with field path and remedy"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "pkg/workflow/lsp_validation.go",
+      "priority": "high",
+      "issue": "Plain fmt.Errorf/errors.New errors (lines 24, 42, 59, 62, 89, 91) lack field path/remedy; internal 'bundled LSP pins' wording; duplicate pins check"
+    },
+    {
+      "file": "docs/src/content/docs/patterns/multi-repo-ops.md",
+      "priority": "medium",
+      "issue": "Line 46 grammar; dense advisory steps 1 and 4; Best Practices paragraph at line 173"
+    }
+  ],
+  "other_observations": [
+    "technical-doc-writer.md run-failure/run-success messages are casual (private workflow, low priority)",
+    "compile help --dry-run flag text is ~110 words in one line (already tracked)",
+    "2026-12-14 tasks (samples_validation.go, scooby-doo-worker.md) were never filed; still pending"
+  ],
+  "issue_filed": "so_kYOJb9UESFC4"
+}

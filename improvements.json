@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-14",
+  "last_updated": "2026-12-15",
   "pending_tasks": [
+    {
+      "file": "pkg/workflow/lsp_validation.go",
+      "created": "2026-12-15",
+      "status": "pending",
+      "issue": "Filed in 2026-12-15 issue (so_kYOJb9UESFC4). Lines 24/42 internal 'load bundled TypeScript LSP pins' error, duplicated; line 59 and 62 plain errors without NewValidationError; lines 89/91 engine errors lack remedy. Keep test substrings."
+    },
+    {
+      "file": "docs/src/content/docs/patterns/multi-repo-ops.md",
+      "created": "2026-12-15",
+      "status": "pending",
+      "issue": "Filed in 2026-12-15 issue. Line 46 'Slash commands ... require' grammar; advisory steps 1 and 4 (lines 52-57) are dense; Best Practices (line 173) single paragraph -> bullets."
+    },
     {
       "file": "pkg/workflow/samples_validation.go",
       "created": "2026-12-14",
