@@ -166,6 +166,11 @@ func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name s
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_TYPE: %q\n", name),
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_CONFIG: %q\n", string(configuration)),
 		"          GH_AW_CLAIM_ADAPTER_INDEX: \"0\"\n",
+	)
+	if data.Slices.WorkQueue.HasPolicy() && data.Slices.WorkQueue.PolicyJSON != "" {
+		steps = append(steps, workQueuePolicyJSONEnvironment(data.Slices.WorkQueue.PolicyJSON)...)
+	}
+	steps = append(steps,
 		"        with:\n",
 		"          script: |\n",
 		"            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n",

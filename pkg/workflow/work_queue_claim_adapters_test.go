@@ -92,6 +92,8 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 		},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
+	data.Slices.WorkQueue.PolicyResolved = true
+	data.Slices.WorkQueue.PolicyJSON = `{"version":5}`
 	compiler := NewCompiler()
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
 	require.NoError(t, err)
@@ -136,6 +138,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 				preparationEnv = step.Env
 			}
 		}
+		require.Equal(t, data.Slices.WorkQueue.PolicyJSON, preparationEnv["GH_AW_WORK_QUEUE_POLICY"])
 		require.Equal(t, "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}", preparationEnv["GH_AW_AGENT_OUTPUT"], "Claim adapter preparer must load the downloaded assignment-level agent output")
 	}
 	data.SafeOutputs.Jobs["custom"].Permissions = map[string]string{"contents": "write"}
