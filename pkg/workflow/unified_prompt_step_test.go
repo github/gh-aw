@@ -24,8 +24,8 @@ func TestMemoryPromptSections(t *testing.T) {
 		}}},
 	})
 	require.Len(t, sections, 3)
-	assert.Contains(t, sections[0].Content, "Cache Folder")
-	assert.Contains(t, sections[1].Content, "Repo Memory")
+	assert.Equal(t, cacheMemoryPromptFile, sections[0].Content)
+	assert.Equal(t, repoMemoryPromptFile, sections[1].Content)
 	assert.Contains(t, sections[2].Content, "ledger_append")
 }
 
@@ -75,16 +75,16 @@ func TestCollectPromptSections_Order(t *testing.T) {
 				sectionTypes = append(sectionTypes, "temp")
 			} else if strings.Contains(section.Content, "playwright") {
 				sectionTypes = append(sectionTypes, "playwright")
+			} else if section.Content == cacheMemoryPromptFile {
+				sectionTypes = append(sectionTypes, "cache")
+			} else if section.Content == repoMemoryPromptFile {
+				sectionTypes = append(sectionTypes, "repo")
 			} else if strings.Contains(section.Content, "pr_context") {
 				sectionTypes = append(sectionTypes, "pr-context")
 			}
 		} else {
 			if strings.Contains(section.Content, "## Note") {
 				sectionTypes = append(sectionTypes, "trial")
-			} else if strings.Contains(section.Content, "Cache Folder") {
-				sectionTypes = append(sectionTypes, "cache")
-			} else if strings.Contains(section.Content, "Repo Memory") {
-				sectionTypes = append(sectionTypes, "repo")
 			} else if strings.Contains(section.Content, "safe-outputs") {
 				sectionTypes = append(sectionTypes, "safe-outputs")
 			} else if strings.Contains(section.Content, "github-context") {
