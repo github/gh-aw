@@ -1,11 +1,11 @@
 # Parallelize directory workflow compilation with `--workers`
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-15
 - **PR:** [#88835](https://github.com/github/gh-aw/pull/88835)
 - **Issue:** [#88800](https://github.com/github/gh-aw/issues/88800)
-- **Predecessor:** [ADR-88702: Isolate compiler workers and publish accepted results in order](docs/adr/88702-isolate-compiler-workers-with-ordered-merge.md)
+- **Predecessor:** [ADR-88702: Isolate compiler workers and publish accepted results in order](./88702-isolate-compiler-workers-with-ordered-merge.md)
 
 ## Context
 
@@ -15,8 +15,8 @@ The PR description reports that compiling the 381 workflows in this repository w
 
 Constraints from the issue and the PR:
 
-- Lock files, `--json` output, `actions-lock.json`, and warning counts must match a sequential compile. The PR author reports byte-for-byte parity against `--workers 1`.
-- Output must not depend on worker scheduling. Discarded speculative attempts must leave no lock file, invalid file, success message, or warning.
+- Lock files, `--json` output, `actions-lock.json`, and warning counts must match a sequential compile when starting from the same populated action cache and with healthy or consistently offline advisory checks. The PR author measured parity against `--workers 1` on the 381-workflow corpus.
+- Published output must not depend on worker scheduling within those conditions. Discarded speculative attempts must leave no lock file, invalid file, success message, or buffered warning. Unbuffered per-workflow diagnostics can still interleave.
 - A workflow that reads another workflow's generated lock (for example `call-workflow`, `dispatch-workflow`, or `runtime-import`) must see the final state of that lock.
 - Existing sequential behavior must remain for watch mode, MCP progress tracking, `--force-refresh-action-pins`, explicit file lists, single-file compiles, Wasm builds, and commands that do not expose `--workers`.
 - Non-goals: no other concurrency tuning flags, no change to lock-file replacement, and no parallelization of batch scanners or post-processing generators.
@@ -25,12 +25,12 @@ Constraints from the issue and the PR:
 
 Add `--workers <n>` to `gh aw compile`. Run directory compiles in parallel only when the resolved worker count is greater than 1 and the batch is eligible. Use a bounded pool of workers that compile in memory. Publish results on the main goroutine in sorted filename order.
 
-- **Flag semantics:** `0` (the default) resolves to `GOMAXPROCS`. `1` runs the unmodified sequential loop. `N > 1` runs `min(len(files), N)` workers. Negative values fail in `validateCompileConfig` and in `runCompileCmd` before `--fix` can run.
+- **Flag semantics:** `0` (the default) resolves to `max(1, GOMAXPROCS)` in `gh aw compile`. `1` runs the unmodified sequential loop. `N > 1` uses up to `min(len(files), N)` workers. Negative values fail before `--fix` can run. Callers that leave the internal worker count unset stay sequential.
 - **Activation boundary:** `CompileConfig.directoryWorkers` returns 1 for `Workers <= 1`, watch mode, `MCPProgressFile`, `ForceRefreshActionPins`, and Wasm. Parallel compile also requires a directory compile, not explicit file arguments.
 - **Upfront SBOM gate:** Existing-lock SBOM validation runs in sorted order before workers start. A failing workflow records its error and does not overwrite its lock.
 - **Batch preparation:** `PrepareWorkerBatch` runs once on the parent. Each worker uses `CloneForWorker` and `compileWorkflowFile` splits into `prepareWorkflowFile`, `compile`, and `finish` so the worker stage can run in memory.
 - **Ordered replay:** After all workers join, if the context was canceled the batch returns the cancellation error and writes nothing. Otherwise the parent processes files in sorted order. If an earlier lock changed and a later outcome has `ReadOtherWorkflow` set, that outcome is discarded and the file is recompiled synchronously against disk. Otherwise the parent merges batch state (`MergeBatchState`), flushes the lock, and runs the existing post-emit checks.
-- **Shared-service concurrency:** `ActionResolver` commit-reachability checks for the same `owner/repo@sha` are coalesced with `singleflight`. Workers may call the same checks concurrently.
+- **Shared-service concurrency:** `ActionResolver` commit-reachability checks for the same `owner/repo@sha` are coalesced within a cache generation. Workers share the live resolver and action cache while implicit pin and advisory lookups use the frozen pre-batch view. That view remains active until workers and ordered replay are both finished.
 - **Read tracking:** A `runtime-import` or symlink target that points at a generated lock is recorded as a cross-workflow read even when the lock does not exist yet, so the dependent workflow is recompiled if that lock later appears.
 
 ## Alternatives Considered
@@ -54,3 +54,5 @@ Add `--workers <n>` to `gh aw compile`. Run directory compiles in parallel only 
 - Under `--validate`, if a partial advisory outage trips the circuit breaker, the workflow that trips it can vary with worker timing.
 - Ordered emission and post-emit validation take roughly 14 seconds of the parallel run and are not parallelized in this change.
 - Worker branches add conditional paths to several compiler files. Every new `Compiler` field must be classified for worker isolation, which the ADR-88702 reflection test enforces.
+
+Reviewed by the PR author.
