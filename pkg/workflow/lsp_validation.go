@@ -59,7 +59,7 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 				"Omit args or configure and install a custom Java server to supply arguments.")
 		}
 		if isWindowsWSLRunner(workflowData.RunsOn) {
-			return NewValidationError("runs-on", fmt.Sprint(workflowData.RunsOn),
+			return NewValidationError("runs-on", workflowData.RunsOn,
 				"the built-in Java language server requires a Linux runner",
 				"Use an Ubuntu runner or configure and install a custom Java language server.")
 		}
