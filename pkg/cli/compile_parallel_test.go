@@ -52,7 +52,7 @@ func TestCompileParallelReplay(t *testing.T) {
 		"---\non:\n  workflow_dispatch:\n  workflow_call:\n---\nRun.\n",
 		"---\non: workflow_dispatch\nsafe-outputs:\n  call-workflow:\n    workflows: [a-target]\n---\nRun.\n",
 		"---\non: workflow_dispatch\nsafe-outputs:\n  dispatch-workflow:\n    workflows: [a-target]\n---\nRun.\n",
-		"---\non: workflow_dispatch\n---\n{{#runtime-import .github/workflows/a-target.lock.yml:1-2}}\n",
+		"---\non: workflow_dispatch\n---\n{{#runtime-import .github/workflows/a-target.lock.yml}}\n",
 	} {
 		require.NoError(t, os.WriteFile(files[i], []byte(contents), 0o644))
 	}
@@ -63,7 +63,9 @@ func TestCompileParallelReplay(t *testing.T) {
 	run := func(workers int) ([]byte, [][]byte, int) {
 		t.Helper()
 		target := stringutil.MarkdownToLockFile(files[0])
-		require.NoError(t, os.WriteFile(target, []byte("on: push\nvalue: ${{ secrets.PRIVATE }}\n"), 0o644))
+		// The old lock is safe to import but cannot be called or dispatched.
+		// The new lock enables both triggers but contains non-prompt expressions.
+		require.NoError(t, os.WriteFile(target, []byte("on: push\n"), 0o644))
 		var results []ValidationResult
 		config := CompileConfig{Workers: workers, Validate: true, JSONOutput: true, ExplicitBoolFlags: map[string]bool{"validate": true}}
 		stage := compilePipelineStage{compiler: createAndConfigureCompiler(config), config: config, stats: &CompilationStats{}, results: &results}
@@ -72,21 +74,27 @@ func TestCompileParallelReplay(t *testing.T) {
 		}))
 		require.NoError(t, stage.compile(t.Context(), files, false))
 		require.Len(t, results, len(files))
-		require.Equal(t, 4, stage.successes, "%+v", results)
+		require.Equal(t, 3, stage.successes)
+		require.NotEmpty(t, results[3].Errors)
+		require.Contains(t, results[3].Errors[0].Message, "runtime-import")
+		require.NoFileExists(t, stringutil.MarkdownToLockFile(files[3]))
+		require.NotEmpty(t, results[4].Errors)
 		require.Equal(t, "sbom_error", results[4].Errors[0].Type)
 		var locks [][]byte
-		for _, file := range files {
+		for _, file := range files[:3] {
 			lock, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
 			require.NoError(t, err)
 			locks = append(locks, lock)
 		}
-		require.Equal(t, "unchanged", string(locks[4]))
+		content, err := os.ReadFile(blocked)
+		require.NoError(t, err)
+		require.Equal(t, "unchanged", string(content))
 		output, err := json.Marshal(results)
 		require.NoError(t, err)
 		return output, locks, stage.compiler.GetWarningCount()
 	}
 	want, wantLocks, wantWarnings := run(1)
-	for _, file := range files[1:4] {
+	for _, file := range files[1:3] {
 		require.NoError(t, os.Remove(stringutil.MarkdownToLockFile(file)))
 	}
 	got, locks, warnings := run(4)
