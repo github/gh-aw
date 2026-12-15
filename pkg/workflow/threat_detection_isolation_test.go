@@ -1377,7 +1377,11 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 // the LLM gateway URL follows the AWF topology. Detector egress remains restricted.
 func TestStandaloneCLIProxyStep(t *testing.T) {
 	data := &WorkflowData{Tools: NewTools(map[string]any{"github": map[string]any{"mode": "cli"}})}
+	wantImage := resolveProxyContainerImage(resolvedMCPGatewaySandbox(data).MCP, data)
 	gotStep := NewCompiler().buildStartCliProxyStepYAML(data)
+	if data.Slices.Sandbox.MCP != nil {
+		t.Fatal("rendering the CLI proxy step mutated the workflow's MCP configuration")
+	}
 	wantStep := `      - name: Start CLI Proxy
         env:
           GH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
@@ -1389,7 +1393,7 @@ func TestStandaloneCLIProxyStep(t *testing.T) {
           GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
           GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
           CLI_PROXY_POLICY: '{"allow-only":{"repos":"${{ steps.determine-automatic-lockdown.outputs.repos }}","min-integrity":"${{ steps.determine-automatic-lockdown.outputs.min_integrity }}"}}'
-          CLI_PROXY_IMAGE: '` + resolveProxyContainerImage(data.Slices.Sandbox.MCP, data) + `'
+          CLI_PROXY_IMAGE: '` + wantImage + `'
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
 `
