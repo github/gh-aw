@@ -1157,7 +1157,7 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 - **Lean adapters**: Reuse the generic helpers in `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`, `decodeImportedOnMappings`, `resolveImportedSection`, `resolveImportedSectionValue`). Put query and immutable-update methods on `Config`. Skip the adapter file when there is no YAML rendering or cross-feature logic. Avoid deprecated alias re-exports unless external packages import them. See the [slice pattern ADR](docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md).
 - **Single storage and phase wiring**: Follow the authored key path on `WorkflowData`: top-level settings live at the root, `on.*` under `Triggers`, and `tools.*` under `Tools`. Keep `check-for-updates` with activation checks and `user-rate-limit` with trigger access. `Document` records provenance separately from authored `Source`; `Prompt` holds prompt fragments and runtime imports. Update the ownership manifest and add one resolve call in the matching phase (`resolveSettingsFeatures` for settings-only features).
 - **Ordered imports**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` or `resolveImportedSection*` so slices stay decoupled from `pkg/parser`.
-- **No hub growth**: Never add flattened fields to `WorkflowData`, per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
+- **Keep compiler state out of the model**: Do not flatten nested settings or add compile-time scratch fields to `WorkflowData`. Do not add per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
 
 ### File Organization Best Practices
 
