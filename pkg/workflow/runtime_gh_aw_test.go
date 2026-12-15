@@ -12,19 +12,9 @@ import (
 )
 
 func TestDetectRuntimeFromCommand_GhAw(t *testing.T) {
-	originalVersion := GetVersion()
-	originalRelease := IsRelease()
-	t.Cleanup(func() {
-		SetVersion(originalVersion)
-		SetIsRelease(originalRelease)
-	})
-
 	t.Run("release build uses compiler version", func(t *testing.T) {
-		SetVersion("v9.9.9")
-		SetIsRelease(true)
-
 		requirements := make(map[string]*RuntimeRequirement)
-		detectRuntimeFromCommand("gh aw add https://github.com/githubnext/agentics/blob/main/workflows/ci-doctor.md", requirements)
+		detectRuntimeFromCommand("gh aw add https://github.com/githubnext/agentics/blob/main/workflows/ci-doctor.md", requirements, "v9.9.9")
 
 		req, ok := requirements["gh-aw"]
 		require.True(t, ok)
@@ -32,11 +22,8 @@ func TestDetectRuntimeFromCommand_GhAw(t *testing.T) {
 	})
 
 	t.Run("dev build uses current build version", func(t *testing.T) {
-		SetVersion("dev-build-sha")
-		SetIsRelease(false)
-
 		requirements := make(map[string]*RuntimeRequirement)
-		detectRuntimeFromCommand("gh aw add https://github.com/githubnext/agentics/blob/main/workflows/ci-doctor.md", requirements)
+		detectRuntimeFromCommand("gh aw add https://github.com/githubnext/agentics/blob/main/workflows/ci-doctor.md", requirements, "dev-build-sha")
 
 		req, ok := requirements["gh-aw"]
 		require.True(t, ok)

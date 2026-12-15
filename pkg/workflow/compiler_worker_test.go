@@ -25,7 +25,7 @@ import (
 )
 
 func TestCompilerWorkerFieldOwnership(t *testing.T) {
-	parent := NewCompiler(WithVerbose(true), WithEngineOverride("copilot"), WithVersion("v1.2.3"))
+	parent := NewCompiler(WithVerbose(true), WithEngineOverride("copilot"), WithVersion("v1.2.3"), WithDefaultGHHost("ghe.example.com"))
 	parent.ctx, parent.gitRoot = t.Context(), t.TempDir()
 	parent.quiet, parent.batchMode, parent.lint, parent.noEmit = true, true, true, true
 	parent.readOnly, parent.verifyAuthorization, parent.strictMode, parent.allowActionRefs = true, true, true, true
@@ -53,7 +53,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		name := src.Type().Field(i).Name
 		a, b := src.Field(i), dst.Field(i)
 		switch name {
-		case "ctx", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "version",
+		case "ctx", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost", "baseCatalog",
 			"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode",
 			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
 			"trialLogicalRepoSlug", "useSamples", "refreshStopTime", "forceRefreshActionPins", "failFast",

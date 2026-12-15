@@ -265,7 +265,7 @@ func (c *Compiler) validateRuntimePackages(workflowData *WorkflowData) error {
 	// Dry-run validation checks the declaration, not the stripped job inputs.
 	var requirements []RuntimeRequirement
 	if c.dryRun {
-		requirements = DetectRuntimeRequirements(workflowData)
+		requirements = detectRuntimeRequirements(workflowData, c.version)
 	} else {
 		requirements = c.detectRuntimeRequirementsCached(workflowData)
 	}

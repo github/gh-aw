@@ -20,13 +20,33 @@ func (c *Compiler) SetContext(ctx context.Context) {
 	c.ctx = ctx
 }
 
+// The empty default is meaningful: a public-host request must not inherit a
+// later CLI default when a resolver creates its gh subprocess.
+type defaultGHHostKey struct{}
+
+func requestDefaultGHHost(ctx context.Context) string {
+	if ctx != nil {
+		if host, ok := ctx.Value(defaultGHHostKey{}).(string); ok {
+			return host
+		}
+	}
+	return getDefaultGHHost()
+}
+
+func requestGHHost(ctx context.Context) string {
+	if host := lookupProcessEnv("GH_HOST"); host != "" {
+		return host
+	}
+	return requestDefaultGHHost(ctx)
+}
+
 // requestContext returns the active request context for network operations,
 // defaulting to context.Background() when the compiler or its context is nil.
 func (c *Compiler) requestContext() context.Context {
 	if c == nil {
 		return context.Background()
 	}
-	return ctxutil.OrBackground(c.ctx)
+	return context.WithValue(ctxutil.OrBackground(c.ctx), defaultGHHostKey{}, c.defaultGHHost)
 }
 
 // SetRequireDocker configures whether Docker must be available for container image validation.
@@ -385,6 +405,10 @@ func (c *Compiler) ensureSharedActionCacheAndResolver() (*ActionCache, *ActionRe
 		}
 
 		c.actionResolver = NewActionResolver(c.actionCache)
+		host := c.defaultGHHost
+		c.actionResolver.lookup = func(ctx context.Context, repo, version string) (string, error) {
+			return resolveFromGitHub(context.WithValue(ctx, defaultGHHostKey{}, host), repo, version)
+		}
 		logTypes.Print("Initialized shared action cache and resolver for compiler")
 	} else if c.forceRefreshActionPins && !c.actionCacheCleared {
 		// If cache already exists but force refresh is set and we haven't cleared it yet, clear it once
@@ -459,6 +483,7 @@ func (c *Compiler) pinServices() actionPinServices {
 		recordGeneratedRef:      c.recordGeneratedActionRef,
 		recordResolutionFailure: c.recordActionResolutionFailure,
 		compiledVersion:         c.compiledVersionForEmission(),
+		build:                   &c.compilerBuild,
 		allowedDomains:          c.cachedAllowedDomains,
 	}
 	if c.worker != nil {

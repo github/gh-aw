@@ -145,7 +145,6 @@ func connectorTriggerConfigFailure(alias string, spec connectors.ConnectorSpec, 
 	}
 	connectorTriggerConfigLog.Printf("Trigger config rejected: alias=%s trigger=%s violations=%d", alias, name, len(violations))
 	payload := &ConnectorRemediationMetadata{
-		CompilerVersion: GetVersion(),
 		Connector: ConnectorRemediationConnector{
 			Alias: alias, ID: spec.ID, APIVersion: spec.APIVersion, Digest: digest,
 		},
@@ -215,7 +214,7 @@ func connectorTriggerConfigResult(accumulated *ConnectorTriggerConfigError) erro
 // locateConnectorTriggerConfigError attaches file and YAML positions. Paths
 // are located against the original frontmatter text, which still contains the
 // selection keys that connector normalization consumes.
-func locateConnectorTriggerConfigError(err error, path string, result *parser.FrontmatterResult, content string) {
+func (c *Compiler) locateConnectorTriggerConfigError(err error, path string, result *parser.FrontmatterResult, content string) {
 	var configErr *ConnectorTriggerConfigError
 	if !errors.As(err, &configErr) {
 		return
@@ -230,6 +229,7 @@ func locateConnectorTriggerConfigError(err error, path string, result *parser.Fr
 	}
 	for index := range configErr.Triggers {
 		trigger := &configErr.Triggers[index]
+		trigger.CompilerVersion = c.version
 		if path != "" {
 			trigger.Workflow = workflowName
 		}

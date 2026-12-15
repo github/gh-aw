@@ -42,10 +42,7 @@ func getDefaultGHHost() string {
 // GitHubCLIHost returns the host used by gh helpers, including repository detection.
 // An empty result lets go-gh resolve the host from the user's gh configuration.
 func GitHubCLIHost() string {
-	if host := lookupProcessEnv("GH_HOST"); host != "" {
-		return host
-	}
-	return getDefaultGHHost()
+	return requestGHHost(nil)
 }
 
 // setupGHCommand creates an exec.Cmd for gh CLI with proper token configuration.
@@ -73,7 +70,7 @@ func setupGHCommand(ctx context.Context, args ...string) *exec.Cmd {
 		cmd.Env = append(filteredGHCLIEnv(ghToken, githubToken, ghHost), "GH_TOKEN="+githubToken)
 	}
 	if ghHost == "" {
-		defaultHost := getDefaultGHHost()
+		defaultHost := requestDefaultGHHost(ctx)
 		if defaultHost != "" && defaultHost != "github.com" && cmd.Env == nil {
 			cmd.Env = filteredGHCLIEnv(ghToken, githubToken, ghHost)
 		}
@@ -154,10 +151,7 @@ type ghRunOptions struct {
 
 // Workers share a terminal. Suppress only the spinner, not timing or stderr details.
 func (c *Compiler) runMetadataGH(message string, args ...string) ([]byte, error) {
-	if c.worker == nil {
-		return RunGH(message, args...)
-	}
-	return runGHCommand(c.requestContext(), message, ghRunOptions{noSpinner: true}, args...)
+	return runGHCommand(c.requestContext(), message, ghRunOptions{noSpinner: c.worker != nil}, args...)
 }
 
 // runGHCommand reports the same operation and error with or without a spinner.

@@ -36,7 +36,7 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 	}
 	input := c.compilerLintInput(data, graph, sourcePath)
 	input.ActionAdvisories = c.actionAdvisoryIndex(content)
-	diagnostics, err := runner.Run(c.ctx, input)
+	diagnostics, err := runner.Run(c.requestContext(), input)
 	var failures []error
 	if err != nil {
 		failures = append(failures, fmt.Errorf("workflow lint analysis failed: %w", err))
@@ -80,7 +80,7 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 	if c.actionAdvisories == nil {
 		return nil
 	}
-	index, err := c.actionAdvisories.index(c.ctx, c.GetSharedActionCache(), content)
+	index, err := c.actionAdvisories.index(c.requestContext(), c.GetSharedActionCache(), content)
 	if err == nil {
 		return index
 	}
@@ -159,7 +159,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
-	host := GitHubCLIHost()
+	host := requestGHHost(c.requestContext())
 	if !c.verifyAuthorization && !data.GHES && (host == "" || host == "github.com") {
 		if resolver := c.GetSharedActionResolver(); resolver != nil {
 			input.CommitVerifier = resolver

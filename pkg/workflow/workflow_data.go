@@ -186,13 +186,8 @@ func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
 	// for example from auto-detected git remotes).  Mirror setupGHCommand's
 	// (github_cli.go) precedence: GH_HOST wins when present; default host is
 	// only consulted when GH_HOST is absent.
-	if ghHost := lookupProcessEnv("GH_HOST"); ghHost != "" {
-		if ghHost != "github.com" {
-			workflowDataLog.Print("Non-github.com GH_HOST detected; disabling hardcoded action pin fallback")
-			pinCtx.SkipHardcodedFallback = true
-		}
-	} else if defaultHost := getDefaultGHHost(); defaultHost != "" && defaultHost != "github.com" {
-		workflowDataLog.Print("Non-github.com default host detected; disabling hardcoded action pin fallback")
+	if host := requestGHHost(pins.ctx); host != "" && host != "github.com" {
+		workflowDataLog.Print("Non-github.com host detected; disabling hardcoded action pin fallback")
 		pinCtx.SkipHardcodedFallback = true
 	}
 	workflowDataLog.Printf("Built pin context: strictMode=%t, skipHardcodedFallback=%t", pinCtx.StrictMode, pinCtx.SkipHardcodedFallback)

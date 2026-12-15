@@ -672,6 +672,8 @@ type EngineRegistry struct {
 var (
 	globalRegistry   *EngineRegistry
 	registryInitOnce sync.Once
+	// Fixed built-in policies must not see registrations made through the public singleton.
+	builtinRegistry = sync.OnceValue(NewEngineRegistry)
 )
 
 // NewEngineRegistry creates a new engine registry with built-in engines.

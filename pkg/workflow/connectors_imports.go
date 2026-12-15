@@ -18,7 +18,7 @@ import (
 // pass a cloned FrontmatterResult to keep the authored source immutable.
 func (c *Compiler) normalizeWorkflowConnectors(result *parser.FrontmatterResult, path, content string, validateEngineOnError bool) error {
 	err := c.normalizeImportedConnectors(result.Frontmatter, path, content)
-	locateConnectorTriggerConfigError(err, path, result, content)
+	c.locateConnectorTriggerConfigError(err, path, result, content)
 	// Connector discovery must not let a broken import hide a main workflow's engine typo.
 	if err != nil && validateEngineOnError {
 		if engineErr := c.validateEngineBeforeSchema(path, []byte(content), result, result.Frontmatter); engineErr != nil {

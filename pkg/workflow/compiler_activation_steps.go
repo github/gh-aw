@@ -188,7 +188,7 @@ func (c *Compiler) addActivationLockFileStep(ctx *activationJobBuildContext) {
 }
 
 func (c *Compiler) addActivationVersionCheckStep(ctx *activationJobBuildContext) {
-	if !ctx.data.Slices.ActivationChecks.UpdateCheckEnabled() || !IsReleasedVersion(c.version) {
+	if !ctx.data.Slices.ActivationChecks.UpdateCheckEnabled() || !c.release {
 		return
 	}
 	ctx.steps = append(ctx.steps, "      - name: Check compile-agentic version\n")

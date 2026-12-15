@@ -605,10 +605,10 @@ func resolveEngineNetworkDomains(network *EngineNetworkDefinition, model string)
 }
 
 // engineDeclaredNetworkDomains returns the declarative default domains for a
-// behavior-defined engine registered in the global engine registry, or nil when the
+// built-in behavior-defined engine, or nil when the
 // engine is unknown or declares no behaviors.network block.
 func engineDeclaredNetworkDomains(engineID string, model string) ([]string, error) {
-	engine, err := GetGlobalEngineRegistry().GetEngine(strings.ToLower(engineID))
+	engine, err := builtinRegistry().GetEngine(strings.ToLower(engineID))
 	if err != nil {
 		return nil, nil
 	}

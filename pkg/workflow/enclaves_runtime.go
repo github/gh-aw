@@ -206,7 +206,7 @@ func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bo
 	if engineID == "" || engineID == "copilot" {
 		engine := NewCopilotEngine()
 		env = engine.buildCopilotBaseStepEnv(workflowData, engine.ResolveLLMProvider(workflowData.engineSettings()), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
-	} else if engine, err := GetGlobalEngineRegistry().GetEngine(engineID); err == nil {
+	} else if engine, err := workflowData.runtimeRegistry().GetEngine(engineID); err == nil {
 		if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(workflowData.engineSettings()) == LLMProviderGitHub {
 			env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowData)
 		}
@@ -215,7 +215,7 @@ func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bo
 	if engineID == "" {
 		engineID = "copilot"
 	}
-	engine, err := GetGlobalEngineRegistry().GetEngine(engineID)
+	engine, err := workflowData.runtimeRegistry().GetEngine(engineID)
 	if err != nil {
 		return false
 	}

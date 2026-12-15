@@ -416,8 +416,7 @@ func getEngineAgentFileInfoFromWorkflowData(data *WorkflowData) (manifestFiles [
 		return nil, nil
 	}
 
-	engineRegistry := GetGlobalEngineRegistry()
-	engine, err := engineRegistry.GetEngine(data.EngineConfig.ID)
+	engine, err := data.runtimeRegistry().GetEngine(data.EngineConfig.ID)
 	if err != nil {
 		safeOutputsConfigLog.Printf("Engine lookup failed for %q: %v — skipping agent manifest file injection", data.EngineConfig.ID, err)
 		return nil, nil

@@ -70,7 +70,7 @@ func fallbackModelProviders(input engineInput) []LLMProvider {
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
 	}
-	engine, err := GetGlobalEngineRegistry().GetEngine(data.EngineConfig.ID)
+	engine, err := builtinRegistry().GetEngine(data.EngineConfig.ID)
 	if err != nil {
 		return nil
 	}

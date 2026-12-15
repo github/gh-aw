@@ -36,6 +36,55 @@ engine:
 ---
 `
 
+func TestCompilerHostServices(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GH_HOST", "")
+	t.Setenv("GH_AW_ACTION_MODE", "dev")
+	defer SetIsRelease(IsRelease())
+	SetIsRelease(true)
+	catalog := NewEngineCatalog(NewEngineRegistry())
+	catalog.Register(&EngineDefinition{ID: "host-engine", RuntimeID: "copilot"})
+	first := NewCompiler(WithVersion("v1.2.3"), WithDefaultGHHost("ghe.example.com"), WithEngineCatalog(catalog))
+	second := NewCompiler(WithVersion("v4.5.6"), WithDefaultGHHost("github.com"), WithEngineCatalog(catalog))
+	catalog.Register(&EngineDefinition{ID: "host-engine", RuntimeID: "claude"})
+	SetIsRelease(false)
+
+	type result struct {
+		yaml string
+		err  error
+	}
+	compile := func(c *Compiler) <-chan result {
+		c.SetContext(t.Context())
+		c.SetRepositorySlug("example/project")
+		c.GetSharedActionResolver().offline = true
+		out := make(chan result, 1)
+		go func() {
+			yaml, err := compileContractHost(c, "string", "test.md", "---\non: workflow_dispatch\nengine: copilot\n---\nSummarize changes.\n")
+			out <- result{yaml, err}
+		}()
+		return out
+	}
+	a, b := compile(first), compile(second)
+	firstResult, secondResult := <-a, <-b
+	for _, tc := range []struct {
+		c             *Compiler
+		result        result
+		version, host string
+	}{
+		{first, firstResult, "v1.2.3", "ghe.example.com"},
+		{second, secondResult, "v4.5.6", "github.com"},
+	} {
+		require.NoError(t, tc.result.err)
+		require.Contains(t, tc.result.yaml, "GH_AW_VERSION: "+tc.version)
+		require.Equal(t, tc.host != "github.com", tc.c.pinServices().pinContext(&WorkflowData{}).SkipHardcodedFallback)
+		cmd := ExecGHContext(tc.c.requestContext(), "auth", "status")
+		require.Equal(t, tc.host != "github.com", strings.Contains(strings.Join(cmd.Environ(), "\n"), "GH_HOST=ghe.example.com"))
+		parsed, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: host-engine\n---\nRun.\n", "custom.md")
+		require.NoError(t, err)
+		require.Equal(t, "copilot", parsed.engineCatalog.Get("host-engine").RuntimeID)
+	}
+}
+
 func TestCompilerInterleavedEngineCatalog(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeWorkflowFile(t, ".", "first.md", hostContractEngine)

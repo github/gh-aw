@@ -47,6 +47,17 @@ func WithVersion(version string) CompilerOption {
 	return func(c *Compiler) { c.version = version }
 }
 
+// WithDefaultGHHost supplies the repository host when GH_HOST is unset.
+func WithDefaultGHHost(host string) CompilerOption {
+	return func(c *Compiler) { c.defaultGHHost = host }
+}
+
+// WithEngineCatalog snapshots the base registrations for each workflow.
+// Registered engines and definitions must be immutable after construction.
+func WithEngineCatalog(catalog *EngineCatalog) CompilerOption {
+	return func(c *Compiler) { c.baseCatalog = catalog.clone() }
+}
+
 // NewCompiler creates a new workflow compiler with functional options.
 // By default, it auto-detects the version and action mode.
 //
@@ -58,6 +69,8 @@ func WithVersion(version string) CompilerOption {
 //   - WithFailFast: stop at the first validation error
 //   - WithWorkflowIdentifier: set the identifier for the workflow being compiled
 //   - WithVersion: set the compiler version (also re-derives actionMode)
+//   - WithDefaultGHHost: set the default GitHub host
+//   - WithEngineCatalog: supply the base engine catalog
 //
 // Constructor options (With*) configure values that are fixed for the
 // lifetime of the Compiler and are only meaningful before compilation
@@ -65,9 +78,6 @@ func WithVersion(version string) CompilerOption {
 // state that changes after construction, such as SetContext for per-run
 // cancellation/deadlines or SetStrictMode for per-workflow overrides.
 func NewCompiler(opts ...CompilerOption) *Compiler {
-	// Get the current compiler version (set by SetVersion during CLI initialization)
-	version := GetVersion()
-
 	// Auto-detect git repository root for action cache path resolution
 	// This ensures actions-lock.json is created at repo root regardless of CWD
 	gitRoot := findGitRoot()
@@ -77,9 +87,9 @@ func NewCompiler(opts ...CompilerOption) *Compiler {
 		ctx:                    context.Background(), // Default context; override with SetContext
 		verbose:                false,
 		engineOverride:         "",
-		version:                version,
-		skipValidation:         true, // Skip validation by default for now since existing workflows don't fully comply
-		workflowRun:            newWorkflowRun(nil, false),
+		compilerBuild:          defaultCompilerBuild(),
+		defaultGHHost:          getDefaultGHHost(),
+		skipValidation:         true,                  // Skip validation by default for now since existing workflows don't fully comply
 		actionPinWarnings:      make(map[string]bool), // Initialize warning cache
 		priorManifests:         make(map[string]*GHAWManifest),
 		ownerTypeCache:         &ownerTypeCache{entries: make(map[string]string)},
@@ -94,8 +104,11 @@ func NewCompiler(opts ...CompilerOption) *Compiler {
 	for _, opt := range opts {
 		opt(c)
 	}
-	// Auto-detect action mode based on version in case version has been update
-	c.actionMode = DetectActionMode(c.version)
+	if c.baseCatalog == nil {
+		c.baseCatalog = NewEngineCatalog(NewEngineRegistry())
+	}
+	c.workflowRun = c.newWorkflowRun(nil)
+	c.actionMode = c.compilerBuild.detectActionMode(lookupProcessEnv)
 
 	logTypes.Printf("Created compiler: version=%s, actionMode=%s, skipValidation=%t, strictMode=%t", c.version, c.actionMode, c.skipValidation, c.strictMode)
 

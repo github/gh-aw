@@ -88,6 +88,7 @@ type actionPinServices struct {
 	recordGeneratedRef      func(string)
 	recordResolutionFailure func(GHAWManifestResolutionFailure)
 	compiledVersion         string
+	build                   *compilerBuild
 	allowedDomains          func(*WorkflowData) (string, bool)
 }
 

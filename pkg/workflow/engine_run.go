@@ -24,6 +24,7 @@ import (
 // run rather than inheriting the main agent's tools, mounts or retry policy.
 type EngineRun struct {
 	phase                          string
+	compiledVersion                string
 	Name                           string
 	WorkflowID                     string
 	EngineConfig                   *EngineConfig
@@ -104,6 +105,13 @@ func engineSettings(input engineInput) *EngineRun {
 
 func (run *EngineRun) engineSettings() *EngineRun { return run }
 
+func (run *EngineRun) emittedVersion() string {
+	if run != nil && run.compiledVersion != "" {
+		return run.compiledVersion
+	}
+	return defaultCompilerBuild().emittedVersion()
+}
+
 func (run *EngineRun) engineVisibleTools() map[string]any {
 	return run.effectiveTools().engineVisibleTools(run.Slices.WorkQueue.Enabled())
 }
@@ -155,6 +163,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 		return nil
 	}
 	run.agentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
+	run.compiledVersion = pins.compiledVersion
 	if pins.allowedDomains != nil {
 		if domains, ok := pins.allowedDomains(data); ok {
 			run.allowedDomains = &domains
@@ -264,6 +273,7 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	delete(agent.Images, awfImageRoleRouter)
 	run := &EngineRun{
 		phase:                runPhaseDetection,
+		compiledVersion:      pins.compiledVersion,
 		EngineConfig:         &EngineConfig{ID: id},
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),

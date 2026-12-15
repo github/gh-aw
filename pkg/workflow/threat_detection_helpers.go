@@ -143,10 +143,11 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 // Detector settings used only for validation, installation or logging do not
 // consult the live pin cache, but their mapping notices still belong to the worker.
 func (c *Compiler) detectorPinNotices() actionPinServices {
-	if c.worker == nil {
-		return actionPinServices{}
+	pins := actionPinServices{ctx: c.requestContext()}
+	if c.worker != nil {
+		pins.warnings, pins.emitWarning = c.actionPinWarnings, c.worker.emitPinWarning
 	}
-	return actionPinServices{warnings: c.actionPinWarnings, emitWarning: c.worker.emitPinWarning}
+	return pins
 }
 
 // Installation and provider validation need the detector's setup settings,
