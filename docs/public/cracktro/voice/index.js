@@ -91,7 +91,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "imports-and-reuse":["6e17d112",25.686],
   "workflow-maintenance":["caf9ba5a",33.044],
   "skills":["785d3364",29.557],
-  "skills-in-review":["e9d8e7a0",19.817],
+  "skills-in-review":["fa425ea2",43.044],
   "instructions-janitor":["4d39f4f6",23.919],
   "fuzzy-schedules":["67ae5434",23.387],
   "runner-queue-simulation":["742d9452",15.505],
