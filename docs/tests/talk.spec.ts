@@ -1202,7 +1202,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Need-to-know enclaves", "The documented enclaves contract", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8"],
   ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
   [
-    "Build The Factory That Works For You",
+    "At 128 factories, a person still makes every merge",
     "A real issue handed to a coding agent",
     "https://github.com/github/gh-aw/issues/73121#issuecomment-6593839401",
     "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
@@ -2368,7 +2368,7 @@ test("opens every hard-coded tour from the hash with all its slides found", asyn
   const dots = page.locator(".cr-dots");
   for (const heading of [
     "CI/CD meets Continuous AI",
-    "Build The Factory That Works For You",
+    "At 128 factories, a person still makes every merge",
     "Stop manually translating intent into code.",
     "Go Fan",
     "Hyperscale Agentics",

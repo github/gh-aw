@@ -452,7 +452,7 @@ ranked: 2026-12-15
 why: Evidence: synthetic −67%/−87%/4.8× outcomes are drawn as 'with vs without agents', implying causal value no data supports.
 fix: Lockstep dashboard with small multiples, swapped to measured gh-aw outcomes (or one Before / after slope) with n, period and source, keeping one accented KPI as the Peak; title "Measure outcomes, not agent activity"
 
-### Build The Factory That Works For You {#workflows-process-factory}
+### At 128 factories, a person still makes every merge {#workflows-process-factory}
 
 #### Notes
 
@@ -460,47 +460,42 @@ illustrative
 
 #### Summary
 
-A factory is a process, not a pile of agents: start from the simplest factory, one person writing and another reviewing, then add one role per step (a review agent, agentic reviewers with the PR Sous Chef, Copilot turning intent into code, daily improvers on runners) until one repository is right, and then it buds copies that stay joined in one graph, one repository at a time and faster and faster, to 128 repositories, each a nested subgraph; each copy mutates a little (agent roles cloned or lost, engines swapped, the daily improver fan and the feedback loop remixed) so no two factories are alike, yet every merge is still made by a person.
+A factory is a process, not a pile of agents: start from the simplest factory, one person writing and another reviewing, then add one role per step (a review agent, agentic reviewers with the PR Sous Chef, Copilot turning intent into code, daily improvers on runners) until one repository is right; then it buds, one copy at a time and faster and faster, into 128 small multiples, each mutated a little (an agent cloned or lost, an engine swapped, a loop rerouted) so no two factories are alike, and the close-up of one copy shows its mutations beside the amber-ringed person who still makes every merge. All counts are illustrative and computed from the drawn factories.
 
 #### Keywords
 
-A Factory of Factories, Turn Workflows into Factories, processes create factories, Repo Factory, recipe, bootstrap, simplest factory, human review, pull request review, review agent, agentic reviewers, PR Sous Chef, nudge, Copilot, intent to code, coding agent, daily improvers, schedule, runners, budding, nested subgraphs, clusters, edge bundling, lineage graph, mutation, evolution, genome, remix, feedback loop, scale, 128 repositories, copy the process, human in the loop, maintainer gate, layered graph, Sugiyama layout, MSAGL, graph layout, full screen, WebGL, Issue Monster, show evidence
+A Factory of Factories, Turn Workflows into Factories, processes create factories, Repo Factory, recipe, bootstrap, simplest factory, human review, pull request review, review agent, agentic reviewers, PR Sous Chef, nudge, Copilot, intent to code, coding agent, daily improvers, schedule, runners, budding, small multiples, mutation, evolution, genome, remix, feedback loop, scale, 128 repositories, copy the process, human in the loop, maintainer gate, a person merges, close-up, layered graph, Sugiyama layout, MSAGL, SVG, Issue Monster, show evidence
 
 #### Captions
 
-- What is the simplest factory you can build?
+- Once workflows show value, how do you build a factory of them? What is the simplest one?
 - One person writes a pull request and another reviews and merges it. That is already a process.
 - So where does the first agent go?
-- In front of the reviewer. It reads the pull request first. Then agentic reviewers join, and the PR Sous Chef nudges the author to fix what they found.
+- In front of the reviewer, reading the pull request first. Then agentic reviewers join, and the PR Sous Chef nudges the author to fix what they found.
 - And when does an agent write the code?
-- When Copilot joins, a person states intent as an issue and Copilot turns it into the pull request. Daily improvers add their own issues on a schedule, and every agent run takes a runner.
-- That is one repository. What happens when you have more?
-- It buds: each repository copies itself and the copy stays joined in the same graph, two, then four, all the way to sixty-four. Each copy mutates a little. An agent is cloned or dropped, an engine swapped, the daily improvers restacked, the feedback loop rerouted.
-- And who merges all of that?
-- Still a person, ringed in amber in every copy. At a hundred and twenty-eight repositories no two factories are alike, a thousand agents do the work, and a person still makes each merge. The numbers here are illustrative.
+- When Copilot joins: a person states intent as an issue, and Copilot turns it into the pull request. Daily improvers file their own issues, and every agent run takes a runner.
+- That is one repository. What happens with more?
+- It buds, one copy at a time and faster and faster, to a hundred and twenty-eight. Each copy mutates a little, so no two are alike: an agent cloned or dropped, an engine swapped, a loop rerouted.
+- Zoom in on one copy. Who merges?
+- Still a person, ringed in amber, in every copy. Over a thousand illustrative agents do the work, and people make every merge. So how do you keep that many agents safe?
 
 #### Steps
 
-- The simplest factory: an author opens a pull request, a reviewer reviews and merges it.
-- One review agent joins and reads the pull request before the person does.
-- Agentic reviewers join, and the PR Sous Chef nudges the author to fix their findings.
-- Copilot joins: a person states intent as an issue and Copilot codes the pull request.
-- Daily improvers file their own issues on a schedule, and agent runs light up a strip of runners.
-- The factory buds: a copy joins the graph as its own nested subgraph and mutates a little; mutated roles pulse green.
-- 4 repositories: copy the process, let the agents evolve: roles cloned or lost, engines swapped, improver fans and feedback loops remixed.
-- 8 repositories: every merge still made by a person.
-- 16 repositories: agents multiply, the gate stays; the drawing fills the screen.
-- 32 repositories: agents work in parallel, people only decide; agents fade, the people who merge stay bright.
-- 64 repositories: hundreds of agents, a person at every merge.
-- 128 repositories, no two alike; a person still merges each. WebGL draws every step from the first bud.
+- The simplest factory: one person writes, another reviews
+- Add one agent: it reviews before a person does
+- Add reviewers and the PR Sous Chef, who nudges for fixes
+- Add Copilot: a person states intent, an agent codes it
+- Add daily improvers on a schedule, run on runners
+- It buds to 128 copies, each mutated a little
+- One copy up close: its agents mutated, a person still merges
 
 #### Visualization
 
 slide-type: diagram
-analytical-intent: flow, temporal
-narrative-pattern: accumulation, transformation, overview-to-detail
-techniques: network-graph, custom:nested-subgraphs, custom:layered-graph-layout, custom:force-directed-growth, custom:edge-bundling, custom:evolutionary-mutation
-composition: sequential, custom:lineage-graph
+analytical-intent: flow, hierarchy
+narrative-pattern: accumulation, overview-to-detail, transformation
+techniques: network-graph, small-multiples, custom:layered-graph-layout, custom:evolutionary-mutation
+composition: sequential, nested
 animation: progressive-reveal, morph, custom:budding, custom:work-item-flow
 devices: highlight, direct-labels, annotation
 
