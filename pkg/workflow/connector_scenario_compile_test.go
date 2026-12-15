@@ -46,6 +46,18 @@ var connectorCompilerScenarios = []connectorCompilerScenario{
 	{"zendesk", []string{"get_ticket"}, "ZENDESK_READ_OAUTH_TOKEN", "create-issue"},
 	{"notion", []string{"get_page"}, "NOTION_READ_TOKEN", "notion-add-comment"},
 	{"azure-web-iq", []string{"search__news", "search__web"}, "AZURE_WEB_IQ_READ_ACCESS_TOKEN", "create-issue"},
+	{"azure-databricks", []string{"sql__execute_sql_read_only"}, "", "azure-databricks-run-job"},
+}
+
+func assertConnectorScenarioReaderSecrets(t *testing.T, scenario connectorCompilerScenario, secrets []string) {
+	t.Helper()
+	if scenario.secret != "" {
+		require.Equal(t, []string{scenario.secret}, secrets)
+		return
+	}
+	// Azure OIDC readers use one compiler-synthesized broker route, never a stored secret.
+	require.Len(t, secrets, 1)
+	require.True(t, strings.HasPrefix(secrets[0], "GH_AW_CONNECTOR_APP_"), secrets[0])
 }
 
 func assertConnectorScenarioAuthority(t *testing.T, data *WorkflowData, scenario connectorCompilerScenario) {
@@ -60,7 +72,7 @@ func assertConnectorScenarioAuthority(t *testing.T, data *WorkflowData, scenario
 	} else {
 		require.NotNil(t, connector.Agent)
 		require.Equal(t, scenario.readers, connector.Agent.ToolNames())
-		require.Equal(t, []string{scenario.secret}, connector.Agent.Secrets())
+		assertConnectorScenarioReaderSecrets(t, scenario, connector.Agent.Secrets())
 		require.Empty(t, connector.Agent.SafeOutputNames())
 	}
 	require.Nil(t, connector.Context)
@@ -168,7 +180,7 @@ func TestConnectorScenarioIndependentPhases(t *testing.T) {
 						require.NotNil(t, connector)
 						require.NotNil(t, connector.Agent)
 						require.Equal(t, scenario.readers, connector.Agent.ToolNames())
-						require.Equal(t, []string{scenario.secret}, connector.Agent.Secrets())
+						assertConnectorScenarioReaderSecrets(t, scenario, connector.Agent.Secrets())
 						require.Nil(t, connector.SafeOutputs)
 						require.Nil(t, connector.Context)
 						return

@@ -81,6 +81,7 @@ Stop and report if no route fits. Load [route details](#route-details) before ch
 | Web search via Web IQ directly | `azure-web-iq` connector | Keyless via a local `azure-oidc` declaration, using the client bound to the Web IQ AppID | No | [declaration](../workflows/connectors/azure-web-iq.md), [keyless connectors](#keyless-connectors-azure-oidc) |
 | Foundry Toolbox, or any Entra-protected remote MCP server | `mcp-servers:` `type: http` with `auth.provider: azure` | Keyless | Only if the server exposes write tools; avoid | [below](#foundry-toolbox-or-another-entra-protected-mcp-server) |
 | Query Azure Monitor / Log Analytics | `azure-monitor` connector | Keyless: select `get-activity-count-federated` | No | [declaration](../workflows/connectors/azure-monitor.md) |
+| Query Azure Databricks (SQL, Genie) or run an approved job | `azure-databricks` connector | Keyless reader and separate keyless writer; both shipped | Job runs through safe outputs only | [declaration](../workflows/connectors/azure-databricks.md) |
 | Read or change Azure DevOps work items | `azure-devops` connector | REST readers and writer keyless via a local `azure-oidc` declaration; the remote ADO MCP server stays on its delegated user token | Through safe outputs only | [declaration](../workflows/connectors/azure-devops.md) |
 | Read or post to Teams channels | `teams` connector | Graph reader keyless via a local `azure-oidc` declaration; bot writer and Teams app consent unchanged | Through safe outputs only | [declaration](../workflows/connectors/teams.md) |
 | Export run telemetry to Azure Monitor / Application Insights | `observability.otlp` with `workload-identity.provider: azure` | Keyless | n/a | [OpenTelemetry: Azure Workload Identity Federation](https://github.github.com/gh-aw/reference/open-telemetry/#azure-workload-identity-federation) |
@@ -124,10 +125,10 @@ servers), `phase: safe-output` or `phase: inference`. A trusted runner broker ex
 for an app-only Entra token for `azure-scope`, renews it before expiry and serves it outside the agent. No stored
 token fallback.
 
-Only `azure-monitor` ships a federated tool credential (`get-activity-count-federated`); `azure-ai-gateway`
-ships federated inference profiles. For `azure-foundry-iq`, `azure-web-iq`, `azure-devops` REST credentials
-and the `teams` Graph reader, copy the declaration to a reviewed local path. Replace only the credential's
-`secret`/`token` field:
+`azure-monitor` ships a federated tool credential (`get-activity-count-federated`), `azure-databricks` is
+federated only, and `azure-ai-gateway` ships federated inference profiles. For `azure-foundry-iq`, `azure-web-iq`,
+`azure-devops` REST credentials and the `teams` Graph reader, copy the declaration to a reviewed local path.
+Replace only the credential's `secret`/`token` field:
 
 ```yaml
 credentials:
@@ -147,6 +148,7 @@ credentials:
 | `azure-foundry-iq` | `https://search.azure.com/.default` | Knowledge base must allow application access; delegated source authorization is not added |
 | `azure-web-iq` | `https://api.microsoft.ai/.default` | Use the client ID bound to the approved Web IQ AppID; never another app |
 | `azure-monitor` | `https://api.loganalytics.io/.default` | Shipped; select the `-federated` tool |
+| `azure-databricks` | `2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default` | Shipped; the opaque GUID is the Azure Databricks first-party resource. Separate reader and writer clients |
 | `azure-devops` (REST) | `https://app.vssps.visualstudio.com/.default` | The writer keeps `phase: safe-output` |
 | `teams` (Graph reader) | `https://graph.microsoft.com/.default` | Does not install the Teams app or replace team consent |
 
