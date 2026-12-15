@@ -363,8 +363,13 @@ func NormalizeSubmitParameters(value any, policy *PolicyEnv) ([]object, error) {
 			return nil, queueError("work_identity_invalid", "work_id must bind graph_id/node_key")
 		}
 		work := object{"kind": "Work", "work_id": workID, "graph_id": graphID, "node_key": nodeKey, "pool": pool, "priority": json.Number("3"), "worker_profile": profile, "payload": node["payload"], "depends_on": []any{}}
-		for _, field := range []string{"priority", "depends_on", "subject", "tracker", "replacement_of"} {
+		for _, field := range []string{"priority", "depends_on"} {
 			if value, ok := node[field]; ok && value != nil {
+				work[field] = value
+			}
+		}
+		for _, field := range []string{"subject", "tracker", "replacement_of"} {
+			if value, ok := node[field]; ok {
 				work[field] = value
 			}
 		}

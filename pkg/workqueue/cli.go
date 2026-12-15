@@ -23,7 +23,7 @@ func (e *ExitError) Error() string { return fmt.Sprintf("exit with code %d", e.C
 
 // RuntimeCommands returns the job-side commands of `gh aw work-queue`.
 func RuntimeCommands() []*cobra.Command {
-	commands := []*cobra.Command{stepCommand(), rpcCommand(), mcpServerCommand(), snapshotShowCommand()}
+	commands := []*cobra.Command{stepCommand(), rpcCommand(), mcpServerCommand(), snapshotShowCommand(), planCommand()}
 	for _, command := range commands {
 		command.Annotations = map[string]string{RuntimeAnnotation: "true"}
 	}
