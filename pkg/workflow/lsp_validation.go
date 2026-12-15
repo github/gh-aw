@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -20,8 +19,11 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 		return err
 	}
 	settings := &workflowData.effectiveTools().LSP
-	if _, usesTypeScript := settings.AnalysisServers["typescript"]; usesTypeScript && typescriptLSPPinsErr != nil {
-		return fmt.Errorf("load bundled TypeScript LSP pins: %w", typescriptLSPPinsErr)
+	manager := NewLSPManager(settings.AgentServers)
+	_, analysisUsesTypeScript := settings.AnalysisServers["typescript"]
+	_, agentUsesTypeScript := manager.servers["typescript"]
+	if (analysisUsesTypeScript || agentUsesTypeScript) && typescriptLSPPinsErr != nil {
+		return fmt.Errorf("tools.lsp: the bundled TypeScript language server metadata could not be loaded; reinstall or upgrade gh-aw: %w", typescriptLSPPinsErr)
 	}
 	if len(settings.AgentServers) == 0 {
 		return nil
@@ -29,7 +31,6 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 
 	lspValidationLog.Printf("validateLSPSupport: validating %d LSP config(s)", len(settings.AgentServers))
 
-	manager := NewLSPManager(settings.AgentServers)
 	field := settings.AgentConfigPath
 	if field == "" {
 		field = "lsp"
@@ -38,9 +39,6 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 		return err
 	}
 	if config, ok := manager.servers["typescript"]; ok {
-		if typescriptLSPPinsErr != nil {
-			return fmt.Errorf("load bundled TypeScript LSP pins: %w", typescriptLSPPinsErr)
-		}
 		if config.Version != "" && strings.TrimPrefix(config.Version, "v") != typescriptLSPVersion {
 			return NewValidationError(
 				field+".typescript.version", config.Version,
@@ -56,10 +54,14 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 				"Omit the version or configure a custom server command and install it separately.")
 		}
 		if len(config.Args) > 0 {
-			return fmt.Errorf("%s.java.args is not supported by the built-in Java language server; configure and install a custom Java server to supply arguments", field)
+			return NewValidationError(field+".java.args", fmt.Sprint(config.Args),
+				"args is not supported by the built-in Java language server",
+				"Omit args or configure and install a custom Java server to supply arguments.")
 		}
 		if isWindowsWSLRunner(workflowData.RunsOn) {
-			return errors.New("the built-in Java language server requires a Linux runner; use an Ubuntu runner or configure and install a custom Java language server")
+			return NewValidationError("runs-on", fmt.Sprint(workflowData.RunsOn),
+				"the built-in Java language server requires a Linux runner",
+				"Use an Ubuntu runner or configure and install a custom Java language server.")
 		}
 	}
 	if config, ok := manager.servers["markdown"]; ok && config.Version != "" && config.Version != markdownLSPVersion {
@@ -86,9 +88,11 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 	if engineID != "copilot" {
 		lspValidationLog.Printf("validateLSPSupport: rejecting unsupported engine %q for LSP", engineID)
 		if field == "lsp" {
-			return fmt.Errorf("lsp is currently only supported for engine: copilot (found engine: %s); the top-level lsp section is deprecated, use tools.lsp instead", engineID)
+			return fmt.Errorf("lsp is currently only supported for engine: copilot (found engine: %s); the top-level lsp section is deprecated, use tools.lsp instead; set engine: copilot or migrate to tools.lsp and set tools.lsp.agent: false", engineID)
 		}
-		return fmt.Errorf("tools.lsp agent support is only available for engine: copilot (found engine: %s); set tools.lsp.agent: false to use structural diffs or MCP without agent LSP", engineID)
+		return NewValidationError("engine", engineID,
+			"tools.lsp agent support is only available for engine: copilot",
+			"Set engine: copilot or set tools.lsp.agent: false to use structural diffs or MCP without agent LSP.")
 	}
 
 	lspValidationLog.Printf("validateLSPSupport: LSP validation passed for engine %q", engineID)
