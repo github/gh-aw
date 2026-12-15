@@ -6031,7 +6031,10 @@ same-repository duplicate target. Common safe-output provenance fields apply.
    restricts the resolved status by name or ID. Clearing is unsupported.
    Both `set_issue_status` and `create_issue` MUST reject a request to set
    the native Draft status unless the main workflow sets
-   `features.issues-draft: true`. Draft belongs to the `backlog` category.
+   `features.draft-issues: true`. `safe-outputs.create-issue.draft: true`
+   enforces Draft over the agent's status request while still applying the
+   status allowlist; `draft: false` disallows Draft on creation.
+   Draft belongs to the `backlog` category.
    Callers select it by name; the API's native Draft ID `0` is valid in
    discovery and verification responses, not as a caller-supplied selector.
 3. Missing preview support, unavailable statuses, ambiguous names, unknown

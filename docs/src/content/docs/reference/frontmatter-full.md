@@ -2489,7 +2489,7 @@ features:
   # Enable the experimental Draft repository issue status for create-issue and
   # set-issue-status. Set this flag in the main workflow, not an import.
   # (optional)
-  issues-draft: true
+  draft-issues: true
 
   # Internal hidden feature. Replace the agentic step with the deterministic
   # safe-outputs samples replay driver for this workflow, exactly as the hidden `gh
@@ -6255,6 +6255,13 @@ safe-outputs:
     # (optional)
     allowed-fields: []
       # Array of strings
+
+    # Enforce creation with the native Draft issue status when true, or disallow
+    # that status when false. True requires features.draft-issues: true in the main
+    # workflow. When omitted, planning-status and allowed-statuses control status
+    # selection.
+    # (optional)
+    draft: true
 
     # Default native planning status for newly created issues. Only open-category
     # statuses (backlog, planned, started) are accepted.

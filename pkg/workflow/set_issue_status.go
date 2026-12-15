@@ -10,7 +10,7 @@ import (
 
 var setIssueStatusLog = logger.New("workflow:set_issue_status")
 
-const draftIssueStatusFeature = "issues-draft"
+const draftIssueStatusFeature = "draft-issues"
 
 // SetIssueStatusConfig controls planning-status changes independently of legacy issue state.
 type SetIssueStatusConfig struct {
@@ -36,9 +36,6 @@ func resolveDraftIssueStatus(data *WorkflowData) error {
 		return nil
 	}
 	outputs.allowDraftIssueStatus, _ = data.Slices.WorkflowPolicy.MainFeatures[draftIssueStatusFeature].(bool)
-	if outputs.allowDraftIssueStatus {
-		return nil
-	}
 	isDraft := func(selector any) bool {
 		name, ok := selector.(string)
 		return ok && strings.EqualFold(strings.TrimSpace(name), "Draft")
@@ -47,14 +44,24 @@ func resolveDraftIssueStatus(data *WorkflowData) error {
 		return fmt.Errorf("%s: Draft requires features.%s: true in the main workflow", field, draftIssueStatusFeature)
 	}
 	if cfg := outputs.CreateIssues; cfg != nil {
-		if isDraft(cfg.PlanningStatus) {
-			return draftRequiresOptIn("safe-outputs.create-issue.planning-status")
+		if cfg.Draft != nil {
+			if *cfg.Draft && !outputs.allowDraftIssueStatus {
+				return draftRequiresOptIn("safe-outputs.create-issue.draft")
+			}
+			if cfg.PlanningStatus != nil && *cfg.Draft != isDraft(cfg.PlanningStatus) {
+				return fmt.Errorf("safe-outputs.create-issue.planning-status conflicts with draft: %t; remove planning-status or change the draft policy", *cfg.Draft)
+			}
 		}
-		if slices.ContainsFunc(cfg.AllowedStatuses, isDraft) {
-			return draftRequiresOptIn("safe-outputs.create-issue.allowed-statuses")
+		if !outputs.allowDraftIssueStatus {
+			if isDraft(cfg.PlanningStatus) {
+				return draftRequiresOptIn("safe-outputs.create-issue.planning-status")
+			}
+			if slices.ContainsFunc(cfg.AllowedStatuses, isDraft) {
+				return draftRequiresOptIn("safe-outputs.create-issue.allowed-statuses")
+			}
 		}
 	}
-	if cfg := outputs.SetIssueStatus; cfg != nil && slices.ContainsFunc(cfg.Allowed, isDraft) {
+	if cfg := outputs.SetIssueStatus; !outputs.allowDraftIssueStatus && cfg != nil && slices.ContainsFunc(cfg.Allowed, isDraft) {
 		return draftRequiresOptIn("safe-outputs.set-issue-status.allowed")
 	}
 	return nil

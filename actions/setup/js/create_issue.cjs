@@ -2,7 +2,7 @@
 /// <reference types="@actions/github-script" />
 
 const { createReportIssue, renderIssueParameters } = require("./issue_report.cjs");
-const { PLANNING_STATUS_HEADERS, resolvePlanningStatus, verifyPlanningStatus, planningStatusSnapshot } = require("./planning_status.cjs");
+const { PLANNING_STATUS_HEADERS, isDraftIssueStatusName, resolvePlanningStatus, verifyPlanningStatus, planningStatusSnapshot } = require("./planning_status.cjs");
 const { normalizeReportText, normalizeReportTitle } = require("./report_ast.cjs");
 const { parseReportMarkdown } = require("./report_markdown.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
@@ -18,7 +18,7 @@ const { resolveTargetRepoConfig, resolveAndValidateRepo } = require("./repo_help
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { removeDuplicateTitleFromDescription } = require("./remove_duplicate_title.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { ERR_API, ERR_VALIDATION } = require("./error_codes.cjs");
+const { ERR_API, ERR_PERMISSION, ERR_VALIDATION } = require("./error_codes.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { renderTemplateFromFile } = require("./messages_core.cjs");
 const { MAX_SUB_ISSUES, getSubIssueCount, linkSubIssue } = require("./sub_issue_helpers.cjs");
@@ -916,12 +916,15 @@ async function main(config = {}) {
     }
     const { repo: qualifiedItemRepo, repoParts } = repoResult;
     let planningStatus;
-    const planningStatusSelector = message.planning_status !== undefined ? message.planning_status : config.planning_status;
+    const planningStatusSelector = config.draft === true ? "Draft" : message.planning_status !== undefined ? message.planning_status : config.planning_status;
     if (planningStatusSelector !== undefined) {
       try {
         planningStatus = await resolvePlanningStatus(githubClient, repoParts.owner, repoParts.repo, planningStatusSelector, config.allowed_statuses || [], { initial: true, allowDraft: config.allow_draft === true });
       } catch (error) {
         return { success: false, error: getErrorMessage(error) };
+      }
+      if (config.draft === false && isDraftIssueStatusName(planningStatus.name)) {
+        return { success: false, error: `${ERR_PERMISSION}: Draft is not allowed with safe-outputs.create-issue.draft: false` };
       }
     }
 

@@ -148,23 +148,37 @@ describe("create_issue", () => {
       expect(mockGithub.rest.issues.create.mock.calls[0][0].status).toBe("Todo");
     });
 
-    it("creates an open Draft issue from the configured default", async () => {
+    it("enforces Draft creation even when the agent requests a different status", async () => {
       const draft = { id: 0, name: "Draft", category: "backlog" };
       mockGithub.request.mockResolvedValue({ data: [draft, ...statuses] });
       mockGithub.rest.issues.create.mockResolvedValue({ data: { id: 100, number: 42, node_id: "I_test", html_url: "https://github.com/test-owner/test-repo/issues/42", state: "open", status: draft } });
-      const handler = await main({ planning_status: "Draft", allowed_statuses: ["draft"], allow_draft: true });
-      expect(await handler(message)).toMatchObject({ success: true, after_state: { state: "open", planning_status: draft } });
+      const handler = await main({ draft: true, allowed_statuses: ["draft"], allow_draft: true });
+      expect(await handler({ ...message, planning_status: "Todo" })).toMatchObject({ success: true, after_state: { state: "open", planning_status: draft } });
       expect(mockGithub.rest.issues.create).toHaveBeenCalledWith(expect.objectContaining({ status: "Draft" }));
     });
 
     it("rejects agent-requested Draft without the feature before creating an issue", async () => {
       const handler = await main({});
-      expect(await handler({ ...message, planning_status: "Draft" })).toMatchObject({ success: false, error: expect.stringContaining("features.issues-draft: true") });
+      expect(await handler({ ...message, planning_status: "Draft" })).toMatchObject({ success: false, error: expect.stringContaining("features.draft-issues: true") });
+      expect(mockGithub.rest.issues.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects Draft requests when draft is explicitly false, even with the feature enabled", async () => {
+      mockGithub.request.mockResolvedValue({ data: [{ id: 0, name: "Draft", category: "backlog" }, ...statuses] });
+      const handler = await main({ draft: false, allow_draft: true });
+      expect(await handler({ ...message, planning_status: "Draft" })).toMatchObject({ success: false, error: expect.stringContaining("draft: false") });
+      expect(mockGithub.rest.issues.create).not.toHaveBeenCalled();
+    });
+
+    it("checks the allowlist against the enforced Draft status", async () => {
+      mockGithub.request.mockResolvedValue({ data: [{ id: 0, name: "Draft", category: "backlog" }, ...statuses] });
+      const handler = await main({ draft: true, allowed_statuses: ["Todo"], allow_draft: true });
+      expect(await handler({ ...message, planning_status: "Todo" })).toMatchObject({ success: false, error: expect.stringContaining("allowed list") });
       expect(mockGithub.rest.issues.create).not.toHaveBeenCalled();
     });
 
     it("does not fall back to Backlog when Draft is unavailable", async () => {
-      const handler = await main({ planning_status: "Draft", allow_draft: true });
+      const handler = await main({ draft: true, allow_draft: true });
       expect(await handler(message)).toMatchObject({ success: false, error: expect.stringContaining('Unknown planning status: "Draft"') });
       expect(mockGithub.rest.issues.create).not.toHaveBeenCalled();
     });

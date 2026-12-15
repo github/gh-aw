@@ -342,22 +342,26 @@ deleted or reported as a verified status effect.
 
 ##### Draft issues (experimental)
 
-Set `features.issues-draft: true` in the main workflow to use the native Draft
-status. A draft issue is an open repository issue, not a private issue or a
-Projects draft item. Use the name `Draft`, not the preview API's numeric ID `0`.
+Set `features.draft-issues: true` in the main workflow and `draft: true` under
+`create-issue` to create issues with the native Draft status. A draft issue is
+an open repository issue, not a private issue or a Projects draft item.
 
 ```aw wrap
 features:
-  issues-draft: true
+  draft-issues: true
 safe-outputs:
   create-issue:
-    planning-status: Draft
-    allowed-statuses: [Draft]
+    draft: true
 ```
 
-An agent can also request `planning_status: Draft` when the allowlist permits it.
-Draft must be available to the workflow's token in the target repository. To find
-draft issues during the preview, use `status:Draft`, not `is:draft`.
+`draft: true` enforces Draft regardless of the status the agent requests.
+If `allowed-statuses` is configured, it must permit `Draft`. `draft: false`
+disallows creating draft issues. If `draft` is omitted and the feature is
+enabled, the workflow or agent can select `Draft` by name through the normal
+planning-status settings. The API's numeric Draft ID `0` is not a valid selector.
+
+Draft must be available to the workflow's token in the target repository.
+To find draft issues during the preview, use `status:Draft`, not `is:draft`.
 
 > [!TIP]
 > Use `footer: false` to omit the visible AI-generated footer while preserving workflow grouping markers and machine-readable execution provenance. See [Footer Control](/gh-aw/reference/footers/) for details.

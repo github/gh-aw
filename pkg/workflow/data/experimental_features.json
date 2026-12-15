@@ -120,9 +120,9 @@
       "docs": ["/reference/safe-outputs/"]
     },
     {
-      "id": "issues-draft",
+      "id": "draft-issues",
       "name": "Draft issue status",
-      "compiler_warning": "issues-draft",
+      "compiler_warning": "draft-issues",
       "docs": ["/reference/feature-flags/", "/reference/safe-outputs/"]
     },
     {

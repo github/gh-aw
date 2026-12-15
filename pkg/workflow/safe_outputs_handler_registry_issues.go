@@ -20,6 +20,7 @@ var createIssueHandler = staticSafeOutput[CreateIssuesConfig]{
 			AddStringSlice("allowed_labels", c.AllowedLabels).
 			AddStringSlice("allowed_fields", c.AllowedFields).
 			AddIfTrue("allow_draft", cfg.allowDraftIssueStatus).
+			AddBoolPtr("draft", c.Draft).
 			AddDefault("max_issue_artifacts", c.maxIssueArtifacts()).
 			AddDefault("max_issue_artifact_size", c.maxIssueArtifactSize()).
 			AddStringSlice("allowed_repos", c.AllowedRepos).

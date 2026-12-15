@@ -38,7 +38,7 @@ async function listPlanningStatuses(client, owner, repo) {
 async function resolvePlanningStatus(client, owner, repo, selector, allowed = [], { initial = false, allowDraft = false } = {}) {
   if (!isPlanningStatusSelector(selector)) throw new Error(`${ERR_VALIDATION}: Planning status must be a non-empty name or a positive integer ID`);
   if (!Array.isArray(allowed) || allowed.some(value => !isPlanningStatusSelector(value))) throw new Error(`${ERR_VALIDATION}: Allowed planning statuses must be names or positive integer IDs`);
-  const draftDisabled = `${ERR_PERMISSION}: Draft requires features.issues-draft: true in the main workflow`;
+  const draftDisabled = `${ERR_PERMISSION}: Draft requires features.draft-issues: true in the main workflow`;
   if (allowDraft !== true && isDraftIssueStatusName(selector)) throw new Error(draftDisabled);
   const data = await listPlanningStatuses(client, owner, repo);
   const matches = data.filter(candidate => candidate && typeof candidate.name === "string" && matchesPlanningStatus(candidate, selector));

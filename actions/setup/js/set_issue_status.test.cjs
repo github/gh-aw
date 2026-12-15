@@ -169,7 +169,7 @@ describe("set_issue_status", () => {
     [8, 8],
   ])("rejects Draft selector %j without trusted opt-in", async (status, id) => {
     available = [{ ...draft, id }, ...statuses];
-    expect(await handle({ status, allow_draft: true }, { allow_draft: "true" })).toMatchObject({ success: false, error: expect.stringContaining("features.issues-draft: true") });
+    expect(await handle({ status, allow_draft: true }, { allow_draft: "true" })).toMatchObject({ success: false, error: expect.stringContaining("features.draft-issues: true") });
     expect(patches()).toHaveLength(0);
   });
 
