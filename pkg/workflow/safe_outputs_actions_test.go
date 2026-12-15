@@ -338,9 +338,9 @@ func TestFetchAndParseActionYAMLUsesMappedTargetMetadata(t *testing.T) {
 	cache.SetActionDescription("internal/script", "v1", "Mapped action")
 
 	data := &WorkflowData{}
+	compiler := NewCompiler()
 	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "internal/script@v1"}
 	config := &SafeOutputActionConfig{Uses: "actions/source@v1"}
-	compiler := NewCompiler()
 	compiler.actionCache = cache
 	compiler.actionResolver = NewActionResolver(cache)
 

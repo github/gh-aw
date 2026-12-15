@@ -251,7 +251,8 @@ func TestEngineReleaseCooldownSkippedLookups(t *testing.T) {
 				return nil, errors.New("unexpected lookup")
 			})}
 			output := captureStderrOutput(t, func() {
-				require.NoError(t, c.validateEngineReleaseCooldown(&WorkflowData{EngineConfig: &test.config, stringSource: test.editor}, "workflow.md"))
+				c.stringInput = test.editor
+				require.NoError(t, c.validateEngineReleaseCooldown(&WorkflowData{EngineConfig: &test.config}, "workflow.md"))
 			})
 			if test.warn {
 				assert.Contains(t, output, "validate the release age manually")

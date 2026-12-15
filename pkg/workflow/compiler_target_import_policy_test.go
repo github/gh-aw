@@ -200,7 +200,7 @@ func TestTargetReadersRespectImportPolicy(t *testing.T) {
 		})
 	}
 	missing := parser.NewImportCache(t.TempDir())
-	missing.readOnly = true
+	missing.SetReadOnly(true)
 	_, err = extractMDWorkflowDispatchInputs(target, missing)
 	require.ErrorContains(t, err, "is not cached")
 }

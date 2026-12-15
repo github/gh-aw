@@ -142,7 +142,7 @@ max-ai-credits: 1500
 Check model pricing.
 `, tt.engine, tt.model, tt.overlay)
 			require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
-			data, err := createAndConfigureCompiler(CompileConfig{}, 1).ParseWorkflowFile(workflowPath, 1)
+			data, err := createAndConfigureCompiler(CompileConfig{}, 1).ParseWorkflowFile(workflowPath)
 			require.NoError(t, err)
 			configJSON, err := workflow.BuildAWFConfigJSON(workflow.AWFCommandConfig{
 				EngineName: tt.engine, Run: workflow.NewMainEngineRun(data),
