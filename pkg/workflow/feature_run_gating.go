@@ -36,9 +36,11 @@ func (c *Compiler) resolveRunGating(
 		if err != nil {
 			return err
 		}
-		runGatingLog.Print(info)
-		if c.verbose {
-			c.emitDiagnostic(console.FormatInfoMessage(info))
+		if info != "" {
+			runGatingLog.Print(info)
+			if c.verbose {
+				c.emitDiagnostic(console.FormatInfoMessage(info))
+			}
 		}
 	}
 	return nil
