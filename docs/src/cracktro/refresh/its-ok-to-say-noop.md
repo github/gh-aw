@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-its-ok-to-say-noop
-description: Recompute the measured data on the cracktro "It’s ok to say no(op)" slide and update deck.js.
+description: Recompute the measured data on the cracktro "It’s ok to say no(op)" slide and update deck/its-ok-to-noop.js.
 ---
 
 # Refresh: It’s ok to say no(op)
 
-Recompute with `its-ok-to-say-noop.sh` (wraps `gh aw audit`), then patch `deck.js`. Read-only against GitHub; edit only the files listed in step 5.
+Recompute with `its-ok-to-say-noop.sh` (wraps `gh aw audit`), then patch `deck/its-ok-to-noop.js`. Read-only against GitHub; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -16,7 +16,7 @@ Recompute with `its-ok-to-say-noop.sh` (wraps `gh aw audit`), then patch `deck.j
 ## 1. Slide
 
 - Heading: **It’s ok to say no(op)** (`group: "engineering"`, after Don’t Run the Agent, before Fuzzy schedules). Id `its-ok-to-noop`.
-- Marker: `grep -n "// It’s ok to say no(op):" docs/public/cracktro/deck.js`, then `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// It’s ok to say no(op):" docs/public/cracktro/deck/its-ok-to-noop.js`, then `view_range`
 - CSS prefix `nop-`. The four run scenarios (`RUNS`) are illustrative; only the side rows and caption are measured.
 - Data lives in the slide block:
   - `const ROWS = [[type, where it lands, runs]]`: `runs` is `runs_with.<type>` (rendered right-aligned as `.nop-row em`).
@@ -78,9 +78,9 @@ The published baseline audited the first 1,747 listed runs (109 workflows) befor
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/its-ok-to-noop.js
 python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4329/cracktro/#its-ok-to-noop
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|(^|[^.[:alnum:]_])github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/its-ok-to-noop.js | grep '^+' | grep -nE '[0-9a-f]{40}|(^|[^.[:alnum:]_])github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

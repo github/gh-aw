@@ -9,7 +9,7 @@ const REPO = repo(); // from context (env, gh, origin)
 const END = process.argv[2] || new Date().toISOString().slice(0, 10);
 const gh = args => JSON.parse(execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28 }));
 
-// PRs currently on the slide (FIX in deck.js); the script flags additions and removals.
+// PRs currently on the slide (FIX in deck/continuous-web-accessibility.js); the script flags additions and removals.
 const CURATED = [9784, 12075, 21019, 22463, 22891, 24099, 26660, 27342, 27583, 28618, 28786, 45224, 54748, 73533, 74795, 78010, 83759];
 const SITE = /^docs\/(src|public)\/|^docs\/astro\.config/;
 const A11Y = /accessib|a11y|wcag|aria-|screen reader|assistive|skip.?link|landmark|touch target|tap target|44\s*px|\bh1\b|heading|alt=|alt text|contrast|forced-colors|focus ring|focus-visible|keyboard/i;

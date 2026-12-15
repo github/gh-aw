@@ -47,7 +47,7 @@ fix: Recipe or technique to apply, plus a new action title.
 ```
 
 - **Heading** (title before `{#`): the slide's first heading text, exactly as rendered.
-- **Id** (`{#<id>}`): the slide's permanent link anchor (`#<id>`), lowercase kebab-case. The runtime slugs the heading (lines joined by spaces) unless the slide object sets `id`. Never change a published Id: when you reword a heading, set `id` on the slide object in `deck.js` to keep the old one. Pick the Id when adding a slide.
+- **Id** (`{#<id>}`): the slide's permanent link anchor (`#<id>`), lowercase kebab-case. Each authored slide registers this ID in `docs/public/cracktro/deck/<id>.js`; generated band headers have no file. Keep published IDs when rewording headings.
 - **Notes** (optional): `illustrative` when the speaker notes must match `/illustrative|synthetic|simulated/i`; omit the field otherwise.
 - **Summary**: one public sentence with the slide's executive takeaway. Start band headers with `Band header (<band>):`. Describe the durable point, not measured counts or dates that age. No URLs, handles or slide numbers.
 - **Keywords**: comma-separated public search terms a viewer might type for this slide: synonyms, acronyms, feature and option names, pattern names. Prefer terms absent from the Heading and Summary; each must be accurate for the slide. No URLs, handles or slide numbers.
@@ -58,7 +58,7 @@ fix: Recipe or technique to apply, plus a new action title.
 
 A field's lines join with spaces, so long text may wrap. The skill's `build/slides.js` parses this file and fails, with the line number, on a malformed slide title, an invalid Id, an unknown, repeated, missing or out-of-order field, an empty Heading, Summary, keyword or caption turn, fewer than two caption turns, an unknown Notes value, Visualization key or id or Rank key or criterion, an out-of-range Rank score, or a duplicate. The docs build injects every slide into the talk page's JSON-LD (`hasPart`: position, name, description, keywords, `#<id>` URL); the deck's fuzzy search (`/`) reads keywords from there, and `docs/tests/talk.spec.ts` checks the deck's ids, headings and that metadata against this list. The build and dev server also generate `cracktro/captions.js` (`window.CracktroCaptions`) from the Captions fields; it is never committed, so the plain `python3 -m http.server` preview has no captions and kiosk CC falls back to each slide's notes.
 
-Editing: add, remove or move one slide section in the same change as `deck.js`, and rewrite the Summary, Keywords and Captions whenever the slide's message changes. Keep the Id; never renumber anything.
+Editing: keep the slide section, its script and the `index.html` script order in sync. Rewrite the Summary, Keywords and Captions whenever the slide's message changes. Keep the Id; never renumber anything.
 
 ## Slides
 
@@ -265,7 +265,6 @@ Reuse your CI, platform teams, boundary map, runners, self-hosted runners, envir
 
 #### Steps
 
-- A compiled run: activation, agent, detection and safe outputs, all plain Actions jobs
 - Compute: your self-hosted runners (Linux with Docker) and the production environment's reviewers
 - Identity: Entra ID, Vault and GitHub App token steps run outside the sandbox
 - Integration: a marketplace action, a custom deploy job and a reusable workflow call

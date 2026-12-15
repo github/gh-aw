@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-docs-that-heal
-description: Recompute the measured data on the cracktro "Docs that heal" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Docs that heal" slide and update deck/docs-that-heal.js.
 ---
 
 # Refresh: Docs that heal
 
-Recompute with `docs-that-heal.mjs`, then patch `deck.js`. Read-only on GitHub; edit only the files listed in step 5.
+Recompute with `docs-that-heal.mjs`, then patch `deck/docs-that-heal.js`. Read-only on GitHub; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -19,7 +19,7 @@ Recompute with `docs-that-heal.mjs`, then patch `deck.js`. Read-only on GitHub; 
 ## 1. Slide
 
 - Heading: **Docs that heal** (`group: "process"`, `key: "docs"`, Human agent processes band).
-- Marker: `grep -n "// Docs that heal" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Docs that heal" docs/public/cracktro/deck/docs-that-heal.js`, then use `view_range`.
 - CSS prefixes: `dh-` (the illustrative loop, plus slide-only `.dh-m` and `.dh-tl` overrides of the strip) and `dhm-` (the measured strip: `.dhm`, `.dhm-k`, `.dhm-tl`, `.dhm-cap`, shared with other slides; never restyle them for this slide).
 - Data lives in the slide block:
   - `const RULES = [[day, "u"|"h"|"e"|"c"], ...]`: one entry per `[doc-healer]` issue. `day` is days since the first issue; `u` means a merged PR changed the updater prompt, `h` merged elsewhere, `e` closed NOT_PLANNED by the bot at the issue's 3-day expiry (drawn as a dashed orange bar below the axis), `c` any other unmerged issue (grey stub).
@@ -103,10 +103,10 @@ If the new numbers are lower than the baseline, suspect the query, not the data:
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/docs-that-heal.js
 python3 -m http.server 4339 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4339/cracktro/#docs-that-heal in the browser canvas
 node .github/scripts/prepare_cracktro.mjs --tool story docs/src/cracktro/refresh/docs-that-heal.md
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/docs-that-heal.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

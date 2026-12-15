@@ -1,6 +1,6 @@
 ---
 name: cracktro-refresh-workflow-editor
-description: Recapture the gh aw compile output shown on the cracktro "13 lines you write. 2,428 you don't." slide and update deck.js.
+description: Recapture the gh aw compile output shown on the cracktro "13 lines you write. 2,428 you don't." slide and update deck/workflow-editor.js.
 ---
 
 # Refresh: 13 lines you write. 2,428 you don't.
@@ -17,7 +17,7 @@ Stage: plan (review.stage: plan). The slide is illustrative: one synthetic workf
 ## 1. Slide
 
 - Heading: **13 lines you write. 2,428 you don't.** (`id: "workflow-editor"`, `group: "data"`, main line of the AW factory band, after `chaos-pr-bundle-fuzzer`, before `choose-your-own-workflow`).
-- Marker: `grep -n "// 13 lines you write. 2,428 you don't." docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// 13 lines you write. 2,428 you don't." docs/public/cracktro/deck/workflow-editor.js`, then use `view_range`.
 - CSS prefix: `wfe-`; heading in the shared `slide-head`, caption in `dhm-cap`.
 - Data lives in the slide block:
   - `SAMPLE`: the 13-line workflow. `TYPO` replaces `engine: copilot` with `engine: copliot` (line 2).

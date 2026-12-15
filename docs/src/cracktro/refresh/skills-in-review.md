@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-skills-in-review
-description: Recompute the measured data on the cracktro "Skills in review" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Skills in review" slide and update deck/skills-in-review.js.
 ---
 
 # Refresh "Skills in review"
 
-Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/skills-in-review.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -16,7 +16,7 @@ Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.j
 
 ## 1. Slide
 
-- Marker: `// Skills in review:` (`grep -n "// Skills in review:" docs/public/cracktro/deck.js`). CSS prefix `sir-`. Group `engineering`. `#skills-in-review` in `slides.md` (no Notes: fully measured).
+- Marker: `// Skills in review:` (`grep -n "// Skills in review:" docs/public/cracktro/deck/skills-in-review.js`). CSS prefix `sir-`. Group `engineering`. `#skills-in-review` in `slides.md` (no Notes: fully measured).
 - Data lives inside that block only:
   1. `TAGS`: `[tag, colour, comments, retired]`; order is the stacking order of `WEEKS`. Only `TAGS[0]` (top tag) is shown, in the context card.
   2. `WEEKS`: one row per week starting on the window start (Monday 4 May), values in `TAGS` order (`other` = everything else); the context sparkline shows weekly totals.
@@ -82,10 +82,10 @@ Use the actual run dates (`run.json` `createdAt`) for the window text, not the r
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/skills-in-review.js
 python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # async
 # browser canvas: http://127.0.0.1:4329/cracktro/#skills-in-review, wait ~5 s for the sweep, screenshot .sir-svg
-grep -nE '\b[0-9a-f]{40}\b|https?://' docs/public/cracktro/deck.js | grep -v 'introduction/overview\|agentics-beyond-code\|api.github.com/repositories/\|www.w3.org/2000/svg'   # must be empty
+grep -nE '\b[0-9a-f]{40}\b|https?://' docs/public/cracktro/deck/skills-in-review.js | grep -v 'introduction/overview\|agentics-beyond-code\|api.github.com/repositories/\|www.w3.org/2000/svg'   # must be empty
 cd docs && npx playwright test tests/talk.spec.ts                       # if node_modules exists
 ```
 
@@ -101,4 +101,4 @@ cd docs && npx playwright test tests/talk.spec.ts                       # if nod
 - Search caps at 1,000 results per query; the script searches 3-day windows (max ~250 PRs each). If a window nears 1,000, shrink it.
 - Threads fetch the first 5 comments; `totalCount` still counts all replies, but the Copilot-reply check only sees the first four replies.
 - The reviewer can post more than one review per PR (re-review on ready for review); reviews > PRs is expected.
-- Link the slide by its stable id `#skills-in-review` and find it in `deck.js` by its marker.
+- Link the slide by its stable id `#skills-in-review` and find it in `deck/skills-in-review.js` by its marker.

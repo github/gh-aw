@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-spec-driven-testing
-description: Recompute the measured data on the cracktro "Spec-driven testing" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Spec-driven testing" slide and update deck/spec-driven-testing.js.
 ---
 
 # Refresh: Spec-driven testing
 
-Plan only. Follow the installed Cracktro skill (grep markers, never read deck.js whole).
+Plan only. Follow the installed Cracktro skill (grep markers, never read deck/spec-driven-testing.js whole).
 
 ## Workflows mined
 
@@ -20,7 +20,7 @@ Plan only. Follow the installed Cracktro skill (grep markers, never read deck.js
 ## 1. Slide
 
 - Heading: "Spec-driven testing" (kicker: humans state intent, agents write the RFC spec…).
-- Marker in `docs/public/cracktro/deck.js`: `// Spec-driven testing:`.
+- Marker in `docs/public/cracktro/deck/spec-driven-testing.js`: `// Spec-driven testing:`.
 - CSS prefixes: `sdd-` (illustrative flow, do not touch), `sdm-` (measured strip + caption).
 - Data holders (grep each):
   - `const SDM_STATS = [` — 4 cards `[workflow, number-html, label]`:
@@ -97,7 +97,7 @@ Output shape and baseline (14 Nov 2026):
 
 ## 6. Validation
 
-- `node --check docs/public/cracktro/deck.js`.
+- `node --check docs/public/cracktro/deck/spec-driven-testing.js`.
 - Preview: `python3 -m http.server 4341` in `docs/public` (background, record pid, `kill <pid>` after); open the browser canvas at `/cracktro/?v=<n>#spec-driven-testing`; wait ~22 s; screenshot. Check the strip and the one-line caption clear the dot minimap.
 - `cd docs && npx playwright test tests/talk.spec.ts`.
 - Content rules: no 40-hex SHAs, no URLs, no `github/<repo>` strings, no `who:`, no people's names — agent/workflow names only.
