@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
-const { createOrUpdatePullRequest } = require("./create_or_update_pull_request.cjs");
+const { createOrUpdatePullRequest, findReusablePullRequest } = require("./create_or_update_pull_request.cjs");
 const { TransportIntegrityError } = require("./transport_integrity.cjs");
 
 describe("createOrUpdatePullRequest", () => {
@@ -14,6 +14,35 @@ describe("createOrUpdatePullRequest", () => {
     baseBranch: "main",
     draft: false,
   };
+
+  it("updates the preflighted PR with the current title and body", async () => {
+    const body = "Fixes #24";
+    const update = vi.fn().mockResolvedValue({ data: { number: 7, title: options.title, body } });
+    const githubClient = { rest: { pulls: { update } } };
+    await expect(createOrUpdatePullRequest({ ...options, body, githubClient, existingPullRequest: { number: 7 } })).resolves.toMatchObject({ reused: true, data: { body } });
+    expect(update).toHaveBeenCalledWith({ ...options.repoParts, pull_number: 7, title: options.title, body });
+  });
+
+  it("does not claim unconfirmed metadata was published", async () => {
+    vi.stubGlobal("core", { info: vi.fn(), debug: vi.fn(), warning: vi.fn() });
+    try {
+      const githubClient = { rest: { pulls: { update: vi.fn().mockResolvedValue({ data: { title: "old", body: "old" } }) } } };
+      await expect(createOrUpdatePullRequest({ ...options, githubClient, existingPullRequest: { number: 7 } })).rejects.toThrow("not confirmed");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(["draft", "auto-merge", "approval", "missing policy", "moved head", "other base"])("refuses unsafe replacement: %s", async reason => {
+    const pr = { number: 7, state: "open", draft: false, auto_merge: null, head: { ref: "feature", sha: "old", repo: { full_name: "example-org/target-repo" } }, base: { ref: "main" } };
+    if (reason === "draft") pr.draft = true;
+    if (reason === "auto-merge") pr.auto_merge = { enabled_at: "now" };
+    if (reason === "missing policy") delete pr.auto_merge;
+    if (reason === "moved head") pr.head.sha = "new";
+    if (reason === "other base") pr.base.ref = "other";
+    const pulls = { list: vi.fn().mockResolvedValue({ data: [pr] }), get: vi.fn().mockResolvedValue({ data: pr }), listReviews: vi.fn().mockResolvedValue({ data: reason === "approval" ? [{ state: "APPROVED" }] : [] }) };
+    await expect(findReusablePullRequest({ ...options, branchName: "feature", expectedRemoteHead: "old", requiresReview: true, githubClient: { rest: { pulls } } })).rejects.toThrow();
+  });
 
   it("includes head_repo for a same-organization fork", async () => {
     const githubClient = { rest: { pulls: { create: vi.fn().mockResolvedValue({ data: {} }) } } };

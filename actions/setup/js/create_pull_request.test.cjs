@@ -88,22 +88,22 @@ afterEach(() => {
   cleanupCanonicalTransports();
 });
 
-it("reuses only a pull request from the exact head fork after a duplicate response", async () => {
-  const { createOrUpdatePullRequest } = require("./create_or_update_pull_request.cjs");
-  const makePR = (number, fullName) => ({ number, head: { ref: "reusable", repo: { full_name: fullName } }, base: { ref: "main" } });
-  const create = vi.fn().mockRejectedValue(Object.assign(new Error("A pull request already exists for fork:reusable."), { status: 422 }));
+it("reuses only a pull request from the exact head fork", async () => {
+  const { findReusablePullRequest } = require("./create_or_update_pull_request.cjs");
+  const makePR = (number, fullName) => ({ number, state: "open", draft: true, auto_merge: null, head: { sha: "old", ref: "reusable", repo: { full_name: fullName } }, base: { ref: "main" } });
   const list = vi.fn().mockResolvedValue({ data: [makePR(5, "fork/other-repo"), makePR(7, "fork/head-repo")] });
   await expect(
-    createOrUpdatePullRequest({
-      githubClient: { rest: { pulls: { create, list } } },
+    findReusablePullRequest({
+      githubClient: { rest: { pulls: { list, get: vi.fn().mockResolvedValue({ data: makePR(7, "fork/head-repo") }) } } },
       repoParts: { owner: "upstream", repo: "repo" },
       branchName: "fork:reusable",
       headRepo: "fork/head-repo",
       baseBranch: "main",
-      reuseExisting: true,
+      expectedRemoteHead: "old",
+      draft: true,
     })
-  ).resolves.toMatchObject({ data: { number: 7 }, reused: true });
-  expect(list).toHaveBeenCalledExactlyOnceWith({ owner: "upstream", repo: "repo", state: "open", head: "fork:reusable", base: "main" });
+  ).resolves.toMatchObject({ number: 7 });
+  expect(list).toHaveBeenCalledExactlyOnceWith({ owner: "upstream", repo: "repo", state: "open", head: "fork:reusable", per_page: 100, page: 1 });
 });
 
 describe("create_pull_request - draft policy enforcement", () => {
@@ -1645,6 +1645,7 @@ index 0000000..abc1234
     try {
       const oldHead = "a".repeat(40);
       if (recreateRef) {
+        global.github.rest.pulls.list = vi.fn().mockResolvedValue({ data: [] });
         const getOutput = global.exec.getExecOutput.getMockImplementation();
         global.exec.getExecOutput.mockImplementation((cmd, args, options) =>
           args[0] === "ls-remote" && args[1] === "--heads" ? Promise.resolve({ exitCode: 0, stdout: `${oldHead}\t${args[3]}\n`, stderr: "" }) : getOutput(cmd, args, options)
@@ -2673,6 +2674,27 @@ ${diffs}
     expect(updateCall.body).toContain(`<!-- gh-aw-protected-file-fallback:${fingerprint} -->`);
     expect(global.github.rest.issues.update.mock.calls[1][0].body).toContain(`<!-- gh-aw-protected-file-fallback:${fingerprint} -->`);
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to update protected-file-protection fallback issue #76 with auto-close link"));
+  });
+
+  it("uses the artifact fallback rather than replacing an existing branch for protected files", async () => {
+    writePatch("protected-existing", createPatchWithFiles(".github/aw/instructions.md"));
+    const promptsDir = path.join(tempDir, "prompts");
+    copyPromptTemplate(promptsDir, "manifest_protection_push_failed_fallback.md");
+    global.github.rest.issues.create = vi.fn().mockResolvedValue({ data: { number: 99, html_url: "https://github.com/test/issues/99" } });
+    global.exec.getExecOutput.mockImplementation(async (_cmd, args) => ({
+      exitCode: 0,
+      stdout: args?.[0] === "ls-remote" ? `${"a".repeat(40)}\trefs/heads/protected-existing\n` : "",
+      stderr: "",
+    }));
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ preserve_branch_name: true, recreate_ref: true, protected_path_prefixes: [".github/"], protected_files_policy: "fallback-to-issue" });
+    const result = await handler({ title: "Test PR", branch: "protected-existing" }, {});
+    expect(result.error).toBeUndefined();
+    expect(result).toMatchObject({ success: true });
+    expect(result.issue_number).toBeDefined();
+    expect(pushSignedSpy).not.toHaveBeenCalled();
+    expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.create.mock.calls[0][0].body).toContain("artifact");
   });
 
   it("should fingerprint identical diffs despite regenerated format-patch headers", () => {
@@ -4080,12 +4102,21 @@ describe("create_pull_request - patch apply fallback to original base commit", (
         return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
       }),
     };
-    if (outcome === "open PR") {
-      global.github.rest.pulls.create.mockRejectedValue(Object.assign(new Error("A pull request already exists for test-owner:preserve-me."), { status: 422 }));
-      global.github.rest.pulls.list = vi.fn().mockResolvedValue({
-        data: [{ number: 7, html_url: "https://github.com/test-owner/test-repo/pull/7", head: { ref: "preserve-me", repo: { full_name: "test-owner/test-repo" } }, base: { ref: "main" } }],
-      });
-    }
+    const pr = {
+      number: 7,
+      state: "open",
+      draft: true,
+      auto_merge: null,
+      html_url: "https://github.com/test-owner/test-repo/pull/7",
+      head: { sha: oldHead, ref: "preserve-me", repo: { full_name: "test-owner/test-repo" } },
+      base: { ref: "main" },
+    };
+    global.github.rest.pulls.list = vi.fn().mockResolvedValue({ data: outcome === "open PR" ? [pr] : [] });
+    global.github.rest.pulls.get = vi
+      .fn()
+      .mockResolvedValueOnce({ data: pr })
+      .mockResolvedValue({ data: { ...pr, head: { ...pr.head, sha: "b".repeat(40) } } });
+    global.github.rest.pulls.update = vi.fn().mockImplementation(async ({ title, body }) => ({ data: { ...pr, title, body } }));
     const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockImplementation(async () => {
       if (outcome === "signed replay refused") throw new Error(outcome);
       if (outcome === "signed replay empty") return undefined;
@@ -4104,12 +4135,43 @@ describe("create_pull_request - patch apply fallback to original base commit", (
         expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
       } else {
         expect(result.success).toBe(true);
-        expect(global.github.rest.pulls.create).toHaveBeenCalledWith(expect.objectContaining({ head: "preserve-me" }));
         if (outcome === "open PR") {
           expect(result.number).toBe(7);
-          expect(global.github.rest.pulls.list).toHaveBeenCalledExactlyOnceWith({ owner: "test-owner", repo: "test-repo", state: "open", head: "test-owner:preserve-me", base: "main" });
+          expect(global.github.rest.pulls.update).toHaveBeenCalledOnce();
+          expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+        } else {
+          expect(global.github.rest.pulls.create).toHaveBeenCalledWith(expect.objectContaining({ head: "preserve-me" }));
         }
       }
+    } finally {
+      push.mockRestore();
+    }
+  });
+
+  it.each(["draft", "auto-merge", "approval", "unavailable policy"])("does not replace an existing PR when %s prevents review safety", async reason => {
+    const oldHead = "a".repeat(40);
+    global.exec = {
+      exec: vi.fn().mockResolvedValue(0),
+      getExecOutput: vi.fn().mockImplementation(async (_cmd, args) => ({
+        exitCode: 0,
+        stdout: args?.[0] === "ls-remote" ? `${oldHead}\trefs/heads/preserve-me\n` : "",
+        stderr: "",
+      })),
+    };
+    const pr = { number: 7, state: "open", draft: reason !== "draft", auto_merge: reason === "auto-merge" ? {} : null, head: { sha: oldHead, ref: "preserve-me", repo: { full_name: "test-owner/test-repo" } }, base: { ref: "main" } };
+    global.github.rest.pulls.list = vi.fn().mockResolvedValue({ data: [pr] });
+    global.github.rest.pulls.get = reason === "unavailable policy" ? vi.fn().mockRejectedValue(new Error("policy unavailable")) : vi.fn().mockResolvedValue({ data: pr });
+    global.github.rest.pulls.listReviews = vi.fn().mockResolvedValue({ data: reason === "approval" ? [{ state: "APPROVED" }] : [] });
+    global.github.rest.pulls.update = vi.fn();
+    const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("b".repeat(40));
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ preserve_branch_name: true, recreate_ref: true, fallback_as_issue: false, protected_files: ["file.txt"], protected_files_policy: "request_review" });
+      const result = await handler({ title: "Test PR", branch: "preserve-me" }, {});
+      expect(result).toMatchObject({ success: false, error_type: "push_failed" });
+      expect(push).not.toHaveBeenCalled();
+      expect(global.github.rest.pulls.update).not.toHaveBeenCalled();
+      expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
     } finally {
       push.mockRestore();
     }
@@ -4696,7 +4758,7 @@ describe("create_pull_request - rate-limit retry", () => {
       exec: vi.fn().mockResolvedValue(0),
       getExecOutput: vi.fn().mockImplementation(async (program, args) => {
         if (program === "git" && args[0] === "rev-list") {
-          return { exitCode: 0, stdout: "1", stderr: "" };
+          return { exitCode: 0, stdout: args.includes("--parents") ? "" : "1", stderr: "" };
         }
         return { exitCode: 0, stdout: "main", stderr: "" };
       }),
@@ -4895,7 +4957,7 @@ describe("create_pull_request - fallback issue issues-disabled (410)", () => {
       exec: vi.fn().mockResolvedValue(0),
       getExecOutput: vi.fn().mockImplementation(async (program, args) => {
         if (program === "git" && args[0] === "rev-list") {
-          return { exitCode: 0, stdout: "1", stderr: "" };
+          return { exitCode: 0, stdout: args.includes("--parents") ? "" : "1", stderr: "" };
         }
         return { exitCode: 0, stdout: "main", stderr: "" };
       }),

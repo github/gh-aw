@@ -45,7 +45,7 @@ const { COPILOT_REVIEWER_BOT, FAQ_CREATE_PR_PERMISSIONS_URL } = require("./const
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { extractPatchBaseCommit } = require("./commit_sha_helpers.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
-const { createOrUpdatePullRequest } = require("./create_or_update_pull_request.cjs");
+const { createOrUpdatePullRequest, findReusablePullRequest } = require("./create_or_update_pull_request.cjs");
 const { findAgent, getIssueDetails, assignAgentToIssue } = require("./assign_agent_helpers.cjs");
 const { createTokenBrokerGitHubClient, isTokenBrokerEnabled } = require("./token_broker_github.cjs");
 const { ensureFullHistoryForBundle, importLocalBundle, offlineGitOptions, getBundlePrerequisites, linearizeRangeAsCommit } = require("./git_helpers.cjs");
@@ -653,8 +653,7 @@ async function handleRemoteBranchCollision(branchName, preserveBranchName, optio
       .find(([, name]) => name === ref)?.[0];
   } catch (checkError) {
     options.assertTransportUnchanged?.();
-    if (preserveBranchName && options.recreateRef) throw checkError;
-    core.info(`Remote branch check failed (non-fatal): ${getErrorMessage(checkError)}`);
+    throw checkError;
   }
 
   if (!remoteHead) {
@@ -1845,6 +1844,19 @@ async function main(config = {}) {
 
       /** @type {{branch: string, expectedRemoteHead?: string} | undefined} */
       let pushTarget;
+      let existingPullRequest;
+      const checkExistingPullRequest = async expectedRemoteHead =>
+        findReusablePullRequest({
+          githubClient,
+          repoParts,
+          branchName: getPullRequestHeadRef(branchName),
+          headRepo: pushRepo.toLowerCase() === itemRepo.toLowerCase() ? undefined : pushRepo,
+          baseBranch,
+          expectedRemoteHead,
+          draft,
+          requiresReview: Boolean(detectionCaution || manifestProtectionRequestReview?.length),
+          assertTransportUnchanged: transport.assertUnchanged,
+        });
       const runBranchPush = async () => {
         transport.assertUnchanged();
         const cwd = process.cwd();
@@ -1857,6 +1869,11 @@ async function main(config = {}) {
           cwd,
         });
         branchName = pushTarget.branch;
+        const expectedRemoteHead = pushTarget.expectedRemoteHead;
+        if (expectedRemoteHead !== undefined) {
+          if (manifestProtectionFallback) throw new Error("Protected changes cannot replace an existing branch; using the artifact fallback");
+          existingPullRequest = await checkExistingPullRequest(expectedRemoteHead);
+        }
         transport.assertUnchanged();
         const pushedSha = await pushSignedCommits({
           assertTransportUnchanged: transport.assertUnchanged,
@@ -1864,7 +1881,14 @@ async function main(config = {}) {
           owner: pushRepoParts.owner,
           repo: pushRepoParts.repo,
           branch: branchName,
-          expectedRemoteHead: pushTarget.expectedRemoteHead,
+          expectedRemoteHead,
+          requireAbsentBranch: expectedRemoteHead === undefined,
+          beforeBranchUpdate: expectedRemoteHead
+            ? async () => {
+                const current = await checkExistingPullRequest(expectedRemoteHead);
+                if (current?.number !== existingPullRequest?.number) throw new Error("Open pull request changed before branch replacement");
+              }
+            : undefined,
           baseRef: `origin/${baseBranch}`,
           cwd,
           pushRemoteUrl,
@@ -2657,6 +2681,10 @@ async function main(config = {}) {
           throw new Error(`Pull request body exceeds GitHub's maximum length of ${MAX_GITHUB_BODY_LENGTH} characters`);
         }
         transport.assertUnchanged();
+        if (existingPullRequest) {
+          const current = await checkExistingPullRequest(pushedCommitSha);
+          if (current?.number !== existingPullRequest.number) throw new Error("Open pull request changed after branch replacement");
+        }
         const { data: pullRequest, reused } = await createOrUpdatePullRequest({
           assertTransportUnchanged: transport.assertUnchanged,
           githubClient,
@@ -2667,7 +2695,7 @@ async function main(config = {}) {
           headRepo: pushRepo.toLowerCase() === itemRepo.toLowerCase() ? undefined : pushRepo,
           baseBranch,
           draft,
-          reuseExisting: pushTarget?.expectedRemoteHead !== undefined,
+          existingPullRequest,
         });
 
         core.info(`${reused ? "Reused" : "Created"} pull request #${pullRequest.number}: ${pullRequest.html_url}`);

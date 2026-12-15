@@ -407,6 +407,22 @@ describe("push_signed_commits integration tests", () => {
       });
     });
 
+    it("leaves the existing ref intact when the final policy check fails", async () => {
+      githubClient.graphql.mockImplementation(async query => {
+        if (query.includes("UpdateRefsInput")) return { updateRefs: { clientMutationId: null } };
+        return { createCommitOnBranch: { commit: { oid: "c".repeat(40) } } };
+      });
+      await expect(
+        pushReplacement({
+          beforeBranchUpdate: async () => {
+            throw new Error("policy changed");
+          },
+        })
+      ).rejects.toThrow("policy changed");
+      expect(remoteHead()).toBe(oldHead);
+      expect(githubClient.graphql.mock.calls.filter(([query]) => query.includes("UpdateRefsInput"))).toHaveLength(1);
+    });
+
     it("replaces diverged history using a lease when signing is disabled", async () => {
       const newHead = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
       await expect(pushReplacement({ signedCommits: false })).resolves.toBe(newHead);
@@ -418,6 +434,25 @@ describe("push_signed_commits integration tests", () => {
       execGit(["update-ref", ref, newRemoteHead], { cwd: bareDir });
       await expect(pushReplacement({ signedCommits: false })).rejects.toThrow("stale info");
       expect(remoteHead()).toBe(newRemoteHead);
+    });
+
+    it("does not adopt a concurrently created branch for an unsigned push", async () => {
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, signedCommits: false, requireAbsentBranch: true })).rejects.toThrow();
+      expect(remoteHead()).toBe(oldHead);
+    });
+
+    it.each(["graphql", "rest"])("does not adopt a concurrently created branch after signed %s replay", async initialCommit => {
+      githubClient.graphql.mockImplementation(async query => {
+        if (query.includes("UpdateRefsInput")) return { updateRefs: { clientMutationId: null } };
+        return { createCommitOnBranch: { commit: { oid: "c".repeat(40) } } };
+      });
+      githubClient.rest.git.createRef.mockImplementation(async ({ ref: target }) => {
+        if (target === ref) throw new Error("Reference already exists");
+        return { data: {} };
+      });
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, requireAbsentBranch: true, initialCommit })).rejects.toThrow("stale info");
+      expect(remoteHead()).toBe(oldHead);
+      expect(githubClient.rest.git.createRef.mock.calls.at(-1)[0].ref).toBe(ref);
     });
 
     it("keeps the existing branch when the remote refuses an unsigned replacement", async () => {
