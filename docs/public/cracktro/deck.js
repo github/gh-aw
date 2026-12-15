@@ -1736,7 +1736,7 @@
   .hyp-scale { left: 110px; top: 300px; width: 760px; display: flex; align-items: baseline; gap: 18px; }
   .hyp-scale b { font: 700 64px/1 var(--mono); color: #56d4dd; }
   .hyp-scale span { font: 600 20px/1.1 var(--mono); color: #c9d1d9; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-  .hyp-ill { align-self: center; padding: 4px 7px; border-radius: 5px; border: 1px solid #3d444d; font: 600 11px/1 var(--mono); font-style: normal; letter-spacing: .12em; color: #9198a1; white-space: nowrap; }
+  .hyp-ill { align-self: center; padding: 4px 7px; border-radius: 5px; border: 1px solid #3d444d; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .12em; color: #9198a1; white-space: nowrap; }
   .hyp-cv { left: 110px; top: 300px; width: 1700px; height: 740px; pointer-events: none; }
   .hyp-per { position: absolute; left: 110px; top: 968px; font: 500 17px/1 var(--mono); color: #9198a1; }
   .hyp-strip { position: absolute; left: 900px; top: 440px; width: 240px; height: 520px; box-sizing: border-box; padding: 14px 18px; border: 1px solid #30363d; border-radius: 14px; background: #0d1117e6; display: flex; flex-direction: column; justify-content: space-around; opacity: 0; transform: translateX(-12px); transition: opacity .5s, transform .5s; }
@@ -4484,7 +4484,7 @@
   .imp-new { animation: none !important; opacity: 0; border-style: dashed; }
   .imp-new.show { opacity: 1; }
   .imp-new[data-st="ok"], .imp-new[data-st="stale"] { border-style: solid; }
-  .imp-new > b::after { content: "NEW"; margin-left: 10px; padding: 3px 6px; border-radius: 5px; background: #f0f6fc; font: 700 11px/1 var(--mono); letter-spacing: .1em; color: #0d1117; vertical-align: 3px; }
+  .imp-new > b::after { content: "NEW"; margin-left: 10px; padding: 3px 6px; border-radius: 5px; background: #f0f6fc; font: 700 12px/1 var(--mono); letter-spacing: .1em; color: #0d1117; vertical-align: 3px; }
   .imp-log { position: absolute; left: 110px; top: 912px; display: flex; align-items: baseline; gap: 22px; opacity: 0; white-space: nowrap; }
   .active .imp-log { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1s; }
   .imp-log b { font: 700 26px/1 var(--mono); color: #f0f6fc; }
@@ -5011,7 +5011,7 @@
 
   // ---------- helpers ----------
   // h, letters and resetIndex come from runtime.js; the deck's own CSS above is injected by CracktroDeck.create.
-  const { h, s: svgElement, letters, resetIndex, font, aw: deckAw } = window.CracktroDeck;
+  const { h, s: svgElement, letters, resetIndex, font, stepper, aw: deckAw } = window.CracktroDeck;
   // Existing slide templates compose SVG markup. Serialize only the runtime's
   // SVG builders at this boundary; new diagrams can use deckAw's nodes directly.
   const svgMarkup =
@@ -5980,17 +5980,22 @@
     const caret = () => h("span", { class: "pf-caret" });
     const RC = 2 * Math.PI * 40,
       ttaT = h("b", {}, "0:00"),
-      ttaSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    ttaSvg.setAttribute("viewBox", "0 0 96 96");
-    ttaSvg.innerHTML = `<circle class="bg" cx="48" cy="48" r="40"/><circle class="fg" cx="48" cy="48" r="40" stroke-dasharray="${RC}" stroke-dashoffset="${RC}"/>`;
+      ttaRing = svgElement("circle", { class: "fg", cx: 48, cy: 48, r: 40, "stroke-dasharray": RC, "stroke-dashoffset": RC }),
+      ttaSvg = svgElement("svg", { viewBox: "0 0 96 96" }, svgElement("circle", { class: "bg", cx: 48, cy: 48, r: 40 }), ttaRing);
     const tta = h("div", { class: "pf-tta" }, ttaSvg, h("div", {}, h("i", {}, "Time to agent"), ttaT));
-    let t0 = 0,
+    let t0 = null,
       now = 0,
+      start = 0,
       snd = { p: 0, m: -2, go: false, card: [] };
     // → / space fast-forwards to the next stage: prompt sent, markdown written, lock file compiled, pull request done
     const MD_END = 4.2 + MDLEN / 45,
       YML_END = MD_END + 0.8 + YML.length / 22,
       STAGES = [3.2, MD_END + 0.5, YML_END + 0.5, YML_END + 2.6];
+    const elapsed = () => (t0 === null ? start : (now - t0) / 1000);
+    const seek = seconds => {
+      if (t0 === null) start = seconds;
+      else t0 = now - seconds * 1000;
+    };
     const renderMd = k => {
       pre.replaceChildren();
       for (const [a, ca, b, cb] of MD) {
@@ -6026,8 +6031,9 @@
       key: "intent",
       notes:
         "What: A plain-language request to a coding agent becomes a Markdown workflow. gh aw compile, a deterministic Go compiler with no AI involved, turns it into a hardened .lock.yml with pinned actions, a firewall and safe-output jobs; a later run opens a pull request removing duplicated code. This mirrors the gh-aw home page.\nWhy: Same Markdown in, same YAML out, so the result is reviewable and diffable like any other code.\nWhen: Start here when you can describe a recurring job clearly; the animation's one-minute path is illustrative, not a setup guarantee.",
-      enter() {
-        t0 = 0;
+      enter(dir) {
+        t0 = null;
+        start = dir < 0 ? STAGES.at(-1) : 0;
         snd = { p: 0, m: -2, go: false, card: [] };
         [...cards, ...links, ...tags, reply, go, ...lis].forEach(e => e.classList.remove("on"));
         msg.replaceChildren(caret());
@@ -6035,19 +6041,23 @@
         ypre.replaceChildren();
       },
       steps() {
-        const e = (now - t0) / 1000;
-        return [t0 ? STAGES.filter(s => s <= e + 0.05).length : STAGES.length, STAGES.length];
+        return [STAGES.filter(s => s <= elapsed() + 0.05).length, STAGES.length];
       },
       onNext() {
-        if (!t0) return false;
-        const e = (now - t0) / 1000,
-          next = STAGES.find(s => s > e + 0.05);
+        const next = STAGES.find(s => s > elapsed() + 0.05);
         if (next === undefined) return false;
-        t0 = now - next * 1000;
+        seek(next);
+        return true;
+      },
+      onPrev() {
+        const step = STAGES.filter(s => s <= elapsed() + 0.05).length;
+        if (!step) return false;
+        seek(STAGES[step - 2] ?? 0);
+        pre.replaceChildren();
         return true;
       },
       tick(t) {
-        if (!t0) t0 = t;
+        if (t0 === null) t0 = t - start * 1000;
         now = t;
         const e = (t - t0) / 1000,
           on = (el, at) => el.classList.toggle("on", e >= at);
@@ -6096,7 +6106,7 @@
         const tu = Math.min(1, Math.max(0, (e - 0.3) / (ymlEnd + 0.5))),
           sec = Math.round(60 * tu);
         ttaT.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-        ttaSvg.querySelector(".fg").setAttribute("stroke-dashoffset", RC * (1 - tu));
+        ttaRing.setAttribute("stroke-dashoffset", RC * (1 - tu));
         tta.classList.toggle("done", tu >= 1);
         n1.textContent = Math.round(4 * ez);
         n2.textContent = Math.round(38 * ez);
@@ -6492,7 +6502,7 @@
     const vals = KPIS.map(() => h("b", {}, "0")),
       kpis = KPIS.map(([l, c, , unit, delta], i) => h("div", { class: "tv-kpi", "--c": c, "--i": i }, h("div", {}, h("i", {}, l), h("em", {}, delta)), h("span", {}, vals[i], unit ? h("small", {}, unit.trim()) : null)));
     const wk = h("b", {}, "01");
-    let t0 = 0,
+    let t0 = null,
       now = 0,
       seen = -1,
       done = false;
@@ -6525,20 +6535,28 @@
       id: "turn-workflow-to-value",
       notes:
         "What: An illustrative dashboard with synthetic data for a sample repository twelve weeks after enabling agentic workflows: backlog burndown, rising test coverage, fewer escaped bugs, shorter pull request lead time, more deploys.\nWhy: Outcomes, not run counts, show whether automation helps. These numbers are not measured and imply no savings; they show the kind of signals worth tracking. gh-aw's own measured history comes later, in the AW factory band.\nWhen: Pick a few outcome metrics like these before rollout, so you have a baseline to compare against.",
-      enter() {
-        t0 = 0;
+      enter(dir) {
+        t0 = null;
+        seen = -1;
+        done = dir < 0;
+        [...kpis, ...panels].forEach(e => e.classList.toggle("done", done));
+      },
+      steps: () => [done ? 1 : 0, 1],
+      onNext() {
+        if (t0 === null || done) return false;
+        t0 = now - (START + DUR) * 1000;
+        return true;
+      },
+      onPrev() {
+        if (!done) return false;
+        t0 = now;
         seen = -1;
         done = false;
         [...kpis, ...panels].forEach(e => e.classList.remove("done"));
-      },
-      steps: () => [!t0 || done ? 1 : 0, 1],
-      onNext() {
-        if (!t0 || done) return false;
-        t0 = Math.min(t0, now - (START + DUR) * 1000);
         return true;
       },
       tick(t) {
-        if (!t0) t0 = t;
+        if (t0 === null) t0 = t - (done ? (START + DUR) * 1000 : 0);
         now = t;
         const p = Math.min(1, Math.max(0, ((t - t0) / 1000 - START) / DUR)),
           w = (1 - (1 - p) ** 2) * (N - 1),
@@ -8722,9 +8740,10 @@
       const fmt = n => Math.round(n).toLocaleString("en-US");
       const set = (el, k, v) => el.getAttribute(k) !== String(v) && el.setAttribute(k, v);
       const text = (el, v) => el.textContent !== v && (el.textContent = v);
-      let t0 = 0,
+      let t0 = null,
         last = 0,
         cyc = 0,
+        start = 0,
         seen = new Set();
       // one-shot sounds per cycle, keyed by event name
       const once = (k, fn) => {
@@ -8810,14 +8829,15 @@
         id: "token-efficiency-is-security",
         notes:
           "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are measured, not illustrative, from one change to gh-aw's own Auto-Triage Issues workflow (snapshot 2 Dec 2026): on 2 Nov 2026 it replaced a pinned OpenAI model with cost-optimized model routing. `gh aw logs` usage shows 1,894 AI Credits in the 7 days before the switch (44 runs) and 219 in 10 to 16 Nov (48 runs, of which 5 failed runs had no usage artifact), about 88% lower; the first week after the switch (621) mixed gpt-5.6-sol and gpt-5.6-luna runs before routing settled on gpt-6.1-terra on 8 Nov. The compiled lock file went from 16 OpenAI secret references (8 OPENAI_API_KEY, 8 CODEX_API_KEY) to none, and api.openai.com left its network allowlist. The idea follows GitHub Next's \"Token efficiency is security\" (November 2026); its published figures (about 96% on idle days; an estimated 5,200 to 150 AI Credits per week) are not shown: the July runs behind the first are past artifact retention, and this workflow's logged usage gives the figures above instead.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
-        enter() {
-          t0 = 0;
+        enter(dir) {
+          t0 = null;
+          start = dir < 0 ? MSG + 700 : 0;
           cyc = 0;
           seen = new Set();
         },
         tick(t) {
           last = t;
-          if (!t0) t0 = t;
+          if (t0 === null) t0 = t - start;
           const c = Math.floor((t - t0) / CYC);
           if (c !== cyc) {
             cyc = c;
@@ -8825,11 +8845,18 @@
           }
           paint((t - t0) % CYC);
         },
-        steps: () => [!t0 || (last - t0) % CYC >= MSG ? 1 : 0, 1],
+        steps: () => [(t0 === null ? start : (last - t0) % CYC) >= MSG ? 1 : 0, 1],
         onNext() {
-          if (!t0 || (last - t0) % CYC >= MSG) return false;
+          if (t0 === null || (last - t0) % CYC >= MSG) return false;
           t0 = last - cyc * CYC - MSG - 700;
           seen = new Set(["i0", "i1", "i2", "i3", "ok", "e1", "e2"]);
+          return true;
+        },
+        onPrev() {
+          if (t0 === null ? start < MSG : (last - t0) % CYC < MSG) return false;
+          if (t0 === null) start = 0;
+          else t0 = last - cyc * CYC;
+          seen.clear();
           return true;
         },
         el: h(
@@ -31317,41 +31344,36 @@
       wrap.classList.toggle("b0", b === 0);
       wrap.classList.toggle("b2", b >= 2);
     };
+    const step = stepper(LAST, { onStep: show });
     slides.push({
       id: "instrument-debug-repeat",
       group: "process",
       under: "improvers",
       notes:
         "What: Each dot is one non-test Go file under pkg/. gh-aw's daily Go Logger workflow adds side-effect-free debug log calls, at most five files per pull request, built, formatted and merged by a human. Its latest session added two named loggers, bom:export and bom:validate. Its logbook: 17 [log] pull requests from 20 Oct to 4 Dec 2026, 17 merged, 61 file touches (changed files summed) over 57 files, +324 lines. Its register is the manifest predicate grep -q \"var log = logger.New\": it still flags 2,159 of 2,161 files as unlogged, and 861 of them already declare a logger under another name. Go allows one package-level log per package, so most files need a named logger the predicate cannot see; even the workflow's own newest loggers stay on its list. Measured on a 5 Dec 2026 snapshot by reproducing the predicate, not from a captured run manifest; the 40-file candidate cap and new-file priority bound what the agent actually sees. Coverage (863 files declare a logger) is shared repository state, not all Go Logger's work. The DEBUG rerun card is illustrative: recoveries from these logs are not recorded, so their value is unknown, not zero.\nWhy: An improver that measures its own progress needs a register that can see its work; otherwise it keeps working a list that never shrinks.\nWhen: Use it when a scheduled improver selects work from a scan: check the scan recognises the improvement it asks for.",
-      enter() {
+      ...step,
+      enter(dir) {
         t0 = 0;
-        manual = false;
+        manual = dir < 0;
         beat = -1;
-        show(0);
-      },
-      still() {
-        show(LAST);
+        step.enter(dir);
       },
       tick(t) {
         if (!t0) t0 = t;
         if (manual) return;
         const u = (t - t0) % (LAST * BEAT + HOLD);
-        show(Math.min(LAST, Math.floor(u / BEAT)));
+        const target = Math.min(LAST, Math.floor(u / BEAT));
+        if (target < step.current()) step.reset();
+        while (step.current() < target) step.onNext();
       },
-      steps: () => [beat, LAST],
       onNext() {
-        if (beat >= LAST) return false;
+        if (!step.onNext()) return false;
         manual = true;
-        show(beat + 1);
         return true;
       },
       onPrev() {
-        if (beat <= 0) return false;
+        if (!step.onPrev()) return false;
         manual = true;
-        beat--;
-        const b = beat;
-        beat = 99;
-        show(b);
         return true;
       },
       el: h(
@@ -39250,7 +39272,7 @@
     const load = () =>
       (comp ??= (async () => {
         const base = document.baseURI;
-        const mod = await import(new URL("../wasm/compiler-loader.js", base).href);
+        const mod = await import("../wasm/compiler-loader.js");
         const c = mod.createWorkerCompiler({ workerUrl: new URL("../wasm/compiler-worker.js", base).href });
         try {
           await c.ready;

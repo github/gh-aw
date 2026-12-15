@@ -5,9 +5,9 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const RELEASE = "v0.5.2";
-const REVISION = "3bd6f50db07bb1401789c9e0def5161100a1302b";
-const SHA256 = "ae8185be8f7448f97f47b9fa87b755f2c49a18ed295f7d3e1361837735d44617";
+const RELEASE = "v0.5.3";
+const REVISION = "acb670ae2989c070c5c11f5ca4fad7825be54820";
+const SHA256 = "e41e15f4b8703a0f3fb173bb8364f3e082b28ca7ab86a1629cd9723e87a081b2";
 const ARCHIVE = `https://codeload.github.com/githubnext/cracktro/tar.gz/${REVISION}`;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -97,6 +97,7 @@ if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathTo
       ["voice", "tts/voice.mjs"],
       ["story", "story/check.mjs"],
       ["evidence", "refresh/evidence.mjs"],
+      ["verify", "verify/ci.mjs"],
     ]);
     const entry = tools.get(args[0]);
     if (!entry) throw new Error(`Unknown Cracktro tool: ${args[0]}`);
