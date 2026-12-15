@@ -44,7 +44,7 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 		}
 		steps = append(steps, c.buildSinglePushRepoMemoryStep(data, memory, setupActionRef != "", hasConsolidatedSafeOutputsJob))
 	}
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 
@@ -81,7 +81,7 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 // buildPushRepoMemorySetupAndCheckoutSteps builds setup, checkout, and git configuration steps.
 func (c *Compiler) buildPushRepoMemorySetupAndCheckoutSteps(data *WorkflowData, setupActionRef string) []string {
 	var steps []string
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		repoMemoryTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		repoMemoryParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)

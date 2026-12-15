@@ -25,18 +25,20 @@ import (
 // generateSafeOutputsConfig generates the JSON configuration for the safe-outputs
 // MCP server. Standard handler configs use the same builders as the manager so
 // they stay in sync with GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG.
-func generateSafeOutputsConfig(data *WorkflowData) (string, error) {
+func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJobNeeds ...string) (string, error) {
 	if data.SafeOutputs == nil {
 		if data.Slices.Memory.Comment == nil && (data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled()) {
 			safeOutputsConfigLog.Print("No safe outputs configuration found, returning empty config")
 			return "", nil
 		}
-		data.SafeOutputs = &SafeOutputsConfig{}
+		copied := *data
+		copied.SafeOutputs = &SafeOutputsConfig{}
+		data = &copied
 	}
 	safeOutputsConfigLog.Print("Generating safe outputs configuration for workflow")
 
 	safeOutputsConfig := make(map[string]any)
-	addStandardHandlerConfigs(safeOutputsConfig, data)
+	addStandardHandlerConfigs(safeOutputsConfig, data, exclusions)
 	if handlerConfig := buildCommentMemoryHandlerConfig(data.Slices.Memory.Comment, data.SafeOutputs.Footer, data.SafeOutputs.BodyFooter); handlerConfig != nil {
 		delete(handlerConfig, "github-token")
 		safeOutputsConfig[commentMemoryHandlerKey] = handlerConfig
@@ -69,7 +71,7 @@ func generateSafeOutputsConfig(data *WorkflowData) (string, error) {
 	// agent already directly depends on them; the handler job's own config is unaffected.
 	unresolvableJobs := make([]string, 0, len(data.SafeOutputs.Needs))
 	for _, job := range data.SafeOutputs.Needs {
-		if !slices.Contains(data.AgentJobNeeds, job) {
+		if !slices.Contains(agentJobNeeds, job) {
 			unresolvableJobs = append(unresolvableJobs, job)
 		}
 	}
@@ -108,7 +110,7 @@ func addStandaloneLedgerConfigs(safeOutputsConfig map[string]any, config *Ledger
 
 // addStandardHandlerConfigs adds config for every registered standard safe-output
 // handler (same source as GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG) to safeOutputsConfig.
-func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowData) {
+func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowData, exclusions []string) {
 	engineManifestFiles, engineManifestPathPrefixes := getEngineAgentFileInfoFromWorkflowData(data)
 
 	for handlerName, builder := range runtimeSafeOutputBuilders {
@@ -125,7 +127,7 @@ func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowD
 		delete(handlerCfg, "_protected_files_exclude")
 		if _, hasProtectedFiles := handlerCfg["protected_files"]; hasProtectedFiles {
 			excludeNames, excludePaths := splitProtectedFilesExcludes(excludeFiles)
-			excludePaths = append(excludePaths, data.RepoProtectedFilesExclude...)
+			excludePaths = append(excludePaths, exclusions...)
 			fullManifestFiles := getAllManifestFiles(engineManifestFiles...)
 			fullPathPrefixes := getProtectedPathPrefixes(engineManifestPathPrefixes...)
 			handlerCfg["protected_files"] = sliceutil.Exclude(fullManifestFiles, excludeNames...)
@@ -416,8 +418,9 @@ func getEngineAgentFileInfoFromWorkflowData(data *WorkflowData) (manifestFiles [
 		return nil, nil
 	}
 
-	engineRegistry := GetGlobalEngineRegistry()
-	engine, err := engineRegistry.GetEngine(data.EngineConfig.ID)
+	// This static configuration only includes built-in manifest paths.
+	// The runtime configuration separately handles workflow-local engines.
+	engine, err := builtinRegistry().GetEngine(data.EngineConfig.ID)
 	if err != nil {
 		safeOutputsConfigLog.Printf("Engine lookup failed for %q: %v — skipping agent manifest file injection", data.EngineConfig.ID, err)
 		return nil, nil

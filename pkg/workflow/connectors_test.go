@@ -40,7 +40,7 @@ resources:
 	require.NoError(t, os.WriteFile(filepath.Join(root, "connection.yaml"), []byte(connection), 0600))
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	c.gitRoot = root
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-gabcdef0"
 	return c, root
 }
@@ -98,7 +98,7 @@ func TestConnectorIndependentFrontmatter(t *testing.T) {
 				require.NotNil(t, data.SafeOutputs)
 				assert.Contains(t, data.SafeOutputs.Scripts, "tracker-add-comment")
 				script := data.SafeOutputs.Scripts["tracker-add-comment"]
-				generated, err := generateSafeOutputsConfig(data)
+				generated, err := generateSafeOutputsConfig(data, nil)
 				require.NoError(t, err)
 				var handlerConfig map[string]any
 				require.NoError(t, json.Unmarshal([]byte(generated), &handlerConfig))
@@ -164,7 +164,7 @@ func TestConnectorDryRunRejectsLiveParsedHandlers(t *testing.T) {
 	c, root := connectorCompiler(t)
 	data, err := c.ParseWorkflowString(connectorWorkflow("    safe-outputs: [add-comment]\n"), filepath.Join(root, "proof.md"))
 	require.NoError(t, err)
-	c.SetDryRun(true)
+	c.dryRun = true
 	_, err = c.CompileToYAML(data, filepath.Join(root, "proof.md"))
 	require.ErrorContains(t, err, "safe-outputs.scripts")
 }

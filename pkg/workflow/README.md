@@ -24,13 +24,15 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 |------|------|-------------|
 | `Compiler` | struct | Main compilation engine; use `NewCompiler(opts...)` |
 | `CompilerOption` | func type | Functional option for configuring a `Compiler` |
-| `WorkflowData` | struct | Complete in-memory representation of a compiled workflow |
+| `WorkflowData` | struct | Parsed workflow inputs, including workflow-local engine definitions |
 | `FileCreationTracker` | interface | Abstraction for tracking written files |
 | `GenerateWorkQueueDispatcherWorkflowsOptions` | struct | Configures dispatcher generation, including workflow data, destination, action references, repository settings, and runner policy. |
 
 `(*WorkflowData).PRTriggerExposesPullRequestRead()` reports whether a workflow has a pull request, pull request target, pull request review, or pull request review comment trigger and exposes the GitHub MCP `pull_request_read` tool to the primary agent.
 
 `WorkflowData.Connectors` now groups resolved connector plans and webhook subscriptions. In Go callers, replace `data.Connectors[alias]` with `data.Connectors.Resolved[alias]` and `data.WebhookSubscriptions` with `data.Connectors.WebhookSubscriptions`.
+
+You can parse several workflows on one compiler before compiling any of them. Each compile uses the parsed workflow's own engines and a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML. The compiler no longer stores resolved job dependencies on `WorkflowData`.
 
 ### Experimental Feature Catalog
 
@@ -74,8 +76,14 @@ compiler notices and the feature lookup API.
 | `WithNoEmit(bool)` | Validate without writing lock files |
 | `WithFailFast(bool)` | Stop at first validation error |
 | `WithWorkflowIdentifier(string)` | Set the workflow identifier |
-| `NewCompiler(opts ...CompilerOption)` | Creates a new `Compiler` |
+| `NewCompiler(opts ...CompilerOption)` | Creates a file compiler with functional overrides |
+| `NewFileCompiler(CompilerOptions)` | Copies file host options and the prior manifest index. Validation is opt-in. |
+| `NewStringCompiler(identifier string)` | Creates the editor/Wasm host for string input and in-memory YAML output. |
+| `NewAuthorizationVerificationCompiler(root string)` | Uses local imports, offline resolution, and no file emission for protected verification. |
+| `(*Compiler).BatchReport() BatchReport` | Returns counts, notices, diagnostics, and warnings without sharing mutable collections. |
 | `WithVersion(string) CompilerOption` | Sets a specific compiler version |
+| `WithDefaultGHHost(string) CompilerOption` | Sets the default GitHub host for this compiler when `GH_HOST` is unset |
+| `WithEngineCatalog(*EngineCatalog) CompilerOption` | Snapshots the base engine registrations; registered engines and definitions must be immutable |
 
 ### Engine Architecture
 
@@ -435,7 +443,6 @@ The MCP renderer subsystem provides unified rendering for MCP server configurati
 | `GetDefaultDomainsForEngine` | `func(EngineName, model string) ([]string, error)` | Returns the engine's default required domains (model-aware for Pi and engines declaring `behaviors.network`) |
 | `GetAllowedDomainsForEngine` | `func(EngineName, *NetworkPermissions, ...) string` | Returns allowed domains for a specific engine |
 | `GetAllowedDomainsForEngineWithModel` | `func(EngineName, model string, *NetworkPermissions, ...) (string, error)` | Returns allowed domains for a model-aware engine |
-| `GetThreatDetectionAllowedDomains` | `func(*NetworkPermissions) string` | Allowed domains for threat detection jobs |
 
 ### Error Types
 
@@ -828,7 +835,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 ## Thread Safety
 
-`Compiler` instances are NOT safe for concurrent use. Use a separate compiler for each concurrent compilation. The `GetGlobalEngineRegistry()` singleton is initialized once at startup and is safe for concurrent reads thereafter.
+`Compiler` instances are NOT safe for concurrent use. Use a separate compiler for each concurrent compilation. Construction captures the CLI build and default host. Each workflow starts with its own copy of the compiler's base registrations, including in worker clones. The `GetGlobalEngineRegistry()` singleton remains available for standalone callers and is not used by the compiler.
 
 For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` once, and defer `FinishWorkerBatch()` until after all workers and replays finish. This restores live pin selection even if no outcome is accepted. Use `CloneForWorker()` for each file. Set its file context, parse and compile normally, and collect `WorkerOutcome()` even on failure. Leave the parent idle except for cloning until all workers finish. Injected callbacks must support concurrent calls.
 
@@ -840,7 +847,7 @@ Constants (`MaxLockFileSize`) and action pin data are read-only after initializa
 
 - Safe-output builder methods on `handlerConfigBuilder`: `AddBoolPtr`, `AddBoolPtrOrDefault`, `AddDefault`, `AddIfNotEmpty`, `AddIfPositive`, `AddIfTrue`, `AddMapSlice`, `AddStringPtr`, `AddStringSlice`, `AddTemplatableBool`, `AddTemplatableBoolOrInt`, `AddTemplatableInt`, `AddTemplatableStringSlice`, `Build`
 - Permission factory helpers: `NewPermissionsChecksWrite`, `NewPermissionsChecksWritePRRead`, `NewPermissionsDiscussionsWrite`, `NewPermissionsIssuesWrite`, `NewPermissionsIssuesWriteDiscussionsWrite`, `NewPermissionsIssuesWritePRWrite`, `NewPermissionsOrganizationProjWrite`, `NewPermissionsOrganizationProjWriteIssuesRead`, `NewPermissionsPRWrite`, `NewPermissionsSecurityEventsWrite`, `NewPermissionsSecurityEventsWriteActionsRead`
-- Compiler/runtime methods and helpers: `SetBatchMode`, `SetCopilotTipNeeded`, `CopilotRequestsTipNeeded`, `SetExperimentalFeatureUsage`, `GetExperimentalFeatureUsage`, `WorkflowStateBranchName`, `GetCompiledVersionForEmission`, `GetValidationConfigJSONWithDataSchema`, `GenerateMicroVMNpmCLIInstallStep`, `GetMicroVMNpmCLIPathSetup`, `ContainsJobOutputExpr`, `IsIntentionalFailure`, `IsInPayload`, `ParseExperimentMetricEvalReference`, `GetSecretFailureMessage`, `HasAnyWriteScope`
+- Compiler/runtime methods and helpers: `NewFileCompiler`, `NewStringCompiler`, `NewAuthorizationVerificationCompiler`, `BatchReport`, `WorkflowStateBranchName`, `GetCompiledVersionForEmission`, `GetValidationConfigJSONWithDataSchema`, `GenerateMicroVMNpmCLIInstallStep`, `GetMicroVMNpmCLIPathSetup`, `ContainsJobOutputExpr`, `IsIntentionalFailure`, `IsInPayload`, `ParseExperimentMetricEvalReference`, `GetSecretFailureMessage`, `HasAnyWriteScope`
 - Exported `Get` methods are provided on multiple types: `ActionCache.Get`, `EngineCatalog.Get`, and `Permissions.Get`
 
 <!-- BEGIN SOURCE-VERIFIED EXPORT COVERAGE -->
@@ -1231,7 +1238,6 @@ This appendix is generated from the current non-test Go source files in this pac
 | `action_mode.go` | `(ActionMode).IsScript` | `func (ActionMode).IsScript() bool` | IsScript returns true if the action mode is script mode |
 | `action_mode.go` | `(ActionMode).IsValid` | `func (ActionMode).IsValid() bool` | IsValid checks if the action mode is valid |
 | `action_mode.go` | `(ActionMode).UsesExternalActions` | `func (ActionMode).UsesExternalActions() bool` | UsesExternalActions returns true (always true since inline mode was removed) |
-| `action_mode.go` | `GetActionModeFromWorkflowData` | `func GetActionModeFromWorkflowData(workflowData *WorkflowData) ActionMode` | GetActionModeFromWorkflowData extracts the ActionMode from WorkflowData, defaulting to dev mode if nil |
 | `action_reference.go` | `ResolveSetupActionReference` | `func ResolveSetupActionReference(ctx context.Context, actionMode ActionMode, version string, actionTag string, resolver SHAResolver) string` | ResolveSetupActionReference resolves the actions/setup action reference based on action mode and version. |
 | `action_resolver.go` | `(*ActionResolver).GetUsedCacheKeys` | `func (*ActionResolver).GetUsedCacheKeys() map[string]struct{}` | GetUsedCacheKeys returns the set of cache keys (in "repo@version" format) that were successfully resolved from the cache or written to the cache during this run. |
 | `action_resolver.go` | `(*ActionResolver).MarkCacheKeyAsUsed` | `func (*ActionResolver).MarkCacheKeyAsUsed(cacheKey string)` | MarkCacheKeyAsUsed explicitly marks a cache key as used during this compilation run. |
@@ -1333,37 +1339,14 @@ This appendix is generated from the current non-test Go source files in this pac
 | `compiler_mutators.go` | `(*Compiler).GetActionMode` | `func (*Compiler).GetActionMode() ActionMode` | GetActionMode returns the current action mode |
 | `compiler_mutators.go` | `(*Compiler).GetActionTag` | `func (*Compiler).GetActionTag() string` | GetActionTag returns the action tag override (empty if not set) |
 | `compiler_mutators.go` | `(*Compiler).GetRepositorySlug` | `func (*Compiler).GetRepositorySlug() string` | GetRepositorySlug returns the repository slug (owner/repo) set on this compiler instance. |
-| `compiler_mutators.go` | `(*Compiler).GetSafeUpdateWarnings` | `func (*Compiler).GetSafeUpdateWarnings() []string` | GetSafeUpdateWarnings returns all accumulated safe update warnings for this compiler instance. |
-| `compiler_mutators.go` | `(*Compiler).GetScheduleWarnings` | `func (*Compiler).GetScheduleWarnings() []string` | GetScheduleWarnings returns all accumulated schedule warnings for this compiler instance |
 | `compiler_mutators.go` | `(*Compiler).GetSharedActionCache` | `func (*Compiler).GetSharedActionCache() *ActionCache` | GetSharedActionCache returns the shared action cache used by this compiler instance. |
 | `compiler_mutators.go` | `(*Compiler).GetSharedActionResolver` | `func (*Compiler).GetSharedActionResolver() *ActionResolver` | GetSharedActionResolver returns the shared action resolver used by this compiler instance. |
-| `compiler_mutators.go` | `(*Compiler).GetWarningCount` | `func (*Compiler).GetWarningCount() int` | GetWarningCount returns the current warning count |
 | `compiler_mutators.go` | `(*Compiler).IncrementWarningCount` | `func (*Compiler).IncrementWarningCount()` | IncrementWarningCount increments the warning counter |
-| `compiler_mutators.go` | `(*Compiler).IsRepositorySlugLocked` | `func (*Compiler).IsRepositorySlugLocked() bool` | IsRepositorySlugLocked reports whether the repository slug has been locked via LockRepositorySlug and must not be overridden by per-file detection. |
-| `compiler_mutators.go` | `(*Compiler).LockRepositorySlug` | `func (*Compiler).LockRepositorySlug()` | LockRepositorySlug marks the repository slug as explicitly set (e. |
+| `compiler_mutators.go` | `(*Compiler).IsRepositorySlugLocked` | `func (*Compiler).IsRepositorySlugLocked() bool` | IsRepositorySlugLocked reports whether the repository slug has been locked by a schedule seed and must not be overridden by per-file detection. |
 | `compiler_mutators.go` | `(*Compiler).ResetWarningCount` | `func (*Compiler).ResetWarningCount()` | ResetWarningCount resets the warning counter to zero |
-| `compiler_mutators.go` | `(*Compiler).SetActionMode` | `func (*Compiler).SetActionMode(mode ActionMode)` | SetActionMode configures the action mode for JavaScript step generation |
-| `compiler_mutators.go` | `(*Compiler).SetActionTag` | `func (*Compiler).SetActionTag(tag string)` | SetActionTag sets the action tag override for actions/setup |
-| `compiler_mutators.go` | `(*Compiler).SetActionsRepo` | `func (*Compiler).SetActionsRepo(repo string)` | SetActionsRepo sets the external actions repository override. |
-| `compiler_mutators.go` | `(*Compiler).SetAllowActionRefs` | `func (*Compiler).SetAllowActionRefs(allow bool)` | SetAllowActionRefs configures whether unresolved action refs are warnings. |
-| `compiler_mutators.go` | `(*Compiler).SetApprove` | `func (*Compiler).SetApprove(approve bool)` | SetApprove configures whether to skip safe update enforcement via the CLI --approve flag. |
 | `compiler_mutators.go` | `(*Compiler).SetContext` | `func (*Compiler).SetContext(ctx context.Context)` | SetContext sets the context used for network operations such as SHA resolution. |
-| `compiler_mutators.go` | `(*Compiler).SetFileTracker` | `func (*Compiler).SetFileTracker(tracker FileCreationTracker)` | SetFileTracker sets the file tracker for tracking created files |
-| `compiler_mutators.go` | `(*Compiler).SetForceRefreshActionPins` | `func (*Compiler).SetForceRefreshActionPins(force bool)` | SetForceRefreshActionPins configures whether to force refresh of action pins |
-| `compiler_mutators.go` | `(*Compiler).SetForceStaged` | `func (*Compiler).SetForceStaged(force bool)` | SetForceStaged configures whether safe-outputs should always compile in staged mode. |
-| `compiler_mutators.go` | `(*Compiler).SetGHESCompat` | `func (*Compiler).SetGHESCompat(enabled bool)` | SetGHESCompat enables GHES compatibility mode via the --ghes CLI flag. |
-| `compiler_mutators.go` | `(*Compiler).SetNoEmit` | `func (*Compiler).SetNoEmit(noEmit bool)` | SetNoEmit configures whether to validate without generating lock files |
-| `compiler_mutators.go` | `(*Compiler).SetPriorManifests` | `func (*Compiler).SetPriorManifests(manifests map[string]*GHAWManifest)` | SetPriorManifests replaces the entire pre-cached manifest map. |
-| `compiler_mutators.go` | `(*Compiler).SetQuiet` | `func (*Compiler).SetQuiet(quiet bool)` | SetQuiet configures whether to suppress success messages (for interactive mode) |
-| `compiler_mutators.go` | `(*Compiler).SetRefreshStopTime` | `func (*Compiler).SetRefreshStopTime(refresh bool)` | SetRefreshStopTime configures whether to force regeneration of stop-after times |
 | `compiler_mutators.go` | `(*Compiler).SetRepositorySlug` | `func (*Compiler).SetRepositorySlug(slug string)` | SetRepositorySlug sets the repository slug for schedule scattering |
-| `compiler_mutators.go` | `(*Compiler).SetRepositorySlugIfUnlocked` | `func (*Compiler).SetRepositorySlugIfUnlocked(slug string)` | SetRepositorySlugIfUnlocked sets the repository slug only when it has not been locked via LockRepositorySlug. |
-| `compiler_mutators.go` | `(*Compiler).SetRequireDocker` | `func (*Compiler).SetRequireDocker(require bool)` | SetRequireDocker configures whether Docker must be available for container image validation. |
-| `compiler_mutators.go` | `(*Compiler).SetSkipValidation` | `func (*Compiler).SetSkipValidation(skip bool)` | SetSkipValidation configures whether to skip schema validation |
-| `compiler_mutators.go` | `(*Compiler).SetStrictMode` | `func (*Compiler).SetStrictMode(strict bool)` | SetStrictMode configures whether to enable strict validation mode |
-| `compiler_mutators.go` | `(*Compiler).SetTrialLogicalRepoSlug` | `func (*Compiler).SetTrialLogicalRepoSlug(repo string)` | SetTrialLogicalRepoSlug configures the target repository for trial mode |
-| `compiler_mutators.go` | `(*Compiler).SetTrialMode` | `func (*Compiler).SetTrialMode(trialMode bool)` | SetTrialMode configures whether to run in trial mode (suppresses safe outputs) |
-| `compiler_mutators.go` | `(*Compiler).SetUseSamples` | `func (*Compiler).SetUseSamples(use bool)` | SetUseSamples configures whether to replace the agentic step with a deterministic replay driver that feeds `samples` entries to the safe-outputs MCP server via real `tools/call` JSON-RPC. |
+| `compiler_mutators.go` | `(*Compiler).SetRepositorySlugIfUnlocked` | `func (*Compiler).SetRepositorySlugIfUnlocked(slug string)` | SetRepositorySlugIfUnlocked sets the repository slug only when it has not been locked by a schedule seed. |
 | `compiler_mutators.go` | `(*Compiler).SetWorkflowIdentifier` | `func (*Compiler).SetWorkflowIdentifier(identifier string)` | SetWorkflowIdentifier sets the identifier for the current workflow being compiled This is used for deterministic schedule scattering |
 | `compiler_orchestrator_workflow.go` | `(*Compiler).ParseWorkflowFile` | `func (*Compiler).ParseWorkflowFile(markdownPath string) (*WorkflowData, error)` | ParseWorkflowFile parses a workflow markdown file and returns a WorkflowData structure. |
 | `compiler_string_api.go` | `(*Compiler).CompileToYAML` | `func (*Compiler).CompileToYAML(workflowData *WorkflowData, markdownPath string) (string, error)` | CompileToYAML compiles workflow data and returns the YAML as a string without writing to disk. |
@@ -1665,7 +1648,6 @@ This appendix is generated from the current non-test Go source files in this pac
 | `universal_llm_consumer_engine.go` | `(*UniversalLLMConsumerEngine).GetUniversalSecretValidationStep` | `func (*UniversalLLMConsumerEngine).GetUniversalSecretValidationStep(workflowData *WorkflowData, engineName, docsURL string) GitHubActionStep` | Builds a GitHub Actions validation step for the resolved backend's core secrets. |
 | `utc_offset.go` | `NormalizeUTCOffset` | `func NormalizeUTCOffset(raw string) (string, error)` | NormalizeUTCOffset validates and normalizes a numeric UTC offset. |
 | `utc_offset.go` | `ParseUTCOffsetLocation` | `func ParseUTCOffsetLocation(raw string) (*time.Location, error)` | ParseUTCOffsetLocation converts a numeric UTC offset to a fixed time. |
-| `workflow_data.go` | `(*WorkflowData).PinContext` | `func (*WorkflowData).PinContext() *actionpins.PinContext` | PinContext returns an actionpins. |
 | `workflow_errors.go` | `(*ErrorCollector).Add` | `func (*ErrorCollector).Add(err error) error` | Add adds an error to the collector If failFast is enabled, returns the error immediately Otherwise, adds it to the collection and returns nil |
 | `workflow_errors.go` | `(*ErrorCollector).Count` | `func (*ErrorCollector).Count() int` | Count returns the number of errors collected |
 | `workflow_errors.go` | `(*ErrorCollector).FormattedError` | `func (*ErrorCollector).FormattedError(category string) error` | FormattedError returns the aggregated error with a formatted header showing the count Returns nil if no errors were collected This method is preferred over Error() + FormatAggregatedError for better accuracy |
@@ -1727,7 +1709,7 @@ The following exported types were verified against source (`pkg/workflow/*.go`) 
 |------|------------------|-------------|
 | Connector declarations and credentials | `DevelopmentConnector`, `LoadDevelopmentConnector`, `ConnectorWebhookSource`, `ConnectorGitHubApp`, `ConnectorToken`, `ConnectorGitHubOIDC`, `ConnectorOperationOptions`, `ConnectorRegistration`, `WorkflowConnector` | Compiler-resolved connector declarations, source policy, credential adapters, and workflow-owned operation controls. Selection remains phase-scoped. |
 | Durable and engine helpers | `DurableExecutionProvider`, `GetDurableExecutionPlan`, `GetInternalLogsDir`, `GetPluginInstallationSteps`, `GetLogParserScriptSource`, `GetPostConfigPluginInstallationSteps`, `EngineDurableDefinition`, `DurableConfig`, `DurableExecutionPlan`, `DurableRestoreStepName`, `PiSessionDirectory`, `DynamicWorkflowsEnabled`, `ResolveEffectiveEngineConfig` | Engine capabilities and helpers for durable execution, plugin setup, log capture, session restoration, and resolving effective engine configuration. |
-| Compiler controls | `SetSkipDefaultCheckout`, `SetDefaultPushToken`, `SetDynamicPushToken`, `SetRequireSelfHostedRunners`, `SetLockFileLogo`, `DefaultModelRoutingWorkflowCount`, `IsNoEmit`, `SetReadOnly`, `SetDryRun`, `SetEnvironmentOverride`, `IncrementExperimentalWarningCount`, `GetExperimentalWarningCount`, `SetConfiguredModelValidator`, `GetDiagnostics`, `CompilerDiagnostic` | Compiler mutators and accessors for checkout credentials, runner requirements, output mode, environment overrides, optional model validation, and structured diagnostics. `GetDiagnostics` returns a copy. |
+| Compiler controls | `CompilerOptions`, `BatchReport`, `SetContext`, `IsNoEmit`, `CompilerDiagnostic` | Choose validation, runner, output, and repository settings at construction. Read counts and diagnostics together from a detached batch snapshot. |
 | Dynamic secret references | `CollectDynamicSecretReferences`, `ExtractDynamicSecretReferencesFromValue` | Finds dynamic `secrets[...]` references in YAML content or an individual expression value. |
 | Experiment storage | `ExperimentsStorageBroker` | Selects broker-backed experiment assignment and reporting storage. |
 | Request continuation | `RequestContinuationInputName`, `RequestContinuationRouteDispatch`, `RequestContinuationRouteIssue`, `RequestContinuationRouteWorkqueue` | Names the continuation dispatch input and its supported routing destinations. |

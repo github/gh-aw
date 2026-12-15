@@ -130,7 +130,7 @@ func (c *Compiler) buildUploadAssetsJob(data *WorkflowData, mainJobName string, 
 
 	// Add setup step to copy scripts
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first
 		preSteps = append(preSteps, c.generateCheckoutActionsFolder(data)...)
 
@@ -221,7 +221,7 @@ func (c *Compiler) buildUploadAssetsJob(data *WorkflowData, mainJobName string, 
 	// We add a restore checkout step (if: always()) after the main step so the post-step
 	// can always find action.yml and complete its /tmp/gh-aw cleanup.
 	var postSteps []string
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		postSteps = append(postSteps, c.generateRestoreActionsSetupStep())
 		publishAssetsLog.Print("Added restore actions folder step to upload_assets job (dev mode)")
 	}

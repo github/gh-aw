@@ -70,8 +70,7 @@ func TestAuthoredJobOutputsPreserveStrings(t *testing.T) {
 			path := filepath.Join(dir, "outputs.md")
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
 
-			compiler := NewCompiler()
-			compiler.SetActionMode(ActionModeRelease)
+			compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 			require.NoError(t, compiler.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(dir, "outputs.lock.yml"))
 			require.NoError(t, err)

@@ -48,7 +48,7 @@ func TestAllowFullHistoryFetch(t *testing.T) {
 					assert.Equal(t, value, got["allow_full_history_fetch"])
 				}
 			}
-			encoded, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: cfg})
+			encoded, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: cfg}, nil)
 			require.NoError(t, err)
 			var runtime map[string]map[string]any
 			require.NoError(t, json.Unmarshal([]byte(encoded), &runtime))
@@ -84,7 +84,7 @@ func TestAllowMergedBaseBaselineIsHandlerScoped(t *testing.T) {
 	assert.NotContains(t, runtimeSafeOutputBuilder("create_pull_request")(cfg), "allow_merged_base_baseline")
 	assert.Equal(t, true, runtimeSafeOutputBuilder("push_to_pull_request_branch")(cfg)["allow_merged_base_baseline"])
 
-	encoded, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: cfg})
+	encoded, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: cfg}, nil)
 	require.NoError(t, err)
 	var runtime map[string]map[string]any
 	require.NoError(t, json.Unmarshal([]byte(encoded), &runtime))

@@ -58,8 +58,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 
 func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("release mode without optional checks keeps permissions empty", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetActionMode(ActionModeRelease)
+		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
 		steps, permissions := c.buildPreActivationPermissions(&WorkflowData{Name: "wf"}, "./actions/setup")
 		stepsStr := strings.Join(steps, "\n")
@@ -71,8 +70,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	})
 
 	t.Run("centralized command grants pull request read", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetActionMode(ActionModeRelease)
+		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
 		_, permissions := c.buildPreActivationPermissions(&WorkflowData{
 			Name: "wf",
@@ -90,8 +88,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	})
 
 	t.Run("non-centralized command keeps permissions empty", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetActionMode(ActionModeRelease)
+		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 
 		_, permissions := c.buildPreActivationPermissions(&WorkflowData{
 			Name: "wf",
@@ -106,8 +103,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	})
 
 	t.Run("script mode merges inferred and explicit permissions", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetActionMode(ActionModeScript)
+		c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeScript})
 
 		data := &WorkflowData{
 			Name: "wf",
@@ -158,8 +154,7 @@ func TestPreActivationSearchPermissions(t *testing.T) {
 			content := "---\non:\n  pull_request:\n    types: [opened]\n  " + tc.gate + "\nengine: claude\n---\n\nSearch gate workflow.\n"
 			require.NoError(t, os.WriteFile(workflowFile, []byte(content), 0600))
 
-			compiler := NewCompiler()
-			compiler.SetActionMode(ActionModeRelease)
+			compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 			require.NoError(t, compiler.CompileWorkflow(workflowFile))
 
 			lockContent, err := os.ReadFile(strings.TrimSuffix(workflowFile, ".md") + ".lock.yml")
@@ -233,8 +228,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 }
 
 func TestBuildPreActivationJob(t *testing.T) {
-	c := NewCompiler()
-	c.SetActionMode(ActionModeDev)
+	c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev})
 
 	data := &WorkflowData{
 		Name:     "pre-activation unit test",

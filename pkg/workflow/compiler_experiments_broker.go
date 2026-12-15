@@ -15,7 +15,7 @@ import (
 const brokerReportSystemPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 func usesExperimentsBroker(data *WorkflowData) bool {
-	return data != nil && len(data.Slices.Experiments.Experiments) > 0 && data.Slices.Experiments.EffectiveStorage() == experiments.StorageBroker && !data.DryRun
+	return data != nil && len(data.Slices.Experiments.Experiments) > 0 && data.Slices.Experiments.EffectiveStorage() == experiments.StorageBroker && !data.Slices.Experiments.DryRunSuppressed
 }
 
 func experimentBrokerEnv(data *WorkflowData, invocationID string) []string {

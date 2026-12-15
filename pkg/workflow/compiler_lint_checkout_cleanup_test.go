@@ -94,7 +94,7 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 				require.Contains(t, exempt, diagnostics[1].Path, "only the actual compiler checkout is exempt")
 			}
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, source, "cleanup.md"))
-			require.Equal(t, tc.warnings-tc.exemptions, compiler.GetWarningCount())
+			require.Equal(t, tc.warnings-tc.exemptions, compiler.BatchReport().WarningCount)
 		})
 	}
 }
@@ -117,7 +117,7 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			compiler := NewCompiler()
 			var generated strings.Builder
 			var origins []stepFragmentPosition
-			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: configs}}}, &origins)
+			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: configs}}}, "", &origins)
 			require.NoError(t, err)
 			block := generated.String()
 			for _, token := range []string{"CONTROL_TOKEN", "ONE_TOKEN", "TWO_TOKEN"} {
@@ -171,10 +171,10 @@ Maintain the repository.
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 	compiler := NewCompiler(WithLint(true))
 	compiler.gitRoot = dir
-	compiler.SetReadOnly(true)
-	compiler.SetSkipValidation(true)
-	require.NoError(t, compiler.CompileWorkflow(path))
-	require.Zero(t, compiler.GetWarningCount())
+	compiler.readOnly = true
+	compiler.skipValidation = true
+	require.NoError(t, compiler.compileWorkflow(path))
+	require.Zero(t, compiler.BatchReport().WarningCount)
 	job, ok := compiler.jobManager.GetJob("agent")
 	require.True(t, ok)
 	require.NotEmpty(t, job.emittedCheckoutOrigins)
@@ -194,9 +194,9 @@ Maintain the repository.
 	require.NoError(t, os.WriteFile(path, []byte(strings.Replace(source, "tools:\n", authored+"tools:\n", 1)), 0o600))
 	compiler.lint = true
 	require.NoError(t, compiler.CompileWorkflow(path))
-	require.Equal(t, 1, compiler.GetWarningCount(), "the authored checkout copy still warns")
+	require.Equal(t, 1, compiler.BatchReport().WarningCount, "the authored checkout copy still warns")
 	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ncheckout: false\ntools:\n  github: false\n---\nNo checkout.\n"), 0o600))
-	require.NoError(t, compiler.CompileWorkflow(path))
+	require.NoError(t, compiler.compileWorkflow(path))
 	job, ok = compiler.jobManager.GetJob("agent")
 	require.True(t, ok)
 	require.Empty(t, job.emittedCheckoutOrigins, "compiler reuse must discard previous checkout provenance")

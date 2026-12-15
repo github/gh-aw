@@ -11,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
-	"github.com/stretchr/testify/assert"
 )
 
 func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T) {
@@ -71,7 +70,7 @@ func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T
 			for key, value := range tt.env {
 				t.Setenv(key, value)
 			}
-			steps := compiler.buildDetectionEngineExecutionStep(tt.data)
+			steps := compiler.buildExternalDetectorExecutionStep(tt.data)
 
 			if len(steps) == 0 {
 				t.Fatal("Expected non-empty steps")
@@ -102,7 +101,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICredits(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionEngineExecutionStep(data)
+		steps := compiler.buildExternalDetectorExecutionStep(data)
 		allSteps := strings.Join(steps, "")
 		if !strings.Contains(allSteps, "vars."+compilerenv.DefaultDetectionMaxAICredits) {
 			t.Fatalf("expected detection steps to reference vars.%s, got:\n%s", compilerenv.DefaultDetectionMaxAICredits, allSteps)
@@ -122,7 +121,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICredits(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionEngineExecutionStep(data)
+		steps := compiler.buildExternalDetectorExecutionStep(data)
 		allSteps := strings.Join(steps, "")
 		if strings.Contains(allSteps, "vars."+compilerenv.DefaultDetectionMaxAICredits) {
 			t.Fatalf("expected detection steps not to reference vars.%s when explicit max-ai-credits is set, got:\n%s", compilerenv.DefaultDetectionMaxAICredits, allSteps)
@@ -152,7 +151,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICreditsNotInheritedFromMainAgent(
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
 	if !strings.Contains(allSteps, "vars."+compilerenv.DefaultDetectionMaxAICredits) {
@@ -178,7 +177,7 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 			},
 		}
 
-		allSteps := strings.Join(compiler.buildDetectionEngineExecutionStep(data), "")
+		allSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
 		if !strings.Contains(allSteps, `maxCacheMisses\":500`) {
 			t.Fatalf("expected detection steps to inherit maxCacheMisses 500, got:\n%s", allSteps)
 		}
@@ -194,7 +193,7 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 			},
 		}
 
-		allSteps := strings.Join(compiler.buildDetectionEngineExecutionStep(data), "")
+		allSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
 		if !strings.Contains(allSteps, fmt.Sprintf(`maxCacheMisses\":%d`, constants.DefaultMaxTurnCacheMisses)) {
 			t.Fatalf("expected detection steps to use default maxCacheMisses, got:\n%s", allSteps)
 		}
@@ -211,34 +210,11 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 			},
 		}
 
-		allSteps := strings.Join(compiler.buildDetectionEngineExecutionStep(data), "")
+		allSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
 		if !strings.Contains(allSteps, fmt.Sprintf(`maxRuns\":%d`, constants.DefaultMaxRuns)) {
 			t.Fatalf("expected detection steps to keep default maxRuns, got:\n%s", allSteps)
 		}
 	})
-}
-
-func TestBuildDetectionEngineExecutionStepCodexIncludesMCPSetup(t *testing.T) {
-	compiler := NewCompiler()
-
-	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "codex"},
-		SafeOutputs: &SafeOutputsConfig{
-			ThreatDetection: &ThreatDetectionConfig{},
-		},
-	}
-
-	steps := compiler.buildDetectionEngineExecutionStep(data)
-	if len(steps) == 0 {
-		t.Fatal("Expected non-empty detection engine steps")
-	}
-
-	stepsString := strings.Join(steps, "")
-	if !strings.Contains(stepsString, "Start MCP Gateway") {
-		t.Errorf("Expected Codex detection steps to include MCP setup, got:\n%s", stepsString)
-	}
-	config := decodeCodexBootstrap(t, stepsString)
-	assert.Equal(t, "openai-proxy", config["model_provider"])
 }
 
 func TestBuildDetectionEngineExecutionStepDefaultsHarnessMaxRetriesToZero(t *testing.T) {
@@ -256,7 +232,7 @@ func TestBuildDetectionEngineExecutionStepDefaultsHarnessMaxRetriesToZero(t *tes
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
 	if !strings.Contains(allSteps, "GH_AW_HARNESS_MAX_RETRIES: 0") {
@@ -280,7 +256,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitHarnessMaxRetries(t *t
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
 	if !strings.Contains(allSteps, "GH_AW_HARNESS_MAX_RETRIES: 5") {
@@ -303,7 +279,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitThreatDetectionHarness
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
 	if !strings.Contains(allSteps, "GH_AW_HARNESS_MAX_RETRIES: 2") {
@@ -349,7 +325,7 @@ func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			steps := compiler.buildDetectionEngineExecutionStep(tt.data)
+			steps := compiler.buildExternalDetectorExecutionStep(tt.data)
 
 			if len(steps) == 0 {
 				t.Fatal("Expected non-empty steps")
@@ -485,7 +461,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 			for key, value := range tt.env {
 				t.Setenv(key, value)
 			}
-			steps := compiler.buildDetectionEngineExecutionStep(tt.data)
+			steps := compiler.buildExternalDetectorExecutionStep(tt.data)
 
 			if len(steps) == 0 {
 				t.Fatal("Expected non-empty steps")

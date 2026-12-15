@@ -231,7 +231,7 @@ func TestRunBatchExternalToolsExecutesSequentialToolsWithoutEarlyAborting(t *tes
 	require.ErrorContains(t, strictGrantErr, "fake grant finding")
 	require.ErrorIs(t, batchToolErr, fakeActionlintErr, "regular first-error behavior must remain compatible")
 	assert.Equal(t, wantOrder, calls)
-	err := enforceDevelopmentDiagnostics(config, workflow.NewCompiler(), stats, &validationResults, strictGrantErr, batchToolErr)
+	err := enforceDevelopmentDiagnostics(config, workflow.NewCompiler().BatchReport(), stats, &validationResults, strictGrantErr, batchToolErr)
 	require.Error(t, err)
 	require.Len(t, validationResults, 11, "two workflows and one batch result per scanner")
 	assert.True(t, validationResults[0].Valid)

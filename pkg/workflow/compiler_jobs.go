@@ -313,6 +313,7 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 	if err != nil {
 		return err
 	}
+	data = c.withInstalledEngineVersion(data)
 	if err := c.addWorkQueueScheduleJob(data); err != nil {
 		return err
 	}
@@ -366,7 +367,7 @@ func (c *Compiler) buildActivationAndMainJobs(data *WorkflowData, lockFilename s
 	if err != nil {
 		return false, err
 	}
-	data.activationJobOmitted = !activationJobCreated
+	c.compileState.activationJobOmitted = !activationJobCreated
 
 	if err := c.buildMainJobWrapper(data, activationJobCreated); err != nil {
 		return false, err

@@ -47,7 +47,7 @@ func TestResolveCommandsAdapterPopulatesSlice(t *testing.T) {
 	assert.True(t, data.Slices.Commands.Label.Decentralized)
 	assert.True(t, data.Slices.Commands.Label.RemoveLabel)
 	assert.Nil(t, data.Slices.Commands.Label.OtherEvents)
-	assert.Zero(t, c.GetWarningCount())
+	assert.Zero(t, c.BatchReport().WarningCount)
 }
 
 func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
@@ -59,7 +59,7 @@ func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
 
 	assert.Equal(t, []string{"legacy-cmd"}, data.Slices.Commands.Slash.Names)
 	assert.True(t, data.Slices.Commands.Slash.Deprecated)
-	assert.Equal(t, 1, c.GetWarningCount())
+	assert.Equal(t, 1, c.BatchReport().WarningCount)
 
 	// Deprecation warning is still emitted before conflict validation rejects the workflow.
 	conflictOn := map[string]any{
@@ -73,7 +73,7 @@ func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
 		"conflict.md",
 	)
 	require.ErrorContains(t, err, "'command' and 'issues' triggers are mutually exclusive")
-	assert.Equal(t, 1, conflictCompiler.GetWarningCount())
+	assert.Equal(t, 1, conflictCompiler.BatchReport().WarningCount)
 }
 
 func TestResolveCommandsUnconfiguredLeavesZeroSlice(t *testing.T) {

@@ -145,7 +145,7 @@ func TestDetectRuntimeFromCommand(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			requirements := make(map[string]*RuntimeRequirement)
-			detectRuntimeFromCommand(tt.command, requirements)
+			detectRuntimeFromCommand(tt.command, requirements, "dev")
 
 			if len(requirements) != len(tt.expected) {
 				t.Errorf("Expected %d runtime(s), got %d: %v", len(tt.expected), len(requirements), getRequirementIDs(requirements))
@@ -204,7 +204,7 @@ func TestDetectFromCustomSteps(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			requirements := make(map[string]*RuntimeRequirement)
-			detectFromCustomSteps(tt.customSteps, requirements)
+			detectFromCustomSteps(tt.customSteps, requirements, "dev")
 
 			if len(requirements) != len(tt.expected) {
 				t.Errorf("Expected %d requirements, got %d: %v", len(tt.expected), len(requirements), getRequirementIDs(requirements))
@@ -551,12 +551,12 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 				t.Setenv("GH_HOST", "github.example.com")
 				resolver.failedResolutions[formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion)] = struct{}{}
 			}
-			data := &WorkflowData{AllowActionRefs: tt.allowRefs}
+			data := &WorkflowData{}
 			if tt.nilData {
 				data = nil
 			}
 			var failures []GHAWManifestResolutionFailure
-			pins := actionPinServices{
+			pins := actionPinServices{allowRefs: tt.allowRefs,
 				cache:    cache,
 				resolver: resolver,
 				recordResolutionFailure: func(f GHAWManifestResolutionFailure) {
@@ -599,6 +599,25 @@ func TestCompilerGenerateRuntimeSetupStepsUsesCachedCustomAction(t *testing.T) {
 	steps := compiler.GenerateRuntimeSetupSteps([]RuntimeRequirement{{Runtime: &runtime, Version: "22"}}, &WorkflowData{})
 	require.Len(t, steps, 1)
 	require.Contains(t, steps[0], "        uses: "+formatActionReference(repo, sha, "v9"))
+}
+
+func TestNodeSetupSteps_RepositoryRedirect(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	writeAWJSON(t, c.gitRoot, `{"action_pins":{"actions/setup-node@v7":"mirror/setup-node@v7.2.0"}}`)
+	c.resetForParse("test.md")
+	require.True(t, c.GetSharedActionCache().Set("mirror/setup-node", "v7.2.0", sha))
+	c.GetSharedActionResolver().offline = true
+	data := &WorkflowData{}
+	data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "actions/setup-node", ActionVersion: "v7"}}
+	requirements := map[string]*RuntimeRequirement{"node": {Runtime: findRuntimeByID("node"), Version: "22"}}
+	applyRuntimeOverrides(data.Slices.Runtimes.Merged, requirements)
+	steps := c.GenerateRuntimeSetupSteps([]RuntimeRequirement{*requirements["node"]}, data)
+	require.NotEmpty(t, steps)
+	for _, step := range []GitHubActionStep{steps[0], generateNodeJsSetupStepForWorkflowWithPins(data, c.pinServices())} {
+		require.Contains(t, strings.Join(step, "\n"), "uses: mirror/setup-node@"+sha)
+	}
 }
 
 func TestNodeSetupSteps_ActionPins(t *testing.T) {

@@ -16,10 +16,10 @@ import (
 func TestWarnUnknownConfiguredModels(t *testing.T) {
 	// This test redirects the process-wide stderr stream and cannot run in parallel.
 	compiler := NewCompiler()
-	compiler.SetConfiguredModelValidator(func(data *WorkflowData) []string {
+	compiler.configuredModelValidator = func(data *WorkflowData) []string {
 		assert.Equal(t, "test", data.WorkflowID)
 		return []string{"Model missing was not found in the active model inventory"}
-	})
+	}
 
 	oldStderr := os.Stderr
 	reader, writer, err := os.Pipe()
@@ -34,7 +34,7 @@ func TestWarnUnknownConfiguredModels(t *testing.T) {
 	output, err := io.ReadAll(reader)
 	require.NoError(t, err)
 
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 	assert.Contains(t, string(bytes.TrimSpace(output)), "test.md: warning: Model missing")
 }
 
@@ -43,7 +43,7 @@ func TestWarnUnknownConfiguredModelsWithoutInventory(t *testing.T) {
 
 	compiler := NewCompiler()
 	compiler.warnUnknownConfiguredModels(&WorkflowData{}, "test.md")
-	assert.Zero(t, compiler.GetWarningCount())
+	assert.Zero(t, compiler.BatchReport().WarningCount)
 }
 
 func TestWarnCopilotIntegrationModelAvailability(t *testing.T) {
@@ -81,11 +81,11 @@ func TestWarnCopilotIntegrationModelAvailability(t *testing.T) {
 			output, err := io.ReadAll(reader)
 			require.NoError(t, err)
 			if tt.wantWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 				assert.Contains(t, string(output), "agentic-workflows integration")
 				assert.Contains(t, string(output), "available to the agentic-workflows integration")
 			} else {
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.Empty(t, output)
 			}
 		})
@@ -217,10 +217,10 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 			require.NoError(t, err)
 
 			if tt.wantWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 				assert.Contains(t, string(output), "Select a supported Codex model such as copilot/gpt-6.1-sol")
 			} else {
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.Empty(t, output)
 			}
 		})
@@ -305,11 +305,11 @@ func TestWarnsWhenEngineCannotResolveAlias(t *testing.T) {
 			output, err := io.ReadAll(reader)
 			require.NoError(t, err)
 			if tt.wantWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 				assert.Contains(t, string(output), `engine "`+tt.engine+`" does not resolve gh-aw model aliases`)
 				assert.Contains(t, string(output), `uses alias "`)
 			} else {
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.Empty(t, output)
 			}
 		})

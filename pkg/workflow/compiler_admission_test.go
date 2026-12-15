@@ -47,8 +47,8 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				require.NoError(t, err)
 				enabled := repo == "true" || (repo != "false" && workflow == "true")
 				require.Equal(t, enabled, data.Slices.RunGating.Admission)
-				assert.Zero(t, compiler.GetWarningCount())
-				output, err := compiler.CompileToYAML(data, filepath.Join(root, "workflow.md"))
+				assert.Zero(t, compiler.BatchReport().WarningCount)
+				output, err := compiler.compileToYAML(data, filepath.Join(root, "workflow.md"))
 				require.NoError(t, err)
 				var header strings.Builder
 				require.NoError(t, compiler.generateManifestHeader(&header, data, nil, nil))
@@ -128,11 +128,11 @@ func TestAdmissionOutputGatingCompilesWithLint(t *testing.T) {
 					require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 					compiler := NewCompiler(WithLint(true))
 					compiler.gitRoot = dir
-					compiler.SetReadOnly(true)
-					compiler.SetSkipValidation(true)
-					compiler.SetDryRun(dryRun)
-					require.NoError(t, compiler.CompileWorkflow(path))
-					require.Zero(t, compiler.GetWarningCount())
+					compiler.readOnly = true
+					compiler.skipValidation = true
+					compiler.dryRun = dryRun
+					require.NoError(t, compiler.compileWorkflow(path))
+					require.Zero(t, compiler.BatchReport().WarningCount)
 					lock, err := os.ReadFile(filepath.Join(dir, "admission.lock.yml"))
 					require.NoError(t, err)
 					require.Equal(t, admission, strings.Contains(string(lock), "needs.activation.outputs.admission-"))
@@ -245,7 +245,6 @@ func TestAdmissionComponentBudgetOutputs(t *testing.T) {
 			assert.Equal(t, "${{ needs.activation.outputs.admission-result }}", env["GH_AW_ADMISSION_RESULT"])
 			for _, disabled := range []*EngineRun{
 				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}}),
-				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}}, DryRun: true}),
 				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}.DryRun()}}),
 			} {
 				env := map[string]string{}
@@ -275,12 +274,15 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex", "pi"} {
 		for _, dryRun := range []bool{false, true} {
 			t.Run(engine+"/dry-run="+strconv.FormatBool(dryRun), func(t *testing.T) {
+				runGating := rungating.Resolved{Admission: true}
+				if dryRun {
+					runGating = runGating.DryRun()
+				}
 				data := &WorkflowData{
 					Slices: FeatureSlices{
-						RunGating: rungating.Resolved{Admission: true},
+						RunGating: runGating,
 						Budgets:   budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
 					},
-					DryRun:       dryRun,
 					EngineConfig: &EngineConfig{ID: engine},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
@@ -310,7 +312,7 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 	file := filepath.Join(dir, "admission.md")
 	require.NoError(t, os.WriteFile(file, []byte("---\non:\n  workflow_dispatch:\n  admission: true\n  stale-check: false\nsafe-outputs:\n  add-comment:\n    max: 1\n---\nAdmission runtime\n"), 0o644))
 	compiler := NewCompiler()
-	require.NoError(t, compiler.CompileWorkflow(file))
+	require.NoError(t, compiler.compileWorkflow(file))
 	content, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
 	require.NoError(t, err)
 	yaml := string(content)
@@ -509,7 +511,7 @@ Admission ordering
 `
 			data, err := compiler.ParseWorkflowString(source, filepath.Join(root, "workflow.md"))
 			require.NoError(t, err)
-			_, err = compiler.CompileToYAML(data, filepath.Join(root, "workflow.md"))
+			_, err = compiler.compileToYAML(data, filepath.Join(root, "workflow.md"))
 			require.NoError(t, err)
 			activation, exists := compiler.jobManager.GetJob("activation")
 			require.True(t, exists)

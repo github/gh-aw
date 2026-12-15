@@ -207,7 +207,6 @@ Run the enclave.
 `
 			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			require.ErrorContains(t, compiler.CompileWorkflow(path), tc.errContains)
 			_, err := os.Stat(stringutil.MarkdownToLockFile(path))
 			require.True(t, os.IsNotExist(err))
@@ -901,12 +900,12 @@ Check the health endpoint.
 
 func TestServerEnclaveAWFConfigValidation(t *testing.T) {
 	data := enclaveWorkflowData(false, false, 0, 0)
-	data.ValidateAWFConfig = true
+	pins := actionPinServices{validateAWF: true}
 	data.Slices.Enclaves.Entries = []*EnclaveConfig{{Server: &enclaves.ServerConfig{
 		Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64),
 		Port:  3000, Healthcheck: "/health", Sensitivity: "public",
 	}}}
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, pins)})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
 	require.Error(t, validateAWFConfigJSON(`{"enclaves":[{"server":{"image":"x","port":0,"healthcheck":"/"}}]}`))
@@ -976,7 +975,6 @@ Use the enclave script executor.
 `
 	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
 	require.NoError(t, err)

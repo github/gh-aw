@@ -48,8 +48,7 @@ func TestValidateBYOKProviderHostAllowlist(t *testing.T) {
 						Firewall: &FirewallConfig{Enabled: !tt.noFirewall, Version: tt.version},
 					}},
 				}
-				compiler := NewCompiler()
-				compiler.SetStrictMode(strict)
+				compiler := NewFileCompiler(CompilerOptions{StrictMode: strict})
 				err := compiler.validateBYOKProviderHostAllowlist(data, "workflow.md")
 				if tt.wantError {
 					require.Error(t, err)
@@ -62,7 +61,7 @@ func TestValidateBYOKProviderHostAllowlist(t *testing.T) {
 				} else {
 					require.NoError(t, err)
 				}
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			})
 		}
 	}
@@ -91,8 +90,7 @@ engine:
 Report.
 `, strict, context)
 				require.NoError(t, os.WriteFile(path, []byte(content), 0600))
-				compiler := NewCompiler()
-				compiler.SetStrictMode(strict)
+				compiler := NewFileCompiler(CompilerOptions{StrictMode: strict})
 				err := compiler.CompileWorkflow(path)
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), "COPILOT_PROVIDER_BASE_URL")
@@ -106,8 +104,7 @@ Report.
 					t.Run(variant.name, func(t *testing.T) {
 						supported := strings.Replace(content, "sandbox:\n  agent:\n    version: v0.25.40\n", variant.sandbox, 1)
 						require.NoError(t, os.WriteFile(path, []byte(supported), 0600))
-						compiler := NewCompiler()
-						compiler.SetStrictMode(strict)
+						compiler := NewFileCompiler(CompilerOptions{StrictMode: strict})
 						require.NoError(t, compiler.CompileWorkflow(path))
 						lock, err := os.ReadFile(filepath.Join(filepath.Dir(path), "byok.lock.yml"))
 						require.NoError(t, err)

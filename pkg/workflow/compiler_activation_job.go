@@ -73,7 +73,7 @@ func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreate
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
 
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		ctx.steps = append(ctx.steps, c.generateScriptModeCleanupStep(data))
 	}
 
@@ -310,7 +310,7 @@ func (c *Compiler) generatePromptInActivationJob(steps *[]string, data *Workflow
 	}
 	if systemPromptMode(data) != "" {
 		outputs["system_prompt_mode"] = "${{ steps.create-system-prompt.outputs.mode }}"
-		if lazySystemPromptSupported(data) {
+		if lazySystemPromptSupported(data, c.effectiveUseSamples(data)) {
 			outputs["system_prompt_manifest_sha256"] = "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"
 		}
 	}
@@ -439,7 +439,7 @@ func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
 // paths beyond the default .github and .agents directories.
 func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []string {
 	var extraPaths []string
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		compilerActivationJobLog.Print("Dev mode: adding actions/setup to sparse-checkout to preserve local action post step")
 		extraPaths = append(extraPaths, "actions/setup")
 	}
@@ -468,7 +468,7 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 			repoRoot = cwd
 		}
 	}
-	return resolveSymlinkExtraPaths(repoRoot, extraPaths)
+	return resolveSymlinkExtraPathsWithReads(&c.workflowReads, repoRoot, extraPaths)
 }
 
 // activationCheckoutRef returns the ref expression for activation checkout.
@@ -492,7 +492,7 @@ func (c *Compiler) warnActivationContextCurrentPullRequest(data *WorkflowData, m
 	msg := "on.activation-context: current loads the activation prompt, runtime imports, skills, and agent configuration " +
 		"from the pull request commit instead of the base SHA, so pull request authors can change the agent's instructions. " +
 		"Use the default activation-context: base unless every author who can trigger this workflow is trusted."
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", msg))
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", msg))
 	c.IncrementWarningCount()
 }
 
@@ -633,11 +633,16 @@ func injectIfConditionAfterName(step, condition string) string {
 // resolveSymlinkExtraPaths includes repository-confined symlink targets found in
 // the sparse checkout paths. The compile-time tree may differ from the runtime ref.
 func resolveSymlinkExtraPaths(repoRoot string, extraPaths []string) []string {
+	return resolveSymlinkExtraPathsWithReads(nil, repoRoot, extraPaths)
+}
+
+func resolveSymlinkExtraPathsWithReads(reads *workflowReadRecorder, repoRoot string, extraPaths []string) []string {
 	if repoRoot == "" {
 		return extraPaths
 	}
 	scan := activationSymlinkScan{
 		repoRoot: repoRoot,
+		reads:    reads,
 		extra:    extraPaths,
 		existing: make(map[string]struct{}, len(extraPaths)),
 		visited:  make(map[string]struct{}),
@@ -660,6 +665,7 @@ func resolveSymlinkExtraPaths(repoRoot string, extraPaths []string) []string {
 
 type activationSymlinkScan struct {
 	repoRoot      string
+	reads         *workflowReadRecorder
 	extra         []string
 	pending       []string
 	existing      map[string]struct{}
@@ -748,8 +754,15 @@ func (s *activationSymlinkScan) addTarget(p string) {
 		target = filepath.Join(filepath.Dir(p), target)
 	}
 	target = filepath.Clean(target)
+	if !s.insideRoot(target) {
+		return
+	}
+	if s.reads != nil {
+		s.reads.recordRuntimeImport(p)
+		s.reads.recordRuntimeImport(target)
+	}
 	resolved, err := filepath.EvalSymlinks(target)
-	if !s.insideRoot(target) || (err == nil && !s.insideRoot(resolved)) {
+	if err == nil && !s.insideRoot(resolved) {
 		return
 	}
 	if err == nil {

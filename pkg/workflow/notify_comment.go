@@ -36,7 +36,9 @@ func (c *Compiler) buildConclusionJob(data *WorkflowData, mainJobName string, sa
 	if err := validateConclusionIssueReporting(data); err != nil {
 		return nil, err
 	}
-	data = c.dryRunConclusionData(data)
+	if !c.compileState.dryRunNarrowed {
+		data = c.dryRunWorkflowData(data)
+	}
 	conditionData := data
 	data = withoutConclusionIssueReporting(data)
 	steps, err := c.buildConclusionJobSteps(data, mainJobName, safeOutputJobNames)
@@ -228,7 +230,7 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 		usageEnv = append(usageEnv, "          GH_AW_RESOLVED_SYSTEM_PROMPT_MODE: "+systemPromptAgentMode+"\n")
 	}
 	prefix := artifactPrefixExprForDownstreamJob(data)
-	if !data.GHES {
+	if !c.ghesArtifactCompat {
 		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_UAS_FILE_NAME: %s%s\n", prefix, constants.UnifiedSessionArtifactName))
 	}
 	steps = append(steps, buildUsageArtifactCollectionStep(mainJobName)...)
@@ -236,7 +238,7 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 	// its budget to agent, detection, or evals execution.
 	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.Slices.RunGating.Admission, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.effectiveTools().LSP.StructuralDiffs, data.structuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
 	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
-	if !data.GHES {
+	if !c.ghesArtifactCompat {
 		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
 	}
 	if data.Slices.RunGating.Admission {
@@ -245,7 +247,7 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 		}
 		steps = append(steps, c.buildConclusionAdmissionStep(data)...)
 	}
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 	steps = append(steps, c.buildReactionCleanupSteps(data)...)

@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -38,9 +37,9 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 	// user configured reactions with the gateway path.
 	if isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, workflowData) {
 		if hasReactionFieldsInToolConfig(githubTool) {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
-				"integrity-reactions: endorsement/disapproval reactions are ignored in MCP gateway mode because "+
-					"reaction authors cannot be identified from the GitHub MCP server. Reactions are only enforced "+
+			r.options.actionPins.emitDiagnostic(console.FormatWarningMessage(
+				"integrity-reactions: endorsement/disapproval reactions are ignored in MCP gateway mode because " +
+					"reaction authors cannot be identified from the GitHub MCP server. Reactions are only enforced " +
 					"in proxy mode (DIFC proxy / CLI proxy)."))
 		}
 	}
@@ -184,7 +183,7 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 
 		// MCP Gateway spec fields for containerized stdio servers.
 		// Apply container_pins mapping so private-cloud runners use the configured mirror.
-		githubMCPImage := r.options.actionPins.resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+githubDockerImageVersion, workflowData.getContainerPinMappings())
+		githubMCPImage := r.options.actionPins.resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+githubDockerImageVersion, r.options.ContainerPinMappings)
 		yaml.WriteString("          container = \"" + githubMCPImage + "\"\n")
 
 		// Append custom args if present (these are Docker runtime args, go before container image)

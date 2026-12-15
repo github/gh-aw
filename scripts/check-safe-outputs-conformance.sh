@@ -564,8 +564,8 @@ target_authorized_types = {
     "add_comment": ("actions/setup/js/add_comment.cjs", "resolveTarget"),
     "update_issue": ("actions/setup/js/update_issue.cjs", "resolveTarget"),
     "close_issue": ("actions/setup/js/close_issue.cjs", "resolveTarget"),
-    "add_labels": ("actions/setup/js/add_labels.cjs", "resolveTarget"),
-    "remove_labels": ("actions/setup/js/remove_labels.cjs", "resolveTarget"),
+    "add_labels": ("actions/setup/js/add_labels.cjs", "resolveLabelTarget"),
+    "remove_labels": ("actions/setup/js/remove_labels.cjs", "resolveLabelTarget"),
     "link_sub_issue": ("actions/setup/js/link_sub_issue.cjs", "resolveTarget"),
     "close_pull_request": ("actions/setup/js/close_pull_request.cjs", "resolveTarget"),
     "merge_pull_request": ("actions/setup/js/merge_pull_request.cjs", "resolveTarget"),
@@ -629,6 +629,12 @@ for type_name, (handler_path, enforcement_mode) in target_authorized_types.items
     if enforcement_mode == "resolveTarget":
         if "resolveTarget" not in handler_text:
             messages.append(f"{handler_path} does not use resolveTarget for runtime target authorization")
+    elif enforcement_mode == "resolveLabelTarget":
+        if "resolveLabelTarget(" not in handler_text:
+            messages.append(f"{handler_path} does not delegate to resolveLabelTarget for runtime target authorization")
+        label_helper = Path("actions/setup/js/label_target_helpers.cjs")
+        if not label_helper.exists() or "resolveTarget(" not in label_helper.read_text():
+            messages.append(f"{label_helper} does not use resolveTarget for runtime target authorization")
     elif enforcement_mode == "reviewThreadTargetChecks":
         for needle in ("resolveInvocationContext", "threadPRNumber", "triggeringPRNumber"):
             if needle not in handler_text:

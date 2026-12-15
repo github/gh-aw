@@ -80,14 +80,14 @@ tools:
 
 	compiler := NewCompiler()
 	require.NoError(t, compiler.CompileWorkflow(testFile))
-	require.Positive(t, compiler.GetWarningCount())
+	require.Positive(t, compiler.BatchReport().WarningCount)
 
 	compiler.ResetWarningCount()
 	require.NoError(t, compiler.CompileWorkflow(testFile))
-	require.Positive(t, compiler.GetWarningCount())
+	require.Positive(t, compiler.BatchReport().WarningCount)
 
 	require.NoError(t, os.WriteFile(testFile, []byte(content2), 0o644))
 	compiler.ResetWarningCount()
 	require.NoError(t, compiler.CompileWorkflow(testFile))
-	require.Positive(t, compiler.GetWarningCount())
+	require.Positive(t, compiler.BatchReport().WarningCount)
 }

@@ -107,8 +107,8 @@ func (c *Compiler) validateAgentFile(workflowData *WorkflowData, markdownPath st
 	}
 
 	if c.verbose {
-		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(
-			"Agent file exists: "+agentPath))
+		c.emitDiagnostic(console.FormatSuccessMessage(
+			"Agent file exists: " + agentPath))
 	}
 
 	return nil
@@ -157,7 +157,7 @@ func (c *Compiler) validateContextWindowSupport(engineConfig *EngineConfig, engi
 	}
 
 	agentValidationLog.Printf("Engine %s does not support context-window, emitting warning", engine.GetID())
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf(
+	c.emitDiagnostic(console.FormatWarningMessageStderr(fmt.Sprintf(
 		"Engine '%s' does not support context-window (engine.context-window). The setting will be ignored.",
 		engine.GetID())))
 	c.IncrementWarningCount()
@@ -292,7 +292,7 @@ func (c *Compiler) validateWebSearchSupport(tools *Tools, engine CodingAgentEngi
 	// web-search is specified, check if the engine supports it
 	if !engine.GetCapabilities().WebSearch {
 		agentValidationLog.Printf("Engine %s does not natively support web-search tool, emitting warning", engine.GetID())
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support the web-search tool. See https://github.github.com/gh-aw/guides/web-search/ for alternatives.", engine.GetID())))
+		c.emitDiagnostic(console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support the web-search tool. See https://github.github.com/gh-aw/guides/web-search/ for alternatives.", engine.GetID())))
 		c.IncrementWarningCount()
 		return
 	}
@@ -310,7 +310,7 @@ func (c *Compiler) validateBareModeSupport(engineConfig *EngineConfig, engine Co
 
 	if !engine.GetCapabilities().BareMode {
 		agentValidationLog.Printf("Engine %s does not support bare mode, emitting warning", engine.GetID())
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support bare mode (engine.bare: true). Bare mode is only supported for the 'copilot' and 'claude' engines. The setting will be ignored.", engine.GetID())))
+		c.emitDiagnostic(console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support bare mode (engine.bare: true). Bare mode is only supported for the 'copilot' and 'claude' engines. The setting will be ignored.", engine.GetID())))
 		c.IncrementWarningCount()
 	}
 }
@@ -386,7 +386,7 @@ func (c *Compiler) validateWorkflowRunBranches(workflowData *WorkflowData, markd
 	}
 	if _, hasBranches := workflowRunMap["branches"]; hasBranches {
 		if c.verbose {
-			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("workflow_run trigger has branch restrictions"))
+			c.emitDiagnostic(console.FormatSuccessMessage("workflow_run trigger has branch restrictions"))
 		}
 		return nil
 	}
@@ -446,11 +446,11 @@ func (c *Compiler) emitWorkflowRunMissingBranches(markdownPath string) error {
 		"      - main\n" +
 		"      - develop"
 
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		return formatCompilerError(markdownPath, "error", message, nil)
 	}
 	formattedWarning := formatCompilerMessage(markdownPath, "warning", message)
-	fmt.Fprintln(os.Stderr, formattedWarning)
+	c.emitDiagnostic(formattedWarning)
 	c.IncrementWarningCount()
 	return nil
 }

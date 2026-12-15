@@ -31,8 +31,8 @@ export GH_AW_NVX_HOST_WORKSPACE="${GITHUB_WORKSPACE}"
 export GH_AW_NVX_HOST_HOME="${HOME}"`
 }
 
-func generateNVXAssetCollectionStep(data *WorkflowData) GitHubActionStep {
-	if !isNVXRuntime(data) || data.Slices.WorkflowPolicy.UseSamples {
+func generateNVXAssetCollectionStep(data *WorkflowData, useSamples ...bool) GitHubActionStep {
+	if !isNVXRuntime(data) || effectiveSamplesFlag(data, useSamples...) {
 		return nil
 	}
 	return GitHubActionStep{

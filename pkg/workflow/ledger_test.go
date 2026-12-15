@@ -539,7 +539,7 @@ func TestNotesLedgerToolConfiguration(t *testing.T) {
 	require.Equal(t, "object", ValidationConfig["ledger_append"].Fields["citations"].ItemType)
 	require.False(t, ValidationConfig["ledger_append"].Fields["reason"].Required)
 	require.Equal(t, 1024, ValidationConfig["ledger_append"].Fields["reason"].MaxLength)
-	configJSON, err := generateSafeOutputsConfig(data)
+	configJSON, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	var safeOutputConfig map[string]any
 	require.NoError(t, json.Unmarshal([]byte(configJSON), &safeOutputConfig))
@@ -728,7 +728,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 		BranchName:   "ledgers/findings",
 	}}}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: config}}}
-	configJSON, err := generateSafeOutputsConfig(data)
+	configJSON, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	var safeOutputConfig map[string]any
 	require.NoError(t, json.Unmarshal([]byte(configJSON), &safeOutputConfig))
@@ -740,7 +740,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 	require.InDelta(t, 16, ledgerDefinitions[0].(map[string]any)["max_record_kb"], 0)
 
 	typedConfig := &LedgerToolConfig{Ledgers: []LedgerConfig{{Name: "rows", Type: "table", Key: "id"}}}
-	typedJSON, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: typedConfig}}})
+	typedJSON, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: typedConfig}}}, nil)
 	require.NoError(t, err)
 	var typedSafeOutput map[string]any
 	require.NoError(t, json.Unmarshal([]byte(typedJSON), &typedSafeOutput))

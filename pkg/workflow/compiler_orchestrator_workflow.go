@@ -37,6 +37,7 @@ type workflowBuildContext struct {
 // ParseWorkflowFile parses a workflow markdown file and returns a WorkflowData structure.
 // This is the main orchestration function that coordinates all compilation phases.
 func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error) {
+	defer c.finishRun(c.engineCatalog)
 	c.resetForParse(markdownPath)
 
 	orchestratorWorkflowLog.Printf("Starting workflow file parsing: %s", markdownPath)
@@ -53,7 +54,7 @@ func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error)
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	c.attachSharedActionResolver(ctx.workflowData)
+	c.ensureSharedActionCacheAndResolver()
 	if err := c.validateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
@@ -172,6 +173,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
+	ctx.workflowData.engineCatalog = c.engineCatalog
 	ctx.workflowData.SourceDocument = ctx.document
 	return nil
 }
@@ -344,9 +346,10 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.processAndMergePostSteps(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := injectSandboxedRunAWFInstall(ctx.workflowData); err != nil {
+	if err := c.sandboxedSteps.injectSandboxedRunAWFInstall(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
+	ctx.workflowData.sandboxedAgentStepCount = c.sandboxedSteps.count
 	c.processAndMergeServices(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 	ctx.workflowData.KnownActionCredentialEnvVars = DetectKnownCredentialLeakingActionsFromWorkflowData(ctx.workflowData)
 	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.toolsResult.tools, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
@@ -398,13 +401,6 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 		return c.formatEngineSetupError(ctx, err)
 	}
 	return nil
-}
-
-func (c *Compiler) attachSharedActionResolver(workflowData *WorkflowData) {
-	_, _ = c.ensureSharedActionCacheAndResolver()
-	workflowData.ActionPinMappings = c.getActionPinMappings()
-	workflowData.ActionPinPrefixes = c.getActionPinPrefixes()
-	workflowData.ContainerPinMappings = c.getContainerPinMappings()
 }
 
 func hasExplicitConcurrencyGroup(frontmatter map[string]any) bool {
@@ -466,7 +462,7 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 		return err
 	}
 	if frontmatterDeclaresImports(frontmatter) {
-		if err := c.withStrictMode(workflowData.Slices.WorkflowPolicy.Strict(), func() error {
+		if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {
 			return c.validateEnvSecretsSection(map[string]any{"env": mergedEnvMap}, "env", nil)
 		}); err != nil {
 			return err
@@ -594,9 +590,10 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		}
 	}
 
-	// Force-disable threat detection when samples replay is active (including when
-	// safe-outputs or features.samples came from imports/includes).
-	if workflowData.Slices.WorkflowPolicy.UseSamples && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
+	// Force-disable threat detection during parse only for authored/imported
+	// features.samples: true; host --use-samples is bound at compile time so
+	// parsed WorkflowData remains reusable by non-samples compilers.
+	if workflowData.Slices.WorkflowPolicy.SamplesEnabled() && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
 		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled")
 		workflowData.SafeOutputs.ThreatDetection = nil
 	}
@@ -607,7 +604,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	if err := c.applyRepoSafeOutputAuthorization(workflowData); err != nil {
 		return err
 	}
-	if err := resolveWorkflowSafeOutputAuthorizations(workflowData); err != nil {
+	if err := resolveWorkflowSafeOutputAuthorizationsForMode(workflowData, c.dryRun); err != nil {
 		return err
 	}
 

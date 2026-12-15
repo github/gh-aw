@@ -55,15 +55,15 @@ func TestPluginsEmitExperimentalWarning(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetBatchMode(true)
+			compiler.batchMode = true
 			compiler.emitExperimentalFeatureWarnings(&WorkflowData{Slices: testPluginSlices(test.plugins...)})
 
 			if test.expectWarning {
-				assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()[expectedMessage])
-				assert.Positive(t, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().FeatureUsage[expectedMessage])
+				assert.Positive(t, compiler.BatchReport().WarningCount)
 				return
 			}
-			assert.Zero(t, compiler.GetExperimentalFeatureUsage()[expectedMessage])
+			assert.Zero(t, compiler.BatchReport().FeatureUsage[expectedMessage])
 		})
 	}
 }
@@ -311,7 +311,7 @@ func TestPluginInstallationFollowsEngineInstallation(t *testing.T) {
 	}
 	var generated strings.Builder
 
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, false)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, data.CustomSteps, data.PreAgentSteps, false)
 	require.NoError(t, err)
 
 	output := generated.String()

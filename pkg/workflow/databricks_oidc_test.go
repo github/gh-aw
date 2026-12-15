@@ -32,22 +32,21 @@ func TestDatabricksOIDCExperimentalWarning(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, batch := range []bool{false, true} {
-				compiler := NewCompiler()
-				compiler.SetBatchMode(batch)
+				compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 				var output bytes.Buffer
 				compiler.emitExperimentalFeatureWarningsTo(tt.data, &output)
 				const warning = "Using experimental feature: Databricks OIDC"
 				if tt.want {
-					assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+					assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 					if batch {
-						assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()[warning])
+						assert.Equal(t, 1, compiler.BatchReport().FeatureUsage[warning])
 					} else {
 						assert.Contains(t, output.String(), warning)
 					}
 				} else {
-					assert.Zero(t, compiler.GetExperimentalWarningCount())
+					assert.Zero(t, compiler.BatchReport().ExperimentalWarnings)
 					assert.NotContains(t, output.String(), warning)
-					assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+					assert.Empty(t, compiler.BatchReport().FeatureUsage)
 				}
 			}
 		})
@@ -247,7 +246,7 @@ Inspect the repository.
 `), 0o644))
 	compiler := NewCompiler()
 	require.NoError(t, compiler.CompileWorkflow(file))
-	assert.GreaterOrEqual(t, compiler.GetExperimentalWarningCount(), 1)
+	assert.GreaterOrEqual(t, compiler.BatchReport().ExperimentalWarnings, 1)
 	content, err := os.ReadFile(filepath.Join(workflows, "databricks.lock.yml"))
 	require.NoError(t, err)
 	lock := string(content)

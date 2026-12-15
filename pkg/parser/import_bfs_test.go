@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestHandleAgentImportItemSubstitutesModelFromVirtualFile(t *testing.T) {
@@ -48,12 +50,48 @@ Agent instructions.
 				fullPath:   importedAgentPath,
 				importPath: ".github/agents/imported.md",
 				inputs:     test.inputs,
-			}, state)
+			}, state, nil)
 			require.NoError(t, err)
 			require.True(t, handled)
 			require.Equal(t, []SubAgentModel{{Name: "imported.md", Model: test.wantModel}}, state.acc.subAgentModels)
 		})
 	}
+}
+
+func TestAgentImportNestedIncludeDiagnostics(t *testing.T) {
+	root := t.TempDir()
+	agentsDir := filepath.Join(root, ".github", "agents")
+	workflowsDir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(agentsDir, 0755))
+	require.NoError(t, os.MkdirAll(workflowsDir, 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(agentsDir, "review.agent.md"), []byte(`---
+description: Review changes
+import-schema:
+  topic:
+    type: string
+---
+@include? missing.md
+Review changes.
+`), 0644))
+
+	frontmatter := map[string]any{"imports": []any{map[string]any{
+		"path": "../agents/review.agent.md",
+		"with": map[string]any{"topic": "docs"},
+	}}}
+	cache := NewImportCache(root)
+	var diagnostics []string
+	cache.SetDiagnosticSink(func(line string) {
+		diagnostics = append(diagnostics, line)
+	})
+	stderr := testutil.CaptureStderr(t, func() {
+		result, err := ProcessImportsFromFrontmatterWithSource(frontmatter, workflowsDir, cache, "", "")
+		require.NoError(t, err)
+		require.Contains(t, result.MergedMarkdown, "Review changes.")
+	})
+	require.Empty(t, stderr)
+	require.Len(t, diagnostics, 2)
+	require.Contains(t, diagnostics[0], "Deprecated syntax")
+	require.Contains(t, diagnostics[1], "Optional include file not found: missing.md")
 }
 
 func TestCollectInlineSubAgentModelsHonorsImportedSection(t *testing.T) {

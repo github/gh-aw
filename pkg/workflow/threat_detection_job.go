@@ -3,7 +3,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -26,8 +25,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 
 	// When the engine is explicitly disabled and there are no custom steps,
 	// there is nothing to run in the detection job — skip it entirely.
-	// The detection job would only create an empty detection.log and the parser
-	// would correctly fail with "No THREAT_DETECTION_RESULT found".
+	// No scanner could produce a verdict in this configuration.
 	if !IsDetectionJobEnabled(data.SafeOutputs) {
 		threatLog.Print("Threat detection engine disabled with no custom steps, skipping detection job")
 		return nil, nil
@@ -40,7 +38,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	}
 	detectionEngineID := c.getThreatDetectionEngineID(data)
 	needs := []string{string(constants.AgentJobName)}
-	if !data.activationJobOmitted {
+	if !c.compileState.activationJobOmitted {
 		needs = append(needs, string(constants.ActivationJobName))
 	}
 	needs = appendDeferredPromptProducers(needs, c.compileState.deferredPromptExpressions)
@@ -71,29 +69,27 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		if model == "" || (!isExpression(model) && ((qualified && (provider == "" || name == "")) || (!qualified && providerPrefix == ""))) {
 			return nil, fmt.Errorf("imported detection engine %q requires a provider-qualified model in safe-outputs.threat-detection.model or engine.models.default", detectionEngineID)
 		}
-		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			detectionData := c.externalDetectorSetupData(data, detectionEngineID)
-			if imported.behavior() == nil || imported.behavior().Execution == nil || imported.behavior().Execution.CommandName == "" {
-				return nil, fmt.Errorf("imported detection engine %q requires behaviors.execution.command-name", detectionEngineID)
-			}
-			prerequisiteJobs, err := detectorPrerequisiteJobs(data.enginePrerequisites[detectionEngineID], detectionData.EngineConfig.Version, data.Jobs, needs)
-			if err != nil {
-				return nil, fmt.Errorf("imported detection engine %q prerequisites: %w", detectionEngineID, err)
-			}
-			needs = append(needs, prerequisiteJobs...)
+		detectionData := c.externalDetectorSetupData(data, detectionEngineID)
+		if imported.behavior() == nil || imported.behavior().Execution == nil || imported.behavior().Execution.CommandName == "" {
+			return nil, fmt.Errorf("imported detection engine %q requires behaviors.execution.command-name", detectionEngineID)
 		}
+		prerequisiteJobs, err := detectorPrerequisiteJobs(data.enginePrerequisites[detectionEngineID], detectionData.EngineConfig.Version, data.Jobs, needs)
+		if err != nil {
+			return nil, fmt.Errorf("imported detection engine %q prerequisites: %w", detectionEngineID, err)
+		}
+		needs = append(needs, prerequisiteJobs...)
 	}
 
 	var steps []string
 
 	// Add setup action steps (same as agent job - installs the agentic engine)
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
 		traceSourceJob := constants.ActivationJobName
-		if data.activationJobOmitted {
+		if c.compileState.activationJobOmitted {
 			traceSourceJob = constants.AgentJobName
 		}
 		detectionTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", traceSourceJob)
@@ -103,7 +99,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.
-	if !data.activationJobOmitted {
+	if !c.compileState.activationJobOmitted {
 		steps = append(steps, buildDetectionActivationArtifactDownloadSteps(data, c.getActionPin)...)
 	}
 
@@ -117,7 +113,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		"        if: always()\n",
 		"        run: rm -f /tmp/gh-aw/agent_usage.json\n",
 	)
-	if !data.activationJobOmitted {
+	if !c.compileState.activationJobOmitted {
 		steps = append(steps, buildDetectionActivationMetadataRestoreStep()...)
 		// Download experiment artifact so the detection agent can read the current variant assignments.
 		// The experiment artifact is uploaded by the activation job.
@@ -208,7 +204,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 							"this expression will silently evaluate to an empty string at runtime.",
 						builtinJobName,
 					)
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+					c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 					c.IncrementWarningCount()
 				}
 			}
@@ -262,7 +258,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
 	// - When observability.otlp.github-app is configured without app-id/private-key
 	//   credentials, id-token: write is also needed (mirrors validateOIDCPermissions).
-	detectionAuthData := bundledDetectorSetupWithPins(data, detectionEngineID, c.detectorPinNotices())
+	detectionAuthData := bundledDetectorSetupWithPins(data, detectionEngineID, c.detectorSetupPins())
 	detectionAuthData.Model = inheritedDetectionModel(data, detectionEngineID)
 	if model := data.SafeOutputs.ThreatDetection.Model; model != "" {
 		detectionAuthData.Model = model

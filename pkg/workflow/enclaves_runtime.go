@@ -202,24 +202,21 @@ func validateCloudHypervisorEnclaveVersion(firewallConfig *FirewallConfig, minVe
 
 func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bool {
 	env := make(map[string]string)
-	engineID := ResolveEngineID(workflowData)
-	if engineID == "" || engineID == "copilot" {
-		engine := NewCopilotEngine()
-		env = engine.buildCopilotBaseStepEnv(workflowData, engine.ResolveLLMProvider(workflowData.engineSettings()), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
-	} else if engine, err := GetGlobalEngineRegistry().GetEngine(engineID); err == nil {
-		if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(workflowData.engineSettings()) == LLMProviderGitHub {
-			env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowData)
-		}
+	run := workflowData.engineSettings()
+	engine := run.resolvedRuntime()
+	if engine == nil && ResolveEngineID(run) == "" {
+		engine = NewCopilotEngine()
 	}
-	applyEngineAndAgentEnv(env, workflowData, enclavesLog)
-	if engineID == "" {
-		engineID = "copilot"
-	}
-	engine, err := GetGlobalEngineRegistry().GetEngine(engineID)
-	if err != nil {
+	if engine == nil {
 		return false
 	}
-	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(workflowData.engineSettings()))
+	if copilot, ok := engine.(*CopilotEngine); ok {
+		env = copilot.buildCopilotBaseStepEnv(workflowData, copilot.ResolveLLMProvider(run), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
+	} else if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(run) == LLMProviderGitHub {
+		env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowData)
+	}
+	applyEngineAndAgentEnv(env, workflowData, enclavesLog)
+	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(run))
 	// Provider routes are configured by credentials in the emitted step environment,
 	// not by apiProxy.providers (pricing overlays) or a target hostname alone.
 	return strings.TrimSpace(env["COPILOT_GITHUB_TOKEN"]) != "" || strings.TrimSpace(env["COPILOT_PROVIDER_API_KEY"]) != ""

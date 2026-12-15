@@ -239,9 +239,9 @@ func TestCodexDaybreakBlueAWFVersionWarning(t *testing.T) {
 			err := compiler.validateFeatureConfig(data, "test.md")
 			require.NoError(t, err)
 			if tt.wantWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}
@@ -296,15 +296,14 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 			assert.Equal(t, tt.expectedEnabled, isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData))
 
 			for _, batchMode := range []bool{false, true} {
-				compiler := NewCompiler()
-				compiler.SetBatchMode(batchMode)
+				compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 				var output bytes.Buffer
 				compiler.emitExperimentalFeatureWarningsTo(workflowData, &output)
 
 				assert.Empty(t, output.String(), "batch mode: %t", batchMode)
-				assert.Zero(t, compiler.GetWarningCount(), "batch mode: %t", batchMode)
-				assert.Zero(t, compiler.GetExperimentalWarningCount(), "batch mode: %t", batchMode)
-				assert.Empty(t, compiler.GetExperimentalFeatureUsage(), "batch mode: %t", batchMode)
+				assert.Zero(t, compiler.BatchReport().WarningCount, "batch mode: %t", batchMode)
+				assert.Zero(t, compiler.BatchReport().ExperimentalWarnings, "batch mode: %t", batchMode)
+				assert.Empty(t, compiler.BatchReport().FeatureUsage, "batch mode: %t", batchMode)
 			}
 		})
 	}
@@ -340,7 +339,7 @@ func TestEmitGeneralToolWarningsCloudHypervisorDoesNotWarn(t *testing.T) {
 	stderrOutput := buf.String()
 
 	assert.NotContains(t, stderrOutput, "sandbox.agent.runtime: cloud-hypervisor")
-	assert.Zero(t, compiler.GetWarningCount())
+	assert.Zero(t, compiler.BatchReport().WarningCount)
 }
 
 func TestEmitGeneralToolWarningsIgnoredFilesystemAllowWrite(t *testing.T) {
@@ -761,9 +760,7 @@ func TestValidatePermissions_BatchCollectsCopilotRequestsTip(t *testing.T) {
 		Permissions:  NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{ID: "copilot"},
 	}
-	compiler := NewCompiler()
-	compiler.SetBatchMode(true)
-	compiler.SetQuiet(true)
+	compiler := NewFileCompiler(CompilerOptions{BatchMode: true, Quiet: true})
 
 	stderr := testutil.CaptureStderr(t, func() {
 		for _, path := range []string{"first.md", "second.md"} {
@@ -773,7 +770,7 @@ func TestValidatePermissions_BatchCollectsCopilotRequestsTip(t *testing.T) {
 	})
 
 	assert.Empty(t, stderr)
-	assert.True(t, compiler.CopilotRequestsTipNeeded())
+	assert.True(t, compiler.BatchReport().CopilotTipNeeded)
 }
 
 func TestValidatePermissions_QuietSuppressesCopilotRequestsTip(t *testing.T) {
@@ -784,8 +781,7 @@ func TestValidatePermissions_QuietSuppressesCopilotRequestsTip(t *testing.T) {
 			ID: "copilot",
 		},
 	}
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 
 	stderr := testutil.CaptureStderr(t, func() {
 		_, err := compiler.validatePermissions(workflowData, "test.md")
@@ -903,7 +899,7 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 
 			const warning = "Threat detection for engine: pi runs on the GitHub Copilot CLI."
 			assert.NotContains(t, stderr, warning)
-			assert.Zero(t, compiler.GetWarningCount())
+			assert.Zero(t, compiler.BatchReport().WarningCount)
 		})
 	}
 }
@@ -975,8 +971,7 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "tool-warning-test")
 	markdownPath := filepath.Join(tmpDir, "test.md")
 
-	compiler := NewCompiler()
-	compiler.SetStrictMode(false)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 
 	workflowData := &WorkflowData{
 		Name: "Test",
@@ -989,7 +984,7 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 		},
 	}
 
-	initialWarnings := compiler.GetWarningCount()
+	initialWarnings := compiler.BatchReport().WarningCount
 	var validateErr error
 	stderr := testutil.CaptureStderr(t, func() {
 		validateErr = compiler.validateToolConfiguration(workflowData, markdownPath, &Permissions{})
@@ -998,7 +993,11 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 	require.Error(t, validateErr)
 	require.ErrorContains(t, validateErr, "threat detection requires sandbox.agent")
 	assert.NotContains(t, stderr, "sandbox.agent: false")
-	assert.Equal(t, initialWarnings, compiler.GetWarningCount())
+	assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount)
+
+	samples := NewFileCompiler(CompilerOptions{UseSamples: true})
+	require.NoError(t, samples.validateToolConfiguration(workflowData, markdownPath, &Permissions{}))
+	require.NotNil(t, workflowData.SafeOutputs.ThreatDetection)
 }
 
 // TestWarnPromptTmpPaths tests the /tmp path heuristic used by the compiler.
@@ -1120,9 +1119,9 @@ func TestValidatePromptTmpPaths(t *testing.T) {
 				EngineConfig:    &EngineConfig{ID: "copilot"},
 			}
 
-			before := compiler.GetWarningCount()
+			before := compiler.BatchReport().WarningCount
 			compiler.validatePromptTmpPaths(workflowData, markdownPath)
-			after := compiler.GetWarningCount()
+			after := compiler.BatchReport().WarningCount
 
 			if tt.expectWarn {
 				assert.Greater(t, after, before, "warning count should have increased")

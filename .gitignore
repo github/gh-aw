@@ -198,11 +198,13 @@ test-inline-*.lock.yml
 !.github/workflows/requirements-agentrx.txt
 # Generated from the pinned Cracktro release.
 /.cracktro/
+/.cracktro-work/
 /.agents/skills/cracktro/
 /.pi/skills/cracktro/
 /docs/public/cracktro/runtime.js
 /docs/public/cracktro/runtime.d.ts
 /docs/public/cracktro/sim.js
+/docs/public/cracktro/knobs.js
 /docs/public/cracktro/pdf.js
 /docs/public/cracktro/debug.js
 /docs/public/cracktro/diagnose.js

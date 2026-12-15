@@ -441,10 +441,10 @@ func TestValidateCheckoutPersistCredentials_WarningEmitted(t *testing.T) {
 		},
 	}
 
-	initialWarnings := compiler.GetWarningCount()
+	initialWarnings := compiler.BatchReport().WarningCount
 	err := compiler.validateCheckoutPersistCredentials(frontmatter, nil)
 	require.NoError(t, err, "Should not return an error in non-strict mode")
-	assert.Greater(t, compiler.GetWarningCount(), initialWarnings, "Warning count should be incremented")
+	assert.Greater(t, compiler.BatchReport().WarningCount, initialWarnings, "Warning count should be incremented")
 }
 
 // TestValidateCheckoutPersistCredentials_BothSourcesChecked tests that both frontmatter and

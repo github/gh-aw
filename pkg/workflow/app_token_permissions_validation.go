@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -144,7 +143,7 @@ func (c *Compiler) validateAppTokenPermissions(workflow map[string]any, strict b
 				if strict {
 					return fmt.Errorf("strict mode: %s", msg)
 				}
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+				c.emitDiagnostic(console.FormatWarningMessage(msg))
 				c.IncrementWarningCount()
 			}
 			if hasExplicitAppTokenPermission(with) {
@@ -158,7 +157,7 @@ func (c *Compiler) validateAppTokenPermissions(workflow map[string]any, strict b
 			if strict {
 				return fmt.Errorf("strict mode: %s", msg)
 			}
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+			c.emitDiagnostic(console.FormatWarningMessage(msg))
 			c.IncrementWarningCount()
 		}
 	}

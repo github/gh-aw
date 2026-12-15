@@ -105,6 +105,71 @@ function emptyHistoryDiagnostics() {
   return global.core.info.mock.calls.filter(([message]) => message.startsWith(prefix)).map(([message]) => JSON.parse(message.slice(prefix.length)));
 }
 
+describe("concurrent daily AIC resolution", () => {
+  it("uses at most five workers and retains listing order despite out-of-order completion", async () => {
+    const f = fixture(Array.from({ length: 7 }, (_, index) => run(index + 1)));
+    const second = Promise.withResolvers();
+    const others = Promise.withResolvers();
+    f.getRunAIC.mockImplementation(async (_client, id) => {
+      if (id === 2) await second.promise;
+      else if (id <= 5) await others.promise;
+      return id;
+    });
+
+    const pending = scanDailyAIC(f);
+    await vi.waitFor(() => expect(f.getRunAIC).toHaveBeenCalledTimes(5));
+    second.resolve();
+    await vi.waitFor(() => expect(f.getRunAIC).toHaveBeenCalledTimes(7));
+    // Runs 1, 3, 4 and 5 are still blocked. Only worker 2 can take on more work.
+    others.resolve();
+    expect((await pending).countedRuns.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect([...readScanCache(fs.readFileSync(cachePath, "utf8"), repository, 7, now).keys()][0]).toBe(2);
+  });
+
+  it.each(["quota", "headerless quota", "fatal"])("stops scheduling on a %s error and persists in-flight successes", async kind => {
+    const f = fixture(Array.from({ length: 7 }, (_, index) => run(index + 1)));
+    const fail = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    const propagate = Promise.withResolvers();
+    f.getRunAIC.mockImplementation(async (_client, id) => {
+      if (id === 1) {
+        await fail.promise;
+        if (kind === "fatal") throw apiError(404, {}, "required evidence not found");
+        try {
+          await f.budget.request(async () => {
+            if (kind === "headerless quota") throw apiError(403, {}, "API rate limit exceeded for installation");
+            return { ...response({}), headers: { "x-ratelimit-remaining": "100" } };
+          });
+        } catch (error) {
+          // Other workers must stop taking runs even before this error reaches the pool.
+          await propagate.promise;
+          throw error;
+        }
+      }
+      await finish.promise;
+      return id;
+    });
+
+    const pending = scanDailyAIC(f);
+    const rejected = expect(pending).rejects.toThrow(kind === "fatal" ? "required evidence not found" : kind === "quota" ? "preserve GitHub API quota" : "API rate limit exceeded for installation");
+    await vi.waitFor(() => expect(f.getRunAIC).toHaveBeenCalledTimes(5));
+    fail.resolve();
+    await new Promise(setImmediate);
+    if (kind !== "fatal") {
+      const read = vi.fn(async () => response({}));
+      await expect(f.budget.request(read)).rejects.toBe(f.budget.quotaStop);
+      expect(read).not.toHaveBeenCalled();
+    }
+    finish.resolve();
+    await new Promise(setImmediate);
+    propagate.resolve();
+    await rejected;
+    expect(f.getRunAIC.mock.calls.map(([, id]) => id)).toEqual([1, 2, 3, 4, 5]);
+    const saved = readScanCache(fs.readFileSync(cachePath, "utf8"), repository, 7, now);
+    expect([...saved.keys()].sort()).toEqual([2, 3, 4, 5]);
+  });
+});
+
 describe("empty daily AIC history", () => {
   it.each(["restored observations", "unfiltered history"])("fails activation with unknown usage when %s contradict an empty listing", async evidence => {
     const f = fixture([]);
@@ -335,7 +400,15 @@ describe("complete daily AIC phase recovery", () => {
       sourceRunCount: 3,
       lookupMode: "workflow_id",
     });
-    f.getRunAIC.mockResolvedValueOnce(2).mockRejectedValueOnce(quotaFailure()).mockResolvedValueOnce(4).mockResolvedValueOnce(6);
+    f.getRunAIC
+      .mockResolvedValueOnce(2)
+      .mockImplementationOnce(() =>
+        f.budget.request(async () => {
+          throw quotaFailure();
+        })
+      )
+      .mockResolvedValueOnce(4)
+      .mockResolvedValueOnce(6);
     const result = await scanDailyAIC({ ...f, recovery });
     expect(recovery.sleep).toHaveBeenCalledOnce();
     expect(f.github.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(2);
@@ -979,10 +1052,10 @@ describe("complete daily AIC scan observations", () => {
   });
 
   it.each([401, 403, 404, 429])("never estimates or continues historical accounting after HTTP %i", async status => {
-    const f = fixture([run(1), run(2)]);
+    const f = fixture(Array.from({ length: 7 }, (_, index) => run(index + 1)));
     f.getRunAIC.mockRejectedValue(apiError(status, {}, "denied"));
     await expect(scanDailyAIC(f)).rejects.toMatchObject({ status });
-    expect(f.getRunAIC).toHaveBeenCalledOnce();
+    expect(f.getRunAIC).toHaveBeenCalledTimes(5);
     expect(global.core.warning).not.toHaveBeenCalled();
   });
 
@@ -992,7 +1065,7 @@ describe("complete daily AIC scan observations", () => {
     const headers = kind === "reserve" ? { "x-ratelimit-remaining": "100" } : { "retry-after": "120" };
     f.github.rest.actions.listJobsForWorkflowRun.mockRejectedValue(apiError(502, headers, "Server Error"));
     await expect(scanDailyAIC(f)).rejects.toMatchObject({ status: 502 });
-    expect(f.github.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledOnce();
+    expect(f.github.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(2);
     expect(global.core.warning).not.toHaveBeenCalled();
   });
 
@@ -1085,13 +1158,13 @@ describe("complete daily AIC scan observations", () => {
     }
   });
 
-  it.each([401, 403, 404, 429])("stops after the first %i failure and persists only resolved observations", async status => {
+  it.each([401, 403, 404, 429])("fails closed on HTTP %i and persists successful in-flight observations", async status => {
     const f = fixture();
     f.getRunAIC.mockResolvedValueOnce(2).mockRejectedValueOnce(apiError(status, {}, "synthetic failure"));
     await expect(scanDailyAIC(f)).rejects.toMatchObject({ status });
-    expect(f.getRunAIC).toHaveBeenCalledTimes(2);
+    expect(f.getRunAIC).toHaveBeenCalledTimes(3);
     const saved = readScanCache(fs.readFileSync(cachePath, "utf8"), repository, 7, now);
-    expect([...saved.keys()]).toEqual([1]);
+    expect([...saved.keys()].sort()).toEqual([1, 3]);
   });
 
   it("refuses a truncated listing and never inspects its incomplete candidate set", async () => {

@@ -87,7 +87,7 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 				delete(handlerConfig, "_protected_files_exclude")
 
 				excludeNames, excludePaths := splitProtectedFilesExcludes(excludeFiles)
-				excludePaths = append(excludePaths, data.RepoProtectedFilesExclude...)
+				excludePaths = append(excludePaths, c.protectedFileExclusions()...)
 				handlerConfig["protected_files"] = sliceutil.Exclude(fullManifestFiles, excludeNames...)
 				if len(excludePaths) > 0 {
 					handlerConfig["protected_files_path_exclude"] = excludePaths
@@ -203,7 +203,7 @@ func (c *Compiler) getEngineAgentFileInfo(data *WorkflowData) (manifestFiles []s
 	if data == nil || data.EngineConfig == nil {
 		return nil, nil
 	}
-	engine, err := c.engineRegistry.GetEngine(data.EngineConfig.ID)
+	engine, err := c.getAgenticEngine(data.EngineConfig.ID)
 	if err != nil {
 		safeOutputsConfigLog.Printf("Engine lookup failed for %q: %v — skipping agent manifest file injection", data.EngineConfig.ID, err)
 		return nil, nil

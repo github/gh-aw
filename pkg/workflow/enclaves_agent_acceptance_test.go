@@ -241,8 +241,7 @@ Run one enclave agent invocation.
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, cloudHypervisorAgentAcceptanceWorkflowID+".md")
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-	compiler := NewCompiler()
-	compiler.SetStrictMode(false)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 	compiler.gitRoot = tmpDir
 	compiler.GetSharedActionCache().Set("github/gh-aw-actions/setup", "v0.92.3", cloudHypervisorAgentAcceptanceSetupActionSHA)
 	require.NoError(t, compiler.CompileWorkflow(path))

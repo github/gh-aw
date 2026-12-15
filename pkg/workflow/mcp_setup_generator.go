@@ -73,6 +73,22 @@ import (
 
 var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
+// prepareSafeOutputsConfig resolves dispatch/call workflow targets, builds the
+// sanitized safe-outputs config, and extracts the GH_AW_INPUT_* forwarding
+// allowlist shared by MCP setup and later engine rendering.
+func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData) (string, error) {
+	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
+		return "", err
+	}
+	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
+	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), c.compileState.agentJobNeeds...)
+	if err != nil {
+		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
+	}
+	c.compileState.safeOutputsInputEnvVars = extractSafeOutputsInputEnvVars(safeOutputConfig)
+	return safeOutputConfig, nil
+}
+
 // generateMCPSetup generates the MCP server configuration setup
 func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData) error { //nolint:largefunc // Existing setup orchestration preserves step ordering.
 	mcpSetupGeneratorLog.Print("Generating MCP server configuration setup")
@@ -87,35 +103,28 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 		return err
 	}
 
-	// Populate dispatch-workflow file mappings before generating config
-	// This ensures workflow_files is available in the config.json
-	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
-		return err
-	}
-
-	// Populate call-workflow file mappings before generating config
-	// This ensures workflow_files is available in the config.json
-	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
-
-	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData)
+	safeOutputConfig, err := c.prepareSafeOutputsConfig(workflowData)
 	if err != nil {
-		return fmt.Errorf("safe outputs setup preparation failed: %w", err)
+		return err
 	}
 
 	if mcpSetupGeneratorLog.Enabled() {
 		mcpSetupGeneratorLog.Printf("Collected %d MCP tools: %v", len(mcpTools), mcpTools)
 	}
 
-	// Ensure MCP gateway config has defaults set before collecting Docker images
-	ensureDefaultMCPGatewayConfig(workflowData)
+	// Resolve MCP gateway defaults on a local EngineRun before collecting Docker images
+	// without mutating workflowData.Slices.Sandbox.
+	pins := c.pinServices()
+	dockerRun := pins.settings(workflowData)
+	dockerRun.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
 
 	// Collect all Docker images that will be used and generate download step
-	dockerImages := collectDockerImagesWithPins(tools, workflowData, c.actionMode, c.pinServices())
+	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.GetActionMode(), pins)
 	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData))
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.
 	// Codex with AWF firewall enabled requires MCP config generation to set its OpenAI proxy
-	// provider, even when no MCP tools are configured (e.g. threat-detection jobs).
+	// provider, even when the main workflow configures no MCP tools.
 	// A cache share still triggers bootstrap, but is never a gateway backend.
 	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
 	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && isFirewallEnabled(workflowData)
@@ -143,16 +152,10 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	if err := generateMCPScriptsSetup(yaml, workflowData); err != nil {
 		return fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
 	}
-	// Extract GH_AW_INPUT_* env vars from the safe-outputs config so the MCP
-	// gateway container receives them in its -e allowlist and the nested
+	// Forward GH_AW_INPUT_* env vars extracted from the sanitized safe-outputs config
+	// so the MCP gateway container receives them in its -e allowlist and the nested
 	// safe-outputs container inherits them via its env_vars/env allowlist.
-	// Without this, any safe-outputs field that references ${{ inputs.* }} is
-	// written to config.json as a ${GH_AW_INPUT_…} placeholder that the
-	// containerised MCP server cannot resolve, causing failures such as
-	// "No remote refs available for merge-base calculation" when using a
-	// dynamic base-branch.
-	workflowData.SafeOutputsInputEnvVars = extractSafeOutputsInputEnvVars(safeOutputConfig)
-	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, workflowData.SafeOutputsInputEnvVars, c.pinServices())
+	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, c.compileState.safeOutputsInputEnvVars, c.pinServices())
 }
 
 func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowData) map[string]any {
@@ -253,11 +256,11 @@ func (workflowData *WorkflowData) gatewaySetupServers() gatewayServers {
 	return gatewayServers{names: mcpTools, tools: tools}
 }
 
-func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData) (string, error) {
+func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData, exclusions []string, agentJobNeeds ...string) (string, error) {
 	if !HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return "", nil
 	}
-	safeOutputConfig, err := generateSafeOutputsConfig(workflowData)
+	safeOutputConfig, err := generateSafeOutputsConfig(workflowData, exclusions, agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate safe outputs config: %w", err)
 	}

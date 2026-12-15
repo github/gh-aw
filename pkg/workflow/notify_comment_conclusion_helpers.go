@@ -56,7 +56,7 @@ func buildDetectionQuotaBlockedSummaryStep() []string {
 func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 	var steps []string
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 
@@ -996,7 +996,7 @@ func (c *Compiler) buildConclusionReportFailedJobsStep(data *WorkflowData, mainJ
 	} else {
 		envVars = append(envVars, "          GH_AW_REPORT_FAILED_JOBS: \"true\"\n")
 	}
-	if adaptiveRoutingActive(data) {
+	if c.adaptiveRoutingActive(data) {
 		reportEvalsFailure := `"false"`
 		if data.Slices.Evals.HasEvals() {
 			reportEvalsFailure = "${{ " + RenderCondition(evalsAgentSucceeded()) + " }}"

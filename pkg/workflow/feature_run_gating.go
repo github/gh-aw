@@ -50,7 +50,7 @@ func (c *Compiler) resolveRunGating(
 	if infoMsg != "" {
 		runGatingLog.Print(infoMsg)
 		if c.verbose {
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(infoMsg))
+			c.emitDiagnostic(console.FormatInfoMessage(infoMsg))
 		}
 	}
 	workflowData.Slices.RunGating = resolved
@@ -108,7 +108,7 @@ func (c *Compiler) generateCooldownCheck(data *WorkflowData, steps []string) []s
 // Dry-run execution keeps its own credit limits, but conclusion still records
 // metadata from the admission step, which remains in the dry-run graph.
 func admissionBudgetOutputsEnabled(data *WorkflowData) bool {
-	return data != nil && !data.DryRun && data.Slices.RunGating.AdmissionBudgetOutputsEnabled()
+	return data != nil && data.Slices.RunGating.AdmissionBudgetOutputsEnabled()
 }
 
 func (c *Compiler) buildConclusionAdmissionStep(data *WorkflowData) []string {

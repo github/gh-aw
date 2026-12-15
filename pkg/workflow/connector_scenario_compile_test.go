@@ -331,8 +331,8 @@ func prepareConnectorScenario(t *testing.T, scenario connectorCompilerScenario, 
 	require.NoError(t, os.WriteFile(path, consumerBytes, 0600))
 	compiler := NewCompiler(WithVersion("v0.0.0"))
 	compiler.gitRoot = root
-	compiler.SetActionMode(ActionModeDev)
-	compiler.SetSkipValidation(false)
+	compiler.actionMode = ActionModeDev
+	compiler.skipValidation = false
 	return compiler, path
 }
 

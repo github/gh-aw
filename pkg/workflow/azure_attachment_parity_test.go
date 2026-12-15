@@ -130,7 +130,7 @@ func TestAzureAttachmentParityArtifactChannel(t *testing.T) {
 	require.Contains(t, output, "Upload upload-artifact staging")
 	require.Contains(t, output, "upload-artifacts")
 	require.NotContains(t, output, "${{ secrets.APPROVED_AZURE_WRITER }}")
-	config, err := generateSafeOutputsConfig(data)
+	config, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	var tools map[string]any
 	require.NoError(t, json.Unmarshal([]byte(config), &tools))

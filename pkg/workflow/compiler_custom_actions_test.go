@@ -69,22 +69,22 @@ func TestCompilerActionModeDefault(t *testing.T) {
 func TestCompilerSetActionMode(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 
-	compiler.SetActionMode(ActionModeRelease)
+	compiler.actionMode = ActionModeRelease
 	if compiler.GetActionMode() != ActionModeRelease {
 		t.Errorf("Expected action mode release, got %s", compiler.GetActionMode())
 	}
 
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	if compiler.GetActionMode() != ActionModeDev {
 		t.Errorf("Expected action mode dev, got %s", compiler.GetActionMode())
 	}
 
-	compiler.SetActionMode(ActionModeScript)
+	compiler.actionMode = ActionModeScript
 	if compiler.GetActionMode() != ActionModeScript {
 		t.Errorf("Expected action mode script, got %s", compiler.GetActionMode())
 	}
 
-	compiler.SetActionMode(ActionModeAction)
+	compiler.actionMode = ActionModeAction
 	if compiler.GetActionMode() != ActionModeAction {
 		t.Errorf("Expected action mode action, got %s", compiler.GetActionMode())
 	}
@@ -156,8 +156,8 @@ Test workflow with dev mode.
 
 	// Compile with dev mode (default)
 	compiler := NewCompiler(WithVersion("1.0.0"))
-	compiler.SetActionMode(ActionModeDev)
-	compiler.SetNoEmit(false)
+	compiler.actionMode = ActionModeDev
+	compiler.noEmit = false
 
 	if err := compiler.CompileWorkflow(workflowPath); err != nil {
 		t.Fatalf("Compilation failed: %v", err)
@@ -213,7 +213,7 @@ Test workflow with script mode.
 
 	// Compile with script mode (will be overridden by feature flag)
 	compiler := NewCompiler(WithVersion("1.0.0"))
-	compiler.SetNoEmit(false)
+	compiler.noEmit = false
 
 	if err := compiler.CompileWorkflow(workflowPath); err != nil {
 		t.Fatalf("Compilation failed: %v", err)
@@ -359,7 +359,7 @@ func TestVersionToGitRef(t *testing.T) {
 // caller's repo which has no actions/ directory.
 func TestCheckoutActionsFolderDevModeHasRepository(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	lines := compiler.generateCheckoutActionsFolder(nil)
 	combined := strings.Join(lines, "")
@@ -391,7 +391,7 @@ func TestCheckoutActionsFolderDevModeAlwaysEmitsCheckout(t *testing.T) {
 	for _, version := range versions {
 		t.Run(version, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion(version))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			lines := compiler.generateCheckoutActionsFolder(nil)
 			if lines == nil {
@@ -428,7 +428,7 @@ func TestResolveSetupActionReferenceActionModeDevVersion(t *testing.T) {
 // TestCheckoutActionsFolderActionModeNoCheckout verifies that action mode does not generate a checkout step
 func TestCheckoutActionsFolderActionModeNoCheckout(t *testing.T) {
 	compiler := NewCompiler(WithVersion("v1.2.3"))
-	compiler.SetActionMode(ActionModeAction)
+	compiler.actionMode = ActionModeAction
 
 	lines := compiler.generateCheckoutActionsFolder(nil)
 	if len(lines) > 0 {
@@ -457,8 +457,8 @@ Test workflow with action mode.
 	}
 
 	compiler := NewCompiler(WithVersion("v1.2.3"))
-	compiler.SetActionMode(ActionModeAction)
-	compiler.SetNoEmit(false)
+	compiler.actionMode = ActionModeAction
+	compiler.noEmit = false
 	const setupSHA = "0123456789abcdef0123456789abcdef01234567"
 	compiler.actionCache = NewActionCache(tempDir)
 	if !compiler.actionCache.Set("github/gh-aw-actions/setup", "v1.2.3", setupSHA) {

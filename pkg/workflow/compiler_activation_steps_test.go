@@ -22,7 +22,7 @@ func newActivationStepsTestCompiler(version string) *Compiler {
 		version = "dev"
 	}
 	compiler := NewCompiler(WithVersion(version))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	return compiler
 }
 

@@ -147,8 +147,8 @@ func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, RepoConfigFileName), []byte(config), 0o600))
 		compiler := NewCompiler(WithVersion("integration"))
 		compiler.gitRoot = dir
-		compiler.SetApprove(true)
-		compiler.SetTrialMode(trial)
+		compiler.approve = true
+		compiler.trialMode = trial
 		require.NoError(t, compiler.CompileWorkflow(file))
 		data, err := os.ReadFile(filepath.Join(dir, "worker.lock.yml"))
 		require.NoError(t, err)

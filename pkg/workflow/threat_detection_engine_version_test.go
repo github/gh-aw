@@ -23,7 +23,6 @@ func TestDetectionEngineDoesNotInheritCustomEngineVersion(t *testing.T) {
 				}
 				compiler := NewCompiler()
 				for _, steps := range [][]string{
-					compiler.buildDetectionEngineExecutionStep(data),
 					compiler.buildInstallDetectionEngineForExternalDetectorStep(data),
 				} {
 					content := strings.Join(steps, "")
@@ -55,7 +54,6 @@ func TestDetectionEngineVersionOverrides(t *testing.T) {
 			}
 			compiler := NewCompiler()
 			for _, steps := range [][]string{
-				compiler.buildDetectionEngineExecutionStep(data),
 				compiler.buildInstallDetectionEngineForExternalDetectorStep(data),
 			} {
 				content := strings.Join(steps, "")

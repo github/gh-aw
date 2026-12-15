@@ -18,7 +18,6 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/pelletier/go-toml/v2"
 	"github.com/stretchr/testify/require"
 )
@@ -297,7 +296,7 @@ Test workflow`
 	if !strings.Contains(detectionSection, "stage_threat_detection_runtime.cjs") || !strings.Contains(detectionSection, "conclude_threat_detection.sh") {
 		t.Error("Detection should stage the bundled runtime and conclude on the host")
 	}
-	if strings.Contains(detectionSection, constants.ThreatDetectionStepSummaryPath) || strings.Contains(detectionSection, "Echo detection step summary") {
+	if strings.Contains(detectionSection, "/tmp/gh-aw/step-summary.md") || strings.Contains(detectionSection, "Echo detection step summary") {
 		t.Error("Bundled detection must not publish raw engine summaries")
 	}
 
@@ -308,26 +307,6 @@ Test workflow`
 	}
 	if !strings.Contains(agentSection, "GITHUB_STEP_SUMMARY: "+AgentStepSummaryPath) {
 		t.Errorf("Agent job should still use AgentStepSummaryPath %q for GITHUB_STEP_SUMMARY", AgentStepSummaryPath)
-	}
-}
-
-func TestCopilotStepSummaryPath(t *testing.T) {
-	tests := []struct {
-		name         string
-		workflowData *EngineRun
-		want         string
-	}{
-		{name: "agent", want: AgentStepSummaryPath},
-		{name: "external detection", workflowData: testRun(runPhaseDetection, &WorkflowData{}), want: AgentStepSummaryPath},
-		{name: "deprecated flag", workflowData: testRun(runPhaseDetection, &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}}}), want: AgentStepSummaryPath},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := copilotStepSummaryPath(tt.workflowData); got != tt.want {
-				t.Errorf("copilotStepSummaryPath() = %q, want %q", got, tt.want)
-			}
-		})
 	}
 }
 
@@ -483,8 +462,8 @@ Test workflow`
 
 	// The step-summary file must NOT be recreated before AWF execution: threat-detect no
 	// longer writes to it, so touching/removing it here would be dead code.
-	if strings.Contains(detectionSection, constants.ThreatDetectionStepSummaryPath) {
-		t.Errorf("External detector path must NOT reference %s (threat-detect no longer produces step-summary output)", constants.ThreatDetectionStepSummaryPath)
+	if strings.Contains(detectionSection, "/tmp/gh-aw/step-summary.md") {
+		t.Errorf("External detector path must NOT reference %s (threat-detect no longer produces step-summary output)", "/tmp/gh-aw/step-summary.md")
 	}
 
 	// The "Append detection step summary" host-side step must NOT be present: it existed
@@ -525,8 +504,8 @@ Test workflow`
 		if parseUsageStep == -1 || uploadStepStart == -1 || parseUsageStep > uploadStepStart {
 			t.Error("External detector path must parse detection usage before uploading the detection artifact")
 		}
-		if strings.Contains(uploadStep, constants.ThreatDetectionStepSummaryPath) {
-			t.Errorf("External detector path must NOT include %s in upload artifact path block (secret-exfil risk)", constants.ThreatDetectionStepSummaryPath)
+		if strings.Contains(uploadStep, "/tmp/gh-aw/step-summary.md") {
+			t.Errorf("External detector path must NOT include %s in upload artifact path block (secret-exfil risk)", "/tmp/gh-aw/step-summary.md")
 		}
 	}
 
@@ -1326,7 +1305,7 @@ Test workflow
 				allowed = allowed || awfDomainAllowsHost(rule, "registry.npmjs.org")
 			}
 			if allowed {
-				t.Fatalf("inline detector must not inherit registry access; rules: %v", rules)
+				t.Fatalf("detector must not inherit registry access; rules: %v", rules)
 			}
 			if optIn && !slices.Contains(firewallDomainRules(t, job, "blockDomains"), "npmjs.org") {
 				t.Fatal("expected registry parent block in detection AWF config")
@@ -1398,7 +1377,11 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 // the LLM gateway URL follows the AWF topology. Detector egress remains restricted.
 func TestStandaloneCLIProxyStep(t *testing.T) {
 	data := &WorkflowData{Tools: NewTools(map[string]any{"github": map[string]any{"mode": "cli"}})}
+	wantImage := resolveProxyContainerImage(resolvedMCPGatewaySandbox(data).MCP, data)
 	gotStep := NewCompiler().buildStartCliProxyStepYAML(data)
+	if data.Slices.Sandbox.MCP != nil {
+		t.Fatal("rendering the CLI proxy step mutated the workflow's MCP configuration")
+	}
 	wantStep := `      - name: Start CLI Proxy
         env:
           GH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
@@ -1410,7 +1393,7 @@ func TestStandaloneCLIProxyStep(t *testing.T) {
           GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
           GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
           CLI_PROXY_POLICY: '{"allow-only":{"repos":"${{ steps.determine-automatic-lockdown.outputs.repos }}","min-integrity":"${{ steps.determine-automatic-lockdown.outputs.min_integrity }}"}}'
-          CLI_PROXY_IMAGE: '` + resolveProxyContainerImage(data.Slices.Sandbox.MCP, data) + `'
+          CLI_PROXY_IMAGE: '` + wantImage + `'
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
 `
@@ -1473,8 +1456,8 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	// Compiled jobs shaped like the affected locks must carry no sidecar topology.
 	_, evalsJob := compileClaudeEvalsWorkflow(t, "engine:\n  id: claude\n  model-provider: github\n")
 	compiledJobs := map[string]string{
-		"inline detection":   compileClaudeOnCopilotDetectionWorkflow(t, false),
-		"external detection": compileClaudeOnCopilotDetectionWorkflow(t, true),
+		"deprecated flag false": compileClaudeOnCopilotDetectionWorkflow(t, false),
+		"external detection":    compileClaudeOnCopilotDetectionWorkflow(t, true),
 	}
 	if strings.Contains(evalsJob, "awf-config.json") || strings.Contains(evalsJob, "api-proxy") {
 		t.Error("evals must call the controlled endpoint directly without AWF")

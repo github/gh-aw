@@ -99,7 +99,6 @@ func TestCopilotAutoModelCompilation(t *testing.T) {
 		for _, model := range []string{"auto", "copilot/auto"} {
 			t.Run(engine+"/"+model, func(t *testing.T) {
 				compiler := NewCompiler()
-				compiler.SetSkipValidation(true)
 				workflowPath := filepath.Join(t.TempDir(), "copilot-auto.md")
 				source := "---\non: workflow_dispatch\nengine:\n  id: " + engine + "\n  model-provider: github\nmodel: " + model + "\npermissions:\n  contents: read\n  copilot-requests: write\ncheckout: false\ntools:\n  github: false\nsafe-outputs:\n  noop:\n  threat-detection: false\n---\nCall noop once."
 				require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
@@ -112,11 +111,10 @@ func TestCopilotAutoModelCompilation(t *testing.T) {
 				assert.NotContains(t, agent, "secrets.ANTHROPIC_API_KEY")
 				assert.NotContains(t, agent, "secrets.OPENAI_API_KEY")
 				assert.Contains(t, agent, "GH_AW_MODEL_ROUTING: 1")
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			})
 			t.Run(engine+"/"+model+"/model-routing-false", func(t *testing.T) {
 				compiler := NewCompiler()
-				compiler.SetSkipValidation(true)
 				workflowPath := filepath.Join(t.TempDir(), "copilot-auto-non-routed.md")
 				source := "---\non: workflow_dispatch\nengine:\n  id: " + engine + "\n  model-provider: github\nmodel: " + model + "\nmodel-routing: false\npermissions:\n  contents: read\n  copilot-requests: write\ncheckout: false\ntools:\n  github: false\nsafe-outputs:\n  noop:\n  threat-detection: false\n---\nCall noop once."
 				require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
@@ -133,7 +131,7 @@ func TestCopilotAutoModelCompilation(t *testing.T) {
 				} else {
 					assert.Contains(t, agent, "GH_AW_MODEL_AGENT_CODEX: auto")
 				}
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			})
 		}
 	}
@@ -203,7 +201,6 @@ func TestClaudeCopilotSmokeCompilation(t *testing.T) {
 	workflowPath := filepath.Join(t.TempDir(), "smoke-claude-copilot.md")
 	require.NoError(t, os.WriteFile(workflowPath, source, 0600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	lock, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
 	require.NoError(t, err)
@@ -219,7 +216,6 @@ func TestClaudeCopilotCompilationIncludesDetectionRouting(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "flag=false", true: "flag=true"}[external], func(t *testing.T) {
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			workflowPath := filepath.Join(t.TempDir(), "claude-copilot.md")
 			source := "---\non: push\nengine: claude\nmodel: copilot/claude-haiku-4.5\npermissions:\n  copilot-requests: write\nsafe-outputs:\n  create-issue:\n"
 			if external {
@@ -275,7 +271,6 @@ func TestClaudeCopilotRequestsPermissionWarning(t *testing.T) {
 				"checkout: false\ntools:\n  github: false\nsafe-outputs:\n  noop:\n  threat-detection: false\n---\nCall noop once."
 			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			var compileErr error
 			stderr := testutil.CaptureStderr(t, func() {
 				compileErr = compiler.CompileWorkflow(workflowPath)
@@ -283,7 +278,7 @@ func TestClaudeCopilotRequestsPermissionWarning(t *testing.T) {
 			require.NoError(t, compileErr)
 			if test.expectWarning {
 				assert.Contains(t, stderr, warning)
-				assert.Positive(t, compiler.GetWarningCount())
+				assert.Positive(t, compiler.BatchReport().WarningCount)
 			} else {
 				assert.NotContains(t, stderr, warning)
 			}

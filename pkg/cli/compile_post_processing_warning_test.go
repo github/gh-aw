@@ -82,10 +82,18 @@ func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := workflow.NewCompiler()
+			var results []ValidationResult
+			stage := compilePipelineStage{
+				compiler: workflow.NewCompiler(), workflows: tt.workflows,
+				config: CompileConfig{JSONOutput: tt.jsonOutput, DryRun: true},
+				stats:  &CompilationStats{}, results: &results,
+			}
+			var report workflow.BatchReport
 
 			stderrOutput := testutil.CaptureStderr(t, func() {
-				displayCentralizedSlashCommandRecommendation(compiler, tt.workflows, tt.jsonOutput)
+				var err error
+				report, err = stage.reportDirectoryNotices()
+				require.NoError(t, err)
 			})
 
 			if tt.expectWarning {
@@ -98,7 +106,11 @@ func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 				require.NotContains(t, stderrOutput, "on.slash_command.strategy: centralized")
 			}
 
-			require.Equal(t, tt.expectedWarnCount, compiler.GetWarningCount())
+			require.Equal(t, tt.expectedWarnCount, report.WarningCount)
+			require.Equal(t, tt.expectedWarnCount, stage.stats.Warnings)
+			if tt.expectWarning {
+				require.ErrorContains(t, enforceDevelopmentDiagnostics(stage.config, report, stage.stats, &results), "compiler reported warnings")
+			}
 		})
 	}
 }

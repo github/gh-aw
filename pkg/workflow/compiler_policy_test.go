@@ -1,0 +1,323 @@
+//go:build !integration
+
+package workflow
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestCompilePolicy_SamplesForPinServicesDoesNotLoadRepoConfig(t *testing.T) {
+	c := NewCompiler()
+	c.useSamples = true
+
+	assert.True(t, c.pinServices().useSamples)
+	assert.False(t, c.repoConfigLoaded, "reading the samples flag must not replace the repository pins")
+}
+
+func TestCompilePolicy_NextParseDoesNotInheritStrictness(t *testing.T) {
+	c := NewFileCompiler(CompilerOptions{NoEmit: true})
+	data, err := c.ParseWorkflowString("---\non: workflow_dispatch\n---\nCompile with default strictness.\n", "strict.md")
+	require.NoError(t, err)
+	_, err = c.CompileToYAML(data, "strict.md")
+	require.NoError(t, err)
+
+	_, err = c.ParseWorkflowString("---\non: workflow_dispatch\nstrict: false\ncheck-for-updates: false\n---\nParse without strictness.\n", "non-strict.md")
+	require.NoError(t, err)
+}
+
+func TestCompilePolicy_EarlyPreImportStrictValidationTiming(t *testing.T) {
+	dir := t.TempDir()
+	// Shared import declares invalid imported permissions (rejected during import
+	// merging), while main workflow violates strict write permissions. When CLI or
+	// repo strictness is active, pre-import strict validation must fail first;
+	// without host strictness, execution proceeds into import merging.
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\npermissions:\n  issues: write\n---\n"), 0o600))
+	source := `---
+strict: false
+on: workflow_dispatch
+engine: copilot
+imports:
+  - shared.md
+permissions:
+  contents: write
+---
+Run strict pre-import check.
+`
+	path := filepath.Join(dir, "workflow.md")
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+
+	cliStrict := NewFileCompiler(CompilerOptions{StrictMode: true, NoEmit: true})
+	err := cliStrict.CompileWorkflow(path)
+	require.ErrorContains(t, err, "strict mode: write permission 'contents: write' is not allowed")
+
+	repoRoot := t.TempDir()
+	writeAWJSON(t, repoRoot, `{"strict":true}`)
+	repoStrict := NewFileCompiler(CompilerOptions{NoEmit: true})
+	repoStrict.gitRoot = repoRoot
+	err = repoStrict.CompileWorkflow(path)
+	require.ErrorContains(t, err, "strict mode: write permission 'contents: write' is not allowed")
+
+	nonStrict := NewFileCompiler(CompilerOptions{NoEmit: true})
+	err = nonStrict.CompileWorkflow(path)
+	require.ErrorContains(t, err, "permission validation failed")
+}
+
+func TestCompilePolicy_EngineOverrideSkipsBundledImportAndPreservesTiming(t *testing.T) {
+	const source = `---
+on: workflow_dispatch
+engine: pi
+tools:
+  github: false
+---
+Override bundled engine.
+`
+	var diag bytes.Buffer
+	compiler := NewFileCompiler(CompilerOptions{
+		EngineOverride: "copilot",
+		NoEmit:         true,
+		DiagnosticSink: &diag,
+	})
+	data, err := compiler.ParseWorkflowString(source, "override.md")
+	require.NoError(t, err)
+	require.NotNil(t, data.EngineConfig)
+	assert.Equal(t, "copilot", data.EngineConfig.ID)
+	assert.Empty(t, data.ImportedFiles, "--engine override must skip injecting bundled pi engine import")
+	assert.Contains(t, diag.String(), "Command line --engine copilot overrides markdown file engine: pi")
+
+	// Without --engine override, string-form `engine: pi` still injects its bundled import.
+	plain := NewFileCompiler(CompilerOptions{NoEmit: true})
+	plainData, err := plain.ParseWorkflowString(source, "plain.md")
+	require.NoError(t, err)
+	require.NotNil(t, plainData.EngineConfig)
+	assert.Equal(t, "pi", plainData.EngineConfig.ID)
+	assert.Contains(t, plainData.ImportedFiles, builtinEnginePath("pi"))
+}
+
+func TestCompilePolicy_SamplesReplayDoesNotLeakAcrossCompiles(t *testing.T) {
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+tools:
+  github: false
+safe-outputs:
+  create-issue:
+    samples:
+      - title: "Deterministic sample issue"
+        body: "Sample issue body for deterministic replay verification."
+---
+Replay samples.
+`
+	parser := NewFileCompiler(CompilerOptions{NoEmit: true})
+	data, err := parser.ParseWorkflowString(source, "samples.md")
+	require.NoError(t, err)
+	require.False(t, data.Slices.WorkflowPolicy.SamplesEnabled())
+	require.NotNil(t, data.SafeOutputs)
+	require.NotNil(t, data.SafeOutputs.ThreatDetection)
+
+	samplesCompiler := NewFileCompiler(CompilerOptions{UseSamples: true, NoEmit: true})
+	samplesYAML, err := samplesCompiler.CompileToYAML(data, "samples.md")
+	require.NoError(t, err)
+	assert.Contains(t, samplesYAML, "Replay safe-outputs samples (deterministic)")
+	assert.NotContains(t, samplesYAML, "\n  detection:\n")
+
+	// Authored workflow data must remain unchanged for a subsequent normal compile.
+	assert.False(t, data.Slices.WorkflowPolicy.SamplesEnabled())
+	require.NotNil(t, data.SafeOutputs.ThreatDetection)
+
+	normalYAML, err := parser.CompileToYAML(data, "samples.md")
+	require.NoError(t, err)
+	assert.NotContains(t, normalYAML, "Replay safe-outputs samples (deterministic)")
+	assert.Contains(t, normalYAML, "\n  detection:\n")
+
+	// Reverse direction: parsing with UseSamples: true (including imported safe outputs)
+	// must not drop ThreatDetection from WorkflowData for a subsequent normal compiler.
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte(`---
+safe-outputs:
+  create-issue:
+    samples:
+      - title: "Imported sample issue"
+        body: "Imported sample issue body for deterministic replay verification."
+---
+`), 0o600))
+	mainPath := filepath.Join(dir, "imported-samples.md")
+	require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+tools:
+  github: false
+imports:
+  - shared.md
+---
+Replay imported samples.
+`), 0o600))
+	parsedWithSamples, err := samplesCompiler.ParseWorkflowFile(mainPath)
+	require.NoError(t, err)
+	require.NotNil(t, parsedWithSamples.SafeOutputs)
+	require.NotNil(t, parsedWithSamples.SafeOutputs.ThreatDetection, "host UseSamples must not clear ThreatDetection during parse")
+	normalFromSamplesParse, err := parser.CompileToYAML(parsedWithSamples, mainPath)
+	require.NoError(t, err)
+	assert.NotContains(t, normalFromSamplesParse, "Replay safe-outputs samples (deterministic)")
+	assert.Contains(t, normalFromSamplesParse, "\n  detection:\n")
+}
+
+func TestCompilePolicy_TrialModeBoundOffWorkflowDataAndReusable(t *testing.T) {
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+safe-outputs:
+  create-pull-request:
+---
+Run in trial mode.
+`
+	parser := NewFileCompiler(CompilerOptions{NoEmit: true})
+	data, err := parser.ParseWorkflowString(source, "trial.md")
+	require.NoError(t, err)
+
+	trialCompiler := NewFileCompiler(CompilerOptions{
+		TrialMode:            true,
+		TrialLogicalRepoSlug: "org/logical-target",
+		NoEmit:               true,
+	})
+	trialYAML, err := trialCompiler.CompileToYAML(data, "trial.md")
+	require.NoError(t, err)
+	assert.Contains(t, trialYAML, "GH_AW_TARGET_REPO_SLUG: org/logical-target")
+	assert.Contains(t, trialYAML, `GH_AW_SAFE_OUTPUTS_STAGED: "true"`)
+	assert.Contains(t, trialYAML, "- **repository**: org/logical-target")
+	assert.NotContains(t, trialYAML, "GH_AW_INFO_DRY_RUN")
+	assert.NotContains(t, trialYAML, "permissions: {}\n\ncache-mode: read")
+
+	normalYAML, err := parser.CompileToYAML(data, "trial.md")
+	require.NoError(t, err)
+	assert.NotContains(t, normalYAML, "org/logical-target")
+	assert.NotContains(t, normalYAML, `GH_AW_SAFE_OUTPUTS_STAGED: "true"`)
+}
+
+func TestCompilePolicy_DryRunValidatesBeforeNarrowingAndPreservesAuthoredInputs(t *testing.T) {
+	const validSource = `---
+on:
+  issues:
+    types: [opened]
+  roles: all
+  bots: [dependabot]
+  reaction: eyes
+  status-comment: true
+strict: false
+engine: copilot
+permissions:
+  contents: read
+  issues: read
+env:
+  OTEL_SERVICE_NAME: secret-service
+  KEEP_VAR: kept
+tools:
+  github: {}
+  cache-memory: true
+safe-outputs:
+  create-issue:
+steps:
+  - name: Authored step
+    run: echo authored
+post-steps:
+  - name: Authored post step
+    run: echo post
+---
+Run dry-run without mutating authored data.
+`
+	parser := NewFileCompiler(CompilerOptions{NoEmit: true})
+	data, err := parser.ParseWorkflowString(validSource, "preserve.md")
+	require.NoError(t, err)
+
+	data.Tools.GitHub.ReadOnly = false
+	origRoles := append([]string(nil), data.Slices.TriggerAccess.Roles...)
+	origBots := append([]string(nil), data.Slices.TriggerAccess.Bots...)
+	origReaction := data.Slices.ActivationFeedback.Reaction
+	origCustomSteps := data.CustomSteps
+	origPostSteps := data.PostSteps
+	origEnv := data.Env
+	origTriggersYAML := data.Triggers.YAML
+
+	dryCompiler := NewFileCompiler(CompilerOptions{DryRun: true, Approve: true, NoEmit: true})
+	dryYAML, err := dryCompiler.CompileToYAML(data, "preserve.md")
+	require.NoError(t, err)
+	assert.Contains(t, dryYAML, "cache-mode: read")
+	assert.Contains(t, dryYAML, `GH_AW_INFO_DRY_RUN: "true"`)
+	assert.NotContains(t, dryYAML, "echo authored")
+	assert.NotContains(t, dryYAML, "OTEL_SERVICE_NAME")
+
+	// Authored inputs on the caller-owned WorkflowData must remain untouched.
+	assert.Equal(t, origRoles, data.Slices.TriggerAccess.Roles)
+	assert.Equal(t, origBots, data.Slices.TriggerAccess.Bots)
+	assert.Equal(t, origReaction, data.Slices.ActivationFeedback.Reaction)
+	assert.Equal(t, origCustomSteps, data.CustomSteps)
+	assert.Equal(t, origPostSteps, data.PostSteps)
+	assert.Equal(t, origEnv, data.Env)
+	assert.YAMLEq(t, origTriggersYAML, data.Triggers.YAML)
+	assert.False(t, data.Tools.GitHub.ReadOnly)
+	assert.Nil(t, data.SafeOutputs.Staged)
+	assert.False(t, data.Slices.Memory.Cache.Caches[0].RestoreOnly)
+
+	// Recompiling the same WorkflowData with a normal compiler restores full output.
+	normalYAML, err := parser.CompileToYAML(data, "preserve.md")
+	require.NoError(t, err)
+	assert.Contains(t, normalYAML, "echo authored")
+	assert.Contains(t, normalYAML, "OTEL_SERVICE_NAME")
+	assert.NotContains(t, normalYAML, `GH_AW_INFO_DRY_RUN: "true"`)
+
+	// Original declarations (e.g. approve-workflow-run missing token) must still
+	// fail validation before dry-run narrowing stages safe outputs, both when
+	// parsed with a normal compiler and when parsed with the dry-run compiler.
+	const invalidSource = `---
+on: workflow_dispatch
+engine: copilot
+safe-outputs:
+  approve-workflow-run:
+    allowed-workflows: [deploy.yml]
+---
+Invalid original declaration.
+`
+	invalidData, err := parser.ParseWorkflowString(invalidSource, "invalid.md")
+	require.NoError(t, err)
+	_, err = dryCompiler.CompileToYAML(invalidData, "invalid.md")
+	require.ErrorContains(t, err, "approve-workflow-run: requires an external github-token or github-app")
+
+	dryParsedInvalid, err := dryCompiler.ParseWorkflowString(invalidSource, "invalid.md")
+	require.NoError(t, err)
+	assert.Nil(t, dryParsedInvalid.SafeOutputs.Staged, "dry-run parse must not pre-stage SafeOutputs before validation")
+	_, err = dryCompiler.CompileToYAML(dryParsedInvalid, "invalid.md")
+	require.ErrorContains(t, err, "approve-workflow-run: requires an external github-token or github-app")
+
+	// Combined --use-samples + --dry-run must still validate original authored
+	// threat-detection.steps before samples suppression clears ThreatDetection.
+	const detectionStepsSource = `---
+on: workflow_dispatch
+engine: copilot
+tools:
+  github: false
+safe-outputs:
+  create-issue:
+    samples:
+      - title: "Deterministic sample issue"
+        body: "Sample issue body for deterministic replay verification."
+  threat-detection:
+    steps:
+      - name: Custom detector step
+        run: echo host-side-effect
+---
+Combined samples and dry-run validation.
+`
+	detectionData, err := parser.ParseWorkflowString(detectionStepsSource, "combined.md")
+	require.NoError(t, err)
+	combinedCompiler := NewFileCompiler(CompilerOptions{DryRun: true, UseSamples: true, Approve: true, NoEmit: true})
+	_, err = combinedCompiler.CompileToYAML(detectionData, "combined.md")
+	require.ErrorContains(t, err, "safe-outputs.threat-detection.steps")
+	assert.NotNil(t, detectionData.SafeOutputs.ThreatDetection)
+}

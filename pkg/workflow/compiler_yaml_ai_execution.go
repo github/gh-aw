@@ -135,61 +135,12 @@ func injectComponentExecutionStarted(step GitHubActionStep, component, filePath 
 	return injected
 }
 
-// enforceEngineExecutionStepName rewrites the "- name:" line of an evals or detection
-// engine execution step so the name satisfies constants.IsEngineExecutionStepName.
-// gh aw audit relies on that contract to find the step, because the jobs API does
-// not expose step ids. A blank name falls back to "Execute <engine display name or id>".
-func enforceEngineExecutionStepName(step GitHubActionStep, engine CodingAgentEngine) GitHubActionStep {
-	for i, line := range step {
-		indent, name, found := strings.Cut(line, "- name: ")
-		if !found || strings.TrimSpace(indent) != "" {
-			continue
-		}
-		quote := ""
-		for _, q := range []string{`"`, "'"} {
-			if inner, ok := strings.CutPrefix(name, q); ok {
-				if unquoted, ok := strings.CutSuffix(inner, q); ok {
-					quote, name = q, unquoted
-					break
-				}
-			}
-		}
-		if constants.IsEngineExecutionStepName(name) {
-			return step
-		}
-		nameLine := indent + "- name: " + quote + constants.EngineExecutionStepName(name) + quote
-		if strings.TrimSpace(name) == "" {
-			fallback := constants.EngineExecutionStepName(engineExecutionStepFallbackName(engine))
-			nameLine = fmt.Sprintf("%s- name: %q", indent, fallback)
-		}
-		rewritten := make(GitHubActionStep, 0, len(step))
-		rewritten = append(rewritten, step[:i]...)
-		rewritten = append(rewritten, nameLine)
-		return append(rewritten, step[i+1:]...)
-	}
-	return step
-}
-
-// engineExecutionStepFallbackName returns the engine's display name, else its id,
-// else "engine", for engine execution steps that have no name.
-func engineExecutionStepFallbackName(engine CodingAgentEngine) string {
-	if engine != nil {
-		if name := strings.TrimSpace(engine.GetDisplayName()); name != "" {
-			return name
-		}
-		if id := strings.TrimSpace(engine.GetID()); id != "" {
-			return id
-		}
-	}
-	return "engine"
-}
-
 // generateEngineExecutionSteps generates the GitHub Actions steps for executing the AI engine
 func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, logFile string) {
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
 	// that replays the workflow's safe-outputs `samples` frontmatter entries
 	// through the safe-outputs MCP server. The engine is never invoked.
-	if data.Slices.WorkflowPolicy.UseSamples {
+	if c.effectiveUseSamples(data) {
 		compilerYamlLog.Printf("Replacing engine execution with samples replay driver: engine=%s", engine.GetID())
 		c.generateSamplesReplayStep(yaml, data, logFile)
 		return
@@ -206,7 +157,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 		for _, line := range step {
 			if strings.Contains(line, "id: agentic_execution") {
 				step = injectComponentExecutionStarted(step, "agent", agentExecutionEvidencePath)
-				if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
+				if systemPromptMode(data) != "" && lazySystemPromptSupported(data, c.effectiveUseSamples(data)) {
 					envIndex := slices.Index(step, "        env:")
 					if envIndex < 0 {
 						step = append(step, "        env:")
@@ -215,7 +166,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 					step = slices.Insert(step, envIndex+1,
 						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode), "\n"),
 						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest), "\n"),
-						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data)), "\n"))
+						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data, c.effectiveUseSamples(data))), "\n"))
 				}
 				if secrets := connectorAzureReaderSecrets(data); len(secrets) > 0 {
 					for i := range secrets {
@@ -257,7 +208,7 @@ func (c *Compiler) generateLogParsing(yaml *strings.Builder, data *WorkflowData,
 	// GetExecutionSteps. In samples mode GetExecutionSteps is skipped, so the
 	// script is never materialized; suppress the parse step to avoid
 	// MODULE_NOT_FOUND failures.
-	if data.Slices.WorkflowPolicy.UseSamples {
+	if c.effectiveUseSamples(data) {
 		if _, ok := engine.(*BehaviorDefinedEngine); ok {
 			compilerYamlLog.Printf("Skipping log parsing for behavior-defined engine %s in samples mode (script not materialized)", engine.GetID())
 			return
@@ -562,7 +513,7 @@ func (c *Compiler) generateDetectAgentErrorsStep(yaml *strings.Builder, data *Wo
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the resolved CodingAgentEngine for use in subsequent phases.
-func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, data *WorkflowData, needsGitConfig bool) (CodingAgentEngine, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps string, needsGitConfig bool) (CodingAgentEngine, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
 	// present when the repository was checked out. Skip these steps when checkout is disabled
@@ -585,20 +536,24 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		return nil, fmt.Errorf("agentic engine could not be resolved from the 'engine' field, expected a supported engine id such as 'copilot' or 'claude': %w", err)
 	}
 
-	// Ensure MCP gateway defaults are set before generating aw_info.json
-	// This is needed so that awmg_version is populated correctly
-	if HasMCPServers(data) {
-		ensureDefaultMCPGatewayConfig(data)
-	}
-
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
 	pins := c.pinServices()
-	installSteps := getEngineInstallationStepsWithPins(engine, data.engineSettings(), pins)
+	installRun := pins.settings(data)
+	if HasMCPServers(data) {
+		installRun.Slices.Sandbox = resolvedMCPGatewaySandbox(data)
+	}
+	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins)
+	if installRun.EngineConfig != nil {
+		c.compileState.installedEngineVersion = installRun.EngineConfig.Version
+		data = c.withInstalledEngineVersion(data)
+	}
 	c.compileState.durableExecutionPlan = nil
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)
 	}
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
+		// The durable plan historically precedes MCP setup, so its cached execution
+		// steps do not inherit safe-output input variables. Preserve those lock bytes.
 		plan, planErr := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 		if planErr != nil {
 			return nil, planErr
@@ -690,7 +645,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 
 	// Stop DIFC proxy before starting the MCP gateway. The proxy must be stopped first
 	// to avoid double-filtering: the gateway uses the same guard policy for the agent phase.
-	c.generateStopDIFCProxyStep(yaml, data)
+	c.generateStopDIFCProxyStep(yaml, data, customSteps)
 
 	// Stop-time safety checks are now handled by a dedicated job (stop_time_check)
 	// No longer generated in the main job steps
@@ -718,12 +673,12 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) {
-		generateRestoreInlineSubAgentsStep(yaml, data, c.engineRegistry, c.actionCache)
+		c.generateRestoreInlineSubAgentsStep(yaml, data)
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) || data.Slices.Skills.Enabled() {
-		generateRestoreInlineSkillsStep(yaml, data, c.engineRegistry)
+		c.generateRestoreInlineSkillsStep(yaml, data)
 	}
 
 	// Add pre-agent-steps (if any) after base-branch restore but before MCP setup.
@@ -731,7 +686,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	// overwritten by the restore step above in PR context.
 	// Running before MCP setup ensures pre-agent-steps can install/configure MCP
 	// dependencies that the gateway may reference when it starts.
-	c.generatePreAgentSteps(yaml, data)
+	writeStepsSection(yaml, preAgentSteps)
 
 	for _, step := range generateNVXRuntimeSetupSteps(data) {
 		for _, line := range step {
@@ -822,17 +777,17 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 		return nil, "", err
 	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
-	if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
-		generateSystemPromptSkillStep(yaml, data, "install")
+	useSamples := c.effectiveUseSamples(data)
+	if systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples) {
+		generateSystemPromptSkillStep(yaml, data, "install", useSamples)
 	}
 	c.generateEngineExecutionSteps(yaml, data, engine, logFileFull)
-	if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
-		generateSystemPromptSkillStep(yaml, data, "verify-clean")
+	if systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples) {
+		generateSystemPromptSkillStep(yaml, data, "verify-clean", useSamples)
 	}
-
 	c.generateAgentRateLimitSnapshotStep(yaml, data, "end")
 
-	for _, line := range generateNVXAssetCollectionStep(data) {
+	for _, line := range generateNVXAssetCollectionStep(data, useSamples) {
 		yaml.WriteString(line + "\n")
 	}
 

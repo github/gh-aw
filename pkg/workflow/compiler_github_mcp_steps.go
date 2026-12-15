@@ -3,7 +3,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -105,7 +104,7 @@ func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder,
 	pinnedAction, err := c.getActionPinWithData(actionRepo, actionVersion, data)
 	if err != nil {
 		githubConfigLog.Printf("Failed to resolve %s@%s: %v", actionRepo, actionVersion, err)
-		if hasExactActionPinMapping(actionRepo, actionVersion, data) {
+		if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
 			return fmt.Errorf("failed to resolve mapped action %s@%s: %w", actionRepo, actionVersion, err)
 		} else {
 			// In strict mode, this error would have been returned by getActionPinWithData.
@@ -113,7 +112,7 @@ func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder,
 			pinnedAction = fmt.Sprintf("%s@%s", actionRepo, actionVersion)
 		}
 	}
-	if pinnedAction == "" && hasExactActionPinMapping(actionRepo, actionVersion, data) {
+	if pinnedAction == "" && c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
 		return fmt.Errorf("failed to resolve mapped action %s@%s: target has no available pin", actionRepo, actionVersion)
 	}
 
@@ -121,7 +120,7 @@ func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder,
 
 	// Generate the step using the determine_automatic_lockdown.cjs action
 	stepName := "      - name: Determine automatic lockdown mode for GitHub MCP Server"
-	if hasExactActionPinMapping(actionRepo, actionVersion, data) {
+	if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
 		stepName += exactPinMappingMarker
 	}
 	yaml.WriteString(stepName + "\n")
@@ -208,13 +207,13 @@ func (c *Compiler) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []s
 			scope := convertStringToPermissionScope(key)
 			if scope == "" {
 				msg := fmt.Sprintf("Unknown permission scope %q in tools.github.github-app.permissions. Valid scopes include: members, organization-administration, team-discussions, organization-members, administration, etc.", key)
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+				c.emitDiagnostic(console.FormatWarningMessage(msg))
 				continue
 			}
 			level := strings.ToLower(strings.TrimSpace(val))
 			if level != string(PermissionRead) && level != string(PermissionNone) {
 				msg := fmt.Sprintf("Unknown permission level %q for scope %q in tools.github.github-app.permissions. Valid levels are: read, none.", val, key)
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+				c.emitDiagnostic(console.FormatWarningMessage(msg))
 				continue
 			}
 			permissions.Set(scope, PermissionLevel(level))

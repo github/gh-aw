@@ -31,7 +31,7 @@ func TestCompilerLintCommentsDoNotBypassStrictPermissions(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "workflow.md")
 	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
 	compiler := NewCompiler(WithLint(true))
-	compiler.SetSkipValidation(true)
+	compiler.skipValidation = true
 	require.ErrorContains(t, compiler.CompileWorkflow(file), "strict mode: write permission")
 }
 
@@ -41,7 +41,7 @@ func TestCompilerLintOrdinaryGHAWDescription(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "workflow.md")
 	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
 	compiler := NewCompiler(WithLint(true))
-	compiler.SetSkipValidation(true)
+	compiler.skipValidation = true
 	require.NoError(t, compiler.CompileWorkflow(file))
 	content, err := os.ReadFile(strings.TrimSuffix(file, ".md") + ".lock.yml")
 	require.NoError(t, err)

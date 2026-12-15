@@ -43,7 +43,7 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	workQueueScheduleJobLog.Print("Adding scheduled work submission job")
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.actionMode.IsScript() {
+	if setupActionRef == "" && !c.GetActionMode().IsScript() {
 		return errors.New("setup action reference is required but could not be resolved")
 	}
 
@@ -75,7 +75,7 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 		"          script: |\n",
 		generateGitHubScriptWithRequire("work_queue_schedule.cjs"),
 	)
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 

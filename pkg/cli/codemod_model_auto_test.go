@@ -187,12 +187,10 @@ Do work.
 			require.Empty(t, stderr2)
 
 			// Verify the rewritten workflow compiles to equivalent routing as the original.
-			origCompiler := workflow.NewCompiler()
-			origCompiler.SetQuiet(true)
+			origCompiler := workflow.NewFileCompiler(workflow.CompilerOptions{Quiet: true})
 			origData, err := origCompiler.ParseWorkflowString(tc.input, "orig.md")
 			require.NoError(t, err)
-			fixedCompiler := workflow.NewCompiler()
-			fixedCompiler.SetQuiet(true)
+			fixedCompiler := workflow.NewFileCompiler(workflow.CompilerOptions{Quiet: true})
 			fixedData, err := fixedCompiler.ParseWorkflowString(updated, "fixed.md")
 			require.NoError(t, err)
 			require.Equal(t, origData.EngineConfig.ID, fixedData.EngineConfig.ID)

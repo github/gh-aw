@@ -32,6 +32,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -365,8 +366,8 @@ type EngineDefinition struct {
 	// default version that downstream steps and env vars (such as
 	// GH_AW_ENGINE_VERSION) can rely on even when workflows omit engine.version.
 	Version string `yaml:"version,omitempty"`
-	// DetectionEngine names a built-in replacement, or ID to opt the engine's
-	// own harness into bundled threat detection.
+	// DetectionEngine is accepted for compatibility and ignored. Select a detector
+	// with safe-outputs.threat-detection.engine in the consuming workflow.
 	DetectionEngine string `yaml:"detection-engine,omitempty"`
 	// MCP indicates whether the engine supports MCP. Nil defaults to supported.
 	MCP              *bool  `yaml:"mcp,omitempty"`
@@ -385,8 +386,20 @@ type EngineDefinition struct {
 // for runtime adapter resolution.
 type EngineCatalog struct {
 	offline     bool
+	version     string
 	definitions map[string]*EngineDefinition
 	registry    *EngineRegistry
+}
+
+// Imports can replace entries in either map, but never edit a registered
+// definition or engine. Keep those immutable values and isolate the indexes.
+func (c *EngineCatalog) clone() *EngineCatalog {
+	catalog := *c
+	registry := *c.registry
+	registry.engines = maps.Clone(registry.engines)
+	catalog.registry = &registry
+	catalog.definitions = maps.Clone(c.definitions)
+	return &catalog
 }
 
 type unknownEngineError struct {
@@ -531,24 +544,21 @@ func loadKnownEngineImports(download func(context.Context) ([]byte, error)) map[
 		if id == "" || importPath == "" { //nolint:tolowerequalfold
 			continue
 		}
-		loaded[id] = knownEngineImportWithCompilerRef(ctx, importPath)
+		// Cache only host-independent refs. The compiler tag belongs to the
+		// requesting catalog, not the first compiler to download this list.
+		if !strings.Contains(importPath, "@") && !strings.HasPrefix(importPath, GitHubOrgRepo+"/") {
+			importPath += "@" + knownEngineImportDefaultBranch(ctx, importPath)
+		}
+		loaded[id] = importPath
 	}
 	return loaded
 }
 
-func knownEngineImportWithCompilerRef(ctx context.Context, importPath string) string {
-	if strings.Contains(importPath, "@") {
-		return importPath
-	}
-	if strings.HasPrefix(importPath, GitHubOrgRepo+"/") {
-		ref := versionToGitRef(GetVersion())
-		if ref == "" {
-			return importPath
-		}
+func knownEngineImportWithCompilerRef(importPath, version string) string {
+	if ref := versionToGitRef(version); ref != "" && !strings.Contains(importPath, "@") && strings.HasPrefix(importPath, GitHubOrgRepo+"/") {
 		return importPath + "@" + ref
 	}
-
-	return importPath + "@" + knownEngineImportDefaultBranch(ctx, importPath)
+	return importPath
 }
 
 func knownEngineImportDefaultBranch(ctx context.Context, importPath string) string {
@@ -602,6 +612,7 @@ func knownEngineImportDefaultBranch(ctx context.Context, importPath string) stri
 // loaded from the embedded Markdown files in data/engines/*.md.
 func NewEngineCatalog(registry *EngineRegistry) *EngineCatalog {
 	catalog := &EngineCatalog{
+		version:     GetVersion(),
 		definitions: make(map[string]*EngineDefinition),
 		registry:    registry,
 	}
@@ -693,6 +704,7 @@ func (c *EngineCatalog) Resolve(id string, config *EngineConfig) (*ResolvedEngin
 
 	if !c.offline {
 		if importPath, ok := knownEngineImportFor(id); ok {
+			importPath = knownEngineImportWithCompilerRef(importPath, c.version)
 			errMsg += fmt.Sprintf("\n\nTip: %q is a known engine with a shared definition file. Import it before using this engine:\n\nimports:\n  - %s",
 				id, importPath)
 		}

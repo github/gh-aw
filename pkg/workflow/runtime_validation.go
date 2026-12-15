@@ -42,7 +42,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -243,7 +242,7 @@ func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
 	// For requireDocker=true, the per-image errors are already returned below
 	// and surfaced as a warning by the caller — no extra warning is needed.
 	if daemonWasAvailable && !isDockerDaemonRunning() && !c.requireDocker {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Docker daemon is not running — skipping container image validation"))
+		c.emitDiagnostic(console.FormatWarningMessage("Docker daemon is not running — skipping container image validation"))
 		c.IncrementWarningCount()
 	}
 
@@ -262,8 +261,13 @@ func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
 
 // validateRuntimePackages validates that packages required by npx, pip, and uv are available
 func (c *Compiler) validateRuntimePackages(workflowData *WorkflowData) error {
-	// Detect runtime requirements
-	requirements := c.detectRuntimeRequirementsCached(workflowData)
+	// Dry-run validation checks the declaration, not the stripped job inputs.
+	var requirements []RuntimeRequirement
+	if c.activePolicy(workflowData).DryRun {
+		requirements = detectRuntimeRequirements(workflowData, c.version)
+	} else {
+		requirements = c.detectRuntimeRequirementsCached(workflowData)
+	}
 	runtimeValidationLog.Printf("Validating runtime packages: found %d runtime requirements", len(requirements))
 
 	var errors []string
@@ -282,7 +286,7 @@ func (c *Compiler) validateRuntimePackages(workflowData *WorkflowData) error {
 					// The workflow may still compile and run successfully in environments
 					// that have npm (e.g., GitHub Actions).
 					runtimeValidationLog.Print("npm not available, skipping npx package validation")
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage("npm not found, skipping npx package validation"))
+					c.emitDiagnostic(console.FormatWarningMessage("npm not found, skipping npx package validation"))
 					c.IncrementWarningCount()
 				} else {
 					runtimeValidationLog.Printf("Npx package validation failed: %v", err)

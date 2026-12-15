@@ -44,9 +44,7 @@ permissions:
 # Trigger Access Workflow
 `), 0o600))
 
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true})
 
 	require.NoError(t, compiler.CompileWorkflow(mainPath))
 	normalLock, err := os.ReadFile(stringutil.MarkdownToLockFile(mainPath))
@@ -60,7 +58,7 @@ permissions:
 	assert.Contains(t, normalStr, `GH_AW_RATE_LIMIT_WINDOW: "30"`)
 	assert.Contains(t, normalStr, `GH_AW_RATE_LIMIT_EVENTS: "issues"`)
 
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	require.NoError(t, compiler.CompileWorkflow(mainPath))
 	dryRunLock, err := os.ReadFile(stringutil.MarkdownToLockFile(mainPath))
 	require.NoError(t, err)

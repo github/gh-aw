@@ -68,8 +68,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 			Tools:        &Tools{GitHub: &GitHubToolConfig{ReadOnly: false}},
 			SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		}
-		compiler := NewCompiler()
-		compiler.SetDryRun(true)
+		compiler := NewFileCompiler(CompilerOptions{DryRun: true})
 		prepared, err := compiler.prepareDryRunWorkflowData(data)
 		require.NoError(t, err)
 		repeated, err := compiler.prepareDryRunWorkflowData(prepared)
@@ -87,7 +86,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, string(output))
 	for _, path := range []string{
-		"DryRun", "Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.ActivationFeedback.Reaction.Type", "Slices.ActivationFeedback.Reaction.RemoveOnComplete",
+		"Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.ActivationFeedback.Reaction.Type", "Slices.ActivationFeedback.Reaction.RemoveOnComplete",
 		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "Slices.Commands.Label.RemoveLabel",
 		"Slices.ModelPolicy.AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed",
 		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "Slices.Budgets.MaxAICredits.Numeric", "Tools.GitHub.ReadOnly", "Slices.WorkQueue.DryRunSuppressed",

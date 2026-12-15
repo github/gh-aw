@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 )
 
@@ -83,7 +82,7 @@ func emitGitHubLockdownGuardPolicyWarning(compiler *Compiler, tools *Tools, mark
 
 	toolsValidationLog.Printf("Emitting lockdown/guard-policy warning for workflow: %s", markdownPath)
 	compiler.IncrementWarningCount()
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", githubLockdownGuardPolicyWarningMessage))
+	compiler.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", githubLockdownGuardPolicyWarningMessage))
 }
 
 const githubMinIntegrityNoneBashWarningMessage = `'tools.github.min-integrity' is set to 'none' without an explicit 'tools.bash' setting. ` +
@@ -110,7 +109,7 @@ func emitMinIntegrityNoneBashWarning(compiler *Compiler, tools *Tools, markdownP
 
 	toolsValidationLog.Printf("Emitting min-integrity: none bash warning for workflow: %s", markdownPath)
 	compiler.IncrementWarningCount()
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", githubMinIntegrityNoneBashWarningMessage))
+	compiler.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", githubMinIntegrityNoneBashWarningMessage))
 }
 
 // validateGitHubGuardPolicy validates the GitHub guard policy configuration.

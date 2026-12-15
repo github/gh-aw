@@ -59,7 +59,7 @@ func (c *Compiler) buildPreActivationJob(data *WorkflowData, needsPermissionChec
 	}
 
 	jobIfCondition := c.applyPreActivationIfConditionGuards(data, needsPermissionCheck, c.buildPreActivationBaseIfCondition(data))
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
@@ -84,7 +84,7 @@ func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupAction
 	// For dev mode (local action path), checkout the actions folder first.
 	// This requires contents: read permission.
 	steps := c.generateCheckoutActionsFolder(data)
-	needsContentsRead := (c.actionMode.IsDev() || c.actionMode.IsScript()) && len(steps) > 0
+	needsContentsRead := (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(steps) > 0
 
 	// Pre-activation job doesn't need project support (no safe outputs processed here).
 	// Pre-activation generates the root trace ID; activation will reuse it via setup-trace-id output.

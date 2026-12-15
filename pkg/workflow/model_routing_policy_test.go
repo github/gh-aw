@@ -209,7 +209,7 @@ func TestWarnRoutedModelPolicy(t *testing.T) {
 	warn := func(data *WorkflowData) (string, int) {
 		compiler := &Compiler{}
 		stderr := testutil.CaptureStderr(t, func() { compiler.warnRoutedSubAgentModels(data) })
-		return stderr, compiler.GetWarningCount()
+		return stderr, compiler.BatchReport().WarningCount
 	}
 
 	t.Run("policy removes some candidates", func(t *testing.T) {

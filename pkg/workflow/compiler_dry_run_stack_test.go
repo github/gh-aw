@@ -45,10 +45,7 @@ permissions:
 Analyze the repository.
 `, event, eventType, declaration)
 					require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-					c := NewCompiler()
-					c.SetSkipValidation(true)
-					c.SetApprove(true)
-					c.SetDryRun(dryRun)
+					c := NewFileCompiler(CompilerOptions{Approve: true, DryRun: dryRun})
 					err := c.CompileWorkflow(path)
 					lockPath := strings.TrimSuffix(path, ".md") + ".lock.yml"
 					if dryRun && steps != "none" {

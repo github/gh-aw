@@ -457,21 +457,10 @@ func TestCodexNativeConfigExcludesEnvironmentWithoutOverrides(t *testing.T) {
 	}
 }
 
-func TestCodexDetectionConfigKeepsInferenceSettingsWithoutAgentMCP(t *testing.T) {
-	config, err := NewCodexEngine().buildNativeConfig(testRun(runPhaseDetection, &WorkflowData{
-		EngineConfig: &EngineConfig{
-			Config: "model_reasoning_effort = \"high\"\n[mcp_servers.github]\ntool_timeout_sec = 180\n",
-		},
-	}), nil)
-	require.NoError(t, err)
-	assert.Equal(t, "high", config.Overrides["model_reasoning_effort"])
-	assert.NotContains(t, config.Overrides, "mcp_servers")
-}
-
 func TestCodexModelArgumentsDoNotDuplicateCompilerModel(t *testing.T) {
 	for _, args := range [][]string{{"-m", "gpt-5.4"}, {"--model=gpt-5.4"}, {"--model", "gpt-5.4"}, {"-m=gpt-5.4"}, {"-mgpt-5.4"}} {
 		data := &WorkflowData{EngineConfig: &EngineConfig{Args: args}}
-		command := NewCodexEngine().buildCodexCommand(NewMainEngineRun(data), "codex", "codex_harness.cjs", false, "MODEL", "")
+		command := NewCodexEngine().buildCodexCommand(NewMainEngineRun(data), "codex", "codex_harness.cjs", false, "MODEL")
 		assert.NotContains(t, command, `${MODEL:+ --model "$MODEL"}`)
 		assert.Contains(t, command, strings.Join(args, " "))
 	}
@@ -577,7 +566,7 @@ func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 		Slices:       testPluginSlices("octo-org/agent-plugin@" + testPluginSHA),
 	}
 	var generated strings.Builder
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, false)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, data.CustomSteps, data.PreAgentSteps, false)
 	require.NoError(t, err)
 	output := generated.String()
 	checkout := strings.Index(output, "name: Checkout agent plugin")

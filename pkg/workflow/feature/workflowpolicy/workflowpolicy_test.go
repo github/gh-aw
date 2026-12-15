@@ -166,37 +166,21 @@ func TestResolve_StrictPrecedence(t *testing.T) {
 	tests := []struct {
 		name              string
 		frontmatterStrict *bool
-		opts              Options
 		wantStrict        bool
 	}{
 		{
-			name:              "CLI strict overrides frontmatter false",
+			name:              "frontmatter strict false disables strict",
 			frontmatterStrict: new(false),
-			opts:              Options{CLIStrict: true},
-			wantStrict:        true,
-		},
-		{
-			name:              "repo aw.json strict overrides frontmatter false",
-			frontmatterStrict: new(false),
-			opts:              Options{RepoStrict: true},
-			wantStrict:        true,
-		},
-		{
-			name:              "frontmatter strict false disables strict when CLI and repo are false",
-			frontmatterStrict: new(false),
-			opts:              Options{},
 			wantStrict:        false,
 		},
 		{
 			name:              "frontmatter strict true keeps strict enabled",
 			frontmatterStrict: new(true),
-			opts:              Options{},
 			wantStrict:        true,
 		},
 		{
 			name:              "unset strict defaults to true",
 			frontmatterStrict: nil,
-			opts:              Options{},
 			wantStrict:        true,
 		},
 	}
@@ -204,7 +188,7 @@ func TestResolve_StrictPrecedence(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			resolved := Resolve(Config{Strict: tt.frontmatterStrict}, nil, tt.opts)
+			resolved := Resolve(Config{Strict: tt.frontmatterStrict}, nil)
 			assert.Equal(t, tt.wantStrict, resolved.Strict())
 		})
 	}
@@ -217,7 +201,7 @@ func TestResolve_FeaturesMergingAndMainSeparation(t *testing.T) {
 		t.Parallel()
 		resolved := Resolve(Config{
 			Features: map[string]any{"feature1": true, "feature2": false},
-		}, nil, Options{})
+		}, nil)
 		assert.Equal(t, map[string]any{"feature1": true, "feature2": false}, resolved.Features)
 		assert.Equal(t, map[string]any{"feature1": true, "feature2": false}, resolved.MainFeatures)
 	})
@@ -229,7 +213,7 @@ func TestResolve_FeaturesMergingAndMainSeparation(t *testing.T) {
 				"dangerously-allow-pull-request-target-forks-all": true,
 				"feature1": "enabled",
 			}},
-		}, Options{})
+		})
 		assert.Nil(t, resolved.MainFeatures, "imported feature flags must never appear in MainFeatures")
 		assert.Equal(t, map[string]any{
 			"dangerously-allow-pull-request-target-forks-all": true,
@@ -260,7 +244,7 @@ func TestResolve_FeaturesMergingAndMainSeparation(t *testing.T) {
 				"conflict":  "second",
 				"second-ok": true,
 			}},
-		}, Options{})
+		})
 
 		assert.Equal(t, map[string]any{
 			"shared-feature": "top-level",
@@ -287,23 +271,22 @@ func TestResolve_FeaturesMergingAndMainSeparation(t *testing.T) {
 func TestResolve_SamplesReplay(t *testing.T) {
 	t.Parallel()
 
-	assert.True(t, Resolve(Config{}, nil, Options{CLIUseSamples: true}).UseSamples)
-	assert.True(t, Resolve(Config{Features: map[string]any{"samples": true}}, nil, Options{}).UseSamples)
-	assert.True(t, Resolve(Config{}, []Config{{Features: map[string]any{"samples": true}}}, Options{}).UseSamples)
+	assert.False(t, Resolve(Config{}, nil).SamplesEnabled())
+	assert.True(t, Resolve(Config{Features: map[string]any{"samples": true}}, nil).SamplesEnabled())
+	assert.True(t, Resolve(Config{}, []Config{{Features: map[string]any{"samples": true}}}).SamplesEnabled())
 	assert.True(t, Resolve(
 		Config{Features: map[string]any{"samples": false}},
 		[]Config{{Features: map[string]any{"samples": true}}},
-		Options{},
-	).UseSamples, "imported features.samples: true enables replay even when main sets samples: false")
+	).SamplesEnabled(), "imported features.samples: true enables replay even when main sets samples: false")
 	assert.True(t, Resolve(
 		Config{},
 		[]Config{
 			{Features: map[string]any{"samples": false}},
 			{Features: map[string]any{"samples": true}},
 		},
-		Options{},
-	).UseSamples, "later import features.samples: true enables replay even when an earlier import sets samples: false")
-	assert.False(t, Resolve(Config{Features: map[string]any{"samples": "true"}}, nil, Options{}).UseSamples)
+	).SamplesEnabled(), "later import features.samples: true enables replay even when an earlier import sets samples: false")
+	assert.False(t, Resolve(Config{Features: map[string]any{"samples": "true"}}, nil).SamplesEnabled())
+	assert.True(t, (Resolved{Features: map[string]any{"samples": true}}).SamplesEnabled())
 }
 
 func TestResolve_DocsAndGitHubAppPrecedence(t *testing.T) {
@@ -331,7 +314,6 @@ func TestResolve_DocsAndGitHubAppPrecedence(t *testing.T) {
 					DockerImagePullPolicy: DockerImagePullPolicyAlways,
 				},
 			},
-			Options{},
 		)
 		assert.Equal(t, "https://docs.example.com/main", resolved.Docs)
 		assert.Equal(t, mainApp, resolved.GitHubApp)
@@ -353,7 +335,6 @@ func TestResolve_DocsAndGitHubAppPrecedence(t *testing.T) {
 				{Docs: "https://docs.example.com/first", GitHubApp: firstApp},
 				{Docs: "https://docs.example.com/second", GitHubApp: secondApp},
 			},
-			Options{},
 		)
 		assert.Equal(t, "https://docs.example.com/first", resolved.Docs)
 		assert.Equal(t, firstApp, resolved.GitHubApp)

@@ -327,8 +327,8 @@ func purgeInvalidFiles(workflowsDir string, verbose bool) error {
 }
 
 // displayScheduleWarnings displays any schedule warnings from the compiler
-func displayScheduleWarnings(compiler *workflow.Compiler, jsonOutput bool) {
-	scheduleWarnings := compiler.GetScheduleWarnings()
+func displayScheduleWarnings(report workflow.BatchReport, jsonOutput bool) {
+	scheduleWarnings := report.ScheduleWarnings
 	if len(scheduleWarnings) > 0 && !jsonOutput {
 		for _, warning := range scheduleWarnings {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
@@ -340,8 +340,8 @@ func displayScheduleWarnings(compiler *workflow.Compiler, jsonOutput bool) {
 // compiler.  Each entry is a structured message that instructs the calling agent to:
 //   - Review new secrets/actions for malicious use
 //   - Add a security review note to the pull request description
-func displaySafeUpdateWarnings(compiler *workflow.Compiler, jsonOutput bool) {
-	warnings := compiler.GetSafeUpdateWarnings()
+func displaySafeUpdateWarnings(report workflow.BatchReport, jsonOutput bool) {
+	warnings := report.SafeUpdateWarnings
 	if len(warnings) == 0 || jsonOutput {
 		return
 	}

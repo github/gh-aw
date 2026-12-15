@@ -18,6 +18,11 @@ var compilerStringAPILog = logger.New("workflow:compiler_string_api")
 // CompileToYAML compiles workflow data and returns the YAML as a string
 // without writing to disk. This is useful for Wasm builds and programmatic usage.
 func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
+	defer c.finishRun(c.engineCatalog)
+	return c.compileToYAML(workflowData, markdownPath)
+}
+
+func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
 	compilerStringAPILog.Printf("CompileToYAML: markdownPath=%s", markdownPath)
 	startTime := time.Now()
 	defer func() {
@@ -25,16 +30,23 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 	}()
 
 	c.resetForCompile(workflowData, markdownPath)
-	defer c.clearCompileState()
+	if workflowData.engineCatalog == nil {
+		bound := *workflowData
+		bound.engineCatalog = c.engineCatalog
+		bound.engineDefinition = c.engineCatalog.Get(ResolveEngineID(workflowData))
+		workflowData = &bound
+	}
 
-	prevSkipHeader := c.skipHeader
-	c.skipHeader = true
-	defer func() { c.skipHeader = prevSkipHeader }()
+	c.yamlOutput = true
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
 	if err := c.validateWorkflowData(workflowData, markdownPath); err != nil {
 		return "", err
+	}
+
+	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
+		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
 
 	var output memoryWorkflowOutput
@@ -57,13 +69,10 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	workflowLog.Printf("ParseWorkflowString: parsing %d bytes with virtual path %s", len(content), virtualPath)
 
 	cleanPath := filepath.Clean(virtualPath)
+	defer c.finishRun(c.engineCatalog)
 	c.resetForParse(cleanPath)
 
-	// Enable inline prompt expansion only for this parse call; compile-time
-	// inline-prompt and offline release behavior travel on WorkflowData.stringSource.
-	prevInlinePrompt := c.inlinePrompt
-	c.inlinePrompt = true
-	defer func() { c.inlinePrompt = prevInlinePrompt }()
+	c.stringRun = true
 
 	parseResult, err := c.parseStringFrontmatter(content, cleanPath)
 	if err != nil {
@@ -73,8 +82,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	ctx.workflowData.stringSource = true
-	c.attachSharedActionResolver(ctx.workflowData)
+	c.ensureSharedActionCacheAndResolver()
 	if err := c.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}
@@ -143,6 +151,7 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 
 	// Build parse result to reuse the rest of the orchestrator pipeline
 	parsed := createFrontmatterParseResult(cleanPath, []byte(content), result, frontmatterForValidation)
+	document.Location.Virtual = true
 	parsed.document = document
 	parsed.skills = skillsCfg
 	return parsed, nil

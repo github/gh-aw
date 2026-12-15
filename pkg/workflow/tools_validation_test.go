@@ -786,7 +786,7 @@ func TestValidateGitHubGuardPolicyLockdownWarning(t *testing.T) {
 			assert.Contains(t, stderrOutput, "tools.github.lockdown: true")
 			assert.Contains(t, stderrOutput, "guard policy fields")
 			assert.Contains(t, stderrOutput, "will be ignored")
-			assert.Equal(t, 1, compiler.GetWarningCount())
+			assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 		})
 	}
 }

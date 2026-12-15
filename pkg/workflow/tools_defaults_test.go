@@ -44,7 +44,7 @@ func TestEffectiveGitHubTools(t *testing.T) {
 	require.NoError(t, compiler.applyDefaults(data, "test.md"))
 	require.Same(t, tools, data.Tools)
 	require.Equal(t, map[string]any{"mode": "remote", "read-only": false}, data.Tools.ToMap()["github"])
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	dry := compiler.dryRunWorkflowData(data)
 	require.True(t, dry.Tools.GitHub.ReadOnly)
 	require.Equal(t, map[string]any{"mode": "remote", "read-only": true}, dry.Tools.ToMap()["github"])
@@ -82,8 +82,7 @@ func TestEffectiveToolProjections(t *testing.T) {
 }
 
 func TestEffectiveGitHubProjections(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetDryRun(true)
+	compiler := NewFileCompiler(CompilerOptions{DryRun: true})
 	for _, tc := range []struct {
 		name                                string
 		input                               map[string]any
@@ -190,7 +189,6 @@ tools:
 Read issues.
 `
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	data, err := compiler.ParseWorkflowString(source, "github-limits.md")
 	require.NoError(t, err)
 	lock, err := compiler.CompileToYAML(data, "github-limits.md")
@@ -214,7 +212,6 @@ mcp-servers:
 Read issues.
 `
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	data, err := compiler.ParseWorkflowString(source, "custom-github.md")
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"url": "https://example.com/custom-github"}, data.Tools.ToMap()["github"])
@@ -238,7 +235,6 @@ mcp-servers:
 Check tools.
 `
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	data, err := compiler.ParseWorkflowString(source, "servers.md")
 	require.NoError(t, err)
 	require.Contains(t, data.gatewaySetupServers().names, "edit")
@@ -263,7 +259,7 @@ Check tools.
 	require.Contains(t, names, "edit")
 	require.Contains(t, names, "playwright")
 
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	_, err = compiler.CompileToYAML(data, "servers.md")
 	require.ErrorContains(t, err, "custom MCP servers")
 }

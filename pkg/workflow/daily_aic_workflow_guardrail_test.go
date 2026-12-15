@@ -774,8 +774,8 @@ func TestDailyAICQuotaBlockedGatesActivationAPISteps(t *testing.T) {
 					t.Fatalf("step %q quota gate = %t, want %t (if line: %q)", stepID, hasGuard, tc.gated, ifLine)
 				}
 			}
-			if strings.Contains(activation, "Publish daily AIC scan observations\n        if: always() && env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''\n") == false {
-				t.Fatal("expected daily AIC scan publication to stay unconditional on the quota status")
+			if !strings.Contains(activation, "Publish daily AIC scan observations\n        if: always() && github.event_name != 'pull_request' && env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''\n") {
+				t.Fatal("expected daily AIC scan publication to exclude pull_request without depending on quota status")
 			}
 		})
 	}

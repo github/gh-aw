@@ -11,7 +11,7 @@ func generateAgenticWorkflowsInstallStep(c *Compiler, yaml *strings.Builder, has
 	resolvedToken := resolveGitHubToken("")
 	actionRepo := GitHubActionsOrgRepo + "/setup-cli"
 	installStep, err := generateGhAwSetupStep(ghAwSetupStepConfig{
-		actionMode:           c.actionMode,
+		actionMode:           c.GetActionMode(),
 		cliVersion:           cliVersion,
 		actionRepo:           actionRepo,
 		fallbackActionRefTag: cliVersion,
@@ -44,7 +44,7 @@ func resolveAgenticWorkflowsCLIVersion(c *Compiler, workflowData *WorkflowData) 
 	// current compiler runtime version so setup-cli always receives a concrete
 	// pinned release tag in non-dev modes.
 	if cliVersion == "" || cliVersion == "dev" {
-		cliVersion = getDefaultGhAWRuntimeVersion()
+		cliVersion = getDefaultGhAWRuntimeVersion(c.version)
 	}
 	return cliVersion
 }

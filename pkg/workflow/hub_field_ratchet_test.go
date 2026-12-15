@@ -104,20 +104,16 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		"AgentImportSpec", "RepositoryImports", "EnvSources", "ActionPinSourceVersions",
 	}
 	derived := []string{
+		"engineCatalog", "sandboxedAgentStepCount",
 		"Name", "WorkflowID", "ImportedMarkdown", "ImportPaths", "PromptImports", "MainWorkflowMarkdown",
 		"PromptMarkdown", "MarkdownContent", "SubAgentModels", "SubAgents", "AgentFile", "enginePrerequisites",
 		"AgentImageRunner", "webFetchFallback", "NeedsTextOutput", "ServicePortExpressions", "KnownActionCredentialEnvVars",
 	}
 	awaitingEviction := map[string][]string{
-		"host": {
-			"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
-			"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
-		},
 		"run": {
-			"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
-			"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
+			"engineDefinition",
 		},
-		"result": {"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures"},
+		"result": {"parseActionResolutionFailures"},
 	}
 
 	var fields []string
@@ -143,8 +139,8 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 	// Freeze the original names. Only removing a declaration retires its debt;
 	// neither reclassifying it as derived nor swapping in a new flag counts.
 	baseline := []string{
-		"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
-		"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
+		"DryRun", "TrialMode", "TrialLogicalRepo",
+
 		"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
 		"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
 		"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures",

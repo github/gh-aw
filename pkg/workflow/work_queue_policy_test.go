@@ -354,7 +354,6 @@ func TestWorkQueueParseBoundaryFactsIndependentOfSourceDocument(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, []byte(tc.source), 0o600))
 
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			compiler.SetWorkflowIdentifier("worker.md")
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
@@ -394,9 +393,7 @@ func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingSource(t *tes
 	source := "---\non: workflow_dispatch\nengine: claude\ntools:\n  work-queue: true\n---\nInspect queue.\n"
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true})
 	compiler.gitRoot = dir
 
 	data, err := compiler.ParseWorkflowFile(path)
@@ -404,7 +401,7 @@ func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingSource(t *tes
 	require.True(t, isWorkQueueEnabled(data))
 	require.NotContains(t, data.Tools.ToMap(), "work-queue")
 
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	dryData := compiler.dryRunWorkflowData(data)
 	require.False(t, isWorkQueueEnabled(dryData))
 	require.True(t, isWorkQueueEnabled(data), "dry-run must not mutate the source queue")
@@ -441,7 +438,6 @@ func TestWorkQueueCrossFieldBackoffErrorDeferredToPreparePolicy(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	compiler.SetWorkflowIdentifier("worker.md")
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err, "cross-field backoff validation must not block ParseWorkflowFile so init retains maintenance metadata")

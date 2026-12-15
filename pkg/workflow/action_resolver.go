@@ -32,6 +32,7 @@ type ActionResolver struct {
 
 	// Impostor-commit verification state (see action_commit_reachability.go).
 	ghAPI                   ghAPIFunc // nil uses the gh CLI; tests inject a stub
+	reachabilityFlight      singleflight.Group
 	reachabilityMu          sync.Mutex
 	reachability            map[string]workflowlint.CommitReachability // key: "owner/repo@sha"
 	reachabilityUnavailable bool                                       // set after the first transport/auth failure
@@ -65,6 +66,38 @@ func (r *ActionResolver) MarkCacheKeyAsUsed(cacheKey string) {
 	defer r.mu.Unlock()
 	r.usedCacheKeys[cacheKey] = struct{}{}
 	resolverLog.Printf("Marked cache key as used: %s", cacheKey)
+}
+
+type actionUsageKey struct{}
+
+type actionUsage struct {
+	mu   sync.Mutex
+	keys map[string]struct{}
+}
+
+func (r *ActionResolver) markCacheKeyForContext(ctx context.Context, key string) {
+	if ctx != nil {
+		if used, ok := ctx.Value(actionUsageKey{}).(*actionUsage); ok {
+			used.mu.Lock()
+			defer used.mu.Unlock()
+			if used.keys == nil {
+				used.keys = make(map[string]struct{})
+			}
+			used.keys[key] = struct{}{}
+			return
+		}
+	}
+	r.MarkCacheKeyAsUsed(key)
+}
+
+func (r *ActionResolver) mergeActionUsage(used *actionUsage) {
+	used.mu.Lock()
+	defer used.mu.Unlock()
+	if len(used.keys) != 0 {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		maps.Copy(r.usedCacheKeys, used.keys)
+	}
 }
 
 func (r *ActionResolver) previouslyFailed(cacheKey string) bool {
@@ -140,6 +173,8 @@ func (r *ActionResolver) MarkCompilerGeneratedActionsAsUsed() {
 // sharing a resolver must share the batch's cancellation lifetime.
 func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
 	cacheKey := formatActionCacheKey(repo, version)
+	// All callers mark usage, even when resolution itself is coalesced.
+	r.markCacheKeyForContext(ctx, cacheKey)
 	// Check both successful and failed resolutions inside the flight so a late
 	// caller cannot repeat a lookup that just finished.
 	result, err, _ := r.inflight.Do(cacheKey, func() (any, error) {
@@ -159,7 +194,6 @@ func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey
 	resolverLog.Printf("Resolving SHA for action: %s@%s", repo, version)
 	start := time.Now()
 
-	r.MarkCacheKeyAsUsed(cacheKey)
 	if r.previouslyFailed(cacheKey) {
 		resolverLog.Printf("Skipping resolution for %s@%s: already failed in this run", repo, version)
 		return "", fmt.Errorf("previously failed to resolve %s@%s in this compilation run", repo, version)
@@ -283,7 +317,7 @@ func resolveFromGitHub(ctx context.Context, repo, version string) (string, error
 	// Annotated tags have type "tag" and their SHA points to the tag object,
 	// not the underlying commit. We must peel to get the commit SHA.
 	cmd := ExecGHContext(callCtx, "api", apiPath, "--jq", "[.object.sha, .object.type] | @tsv")
-	ForceGitHubComGHEnv(cmd)
+	forceGitHubComGHEnv(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		// Tag lookup failed. The ref may be a branch name rather than a tag.
@@ -364,7 +398,7 @@ func resolveCommitRefSHA(ctx context.Context, repoSlug, ref string) (string, err
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := ExecGHContext(callCtx, "api", commitsPath, "--jq", ".sha")
-	ForceGitHubComGHEnv(cmd)
+	forceGitHubComGHEnv(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		return "", enrichGHError(err)
@@ -387,7 +421,7 @@ func peelTagObject(ctx context.Context, baseRepo, repo, version, sha string) (ne
 	peelCtx, peelCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer peelCancel()
 	cmd := ExecGHContext(peelCtx, "api", tagPath, "--jq", "[.object.sha, .object.type] | @tsv")
-	ForceGitHubComGHEnv(cmd)
+	forceGitHubComGHEnv(peelCtx, cmd)
 	output, peelErr := cmd.Output()
 	if peelErr != nil {
 		return "", "", fmt.Errorf("failed to peel annotated tag %s@%s: %w", repo, version, peelErr)

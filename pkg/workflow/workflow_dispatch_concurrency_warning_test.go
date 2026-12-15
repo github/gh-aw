@@ -13,8 +13,7 @@ import (
 )
 
 func TestWorkflowDispatchConcurrencyWarningForTrialInput(t *testing.T) {
-	c := NewCompiler()
-	c.SetTrialMode(true)
+	c := NewFileCompiler(CompilerOptions{TrialMode: true})
 	data, err := c.ParseWorkflowString("---\non:\n  issues:\n    types: [opened]\nengine: copilot\n---\nReview.\n", "trial.md")
 	require.NoError(t, err)
 	data.SafeOutputs = &SafeOutputsConfig{}
@@ -109,10 +108,10 @@ func TestWorkflowDispatchConcurrencyWarning(t *testing.T) {
 
 			if tt.expectWarning {
 				assert.Contains(t, output, warning)
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
 				assert.NotContains(t, output, warning)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}

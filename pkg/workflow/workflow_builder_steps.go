@@ -42,7 +42,7 @@ func collectCopilotSetupSteps(importsResult *parser.ImportsResult) []any {
 }
 
 func (c *Compiler) prepareImportedSteps(steps []any, sectionName string, workflowData *WorkflowData) ([]any, error) {
-	expanded, err := expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
+	expanded, err := c.sandboxedSteps.expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
 	if err != nil {
 		return nil, fmt.Errorf("imported %s: %w", sectionName, err)
 	}
@@ -67,7 +67,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 	var copilotSetupSteps []any
 	if rawCopilotSteps := collectCopilotSetupSteps(importsResult); len(rawCopilotSteps) > 0 {
 		var err error
-		copilotSetupSteps, err = expandSandboxedRunSteps(rawCopilotSteps, "steps", workflowData, c.actionCache)
+		copilotSetupSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(rawCopilotSteps, "steps", workflowData, c.actionCache)
 		if err != nil {
 			return fmt.Errorf("copilot-setup steps: %w", err)
 		}
@@ -108,7 +108,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 		if mainStepsVal, hasSteps := mainStepsWrapper["steps"]; hasSteps {
 			if steps, ok := mainStepsVal.([]any); ok {
 				var err error
-				mainSteps, err = expandSandboxedRunSteps(steps, "steps", workflowData, c.actionCache)
+				mainSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(steps, "steps", workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}
@@ -218,7 +218,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 		if mainVal, ok := mainWrapper[sectionName]; ok {
 			if steps, ok := mainVal.([]any); ok {
 				var err error
-				mainSteps, err = expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
+				mainSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}
@@ -279,7 +279,7 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 		if mainVal, ok := mainWrapper["post-steps"]; ok {
 			if steps, ok := mainVal.([]any); ok {
 				var err error
-				mainPostSteps, err = expandSandboxedRunSteps(steps, "post-steps", workflowData, c.actionCache)
+				mainPostSteps, err = c.sandboxedSteps.expandSandboxedRunSteps(steps, "post-steps", workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}

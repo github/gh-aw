@@ -165,7 +165,7 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 // hard failure.
 func (c *Compiler) activationBlockedVersionIssueEnabled(ctx *activationJobBuildContext) bool {
 	checks := ctx.data.Slices.ActivationChecks
-	return checks.UpdateCheckEnabled() && checks.ReportBlockedVersionEnabled() && IsReleasedVersion(c.version) && conclusionReportFailureAsIssueEnabled(ctx.data)
+	return checks.UpdateCheckEnabled() && checks.ReportBlockedVersionEnabled() && c.release && conclusionReportFailureAsIssueEnabled(ctx.data)
 }
 
 // activationBlockedVersionReportAsIssueValue returns the templatable

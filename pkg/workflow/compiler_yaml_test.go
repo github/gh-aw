@@ -1023,7 +1023,7 @@ Test content.`
 
 	compiler := NewCompiler()
 	for _, dryRun := range []bool{false, true} {
-		compiler.SetDryRun(dryRun)
+		compiler.dryRun = dryRun
 		if err := compiler.CompileWorkflow(testFile); err != nil {
 			t.Fatalf("CompileWorkflow() error (dry-run=%t): %v", dryRun, err)
 		}
@@ -1652,8 +1652,7 @@ Test prompt.
 			}
 
 			// Compile the workflow
-			compiler := NewCompiler()
-			compiler.SetActionTag(tt.actionTag)
+			compiler := NewFileCompiler(CompilerOptions{ActionTag: tt.actionTag})
 			err := compiler.CompileWorkflow(workflowPath)
 			if err != nil {
 				t.Fatalf("Failed to compile workflow: %v", err)

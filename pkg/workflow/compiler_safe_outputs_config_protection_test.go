@@ -4,6 +4,8 @@ package workflow
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,6 +18,42 @@ import (
 // ========================================
 // Protected Files and Checkout Mapping Tests
 // ========================================
+
+func TestRepositoryProtectedFilesWorkerSnapshot(t *testing.T) {
+	for _, config := range []string{`{}`, `{"protected_files":{"exclude":["repo-only.md"]}}`} {
+		t.Run(config, func(t *testing.T) {
+			root := t.TempDir()
+			writeAWJSON(t, root, config)
+			writeWorkflowFile(t, root, "example.md", `---
+on: workflow_dispatch
+engine: copilot
+safe-outputs:
+  create-pull-request:
+    protected-files:
+      exclude: [/local-only.md]
+---
+Update documentation.
+`)
+			parent := NewFileCompiler(CompilerOptions{Approve: true, Quiet: true})
+			parent.gitRoot = root
+			parent.GetSharedActionResolver().offline = true
+			parent.PrepareWorkerBatch()
+			defer parent.FinishWorkerBatch()
+			writeAWJSON(t, root, `{"protected_files":{"exclude":["changed.md"]}}`)
+			path := filepath.Join(root, "example.md")
+			worker := parent.CloneForWorker()
+			require.NoError(t, worker.CompileWorkflow(path))
+			require.NoError(t, parent.CompileWorkflow(path))
+			file, err := os.ReadFile(filepath.Join(root, "example.lock.yml"))
+			require.NoError(t, err)
+			for _, output := range []string{string(file), worker.worker.yaml} {
+				assert.Contains(t, output, "local-only.md")
+				assert.NotContains(t, output, "changed.md")
+				assert.Equal(t, strings.Contains(config, "repo-only.md"), strings.Contains(output, "repo-only.md"))
+			}
+		})
+	}
+}
 
 func TestRepositoryProtectedFilesExclusions(t *testing.T) {
 	gitRoot := t.TempDir()
@@ -48,9 +86,8 @@ Update changesets.
 	compiled, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
 	assert.Contains(t, compiled, `\"protected_files_path_exclude\":[\"pyproject.toml\",\".changeset/*.md\",\"README.md\"]`)
-	require.Equal(t, []string{".changeset/*.md", "README.md"}, data.RepoProtectedFilesExclude)
 
-	generated, err := generateSafeOutputsConfig(data)
+	generated, err := generateSafeOutputsConfig(data, compiler.protectedFileExclusions())
 	require.NoError(t, err)
 	var mcpConfig map[string]map[string]any
 	require.NoError(t, json.Unmarshal([]byte(generated), &mcpConfig))
@@ -190,7 +227,7 @@ func TestProtectedFilesExclude(t *testing.T) {
 				assert.NotContains(t, prConfig, "protected_files_path_exclude")
 			}
 
-			generated, err := generateSafeOutputsConfig(workflowData)
+			generated, err := generateSafeOutputsConfig(workflowData, nil)
 			require.NoError(t, err)
 			var mcpConfig map[string]map[string]any
 			require.NoError(t, json.Unmarshal([]byte(generated), &mcpConfig))

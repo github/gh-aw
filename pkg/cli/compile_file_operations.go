@@ -127,7 +127,7 @@ func compileAllWorkflowFiles(ctx context.Context, compiler *workflow.Compiler, w
 	}
 
 	// Get warning count from compiler
-	stats.Warnings = compiler.GetWarningCount()
+	stats.Warnings = compiler.BatchReport().WarningCount
 
 	// Save action cache and update .gitattributes (shared post-compile helpers)
 	actionCache := compiler.GetSharedActionCache()
@@ -193,7 +193,7 @@ func compileModifiedFilesWithDependencies(ctx context.Context, compiler *workflo
 	}
 
 	// Get warning count from compiler
-	stats.Warnings = compiler.GetWarningCount()
+	stats.Warnings = compiler.BatchReport().WarningCount
 
 	// Save the action cache after compilations
 	actionCache := compiler.GetSharedActionCache()

@@ -153,7 +153,7 @@ func TestActivationSteeringIssueWithoutDailyGuardrail(t *testing.T) {
 			if name == "disabled" {
 				data.Slices.DailyAICredits.Disabled = true
 			} else {
-				data.DryRun = true
+				data.Slices.DailyAICredits = data.Slices.DailyAICredits.DryRun()
 			}
 			ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
 			NewCompiler().addActivationSteeringIssueStep(ctx)

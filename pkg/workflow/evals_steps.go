@@ -20,7 +20,7 @@ const (
 // Evals use a standalone Decisions client, not an agent engine or MCP tools.
 func (c *Compiler) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) []string {
 	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
-	judge := adaptiveRoutingActive(data)
+	judge := c.adaptiveRoutingActive(data)
 	var workflowEvalsCondition ConditionNode
 	if judge {
 		workflowEvalsCondition = evalsAgentSucceeded()

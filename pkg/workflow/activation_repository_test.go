@@ -46,7 +46,7 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 			require.NoError(t, err)
 
 			var steps strings.Builder
-			manager, _, err := compiler.generateInitialAndCheckoutSteps(&steps, data, nil)
+			manager, _, err := compiler.generateInitialAndCheckoutSteps(&steps, data, data.PreSteps, nil)
 			require.NoError(t, err)
 			if inlined {
 				assert.NotContains(t, activation.Outputs, "target_repo")

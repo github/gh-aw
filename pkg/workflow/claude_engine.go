@@ -532,11 +532,7 @@ func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *EngineRun) map[string
 		// claude_harness.cjs adds --settings from this variable when none is present.
 		env[claudeSettingsEnvVar] = settings
 	}
-	if IsRelease() {
-		env["GH_AW_VERSION"] = GetVersion()
-	} else {
-		env["GH_AW_VERSION"] = "dev"
-	}
+	env["GH_AW_VERSION"] = workflowData.emittedVersion()
 	if HasMCPServers(workflowData) {
 		env["GH_AW_MCP_CONFIG"] = constants.McpServersJsonPathExpr
 	}

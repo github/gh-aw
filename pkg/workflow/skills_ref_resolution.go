@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"slices"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
@@ -38,7 +37,7 @@ func (c *Compiler) resolveSkillRefSpec(markdownPath, spec string, idx int) strin
 	}
 
 	if parsed.Ref == "" {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 			fmt.Sprintf(
 				"skills[%d] %q has no ref pinned; the skill will be installed from the repository's default branch on every run. "+
 					"Pin a branch, tag, or commit SHA for reproducible builds, e.g. skills[%d]: \"%s@main\".",
@@ -60,7 +59,7 @@ func (c *Compiler) resolveSkillRefSpec(markdownPath, spec string, idx int) strin
 	sha, err := c.actionResolver.ResolveSHA(c.requestContext(), parsed.RepoPath, parsed.Ref)
 	if err != nil {
 		skillsFrontmatterLog.Printf("skills[%d]: failed to resolve ref %q for %q to a SHA: %v", idx, parsed.Ref, parsed.RepoPath, err)
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 			fmt.Sprintf(
 				"skills[%d]: failed to resolve ref %q for %q to a commit SHA (%v); the workflow will use the unpinned ref as-is.",
 				idx, parsed.Ref, parsed.RepoPath, err)))

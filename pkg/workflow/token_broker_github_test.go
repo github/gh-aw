@@ -178,10 +178,10 @@ func TestTokenBrokerGitHubExperimentalWarning(t *testing.T) {
 
 			if tc.enabled {
 				assert.Contains(t, output.String(), warning)
-				assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 			} else {
 				assert.NotContains(t, output.String(), warning)
-				assert.Zero(t, compiler.GetExperimentalWarningCount())
+				assert.Zero(t, compiler.BatchReport().ExperimentalWarnings)
 			}
 		})
 	}

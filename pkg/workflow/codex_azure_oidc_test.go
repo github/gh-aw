@@ -634,16 +634,17 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 					data.SafeOutputs.ThreatDetection.EngineConfig = config
 					data.EngineConfig = &EngineConfig{ID: "codex"}
 				}
+				compiler := NewCompiler()
 				if tt.proxyTag != "" {
 					proxy := "registry.example.com/approved/api-proxy:" + tt.proxyTag + "@sha256:" + strings.Repeat("a", 64)
-					data.ContainerPinMappings = map[string]string{
+					compiler.repositoryPins.containers = map[string]string{
 						defaultAWFImageForRole(awfImageRoleAPIProxy, "0.29.21"): proxy,
 					}
-					resolved := bundledDetectorSetup(data, "codex")
+					resolved := bundledDetectorSetupWithPins(data, "codex", compiler.pinServices())
 					require.Equal(t, proxy, getAgentConfig(resolved).Images[awfImageRoleAPIProxy])
 					require.False(t, data.Slices.Sandbox.Configured(), "test must exercise aw.json redirects without an explicit image manifest")
 				}
-				err := NewCompiler().validateThreatDetectionOpenAIWIFEngineAuth(data)
+				err := compiler.validateThreatDetectionOpenAIWIFEngineAuth(data)
 				if tt.wantErr != "" {
 					require.ErrorContains(t, err, tt.wantErr)
 				} else {

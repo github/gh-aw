@@ -37,13 +37,20 @@ type EngineReleaseMetadataWarning struct {
 
 // Compiler handles converting markdown workflows to GitHub Actions YAML
 type Compiler struct {
+	diagnosticSink
+	repositoryPins repositoryPins
+	batchState
+	stringInput bool
+	workflowRun
+	compilerBuild
+	defaultGHHost            string
+	baseCatalog              *EngineCatalog  // Immutable registration snapshot shared by workers.
 	ctx                      context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
 	verbose                  bool
 	quiet                    bool // If true, suppress success messages (for interactive mode)
 	batchMode                bool // If true, aggregate repetitive notices across workflows
 	engineOverride           string
 	customOutput             string                   // If set, output will be written to this path instead of default location
-	version                  string                   // Version of the extension
 	skipValidation           bool                     // If true, skip schema validation
 	lint                     bool                     // Enable in-memory Actions/AW AST linting for CLI compilation
 	noEmit                   bool                     // If true, validate without generating lock files
@@ -67,26 +74,14 @@ type Compiler struct {
 	actionMode               ActionMode               // Mode for generating JavaScript steps (inline vs custom actions)
 	actionTag                string                   // Override action SHA or tag for actions/setup (when set, overrides actionMode to release)
 	actionsRepo              string                   // Override the external actions repository (default: github/gh-aw-actions)
-	jobManager               *JobManager              // Manages jobs and dependencies
-	engineRegistry           *EngineRegistry          // Registry of available agentic engines
-	engineCatalog            *EngineCatalog           // Catalog of engine definitions backed by the registry
 	fileTracker              FileCreationTracker      // Optional file tracker for tracking created files
-	warningCount             int                      // Number of warnings encountered during compilation
-	experimentalWarnings     int                      // Experimental-feature notices, also included in warningCount
-	lowSeverityWarnings      int                      // Advisory compiler diagnostics, also included in warningCount
-	stepOrderTracker         *StepOrderTracker        // Tracks step ordering for validation
 	actionCache              *ActionCache             // Shared cache for action pin resolutions across all workflows
 	actionResolver           *ActionResolver          // Shared resolver for action pins across all workflows
 	actionPinWarnings        map[string]bool          // Shared cache of already-warned action pin failures (key: "repo@version")
 	importCache              *parser.ImportCache      // Shared cache for imported workflow files
 	workflowIdentifier       string                   // Identifier for the current workflow being compiled (for schedule scattering)
-	scheduleWarnings         []string                 // Accumulated schedule warnings for this compiler instance
-	safeUpdateWarnings       []string                 // Accumulated safe update warnings (new secrets/actions requiring review)
 	repositorySlug           string                   // Repository slug (owner/repo) used as seed for scattering
 	repositorySlugLocked     bool                     // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
-	artifactManager          *ArtifactManager         // Tracks artifact uploads/downloads for validation
-	scheduleFriendlyFormats  map[int]string           // Maps schedule item index to friendly format string for current workflow
-	scheduleSources          []scheduleSource         // on.schedule entries of the workflow being parsed, in order
 	gitRoot                  string                   // Git repository root directory (if set, used for action cache path)
 	repoConfig               *RepoConfig              // Cached repository-level aw.json config
 	repoConfigErr            error                    // Cached repo config load error
@@ -101,25 +96,50 @@ type Compiler struct {
 	ghesArtifactCompat       bool                     // If true, emit GHES-compatible v3 pins for artifact actions
 	ghesCompatConfigured     bool                     // True once GHES compatibility has been resolved from CLI/config
 	ownerTypeCache           *ownerTypeCache          // Shared across compilers in a batch
-	tipsShown                map[string]bool          // Tracks tip messages already emitted across workflows in this compiler instance
-	copilotTipNeeded         bool                     // Tracks whether batch output should include the copilot-requests enable tip
-	defaultRoutingCount      int                      // Counts workflows given the implicit model-routing default in batch mode
-	featureUsage             map[string]int           // Counts experimental feature usage across workflows in batch mode
 	permissionWarningShown   map[string]string        // Tracks markdown paths and last warning fingerprint (frontmatter hash when available, otherwise formatted warning text)
 	allowedDomainsCache      map[string]allowedDomain // Cached allowed-domains per markdown path with the frontmatter hash that produced it
-	wildcardAppTokenSteps    map[appTokenStepKey]bool // Job-scoped compiler-generated token steps with explicit repositories: ["*"].
 	configuredModelValidator func(data *WorkflowData) []string
 	engineReleaseCache       *engineReleaseCache
 	engineReleaseClient      *http.Client
 	engineReleaseNow         func() time.Time
-	engineReleaseWarnings    map[string]bool // One metadata warning per engine release per compiler instance.
-	engineReleaseDetails     []EngineReleaseMetadataWarning
-	diagnostics              []CompilerDiagnostic
-	workflowReads            workflowReadRecorder
-	compileState             compileState // Per-compile scratch state reset at the start of each compile
+	workflowReads            workflowReadRecorder // Attempt outcome, retained even when compilation fails.
 	worker                   *deferredWorkflowOutput
+}
 
-	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.
+// A parse owns its registrations. Compilation reads that snapshot but never
+// shares job construction or validation state with another attempt.
+type workflowRun struct {
+	stringRun               bool
+	yamlOutput              bool
+	actionModeOverride      ActionMode
+	strictOverride          *bool
+	engineRegistry          *EngineRegistry
+	engineCatalog           *EngineCatalog
+	jobManager              *JobManager
+	stepOrderTracker        *StepOrderTracker
+	artifactManager         *ArtifactManager
+	scheduleFriendlyFormats map[int]string
+	scheduleSources         []scheduleSource
+	wildcardAppTokenSteps   map[appTokenStepKey]bool
+	sandboxedSteps          sandboxedStepExpansion
+	compileState            compileState
+}
+
+func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
+	if parsed == nil {
+		parsed = c.baseCatalog.clone()
+	}
+	// Offline resolution belongs to the consuming host, not the parser.
+	catalog := *parsed
+	catalog.offline = c.verifyAuthorization
+	catalog.version = c.version
+	return workflowRun{
+		engineRegistry:   catalog.registry,
+		engineCatalog:    &catalog,
+		jobManager:       NewJobManager(),
+		stepOrderTracker: NewStepOrderTracker(),
+		artifactManager:  NewArtifactManager(),
+	}
 }
 
 // CompileResult holds post-compile results returned explicitly to callers
@@ -135,31 +155,31 @@ type CompileResult struct {
 // a single compilation and are reset at the start of every compile.
 type compileState struct {
 	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
-	forceStrict               *bool                           // CLI or repo override from the public compile entry point
+	policy                    compilePolicy                   // effective host compilation policy bound for this compile run
+	dryRunNarrowed            bool                            // true once original declarations validated and semantic dry-run narrowing ran
+	hashesReady               bool                            // true when source fingerprints were computed before rendering
+	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
+	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
 	durableExecutionPlan      *DurableExecutionPlan           // durable execution plan for the current compile's agent job
+	installedEngineVersion    string                          // version selected during agent installation, if any
 	deferredPromptExpressions []*ExpressionMapping            // prompt values resolved after activation in the agent job
 	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
 	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
 	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
-	compiledVersion           string                          // emitted compiler version (GetCompiledVersionForEmission(c.version))
-	runtimeRequirements       []RuntimeRequirement            // cached runtime requirements detected for the current compile
-	runtimeRequirementsData   *WorkflowData                   // non-nil once runtimeRequirements has been populated; keys cache to the rendered WorkflowData
-
-	concurrencyData         *WorkflowData // workflow data the cached concurrency validation belongs to; nil until computed
-	concurrencyGroupExprErr error         // cached result of validateConcurrencyGroupExpression; nil = valid
-	parsedToolsetsData      *WorkflowData // workflow data the cached parsed GitHub toolsets belong to; nil until computed
-	parsedToolsets          []string      // cached result of ParseGitHubToolsets for the GitHub tool
-	allowedDomainsData      *WorkflowData // workflow data the cached allowed-domains string belongs to; nil until computed
-	allowedDomains          string        // cached agent firewall policy; sanitization-only domains must not be stored here
-}
-
-func (s *compileState) clearEmitScratch() {
-	s.compiledMarkdownMetadata = nil
-	s.durableExecutionPlan = nil
-	s.deferredPromptExpressions = nil
-	s.mainWorkflowPromptPath = ""
+	dockerImages              []string                        // container images collected during compile (pinned refs when pins are cached)
+	dockerImagePins           []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
+	safeOutputsInputEnvVars   map[string]string               // sanitized GH_AW_INPUT_* forwarding allowlist for gateway, MCP renderers, engine runs, and sample replay
+	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
+	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))
+	runtimeRequirements       []RuntimeRequirement
+	runtimeRequirementsReady  bool
+	allowedDomainsReady       bool
+	allowedDomains            string // Agent policy only, never sanitization-only domains.
+	pullRequestTargetWarned   bool
+	activationJobOmitted      bool
+	agentJobNeeds             []string
 }
 
 type allowedDomain struct {

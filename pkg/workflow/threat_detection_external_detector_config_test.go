@@ -78,7 +78,6 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 				}
 				for name, build := range map[string]func(*WorkflowData) []string{
 					"external": compiler.buildExternalDetectorExecutionStep,
-					"inline":   compiler.buildDetectionEngineExecutionStep,
 				} {
 					t.Run(name, func(t *testing.T) {
 						steps := strings.Join(build(data), "")
@@ -223,7 +222,6 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 
 	for name, build := range map[string]func(*WorkflowData) []string{
 		"external": compiler.buildExternalDetectorExecutionStep,
-		"inline":   compiler.buildDetectionEngineExecutionStep,
 	} {
 		t.Run(name, func(t *testing.T) {
 			steps := strings.Join(build(data), "")

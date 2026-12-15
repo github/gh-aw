@@ -93,7 +93,7 @@ func TestRepoMemoryGitHubAppCompilation(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 			c := NewCompiler(WithLint(true))
 			c.gitRoot = dir
-			c.SetReadOnly(true)
+			c.readOnly = true
 			require.NoError(t, c.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(dir, "memory-app.lock.yml"))
 			require.NoError(t, err)
@@ -353,7 +353,7 @@ func TestRepoMemoryGitHubAppReadWriteCompilation(t *testing.T) {
 					require.NoError(t, os.WriteFile(path, []byte("---\n"+string(source)+"---\nMaintain memory.\n"), 0o600))
 					c := NewCompiler(WithLint(true))
 					c.gitRoot = dir
-					c.SetReadOnly(true)
+					c.readOnly = true
 					require.NoError(t, c.CompileWorkflow(path))
 					content, err := os.ReadFile(filepath.Join(dir, "memory-app.lock.yml"))
 					require.NoError(t, err)

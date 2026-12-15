@@ -137,10 +137,11 @@ func renderStandardJSONMCPConfig(
 	// convert_gateway_config_*.cjs script via GH_AW_MCP_CLI_SERVERS.
 
 	return RenderJSONMCPConfig(yaml, tools, mcpTools, workflowData, JSONMCPConfigOptions{
-		ConfigPath:    configPath,
-		GatewayConfig: buildMCPGatewayConfig(workflowData),
-		Renderers:     buildStandardJSONMCPRenderers(workflowData, createRenderer, renderCustom),
-		FilterTool:    filterTool,
+		diagnosticSink: opts.actionPins.diagnosticSink,
+		ConfigPath:     configPath,
+		GatewayConfig:  buildMCPGatewayConfig(workflowData),
+		Renderers:      buildStandardJSONMCPRenderers(workflowData, createRenderer, renderCustom),
+		FilterTool:     filterTool,
 	})
 }
 
@@ -161,9 +162,9 @@ func buildMCPRendererFactory(workflowData *WorkflowData, format string, includeC
 			InlineArgs:                 inlineArgs,
 			Format:                     format,
 			IsLast:                     isLast,
-			ActionMode:                 GetActionModeFromWorkflowData(workflowData),
+			ActionMode:                 pins.actionMode,
 			WriteSinkGuardPolicies:     deriveWriteSinkGuardPolicyFromWorkflow(workflowData),
-			ContainerPinMappings:       workflowData.getContainerPinMappings(),
+			ContainerPinMappings:       pins.containers,
 			actionPins:                 pins,
 		})
 	}

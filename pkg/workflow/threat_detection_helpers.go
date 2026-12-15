@@ -18,7 +18,7 @@ var threatLog = logger.New("workflow:threat_detection")
 
 const defaultThreatDetectionMaxTurns = 50
 
-// detectionStepCondition is the if condition applied to inline detection steps.
+// detectionStepCondition is the if condition applied to detection steps.
 // Detection steps only run when the detection guard determines there's output to analyze.
 const detectionCredentialsCondition = "steps.detection_checkout_credentials.outcome == 'success'"
 const detectionStepCondition = "always() && steps.detection_guard.outputs.run_detection == 'true' && " + detectionCredentialsCondition
@@ -34,9 +34,6 @@ func appendDeferredPromptProducers(needs []string, mappings []*ExpressionMapping
 	}
 	return needs
 }
-
-// A successful setup step can still return early in warn mode without preparing a detector prompt.
-const detectionExecutionCondition = detectionStepCondition + " && steps.detection_setup.outcome == 'success' && steps.detection_setup.outputs.ready == 'true'"
 
 // stepEnvIndent is the indentation prefix used for env var lines in rendered step YAML.
 const stepEnvIndent = "        "
@@ -95,22 +92,11 @@ func isThreatDetectionExplicitlyDisabledInConfigs(configs []string) bool {
 // threatDetectionAllowedDomains is the compiler's fixed detector policy. Inference,
 // including custom endpoints, goes through the API proxy. Main-agent network,
 // tool, runtime and provider settings never add detector egress permissions.
-func threatDetectionAllowedDomains(engineID string, input engineInput) string {
-	data := engineSettings(input)
-	switch engineID {
-	case string(constants.CopilotEngine):
-		if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			return GetThreatDetectionAllowedDomains(nil)
-		}
-		return ""
-	case string(constants.CodexEngine):
-		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			return mergeDomainsWithNetworkToolsAndRuntimes(CodexDefaultDomains, nil, nil, nil)
-		}
-		return ""
-	default:
-		return ""
+func threatDetectionAllowedDomains(engineID string) string {
+	if engineID == "codex" {
+		return mergeDomainsWithNetworkToolsAndRuntimes(CodexDefaultDomains, nil, nil, nil)
 	}
+	return ""
 }
 
 // mergeThreatDetectionEngineEnv composes detection engine env vars from the main
@@ -140,13 +126,13 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 	return resolver.ResolveLLMProvider(data), true
 }
 
-// Detector settings used only for validation, installation or logging do not
-// consult the live pin cache, but their mapping notices still belong to the worker.
-func (c *Compiler) detectorPinNotices() actionPinServices {
-	if c.worker == nil {
-		return actionPinServices{}
-	}
-	return actionPinServices{warnings: c.actionPinWarnings, emitWarning: c.worker.emitPinWarning}
+// Detector setup inherits container redirects without consulting the live pin
+// cache. Mapping notices still belong to the worker.
+func (c *Compiler) detectorSetupPins() actionPinServices {
+	pins := c.pinWarningServices()
+	pins.ctx = c.requestContext()
+	pins.containers = c.repositoryPins.containers
+	return pins
 }
 
 // Installation and provider validation need the detector's setup settings,
@@ -157,7 +143,7 @@ func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
 
 func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
-	run := newDetectorSetup(data, engineID, bundledDetection, pins)
+	run := newDetectorSetup(data, engineID, pins)
 	configureBundledDetector(data, run)
 	return run
 }
@@ -227,16 +213,13 @@ func applyDetectorProxyLimit(data *WorkflowData, limits *budgets.Config, engineI
 }
 
 // resolveExternalDetectorEngineConfig determines the EngineConfig used to install and
-// execute the engine on both detector paths. Precedence:
+// execute the bundled detector. Precedence:
 //  1. An explicit safe-outputs.threat-detection.engine override — cloned with its ID
-//     normalized to the resolved detection engine ID (handles cases like the pi->copilot
-//     detection normalization where the override's declared ID differs from the engine
-//     actually used). Bundled same-engine overrides inherit omitted provider and
+//     normalized to the resolved detection engine ID. Same-engine overrides inherit omitted provider and
 //     runtime settings from the main configuration.
 //  2. No override configured and the resolved detection engine matches the main
 //     engine — inherit Version/Config/Args/HarnessScript/Driver from the main engine
-//     config. This mirrors the inline detection path (buildDetectionEngineExecutionStep)
-//     and ensures behavior-defined engines (e.g. a pinned npm package version declared
+//     config. This ensures behavior-defined engines (e.g. a pinned npm package version declared
 //     via a shared engine definition's default Version) install the same version in the
 //     detection job as in the main agent job, instead of silently falling back to the
 //     package's "latest" version.
@@ -248,7 +231,7 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 		data.SafeOutputs.ThreatDetection.EngineConfig != nil
 	if hasThreatDetectionEngineOverride {
 		config := cloneThreatDetectionEngineConfig(data, engineID, data.SafeOutputs.ThreatDetection.EngineConfig)
-		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) && data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
+		if data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
 			inheritDetectionEngineRuntime(config, data.EngineConfig, data.SafeOutputs.ThreatDetection.engineFields)
 		}
 		return config
@@ -365,9 +348,8 @@ func resolveThreatDetectionModel(data *WorkflowData, engineID string, engine Cod
 }
 
 // inheritedDetectionModel returns the main workflow model when the detection engine can
-// interpret it. Workflows using a custom engine run detection on a built-in engine that
-// does not understand the custom engine's model IDs, so their model is not inherited and
-// the detection engine's own default model is used instead.
+// interpret it. Cross-engine detection does not inherit custom-engine model IDs
+// or main-engine alias definitions that the selected detector cannot resolve.
 func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) string {
 	if data == nil {
 		return ""
@@ -382,7 +364,7 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 		return ""
 	}
 	if engineID == detectionEngineID || (isThreatDetectionCapableEngineID(detectionEngineID) &&
-		(engineID == "" || builtinEnginePolicies[engineID].detection.inlineFallback != "" || slices.Contains(declarableDetectionEngineIDs, engineID))) {
+		(engineID == "" || engineID == "pi" || slices.Contains(declarableDetectionEngineIDs, engineID))) {
 		return data.Model
 	}
 	return ""
@@ -390,8 +372,7 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 
 // defaultDetectionModel preserves an explicit compiler override, but lets runtime
 // organization/repository variables override the built-in detection default. The fallback
-// was accidentally removed from inline detection in a93e36ea4; sharing it here keeps inline
-// and external detection from diverging again.
+// is shared by detector configuration and execution.
 //
 // Without a live model catalogue (`engine.model-catalog: false`) the `detection` alias
 // cannot resolve and would reach the provider verbatim, so the built-in fallback is the

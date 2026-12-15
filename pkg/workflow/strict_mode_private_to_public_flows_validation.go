@@ -3,7 +3,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/github/gh-aw/pkg/console"
 )
@@ -31,8 +30,8 @@ func (c *Compiler) validatePrivateToPublicFlowsPolicy(workflowData *WorkflowData
 		)
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
-		"tools.github.private-to-public-flows is enabled; "+reason+". Remove this setting to keep private data isolated.",
+	c.emitDiagnostic(console.FormatWarningMessage(
+		"tools.github.private-to-public-flows is enabled; " + reason + ". Remove this setting to keep private data isolated.",
 	))
 	c.IncrementWarningCount()
 	return nil

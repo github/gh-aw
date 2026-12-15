@@ -12,7 +12,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -178,7 +177,7 @@ func (c *Compiler) reportAutoModelRouting(data *WorkflowData, markdownPath strin
 		Message: message,
 	})
 	c.IncrementWarningCount()
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+	c.emitDiagnostic(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 }
 
@@ -265,13 +264,7 @@ func InspectAutoModelRouting(content, filePath string, readOnly ...bool) (*AutoM
 	if virtualPath == "" {
 		virtualPath = "workflow.md"
 	}
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
-	compiler.SetNoEmit(true)
-	compiler.SetSkipValidation(true)
-	if len(readOnly) != 0 {
-		compiler.SetReadOnly(readOnly[0])
-	}
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true, NoEmit: true, ReadOnly: len(readOnly) > 0 && readOnly[0]})
 
 	data, err := compiler.ParseWorkflowString(content, virtualPath)
 	if err != nil {

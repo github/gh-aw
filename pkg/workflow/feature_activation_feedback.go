@@ -111,7 +111,7 @@ func (c *Compiler) addActivationReactionStep(ctx *activationJobBuildContext) {
 }
 
 func reactionCleanupEnabled(data *WorkflowData) bool {
-	return data != nil && data.Slices.ActivationFeedback.Reaction.CleanupEnabled() && !data.DryRun
+	return data != nil && data.Slices.ActivationFeedback.Reaction.CleanupEnabled()
 }
 
 func addReactionCleanupPermissions(data *WorkflowData, permissions *Permissions) {

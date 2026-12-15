@@ -64,9 +64,9 @@ func TestSetupEngineAndImports_GeminiDeprecation(t *testing.T) {
 			frontmatter, err := parser.ExtractFrontmatterFromContent(content)
 			require.NoError(t, err)
 			compiler := NewCompiler(WithEngineOverride(tt.override))
-			compiler.SetStrictMode(true)
-			compiler.SetBatchMode(tt.batchMode)
-			compiler.SetQuiet(tt.quiet)
+			compiler.strictMode = true
+			compiler.batchMode = tt.batchMode
+			compiler.quiet = tt.quiet
 			output := testutil.CaptureStderr(t, func() {
 				result, err := compiler.setupEngineAndImports(frontmatter, filepath.Join(tmpDir, "test.md"), []byte(content), tmpDir)
 				require.NoError(t, err)
@@ -83,8 +83,8 @@ func TestSetupEngineAndImports_GeminiDeprecation(t *testing.T) {
 				}
 			})
 			assert.Equal(t, tt.wantNotices, strings.Count(output, "The gemini engine is deprecated"))
-			assert.Equal(t, tt.wantBatchUse, compiler.GetExperimentalFeatureUsage()["gemini deprecation"])
-			assert.Equal(t, tt.wantWarnings, compiler.GetWarningCount())
+			assert.Equal(t, tt.wantBatchUse, compiler.BatchReport().FeatureUsage["gemini deprecation"])
+			assert.Equal(t, tt.wantWarnings, compiler.BatchReport().WarningCount)
 			if tt.wantNotices > 0 {
 				assert.Contains(t, output, "Use engine: agy where supported")
 				assert.Contains(t, output, "retain engine: gemini for Google WIF")
@@ -877,7 +877,7 @@ strict: false
 
 			compiler := NewCompiler()
 			if tt.cliStrict {
-				compiler.SetStrictMode(true)
+				compiler.strictMode = true
 			}
 
 			content := []byte(testContent)

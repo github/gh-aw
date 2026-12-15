@@ -71,8 +71,7 @@ func TestCompilerRejectsURLRuntimeImports(t *testing.T) {
 			if mode == "inlined-imports" {
 				config = "inlined-imports: true\n"
 			}
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			compiler.inlinePrompt = mode == "inline"
 			for _, body := range []string{
 				"{{#runtime-import http://example.com/direct.md}}",

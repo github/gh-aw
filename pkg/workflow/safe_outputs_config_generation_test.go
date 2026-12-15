@@ -85,7 +85,7 @@ func TestGenerateSafeOutputsConfigSafeJobsAndScripts(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -154,7 +154,7 @@ jobs:
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -189,7 +189,7 @@ func TestGenerateSafeOutputsConfigNeutralizesUnresolvableNeedsExpression(t *test
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 	assert.NotContains(t, result, "needs.approval_allowlist",
@@ -232,7 +232,7 @@ func TestGenerateSafeOutputsConfigExcludesGitHubTokens(t *testing.T) {
 				}}},
 			}
 
-			result, err := generateSafeOutputsConfig(data)
+			result, err := generateSafeOutputsConfig(data, nil)
 			require.NoError(t, err)
 			assert.NotContains(t, result, token)
 			assert.NotContains(t, result, "github-token")
@@ -274,7 +274,7 @@ func TestGenerateSafeOutputsConfigNeutralizesAllUnresolvableNeedsForms(t *testin
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -289,7 +289,6 @@ func TestGenerateSafeOutputsConfigNeutralizesAllUnresolvableNeedsForms(t *testin
 
 func TestGenerateSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing.T) {
 	data := &WorkflowData{
-		AgentJobNeeds: []string{"setup"},
 		SafeOutputs: &SafeOutputsConfig{
 			Needs: []string{"setup", "approval_allowlist"},
 			UpdatePullRequests: &UpdatePullRequestsConfig{
@@ -305,7 +304,7 @@ func TestGenerateSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil, "setup")
 	require.NoError(t, err)
 	assert.Contains(t, result, "needs.setup.outputs.pull_request_number")
 	assert.NotContains(t, result, "needs.approval_allowlist")
@@ -344,10 +343,10 @@ func TestGenerateSafeOutputsConfigCommentMemoryToolsOnly(t *testing.T) {
 		}}},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	require.NotEmpty(t, result)
-	require.NotNil(t, data.SafeOutputs)
+	assert.Nil(t, data.SafeOutputs, "generating comment-memory tools must not mutate the workflow")
 
 	var parsed map[string]any
 	require.NoError(t, json.Unmarshal([]byte(result), &parsed))
@@ -372,7 +371,7 @@ func TestGenerateSafeOutputsConfigActions(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -414,7 +413,7 @@ func TestGenerateSafeOutputsConfigActionsCollisionReturnsError(t *testing.T) {
 		},
 	}
 
-	_, err := generateSafeOutputsConfig(data)
+	_, err := generateSafeOutputsConfig(data, nil)
 	require.Error(t, err, "Expected an error when a custom action name collides with a built-in handler key")
 	require.ErrorContains(t, err, "add-labels", "Error should mention the conflicting action name")
 	require.ErrorContains(t, err, "add_labels", "Error should mention the conflicting normalized name")
@@ -435,7 +434,7 @@ func TestGenerateSafeOutputsConfigMissingToolWithIssue(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -468,7 +467,7 @@ func TestGenerateSafeOutputsConfigMentions(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -490,7 +489,7 @@ func TestGenerateSafeOutputsConfigMentionsTemplatableMax(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -512,7 +511,7 @@ func TestGenerateSafeOutputsConfigNormalizeClosingKeywordsPerType(t *testing.T) 
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -540,7 +539,7 @@ func TestGenerateSafeOutputsConfigAddsDataFlagsForBodyHandlers(t *testing.T) {
 		},
 	}
 	data := &WorkflowData{SafeOutputs: cfg}
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -559,7 +558,7 @@ func TestGenerateSafeOutputsConfigForwardsAllowedCommentIDs(t *testing.T) {
 		},
 	}
 	data := &WorkflowData{SafeOutputs: cfg}
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -579,7 +578,7 @@ func TestGenerateSafeOutputsConfigAddsRuntimeDataSchemaExpression(t *testing.T) 
 		},
 	}
 	data := &WorkflowData{SafeOutputs: cfg}
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -852,7 +851,7 @@ func TestGenerateSafeOutputsConfigAddLabelsBlocked(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -888,7 +887,7 @@ func TestGenerateSafeOutputsConfigAddLabelsCreateIfMissing(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -910,7 +909,7 @@ func TestGenerateSafeOutputsConfigAddLabelsCreateIfMissing(t *testing.T) {
 			},
 		},
 	}
-	resultDefault, err := generateSafeOutputsConfig(dataDefault)
+	resultDefault, err := generateSafeOutputsConfig(dataDefault, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 
 	var parsedDefault map[string]any
@@ -944,7 +943,7 @@ func TestGenerateSafeOutputsConfigSafeJobMax(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	require.NotEmpty(t, result)
 
@@ -983,7 +982,7 @@ func TestGenerateSafeOutputsConfigCreatePullRequestTargetRepo(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1032,7 +1031,7 @@ func TestGenerateSafeOutputsConfigCreatePullRequestBackwardCompat(t *testing.T) 
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1064,7 +1063,7 @@ func TestGenerateSafeOutputsConfigCreatePullRequestAutoMergeMethod(t *testing.T)
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 
 	var parsed map[string]any
@@ -1095,7 +1094,7 @@ func TestGenerateSafeOutputsConfigInjectsCurrentCheckoutPatchWorkspacePath(t *te
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	require.NotEmpty(t, result)
 
@@ -1132,7 +1131,7 @@ func TestGenerateSafeOutputsConfigSkipsPatchWorkspacePathForExplicitTargetRepoWh
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	require.NotEmpty(t, result)
 
@@ -1160,7 +1159,7 @@ func TestGenerateSafeOutputsConfigCreatePullRequestIncludesEngineManifests(t *te
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1192,7 +1191,7 @@ func TestGenerateSafeOutputsConfigCreatePullRequestAppliesProtectedFilesExclude(
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1224,7 +1223,7 @@ func TestGenerateSafeOutputsConfigCreatePullRequestAutoCloseIssue(t *testing.T) 
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1250,7 +1249,7 @@ func TestGenerateSafeOutputsConfigCreatePullRequestAutoCloseIssueExpression(t *t
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1274,7 +1273,7 @@ func TestGenerateSafeOutputsConfigCreatePullRequestAutoCloseIssueOmittedByDefaul
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1311,7 +1310,7 @@ func TestGenerateSafeOutputsConfigRepoMemory(t *testing.T) {
 		}}},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1369,7 +1368,7 @@ func TestGenerateSafeOutputsConfigRepoMemoryFilters(t *testing.T) {
 		}}},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 
 	var parsed map[string]any
@@ -1406,7 +1405,7 @@ func TestGenerateSafeOutputsConfigNoRepoMemory(t *testing.T) {
 		Slices: FeatureSlices{Memory: memory.Config{Repo: nil}},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1430,7 +1429,7 @@ func TestGenerateSafeOutputsConfigEmptyRepoMemory(t *testing.T) {
 		}}},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1454,7 +1453,7 @@ func TestGenerateSafeOutputsConfigReplyToPullRequestReviewComment(t *testing.T) 
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1486,7 +1485,7 @@ func TestGenerateSafeOutputsConfigReplyToPullRequestReviewCommentWithTarget(t *t
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1531,7 +1530,7 @@ func TestGenerateSafeOutputsConfigClosePullRequest(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1570,7 +1569,7 @@ func TestGenerateSafeOutputsConfigClosePullRequestStaged(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1597,7 +1596,7 @@ func TestGenerateSafeOutputsConfigDeduplicateByTitleBool(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1623,7 +1622,7 @@ func TestGenerateSafeOutputsConfigDeduplicateByTitleFalse(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1649,7 +1648,7 @@ func TestGenerateSafeOutputsConfigDeduplicateByTitleInt(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1676,7 +1675,7 @@ func TestGenerateSafeOutputsConfigDeduplicateByTitleExpression(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1701,7 +1700,7 @@ func TestGenerateSafeOutputsConfigDeduplicateByTitleNil(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1728,7 +1727,7 @@ func TestGenerateSafeOutputsConfigMaxBotMentions(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 
@@ -1751,7 +1750,7 @@ func TestGenerateSafeOutputsConfigMaxBotMentionsAbsent(t *testing.T) {
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, result, "Expected non-empty config")
 

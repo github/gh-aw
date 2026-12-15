@@ -11,7 +11,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -49,11 +48,14 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 	return RoutingHistoryBranchPrefix + workflowID, true
 }
 
+func (c *Compiler) adaptiveRoutingActive(data *WorkflowData) bool {
+	return !c.effectiveUseSamples(data) && adaptiveRoutingActive(data)
+}
+
 func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
 		data.Slices.ModelPolicy.AdaptiveRouting &&
-		!data.DryRun &&
-		!data.Slices.WorkflowPolicy.UseSamples
+		!data.Slices.WorkflowPolicy.SamplesEnabled()
 }
 
 // adaptiveRoutingIneligibility returns why the workflow cannot keep a routing history,
@@ -163,7 +165,7 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 		if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && hasOther {
 			warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
 				data.WorkflowID, strings.Join(excluded, ", "))
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
+			c.emitDiagnostic(console.FormatWarningMessageStderr(warning))
 			c.IncrementWarningCount()
 		}
 	}
@@ -375,7 +377,7 @@ func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engi
 }
 
 func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
-	if !adaptiveRoutingActive(data) {
+	if !c.adaptiveRoutingActive(data) {
 		return
 	}
 	yaml.WriteString("      - name: Prepare adaptive routing summary\n")
@@ -411,7 +413,7 @@ func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, dat
 // finalizeAdaptiveRoutingMaxRunTime patches GH_AW_ROUTING_MAX_RUN_TIME_MINUTES in the
 // agent job's prepare step once all workflow jobs and needs edges have been finalized.
 func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
-	if !adaptiveRoutingActive(data) {
+	if !c.adaptiveRoutingActive(data) {
 		return
 	}
 	agentJob, exists := c.jobManager.GetJob(string(constants.AgentJobName))
@@ -429,8 +431,8 @@ func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
 // augmentPermissionsForAdaptiveRouting grants the agent job missing read permissions
 // required by the prepare step without ever overriding explicit
 // denials (permissions: {} or explicit none).
-func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
-	if !adaptiveRoutingActive(data) || permissions.isExplicitEmpty() {
+func (c *Compiler) augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
+	if !c.adaptiveRoutingActive(data) || permissions.isExplicitEmpty() {
 		return
 	}
 	for _, scope := range adaptiveRoutingRequiredReads {
@@ -445,7 +447,7 @@ func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permi
 // and writes through repo-memory's save loop with its own contents: write token.
 // No concurrency group: the save loop converges concurrent writers itself.
 func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
-	if !adaptiveRoutingActive(data) {
+	if !c.adaptiveRoutingActive(data) {
 		return nil
 	}
 	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {
@@ -495,7 +497,7 @@ func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) st
 func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 	var steps []string
 	setupRef := c.resolveActionReference("./actions/setup", data)
-	if setupRef != "" || c.actionMode.IsScript() {
+	if setupRef != "" || c.GetActionMode().IsScript() {
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		steps = append(steps, c.generateSetupStepForJob(pushRoutingHistoryJobName, data, setupRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")...)
@@ -523,10 +525,10 @@ func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 		ContinueOnError: new(false),
 	}, c.getActionPin)...)
 	steps = append(steps, c.buildPushRoutingHistoryScriptStep(data, verifiedCond))
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStepWithJobResult(data))
 	} else if setupRef != "" {
 		steps = append(steps, generateRecordJobResultStep())

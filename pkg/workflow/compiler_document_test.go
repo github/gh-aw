@@ -132,7 +132,7 @@ func TestDocumentRelativeImports(t *testing.T) {
 func parseSourceForCompile(t *testing.T, mode, source, path string) (*Compiler, *WorkflowData) {
 	t.Helper()
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-	compiler.SetDryRun(mode == "dry-run")
+	compiler.dryRun = mode == "dry-run"
 	var data *WorkflowData
 	var err error
 	if mode == "file" || mode == "disk fallback" {

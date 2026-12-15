@@ -135,10 +135,10 @@ Inspect the repository.
 				assert.Contains(t, output, "repository")
 				assert.Contains(t, output, tt.ref)
 				assert.Contains(t, output, "execute outside the sandbox")
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
 				assert.NotContains(t, output, warning)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}
@@ -295,7 +295,7 @@ func TestCheckoutRefWithStepsWarningMergedCheckouts(t *testing.T) {
 					Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: tt.configs, SkipDefault: tt.skipDefault}}, CustomSteps: steps, PreAgentSteps: tt.preAgentSteps,
 				}, "workflow.md")
 			})
-			assert.Equal(t, tt.warn, compiler.GetWarningCount() > 0)
+			assert.Equal(t, tt.warn, compiler.BatchReport().WarningCount > 0)
 			assert.Equal(t, tt.warn, strings.Contains(output, "uses checkout.ref"))
 			if tt.wantName != "" {
 				assert.Contains(t, output, tt.wantName)

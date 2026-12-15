@@ -455,7 +455,7 @@ Artifact names changed between upload-artifact v4 and v5. The `gh aw logs` and `
 | `safe_output.jsonl` | `safe-output` | `safe_output.jsonl` |
 | `agent_output.json` | `agent-output` | `agent_output.json` |
 | `prompt.txt` | `prompt` | `prompt.txt` |
-| `threat-detection.log` | `detection` | `detection.log` (inline engine only) |
+| `threat-detection.log` | `detection` | `detection.log` (historical inline runs only) |
 
 Single-file artifacts are automatically flattened to root level regardless of their artifact directory name. Multi-file artifacts (`firewall-audit-logs`, `agent`, `activation`, `experiment`, and `detection` when the bundled JavaScript detector is enabled) retain their directory structure.
 

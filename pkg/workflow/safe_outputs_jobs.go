@@ -53,7 +53,7 @@ type SafeOutputJobConfig struct {
 // 3. Invoke buildGitHubScriptStep
 // 4. Create Job with standard metadata
 func (c *Compiler) buildSafeOutputJob(data *WorkflowData, config SafeOutputJobConfig) (*Job, error) {
-	safeOutputsJobsLog.Printf("Building safe output job: %s (actionMode=%s)", config.JobName, c.actionMode)
+	safeOutputsJobsLog.Printf("Building safe output job: %s (actionMode=%s)", config.JobName, c.GetActionMode())
 	var steps []string
 	if config.JobName == "upload_assets" && data.SafeOutputs.AuthorizationRequirements["upload_asset"] != nil &&
 		isSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadAssets") {
@@ -165,9 +165,9 @@ func (c *Compiler) buildSafeOutputJob(data *WorkflowData, config SafeOutputJobCo
 
 	// Build the step based on action mode
 	var scriptSteps []string
-	if c.actionMode.UsesExternalActions() && config.ScriptName != "" {
+	if c.GetActionMode().UsesExternalActions() && config.ScriptName != "" {
 		// Use custom action mode (dev or release) if enabled and script name is provided
-		safeOutputsJobsLog.Printf("Using custom action mode (%s) for script: %s", c.actionMode, config.ScriptName)
+		safeOutputsJobsLog.Printf("Using custom action mode (%s) for script: %s", c.GetActionMode(), config.ScriptName)
 		scriptSteps = c.buildCustomActionStep(scriptData, GitHubScriptStepConfig{
 			StepName:                   config.StepName,
 			StepID:                     config.StepID,

@@ -51,12 +51,16 @@ func safeOutputsJobTimeoutMinutes(data *WorkflowData) int {
 // the built-in job default, the built-in default is raised to cover it. When
 // AWF enforces a literal agentTimeout, the implicit default reserves setup and
 // artifact-upload headroom above the padded execution step within runner limits.
-func resolveAgentJobTimeoutValue(data *WorkflowData) string {
+func resolveAgentJobTimeoutValue(data *WorkflowData, useSamples ...bool) string {
 	if override, ok := builtinJobTimeoutOverride(data, string(constants.AgentJobName)); ok {
 		return override
 	}
 	requiredJob := int(constants.DefaultAgentJobTimeout / time.Minute)
-	if agentTimeout := awfEnforcedAgentTimeoutMinutes(data); agentTimeout > 0 {
+	agentTimeout := 0
+	if !effectiveSamplesFlag(data, useSamples...) {
+		agentTimeout = awfEnforcedAgentTimeoutMinutes(data)
+	}
+	if agentTimeout > 0 {
 		runnerMax := agentRunnerMaxTimeoutMinutes(data)
 		paddedStep := addHeadroomWithinCap(agentTimeout, awfStepTimeoutHeadroomMinutes, minPositive(runnerMax, githubActionsMaxStepTimeoutMinutes))
 		if candidate := addHeadroomWithinCap(paddedStep, awfAgentJobHeadroomMinutes, runnerMax); candidate > requiredJob {

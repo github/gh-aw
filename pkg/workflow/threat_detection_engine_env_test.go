@@ -163,7 +163,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			steps := compiler.buildDetectionEngineExecutionStep(tt.data)
+			steps := compiler.buildExternalDetectorExecutionStep(tt.data)
 
 			if len(steps) == 0 {
 				t.Fatal("Expected non-empty steps")
@@ -195,7 +195,7 @@ func TestBuildDetectionEngineExecutionStepDoesNotInheritBYOKProviderHost(t *test
 	const providerHost = "llm.corp.example.com"
 	for _, baseURL := range []string{"", "${{ secrets.PROVIDER_BASE_URL }}", "https://llm.corp.example.com/v1"} {
 		for name, build := range map[string]func(*WorkflowData) []string{
-			"inline":  compiler.buildDetectionEngineExecutionStep,
+
 			"bundled": compiler.buildExternalDetectorExecutionStep,
 		} {
 			t.Run(name+"/"+baseURL, func(t *testing.T) {
@@ -280,7 +280,7 @@ func TestBuildDetectionEngineExecutionStepEmitsNodeSetupForCopilot(t *testing.T)
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			steps := compiler.buildDetectionEngineExecutionStep(tt.data)
+			steps := compiler.buildInstallDetectionEngineForExternalDetectorStep(tt.data)
 			if len(steps) == 0 {
 				t.Fatal("expected non-empty steps")
 			}
@@ -315,7 +315,7 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeActionOverride(t *testing.T)
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
 			}
-			s := strings.Join(compiler.buildDetectionEngineExecutionStep(data), "")
+			s := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
 			if c := strings.Count(s, "- name: Setup Node.js"); c != 1 {
 				t.Fatalf("want exactly one Setup Node.js, got %d.\n%s", c, s)
 			}
@@ -340,7 +340,7 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeVersion(t *testing.T) {
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
 			}
-			steps := strings.Join(compiler.buildDetectionEngineExecutionStep(data), "")
+			steps := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
 			if count := strings.Count(steps, "- name: Setup Node.js"); count != 1 {
 				t.Fatalf("expected one Setup Node.js step, got %d:\n%s", count, steps)
 			}
@@ -362,7 +362,7 @@ func TestBundledDetectorKeepsMainNodePinWhenImportOmitsVersion(t *testing.T) {
 		)},
 	}
 	for name, build := range map[string]func(*WorkflowData) []string{
-		"inline":   compiler.buildDetectionEngineExecutionStep,
+
 		"external": compiler.buildInstallDetectionEngineForExternalDetectorStep,
 	} {
 		if !strings.Contains(strings.Join(build(data), ""), "node-version: '22.13.0'") {
@@ -607,36 +607,6 @@ func TestInstallStepsContainNodeSetup(t *testing.T) {
 	}
 }
 
-func TestBuildDetectionEngineExecutionStepPropagatesHarnessScriptOverride(t *testing.T) {
-	compiler := NewCompiler()
-
-	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		SafeOutputs: &SafeOutputsConfig{
-			ThreatDetection: &ThreatDetectionConfig{
-				EngineConfig: &EngineConfig{
-					ID:            "copilot",
-					HarnessScript: "custom_copilot_harness.cjs",
-				},
-			},
-		},
-	}
-
-	steps := compiler.buildDetectionEngineExecutionStep(data)
-	if len(steps) == 0 {
-		t.Fatal("expected non-empty steps")
-	}
-
-	s := strings.Join(steps, "")
-
-	if !strings.Contains(s, "custom_copilot_harness.cjs") {
-		t.Errorf("expected custom harness script in detection steps, got:\n%s", s)
-	}
-	if strings.Contains(s, "actions/copilot_harness.cjs") {
-		t.Errorf("expected default harness to be replaced by custom override, got:\n%s", s)
-	}
-}
-
 func TestBuildDetectionEngineExecutionStepUsesExplicitCopilotForPi(t *testing.T) {
 	compiler := NewCompiler()
 
@@ -650,7 +620,7 @@ func TestBuildDetectionEngineExecutionStepUsesExplicitCopilotForPi(t *testing.T)
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildDetectionJobSteps(data)
 	if len(steps) == 0 {
 		t.Fatal("expected non-empty steps")
 	}
@@ -682,7 +652,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionEngineExecutionStep(data)
+		steps := compiler.buildDetectionJobSteps(data)
 		if len(steps) == 0 {
 			t.Fatal("expected non-empty steps")
 		}
@@ -693,13 +663,10 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 			t.Errorf("expected 'Copy Copilot CLI to daemon-visible path' step in detection job for arc-dind;\ngot:\n%s", allSteps)
 		}
 
-		// The copilot_harness.cjs invocation must use the daemon-visible path specifically.
-		// Note: constants.GhAwRootDirShell+"/bin/copilot" also appears in the staging step's
-		// copy command ("cp /usr/local/bin/copilot ..."), so checking the harness line
-		// directly avoids a false positive from the staging step.
-		harnessArcDindPath := `copilot_harness.cjs" "` + constants.GhAwRootDirShell + `/bin/copilot"`
+		// The bundled launcher resolves Copilot through the daemon-visible bin directory.
+		harnessArcDindPath := `export PATH="${RUNNER_TEMP}/gh-aw/bin:$PATH"`
 		if !strings.Contains(allSteps, harnessArcDindPath) {
-			t.Errorf("expected copilot_harness.cjs to be invoked with daemon-visible path %q for arc-dind;\ngot:\n%s", harnessArcDindPath, allSteps)
+			t.Errorf("expected bundled launcher to export daemon-visible PATH %q for arc-dind;\ngot:\n%s", harnessArcDindPath, allSteps)
 		}
 		if strings.Contains(allSteps, `copilot_harness.cjs" `+constants.CopilotBinaryPath) {
 			t.Errorf("copilot_harness.cjs must NOT be invoked with %q for arc-dind (ENOENT inside chroot);\ngot:\n%s", constants.CopilotBinaryPath, allSteps)
@@ -715,7 +682,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionEngineExecutionStep(data)
+		steps := compiler.buildDetectionJobSteps(data)
 		if len(steps) == 0 {
 			t.Fatal("expected non-empty steps")
 		}
@@ -732,9 +699,9 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 		if !strings.Contains(allSteps, `cp "$GH_AW_COPILOT_SRC" "$GH_AW_COPILOT_BIN"`) {
 			t.Errorf("expected detection execution to stage the Copilot CLI binary in its mounted directory;\ngot:\n%s", allSteps)
 		}
-		mountedCopilotPath := `copilot_harness.cjs" "` + constants.GhAwRootDirShell + `/bin/copilot"`
+		mountedCopilotPath := `export PATH="${RUNNER_TEMP}/gh-aw/bin:$PATH"`
 		if !strings.Contains(allSteps, mountedCopilotPath) {
-			t.Errorf("expected detection harness to use mounted Copilot CLI path %q;\ngot:\n%s", mountedCopilotPath, allSteps)
+			t.Errorf("expected bundled launcher to export mounted Copilot CLI PATH %q;\ngot:\n%s", mountedCopilotPath, allSteps)
 		}
 		if strings.Contains(allSteps, `copilot_harness.cjs" `+constants.CopilotBinaryPath) {
 			t.Errorf("expected detection harness to avoid fixed path %q;\ngot:\n%s", constants.CopilotBinaryPath, allSteps)
@@ -768,7 +735,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelMappings(t *testing.T) 
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildExternalDetectorExecutionStep(data)
 	if len(steps) == 0 {
 		t.Fatal("expected non-empty detection steps")
 	}
@@ -829,7 +796,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 		},
 	}
 
-	steps := compiler.buildDetectionEngineExecutionStep(data)
+	steps := compiler.buildExternalDetectorExecutionStep(data)
 	if len(steps) == 0 {
 		t.Fatal("expected non-empty detection steps")
 	}
@@ -847,7 +814,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 // compileClaudeOnCopilotDetectionWorkflow compiles a workflow shaped like
 // daily-byok-ollama-test: a Copilot agent whose threat detection runs Claude on
 // the GitHub (Copilot) provider. externalDetector selects the external
-// threat-detect path (gh-aw-detection: true) or inline detection.
+// bundled detector with either value of the deprecated feature flag.
 func compileClaudeOnCopilotDetectionWorkflow(t *testing.T, externalDetector bool) string {
 	t.Helper()
 	workflowPath := filepath.Join(t.TempDir(), "claude-detection.md")
@@ -897,7 +864,7 @@ func TestDetectionClaudeNonAnthropicProviderUsesAPIProxyGateway(t *testing.T) {
 		name             string
 		externalDetector bool
 	}{
-		{name: "inline detection", externalDetector: false},
+		{name: "deprecated flag false", externalDetector: false},
 		{name: "external threat-detect", externalDetector: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

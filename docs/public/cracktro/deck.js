@@ -338,6 +338,59 @@
   .gdl-term { position: absolute; left: 0; right: 0; bottom: 0; height: 158px; padding: 16px 22px; border-top: 2px solid #30363d; background: #010409; font: 500 19px/1.4 var(--mono); color: #9198a1; }
   .gdl-term p { margin: 0; } .gdl-term p + p { margin-top: 6px; color: #e6edf3; white-space: normal; }
   .gdl-term .gd-bad, .gdl-term .gd-ok { font-weight: 700; }
+  /* 13 lines you write. 2,428 you don't. (wfe-): AW factory editor slide; the live editor is the hero, with proportional length bars, job chips and a terminal; code surfaces stay dark in light mode */
+  .slide-head h2.wfe-h { font-size: 76px; }
+  .wfe-ed { position: absolute; left: 110px; top: 262px; width: 900px; height: 710px; border-radius: 20px; background: #0d1117; border: 2px solid #30363d; overflow: hidden; color: #e6edf3;
+    box-shadow: 0 30px 120px #0008; transition: border-color .25s, box-shadow .25s; }
+  .wfe-ed:focus-within { border-color: #bc8cff; box-shadow: 0 0 0 4px #bc8cff44, 0 30px 120px #0008; }
+  .wfe-bar { height: 62px; padding: 0 12px 0 22px; display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #30363d; font: 500 19px/1 var(--mono); color: #9198a1; }
+  .wfe-bar b { color: #f0f6fc; font-weight: 600; }
+  .wfe-bar .sp { flex: 1; }
+  .wfe-btn { height: 40px; padding: 0 14px; border: 2px solid #30363d; border-radius: 10px; background: #161b22; color: #e6edf3; font: 600 17px/1 var(--mono); }
+  .wfe-btn[aria-pressed="true"] { border-color: #bc8cff; background: #2b1d4a; color: #f0f6fc; }
+  .wfe-btn:hover, .wfe-btn:focus-visible { border-color: #bc8cff; outline: none; }
+  .wfe-run { border-color: #a371f7; background: #3c1e70; color: #f0f6fc; }
+  .wfe-run:hover, .wfe-run:focus-visible { background: #8957e5; }
+  .wfe-run[disabled] { opacity: .6; }
+  .wfe-code { position: absolute; left: 0; right: 0; top: 64px; bottom: 46px; overflow: hidden; }
+  .wfe-gut { position: absolute; left: 0; top: 0; width: 56px; padding-top: 16px; font: 500 26px/36px var(--mono); color: #656c76; text-align: right; }
+  .wfe-gut span { display: block; height: 36px; } .wfe-gut span.bad { color: #ffa657; }
+  .wfe-hl, .wfe-ta { position: absolute; left: 76px; top: 0; right: 0; bottom: 0; margin: 0; padding: 16px 22px 16px 0; border: 0; font: 500 26px/36px var(--mono); white-space: pre; overflow: auto; tab-size: 2; }
+  .wfe-hl { color: #e6edf3; pointer-events: none; overflow: hidden; }
+  .wfe-hl div { height: 36px; padding-left: 8px; }
+  .wfe-hl .k { color: #ff7b72; } .wfe-hl .v { color: #a5d6ff; } .wfe-hl .d { color: #656c76; }
+  .wfe-hl div.bad { background: #3d1d0066; box-shadow: inset 4px 0 #ffa657; }
+  .wfe-ta { padding-left: 8px; color: transparent; background: transparent; caret-color: #f0f6fc; resize: none; outline: none; }
+  .wfe-ta::selection { background: #bc8cff55; }
+  .wfe-st { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; padding: 0 22px; display: flex; align-items: center; gap: 12px; border-top: 2px solid #30363d; background: #010409;
+    font: 500 17px/1 var(--mono); color: #9198a1; }
+  .wfe-st i { width: 10px; height: 10px; border-radius: 50%; background: #656c76; flex: none; }
+  .wfe-st.ld i { background: #d29922; } .wfe-st.ok i { background: #3fb950; } .wfe-st.bad i { background: #ffa657; }
+  .wfe-st .sp { margin-left: auto; color: #656c76; }
+  .wfe-out { position: absolute; left: 1070px; top: 262px; width: 740px; height: 710px; color: light-dark(#1f2328, #f0f6fc); }
+  .wfe-lab { display: block; font: 500 19px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: light-dark(#59636e, #9198a1); }
+  .wfe-big { display: block; margin-top: 14px; font: 700 112px/1 var(--mono); transition: color .25s; }
+  .wfe-big.ok { color: light-dark(#8250df, #d2a8ff); } .wfe-big.bad { color: light-dark(#bc4c00, #ffa657); }
+  .wfe-sub { margin: 12px 0 0; font: 500 23px/1.3 var(--mono); color: light-dark(#59636e, #9198a1); }
+  .wfe-bars { position: absolute; left: 0; top: 262px; width: 740px; }
+  .wfe-row + .wfe-row { margin-top: 22px; }
+  .wfe-rl { display: flex; justify-content: space-between; gap: 16px; font: 500 18px/1 var(--mono); color: light-dark(#59636e, #9198a1); }
+  .wfe-rl b { color: light-dark(#1f2328, #f0f6fc); font-weight: 600; }
+  .wfe-trk { margin-top: 10px; height: 30px; border-radius: 6px; background: light-dark(#eaeef2, #161b22); }
+  .wfe-trk.dash { background: none; outline: 2px dashed light-dark(#afb8c1, #3d444d); outline-offset: -2px; }
+  .wfe-fill { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #8957e5, #bc8cff); transition: width 1.1s cubic-bezier(.2,.9,.25,1), opacity .4s; }
+  .wfe-fill.src { background: light-dark(#1f2328, #f0f6fc); }
+  .wfe-fill.ghost { opacity: .22; }
+  .wfe-jobs { position: absolute; left: 0; top: 432px; width: 740px; display: flex; flex-wrap: nowrap; gap: 8px; overflow: hidden; min-height: 33px; }
+  .wfe-jobs span { padding: 7px 9px; border: 2px solid light-dark(#d0d7de, #30363d); border-radius: 10px; background: light-dark(#ffffff, #0d1117); font: 500 15px/1 var(--mono);
+    color: light-dark(#1f2328, #e6edf3); white-space: nowrap; transition: opacity .25s, border-color .25s; }
+  .wfe-jobs.on span { border-color: #a371f7; } .wfe-jobs.dim span { opacity: .3; }
+  .wfe-term { position: absolute; left: 0; right: 0; bottom: 0; height: 200px; padding: 16px 22px; border-radius: 18px; border: 2px solid #30363d; background: #010409; font: 500 19px/1.4 var(--mono);
+    color: #9198a1; overflow: hidden; }
+  .wfe-term p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .wfe-term p + p { margin-top: 6px; color: #e6edf3; }
+  .wfe-term .ok { color: #3fb950; font-weight: 700; } .wfe-term .bad { color: #ffa657; font-weight: 700; }
+  .dhm-cap.wfe-cap { left: 110px; }
+  @media (prefers-reduced-motion: reduce) { .wfe-fill { transition: none; } }
   /* guide: persona optimization */
   .gdp-chip { left: 40px; width: 360px; height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 23px; font-size: 22px; font-variation-settings: "wght" 540, "wdth" var(--wdth); }
   .gdp-chip svg { width: 22px; height: 22px; fill: #9198a1; flex: none; } .gdp-chip.on svg { fill: #4493f8; }
@@ -1448,8 +1501,8 @@
   .mc-tok { fill: #e6edf3; font: 600 16px var(--mono); text-anchor: end; opacity: 0; transition: opacity .3s; } .mc-run.seen .mc-tok { opacity: 1; }
   .sfl-row.mc-find { opacity: 0; } .sfl-row.mc-find.seen { opacity: 1; } .mc-find .k { fill: #9198a1; }
   /* --- deterministic ops --- */
-  .dto .slide-head h2 { --lg: #e3b341; }
-  .dto .sfl-row .ok { fill: #e3b341; }
+  .dto .slide-head h2 { --lg: #e3b341; font-size: 80px; }
+  .dto .mra-lane.on { fill: #f0f6fc; }
   .dto-band { fill: #d2992214; stroke: #d29922; stroke-width: 2; stroke-dasharray: 8 6; opacity: 0; transition: opacity .5s; } .dto-band.on { opacity: 1; }
   .dto-sec rect { fill: transparent; stroke: #3d444d; stroke-width: 2; stroke-dasharray: 6 6; transition: all .4s; }
   .dto-sec text { fill: #9198a1; font: 600 15px var(--mono); letter-spacing: .08em; }
@@ -1463,7 +1516,6 @@
   .dto-file { opacity: 0; transition: opacity .6s .6s; } .dto-file.on { opacity: 1; }
   .dto-file rect { fill: #1f6feb14; stroke: #4493f8; stroke-width: 1.5; stroke-dasharray: 5 4; }
   .dto-file .fp { fill: #79c0ff; font: 600 15px var(--mono); } .dto-file .fj { fill: #9198a1; font: 500 14px var(--mono); } .dto-file .tg { fill: #79c0ff; font: 600 13px var(--mono); text-anchor: end; letter-spacing: .06em; }
-  .dto-file .cap { fill: #9198a1; font: 500 15px var(--sans); text-anchor: middle; }
   .dto-dial { position: absolute; left: 1240px; top: 44px; width: 620px; height: 250px; overflow: visible; font-family: var(--sans); }
   .dto-dial .tk { stroke: #0d1117; stroke-width: 3; } .dto-dial .tk.mj { stroke-width: 4; }
   .dto-dial .gh { opacity: 0; transition: opacity .5s; } .dto-dial .gh.on { opacity: .45; }
@@ -1472,12 +1524,23 @@
   .dto-row .tg { font: 600 13px var(--mono); text-anchor: end; letter-spacing: .06em; fill: #c297ff; }
   .dto-row.hot rect { stroke: #d29922; fill: #d2992218; } .dto-row.hot .tg { fill: #d29922; }
   .dto-row.det rect { stroke: #4493f8; fill: #1f6feb22; } .dto-row.det .tg { fill: #79c0ff; }
-  .dto-tok { fill: #e6edf3; font: 600 16px var(--mono); text-anchor: end; }
+  .dto-b { fill: #8957e5; opacity: 0; transition: opacity .2s, fill .3s; } .dto-b.seen { opacity: 1; } .dto-b.rep { fill: #d29922; }
+  .dto-id { fill: #d1d7e0; font: 600 17px var(--mono); }
+  .dto-lab { font: 600 14px var(--mono); letter-spacing: .06em; text-anchor: middle; }
+  .dto-pop { opacity: 0; transition: opacity .5s; } .dto-pop.on { opacity: 1; }
+  .dto-f1 { fill: #e3b341; font: 600 19px var(--mono); } .dto-f2 { fill: #f0f6fc; font: 600 19px var(--mono); } .dto-f3 { fill: #9198a1; font: 500 16px var(--mono); }
+  .dto-tag rect { fill: #d2992222; stroke: #d29922; stroke-width: 1.5; } .dto-tag text { fill: #e3b341; font: 700 13px var(--mono); letter-spacing: .12em; text-anchor: middle; }
   .dto-mlab { fill: #9198a1; font: 500 16px var(--mono); }
-  .dto-mv { fill: #f0f6fc; font: 700 20px var(--mono); text-anchor: end; }
-  .dto-m { transition: width 1.4s cubic-bezier(.3,0,.2,1); }
+  .dto-mv { fill: #f0f6fc; font: 700 20px var(--mono); }
+  .dto-q { fill: #9198a1; font: 700 22px var(--mono); }
   .dto-big { fill: #e3b341; font: 700 64px var(--display); text-anchor: middle; opacity: 0; transition: opacity .5s; } .dto-big.on { opacity: 1; }
   .dto-cap { fill: #9198a1; font: 500 16px var(--mono); text-anchor: middle; }
+  .dto-pk { fill: #e3b341; font: 700 104px var(--display); text-anchor: middle; }
+  .dto-pc { fill: #d1d7e0; font: 500 18px var(--mono); text-anchor: middle; }
+  .dto-turns { fill: #f0f6fc; font: 600 22px var(--mono); text-anchor: middle; }
+  .dto-out .ao-svg, .dto-out .dto-dial { opacity: 0; transition: opacity .4s; }
+  .dto-snap *, .dto-snap *::before, .dto-snap *::after { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { .dto * { transition: none !important; } }
   .isa { --lg: #d2a8ff; }
   .isa-card { fill: #0d1117e8; stroke: #3d444d; stroke-width: 2; transition: stroke .4s, opacity .6s, filter .4s; }
   .isa-box.on .isa-card { stroke: #ab7df8; filter: drop-shadow(0 0 10px #8957e566); }
@@ -3377,32 +3440,52 @@
   .an-call p { margin: 0; font-size: 21px; line-height: 1.3; color: #d1d7e0; }
   .an-call p code { font: 500 18px var(--mono); color: var(--c); }
 
-  /* --- compatible with actions --- */
-  .cwa .slide-head h2 { --lg: #5fed83; }
-  .cwa-file { position: absolute; left: 110px; top: 280px; width: 880px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; }
-  .cwa-file .file { height: 52px; box-sizing: border-box; padding: 0 24px; display: flex; align-items: center; border-bottom: 1px solid #3d444d; font: 500 19px/1 var(--mono); color: #d1d7e0; }
-  .cwa-file .file span { margin-left: auto; color: #656c76; font-size: 15px; letter-spacing: .14em; }
-  .cwa-code { position: relative; padding: 14px 0; font: 500 20px/28px var(--mono); white-space: pre; }
-  .cwa-ln { position: relative; z-index: 1; padding: 0 26px; height: 28px; opacity: .45; transition: opacity .5s; }
-  .cwa-ln.on { opacity: 1; }
-  .cwa-ln .no { display: inline-block; width: 34px; color: #656c76; }
-  .cwa-band { position: absolute; left: 0; right: 0; height: 28px; background: color-mix(in srgb, var(--c) 10%, transparent); border-left: 4px solid var(--c); opacity: 0; transition: opacity .5s, background .5s, box-shadow .5s; }
-  .cwa-band.on { opacity: 1; }
-  .cwa-band.hot { background: color-mix(in srgb, var(--c) 26%, transparent); box-shadow: inset 0 0 40px -12px color-mix(in srgb, var(--c) 33%, transparent); }
-  .cwa-band b { position: absolute; right: 14px; top: 3px; min-width: 22px; height: 22px; border-radius: 99px; background: var(--c); color: #0d1117; font: 700 14px/22px var(--mono); text-align: center; }
-  .cwa-grid { position: absolute; left: 1040px; top: 280px; width: 780px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; }
-  .cwa-tile { position: relative; height: 140px; box-sizing: border-box; padding: 16px 18px 0 70px; border-radius: 16px; background: #161b22e8; border: 1px solid #3d444d;
-    opacity: 0; transform: translateY(18px) scale(.97); transition: opacity .6s, transform .7s cubic-bezier(.2,.9,.2,1), border-color .5s, box-shadow .5s; }
-  .cwa-tile.on { opacity: 1; transform: none; }
-  .cwa-tile.hot { border-color: var(--c); box-shadow: 0 0 50px -16px color-mix(in srgb, var(--c) 33%, transparent); }
-  .cwa-tile .n { position: absolute; left: 18px; top: 18px; width: 36px; height: 36px; border-radius: 10px; background: var(--c); color: #0d1117; font: 700 18px/36px var(--mono); text-align: center; }
-  .cwa-tile h3 { margin: 0 0 4px; font-size: 26px; line-height: 1.15; color: #f0f6fc; }
-  .cwa-tile code { display: block; margin-bottom: 6px; font: 500 16px/1.2 var(--mono); color: var(--c); }
-  .cwa-tile p { margin: 0; font-size: 18px; line-height: 1.3; color: #d1d7e0; }
-  .cwa-msg { position: absolute; left: 110px; right: 100px; top: 908px; height: 84px; box-sizing: border-box; padding: 0 34px; display: flex; align-items: center; gap: 28px; border-radius: 18px;
-    background: #2ea0431f; border: 1px solid #2ea04366; opacity: 0; transform: translateY(16px); transition: opacity .7s, transform .8s cubic-bezier(.2,.9,.2,1); }
-  .cwa-msg.on { opacity: 1; transform: none; }
-  .cwa-msg span { font: 500 26px/1.35 var(--mono); color: #9198a1; }
+  /* --- reuse your CI: a boundary map of one compiled run --- */
+  .cwa { --cw-ink: light-dark(#1f2328, #f0f6fc); --cw-mut: light-dark(#59636e, #9198a1); --cw-card: light-dark(#ffffff, #161b22); --cw-line: light-dark(#d1d9e0, #3d444d);
+    --cw-run: light-dark(#f6f8fa, #0d1117); --cw-cmp: light-dark(#1a7f37, #3fb950); --cw-id: light-dark(#0969da, #4493f8); --cw-int: light-dark(#8250df, #ab7df8); --cw-sb: light-dark(#9a6700, #e3b341); }
+  .cwa .slide-head { top: 66px; }
+  .cwa .slide-head h2 { --lg: #e3b341; font-size: 76px; line-height: 1; }
+  .cwa .slide-head h2 .line { display: block; }
+  .cwa-g { position: absolute; top: 290px; font: 600 20px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--c); opacity: .35; transition: opacity .5s; }
+  .cwa-g.on { opacity: 1; }
+  .cwa-card { position: absolute; height: 96px; box-sizing: border-box; padding: 16px 20px 0 22px; border-radius: 14px; background: var(--cw-card); border: 1px solid var(--cw-line);
+    border-left: 6px solid var(--c); opacity: .3; transition: opacity .5s, box-shadow .5s, border-color .5s; }
+  .cwa-card.on { opacity: 1; border-color: var(--c); box-shadow: 0 0 44px -14px var(--c); }
+  .cwa-card h3 { margin: 0 0 8px; font-size: 26px; line-height: 1.1; color: var(--cw-ink); white-space: nowrap; }
+  .cwa-card code { display: block; font: 500 19px/1.2 var(--mono); color: var(--c); white-space: nowrap; overflow: hidden; }
+  .cwa-card i { position: absolute; right: 14px; top: 14px; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: var(--cw-card); font: 700 19px/30px var(--sans);
+    font-style: normal; text-align: center; opacity: 0; transform: scale(.4); transition: opacity .4s, transform .5s cubic-bezier(.2,1.6,.4,1); }
+  .cwa.peak .cwa-card i { opacity: 1; transform: none; }
+  .cwa.peak .cwa-card.on { border-color: var(--cw-line); border-left-color: var(--c); box-shadow: none; }
+  .cwa.peak .cwa-w.on { opacity: .5; }
+  .cwa-g small { margin-left: 18px; font: 500 17px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--cw-mut); }
+  .cwa-run { position: absolute; left: 620px; top: 470px; width: 680px; height: 424px; box-sizing: border-box; border-radius: 16px; background: var(--cw-run); border: 2px solid var(--cw-line); }
+  .cwa-run .file { height: 48px; box-sizing: border-box; padding: 0 20px 0 44px; display: flex; align-items: center; border-bottom: 1px solid var(--cw-line); font: 500 19px/1 var(--mono); color: var(--cw-ink); }
+  .cwa-run .file span { margin-left: auto; color: var(--cw-mut); font-size: 16px; letter-spacing: .1em; text-transform: uppercase; }
+  .cwa-spine { position: absolute; left: 18px; top: 60px; bottom: 34px; width: 3px; border-radius: 2px; background: var(--cw-line); }
+  .cwa-job { position: absolute; left: 38px; right: 22px; box-sizing: border-box; padding: 0 16px; border-radius: 10px; border: 1px solid var(--cw-line); font: 500 20px/44px var(--mono); color: var(--cw-ink); }
+  .cwa-job em { float: right; font-style: normal; font-size: 16px; color: var(--cw-mut); }
+  .cwa-steps { position: absolute; left: 16px; right: 16px; top: 44px; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; border: 2px solid var(--cw-line);
+    font: 500 18px/40px var(--mono); color: var(--cw-mut); transition: border-color .5s, color .5s, background .5s; }
+  .cwa-steps.on { border-color: var(--c); color: var(--cw-ink); background: color-mix(in srgb, var(--c) 10%, transparent); }
+  .cwa-sb { position: absolute; left: 16px; right: 16px; top: 96px; height: 72px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; border: 2px dashed var(--cw-line);
+    display: flex; align-items: center; gap: 12px; font: 600 19px/1.2 var(--mono); color: var(--cw-mut); transition: box-shadow .6s, background .6s, border-color .6s, color .6s; }
+  .cwa.peak .cwa-sb { border-color: var(--cw-sb); color: var(--cw-sb); background: color-mix(in srgb, var(--cw-sb) 14%, transparent); box-shadow: 0 0 46px -10px var(--cw-sb); }
+  .cwa-sb span { margin-left: auto; font-weight: 500; font-size: 16px; color: var(--cw-mut); }
+  .cwa-note { position: absolute; top: 732px; width: 430px; margin: 0; font-size: 21px; line-height: 1.35; color: var(--cw-mut); opacity: 0; transition: opacity .6s; }
+  .cwa-note b { color: var(--c); font-weight: 600; }
+  .cwa-note.on { opacity: 1; }
+  .cwa-svg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
+  .cwa-w { fill: none; stroke: var(--c); stroke-width: 3; stroke-linejoin: round; opacity: .22; transition: opacity .5s; }
+  .cwa-w.on { opacity: 1; }
+  .cwa-w.lane { visibility: hidden; }
+  .cwa-p { fill: var(--c); visibility: hidden; }
+  .cwa-p.halo { opacity: .3; }
+  .cwa-tally { position: absolute; left: 110px; right: 110px; top: 928px; height: 80px; box-sizing: border-box; padding: 0 32px; display: flex; align-items: center; gap: 40px; border-radius: 16px;
+    border: 1px solid var(--cw-line); background: var(--cw-card); font: 600 28px/1 var(--sans); color: var(--cw-ink); opacity: 0; transform: translateY(14px); transition: opacity .6s, transform .7s cubic-bezier(.2,.9,.2,1); }
+  .cwa.peak .cwa-tally { opacity: 1; transform: none; }
+  .cwa-tally b { color: var(--cw-cmp); } .cwa-tally .nw b { color: var(--cw-sb); }
+  .cwa-tally .nw { margin-left: auto; }
 
   /* --- cost management --- */
   .cm .slide-head h2 { --lg: #e3b341; }
@@ -5684,142 +5767,118 @@
     });
   }
 
-  // Reuse your CI: a synthetic workflow mixes the agent with environments, self-hosted runners, Microsoft Entra ID
-  // and HashiCorp Vault through OIDC, GitHub App tokens, marketplace actions, custom jobs and chat bots; all Actions infrastructure is reused
+  // Reuse your CI: a boundary map of one compiled run. Eight pieces a platform team already owns (compute, identity,
+  // integration) wire into a plain Actions run and light up group by group; the agent sandbox is the only new box.
+  // The workflow, names and wiring are illustrative.
   {
     resetIndex();
-    const TILES = [
-      ["env", "#3fb950", "Environments", "environment: production", "Required reviewers and environment secrets gate the run."],
-      ["run", "#3fb950", "Runners", "runs-on:", "GitHub-hosted, larger or self-hosted runners and runner groups."],
-      ["entra", "#3fb950", "Microsoft Entra ID", "azure/login", "OIDC federation into Azure: no long-lived cloud keys."],
-      ["vault", "#3fb950", "HashiCorp Vault", "hashicorp/vault-action", "Fetch secrets with the job's own OIDC identity."],
-      ["app", "#3fb950", "GitHub Apps", "create-github-app-token", "Short-lived, scoped installation tokens instead of PATs."],
-      ["mkt", "#3fb950", "Marketplace actions", "uses:", "Any existing action: setup, cache, scan, sign, deploy."],
-      ["job", "#3fb950", "Custom jobs", "jobs: + needs:", "Build, deploy or gate around the agent in extra jobs."],
-      ["bot", "#3fb950", "Workflow calls", "uses: reusable workflow", "Call existing workflows for Slack, Teams and other bots."],
+    const CW_C = { run: "var(--cw-ink)", cmp: "var(--cw-cmp)", id: "var(--cw-id)", int: "var(--cw-int)" };
+    const CW_ORDER = ["run", "cmp", "id", "int"];
+    const CW_LAST = 4;
+    const CW_PERIOD = 1700;
+    // [group, left, top, width, title, code]
+    const CW_CARDS = [
+      ["cmp", 620, 330, 330, "Runners", "runs-on: self-hosted"],
+      ["cmp", 970, 330, 330, "Environment", "environment: production"],
+      ["id", 110, 330, 430, "Microsoft Entra ID", "azure/login · OIDC"],
+      ["id", 110, 470, 430, "HashiCorp Vault", "hashicorp/vault-action"],
+      ["id", 110, 610, 430, "GitHub App token", "create-github-app-token"],
+      ["int", 1380, 330, 430, "Marketplace action", "actions/setup-node@v4"],
+      ["int", 1380, 470, 430, "Custom deploy job", "needs: detection"],
+      ["int", 1380, 610, 430, "Reusable workflow", "uses: …/chatops.yml"],
     ];
-    const K = "#ff7b72",
-      D = "#656c76",
-      V = "#a5d6ff",
-      T = "#f0f6fc";
-    // [text parts, tile index or -1]
-    const LINES = [
-      [[["---", D]], -1],
-      [
-        [
-          ["on: ", K],
-          ["pull_request", V],
-        ],
-        -1,
-      ],
-      [
-        [
-          ["environment: ", K],
-          ["production", V],
-        ],
-        0,
-      ],
-      [
-        [
-          ["runs-on: ", K],
-          ["[self-hosted, linux]", V],
-        ],
-        1,
-      ],
-      [[["permissions:", K]], -1],
-      [
-        [
-          ["  id-token: ", K],
-          ["write", V],
-        ],
-        2,
-      ],
-      [[["steps:", K]], -1],
-      [
-        [
-          ["  - uses: ", K],
-          ["azure/login@v2", V],
-        ],
-        2,
-      ],
-      [
-        [
-          ["  - uses: ", K],
-          ["hashicorp/vault-action@v3", V],
-        ],
-        3,
-      ],
-      [
-        [
-          ["  - uses: ", K],
-          ["actions/create-github-app-token@v2", V],
-        ],
-        4,
-      ],
-      [
-        [
-          ["  - uses: ", K],
-          ["actions/setup-node@v4", V],
-        ],
-        5,
-      ],
-      [[["jobs:", K]], -1],
-      [
-        [
-          ["  deploy-preview: ", K],
-          ["{ needs: detection }", V],
-        ],
-        6,
-      ],
-      [[["  notify:", K]], 7],
-      [
-        [
-          ["    needs: ", K],
-          ["deploy-preview", V],
-        ],
-        7,
-      ],
-      [
-        [
-          ["    uses: ", K],
-          ["./.github/workflows/chatops.yml", V],
-        ],
-        7,
-      ],
-      [[["---", D]], -1],
-      [[["# Review the preview deployment and comment", T]], -1],
+    // [group, polyline in stage px]: the run's job lane, then each piece's wire into the job that uses it
+    const CW_WIRES = [
+      ["run", [[641, 532], [641, 878]]],
+      ["cmp", [[785, 426], [785, 450], [641, 450], [641, 532]]],
+      ["cmp", [[1040, 426], [1040, 530]]],
+      ["id", [[540, 378], [590, 378], [590, 653], [677, 653]]],
+      ["id", [[540, 518], [590, 518], [590, 653], [677, 653]]],
+      ["id", [[540, 658], [590, 658], [590, 653], [677, 653]]],
+      ["int", [[1380, 378], [1330, 378], [1330, 653], [1259, 653]]],
+      ["int", [[1276, 799], [1352, 799], [1352, 518], [1380, 518]]],
+      ["int", [[1810, 518], [1846, 518], [1846, 658], [1810, 658]]],
     ];
-    const LH = 28,
-      TOP = 14;
-    const lines = LINES.map(([parts], i) =>
-      h(
-        "div",
-        { class: "cwa-ln" },
-        h("span", { class: "no" }, String(i + 1)),
-        parts.map(([t, c]) => h("span", { style: { color: c } }, t))
-      )
-    );
-    const bandsOf = TILES.map(() => []);
-    const bands = [];
-    LINES.forEach(([, k], i) => {
-      if (k < 0) return;
-      const b = h("div", { class: "cwa-band", "--c": TILES[k][1], style: { top: `${TOP + i * LH}px` } }, h("b", {}, String(k + 1)));
-      bandsOf[k].push([b, i]);
-      bands.push(b);
+    const cwCards = CW_CARDS.map(([g, x, y, w, title, code]) => ({
+      g,
+      el: h("div", { class: "cwa-card", "--c": CW_C[g], style: { left: `${x}px`, top: `${y}px`, width: `${w}px` } }, h("i", { "aria-hidden": "true" }, "✓"), h("h3", {}, title), h("code", {}, code)),
+    }));
+    const cwLabels = [
+      ["cmp", 620, "Compute"],
+      ["id", 110, "Identity"],
+      ["int", 1380, "Integration"],
+    ].map(([g, x, t]) => ({ g, el: h("div", { class: "cwa-g", "--c": CW_C[g], style: { left: `${x}px` } }, t, g === "cmp" ? h("small", {}, "self-hosted needs Linux + Docker") : null) }));
+    const cwSvg = svgElement("svg", { class: "cwa-svg", viewBox: "0 0 1920 1080", "aria-hidden": "true" });
+    const cwWires = CW_WIRES.map(([g, pts], k) => {
+      const seg = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+      const w = {
+        g,
+        pts,
+        seg,
+        len: seg.reduce((a, b) => a + b, 0),
+        off: (k % 3) * 0.22,
+        path: svgElement("path", { class: g === "run" ? "cwa-w lane" : "cwa-w", "--c": CW_C[g], d: "M" + pts.map(p => p.join(" ")).join(" L") }),
+        halo: svgElement("circle", { class: "cwa-p halo", "--c": CW_C[g], r: 13 }),
+        dot: svgElement("circle", { class: "cwa-p", "--c": CW_C[g], r: 6 }),
+      };
+      cwSvg.append(w.path);
+      return w;
     });
-    const tiles = TILES.map(([, c, title, chip, text], i) => h("div", { class: "cwa-tile", "--c": c }, h("div", { class: "n" }, String(i + 1)), h("h3", {}, title), h("code", {}, chip), h("p", {}, text)));
-    const msg = h("div", { class: "cwa-msg" }, h("span", {}, "Same runners, secrets, environments, rulesets and audit log. Custom steps and jobs run outside the agent sandbox."));
-    const N = TILES.length,
-      REVEAL = 0.6,
-      GAP = 0.9,
-      CYCLE = REVEAL + GAP * (N + 1),
-      HOT = 2;
-    let t0 = 0,
-      seen = -1,
-      skip = false;
-    const lit = (k, on) => {
-      tiles[k].classList.toggle("on", on);
-      bandsOf[k].forEach(([b, i]) => (b.classList.toggle("on", on), lines[i].classList.toggle("on", on)));
+    cwWires.forEach(w => cwSvg.append(w.halo, w.dot));
+    const cwPoint = (w, f) => {
+      let d = f * w.len;
+      for (let i = 0; i < w.seg.length; i++) {
+        if (d <= w.seg[i] || i === w.seg.length - 1) {
+          const u = w.seg[i] ? Math.min(1, d / w.seg[i]) : 0,
+            a = w.pts[i],
+            b = w.pts[i + 1];
+          return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+        }
+        d -= w.seg[i];
+      }
+      return w.pts[0];
+    };
+    const cwStepsBox = h("div", { class: "cwa-steps", "--c": CW_C.id }, "your steps · outside the sandbox");
+    const cwRun = h(
+      "div",
+      { class: "cwa-run" },
+      h("div", { class: "file" }, "📄 preview-review.lock.yml", h("span", {}, "generated Actions")),
+      h("div", { class: "cwa-spine" }),
+      h("div", { class: "cwa-job", style: { top: "58px", height: "46px" } }, "activation", h("em", {}, "waits for reviewers")),
+      h("div", { class: "cwa-job", style: { top: "114px", height: "180px" } }, "agent", cwStepsBox, h("div", { class: "cwa-sb" }, "🔒 agent sandbox", h("span", {}, "network firewall"))),
+      h("div", { class: "cwa-job", style: { top: "304px", height: "46px" } }, "detection", h("em", {}, "threat scan")),
+      h("div", { class: "cwa-job", style: { top: "360px", height: "46px" } }, "safe outputs", h("em", {}, "review comment"))
+    );
+    const cwNoteId = h("p", { class: "cwa-note", "--c": CW_C.id, style: { left: "110px" } }, h("b", {}, "Your steps:"), " standard Actions security, as today");
+    const cwNoteInt = h("p", { class: "cwa-note", "--c": CW_C.int, style: { left: "1380px" } }, h("b", {}, "After detection:"), " ordinary Actions jobs");
+    const cwTally = h("div", { class: "cwa-tally" }, h("span", {}, h("b", {}, "✓ 8"), " pieces you already run, unchanged"), h("span", { class: "nw" }, h("b", {}, "+ 1"), " new box: the agent sandbox"));
+    const cwEl = h(
+      "section",
+      { class: "slide cwa" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Illustrative · one compiled run"), h("h2", {}, letters("Eight pieces carry over, "), letters("only the sandbox is new", "l-grad"))),
+      cwLabels.map(l => l.el),
+      cwCards.map(c => c.el),
+      cwRun,
+      cwSvg,
+      cwNoteId,
+      cwNoteInt,
+      cwTally
+    );
+    let cwStep = 0,
+      cwT0 = 0,
+      cwStill = false;
+    const cwHide = () => cwWires.forEach(w => (w.dot.style.visibility = w.halo.style.visibility = "hidden"));
+    const cwShow = k => {
+      cwStep = k;
+      cwT0 = 0;
+      const lit = g => CW_ORDER.indexOf(g) <= k;
+      for (const x of [...cwCards, ...cwLabels]) x.el.classList.toggle("on", lit(x.g));
+      for (const w of cwWires) w.path.classList.toggle("on", lit(w.g));
+      cwStepsBox.classList.toggle("on", k >= 2);
+      cwNoteId.classList.toggle("on", k >= 2);
+      cwNoteInt.classList.toggle("on", k >= 3);
+      cwEl.classList.toggle("peak", k === CW_LAST);
+      cwHide();
     };
     slides.push({
       group: "platform",
@@ -5844,47 +5903,45 @@
         note: "A custom job runs on its own Actions runner after activation, with its own write permissions and a marketplace action, outside the agent's sandbox.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30",
       },
+      id: "reuse-your-ci",
       under: "anatomy",
       notes:
-        "What: An illustrative, synthetic workflow mixing the agent with existing Actions features: environments with required reviewers, hosted, larger or self-hosted runners, OpenID Connect (OIDC) into Microsoft Entra ID, HashiCorp Vault, GitHub App tokens, marketplace actions, custom jobs and reusable workflows.\nWhy: An agentic workflow compiles to plain Actions YAML. Custom steps and jobs run outside the agent's sandbox with standard Actions security, so credentials stay out of the agent's reach.\nWhen: Choose this when your organisation already has Actions infrastructure and approvals it must keep.",
-      enter() {
-        t0 = 0;
-        seen = -1;
-        skip = false;
-        [...lines, ...bands, ...tiles, msg].forEach(e => e.classList.remove("on", "hot"));
-        LINES.forEach(([, tile], i) => {
-          if (tile < 0) lines[i].classList.add("on");
-        });
+        "What: An illustrative boundary map of one compiled run; the workflow, names and wiring are synthetic. Press → to light each group in turn: compute (self-hosted runners and the production environment's reviewers), identity (Microsoft Entra ID and HashiCorp Vault through OpenID Connect (OIDC), and a GitHub App token), then integration (a marketplace action, a custom deploy job after detection and a reusable workflow call).\nWhy: gh aw compile turns the Markdown into a plain GitHub Actions lock file. Your steps and jobs are ordinary Actions steps and jobs: they run outside the agent's firewall sandbox with standard Actions security, so the only new box is the sandbox itself.\nWhen: Use this with platform and security teams that already run runners, vaults and approvals and must keep them.",
+      enter(dir) {
+        cwStill = false;
+        cwShow(dir < 0 ? CW_LAST : 0);
       },
-      steps: () => [seen >= N ? 1 : 0, 1],
+      steps: () => [cwStep, CW_LAST],
       onNext() {
-        if (seen >= N) return false;
-        skip = true;
+        if (cwStep >= CW_LAST) return false;
+        cwShow(cwStep + 1);
+        sfx.pop(cwStep * 2);
         return true;
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        if (skip) ((skip = false), (t0 = Math.min(t0, t - CYCLE * 1000)));
-        const e = (t - t0) / 1000;
-        const n = Math.min(N, Math.floor((e - REVEAL) / GAP));
-        while (seen < n) {
-          seen++;
-          if (seen < N) lit(seen, true);
-          else msg.classList.add("on");
-          sfx.pop(seen * 2);
-        }
-        const hot = e >= CYCLE ? Math.floor((e - CYCLE) / HOT) % N : -1;
-        tiles.forEach((el, i) => el.classList.toggle("hot", hot === i));
-        bandsOf.forEach((list, i) => list.forEach(([b]) => b.classList.toggle("hot", hot === i)));
+      onPrev() {
+        if (cwStep <= 0) return false;
+        cwShow(cwStep - 1);
+        return true;
       },
-      el: h(
-        "section",
-        { class: "slide cwa" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Bring your ecosystem"), h("h2", { class: "pf-h" }, letters("Reuse your "), letters("CI", "l-grad"))),
-        h("div", { class: "cwa-file" }, h("div", { class: "file" }, "📄 .github/workflows/preview-review.md", h("span", {}, "SYNTHETIC")), h("div", { class: "cwa-code" }, bands, lines)),
-        h("div", { class: "cwa-grid" }, tiles),
-        msg
-      ),
+      still() {
+        cwStill = true;
+        cwShow(CW_LAST);
+      },
+      tick(t) {
+        if (cwStill || CracktroDeck.reducedMotion()) return;
+        if (!cwT0) cwT0 = t;
+        const e = t - cwT0,
+          live = e < CracktroDeck.animationLoops() * CW_PERIOD;
+        for (const w of cwWires) {
+          const on = live && (cwStep === CW_LAST || w.g === CW_ORDER[cwStep]);
+          w.dot.style.visibility = w.halo.style.visibility = on ? "visible" : "hidden";
+          if (!on) continue;
+          const u = (e / CW_PERIOD + w.off) % 1,
+            [x, y] = cwPoint(w, u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+          for (const c of [w.dot, w.halo]) (c.setAttribute("cx", x), c.setAttribute("cy", y));
+        }
+      },
+      el: cwEl,
     });
   }
 
@@ -8895,9 +8952,9 @@
           [ex, ey] = p(a1);
         return `<path class="door" d="M${x} ${y}L${sx} ${sy}A${r} ${r} 0 0 1 ${ex} ${ey}"/>`;
       };
-      let b = `<defs><pattern id="ekbG" width="24" height="24" patternUnits="userSpaceOnUse"><path class="gm" d="M24 0H0V24"/></pattern><pattern id="ekbGM" width="120" height="120" patternUnits="userSpaceOnUse"><path class="gM" d="M120 0H0V120"/></pattern>`;
+      let b = `<defs><pattern id="ekbG" width="24" height="24" patternUnits="userSpaceOnUse"><path class="gm" data-cracktro-arrow="ignore" d="M24 0H0V24"/></pattern><pattern id="ekbGM" width="120" height="120" patternUnits="userSpaceOnUse"><path class="gM" data-cracktro-arrow="ignore" d="M120 0H0V120"/></pattern>`;
       b += `<pattern id="ekbHatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V10" stroke="#79c0ff38" stroke-width="2"/></pattern>`;
-      b += `<marker id="ekbAr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 2L10 5L0 8Z" fill="#79c0ff66"/></marker></defs>`;
+      b += `<marker id="ekbAr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path data-cracktro-arrow="ignore" d="M0 2L10 5L0 8Z" fill="#79c0ff66"/></marker></defs>`;
       b += `<rect width="1920" height="1080" fill="url(#ekbG)"/><rect width="1920" height="1080" fill="url(#ekbGM)"/>`;
       // thick outer wall, hatched between the two faces
       b += `<path class="hz" fill-rule="evenodd" d="${room(L, T, R, B)}${room(L + k, T + k, R - k, B - k)}"/>`;
@@ -8918,7 +8975,7 @@
       // dimensions
       b += dimH(L, X1, 1040, "410") + dimH(X1, X2, 1040, "770") + dimH(X2, R, 1040, "440") + dimV(T, Y1, 1835, "410") + dimV(Y1, B, 1835, "440");
       // north arrow + title block
-      b += `<g transform="translate(1420,78)"><circle r="26" class="w2"/><path d="M0 -34L8 0H-8Z" fill="#79c0ff59"/><text class="c" y="-40">N</text></g>`;
+      b += `<g transform="translate(1420,78)"><circle r="26" class="w2"/><path data-cracktro-arrow="ignore" d="M0 -34L8 0H-8Z" fill="#79c0ff59"/><text class="c" y="-40">N</text></g>`;
       b += `<rect class="w2" x="1480" y="34" width="380" height="92"/><path class="w2" d="M1480 82H1860M1700 82V126"/>`;
       b += `<text class="big" x="1496" y="66">ENCLAVE · FOOTPRINT</text><text x="1496" y="110">PLAN · SINGLE USE</text><text x="1716" y="110">DWG EK-01</text>`;
       bp.innerHTML = b;
@@ -9774,14 +9831,14 @@
     );
   }
 
-  // Build The Factory That Works For You: the simplest factory (one person writes, another reviews) gains one role per
-  // step: a review agent, agentic reviewers with the PR Sous Chef, Copilot turning a person's intent into code, then
-  // daily improvers on runners. Each single-repository graph is laid out at design time by Cracktro's vendored MSAGL
-  // layered (Sugiyama) layout and baked below by docs/src/cracktro/diagrams/workflows-process-factory.mjs; nodes glide
-  // between the baked layouts. Then the factory buds copies that stay joined in one growing graph: each repository a
-  // nested subgraph (its own layered layout in a cluster frame), the lineage between them force-laid-out and
-  // edge-bundled; each copy mutates its parent's genome, leaving the slide
-  // for a window-sized layer at 16 and switching to WebGL for 128. Every repository, person and agent is illustrative.
+  // At 128 factories, a person still makes every merge: the simplest factory (one person writes, another reviews) gains
+  // one role per step: a review agent, agentic reviewers with the PR Sous Chef, Copilot turning a person's intent into
+  // code, then daily improvers on runners. Each single-repository graph is laid out at design time by Cracktro's
+  // vendored MSAGL layered (Sugiyama) layout and baked below by docs/src/cracktro/diagrams/workflows-process-factory.mjs;
+  // nodes glide between the baked layouts. Then the factory buds, one repository at a time, into 128 small multiples,
+  // each copy a mutation of its parent's genome; the last step zooms into one copy beside the overview. Everything after
+  // step 4 is plain SVG, so the final frame (PDF export, reduced motion) is a complete static picture. Every repository,
+  // person and agent is illustrative.
   {
     const AG = pickAgent();
     resetIndex();
@@ -9809,10 +9866,9 @@
       { c: [[1.984,2.251],[3.689,0.027],[0.949,3.931],[0.076,6.063],[0.738,1.056],[1.616,-2.292],[0.738,-0.622],[0.398,-4.376],[3.133,3.933],[4.94,0.91],[7.288,3],[8.223,4.937],[8.538,3.276],[9.553,4.937],[10.802,4.483],[10.804,6.16],[7.258,6.62],[1.322,7.181],[-0.641,7.692],[-0.988,10.637],[2.394,8.861],[1.369,10.535],[2.618,11.118],[3.24,12.8],[0.263,12.216],[0.939,13.89],[2.189,14.858],[3.164,17.173],[1.914,16.54],[2.527,18.856],[3.277,20.536],[3.408,22.219],[2.443,0.58],[3.225,-1.648],[6.417,-1.408],[6.192,1.225],[2.883,-3.322],[1.637,-4.796],[2.979,-5.271],[3.347,-7.819],[7.668,-0.871],[8.918,-0.26],[9.834,2.721],[12.214,3.287],[10.168,1.067],[12.891,0.259],[13.465,1.939],[14.715,3.147],[4.224,-3.331],[4.225,-5.008],[4.598,-6.681],[4.598,-8.87],[5.475,-3.809],[6.88,-5.496],[7.978,-3.815],[9.228,-3.716],[5.849,-7.173],[5.849,-9.245],[7.099,-7.668],[8.349,-8.193],[7.099,-10.818],[6.852,-13.291],[8.102,-12.5],[8.103,-14.24],[-2.436,2.716],[-3.015,1.034],[-2.039,-1.712],[-0.414,-2.296],[-3.671,3.158],[-0.721,4.391],[-1.955,4.369],[-1.762,6.054],[-4.758,4.83],[-6,5.532],[-4.718,8.875],[-5.327,7.205],[-2.235,10.031],[-3.473,9.58],[-3.212,11.709],[-7.832,10.613],[-7.784,4.02],[-10.184,0.992],[-10.186,2.67],[-11.435,1.792],[-7.245,5.695],[-6.662,8.278],[-5.966,9.947],[-9.083,9.384],[-9.029,4.338],[-9.03,6.017],[-11.174,4.346],[-12.252,6.578],[-9.817,7.699],[-11.059,9.135],[-12.309,8.257],[-12.31,9.984],[-1.649,-3.382],[-1.649,-5.054],[-3.286,-2.312],[-3.287,-0.643],[-1.749,-6.737],[-0.993,-8.408],[-1.366,-10.089],[-0.738,-13.516],[-4.537,-1.965],[-5.787,-3.422],[-9.29,-2.406],[-10.54,-1.688],[-10.539,-4.321],[-11.789,-5.479],[-11.79,-2.986],[-13.04,-2.569],[-3,-8.085],[-1.437,-11.748],[-4.25,-9.331],[-5.831,-9.335],[-3.922,-11.848],[-2.68,-12.328],[-5.152,-11.009],[-6.402,-11.669],[-1.99,-14.009],[-1.991,-15.683],[-3.24,-14.06],[-4.304,-15.741],[-3.054,-17.923],[-1.838,-19.572],[-3.382,-19.583],[-2.7,-21.255]], e: {"0>64":[0.003,0.053,0.002,0.05,0.002,0.046,0.002,0.043,0.002,0.039,0.002,0.036,0.002,0.032,0.001,0.028,0.001,0.025,0.001,0.021,0.001,0.018,0.001,0.014,0.001,0.011,0,0.007,0,0.004],"0>32":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"64>96":[0.029,0.024,0.057,0.047,0.086,0.071,0.114,0.095,0.143,0.118,0.172,0.142,0.2,0.166,0.229,0.189,0.258,0.213,0.286,0.237,0.3,0.243,0.253,0.186,0.206,0.129,0.159,0.072,0.096,0.024],"0>16":[-0.006,0.079,-0.008,0.093,0.002,-0.109,0.012,-0.312,0.016,-0.39,0.015,-0.355,0.013,-0.319,0.012,-0.284,0.01,-0.248,0.009,-0.213,0.007,-0.177,0.006,-0.142,0.004,-0.106,0.003,-0.071,0.001,-0.035],"32>48":[0.015,0.018,0.029,0.033,0.039,0.026,0.049,0.019,0.075,0.15,0.102,0.287,0.129,0.423,0.155,0.56,0.182,0.696,0.191,0.747,0.158,0.62,0.125,0.493,0.092,0.367,0.058,0.24,0.028,0.117],"64>80":[0.01,-0.26,0.008,-0.303,0.007,-0.347,0.005,-0.391,0.003,-0.412,0.003,-0.375,0.003,-0.338,0.002,-0.302,0.002,-0.265,0.002,-0.228,0.001,-0.191,0.001,-0.154,0.001,-0.117,0,-0.08,0,-0.043],"96>112":[-0.029,0.115,-0.064,0.263,-0.1,0.412,-0.135,0.56,-0.103,0.5,-0.079,0.432,-0.069,0.385,-0.06,0.339,-0.05,0.292,-0.041,0.245,-0.031,0.198,-0.023,0.154,-0.016,0.113,-0.011,0.075,-0.005,0.038],"0>8":[0,-0.001,0,-0.002,0.001,-0.004,0.001,-0.005,0.001,-0.006,0.001,-0.007,0.001,-0.009,0.001,-0.01,0.002,-0.011,0.002,-0.012,0.002,-0.014,0.002,-0.015,0.002,-0.016,0.003,-0.019,0.001,-0.01],"16>24":[0.005,0.091,0.019,0.269,0.033,0.446,0.048,0.623,0.062,0.801,0.076,0.978,0.09,1.155,0.105,1.333,0.119,1.51,0.132,1.677,0.11,1.398,0.088,1.118,0.066,0.839,0.044,0.559,0.022,0.28],"32>40":[0.007,0.142,0.015,0.245,0.023,0.347,0.031,0.45,0.02,0.415,-0.04,0.026,-0.038,-0.038,-0.036,-0.102,-0.033,-0.166,-0.031,-0.23,-0.025,-0.231,-0.017,-0.141,-0.01,-0.052,-0.002,0.038,0.006,0.127],"48>56":[0.004,0.022,0,0.009,-0.004,-0.005,-0.007,-0.013,-0.006,-0.013,-0.006,-0.012,-0.006,-0.012,-0.005,-0.012,-0.005,-0.011,-0.005,-0.011,-0.005,-0.011,-0.004,-0.011,-0.004,-0.01,-0.003,-0.008,-0.001,-0.004],"64>72":[0.008,0.05,0.01,0.078,0.014,0.111,0.017,0.145,0.021,0.179,0.022,0.189,0.02,0.17,0.017,0.151,0.015,0.132,0.013,0.113,0.011,0.094,0.009,0.076,0.007,0.057,0.004,0.038,0.002,0.019],"80>88":[-0.001,-0.01,-0.001,-0.012,-0.001,-0.011,-0.001,-0.01,-0.001,-0.009,-0.001,-0.009,-0.001,-0.008,-0.001,-0.007,0,-0.006,0,-0.005,0,-0.004,0,-0.003,0,-0.003,0,-0.002,0,-0.001],"96>104":[-0.001,0.005,-0.003,0.011,-0.004,0.016,-0.006,0.022,-0.007,0.014,-0.01,-0.03,-0.012,-0.074,-0.015,-0.117,-0.017,-0.161,-0.02,-0.204,-0.022,-0.248,-0.024,-0.292,-0.027,-0.335,-0.02,-0.247,-0.009,-0.118],"112>120":[0.028,0.047,0.057,0.097,0.085,0.148,0.114,0.199,0.143,0.249,0.172,0.3,0.192,0.326,0.198,0.323,0.19,0.298,0.178,0.269,0.16,0.233,0.129,0.187,0.098,0.141,0.067,0.095,0.036,0.049],"0>4":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"8>12":[-0.003,0.063,-0.003,0.041,-0.003,0.018,-0.003,-0.004,-0.003,-0.026,-0.003,-0.048,-0.003,-0.071,-0.003,-0.093,-0.003,-0.115,-0.003,-0.137,-0.003,-0.16,-0.003,-0.15,-0.002,-0.107,-0.001,-0.064,0,-0.021],"16>20":[-0.001,-0.018,-0.004,-0.067,-0.006,-0.117,-0.009,-0.167,-0.012,-0.216,-0.014,-0.266,-0.017,-0.316,-0.019,-0.365,-0.022,-0.415,-0.024,-0.452,-0.023,-0.416,-0.018,-0.333,-0.014,-0.25,-0.009,-0.166,-0.005,-0.083],"24>28":[-0.058,0.131,-0.108,0.258,-0.159,0.386,-0.209,0.513,-0.26,0.64,-0.298,0.743,-0.268,0.669,-0.239,0.596,-0.209,0.522,-0.179,0.448,-0.149,0.374,-0.12,0.301,-0.09,0.227,-0.06,0.153,-0.03,0.079],"32>36":[-0.003,-0.004,-0.006,-0.007,-0.009,-0.011,-0.012,-0.014,-0.014,-0.018,-0.017,-0.022,-0.02,-0.025,-0.023,-0.029,-0.026,-0.032,-0.029,-0.036,-0.032,-0.039,-0.035,-0.043,-0.037,-0.046,-0.026,-0.034,-0.014,-0.018],"40>44":[-0.014,0.103,-0.021,0.176,-0.027,0.249,-0.034,0.322,-0.041,0.395,-0.044,0.431,-0.039,0.388,-0.035,0.345,-0.031,0.302,-0.026,0.259,-0.022,0.216,-0.018,0.173,-0.013,0.129,-0.009,0.086,-0.004,0.043],"48>52":[-0.001,-0.013,-0.001,-0.025,-0.001,-0.024,-0.001,-0.022,-0.001,-0.02,-0.001,-0.018,-0.001,-0.016,-0.001,-0.015,-0.001,-0.013,-0.001,-0.011,0,-0.009,0,-0.007,0,-0.005,0,-0.004,0,-0.002],"56>60":[0.006,0.025,0.016,0.064,0.025,0.096,0.033,0.127,0.042,0.159,0.05,0.19,0.046,0.173,0.041,0.153,0.036,0.134,0.031,0.115,0.025,0.096,0.02,0.077,0.015,0.058,0.01,0.038,0.005,0.019],"64>68":[0,-0.003,0,-0.007,0,-0.016,0,-0.017,0,-0.017,0,-0.018,0,-0.019,0,-0.019,0,-0.02,0,-0.021,0,-0.021,0,-0.017,0,-0.012,0,-0.008,0,-0.004],"72>76":[0.012,-0.065,0.013,-0.068,0.012,-0.063,0.011,-0.059,0.01,-0.054,0.009,-0.049,0.008,-0.044,0.007,-0.039,0.006,-0.034,0.006,-0.029,0.005,-0.024,0.004,-0.02,0.003,-0.015,0.002,-0.01,0.001,-0.005],"80>84":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"88>92":[-0.018,-0.043,-0.041,-0.111,-0.064,-0.18,-0.087,-0.248,-0.11,-0.317,-0.133,-0.385,-0.147,-0.426,-0.131,-0.379,-0.115,-0.331,-0.098,-0.284,-0.082,-0.237,-0.065,-0.189,-0.049,-0.142,-0.033,-0.095,-0.016,-0.047],"96>100":[-0.059,0.044,-0.125,0.13,-0.192,0.216,-0.259,0.303,-0.326,0.389,-0.381,0.431,-0.386,0.339,-0.38,0.245,-0.365,0.15,-0.351,0.056,-0.337,-0.039,-0.309,-0.113,-0.232,-0.087,-0.155,-0.06,-0.078,-0.03],"104>108":[0.078,-0.6,0.153,-1.192,0.161,-1.267,0.149,-1.169,0.137,-1.072,0.124,-0.974,0.112,-0.877,0.099,-0.78,0.087,-0.682,0.074,-0.585,0.062,-0.487,0.05,-0.39,0.037,-0.292,0.025,-0.195,0.012,-0.097],"112>116":[0.001,-0.003,0.003,-0.007,0.003,-0.007,0.003,-0.007,0.003,-0.007,0.003,-0.007,0.003,-0.007,0.003,-0.008,0.003,-0.008,0.003,-0.008,0.003,-0.007,0.002,-0.005,0.002,-0.004,0.001,-0.003,0.001,-0.001],"120>124":[-0.023,0.084,-0.054,0.201,-0.083,0.312,-0.113,0.424,-0.142,0.535,-0.143,0.535,-0.128,0.481,-0.113,0.426,-0.098,0.371,-0.083,0.317,-0.068,0.262,-0.053,0.207,-0.038,0.153,-0.023,0.098,-0.012,0.049],"0>2":[-0.001,-0.01,-0.003,-0.019,-0.003,-0.024,-0.003,-0.022,-0.003,-0.02,-0.002,-0.019,-0.002,-0.017,-0.002,-0.015,-0.002,-0.013,-0.001,-0.011,-0.001,-0.009,-0.001,-0.007,-0.001,-0.006,0,-0.004,0,-0.002],"4>6":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"8>10":[-0.001,0.075,0,0.084,0.002,0.093,0.003,0.101,0.004,0.11,0.005,0.119,0.007,0.127,0.008,0.136,0.009,0.144,0.01,0.153,0.011,0.162,0.013,0.17,0.014,0.179,0.015,0.187,0.016,0.196],"12>14":[-0.003,0.041,-0.003,0.045,-0.003,0.039,-0.003,0.033,-0.002,0.028,-0.002,0.022,-0.002,0.016,-0.001,0.011,-0.001,0.005,0,-0.001,0,-0.006,0,-0.012,0.001,-0.017,0,-0.012,0,-0.001],"16>18":[-0.002,0.109,-0.004,0.184,-0.007,0.26,-0.01,0.335,-0.013,0.411,-0.016,0.409,-0.017,0.233,-0.018,0.055,-0.019,-0.122,-0.019,-0.3,-0.02,-0.477,-0.023,-0.554,-0.027,-0.574,-0.016,-0.441,0,-0.16],"20>22":[-0.003,0.002,-0.004,0.003,-0.004,0.004,-0.005,0.005,-0.004,0.004,-0.004,0.004,-0.004,0.003,-0.003,0.003,-0.003,0.003,-0.002,0.002,-0.002,0.002,-0.002,0.002,-0.001,0.001,-0.001,0.001,0,0],"24>26":[0.003,-0.016,0.008,-0.054,0.013,-0.095,0.019,-0.137,0.024,-0.178,0.029,-0.219,0.035,-0.26,0.04,-0.302,0.041,-0.309,0.035,-0.265,0.029,-0.221,0.023,-0.177,0.017,-0.133,0.012,-0.088,0.006,-0.044],"28>30":[0.017,-0.014,0.034,-0.027,0.051,-0.041,0.068,-0.054,0.086,-0.068,0.111,-0.144,0.143,-0.273,0.175,-0.403,0.208,-0.532,0.24,-0.662,0.207,-0.569,0.166,-0.455,0.124,-0.341,0.083,-0.228,0.041,-0.114],"32>34":[0.008,0.142,0.016,0.248,0.025,0.353,0.033,0.457,0.041,0.561,0.05,0.665,0.035,0.606,-0.02,0.286,-0.015,0.27,-0.011,0.254,-0.006,0.238,-0.002,0.222,0.002,0.206,0.007,0.19,0.008,0.133],"36>38":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"40>42":[-0.008,0.032,-0.007,0.032,-0.007,0.031,-0.007,0.03,-0.006,0.029,-0.004,0.011,-0.003,0.008,-0.003,0.007,-0.002,0.006,-0.002,0.006,-0.002,0.005,-0.001,0.004,-0.001,0.003,-0.001,0.002,0,0.001],"44>46":[0,-0.01,0,-0.01,0,-0.009,0,-0.008,0,-0.008,0,-0.007,0,-0.006,0,-0.006,0,-0.005,0,-0.004,0,-0.003,0,-0.003,0,-0.002,0,-0.001,0,-0.001],"48>50":[0.036,0.049,0.079,0.137,0.123,0.227,0.166,0.318,0.209,0.408,0.253,0.499,0.262,0.5,0.241,0.438,0.22,0.377,0.199,0.316,0.179,0.254,0.158,0.193,0.137,0.132,0.102,0.079,0.052,0.039],"52>54":[-0.003,-0.062,-0.002,-0.057,-0.002,-0.053,-0.002,-0.049,-0.002,-0.045,-0.002,-0.041,-0.002,-0.037,-0.001,-0.033,-0.001,-0.029,-0.001,-0.025,-0.001,-0.021,-0.001,-0.016,-0.001,-0.012,0,-0.008,0,-0.004],"56>58":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"60>62":[-0.004,-0.019,-0.004,-0.02,-0.004,-0.02,-0.004,-0.019,-0.004,-0.018,-0.004,-0.018,-0.003,-0.017,-0.003,-0.016,-0.003,-0.016,-0.003,-0.015,-0.002,-0.014,-0.002,-0.011,-0.001,-0.008,-0.001,-0.005,0,-0.003],"64>66":[0,0,0.001,0,0.001,0.001,0.001,0.001,0.001,0.001,0.002,0.001,0.002,0.002,0.002,0.002,0.002,0.002,0.003,0.002,0.003,0.003,0.003,0.003,0.004,0.003,0.003,0.003,0.001,0.001],"68>70":[-0.001,0.005,0,0.004,-0.001,0.005,-0.001,0.006,-0.001,0.007,-0.001,0.009,-0.001,0.01,-0.001,0.011,-0.001,0.012,-0.001,0.013,-0.001,0.014,-0.001,0.015,-0.001,0.016,-0.001,0.017,-0.001,0.013],"72>74":[-0.004,0,-0.006,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0.001,-0.007,0.001,-0.006,0,-0.005,0,-0.004,0,-0.003,0,-0.002,0,-0.001,0],"76>78":[0.004,0.018,0.004,0.02,0.005,0.022,0.005,0.024,0.005,0.027,0.005,0.027,0.005,0.025,0.004,0.024,0.004,0.022,0.004,0.021,0.003,0.018,0.003,0.014,0.002,0.011,0.001,0.007,0.001,0.004],"80>82":[0.004,-0.055,0.005,-0.058,0.004,-0.053,0.004,-0.049,0.004,-0.045,0.003,-0.041,0.003,-0.037,0.003,-0.033,0.002,-0.029,0.002,-0.025,0.002,-0.021,0.001,-0.016,0.001,-0.012,0.001,-0.008,0,-0.004],"84>86":[0.029,-0.086,0.055,-0.156,0.076,-0.2,0.097,-0.24,0.118,-0.281,0.138,-0.321,0.159,-0.361,0.179,-0.401,0.2,-0.442,0.209,-0.454,0.173,-0.378,0.138,-0.302,0.103,-0.226,0.068,-0.15,0.033,-0.074],"88>90":[0,-0.002,0,-0.003,0,-0.005,0,-0.007,0,-0.008,0,-0.01,0,-0.011,0,-0.013,0,-0.015,0,-0.016,0,-0.018,0,-0.02,0,-0.021,0,-0.023,0,-0.02],"92>94":[0.002,0.046,0.002,0.043,0.002,0.04,0.002,0.037,0.002,0.034,0.002,0.031,0.001,0.028,0.001,0.025,0.001,0.022,0.001,0.018,0.001,0.015,0.001,0.012,0,0.009,0,0.006,0,0.003],"96>98":[0,-0.004,-0.001,-0.009,-0.001,-0.013,-0.001,-0.018,-0.002,-0.022,-0.002,-0.027,-0.003,-0.031,-0.003,-0.036,-0.003,-0.04,-0.004,-0.045,-0.004,-0.049,-0.004,-0.053,-0.005,-0.058,-0.004,-0.051,-0.002,-0.025],"100>102":[-0.005,-0.008,-0.01,-0.016,-0.014,-0.024,-0.019,-0.032,-0.024,-0.04,-0.029,-0.047,-0.033,-0.055,-0.038,-0.063,-0.043,-0.071,-0.048,-0.079,-0.053,-0.087,-0.057,-0.094,-0.044,-0.073,-0.029,-0.049,-0.015,-0.024],"104>106":[0,0.027,-0.001,0.036,-0.002,0.046,-0.002,0.056,-0.003,0.066,-0.003,0.076,-0.004,0.085,-0.005,0.095,-0.005,0.105,-0.006,0.115,-0.006,0.125,-0.007,0.134,-0.008,0.144,-0.008,0.154,-0.009,0.164],"108>110":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"112>114":[0,0,0,0.001,0,0.001,0,0.002,0,0.002,0,0.003,0,0.003,0,0.004,0,0.004,0,0.005,0,0.005,-0.001,0.006,0,0.004,0,0.003,0,0.001],"116>118":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"120>122":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"124>126":[0,0.001,-0.001,0.001,-0.001,0.002,-0.001,0.002,-0.001,0.003,-0.002,0.003,-0.002,0.004,-0.002,0.004,-0.002,0.005,-0.002,0.004,-0.002,0.003,-0.001,0.003,-0.001,0.002,-0.001,0.001,0,0.001],"0>1":[0.002,0.012,0.004,0.035,0.007,0.059,0.01,0.083,0.012,0.108,0.015,0.132,0.018,0.156,0.018,0.158,0.016,0.139,0.014,0.121,0.012,0.103,0.01,0.084,0.008,0.066,0.005,0.045,0.003,0.023],"2>3":[0.004,0.015,0.004,0.017,0.005,0.019,0.005,0.021,0.004,0.018,0.004,0.016,0.003,0.013,0.003,0.011,0.002,0.008,0.001,0.005,0.001,0.003,0,0,0,-0.002,0,-0.002,0,-0.001],"4>5":[0.018,0.057,0.043,0.146,0.067,0.23,0.091,0.315,0.115,0.4,0.139,0.485,0.135,0.465,0.12,0.414,0.106,0.363,0.092,0.312,0.077,0.261,0.063,0.21,0.048,0.159,0.034,0.108,0.017,0.054],"6>7":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"8>9":[0.004,0.027,0.006,0.04,0.006,0.04,0.006,0.039,0.006,0.038,0.006,0.037,0.006,0.036,0.006,0.035,0.006,0.034,0.005,0.032,0.005,0.031,0.005,0.03,0.005,0.029,0.005,0.026,0.003,0.016],"10>11":[-0.003,0.013,-0.004,0.015,-0.004,0.016,-0.003,0.015,-0.003,0.014,-0.003,0.012,-0.003,0.011,-0.002,0.01,-0.002,0.009,-0.002,0.007,-0.001,0.006,-0.001,0.005,-0.001,0.004,-0.001,0.002,0,0.001],"12>13":[0.001,-0.007,0.002,-0.014,0.003,-0.021,0.004,-0.027,0.004,-0.026,0.003,-0.024,0.003,-0.021,0.003,-0.019,0.002,-0.017,0.002,-0.014,0.002,-0.012,0.001,-0.01,0.001,-0.007,0.001,-0.005,0,-0.002],"14>15":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"16>17":[0,0.115,-0.001,0.196,-0.002,0.278,-0.003,0.359,-0.004,0.441,-0.004,0.522,-0.005,0.604,-0.007,0.656,-0.007,0.578,-0.006,0.478,-0.006,0.378,-0.006,0.278,-0.005,0.178,-0.005,0.079,-0.004,-0.021],"18>19":[0.001,0.002,0.003,0.003,0.004,0.005,0.005,0.005,0.005,0.005,0.004,0.005,0.004,0.005,0.004,0.004,0.004,0.004,0.004,0.004,0.003,0.004,0.003,0.004,0.003,0.004,0.002,0.003,0.001,0.001],"20>21":[0,-0.002,-0.001,-0.004,-0.001,-0.007,-0.001,-0.009,-0.002,-0.011,-0.002,-0.013,-0.002,-0.013,-0.002,-0.013,-0.002,-0.013,-0.002,-0.013,-0.002,-0.013,-0.002,-0.013,-0.002,-0.012,-0.001,-0.008,-0.001,-0.004],"22>23":[-0.003,0.013,-0.003,0.012,-0.003,0.011,-0.003,0.01,-0.003,0.01,-0.002,0.009,-0.002,0.008,-0.002,0.007,-0.002,0.006,-0.001,0.005,-0.001,0.004,-0.001,0.003,-0.001,0.003,0,0.002,0,0.001],"24>25":[-0.004,0.019,-0.004,0.018,-0.004,0.017,-0.004,0.015,-0.003,0.014,-0.003,0.013,-0.003,0.012,-0.002,0.01,-0.002,0.009,-0.002,0.008,-0.001,0.006,-0.001,0.005,-0.001,0.004,-0.001,0.003,0,0.001],"26>27":[-0.002,0.01,-0.005,0.02,-0.005,0.024,-0.006,0.026,-0.005,0.024,-0.005,0.023,-0.005,0.022,-0.005,0.021,-0.004,0.02,-0.004,0.019,-0.004,0.018,-0.004,0.017,-0.003,0.016,-0.002,0.012,-0.001,0.006],"28>29":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"30>31":[-0.002,0.002,-0.005,0.003,-0.007,0.004,-0.008,0.005,-0.009,0.006,-0.009,0.007,-0.008,0.006,-0.007,0.005,-0.006,0.005,-0.006,0.004,-0.005,0.003,-0.004,0.003,-0.003,0.002,-0.002,0.001,-0.001,0.001],"32>33":[-0.003,-0.009,-0.003,-0.01,-0.003,-0.009,-0.003,-0.009,-0.002,-0.008,-0.002,-0.007,-0.002,-0.006,-0.002,-0.006,-0.001,-0.005,-0.001,-0.004,-0.001,-0.004,-0.001,-0.003,-0.001,-0.002,0,-0.001,0,-0.001],"34>35":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"36>37":[0,0.002,-0.001,0.004,-0.001,0.006,-0.001,0.007,-0.001,0.008,-0.001,0.006,-0.001,0.004,0,0.003,0,0.001,0,0,0,-0.002,0,-0.004,0.001,-0.005,0.001,-0.005,0,-0.002],"38>39":[0,0,0.001,0.001,0.001,0.001,0.001,0.002,0.001,0.002,0.002,0.002,0.002,0.003,0.002,0.003,0.002,0.003,0.003,0.004,0.003,0.004,0.003,0.005,0.003,0.004,0.002,0.003,0.001,0.001],"40>41":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"42>43":[0,-0.01,0,-0.009,0,-0.009,0,-0.008,0,-0.007,0,-0.007,0,-0.006,0,-0.005,0,-0.005,0,-0.004,0,-0.003,0,-0.003,0,-0.002,0,-0.001,0,-0.001],"44>45":[0,-0.006,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007,0,-0.007],"46>47":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"48>49":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"50>51":[0,0,-0.001,0,-0.001,0,-0.002,0,-0.002,0,-0.002,0,-0.003,0,-0.003,0,-0.003,0,-0.003,0,-0.002,0,-0.002,0,-0.001,0,-0.001,0,0,0],"52>53":[0.001,0.005,0.001,0.013,0.001,0.012,0.001,0.011,0.001,0.01,0.001,0.009,0.001,0.008,0.001,0.007,0.001,0.006,0.001,0.005,0,0.005,0,0.004,0,0.003,0,0.002,0,0.001],"54>55":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"56>57":[0,0,-0.001,0,-0.001,0,-0.001,0,-0.002,0,-0.002,0,-0.002,0,-0.002,0,-0.002,0,-0.002,0,-0.002,0,-0.001,0,-0.001,0,-0.001,0,0,0],"58>59":[0,-0.001,0,-0.001,0,-0.002,0,-0.003,0,-0.003,0,-0.004,0,-0.005,0,-0.005,0,-0.006,0,-0.007,0,-0.006,0,-0.005,0,-0.004,0,-0.002,0,-0.001],"60>61":[-0.001,0.001,-0.002,0.002,-0.003,0.002,-0.004,0.003,-0.005,0.004,-0.006,0.005,-0.007,0.006,-0.008,0.006,-0.009,0.007,-0.01,0.008,-0.011,0.009,-0.012,0.01,-0.011,0.009,-0.009,0.007,-0.004,0.003],"62>63":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"64>65":[0.003,-0.009,0.002,-0.006,0.001,-0.002,0,0.002,-0.001,0.006,-0.002,0.009,-0.002,0.01,-0.003,0.012,-0.003,0.013,-0.003,0.014,-0.004,0.015,-0.003,0.014,-0.002,0.01,-0.002,0.007,-0.001,0.003],"66>67":[0.001,0.008,0,0.008,0,0.007,0,0.007,0,0.006,0,0.006,0,0.005,0,0.004,0,0.004,0,0.003,0,0.003,0,0.002,0,0.002,0,0.001,0,0.001],"68>69":[-0.001,0.03,-0.001,0.018,0,0.007,0,-0.005,0.001,-0.016,0.001,-0.028,0.002,-0.039,0.002,-0.051,0.003,-0.062,0.003,-0.074,0.004,-0.085,0.004,-0.097,0.005,-0.108,0.005,-0.119,0.004,-0.088],"70>71":[-0.003,0.003,-0.004,0.004,-0.004,0.004,-0.003,0.003,-0.003,0.003,-0.003,0.003,-0.003,0.003,-0.002,0.002,-0.002,0.002,-0.002,0.002,-0.001,0.001,-0.001,0.001,-0.001,0.001,-0.001,0.001,0,0],"72>73":[0,-0.007,0,-0.009,0,-0.008,0,-0.008,0,-0.007,0,-0.006,0,-0.006,0,-0.005,0,-0.004,0,-0.004,0,-0.003,0,-0.003,0,-0.002,0,-0.001,0,-0.001],"74>75":[0.002,-0.005,0.002,-0.007,0.002,-0.006,0.001,-0.005,0.001,-0.004,0.001,-0.003,0.001,-0.002,0,-0.001,0,-0.001,0,0,0,0.001,0,0.002,-0.001,0.003,-0.001,0.003,0,0.002],"76>77":[0,-0.001,0,-0.002,0,-0.003,0,-0.004,0,-0.005,0,-0.006,0,-0.005,0,-0.005,0,-0.004,0,-0.004,0,-0.003,0,-0.002,0,-0.002,0,-0.001,0,-0.001],"78>79":[0,0.01,0,0.01,0,0.009,0,0.008,0,0.008,0,0.007,0,0.006,0,0.006,0,0.005,0,0.004,0,0.003,0,0.003,0,0.002,0,0.001,0,0.001],"80>81":[0,-0.001,0,-0.001,0,-0.001,0,-0.001,0,-0.001,0,-0.001,0,-0.001,0,-0.001,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"82>83":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"84>85":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"86>87":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"88>89":[0,0,0,0,0.001,0,0.001,0,0.001,0,0.001,0,0.001,0,0.002,0,0.001,0,0.001,0,0.001,0,0.001,0,0.001,0,0,0,0,0],"90>91":[0.004,0.017,0.005,0.022,0.006,0.028,0.007,0.03,0.007,0.029,0.006,0.029,0.006,0.028,0.006,0.027,0.006,0.026,0.005,0.026,0.005,0.025,0.004,0.021,0.003,0.015,0.002,0.01,0.001,0.005],"92>93":[0,-0.003,-0.001,-0.006,-0.002,-0.015,-0.001,-0.013,-0.001,-0.01,-0.001,-0.007,0,-0.005,0,-0.002,0,0.001,0.001,0.003,0.001,0.006,0.001,0.005,0.001,0.003,0,0.002,0,0.001],"94>95":[0,0,0.001,0,0.001,0,0.001,0,0.001,0,0.002,0,0.002,0,0.002,0,0.002,0,0.001,0,0.001,0,0.001,0,0.001,0,0,0,0,0],"96>97":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"98>99":[0,0,0,0,0.001,0,0.001,0,0.001,0,0.001,0,0.001,0,0.002,0,0.001,0,0.001,0,0.001,0,0.001,0,0.001,0,0,0,0,0],"100>101":[-0.005,-0.023,-0.005,-0.022,-0.004,-0.02,-0.004,-0.019,-0.004,-0.017,-0.003,-0.016,-0.003,-0.014,-0.003,-0.012,-0.002,-0.011,-0.002,-0.009,-0.002,-0.008,-0.001,-0.006,-0.001,-0.005,-0.001,-0.003,0,-0.002],"102>103":[0.026,0.061,0.059,0.152,0.09,0.238,0.122,0.324,0.153,0.41,0.169,0.446,0.152,0.401,0.135,0.357,0.118,0.312,0.101,0.268,0.084,0.223,0.068,0.178,0.051,0.134,0.034,0.089,0.017,0.045],"104>105":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"106>107":[0,-0.006,0,-0.007,0,-0.007,0,-0.006,0,-0.006,0,-0.005,0,-0.005,0,-0.004,0,-0.004,0,-0.003,0,-0.003,0,-0.002,0,-0.002,0,-0.001,0,-0.001],"108>109":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"110>111":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"112>113":[-0.006,-0.026,-0.013,-0.052,-0.019,-0.078,-0.026,-0.104,-0.032,-0.13,-0.039,-0.156,-0.045,-0.181,-0.051,-0.206,-0.054,-0.219,-0.052,-0.217,-0.047,-0.196,-0.037,-0.158,-0.028,-0.118,-0.019,-0.079,-0.009,-0.039],"114>115":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"116>117":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"118>119":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"120>121":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"122>123":[0.005,-0.022,0.005,-0.024,0.005,-0.026,0.006,-0.028,0.005,-0.027,0.005,-0.026,0.005,-0.025,0.004,-0.023,0.004,-0.022,0.004,-0.021,0.003,-0.019,0.003,-0.018,0.003,-0.017,0.002,-0.011,0.001,-0.006],"124>125":[0,0.001,0,0.002,0,0.003,0.001,0.004,0.001,0.004,0,0.002,0,-0.001,-0.001,-0.004,-0.001,-0.007,-0.001,-0.01,-0.002,-0.013,-0.002,-0.012,-0.001,-0.009,-0.001,-0.006,0,-0.003],"126>127":[-0.004,-0.016,-0.003,-0.015,-0.003,-0.014,-0.003,-0.013,-0.003,-0.012,-0.002,-0.011,-0.002,-0.01,-0.002,-0.009,-0.002,-0.007,-0.001,-0.006,-0.001,-0.005,-0.001,-0.004,-0.001,-0.003,0,-0.002,0,-0.001]} },
     ];
     // </generated by docs/src/cracktro/diagrams/workflows-process-factory.mjs>
-    // steps 0-4: one repository in SVG; 5: the factory grows, one repository at a time, to 128 on WebGL
+    // steps 0-4: one repository; 5: it buds, one repository at a time, to 128; 6: one copy up close
     const SOLO = RF_LAY.length - 1,
-      SCREEN = 0,
-      LAST = SOLO + 1,
+      LAST = SOLO + 2,
       DEPTH = RF_FAC.length - 1,
       REPOS = 2 ** DEPTH;
     const ALL = Object.keys(RF_LAY[SOLO].n);
@@ -9823,13 +9879,8 @@
       "Add reviewers and the PR Sous Chef, who nudges for fixes",
       "Add Copilot: a person states intent, an agent codes it",
       "Add daily improvers on a schedule, run on runners",
-      "The factory buds: a copy joins the graph and mutates a little",
-      "4 repositories: copy the process, let the agents evolve",
-      "8 repositories: every merge still made by a person",
-      "16 repositories: agents multiply, the gate stays",
-      "32 repositories: agents work in parallel, people only decide",
-      "64 repositories: hundreds of agents, a person at every merge",
-      "",
+      "It buds to 128 copies, each mutated a little",
+      "One copy up close: its agents mutated, a person still merges",
     ];
     const LBL = { MA: "author", PR: "pull request", RH: "reviewer", G: "merge", A1: "review agent", V1: "security", V2: "tests", SC: "PR Sous Chef", IS: "issue", CP: "Copilot", CL: "daily", D1: "docs", D2: "refactor", D3: "perf" };
     const PEOPLE = new Set(["MA", "RH"]),
@@ -9838,7 +9889,7 @@
     const isAgent = id => !PEOPLE.has(id) && !WORK.has(id);
     const born = id => RF_LAY.findIndex(l => l.n[id]);
 
-    const ISSUE = {
+    const ISSUE = { evidence: {
       kind: "comment",
       title: "A real issue handed to a coding agent",
       file: "Comment on #73121 · [static-analysis] Suppress RGS-018 false positive on checksum-verified Agy install",
@@ -9876,7 +9927,7 @@
         note: "Issue Monster wakes every 15 minutes to assign Copilot up to three independent issues, and skips the run while five of its pull requests are still open.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
       },
-    };
+    } };
     // nodes drawn once at the origin, 34 units in radius, then placed and scaled by transform
     const disc = () => aw.badge({ x: 0, y: 0, engine: AG, icon: AG, fill: aw.fg(AG) });
     const NODE = {
@@ -9890,7 +9941,7 @@
       V1: () => disc(),
       V2: () => disc(),
       SC: () => disc(),
-      CP: () => aw.agent({ x: 0, y: 0, engine: "copilot", evidence: ISSUE }),
+      CP: () => aw.agent({ x: 0, y: 0, engine: "copilot", evidence: ISSUE.evidence }),
       D1: () => disc(),
       D2: () => disc(),
       D3: () => disc(),
@@ -9911,7 +9962,7 @@
     // ---- steps 0-4: one repository, SVG ----
     const RUNS = 16;
     let g = `<defs>${aw.avatarClip("rfClip")}${aw.arrow("rfP", "#3fb950")}${aw.arrow("rfB", "#4493f8")}${aw.arrow("rfN", "#d2a8ff")}</defs>
-      <rect class="rf-bg" x="0" y="0" width="${VW}" height="${VH}" rx="20"/>`;
+      <rect class="rf-bg" x="0" y="0" width="${VW}" height="${VH}" rx="20"/><g id="rfSolo" style="transition: opacity .6s">`;
     const marker = c => (c === "n" ? "rfN" : c === "b" ? "rfB" : "rfP");
     RF_E.forEach(([, , c], i) => (g += `<path class="fm-wire rf-e ${c}" id="rfE${i}" marker-end="url(#${marker(c)})"/>`));
     g += `<text class="rf-nl" id="rfNl">nudge</text><g class="rf-runs"><text class="rf-rl" x="548" y="604">RUNNERS</text>`;
@@ -9920,6 +9971,7 @@
     for (const id of ALL) g += `<g class="rf-n" id="rfN${id}">${NODE[id]()}</g><text class="rf-lbl${GATE.has(id) ? " gate" : ""}" id="rfL${id}">${LBL[id]}</text>`;
     const POOL = 10;
     for (let j = 0; j < POOL; j++) g += `<circle class="rf-tok" r="6" cx="-50" cy="-50"/>`;
+    g += `</g>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg rf-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
@@ -10112,10 +10164,12 @@
           else if (q === 3) ((g.to = g.to === "CP" ? "MA" : "CP"), g.to === "MA" && (g.side = -1), g.mut.add("SC"));
         }
       }
-      g.key = AGENTS.map(id => g.n[id] + g.e[id]).join() + [g.zig, g.side, g.lift, g.to].join();
+      g.key = keyOf(g);
       return g;
     };
-    const GEN = [[{ n: Object.fromEntries(AGENTS.map(id => [id, DS.indexOf(id) > 2 ? 0 : 1])), e: Object.fromEntries(AGENTS.map(id => [id, AG])), zig: false, side: -1, lift: 1, to: "CP", mut: new Set(), key: "" }]];
+    const keyOf = g => AGENTS.map(id => g.n[id] + g.e[id]).join() + [g.zig, g.side, g.lift, g.to].join();
+    const GEN = [[{ n: Object.fromEntries(AGENTS.map(id => [id, DS.indexOf(id) > 2 ? 0 : 1])), e: Object.fromEntries(AGENTS.map(id => [id, AG])), zig: false, side: -1, lift: 1, to: "CP", mut: new Set() }]];
+    GEN[0][0].key = keyOf(GEN[0][0]);
     // repositories in birth order: j buds from PAR[j] = j - 2^floor(log2 j), so the doubling order is kept, one
     // repository at a time; IXB[j] is j's index in the baked level it was born in (2i continues i, 2i+1 is its bud)
     const lvOf = j => (j ? 32 - Math.clz32(j) : 0),
@@ -10123,8 +10177,16 @@
       IXB = [0];
     const at = (j, lv) => IXB[j] << (lv - lvOf(j));
     for (let j = 1; j < REPOS; j++) (PAR.push(j - (1 << (lvOf(j) - 1))), IXB.push(2 * at(PAR[j], lvOf(j) - 1) + 1));
-    const GJ = [GEN[0][0]];
-    for (let j = 1; j < REPOS; j++) GJ.push(evolve(GJ[PAR[j]], rng(Math.imul(j, 0x9e3779b1) ^ 0x85ebca77)));
+    // a bud whose genome repeats an earlier repository's mutates again from the same draw, so no two of the 128 match
+    const GJ = [GEN[0][0]],
+      SEEN = new Set([GJ[0].key]);
+    for (let j = 1; j < REPOS; j++) {
+      const r = rng(Math.imul(j, 0x9e3779b1) ^ 0x85ebca77);
+      let c = evolve(GJ[PAR[j]], r);
+      for (let k = 0; SEEN.has(c.key) && k < 64; k++) c = evolve(GJ[PAR[j]], r);
+      SEEN.add(c.key);
+      GJ.push(c);
+    }
     // a genome's own layout: the baked MSAGL positions, with the improver column restacked for its improvers (evenly,
     // or zig-zagged), their wires re-routed, and the feedback loop routed around whatever now lies between its ends
     const FORM = new Map();
@@ -10197,624 +10259,301 @@
       const m = 20;
       return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
     })();
-    // canvas colours come from the slide's CSS and its SVG nodes, so light mode's automatic mirroring reaches them too
-    let PAL = null;
-    const palette = () => {
-      const probe = h("i", { style: "display:none" });
-      wrap.append(probe);
-      const P0 = "rgb(63, 185, 80)";
-      const css = v => ((probe.style.color = ""), (probe.style.color = v), getComputedStyle(probe).color);
-      const fill = id => [...NEL[id].querySelectorAll("circle")].map(c => css(getComputedStyle(c).fill)).find(f => f.startsWith("rgb(")) || P0;
-      const probes = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      probes.innerHTML = ENG.map(e => `<circle r="1" ${aw.disc(e)}/>`).join("");
-      svg.append(probes);
-      const eng = Object.fromEntries(ENG.map((e, i) => [e, css(getComputedStyle(probes.children[i]).fill)]));
-      probes.remove();
-      GEO.clear();
-      const P = { eng, bg: css("var(--rf-bg)"), card: css("var(--rf-card)"), line: css("var(--rf-line)"), ink: css("var(--rf-ink)"), person: css("var(--rf-person)"), work: css("var(--rf-work)"), gate: css("var(--rf-gate)"), b: css("var(--rf-b)"), p: css("var(--rf-p)"), n: css("var(--rf-n)"), tok: css("var(--rf-tok)"), agent: fill("D1"), copilot: fill("CP") };
-      probe.remove();
-      P.key = Object.values(P).join() + Object.values(eng).join();
-      return P;
+    // ---- steps 5-6: the repository buds into 128 small multiples, then one copy up close ----
+    // Every cell is SVG built here, once, so light mode's colour mirroring reaches it; the steps only move, fade and
+    // relabel it, and the final frame is a complete static picture. Cells sit in Morton (Z) order: repositories
+    // 0..2^L-1 fill a compact block and each bud lands as a shifted copy of its parent's block. 16 x 8 and 8 x 16 differ
+    // only in the top bit, so the last step's morph slides the right half of the grid below the left half.
+    const CW = GB.w + 140,
+      CH = GB.h + 90;
+    const cellAt = (j, tall) => {
+      let x = 0,
+        y = 0;
+      for (let b = 0; b < 6; b++) b % 2 ? (y |= ((j >> b) & 1) << (b >> 1)) : (x |= ((j >> b) & 1) << (b >> 1));
+      const top = (j >> 6) & 1;
+      return tall ? { x: x * CW, y: (y | (top << 3)) * CH } : { x: (x | (top << 3)) * CW, y: y * CH };
     };
-    const COL = id => (PEOPLE.has(id) ? PAL.person : WORK.has(id) ? PAL.work : id === "CP" ? PAL.copilot : PAL.agent);
-    // one genome's drawing, cached as a few batched paths: edges by kind, then cloned copies stacked up and to the
-    // right behind their role, then outlined discs by colour, then people; ~10 canvas calls per repository
-    const GEO = new Map();
-    const tint = (g, id) => (isAgent(id) && id !== "CP" ? PAL.eng[g.e[id]] || COL(id) : COL(id));
-    const geo = g => {
-      let o = GEO.get(g.key);
-      if (o) return o;
-      const F = form(g);
-      o = { F, edges: {}, clones: new Map(), fills: new Map(), people: new Map() };
-      for (const e of F.E) (o.edges[e.c] ||= new Path2D()).addPath(new Path2D(e.d));
-      const add = (m, col, id, x, y, r) => {
-        const q = m.get(col) || (m.set(col, new Path2D()), m.get(col));
-        if (WORK.has(id)) q.roundRect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7, r * 0.3);
-        else (q.moveTo(x + r, y), q.arc(x, y, r, 0, 7));
-      };
-      for (const id of F.ids) {
-        const p = F.P[id],
-          col = tint(g, id);
-        for (let j = 1; j < (g.n[id] ?? 1); j++) add(o.clones, col, id, p.x + j * p.r * 0.55, p.y - j * p.r * 0.55, p.r);
-        add(PEOPLE.has(id) ? o.people : o.fills, col, id, p.x, p.y, p.r);
-      }
-      GEO.set(g.key, o);
-      return o;
-    };
-    const drawRepo = (c, f, o, a) => {
-      c.setTransform(px * f.s, 0, 0, px * f.s, px * (f.x - GB.x * f.s), px * (f.y - GB.y * f.s));
-      c.lineCap = "round";
-      c.globalAlpha = 0.75 * a;
-      c.lineWidth = 3.5;
-      for (const k in o.edges) {
-        c.strokeStyle = PAL[k];
-        c.setLineDash(k === "n" ? [9, 7] : []);
-        c.stroke(o.edges[k]);
-      }
-      c.setLineDash([]);
-      c.lineWidth = 5;
-      for (const [col, q] of o.clones) ((c.globalAlpha = 0.35 * a), (c.fillStyle = col), c.fill(q), (c.globalAlpha = a), (c.strokeStyle = col), c.stroke(q));
-      c.globalAlpha = a;
-      c.lineWidth = 2.5;
-      c.strokeStyle = PAL.ink;
-      for (const [col, q] of o.fills) ((c.fillStyle = col), c.fill(q), c.stroke(q));
-      c.lineWidth = 8;
-      for (const [col, q] of o.people) ((c.fillStyle = PAL.bg), c.fill(q), (c.strokeStyle = col), c.stroke(q));
-      c.globalAlpha = 1;
-      c.setTransform(px, 0, 0, px, 0, 0);
-    };
-    // one graph that grows, laid out at design time by Cracktro's MSAGL nested clusters (the generated RF_FAC above):
-    // a factory cluster holds one cluster per repository, each cluster holds that repository's body (its own step-4
-    // layered layout, mutated per genome), and the "process copied" lineage edges between repositories are routed and
-    // bundled by MSAGL at the parent level. Each baked level is mirrored and shifted to sit on the last. At run time the
-    // repositories bud one by one, faster and faster: a small force layout anchors each to its place in the baked level
-    // being filled and keeps the clusters apart, so the graph flows from level to level without jumps.
-    const GCX = GB.x + GB.w / 2,
-      GCY = GB.y + GB.h / 2,
-      HOMECAM = { s: 1, x: GCX, y: GCY };
-    const POS = lv => RF_FAC[lv].c.map(([x, y]) => ({ x: x * GB.w, y: y * GB.h, k: 1 }));
-    const PS = RF_FAC.map((_, lv) => POS(lv));
-    const settled = () => GJ.map((_, j) => ({ ...PS[DEPTH][at(j, DEPTH)], vx: 0, vy: 0, b: 0 }));
-    // a repository's cluster frame in canvas px, as MSAGL sized it, around the repository's current position
-    const cluFrame = f => [f.x + (0.5 + RF_CLU[0]) * GB.w * f.s, f.y + (0.5 + RF_CLU[1]) * GB.h * f.s, RF_CLU[2] * GB.w * f.s, RF_CLU[3] * GB.h * f.s];
-    // where one repository's glyph lands on the canvas: its centre in world units, grown to k, through the camera
-    const fOf = (m, c) => ({ s: c.s * m.k, x: c.x + (m.x - (m.k * GB.w) / 2) * c.s, y: c.y + (m.y - (m.k * GB.h) / 2) * c.s });
-    const fit = M => {
+    const WIDE = GJ.map((_, j) => cellAt(j, false)),
+      TALL = GJ.map((_, j) => cellAt(j, true));
+    const span = (pos, n) => {
       let x0 = Infinity,
         y0 = Infinity,
         x1 = -Infinity,
         y1 = -Infinity;
-      for (const m of M) ((x0 = Math.min(x0, m.x + RF_CLU[0] * GB.w)), (x1 = Math.max(x1, m.x + (RF_CLU[0] + RF_CLU[2]) * GB.w)), (y0 = Math.min(y0, m.y + RF_CLU[1] * GB.h)), (y1 = Math.max(y1, m.y + (RF_CLU[1] + RF_CLU[3]) * GB.h)));
-      const fr = frame(),
-        s = Math.min(1, (fr.w * 0.97) / (x1 - x0), (fr.h * 0.97) / (y1 - y0));
-      return { s, x: fr.x + fr.w / 2 - ((x0 + x1) / 2) * s, y: fr.y + fr.h / 2 - ((y0 + y1) / 2) * s };
+      for (let j = 0; j < n; j++) ((x0 = Math.min(x0, pos[j].x)), (y0 = Math.min(y0, pos[j].y)), (x1 = Math.max(x1, pos[j].x)), (y1 = Math.max(y1, pos[j].y)));
+      return { x: GB.x + x0, y: GB.y + y0, w: x1 - x0 + GB.w, h: y1 - y0 + GB.h };
     };
-    // the lineage edges run Copilot to Copilot (every genome keeps it where step 4 put it), bent along MSAGL's bundled
-    // routes: each baked route is kept as offsets from its straight edge, so the bundles blend between levels while
-    // the repositories glide
-    const KS = 17,
-      BUN = [];
-    const anchor = m => [m.x + (P4.CP.x - GB.x - GB.w / 2) * m.k, m.y + (P4.CP.y - GB.y - GB.h / 2) * m.k];
-    const bundle = lv => {
-      if (BUN[lv]) return BUN[lv];
-      const out = new Map();
-      for (const [ab, d] of Object.entries(RF_FAC[lv]?.e || {})) {
-        const [a, b] = ab.split(">").map(Number),
-          o = new Float32Array(KS * 2);
-        for (let k = 1; k < KS - 1; k++) ((o[2 * k] = d[2 * k - 2] * GB.w), (o[2 * k + 1] = d[2 * k - 1] * GB.h));
-        out.set(a * 4096 + b, o);
-      }
-      return (BUN[lv] = out);
-    };
-    // the lineage runs straight while the factory grows, then bends into MSAGL's bundles once every repository settled
-    let bend = 1;
-    const lineage = (M, c, seg) => {
-      const w = new Float32Array(KS * 2),
-        e = bend,
-        B = e > 0 ? bundle(DEPTH) : null;
-      for (let j = 1; j < M.length; j++) {
-        const [x0, y0] = anchor(M[PAR[j]]),
-          [x1, y1] = anchor(M[j]),
-          o = B?.get(at(PAR[j], DEPTH) * 4096 + at(j, DEPTH));
-        for (let k = 0; k < KS; k++) {
-          const u = k / (KS - 1);
-          w[2 * k] = c.x + (x0 + (x1 - x0) * u + (o ? o[2 * k] * e : 0)) * c.s;
-          w[2 * k + 1] = c.y + (y0 + (y1 - y0) * u + (o ? o[2 * k + 1] * e : 0)) * c.s;
-        }
-        seg(w, j);
-      }
-    };
-    const along = (w, u) => {
-      const f = u * (KS - 1),
-        k = Math.min(KS - 2, Math.floor(f)),
-        q = f - k;
-      return [w[2 * k] + (w[2 * k + 2] - w[2 * k]) * q, w[2 * k + 1] + (w[2 * k + 3] - w[2 * k + 1]) * q];
-    };
-    const tokens = (i, t, f, dot, F) => {
-      for (let j = 0; j < 3; j++) {
-        const w = F.walks[(i * 5 + j * 7) % F.walks.length].map(id => F.P[id]),
-          u = (t / 700 + i * 0.37 + j * 2.9) % (w.length + 0.5);
-        if (u >= w.length - 1) continue;
-        const k = Math.floor(u),
-          a = w[k],
-          b = w[k + 1],
-          q = u - k;
-        dot(f.x + (a.x + (b.x - a.x) * q - GB.x) * (f.sx || f.s), f.y + (a.y + (b.y - a.y) * q - GB.y) * f.s);
-      }
-    };
+    // a camera maps world point (cx, cy) to screen point (X, Y) at scale s; cameras mix linearly, scales geometrically
+    const camOf = (b, R) => ({ cx: b.x + b.w / 2, cy: b.y + b.h / 2, X: R.x + R.w / 2, Y: R.y + R.h / 2, s: Math.min(R.w / b.w, R.h / b.h) });
+    const mixCam = (a, b, u) => ({ cx: a.cx + (b.cx - a.cx) * u, cy: a.cy + (b.cy - a.cy) * u, X: a.X + (b.X - a.X) * u, Y: a.Y + (b.Y - a.Y) * u, s: a.s * Math.pow(b.s / a.s, u) });
+    const HOME = { cx: VW / 2, cy: VH / 2, X: VW / 2, Y: VH / 2, s: 1 },
+      R5 = { x: 24, y: 66, w: 1652, h: 540 },
+      R6 = { x: 24, y: 66, w: 620, h: 540 },
+      CAM5 = camOf(span(WIDE, REPOS), R5),
+      CAM6 = camOf(span(TALL, REPOS), R6),
+      pow2 = n => 1 << Math.ceil(Math.log2(Math.max(1, n)));
 
-    const cv = document.createElement("canvas");
-    cv.className = "rf-off";
-    cv.setAttribute("role", "img");
-    let gv = null,
-      GLR = null,
-      ctx2 = null,
-      L = { w: VW, h: VH },
-      px = 1.5,
-      mods = [{ x: 0, y: 0, k: 1 }],
-      cam = HOMECAM,
-      grow = null,
-      settle = 0,
-      tPrev = 0,
-      layer = null,
-      active = false,
-      stage = 0;
+    // what one repository's genome changed against the first repository's
+    const ROOT = GJ[0];
+    const engOf = (g, id) => (id === "CP" ? "copilot" : g.e[id]);
+    const diff = g => {
+      const d = [];
+      for (const id of AGENTS) {
+        const n0 = ROOT.n[id],
+          n = g.n[id];
+        if (n0 && !n) d.push({ id, k: "drop" });
+        else if (!n0 && n) d.push({ id, k: "new", n });
+        else if (n > n0) d.push({ id, k: "clone", n });
+        if (n && engOf(g, id) !== engOf(ROOT, id)) d.push({ id, k: "eng", e: engOf(g, id) });
+      }
+      if (g.zig) d.push({ id: "CL", k: "zig" });
+      if (g.to !== ROOT.to || g.side !== ROOT.side || g.lift !== ROOT.lift) d.push({ id: "SC", k: "loop" });
+      return d;
+    };
+    // the copy shown up close: a late repository whose few mutations cover a clone, an engine swap and a lost or new role
+    const SEL = GJ.reduce(
+      (best, g, j) => {
+        const d = diff(g),
+          has = k => d.some(x => x.k === k),
+          v = d.length < 3 || d.length > 5 ? d.length / 10 : has("clone") + has("eng") + (has("drop") || has("new")) + (has("loop") || has("zig")) / 2;
+        return v >= best.v ? { j, v } : best;
+      },
+      { j: 0, v: -1 }
+    ).j;
+    const AGN = GJ.map(g => AGENTS.reduce((a, id) => a + g.n[id], 0)),
+      PRE = AGN.reduce((p, a) => (p.push(p[p.length - 1] + a), p), [0]),
+      SOLOAG = RF_LAY.map(l => Object.keys(l.n).filter(isAgent).length);
+
+    // a cell: the genome's own layout drawn as dots, agents in their engine's colours (clones stacked), the person who
+    // merges ringed in amber; the green rings flash the roles that mutated as the copy buds
+    const NS = 'vector-effect="non-scaling-stroke"',
+      EC = { p: "#3fb950", b: "#4493f8", n: "#d2a8ff" },
+      DOT = 44,
+      f1 = v => v.toFixed(1);
+    const mini = g => {
+      const o = form(g);
+      let s = "",
+        gate = "";
+      for (const e of o.E) s += `<path d="${e.d}" fill="none" stroke="${EC[e.c]}" stroke-width="1.4" ${NS}${e.c === "n" ? ' stroke-dasharray="4 3"' : ""}/>`;
+      for (const id of o.ids) {
+        const p = o.P[id],
+          x = f1(p.x),
+          y = f1(p.y);
+        if (id === "RH") gate = `<circle cx="${x}" cy="${y}" r="${DOT * 1.2}" fill="#d29922"/><circle cx="${x}" cy="${y}" r="${DOT * 1.2 + 30}" fill="none" stroke="#e3b341" stroke-width="2.5" ${NS}/>`;
+        else if (id === "MA") s += `<circle cx="${x}" cy="${y}" r="${DOT * 1.2}" fill="#4493f8"/>`;
+        else if (WORK.has(id)) s += `<rect x="${f1(p.x - DOT)}" y="${f1(p.y - DOT)}" width="${2 * DOT}" height="${2 * DOT}" rx="16" fill="${id === "G" ? "#d29922" : "#8b949e"}"/>`;
+        else for (let k = g.n[id] - 1; k >= 0; k--) s += `<circle cx="${f1(p.x + k * 36)}" cy="${f1(p.y - k * 36)}" r="${DOT}" ${aw.disc(engOf(g, id))} ${NS}/>`;
+      }
+      let m = "";
+      for (const id of g.mut) if (o.P[id] && alive(g, id)) m += `<circle cx="${f1(o.P[id].x)}" cy="${f1(o.P[id].y)}" r="${DOT + 34}" fill="none" stroke="#7ee787" stroke-width="2.5" ${NS}/>`;
+      return [`${s}<g class="rf-m" opacity="0">${m}</g>`, gate];
+    };
+    let g2 = `<defs>${aw.avatarClip("rfClip2")}${aw.arrow("rfP2", "#3fb950")}${aw.arrow("rfB2", "#4493f8")}${aw.arrow("rfN2", "#d2a8ff")}</defs><g id="rfCam">`;
+    GJ.forEach((gj, j) => {
+      // the merger sits outside the dimmed body, so the final frame shows 128 amber gates over faded agents
+      const [body, gate] = mini(gj);
+      g2 += `<g class="rf-c" opacity="0"><g style="transition: opacity .6s">${body}</g>${gate}`;
+      if (j === SEL) g2 += `<rect id="rfFrame" x="${f1(GB.x - 40)}" y="${f1(GB.y - 40)}" width="${f1(GB.w + 80)}" height="${f1(GB.h + 80)}" rx="40" fill="none" stroke="#f0f6fc" stroke-width="2.5" ${NS} style="opacity: 0"/>`;
+      g2 += `</g>`;
+    });
+    g2 += `</g>`;
+
+    // the inset: the selected copy at full detail, its mutations labelled against the first repository
+    const IF = { x: 690, y: 66, w: 986, h: 540 },
+      IS = Math.min((IF.w - 60) / GB.w, (IF.h - 160) / GB.h),
+      OX = IF.x + (IF.w - GB.w * IS) / 2 - GB.x * IS,
+      OY = IF.y + 66 - GB.y * IS,
+      SG = GJ[SEL],
+      SO = form(SG),
+      SD = diff(SG);
+    const sx = x => OX + x * IS,
+      sy = y => OY + y * IS;
+    const cellBox = (() => {
+      const c = CAM6,
+        x = (TALL[SEL].x + GB.x - 40 - c.cx) * c.s + c.X,
+        y = (TALL[SEL].y + GB.y - 40 - c.cy) * c.s + c.Y;
+      return { x, y, w: (GB.w + 80) * c.s, h: (GB.h + 80) * c.s };
+    })();
+    let ins = `<g id="rfInset" style="opacity: 0">
+      <path d="M${f1(cellBox.x + cellBox.w)} ${f1(cellBox.y)}L${IF.x} ${IF.y}M${f1(cellBox.x + cellBox.w)} ${f1(cellBox.y + cellBox.h)}L${IF.x} ${IF.y + IF.h}" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="6 5" fill="none"/>
+      <rect x="${IF.x}" y="${IF.y}" width="${IF.w}" height="${IF.h}" rx="16" fill="#0d1117" stroke="#f0f6fc" stroke-opacity=".6" stroke-width="2"/>
+      <text x="${IF.x + 24}" y="${IF.y + 36}" fill="#9198a1" style="font: 600 15px var(--mono); letter-spacing: .12em">REPOSITORY ${SEL + 1} OF ${REPOS} · ONE COPY UP CLOSE</text>
+      <g transform="translate(${f1(OX)} ${f1(OY)}) scale(${IS.toFixed(4)})">`;
+    const mk = c => (c === "n" ? "rfN2" : c === "b" ? "rfB2" : "rfP2");
+    for (const e of SO.E) ins += `<path class="fm-wire rf-e ${e.c}" d="${e.d}" marker-end="url(#${mk(e.c)})"/>`;
+    ins += `</g>`;
+    const at34 = (x, y, r, body) => `<g transform="translate(${f1(x)} ${f1(y)}) scale(${(r / 34).toFixed(3)})">${body}</g>`;
+    const lbl = [];
+    for (const id of SO.ids) {
+      const p = SO.P[id],
+        x = sx(p.x),
+        y = sy(p.y),
+        r = p.r * IS;
+      if (id === "MA") ((ins += at34(x, y, r, aw.developer({ x: 0, y: 0, w: 0, clip: "rfClip2" }))), lbl.push([x, y + r + 22, "a person: intent", ""]));
+      else if (id === "RH") ((ins += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r + 9)}" fill="none" stroke="#e3b341" stroke-width="3.5"/>` + at34(x, y, r, aw.maintainer({ x: 0, y: 0, w: 0, avatar: "ducky", clip: "rfClip2" }))), lbl.push([x, y + r + 30, "a person merges", " gate"]));
+      else if (WORK.has(id)) ins += at34(x, y, r, aw.box({ x: 0, y: 0, icon: { PR: "pr", IS: "issue", G: "merge", CL: "calendar" }[id] }));
+      else if (id === "CP") ins += at34(x, y, r, aw.agent({ x: 0, y: 0, engine: "copilot" }));
+      else {
+        const e = engOf(SG, id);
+        for (let k = SG.n[id] - 1; k >= 0; k--) ins += at34(x + (k - (SG.n[id] - 1) / 2) * r * 2.3, y, r, aw.badge({ x: 0, y: 0, engine: e, icon: e, fill: aw.fg(e) }));
+      }
+    }
+    // a lost reviewer leaves a ghost where it stood; a lost improver is named in the footnote, as its column restacks
+    const ROLE = { ...LBL, D4: "lint", D5: "triage" },
+      lost = [];
+    for (const d of SD) {
+      const p = SO.P[d.id] || P4[d.id];
+      if (d.k === "drop") {
+        if (DS.includes(d.id)) lost.push(ROLE[d.id]);
+        else ((ins += `<circle cx="${f1(sx(p.x))}" cy="${f1(sy(p.y))}" r="${f1(p.r * IS)}" fill="none" stroke="#6e7681" stroke-width="2" stroke-dasharray="5 4"/>`), lbl.push([sx(p.x), sy(p.y) + p.r * IS + 22, `${ROLE[d.id]}: dropped`, " new"]));
+      }
+    }
+    const tags = {};
+    for (const d of SD) {
+      if (d.k === "drop" || d.k === "loop") continue;
+      (tags[d.id] ||= []).push(d.k === "clone" ? `×${d.n}` : d.k === "new" ? "new" : d.k === "zig" ? "restacked" : `→ ${aw.name(d.e)}`);
+    }
+    for (const id in tags) {
+      const p = SO.P[id];
+      lbl.push([sx(p.x), sy(p.y) + p.r * IS + 22, `${ROLE[id]} ${tags[id].join(" · ")}`, " new"]);
+    }
+    if (SD.some(d => d.k === "loop")) {
+      const f = SO.E.find(e => e.c === "n"),
+        x = sx((SO.P.SC.x + SO.P[SG.to].x) / 2),
+        y = sy(f.peak) + (SG.side < 0 ? -10 : 24);
+      lbl.push([x, y, "feedback loop rerouted", " new"]);
+    }
+    for (const [x, y, t, c] of lbl) ins += `<text class="rf-lbl${c}" x="${f1(x)}" y="${f1(y)}">${aw.esc(t)}</text>`;
+    ins += `<text x="${IF.x + 24}" y="${IF.y + IF.h - 22}" fill="#9198a1" style="font: 500 16px var(--sans)">Bold labels: changed from the first repository${lost.length ? ` · lost: ${lost.join(", ")}` : ""}</text></g>`;
+    g2 += ins;
+    const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg2.setAttribute("class", "fm-svg rf-svg rf-off");
+    svg2.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg2.setAttribute("role", "img");
+    svg2.setAttribute("aria-label", `Illustrative: ${REPOS} repositories, each a mutated copy of the first factory, and repository ${SEL + 1} up close with its mutations labelled and a person at the merge`);
+    svg2.innerHTML = g2;
+    const CAMG = svg2.querySelector("#rfCam"),
+      CELL = [...svg2.querySelectorAll(".rf-c")],
+      DIM = CELL.map(c => c.firstElementChild),
+      MUT = CELL.map(c => c.querySelector(".rf-m")),
+      FRAME = svg2.querySelector("#rfFrame"),
+      INSET = svg2.querySelector("#rfInset"),
+      soloG = $("rfSolo");
+
     const cap = h("p", { class: "rf-cap", "aria-live": "polite" });
-    const hud = h("div", { class: "rf-hud" }, h("b", {}, "ILLUSTRATIVE"));
-    const wrap = h("div", { class: "rf-wrap" }, svg, cv, cap, hud);
-    const head = h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflows → Process → Factory"), h("h2", { class: "pf-h" }, letters("Build The Factory That "), letters("Works For You", "l-grad")));
+    const hr = h("span", {}),
+      ha = h("span", {});
+    const hud = h("div", { class: "rf-hud" }, h("b", {}, "ILLUSTRATIVE"), hr, ha, h("span", {}, "every merge made by a person"));
+    const wrap = h("div", { class: "rf-wrap" }, svg, svg2, cap, hud);
+    const head = h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflows → Process → Factory"), h("h2", { class: "pf-h", style: "font-size: 76px" }, letters("At 128 factories, "), letters("a person still makes every merge", "l-grad")));
     const el = h("section", { class: "slide" }, head, wrap);
 
-    const frame = () => (layer ? { x: 0, y: 52, w: L.w, h: L.h - 92 } : { x: 14, y: 60, w: VW - 28, h: VH - 104 });
-    // the step-4 camera in canvas px: on the full-screen layer, through the SVG's own fit (xMidYMid meet), so the
-    // first bud starts exactly where the SVG drawing left off
-    const home = () => {
-      if (!layer) return HOMECAM;
-      const sc = Math.min(L.w / VW, L.h / VH);
-      return { s: sc, x: (L.w - VW * sc) / 2 + HOMECAM.x * sc, y: (L.h - VH * sc) / 2 + HOMECAM.y * sc };
+    const count = (n, a) => ((hr.textContent = `${n} ${n === 1 ? "repository" : "repositories"}`), (ha.textContent = n === REPOS ? `about ${(Math.round(a / 100) * 100).toLocaleString("en-US")} agents` : `${a.toLocaleString("en-US")} agents`));
+    const fade = (node, o, instant, delay = 0) => {
+      node.style.transition = instant ? "none" : `opacity .6s ease ${delay}s`;
+      node.style.opacity = o;
     };
-    const resize = () => {
-      if (layer) ((L = { w: wrap.clientWidth || 1, h: wrap.clientHeight || 1 }), (px = devicePixelRatio || 1));
-      else ((L = { w: VW, h: VH }), (px = 1.5));
-      for (const c of [cv, gv]) if (c) ((c.width = Math.round(L.w * px)), (c.height = Math.round(L.h * px)));
+    const place = (j, p, o) => {
+      CELL[j].setAttribute("transform", `translate(${p.x.toFixed(0)} ${p.y.toFixed(0)})`);
+      if (o != null) CELL[j].setAttribute("opacity", o);
     };
-    // the 2D canvas holds the in-slide card under the WebGL drawing, or the whole drawing where WebGL is missing
-    const card = () => {
-      const c = (ctx2 ||= cv.getContext("2d"));
-      PAL ||= palette();
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.clearRect(0, 0, cv.width, cv.height);
-      c.setTransform(px, 0, 0, px, 0, 0);
-      if (!layer) {
-        c.beginPath();
-        c.roundRect(0.75, 0.75, VW - 1.5, VH - 1.5, 20);
-        c.fillStyle = PAL.bg;
-        c.fill();
-        c.strokeStyle = PAL.line;
-        c.lineWidth = 1.5;
-        c.stroke();
-      }
-      return c;
-    };
-    const draw2D = t => {
-      const c = card();
-      const G = GJ,
-        many = mods.length >= 8;
-      // MSAGL nested clusters: one frame per repository around its own layered layout; the lineage between repository
-      // clusters is routed and bundled at the factory level, which is left unframed
-      const fr = new Path2D(),
-        FF = mods.map(m => fOf(m, cam));
-      for (const f of FF) {
-        const [x, y, w, hh] = cluFrame(f);
-        if (f.s > 0.002) fr.roundRect(x, y, w, hh, 14 * f.s);
-      }
-      c.fillStyle = PAL.bg;
-      c.globalAlpha = many ? 0.35 : 0.55;
-      c.fill(fr);
-      c.strokeStyle = PAL.n;
-      c.globalAlpha = many ? 0.22 : 0.32;
-      c.lineWidth = Math.max(0.75, 2 * cam.s);
-      c.stroke(fr);
-      c.globalAlpha = 1;
-      // then the lineage, under the repositories: dashed, with a token copying the process down each edge
-      const ln = new Path2D(),
-        tk = [];
-      lineage(mods, cam, (w, b) => {
-        ln.moveTo(w[0], w[1]);
-        for (let k = 1; k < KS - 1; k++) ln.quadraticCurveTo(w[2 * k], w[2 * k + 1], (w[2 * k] + w[2 * k + 2]) / 2, (w[2 * k + 1] + w[2 * k + 3]) / 2);
-        ln.lineTo(w[2 * KS - 2], w[2 * KS - 1]);
-        if (t != null) tk.push(...along(w, (t / 2400 + b * 0.618) % 1));
-      });
-      c.lineCap = "round";
-      c.strokeStyle = PAL.tok;
-      c.globalAlpha = 0.7;
-      c.lineWidth = Math.max(1.5, 7 * cam.s);
-      c.setLineDash([14 * cam.s + 3, 10 * cam.s + 3]);
-      c.stroke(ln);
-      c.setLineDash([]);
-      c.globalAlpha = 1;
-      mods.forEach((m, i) => {
-        const f = fOf(m, cam),
-          g = G[i] || G[0],
-          o = geo(g),
-          fl = m.b && t != null ? (t - m.b) / 1600 : 1;
-        if (f.s <= 0.002) return;
-        drawRepo(c, f, o, many ? 0.62 : 1);
-        // just after a bud, the roles that mutated in this generation pulse once
-        if (fl < 1)
-          for (const id of g.mut) {
-            const p = o.F.P[id];
-            if (!p || !alive(g, id)) continue;
-            c.beginPath();
-            c.arc(f.x + (p.x - GB.x) * f.s, f.y + (p.y - GB.y) * f.s, p.r * (1.5 + fl) * f.s + 2, 0, 7);
-            c.globalAlpha = 1 - fl;
-            c.strokeStyle = PAL.tok;
-            c.lineWidth = Math.max(1.5, 6 * f.s);
-            c.stroke();
-            c.globalAlpha = 1;
-          }
-        if (t == null) return;
-        c.fillStyle = PAL.tok;
-        const d = Math.max(1.6, 7 * f.s);
-        tokens(
-          i,
-          t,
-          f,
-          (x, y) => {
-            c.beginPath();
-            c.arc(x, y, d, 0, 7);
-            c.fill();
-          },
-          o.F
-        );
-      });
-      c.fillStyle = PAL.tok;
-      const d = Math.max(2.5, 11 * cam.s);
-      for (let j = 0; j < tk.length; j += 2) (c.beginPath(), c.arc(tk[j], tk[j + 1], d, 0, 7), c.fill());
-    };
-
-    // WebGL from the first bud to 128 repositories, so the renderer never switches mid-slide: one buffer of interleaved x, y, r, g, b, a, point size; lines, then points
-    const rgb = c => (c.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(v => v / 255);
-    // every node is a sprite from one atlas drawn with the same Cracktro marks as the SVG steps (a cell per role, and
-    // per engine for the engine-tinted agents), so the icons stay on screen all the way to 128 repositories
-    const AC = 128,
-      AN = 8,
-      AU = 120,
-      ICON = { PR: "pr", IS: "issue", G: "merge", CL: "calendar" },
-      AVA = { MA: "mona", RH: "ducky" },
-      ATL = { key: "", cv: null, ix: new Map(), img: {} };
-    const cellOf = (g, id) => ATL.ix.get(isAgent(id) && id !== "CP" ? id + g.e[id] : id) ?? -1;
-    const atlas = () => {
-      if (ATL.key === PAL.key) return false;
-      const a = (ATL.cv ||= document.createElement("canvas"));
-      a.width = a.height = AC * AN;
-      const c = a.getContext("2d");
-      ATL.ix.clear();
-      const glyph = (n, s, fill, dy = 0) => {
-        const g = aw.grid(n);
-        c.save();
-        c.translate(-s / 2, dy - s / 2);
-        c.scale(s / g, s / g);
-        c.fillStyle = fill;
-        for (const d of aw.icons[n]) c.fill(new Path2D(d));
-        c.restore();
-      };
-      const cell = (key, id, e) => {
-        const i = ATL.ix.size;
-        ATL.ix.set(key, i);
-        c.setTransform(AC / AU, 0, 0, AC / AU, (i % AN) * AC + AC / 2, Math.floor(i / AN) * AC + AC / 2);
-        c.lineWidth = 8;
-        if (PEOPLE.has(id)) {
-          const im = (ATL.img[AVA[id]] ||= Object.assign(new Image(), { src: aw.avatars[AVA[id]], onload: () => (ATL.key = "") }));
-          c.beginPath();
-          c.arc(0, 0, 34, 0, 7);
-          c.fillStyle = PAL.bg;
-          c.fill();
-          if (im.complete && im.naturalWidth) (c.save(), c.clip(), c.drawImage(im, -31, -31, 62, 62), c.restore());
-          else glyph("person", 40, PAL.person);
-          c.lineWidth = 6;
-          c.strokeStyle = PAL.person;
-          c.stroke();
-        } else if (WORK.has(id)) {
-          c.beginPath();
-          c.roundRect(-36, -34, 72, 68, 14);
-          c.fillStyle = PAL.bg;
-          c.fill();
-          c.lineWidth = 5;
-          c.strokeStyle = COL(id);
-          c.stroke();
-          glyph(ICON[id], 34, "#f0f6fc");
-        } else {
-          const b = aw.brand(e);
-          c.beginPath();
-          c.arc(0, 0, 34, 0, 7);
-          c.fillStyle = PAL.eng[e] || b.bg;
-          c.fill();
-          if (b.ring) ((c.lineWidth = 2), (c.strokeStyle = b.ring), c.stroke());
-          glyph(e, 38, aw.fg(e), e === "copilot" ? 1 : 0);
-        }
-      };
-      for (const id of NODES) {
-        if (isAgent(id) && id !== "CP") for (const e of ENG) cell(id + e, id, e);
-        else cell(id, id, "copilot");
-      }
-      ATL.key = PAL.key;
-      return true;
-    };
-    const glInit = () => {
-      gv = document.createElement("canvas");
-      gv.className = "rf-off";
-      gv.setAttribute("aria-hidden", "true");
-      cv.after(gv);
-      resize();
-      const gl = gv.getContext("webgl", { antialias: true, alpha: true, preserveDrawingBuffer: true });
-      if (!gl) return null;
-      const sh = (type, src) => {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, src);
-        gl.compileShader(s);
-        return s;
-      };
-      const pr = gl.createProgram();
-      gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 p;attribute vec4 c;attribute float z;attribute float t;uniform vec2 v;varying vec4 q;varying float w;void main(){gl_Position=vec4(p.x/v.x*2.-1.,1.-p.y/v.y*2.,0.,1.);gl_PointSize=z;q=c;w=t;}"));
-      gl.attachShader(
-        pr,
-        sh(
-          gl.FRAGMENT_SHADER,
-          `precision mediump float;varying vec4 q;varying float w;uniform float d;uniform sampler2D A;void main(){if(d>.5){if(w>-.5){float k=w+.5;vec4 s=texture2D(A,(vec2(floor(mod(k,${AN}.)),floor(k/${AN}.))+gl_PointCoord)/${AN}.);gl_FragColor=vec4(s.rgb,s.a*q.a);}else{float r=length(gl_PointCoord-.5);if(r>.5)discard;gl_FragColor=vec4(q.rgb,q.a*(1.-smoothstep(.36,.5,r)));}}else gl_FragColor=q;}`
-        )
-      );
-      gl.linkProgram(pr);
-      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
-      gl.useProgram(pr);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      [
-        ["p", 2, 0],
-        ["c", 4, 8],
-        ["z", 1, 24],
-        ["t", 1, 28],
-      ].forEach(([n, size, off]) => {
-        const at = gl.getAttribLocation(pr, n);
-        gl.enableVertexAttribArray(at);
-        gl.vertexAttribPointer(at, size, gl.FLOAT, false, 32, off);
-      });
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      ATL.key = "";
-      const max = REPOS * (E4.length * 4 + KS * 2 + 48 + NODES.length * 5 + 6);
-      return { gl, v: gl.getUniformLocation(pr, "v"), d: gl.getUniformLocation(pr, "d"), buf: new Float32Array(max * 8) };
-    };
-    const drawGL = t => {
-      const { gl, v, d, buf } = GLR;
-      PAL ||= palette();
-      const G = GJ,
-        CRGB = { b: rgb(PAL.b), p: rgb(PAL.p), n: rgb(PAL.n) },
-        TOK = rgb(PAL.tok);
-      let o = 0;
-      const put = (x, y, c, a, z, s = -1) => {
-        buf.set([x, y, c[0], c[1], c[2], a, z, s], o);
-        o += 8;
-      };
-      if (atlas()) (gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ATL.cv), gl.generateMipmap(gl.TEXTURE_2D));
-      const F = mods.map(m => ({ ...fOf(m, cam), sx: 0 }));
-      F.forEach(f => (f.sx = f.s));
-      mods.forEach((m, i) => {
-        const f = F[i],
-          X = x => f.x + (x - GB.x) * f.s,
-          Y = y => f.y + (y - GB.y) * f.s;
-        for (const e of form(G[i]).E) for (let k = 2; k < e.s.length; k += 2) (put(X(e.s[k - 2]), Y(e.s[k - 1]), CRGB[e.c], 0.45, 1), put(X(e.s[k]), Y(e.s[k + 1]), CRGB[e.c], 0.45, 1));
-      });
-      // the MSAGL repository cluster frames
-      for (const [x0, y0, w, hh] of F.map(cluFrame)) {
-        const x1 = x0 + w,
-          y1 = y0 + hh;
-        for (const [a0, b0, c2, d2] of [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]]) (put(a0, b0, CRGB.n, 0.22, 1), put(c2, d2, CRGB.n, 0.22, 1));
-      }
-      const tk = [];
-      lineage(mods, cam, (w, b) => {
-        for (let k = 1; k < KS; k++) (put(w[2 * k - 2], w[2 * k - 1], TOK, 0.5, 1), put(w[2 * k], w[2 * k + 1], TOK, 0.5, 1));
-        if (t != null) tk.push(...along(w, (t / 2400 + b * 0.618) % 1));
-      });
-      const lines = o / 8;
-      // a sprite is AU units across for a 34-unit node; it never drops below ICONMIN css px, so the marks stay readable
-      const ICONMIN = 24;
-      mods.forEach((m, i) => {
-        const f = F[i];
-        const g = G[i],
-          F0 = form(g),
-          fl = m.b && t != null ? (t - m.b) / 1600 : 1;
-        for (const id of F0.ids) {
-          const p = F0.P[id],
-            x = f.x + (p.x - GB.x) * f.s,
-            y = f.y + (p.y - GB.y) * f.s,
-            zc = Math.max(ICONMIN, (p.r / 34) * AU * f.s),
-            z = zc * px,
-            r = (zc * 34) / AU,
-            s = cellOf(g, id);
-          if (fl < 1 && g.mut.has(id)) put(x, y, TOK, 0.8 * (1 - fl), z * (0.75 + 0.5 * fl));
-          for (let j = (g.n[id] ?? 1) - 1; j >= 0; j--) put(x + j * r * 0.55, y - j * r * 0.55, TOK, j ? 0.4 : 1, z, s);
-        }
-        if (t != null) tokens(i, t, f, (x, y) => put(x, y, TOK, 1, Math.max(5, 16 * f.s) * px), F0);
-      });
-      for (let j = 0; j < tk.length; j += 2) put(tk[j], tk[j + 1], TOK, 1, Math.max(6, 22 * cam.s) * px);
-      gl.viewport(0, 0, gv.width, gv.height);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform2f(v, L.w, L.h);
-      gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(0, o), gl.DYNAMIC_DRAW);
-      gl.uniform1f(d, 0);
-      gl.drawArrays(gl.LINES, 0, lines);
-      gl.uniform1f(d, 1);
-      gl.drawArrays(gl.POINTS, lines, o / 8 - lines);
-    };
-    const glFree = () => {
-      GLR?.gl.getExtension("WEBGL_lose_context")?.loseContext();
-      gv?.remove();
-      ((GLR = null), (gv = null));
-    };
-    const render = t => {
-      if (stage <= SOLO) return;
-      if (GLR) (card(), drawGL(t));
-      else draw2D(t);
-    };
-
-    // full screen: from the first step the drawing moves to a fixed window-sized layer just before the stage, under
-    // the slide's header; on leave it returns to the slide, so overviews, print and thumbnails keep the in-slide copy
-    const below = n => {
-      let y = 0;
-      for (let p = n; p && p !== el; p = p.offsetParent) y += p.offsetTop;
-      return y;
-    };
-    const fitLayer = () => {
-      const st = el.closest(".stage");
-      if (!layer || !st) return;
-      const r = st.getBoundingClientRect(),
-        k = r.width / 1920 || 1,
-        top = r.top + (below(head) + head.offsetHeight + 12) * k;
-      wrap.style.setProperty("--k", k);
-      Object.assign(wrap.style, { left: `${24 * k}px`, top: `${top}px`, width: `${Math.max(0, innerWidth - 48 * k)}px`, height: `${Math.max(0, innerHeight - top - 64 * k)}px` });
-    };
-    let frameId = 0;
-    const onResize = () => {
-      cancelAnimationFrame(frameId);
-      frameId = requestAnimationFrame(() => {
-        fitLayer();
-        resize();
-        if (stage > SOLO) cam = fit(mods);
-        render(now);
-      });
-    };
-    const toScreen = () => {
-      const st = el.closest(".stage");
-      if (layer || !st) return;
-      layer = h("div", { class: `rf-screen${st.classList.contains("cracktro-stage-only") ? " cracktro-stage-only" : ""}` }, wrap);
-      layer.style.setProperty("--ac", getComputedStyle(el).getPropertyValue("--ac"));
-      st.before(layer);
-      // the graph's dark card grows with it to fill the whole screen
-      layer.style.background = getComputedStyle(wrap).getPropertyValue("--rf-bg");
-      fitLayer();
-      addEventListener("resize", onResize);
-    };
-    const fromScreen = () => {
-      if (!layer) return;
-      removeEventListener("resize", onResize);
-      cancelAnimationFrame(frameId);
-      wrap.removeAttribute("style");
-      head.after(wrap);
-      layer.remove();
-      layer = null;
-    };
-    // moving between the slide and the layer keeps the graph where it is on screen, so the next bud starts there
-    const remap = fn => {
-      const a = wrap.getBoundingClientRect(),
-        sa = a.width / L.w || 1,
-        abs = { x: a.left + cam.x * sa, y: a.top + cam.y * sa, s: cam.s * sa };
-      fn();
-      resize();
-      const b = wrap.getBoundingClientRect(),
-        sb = b.width / L.w || 1;
-      cam = { x: (abs.x - b.left) / sb, y: (abs.y - b.top) / sb, s: abs.s / sb };
-    };
-
-    // the caption follows the count: a new line each time the factory doubles; the full factory needs none
-    const say = k => {
-      const c = k > SOLO ? CAPS[SOLO + 31 - Math.clz32(mods.length)] : CAPS[k];
-      if (cap.textContent === c && !cap.hidden === !!c) return;
-      cap.textContent = c;
-      cap.hidden = !c;
-      const aria = `Illustrative agentic factory, step ${k + 1} of ${LAST + 1}${c ? `: ${c}` : ""}`;
-      svg.setAttribute("aria-label", aria);
-      cv.setAttribute("aria-label", aria);
-    };
-    // a new repository buds from its parent's place, small, and the force layout makes room for it
-    const spawn = t => {
-      const p = mods[PAR[mods.length]];
-      mods.push({ x: p.x, y: p.y, k: 0, vx: 0, vy: 0, b: t });
-    };
-    const sim = dt => {
-      const lv = lvOf(mods.length - 1),
-        A = PS[lv],
-        h = dt / 16,
-        damp = Math.pow(0.8, h),
-        W = RF_CLU[2] * GB.w,
-        H = RF_CLU[3] * GB.h;
-      mods.forEach((m, j) => {
-        const a = A[at(j, lv)];
-        m.vx = m.vx * damp + (a.x - m.x) * 0.015 * h;
-        m.vy = m.vy * damp + (a.y - m.y) * 0.015 * h;
-        m.x += m.vx * h;
-        m.y += m.vy * h;
-        m.k += (1 - m.k) * (1 - Math.pow(0.88, h));
-      });
-      // clusters that overlap push apart along their shallower overlap
-      for (let i = 0; i < mods.length; i++)
-        for (let j = i + 1; j < mods.length; j++) {
-          const a = mods[i],
-            b = mods[j],
-            dx = b.x - a.x,
-            dy = b.y - a.y,
-            kk = (a.k + b.k) / 2,
-            ox = W * kk - Math.abs(dx),
-            oy = H * kk - Math.abs(dy);
-          if (ox <= 0 || oy <= 0) continue;
-          if (ox / W < oy / H) {
-            const d = (ox / 2) * Math.min(1, 0.3 * h) * (dx < 0 ? -1 : 1);
-            ((a.x -= d), (b.x += d));
-          } else {
-            const d = (oy / 2) * Math.min(1, 0.3 * h) * (dy < 0 ? -1 : 1);
-            ((a.y -= d), (b.y += d));
-          }
-        }
-      const ct = fit(mods),
-        q = 1 - Math.pow(0.86, h);
-      cam = { s: cam.s + (ct.s - cam.s) * q, x: cam.x + (ct.x - cam.x) * q, y: cam.y + (ct.y - cam.y) * q };
+    const setCam = c => CAMG.setAttribute("transform", `translate(${(c.X - c.cx * c.s).toFixed(2)} ${(c.Y - c.cy * c.s).toFixed(2)}) scale(${c.s.toFixed(5)})`);
+    const BT = new Array(REPOS).fill(0),
+      BUD = 650;
+    let stage = 0,
+      grow = null,
+      morph = null,
+      buds = [],
+      nb = REPOS,
+      cam = CAM5,
+      camT = CAM5,
+      tPrev = 0;
+    const settle = pos => {
+      for (let j = 0; j < REPOS; j++) (place(j, pos[j], 1), MUT[j].setAttribute("opacity", 0));
+      ((nb = REPOS), (buds = []));
     };
     const setStage = (k, instant) => {
-      const prev = stage;
+      const was = stage;
       stage = k;
-      if (k <= SOLO || solo !== SOLO) setSolo(Math.min(k, SOLO), instant || k > SOLO);
-      if (active && k >= SCREEN) {
-        if (!layer) remap(toScreen);
-      } else if (layer) remap(fromScreen);
-      PAL = null;
-      if (k > SOLO && active && !GLR && !gv) GLR = glInit();
-      if (k > SOLO && instant) {
-        mods = settled();
-        ((grow = null), (settle = 0), (bend = 1));
-        cam = fit(mods);
-      } else if (k > SOLO) {
-        if (prev <= SOLO) cam = home();
-        mods = [{ ...PS[0][0], vx: 0, vy: 0, b: 0 }];
-        // the first bud comes at once, then each next one a little sooner
-        ((grow = { next: 0, gap: 900 }), (settle = 0), (bend = 0), (tPrev = 0));
+      cap.textContent = CAPS[k];
+      grow = morph = null;
+      svg2.style.transition = instant ? "none" : "";
+      svg2.classList.toggle("rf-off", k <= SOLO);
+      fade(soloG, k <= SOLO ? 1 : 0, instant);
+      const up = k === LAST;
+      fade(INSET, up ? 1 : 0, instant || !up, up ? 1.1 : 0);
+      fade(FRAME, up ? 1 : 0, instant || !up, up ? 0.9 : 0);
+      DIM.forEach((d, j) => fade(d, up && j !== SEL ? 0.22 : 1, instant, up ? 0.6 : 0));
+      if (k <= SOLO) {
+        setSolo(k, instant || was > SOLO);
+        count(1, SOLOAG[k]);
+        return;
       }
-      svg.classList.toggle("rf-off", k > SOLO);
-      cv.classList.toggle("rf-off", k <= SOLO);
-      gv?.classList.toggle("rf-off", k <= SOLO || !GLR);
-      say(k);
-      if (instant) render(CracktroDeck.reducedMotion() ? null : now);
+      count(REPOS, PRE[REPOS]);
+      if (k === LAST) {
+        if (instant) (settle(TALL), (cam = camT = CAM6), setCam(cam));
+        else (settle(WIDE), (morph = { t0: 0, from: WIDE, to: TALL, c0: cam, c1: CAM6 }));
+      } else if (instant) (settle(WIDE), (cam = camT = CAM5), setCam(cam));
+      else if (was === LAST) (settle(TALL), (morph = { t0: 0, from: TALL, to: WIDE, c0: cam, c1: CAM5 }));
+      else {
+        // bud from the step-4 drawing: cell 0 sits exactly where the single repository was drawn
+        for (let j = 1; j < REPOS; j++) place(j, WIDE[0], 0);
+        (place(0, WIDE[0], 1), MUT[0].setAttribute("opacity", 0));
+        ((nb = 1), (buds = []), (cam = HOME), (camT = camOf(span(WIDE, 1), R5)), setCam(cam));
+        grow = { next: 0, gap: 380 };
+        count(1, PRE[1]);
+      }
     };
-    resize();
+    const tickGrid = t => {
+      const dt = Math.min(50, tPrev ? t - tPrev : 16);
+      tPrev = t;
+      if (grow) {
+        grow.next ||= t + 500;
+        while (grow && t >= grow.next) {
+          ((BT[nb] = grow.next), buds.push(nb), nb++);
+          if (nb >= REPOS) grow = null;
+          else ((grow.next += grow.gap), (grow.gap = Math.max(22, grow.gap * 0.9)));
+        }
+        camT = camOf(span(WIDE, pow2(nb)), R5);
+        count(nb, PRE[nb]);
+      }
+      buds = buds.filter(j => {
+        const u = Math.min(1, Math.max(0, (t - BT[j]) / BUD)),
+          e = ease(u),
+          a = WIDE[PAR[j]],
+          b = WIDE[j];
+        place(j, { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }, u.toFixed(2));
+        const m = u < 1 ? 1 : Math.max(0, 1 - (t - BT[j] - BUD) / 900);
+        MUT[j].setAttribute("opacity", m.toFixed(2));
+        return m > 0;
+      });
+      if (morph) {
+        morph.t0 ||= t;
+        const u = Math.min(1, (t - morph.t0) / 1400),
+          e = ease(u);
+        for (let j = 0; j < REPOS; j++) {
+          const a = morph.from[j],
+            b = morph.to[j];
+          place(j, { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
+        }
+        cam = mixCam(morph.c0, morph.c1, e);
+        camT = morph.c1;
+        if (u >= 1) morph = null;
+      } else cam = mixCam(cam, camT, 1 - Math.exp(-dt / 420));
+      setCam(cam);
+    };
     setStage(0, true);
     slides.push({
       group: "platform",
       id: "workflows-process-factory",
       notes:
-        "What: An illustrative factory that grows one role per step, each step's graph laid out again by the MSAGL layered layout. It starts with the simplest factory: an author opens a pull request and another person reviews and merges it. Then one review agent reads the pull request first. Then agentic reviewers for security and tests join, and the PR Sous Chef nudges the author to fix what they found before a person reviews. Then Copilot turns a person's intent, written as an issue, into the pull request, so the Sous Chef now nudges Copilot. Then daily improvers wake on a schedule to file their own issues, and every agent run takes a runner. Then the factory buds copies that stay joined in one graph, one repository at a time and faster and faster, until there are 128: each a nested subgraph framed as a cluster, with its own layered layout inside, joined to its parent by a process-copied edge. MSAGL lays out the nested clusters for each doubling when the deck is built; in the browser a small force layout anchors every repository to its place in the level being filled and pushes clusters apart, so the graph flows smoothly as it grows, and once all 128 settle, the lineage edges bend into MSAGL's bundled trunks. Each copy inherits its parent's factory and mutates a little, by a seeded generator: an agent role is cloned or lost, an agent swaps engine, the daily improver fan restacks, or the Sous Chef's feedback loop is rerouted, so no two repositories are alike; the mutated roles pulse green as each copy buds. It fills the screen from the first step. From the first bud, WebGL draws the copies: 128 repositories, 256 people and over a thousand agents. Every agent shows its engine's mark. Agents multiply, the person at the merge stays. Every repository, person and agent is invented.\nWhy: A factory is a process, not a pile of agents: get one repository right, and it copies to many, each free to evolve its agents, without losing the people at the gates.\nWhen: Use the Repo Factory recipe to bootstrap the first repository, then copy what works.",
+        "What: An illustrative factory that grows one role per step, each step's graph laid out again by the MSAGL layered layout. It starts with the simplest factory: an author opens a pull request and another person reviews and merges it. Then one review agent reads the pull request first. Then agentic reviewers for security and tests join, and the PR Sous Chef nudges the author to fix what they found before a person reviews. Then Copilot turns a person's intent, written as an issue, into the pull request, so the Sous Chef now nudges Copilot. Then daily improvers wake on a schedule to file their own issues, and every agent run takes a runner. Then the repository buds, one copy at a time and faster and faster, into 128 small multiples in a 16 by 8 grid, while the view zooms out. Each copy inherits its parent's factory and mutates a little, by a seeded generator: an agent role is cloned or lost, an agent swaps engine, the daily improver fan restacks, or the Sous Chef's feedback loop is rerouted; a bud that would repeat an earlier repository mutates again, so no two of the 128 are alike. Mutated roles flash green as each copy buds; every agent dot takes its engine's colour, and the person who merges is ringed in amber in every cell. On the last step the grid folds into a column and one late copy opens up close, its mutations labelled against the first repository, with a person still at the merge. Everything is SVG, so the final frame, the PDF and reduced motion show the same complete picture. Every repository, person and agent is invented; the counts in the bar are computed from the illustrative genomes.\nWhy: A factory is a process, not a pile of agents: get one repository right, and it copies to many, each free to evolve its agents, without losing the people at the merge. The Repo Factory guide says the same: never bypass branch protections, approvals or merge checks, and require human review.\nWhen: Use the Repo Factory recipe to bootstrap the first repository, then copy what works.",
       enter(dir) {
-        active = true;
+        tPrev = 0;
         setStage(dir < 0 ? LAST : 0, true);
       },
       leave() {
-        active = false;
-        if (layer) remap(fromScreen);
-        glFree();
-        setStage(Math.min(stage, LAST), true);
+        setStage(stage, true);
       },
       steps: () => [stage, LAST],
       describe: step => CAPS[step],
@@ -10834,21 +10573,7 @@
       tick(t) {
         now = t;
         if (stage <= SOLO) return tickSolo(t);
-        const dt = Math.min(50, tPrev ? t - tPrev : 16);
-        tPrev = t;
-        if (grow) {
-          grow.next ||= t;
-          while (grow && t >= grow.next) {
-            spawn(t);
-            if (mods.length >= REPOS) ((grow = null), (settle = t));
-            else ((grow.next += grow.gap), (grow.gap = Math.max(40, grow.gap * 0.9)));
-          }
-          say(stage);
-        }
-        if (settle) bend = ease(Math.min(1, Math.max(0, (t - settle - 1200) / 1600)));
-        else if (!grow && CracktroDeck.reducedMotion()) return;
-        sim(dt);
-        render(CracktroDeck.reducedMotion() ? null : t);
+        tickGrid(t);
       },
       el,
     });
@@ -11144,12 +10869,13 @@
       });
       g += `<path class="fm-wire p" d="M240 ${SY} H272"/><path class="fm-wire p" d="M272 ${TY[0]} V${TY[4]}"/>`;
       TY.forEach((y, i) => {
+        const [, , tEv, oEv] = L.tasks[i];
         g += `<path class="fm-wire p" id="fmIn${i}" d="M240 ${SY} H272 V${y} H${300 - 4}" marker-end="url(#${p}ArrP)" style="opacity:${y === SY ? 1 : 0}"/>`;
         g += `<path class="fm-wire p" d="M272 ${y} H296" marker-end="url(#${p}ArrP)"/>`;
         g += `<path class="fm-wire p" id="fmOut${i}" d="M610 ${y} H${OX - 9}" marker-end="url(#${p}ArrP)"/>`;
         g += `<path class="fm-wire b" id="fmRev${i}" d="M${OX + 65} ${y} H${OX + 72} V${MY} H${MX - 38}" marker-end="url(#${p}ArrB)"/>`;
-        g += aw.agent({ id: `fmTask${i}`, x: 320, y, w: 290, label: L.tasks[i][0], engine: AG_RA, evidence: L.tasks[i][2].evidence });
-        g += aw.box({ id: `fmOutI${i}`, x: OX + 29, y, icon: L.tasks[i][1], evidence: L.tasks[i][3].evidence });
+        g += aw.agent({ id: `fmTask${i}`, x: 320, y, w: 290, label: L.tasks[i][0], engine: AG_RA, evidence: tEv.evidence });
+        g += aw.box({ id: `fmOutI${i}`, x: OX + 29, y, icon: L.tasks[i][1], evidence: oEv.evidence });
       });
       g += `<path class="fm-wire b" id="fmLoop" d="M${MX} ${MY + 34} V${VH - 20} H52 V${SY + 36}" marker-end="url(#${p}ArrB)"/>`;
       g += aw.agent({ x: 40, y: SY, w: 200, label: L.pick, engine: AG_RA, cls: "fm-sched", evidence: L.sched.evidence });
@@ -14686,7 +14412,7 @@
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 950 700");
     svg.innerHTML =
-      `<defs><marker id="bstArr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c9d1d9"/></marker></defs>` +
+      `<defs><marker id="bstArr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path data-cracktro-arrow="ignore" d="M0,0 L10,5 L0,10 z" fill="#c9d1d9"/></marker></defs>` +
       `<path class="bst-wire" d="M944,430 H712" marker-end="url(#bstArr)"/>` +
       `<path class="bst-wire" d="M370,224 V112" marker-end="url(#bstArr)"/>` +
       `<path class="bst-wire" d="M540,52 H944" marker-end="url(#bstArr)"/>` +
@@ -15701,7 +15427,7 @@
 
     const GLYPHS =
       '<svg class="j" viewBox="0 0 24 24"><path d="M12 4v15M8 19h8M4.5 7h15M4.5 7 2 13M4.5 7 7 13M19.5 7 17 13M19.5 7 22 13"/><path class="pan" d="M1.5 13h6a3 3 0 0 1-6 0ZM16.5 13h6a3 3 0 0 1-6 0Z"/></svg>' +
-      '<svg class="v" viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.5"/></svg><svg class="x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>';
+      '<svg class="v" viewBox="0 0 24 24"><path data-cracktro-arrow="ignore" d="M5 12.5l4.6 4.6L19 7.5"/></svg><svg class="x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>';
     const router = h("div", { class: "ar-router", style: { left: `${ROUTER.x}px`, top: `${ROUTER.y - 46}px` } }, "Router");
     // one wire from the router to each pick's card, drawn as that pick flies out, and a faint one to the rest of its ranking
     const wirePath = (rank, y1) => {
@@ -16049,101 +15775,95 @@
       el: sec,
     });
   }
-  // DeterministicOps: run history shows the same prompt lines turning into the same data-gathering calls in every run; audit flags them, they become commands in deterministic steps: that write a file the agent reads, a dial swings from 100% agentic toward deterministic, and the next run spends fewer tokens
+  // DeterministicOps: in every run of an (illustrative) daily summary the same 24 data-gathering turns come before any reasoning;
+  // gh aw audit flags them as Partially Reducible To Deterministic, they move into steps: commands that write a file the agent
+  // reads, the dial turns from 100% to 29% agentic, and the next run's tokens fall from 412k to 118k
   {
     resetIndex();
     const VW = 1620,
       VH = 648;
     const esc = aw.esc;
-    const FETCH = 22;
-    // synthetic runs: [id, reasoning bars, tokens]
-    const RUNS = [
-      ["#1801", 12, "418k"],
-      ["#1802", 9, "396k"],
-      ["#1803", 11, "409k"],
-      ["#1828", 10, "401k"],
-      ["#1829", 12, "422k"],
-      ["#1830", 9, "412k"],
-    ];
-    // the prompt, line by line: [prompt line, command it always became, moves to steps:, prompt once data is pre-fetched]
+    // illustrative numbers, kept consistent: 34 agent turns, 24 only gather data (audit: int((1 - 10/34) * 100) = 70%)
+    const TURNS = 34,
+      FETCH = 24,
+      TOK0 = 412,
+      TOK1 = 118,
+      AG0 = 100,
+      AG1 = 29,
+      BW = 440,
+      AW = Math.round((BW * TOK1) / TOK0);
+    const RUNS = ["#1801", "#1802", "#1803", "#1828", "#1829", "#1830"];
+    // the prompt, line by line: [prompt line, command it always became, moves to steps:, prompt line once data is pre-fetched]
     const PLAN = [
       ["“list yesterday’s merged PRs”", "gh pr list --state merged", 1],
-      ["“fetch the files each one changed”", "gh pr view $N --json files", 1],
+      ["“fetch each one’s title and changes”", "gh pr view $N --json title,files", 1],
       ["“group them by label”", "jq 'group_by(.labels[0])'", 1],
-      ["“count changed lines per area”", "jq -f areas.jq > areas.json", 1],
+      ["“list each area’s PRs by size”", "jq -f areas.jq > areas.json", 1],
       ["“read the diffs, pick highlights”", "", 0, "“read areas.json, pick highlights”"],
-      ["“write the summary as a discussion”", "", 0],
+      ["“post the summary as a discussion”", "", 0],
     ];
     const FINDS = [
-      ["ed", "⚠ Partially Reducible To Deterministic"],
-      ["k", "same 4 calls · same order · 30/30 runs"],
-      ["k", "≈70% of turns only gather data"],
-      ["ok", "→ move them to steps:"],
+      ["dto-f1", "⚠ Partially Reducible To Deterministic"],
+      ["dto-f2", "≈70% of turns only gather data"],
+      ["dto-f3", "same calls · same order · 30/30 runs"],
     ];
-    const rowY = r => 130 + r * 50,
-      detY = i => 178 + i * 38,
-      agY = i => 392 + i * 38,
-      agMY = i => 492 + i * 38,
-      BW = 448,
-      AG0 = 100,
-      AG1 = 29;
-    let g = `<defs>${aw.arrow("dtoG", "#d29922")}
-      ${aw.arrow("dtoB", "#4493f8")}</defs>`;
+    const rowY = r => 140 + r * 42,
+      barX = j => 96 + j * 12,
+      fetchH = j => 8 + ((j * 7) % 11),
+      thinkH = (j, r) => 10 + ((j * 37 + r * 11) % 17),
+      detY = i => 180 + i * 38,
+      agY = i => 396 + i * 38,
+      agMY = i => 480 + i * 38;
+    let g = `<defs>${aw.arrow("dtoG", "#d29922")}${aw.arrow("dtoB", "#4493f8")}</defs>`;
     g += aw.lanes(
       [
-        [0, 540, "RUN HISTORY"],
-        [540, 1100, "AGENTIC → DETERMINISTIC"],
+        [0, 560, "RUN HISTORY"],
+        [560, 1100, "WORKFLOW"],
         [1100, VW, "NEXT RUN"],
       ],
       { id: "dtoLane", width: VW, height: VH }
     );
-    g += `<path class="fm-wire" id="dtoW0" d="M524 560 C 560 560, 548 230, 586 230" stroke="#d29922" marker-end="url(#dtoG)"/>`;
-    g += `<path class="fm-wire b" id="dtoW1" d="M1070 470 C 1094 470, 1090 330, 1116 330" marker-end="url(#dtoB)"/>`;
-    // history: every run repeats the same data-gathering prefix before any reasoning
-    g += `<g class="sfl-box" id="dtoHist"><rect class="sfl-card" x="16" y="76" width="508" height="360" rx="12"/><text class="sfl-title" x="32" y="104">daily-pr-summary · last 30 runs</text>`;
-    g += `<rect class="dto-band" id="dtoBand" x="92" y="114" width="166" height="284" rx="8"/>`;
-    RUNS.forEach(([id, n, tok], r) => {
+    g += `<path class="fm-wire" id="dtoW0" d="M544 520 C 570 520, 564 220, 590 220" stroke="#d29922" marker-end="url(#dtoG)"/>`;
+    g += `<path class="fm-wire b" id="dtoW1" d="M1068 220 C 1096 220, 1092 280, 1118 280" marker-end="url(#dtoB)"/>`;
+    // history: one bar per agent turn; the data-gathering turns have the same shape in every run, the reasoning does not
+    g += `<g class="sfl-box" id="dtoHist"><rect class="sfl-card" x="16" y="76" width="528" height="334" rx="12"/><text class="sfl-title" x="32" y="104">daily-pr-summary · 6 of 30 runs</text><g class="dto-tag"><rect x="400" y="86" width="128" height="26" rx="13"/><text x="464" y="104">ILLUSTRATIVE</text></g>`;
+    g += `<rect class="dto-band" id="dtoBand" x="88" y="116" width="300" height="250" rx="8"/>`;
+    RUNS.forEach((id, r) => {
       const y = rowY(r);
-      g += `<g class="mc-run" id="dtoRun${r}"><text class="mc-id" x="30" y="${y + 6}">${id}</text>`;
-      for (let j = 0; j < FETCH + n; j++) {
-        const f = j < FETCH,
-          ht = f ? 10 + ((j * 7) % 5) : 12 + ((j * 37 + r * 11) % 15);
-        g += `<rect class="ao-bar ${f ? "t fx" : "m"}" data-j="${j}" x="${100 + j * 7}" y="${y + 14 - ht}" width="5" height="${ht}" rx="1.5"/>`;
+      g += `<text class="dto-id" x="30" y="${y + 8}">${id}</text>`;
+      for (let j = 0; j < TURNS; j++) {
+        const ht = j < FETCH ? fetchH(j) : thinkH(j, r);
+        g += `<rect class="dto-b" data-j="${j}" x="${barX(j)}" y="${y + 10 - ht}" width="8" height="${ht}" rx="1.5"/>`;
       }
-      g += `<text class="mc-tok" x="508" y="${y + 6}">${tok}</text></g>`;
     });
-    [
-      ["#1f6feb", "tool"],
-      ["#d29922", "repeated"],
-      ["#8957e5", "reasoning"],
-    ].forEach(([c, t], i) => (g += `<text class="ao-leg" x="${36 + i * 140}" y="420" fill="${c}">■ <tspan fill="#9198a1">${t}</tspan></text>`));
-    g += `</g>`;
+    g += `<text class="dto-lab dto-pop" id="dtoL0" x="298" y="394" fill="#c297ff">34 agent turns per run · all agentic</text>`;
+    g += `<text class="dto-lab dto-pop" id="dtoL1" x="238" y="394" fill="#e3b341">same 24 calls · every run</text>`;
+    g += `<text class="dto-lab dto-pop" id="dtoL2" x="446" y="394" fill="#c297ff">reasoning</text></g>`;
     // audit reads the history and names the pattern
-    g += `<g class="sfl-box" id="dtoAudit"><rect class="sfl-card" x="16" y="452" width="508" height="180" rx="12"/><text class="sfl-title" x="32" y="480">gh aw audit · 30 runs</text>`;
-    FINDS.forEach(([c, t], i) => (g += `<g class="sfl-row mc-find"><text class="${c}" x="32" y="${516 + i * 30}">${esc(t)}</text></g>`));
-    g += `</g>`;
-    // the workflow: deterministic steps: on top, the agent below
-    g += `<g class="sfl-box" id="dtoWf"><rect class="sfl-card" x="570" y="76" width="500" height="556" rx="12"/><text class="sfl-title" x="586" y="104">daily-pr-summary.md</text>`;
-    g += `<g class="dto-sec det" id="dtoDet"><rect x="586" y="120" width="468" height="200" rx="10"/><text x="602" y="144">steps: · deterministic · 0 tokens</text></g>`;
-    g += `<g class="dto-sec ag" id="dtoAg"><rect x="586" y="336" width="468" height="282" rx="10"/><text id="dtoAgT" x="602" y="360">prompt · agent runs every line</text></g>`;
-    // the file steps: leave for the agent, plus the slimmer prompt that reads it
-    g += `<g class="dto-file" id="dtoFile"><rect x="600" y="376" width="440" height="72" rx="8"/><text class="fp" x="614" y="402">/tmp/gh-aw/agent/areas.json</text><text class="tg" x="1028" y="401">FILE</text><text class="fj" x="614" y="430">{"cli": 1288, "docs": 412, "ci": 96}</text><text class="cap" x="820" y="598">the prompt keeps only the judgement</text></g>`;
+    g += `<g class="dto-pop" id="dtoAuditP"><g class="sfl-box" id="dtoAudit"><rect class="sfl-card" x="16" y="426" width="528" height="206" rx="12"/><text class="sfl-title" x="32" y="454">gh aw audit · 30 runs</text>`;
+    FINDS.forEach(([c, t], i) => (g += `<text class="${c} dto-pop" id="dtoF${i}" x="32" y="${500 + i * 40}">${esc(t)}</text>`));
+    g += `<text class="dto-f3 dto-pop" id="dtoF3" x="32" y="612" fill="#79c0ff">→ move data fetching to steps:</text></g></g>`;
+    // the workflow: deterministic steps: on top, the agent's prompt below
+    g += `<g class="sfl-box" id="dtoWf"><rect class="sfl-card" x="576" y="76" width="508" height="556" rx="12"/><text class="sfl-title" x="592" y="104">daily-pr-summary.md</text>`;
+    g += `<g class="dto-sec det" id="dtoDet"><rect x="592" y="120" width="476" height="200" rx="10"/><text x="608" y="144">steps: · deterministic · 0 tokens</text></g>`;
+    g += `<g class="dto-sec ag" id="dtoAg"><rect x="592" y="336" width="476" height="282" rx="10"/><text id="dtoAgT" x="608" y="360">prompt · agent runs every line</text></g>`;
+    // the file steps: leave for the agent
+    g += `<g class="dto-file" id="dtoFile"><rect x="606" y="378" width="448" height="62" rx="8"/><text class="fp" x="620" y="402">/tmp/gh-aw/agent/areas.json</text><text class="tg" x="1042" y="401">FILE</text><text class="fj" x="620" y="428">{"cli": [{"pr": 1912, "title": "…"}, …], …}</text></g>`;
     PLAN.forEach(([p, c], i) => {
-      g += `<g class="dto-row" id="dtoP${i}" style="transform: translate(0px, ${agY(i)}px)"><rect x="600" y="-20" width="440" height="32" rx="6"/><text class="p" x="614" y="2">${esc(p)}</text><text class="c" x="614" y="2">${esc(c)}</text><text class="tg" x="1028" y="1">AGENT</text></g>`;
+      g += `<g class="dto-row" id="dtoP${i}" style="transform: translate(0px, ${agY(i)}px)"><rect x="606" y="-20" width="448" height="32" rx="6"/><text class="p" x="620" y="2">${esc(p)}</text><text class="c" x="620" y="2">${esc(c)}</text><text class="tg" x="1042" y="1">AGENT</text></g>`;
     });
     g += `</g>`;
-    // the next run: same summary, fewer tokens
+    // the next run: same inputs, fewer tokens, on one shared scale from zero
     g += `<g class="sfl-box" id="dtoRes"><rect class="sfl-card" x="1116" y="76" width="488" height="556" rx="12"/><text class="sfl-title" x="1132" y="104">tokens per run</text>`;
-    g += `<text class="dto-mlab" x="1136" y="150">before · all agentic</text><text class="dto-mv" x="1584" y="150">412k</text>`;
-    g += `<rect x="1136" y="164" width="${BW}" height="28" rx="6" fill="#ffffff0d"/><rect x="1136" y="164" width="${BW}" height="28" rx="6" fill="#8957e5"/>`;
-    g += `<text class="dto-mlab" x="1136" y="244">after · steps: + agent</text><text class="dto-mv" id="dtoAfterV" x="1584" y="244">412k</text>`;
-    g += `<rect x="1136" y="258" width="${BW}" height="28" rx="6" fill="#ffffff0d"/><rect class="dto-m" id="dtoAfter" x="1136" y="258" width="${BW}" height="28" rx="6" fill="#8957e5"/>`;
-    g += `<text class="dto-mlab" x="1136" y="338">turns</text><text class="dto-mv" id="dtoTurns" x="1584" y="338">34</text>`;
-    g += `<text class="dto-big" id="dtoBig" x="1360" y="460">−71%</text>`;
-    g += `<text class="dto-cap" x="1360" y="504">tokens per run · same summary</text>`;
-    g += `<text class="dto-cap" x="1360" y="560">data waits in /tmp/gh-aw/agent/</text>`;
-    g += `<text class="dto-cap" x="1360" y="590">before the agent starts</text></g>`;
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    g += `<g class="dto-tag"><rect x="1462" y="86" width="128" height="26" rx="13"/><text x="1526" y="104">ILLUSTRATIVE</text></g>`;
+    g += `<text class="dto-mlab" x="1136" y="160">before · every line agentic</text><text class="dto-mv" x="1584" y="160" text-anchor="end">${TOK0}k</text>`;
+    g += `<rect x="1136" y="174" width="${BW}" height="30" rx="6" fill="#8957e5"/>`;
+    g += `<g class="dto-pop" id="dtoAfterRow"><text class="dto-mlab" x="1136" y="256">after · steps: + agent</text><text class="dto-q" id="dtoAfterV" x="1584" y="256" text-anchor="end">?</text>`;
+    g += `<rect x="1136" y="270" width="${BW}" height="30" rx="6" fill="#ffffff0d"/>`;
+    g += `<rect class="dto-pop" id="dtoSaved" x="${1136 + AW}" y="270" width="${BW - AW}" height="30" rx="6" fill="#d2992214" stroke="#d29922" stroke-width="2" stroke-dasharray="6 5"/>`;
+    g += `<rect id="dtoAfter" x="1136" y="270" width="0" height="30" rx="6" fill="#8957e5"/></g>`;
+    g += `<g class="dto-pop" id="dtoPeak"><text class="dto-pk" x="1360" y="440">−71%</text><text class="dto-pc" x="1360" y="482">fewer tokens · same inputs</text>`;
+    g += `<text class="dto-turns" x="1360" y="560">34 → 10 agent turns</text></g></g>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg ao-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
@@ -16173,24 +15893,31 @@
     dial.setAttribute("role", "img");
     dial.setAttribute("aria-label", "Dial from 100% agentic to deterministic");
     dial.innerHTML = dg;
+    const $ = id => svg.querySelector("#" + id);
+    const bars = [...svg.querySelectorAll(".dto-b")].map(el => ({ el, j: +el.dataset.j }));
+    const ease = aw.ease,
+      clamp = x => Math.max(0, Math.min(1, x)),
+      at = (e, [s, d]) => clamp((e - s) / d);
+    // beats: 0 the history, 1 audit flags the repeated prefix, 2 it moves into steps:, 3 the next run (the Peak)
+    const B = [0, 2600, 6000, 9800],
+      END = 11400,
+      LOOP = END + 6000,
+      SETTLED = [B[1] - 200, B[2] - 200, B[3] - 200, END];
+    const SCAN = [300, 2000],
+      SWEEP = [2700, 900],
+      FIND = [3800, 4250, 4700, 5150],
+      MOVE = [6000, 2000],
+      ASK = 8200,
+      GROW = [9900, 1200];
+    const DESC = [
+      "Six of thirty illustrative runs of a daily PR summary: 34 agent turns each, every prompt line run by the agent. The dial reads 100% agentic; a run costs 412k tokens.",
+      "The first 24 turns are the same data-gathering calls in every run. gh aw audit flags the workflow as Partially Reducible To Deterministic: about 70% of turns only gather data.",
+      "Four prompt lines become commands in steps: that write /tmp/gh-aw/agent/areas.json; the prompt keeps only the judgement, and the dial turns from 100% to 29% agentic.",
+      "The next run: tokens fall from 412k to 118k, 71% fewer with the same PR data reaching the agent, and agent turns from 34 to 10. All numbers are illustrative.",
+    ];
     const setDial = v => {
       dial.querySelector("#dtoNeedle").setAttribute("transform", rot(v));
       dial.querySelector("#dtoDialV").textContent = `${Math.round(v)}%`;
-    };
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot");
-    const ease = aw.ease;
-    // phases: [name, start ms, duration ms]
-    const P = { SCAN: [600, 2200], MINE: [2800, 1400], AUDIT: [4200, 1600], W0: [5800, 1000], MOVE: [6800, 1400], W1: [8200, 800], RES: [9000, 1600] };
-    const CYC = 13600;
-    let t0 = 0,
-      cyc = -1,
-      done = new Set();
-    const once = (k, fn) => {
-      if (!done.has(k)) {
-        done.add(k);
-        fn();
-      }
     };
     const place = moved => {
       let a = 0,
@@ -16206,28 +15933,73 @@
       $("dtoAgT").textContent = moved ? "prompt · agent reasons only" : "prompt · agent runs every line";
       $("dtoFile").classList.toggle("on", moved);
     };
-    const reset = () => {
-      svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
-      svg.querySelectorAll(".fx.f").forEach(b => b.classList.replace("f", "t"));
-      place(false);
-      setDial(AG0);
-      dial.querySelector("#dtoGhost").classList.remove("on");
-      $("dtoAfter").setAttribute("width", BW);
-      $("dtoAfterV").textContent = "412k";
-      $("dtoTurns").textContent = "34";
-      done = new Set();
-      $("dtoLane0").classList.add("on");
-      $("dtoHist").classList.add("on");
+    const on = (el, cls, v) => el.classList.toggle(cls, !!v);
+    let s0 = 0,
+      fadeAt = 0,
+      loops = 0,
+      shown = {};
+    const render = (e0, quiet) => {
+      const beat = B.filter(b => b <= Math.max(0, e0)).length - 1,
+        e = CracktroDeck.reducedMotion() ? SETTLED[beat] : Math.max(0, e0);
+      // scan the history column by column, then sweep the repeated prefix amber in every run at once
+      const cols = Math.ceil(at(e, SCAN) * TURNS),
+        rep = Math.ceil(at(e, SWEEP) * FETCH);
+      if (cols !== shown.cols || rep !== shown.rep) {
+        shown.cols = cols;
+        shown.rep = rep;
+        bars.forEach(b => {
+          on(b.el, "seen", b.j < cols);
+          on(b.el, "rep", b.j < rep);
+        });
+      }
+      on($("dtoL0"), "on", cols >= TURNS && e < SWEEP[0]);
+      on($("dtoL1"), "on", e >= SWEEP[0]);
+      on($("dtoL2"), "on", e >= SWEEP[0]);
+      on($("dtoBand"), "on", rep >= FETCH);
+      on($("dtoAuditP"), "on", e >= FIND[0] - 200);
+      FIND.forEach((t, i) => on($("dtoF" + i), "on", e >= t));
+      const moved = e >= MOVE[0];
+      PLAN.forEach(([, det], i) => on($("dtoP" + i), "hot", det && e >= FIND[3] && !moved));
+      on($("dtoW0"), "hot", e >= FIND[3]);
+      if (moved !== shown.moved) {
+        shown.moved = moved;
+        place(moved);
+      }
+      setDial(AG0 - (AG0 - AG1) * ease(at(e, MOVE)));
+      on(dial.querySelector("#dtoGhost"), "on", moved);
+      on($("dtoDet"), "on", moved);
+      on($("dtoAg"), "on", moved);
+      on($("dtoAfterRow"), "on", e >= ASK);
+      on($("dtoW1"), "hot", e >= ASK);
+      // the after bar grows from zero on the same scale as the before bar; its label counts with it
+      const k = ease(at(e, GROW)),
+        v = $("dtoAfterV");
+      $("dtoAfter").setAttribute("width", (AW * k).toFixed(1));
+      v.textContent = e < GROW[0] ? "?" : `${Math.round(TOK1 * k)}k`;
+      v.setAttribute("class", e < GROW[0] ? "dto-q" : "dto-mv");
+      const peak = e >= GROW[0] + GROW[1];
+      on($("dtoSaved"), "on", peak);
+      on($("dtoPeak"), "on", peak);
+      // one lane and one card in focus per beat
+      const focus = [["dtoHist"], ["dtoHist", "dtoAudit"], ["dtoWf"], ["dtoRes"]][beat];
+      ["dtoHist", "dtoAudit", "dtoWf", "dtoRes"].forEach(id => on($(id), "on", focus.includes(id)));
+      [0, 1, 2].forEach(i => on($("dtoLane" + i), "on", i === [0, 0, 1, 2][beat]));
+      if (beat !== shown.beat) {
+        if (!quiet && shown.beat !== undefined && beat > shown.beat) [null, () => sfx.key(), () => sfx.compile(), () => sfx.pop(7)][beat]();
+        shown.beat = beat;
+        svg.setAttribute("aria-label", DESC[beat]);
+      }
     };
-    const wire = (id, f) => {
-      const path = $(id),
-        n = path.getTotalLength(),
-        q = path.getPointAtLength(n * ease(Math.min(1, f / 0.85)));
-      path.classList.add("hot");
-      dot.style.opacity = 1;
-      dot.setAttribute("cx", q.x);
-      dot.setAttribute("cy", q.y);
-      dot.setAttribute("fill", id === "dtoW0" ? "#d29922" : "#4493f8");
+    // shows the story at T ms at once, its clock then running from there
+    const seek = (T, now) => {
+      s0 = now - T;
+      fadeAt = 0;
+      shown = {};
+      sec.classList.remove("dto-out");
+      sec.classList.add("dto-snap");
+      render(T, true);
+      void sec.offsetWidth;
+      sec.classList.remove("dto-snap");
     };
     // Show evidence: a real deterministic data step, placed left of the dial (the top-right slot would cover its arc)
     const evb = CracktroDeck.evidence({
@@ -16251,94 +16023,74 @@
       href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/workflow-health-manager.md?plain=1#L42-L50",
     });
     evb.classList.add("dto-evb");
+    const sec = h(
+      "section",
+      { class: "slide dto" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Deterministic ops · gh aw audit → steps:"),
+        h("h2", {}, letters("Move repeated fetches"), h("br"), letters("out of the prompt, into steps:", "l-grad"))
+      ),
+      dial,
+      evb,
+      svg
+    );
+    svg.setAttribute("role", "img");
     slides.push({
+      id: "deterministic-ops",
       group: "cost",
       notes:
-        "What: Illustrative and synthetic throughout. A dial runs from fully agentic to fully deterministic plain Actions steps. A daily summary always makes the same four calls before reasoning; gh aw audit flags it as Partially Reducible To Deterministic. Those calls move into steps that write areas.json, and the prompt shrinks to the judgement.\nWhy: Data gathering that never changes needs no model; steps cost no tokens and always give the same answer.\nWhen: Start agentic, then turn the dial wherever run history shows the work is always the same.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: Illustrative and synthetic throughout. Each bar is one agent turn of a daily PR summary; the first 24 turns are the same data-gathering calls in every run. gh aw audit flags this as Partially Reducible To Deterministic (about 70% of turns only gather data). Those four prompt lines become commands in steps: that write /tmp/gh-aw/agent/areas.json, the prompt keeps the judgement, the dial turns from 100% to 29% agentic and the next run drops from 412k to 118k tokens.\nWhy: Data gathering that never changes needs no model; steps cost no tokens and always give the same answer.\nWhen: Start agentic, then turn the dial wherever run history shows the work is always the same.",
+      enter(dir) {
+        loops = 0;
+        // forward: from the start, once the slide has slid in; back from the next slide: the outcome
+        if (dir < 0) seek(END, CracktroDeck.now());
+        else seek(0, CracktroDeck.now() + 600);
+      },
+      steps() {
+        const e = Math.max(0, CracktroDeck.now() - s0);
+        return [B.filter(b => b <= e + 300).length - 1, B.length - 1];
+      },
+      describe: step => DESC[step],
+      onNext() {
+        const now = CracktroDeck.now(),
+          e = Math.max(0, now - s0),
+          next = B.find(b => b > e + 300);
+        if (next === undefined) return false;
+        seek(next, now);
+        return true;
+      },
+      onPrev() {
+        const now = CracktroDeck.now(),
+          e = now - s0;
+        let k = B.length - 1;
+        while (k > 0 && B[k] > e) k--;
+        // back to the start of this beat, or to the previous beat when this one has only just begun
+        const to = e - B[k] > 1500 ? B[k] : B[k - 1];
+        if (to === undefined) return false;
+        seek(to, now);
+        return true;
+      },
+      still() {
+        seek(END, CracktroDeck.now());
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
+        const e = t - s0;
+        // with motion off, or once the last allowed loop has played, the story rests on its final frame
+        if (e < LOOP || CracktroDeck.reducedMotion() || loops + 1 >= CracktroDeck.animationLoops()) {
+          render(e, false);
+          return;
         }
-        const ph = k => (u - P[k][0]) / P[k][1];
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        dot.style.opacity = 0;
-        // scan the history, column by column
-        const s = Math.min(1, Math.max(0, ph("SCAN")));
-        if (u >= P.SCAN[0]) {
-          const n = s * 34;
-          svg.querySelectorAll("#dtoHist .ao-bar:not(.seen)").forEach(b => +b.dataset.j < n && b.classList.add("seen"));
-          if (s >= 1) svg.querySelectorAll("#dtoHist .mc-run").forEach(r => r.classList.add("seen"));
-          const k = Math.floor(s * 6);
-          once("scan" + k, () => sfx.pop(k));
-        }
-        // the repeated prefix lights up in every run
-        if (u >= P.MINE[0])
-          once("mine", () => {
-            svg.querySelectorAll(".fx.t").forEach(b => b.classList.replace("t", "f"));
-            $("dtoBand").classList.add("on");
-            sfx.key();
-          });
-        // audit names it
-        if (u >= P.AUDIT[0]) {
-          $("dtoAudit").classList.add("on");
-          const f = ph("AUDIT"),
-            rows = [...svg.querySelectorAll("#dtoAudit .mc-find")];
-          rows.forEach((r, i) => {
-            if (f >= (i + 0.2) / rows.length && !r.classList.contains("seen")) {
-              r.classList.add("seen");
-              sfx.pop(3 + i);
-            }
-          });
-          once("plan", () => {
-            $("dtoWf").classList.add("on");
-            PLAN.forEach(([, det], i) => det && $("dtoP" + i).classList.add("hot"));
-          });
-        }
-        if (u >= P.W0[0] && u < P.MOVE[0]) wire("dtoW0", ph("W0"));
-        // the repeated calls leave the agentic plan for steps:
-        if (u >= P.MOVE[0])
-          once("move", () => {
-            $("dtoLane1").classList.add("on");
-            $("dtoDet").classList.add("on");
-            $("dtoAg").classList.add("on");
-            PLAN.forEach((_, i) => $("dtoP" + i).classList.remove("hot"));
-            place(true);
-            dial.querySelector("#dtoGhost").classList.add("on");
-            sfx.compile();
-          });
-        // the dial swings from all agentic toward deterministic as the next run settles
-        if (u >= P.MOVE[0]) setDial(AG0 - (AG0 - AG1) * ease(Math.min(1, (u - P.MOVE[0]) / (P.RES[0] + P.RES[1] - P.MOVE[0]))));
-        if (u >= P.W1[0] && u < P.RES[0]) wire("dtoW1", ph("W1"));
-        if (u >= P.RES[0]) {
-          once("res", () => {
-            $("dtoLane2").classList.add("on");
-            $("dtoRes").classList.add("on");
-            $("dtoAfter").setAttribute("width", Math.round((BW * 118) / 412));
-            sfx.pop(7);
-          });
-          const f = Math.min(1, ph("RES"));
-          $("dtoAfterV").textContent = `${Math.round(412 - (412 - 118) * ease(f))}k`;
-          $("dtoTurns").textContent = f >= 1 ? "34 → 10" : `${Math.round(34 - 24 * ease(f))}`;
-          if (f >= 1) once("big", () => $("dtoBig").classList.add("on"));
+        if (!fadeAt) {
+          fadeAt = t;
+          sec.classList.add("dto-out");
+        } else if (t - fadeAt > 450) {
+          loops++;
+          seek(0, t + 400);
         }
       },
-      el: h(
-        "section",
-        { class: "slide dto" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agentic → deterministic · mined from run history"), h("h2", {}, letters("Deterministic"), letters("Ops", "l-grad"))),
-        dial,
-        evb,
-        svg
-      ),
+      el: sec,
     });
   }
 
@@ -24473,14 +24225,13 @@
       bars = [...svg.querySelectorAll(".ao-bar")],
       finds = [...svg.querySelectorAll(".ao-find")];
     // Show evidence for the illustrative cards: each button sits at the top right of its card (SVG units scaled to the .ao-svg box)
-    const cardEv = (ev, right, y = 96) => {
-      const b = CracktroDeck.evidence(ev);
+    const cardEv = (b, right, y = 96) => {
       Object.assign(b.style, { position: "absolute", left: `${150 + ((right - 10) * 1620) / VW}px`, top: `${300 + (y * 648) / VH}px`, transform: "translateX(-100%)", zIndex: 5 });
       return b;
     };
     const cardEvs = [
       cardEv(
-        {
+        CracktroDeck.evidence({
           kind: "markdown",
           title: "Real health tiers",
           file: ".github/workflows/workflow-health-manager.md",
@@ -24497,11 +24248,11 @@
           mark: [133, 135],
           note: "The health manager scores each workflow by its run success rate, so a workflow below 60% is flagged critical.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/workflow-health-manager.md?plain=1#L129-L135",
-        },
+        }),
         356
       ),
       cardEv(
-        {
+        CracktroDeck.evidence({
           kind: "markdown",
           title: "Real gh aw audit",
           file: "docs/src/content/docs/reference/audit.md",
@@ -24516,11 +24267,11 @@
           mark: [8],
           note: "gh aw audit downloads a run's artifacts and logs and analyzes its tool usage and network behavior for an agent to read.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/audit.md?plain=1#L8-L12",
-        },
+        }),
         802
       ),
       cardEv(
-        {
+        CracktroDeck.evidence({
           kind: "markdown",
           title: "Real cost-driver checks",
           file: ".github/aw/optimize-agentic-workflow.md",
@@ -24536,12 +24287,12 @@
           mark: [56, 58],
           note: "The optimizer looks for the tool calls that dominate token usage and for whole-file reads over 20 KB, the usual cause of late-session spikes.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/optimize-agentic-workflow.md?plain=1#L55-L60",
-        },
+        }),
         1258,
         310
       ),
       cardEv(
-        {
+        CracktroDeck.evidence({
           kind: "markdown",
           title: "Real edit-and-recompile steps",
           file: ".github/aw/optimize-agentic-workflow.md",
@@ -24557,7 +24308,7 @@
           mark: [116, 117],
           note: "The fix edits the workflow markdown, recompiles its lock file and reports the savings with the pull request.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/optimize-agentic-workflow.md?plain=1#L114-L119",
-        },
+        }),
         1692
       ),
     ];
@@ -25206,7 +24957,7 @@
     const OTEL = { c: "#79c0ff", ic: '<path d="M8 14h22M16 26h30M24 38h24M12 50h16"/><circle cx="8" cy="14" r="3"/><circle cx="16" cy="26" r="3"/><circle cx="24" cy="38" r="3"/><circle cx="12" cy="50" r="3"/>' };
     const SRV =
       '<rect x="10" y="10" width="44" height="13" rx="3"/><rect x="10" y="26" width="44" height="13" rx="3"/><rect x="10" y="42" width="44" height="13" rx="3"/><path d="M17 16.5h2M17 32.5h2M17 48.5h2M40 16.5h8M40 32.5h8M40 48.5h8"/>';
-    const FW = { c: "#4493f8", ic: '<path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14Z"/><path d="M22 32l7 7 13-14"/>' };
+    const FW = { c: "#4493f8", ic: '<path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14Z"/><path data-cracktro-arrow="ignore" d="M22 32l7 7 13-14"/>' };
     const ECO = {
       c: "#a5d6ff",
       ic: '<rect x="8" y="8" width="20" height="20" rx="4"/><rect x="36" y="8" width="20" height="20" rx="4"/><rect x="8" y="36" width="20" height="20" rx="4"/><rect x="38" y="38" width="20" height="20" rx="4" transform="rotate(12 48 48)"/>',
@@ -34492,8 +34243,8 @@
     const ico = aw.icon;
     const esc = aw.esc;
     const pill = (x, y, w, label, cls = "") => aw.pill({ x, y, w, label, cls });
-    // cfg.ev maps a node id (Sched, Agent, Issue, Copilot, PR, Dev, Merge) to the evidence it opens
-    const ev = id => (cfg.ev && cfg.ev[id] ? { evidence: cfg.ev[id] } : {});
+    // cfg.ev maps a node id (Sched, Agent, Issue, Copilot, PR, Dev, Merge) to { evidence } for the button it opens
+    const ev = id => (cfg.ev && cfg.ev[id]) || {};
     const agent = (id, x, y, w, label) => aw.agent({ id: P + id, x, y, w, label, ...ev(id) });
     const dev = (id, x, y, w, label, who) => aw.developer({ id: P + id, x, y, w, label, avatar: who, cls: "mra-dev", clip: P + "Clip", ...ev(id) });
     const box = (id, x, y, icon, cap = []) => aw.box({ id: P + id, x, y, icon, ...ev(id) }) + cap.map((l, k) => `<text class="pol-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
@@ -34664,7 +34415,7 @@
       labels: { e2: ["audits"], e3: ["dedupes"], e4: ["files one", "checklist issue"], e5: ["assigned"] },
       dev: ["Maintainer", "mona"],
       ev: {
-        Sched: {
+        Sched: { evidence: {
           kind: "yaml",
           title: "Real daily schedule",
           file: ".github/workflows/terminal-stylist.md",
@@ -34673,8 +34424,8 @@
           mark: [7, 8],
           note: "The stylist wakes once a day and skips the run while its last checklist issue is still open.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/terminal-stylist.md?plain=1#L5-L8",
-        },
-        Agent: {
+        } },
+        Agent: { evidence: {
           kind: "markdown",
           title: "Real stylist role",
           file: ".github/workflows/terminal-stylist.md",
@@ -34687,8 +34438,8 @@
           mark: [48],
           note: "The prompt casts the agent as a console-output reviewer whose only job is consistent terminal output.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/terminal-stylist.md?plain=1#L46-L48",
-        },
-        Issue: {
+        } },
+        Issue: { evidence: {
           kind: "yaml",
           title: "Real one-issue output",
           file: ".github/workflows/terminal-stylist.md",
@@ -34697,8 +34448,8 @@
           mark: [38, 40, 41],
           note: "The only write the stylist may request is one prefixed issue a run, labelled for the Copilot work queue.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/terminal-stylist.md?plain=1#L37-L41",
-        },
-        Copilot: {
+        } },
+        Copilot: { evidence: {
           kind: "yaml",
           title: "Real Scooby Doo hand-off",
           file: ".github/workflows/scooby-doo-worker.md",
@@ -34707,8 +34458,8 @@
           mark: [59, 60, 62],
           note: "A separate work-queue worker assigns Copilot to each scooby-snack issue, which is how the checklist reaches Copilot.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/scooby-doo-worker.md?plain=1#L58-L64",
-        },
-        PR: {
+        } },
+        PR: { evidence: {
           kind: "markdown",
           title: "Real Copilot pull request",
           file: ".github/workflows/scooby-doo-worker.md",
@@ -34724,8 +34475,8 @@
           mark: [120, 121],
           note: "Once assigned, Copilot analyses the issue and opens a pull request with the fix.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/scooby-doo-worker.md?plain=1#L117-L122",
-        },
-        Dev: {
+        } },
+        Dev: { evidence: {
           kind: "markdown",
           title: "Real human review",
           file: "docs/src/content/docs/reference/compliance-patterns.md",
@@ -34740,8 +34491,8 @@
           mark: [17, 18],
           note: "The coding agent's pull request is reviewed by a human maintainer, not by the agent that filed the issue.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compliance-patterns.md?plain=1#L14-L18",
-        },
-        Merge: {
+        } },
+        Merge: { evidence: {
           kind: "markdown",
           title: "Real human merge",
           file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
@@ -34754,7 +34505,7 @@
           mark: [8],
           note: "In this research-to-merge pattern the last step, merging, stays with a human.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L8-L10",
-        },
+        } },
       },
       aria: "Terminal Stylist loop: every day an agent audits the CLI's console output for formatters, Lip Gloss styles, NO_COLOR and terminal detection, rechecks its last audit, and files one checklist issue that Copilot turns into a merged pull request, flipping each terminal line from before to after",
       // measured on gh-aw: [terminal-stylist] discussions, then checklist issues and the merged Copilot pull requests that closed them
@@ -39791,6 +39542,280 @@
     });
   }
 
+  // 13 lines you write. 2,428 you don't.: the AW factory's editor slide. A live workflow editor from the first frame: predict the lock size, see it to scale, break one letter; Compile runs the gh-aw WASM build (loaded only on intent)
+  {
+    resetIndex();
+    const SAMPLE = "---\nengine: copilot\non:\n  issues:\n    types: [opened]\npermissions:\n  contents: read\n  issues: read\nsafe-outputs:\n  add-labels:\n    allowed: [bug, docs, question]\n---\nLabel each new issue by area.";
+    const TYPO = SAMPLE.replace("engine: copilot", "engine: copliot");
+    // captured from gh aw compile (dev build at 0164652) on this exact file and on the typo
+    const LOCK = 2428;
+    const JOBS = ["pre_activation", "activation", "agent", "detection", "safe_outputs", "conclusion"];
+    const OK = ["\u2713 .github/workflows/triage.md (170.6 KB)", "\u2713 Compiled 1 workflow: 1 succeeded, 0 warnings"];
+    const ERR = ["\u2717 triage.md:2:1: error: invalid engine: copliot.", "Valid engines are: agy, claude, codex, copilot, gemini, pi.\nDid you mean: copilot?"];
+    const LAST = 2,
+      W = 740;
+    let st = 0,
+      gen = 0,
+      mine = null,
+      bad = -1,
+      comp = null,
+      busy = false;
+    const ta = h("textarea", { class: "wfe-ta", spellcheck: false, autocomplete: "off", autocapitalize: "off", "aria-label": "Workflow Markdown editor; the compiler loads when you edit or press Compile; press Escape to return to the slides" });
+    const hl = h("pre", { class: "wfe-hl", "aria-hidden": "true" });
+    const gut = h("div", { class: "wfe-gut", "aria-hidden": "true" });
+    const presets = [
+      [h("button", { class: "wfe-btn", type: "button", "aria-pressed": "false" }, "Clean"), SAMPLE, 1],
+      [h("button", { class: "wfe-btn", type: "button", "aria-pressed": "false" }, "Typo"), TYPO, LAST],
+    ];
+    const run = h("button", { class: "wfe-btn wfe-run", type: "button" }, "\u25b6 Compile");
+    const stx = h("span", {}, "compiler not loaded \u00b7 loads on your first edit or Compile");
+    const stat = h("div", { class: "wfe-st", "aria-live": "polite" }, h("i"), stx, h("span", { class: "sp" }, "Esc \u203a slides"));
+    const lab = h("span", { class: "wfe-lab" }),
+      big = h("b", { class: "wfe-big" }),
+      sub = h("p", { class: "wfe-sub" });
+    const srcF = h("div", { class: "wfe-fill src" }),
+      lockF = h("div", { class: "wfe-fill" }),
+      lockT = h("div", { class: "wfe-trk" }, lockF),
+      srcN = h("b"),
+      lockN = h("b"),
+      lockR = h("span");
+    const jobs = h("div", { class: "wfe-jobs" });
+    const t1 = h("p"),
+      t2 = h("p");
+    const term = h("div", { class: "wfe-term", "aria-live": "polite" }, t1, t2);
+    const fmt = n => n.toLocaleString("en-US");
+    const lines = () => ta.value.split("\n").length;
+    const paint = () => {
+      const src = ta.value.split("\n");
+      let fm = 0;
+      hl.replaceChildren(
+        ...src.map((l, i) => {
+          const d = h("div", i === bad ? { class: "bad" } : {});
+          if (l.trim() === "---" && fm < 2) (fm++, d.append(h("span", { class: "d" }, l)));
+          else if (fm === 1 && /^\s*[\w-]+:/.test(l)) {
+            const m = l.match(/^(\s*[\w-]+:)(.*)$/);
+            d.append(h("span", { class: "k" }, m[1]), h("span", { class: "v" }, m[2]));
+          } else d.append(l || " ");
+          return d;
+        })
+      );
+      gut.replaceChildren(...src.map((_, i) => h("span", i === bad ? { class: "bad" } : {}, String(i + 1))));
+      for (const [b, text] of presets) b.setAttribute("aria-pressed", String(ta.value === text));
+      sync();
+    };
+    const sync = () => {
+      hl.scrollTop = ta.scrollTop;
+      hl.scrollLeft = ta.scrollLeft;
+      gut.style.transform = `translateY(${-ta.scrollTop}px)`;
+    };
+    const say = (a, b, cls, sign) => {
+      t1.replaceChildren(...(sign ? [h("span", { class: cls }, sign + " ")] : []), a);
+      t2.textContent = b;
+    };
+    const read = (l, b, s, cls) => {
+      lab.textContent = l;
+      big.textContent = b;
+      big.className = "wfe-big" + (cls ? " " + cls : "");
+      sub.textContent = s;
+    };
+    const chips = (names, cls) => {
+      jobs.replaceChildren(...names.map(n => h("span", {}, n)));
+      jobs.className = "wfe-jobs" + (cls ? " " + cls : "");
+    };
+    // one shared scale: bar length is line count; the 13-line source keeps a 4px minimum so it stays visible
+    const bars = (s, l, ghost) => {
+      const m = Math.max(LOCK, s, l || 0);
+      srcF.style.width = Math.max(4, (s / m) * W) + "px";
+      lockF.style.width = l ? Math.max(4, (l / m) * W) + "px" : "0px";
+      lockF.classList.toggle("ghost", !!ghost);
+      lockT.classList.toggle("dash", !l);
+      srcN.textContent = fmt(s) + (s === 1 ? " line" : " lines");
+      lockN.textContent = l ? fmt(l) + " lines" : "? lines";
+      lockR.textContent = !l ? "your guess" : ghost ? "not written \u00b7 compile failed" : "\u00d7" + Math.round(l / s) + " \u00b7 generated";
+    };
+    const status = (cls, text) => {
+      stat.className = "wfe-st" + (cls ? " " + cls : "");
+      stx.textContent = text;
+    };
+    const yours = () => (read("your edit \u00b7 not compiled yet", "?", "Press Compile (or Ctrl+Enter) to build it in this tab."), bars(lines(), 0), chips([]), say("$ gh aw compile triage", ""));
+    const show = k => {
+      st = k;
+      gen++;
+      ta.value = k === LAST && mine != null ? mine : k === LAST ? TYPO : SAMPLE;
+      bad = ta.value === TYPO ? 1 : -1;
+      ta.scrollTop = ta.scrollLeft = 0;
+      paint();
+      if (k === 0) (read("predict", "?", "13 lines of Markdown in. How many lines of YAML out?"), bars(13, 0), chips([]), say("$ gh aw compile triage", ""));
+      else if (k === 1) (read("captured \u00b7 gh aw compile at 0164652", "2,428", "lines of YAML \u00b7 170.6 KB \u00b7 6 jobs", "ok"), bars(13, LOCK), chips(JOBS, "on"), say(OK[0].slice(2), OK[1], "ok", "\u2713"));
+      else if (ta.value === TYPO) (read("captured \u00b7 one letter changed", "line 2", "One typo, located to the line. No lock file is written.", "bad"), bars(13, LOCK, true), chips([]), say(ERR[0].slice(2), ERR[1], "bad", "\u2717"));
+      else yours();
+    };
+    // the gh-aw WASM compiler is fetched only on intent (focus, typing or Compile), once, then reused
+    const load = () =>
+      (comp ??= (async () => {
+        const base = document.baseURI;
+        const mod = await import(new URL("../wasm/compiler-loader.js", base).href);
+        const c = mod.createWorkerCompiler({ workerUrl: new URL("../wasm/compiler-worker.js", base).href });
+        try {
+          await c.ready;
+        } catch (e) {
+          c.terminate();
+          throw e;
+        }
+        return c;
+      })().catch(e => {
+        comp = null;
+        throw e;
+      }));
+    const fallback = e => {
+      status("bad", "compiler not available");
+      read("live \u00b7 unavailable", "\u2014", "The compiler did not load in this preview. Build it with make build-wasm.", "bad");
+      say("compiler not available", String(e?.message || e).slice(0, 220), "bad", "\u2717");
+    };
+    const warm = () => {
+      if (comp) return;
+      status("ld", "loading gh-aw (WebAssembly) \u2026 one download, then every compile stays in this tab");
+      load().then(
+        () => status("ok", "compiler ready \u00b7 Compile or Ctrl+Enter"),
+        e => fallback(e)
+      );
+    };
+    const compile = async () => {
+      if (busy) return;
+      const g = gen;
+      busy = run.disabled = true;
+      if (!comp) warm();
+      say("compiling in this tab\u2026", "");
+      try {
+        const c = await load();
+        const t = performance.now();
+        const r = await c.compile(ta.value);
+        const ms = Math.round(performance.now() - t);
+        if (g !== gen) return;
+        const warns = (r.warnings || []).map(w => (w && w.message) || String(w));
+        if (r.error) {
+          const msg = String(r.error);
+          const at = msg.match(/:(\d+):(\d+): error/);
+          const ln = at ? +at[1] - 1 : -1;
+          bad = ln >= 0 && ln < lines() ? ln : -1;
+          paint();
+          read("live \u00b7 error in " + ms + " ms", at ? "line " + at[1] : "error", "the same compiler, in this tab", "bad");
+          bars(lines(), LOCK, true);
+          chips([]);
+          const [head, ...rest] = msg.split("\n").filter(s => s.trim() && !/^\s*\d+ \||^\s*\^/.test(s));
+          say(head.replace(/^.*?:\d+:\d+: /, ""), rest.slice(0, 3).join("\n"), "bad", "\u2717");
+          sfx.bug();
+        } else {
+          bad = -1;
+          paint();
+          const y = r.yaml || "";
+          const after = y.slice(y.search(/^jobs:\s*$/m));
+          const names = [...after.matchAll(/^ {2}([\w-]+):\s*$/gm)].map(m => m[1]);
+          const kb = (new TextEncoder().encode(y).length / 1024).toFixed(1);
+          const n = y.split("\n").length;
+          read("live \u00b7 compiled in " + ms + " ms", fmt(n), `lines of YAML \u00b7 ${kb} KB \u00b7 ${names.length} jobs \u00b7 browser build skips network checks`, "ok");
+          bars(lines(), n);
+          chips(names, "on");
+          say(`compiled in this tab \u00b7 ${warns.length} warning${warns.length === 1 ? "" : "s"}`, warns[0] ? warns[0].slice(0, 200) : "", "ok", "\u2713");
+          sfx.compile();
+        }
+      } catch (e) {
+        if (g === gen) fallback(e);
+      } finally {
+        busy = run.disabled = false;
+      }
+    };
+    // keys typed in the editor never reach the deck; Escape hands them back
+    for (const t of ["keydown", "keyup", "keypress"])
+      ta.addEventListener(t, e => {
+        e.stopPropagation();
+        if (t !== "keydown") return;
+        if (e.key === "Escape") (e.preventDefault(), ta.blur());
+        else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) (e.preventDefault(), compile());
+        else if (e.key === "Tab" && !e.shiftKey) (e.preventDefault(), ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end"), ta.dispatchEvent(new Event("input")));
+      });
+    const btns = [...presets.map(p => p[0]), run];
+    for (const b of btns)
+      for (const t of ["keydown", "keyup"])
+        b.addEventListener(t, e => {
+          if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+          else if (e.key === "Escape") b.blur();
+        });
+    ta.addEventListener("focus", warm);
+    ta.addEventListener("input", () => {
+      mine = ta.value;
+      bad = -1;
+      gen++;
+      paint();
+      yours();
+      warm();
+    });
+    ta.addEventListener("scroll", sync);
+    run.addEventListener("click", compile);
+    // presets restore a captured frame without loading anything
+    for (const [b, , k] of presets)
+      b.addEventListener("click", () => {
+        mine = null;
+        show(k);
+        sfx.step();
+      });
+    const panel = h(
+      "div",
+      { class: "wfe-ed" },
+      h("div", { class: "wfe-bar" }, h("b", {}, "triage.md"), ".github/workflows/", h("span", { class: "sp" }), ...presets.map(p => p[0]), run),
+      h("div", { class: "wfe-code" }, gut, hl, ta),
+      stat
+    );
+    for (const t of ["pointerdown", "click", "touchstart", "touchend", "wheel"]) panel.addEventListener(t, e => e.stopPropagation(), t.startsWith("touch") || t === "wheel" ? { passive: true } : undefined);
+    const row = (name, n, note, trk) => h("div", { class: "wfe-row" }, h("div", { class: "wfe-rl" }, h("span", {}, name + " \u00b7 ", n), note), trk);
+    slides.push({
+      id: "workflow-editor",
+      group: "data",
+      notes:
+        "What: A live editor holding a synthetic 13-line triage workflow. Steps one and two replay output captured from gh aw compile (dev build at 0164652): a 2,428-line, 170.6 KB lock file with six jobs, drawn to scale; copliot on line 2 fails with a located did-you-mean. Compile runs that same gh-aw compiler as WebAssembly in a Web Worker, downloaded only when you edit or press Compile.\nWhy: The hardening in every factory lock file is generated, not hand-written. The browser build skips network checks such as action pin resolution, so live numbers can differ slightly.\nWhen: Try frontmatter here; run gh aw compile locally before committing.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0);
+      },
+      leave() {
+        if (panel.contains(document.activeElement)) document.activeElement.blur();
+      },
+      steps: () => [st, LAST],
+      onNext() {
+        if (st >= LAST) return false;
+        show(st + 1);
+        if (st === 1) sfx.compile();
+        else sfx.bug();
+        return true;
+      },
+      onPrev() {
+        if (st <= 0) return false;
+        show(st - 1);
+        sfx.step();
+        return true;
+      },
+      still() {
+        show(LAST);
+      },
+      el: h(
+        "section",
+        { class: "slide", "--lg": "#bc8cff" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "your tab runs the factory's compiler \u00b7 gh aw compile as WebAssembly, loaded when you edit"), h("h2", { class: "wfe-h" }, letters("13 lines you write. "), letters("2,428 you don't.", "l-grad"))),
+        panel,
+        h(
+          "div",
+          { class: "wfe-out" },
+          lab,
+          big,
+          sub,
+          h("div", { class: "wfe-bars" }, row("triage.md", srcN, h("span", {}, "you write"), h("div", { class: "wfe-trk" }, srcF)), row("triage.lock.yml", lockN, lockR, lockT)),
+          jobs,
+          term
+        ),
+        h("div", { class: "dhm-cap wfe-cap" }, "ILLUSTRATIVE \u00b7 synthetic triage.md \u00b7 steps captured from gh aw compile at 0164652 \u00b7 Compile runs live, loaded on demand")
+      ),
+    });
+  }
+
   // Choose your own workflow: a gamebook cover for the wizard (W): seven chapters on a trail, then a ready-to-run prompt
   {
     const CH = [
@@ -39883,7 +39908,7 @@
       "Add agentic workflow that uses Serena MCP docker … to analyze the changes in commits to main and detect duplicated code.",
       "Add agentic workflow that uses Serena MCP docker (using container feature) to analyze the changes in commits to main and detect duplicated code.",
     ],
-    "Build The Factory That Works For You": [
+    "At 128 factories, a person still makes every merge": [
       "repo-factory",
       "create a factory that researches this repo daily, dispatches issues to coding agents, reviews and finishes PRs, and dreams up improvements",
       "create a factory that researches this repository every day, files scoped issues, dispatches up to three at a time to coding agents on weekdays, reviews and finishes the pull requests, and lets a Dreamer propose one reversible improvement at a time for a maintainer to approve.",
@@ -40067,10 +40092,158 @@
     process: ["Human agent processes", "Engineer processes, not code"],
     cost: ["FinOps", "More value, less tokens", "cost-optimization"],
     engineering: ["Agentic Engineering", "Reach, run, remember, measure"],
-    enterprise: ["Enterprise", "Any agent, any provider, any scale"],
+    enterprise: {
+      title: "Enterprise",
+      subtitle: "Agents run inside your controls: your rules, your runners, your identities, your traces.",
+      kicker: "For admins and platform teams",
+      question: "Can an agent do real work while only allowlisted traffic crosses your perimeter?",
+      icon: "shieldCheck",
+    },
     cao: ["Central Agentic Ops", "CAO · gh cao · research prototype"],
     data: ["AW factory", "How gh-aw builds gh-aw"],
   };
+  // Band-header tile labels: the runtime falls back to a long heading's whole kicker text, which picks up its
+  // "ILLUSTRATIVE …" tag spans. Use the kicker's own words; an ILLUSTRATIVE-only kicker gives way to a short name.
+  const TILE_NAMES = { "github-app-permissions": "GitHub App permissions", "webhook-gateway": "Webhook gateway", "distributed-tracing": "Distributed tracing" };
+  // Enterprise header: a boundary map. Your perimeter holds four zones that light in the order a run meets them
+  // (rules, runners, identities, traces); each zone holds its agenda tiles. Coordinates are slide pixels.
+  const ENT_ZONES = [
+    { id: "rules", name: "Your rules", verb: "what may run", x: 152, w: 340, ids: ["infrastructure-as-code", "github-native-governance"] },
+    { id: "runners", name: "Your runners", verb: "where it runs", x: 516, w: 340, ids: ["operator-owned-infrastructure"] },
+    { id: "ids", name: "Your identities", verb: "what it touches, what gets in", x: 880, w: 560, ids: ["github-app-permissions", "multi-repo-prs", "oidc-token-broker", "connectors", "webhook-gateway"] },
+    { id: "traces", name: "Your traces", verb: "what it leaves behind", x: 1464, w: 304, ids: ["opentelemetry", "distributed-tracing", "agentic-sbom"] },
+  ];
+  const ENT_ROW = 566; // tile row top; zone frames start 96px above it
+  const ENT_EXPERIMENTAL = new Set(["oidc-token-broker", "connectors", "webhook-gateway"]);
+  // [x, y, w, h] of each tile inside the row
+  const ENT_TILES = {
+    "infrastructure-as-code": [168, 0, 308, 172],
+    "github-native-governance": [168, 196, 308, 172],
+    "operator-owned-infrastructure": [532, 0, 308, 172],
+    "github-app-permissions": [896, 0, 256, 112],
+    "multi-repo-prs": [1168, 0, 256, 112],
+    "oidc-token-broker": [896, 128, 256, 112],
+    connectors: [1168, 128, 256, 112],
+    "webhook-gateway": [896, 256, 528, 112],
+    opentelemetry: [1480, 0, 272, 112],
+    "distributed-tracing": [1480, 128, 272, 112],
+    "agentic-sbom": [1480, 256, 272, 112],
+  };
+  const ENT_CSS = `
+  .bh.ent-bh { --ent: #4493f8; --ent-ink: #f0f6fc; --ent-dim: #9198a1; --ent-card: #151b23; --ent-bg: #0d1117; }
+  body.light .bh.ent-bh { --ent: #0969da; --ent-ink: #1f2328; --ent-dim: #59636e; --ent-card: #f6f8fa; --ent-bg: #ffffff; }
+  .bh.ent-bh .bh-map { display: none; }
+  .bh.ent-bh .bh-head { top: 96px; width: 1640px; }
+  .bh.ent-bh .bh-head h2 { font-size: 112px; }
+  .bh.ent-bh .bh-sub { color: var(--ent-ink); }
+  .bh.ent-bh .bh-ic svg { fill: var(--ent); filter: none; }
+  .bh.ent-bh .bh-head .kicker { color: var(--ent-dim); }
+  .bh.ent-bh .bh-q { border-left-color: var(--ent); }
+  .ent-wall { position: absolute; left: 112px; top: ${ENT_ROW - 126}px; width: 1696px; height: 528px; overflow: visible; pointer-events: none; }
+  .ent-wall rect { fill: none; stroke: var(--ent); stroke-width: 3; }
+  .ent-tag { position: absolute; left: 150px; top: ${ENT_ROW - 142}px; padding: 6px 16px; border: 2px solid var(--ent); border-radius: 999px; background: var(--ent-bg);
+    font: 700 19px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ent); }
+  .ent-zone { position: absolute; top: ${ENT_ROW - 96}px; height: 480px; box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--ent) 55%, transparent);
+    border-radius: 18px; background: color-mix(in srgb, var(--ent) 7%, transparent); pointer-events: none; }
+  .ent-zone b { position: absolute; left: 18px; top: 16px; font: 700 21px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ent); }
+  .ent-zone i { position: absolute; left: 18px; top: 48px; font-style: normal; font-size: 24px; line-height: 1.1; color: var(--ent-ink); font-variation-settings: "wght" 500, "wdth" var(--wdth); }
+  .ent-zone u { position: absolute; right: -24px; top: 14px; width: 24px; text-align: center; text-decoration: none; font: 700 24px/1 var(--mono); color: var(--ent); }
+  .ent-agent { position: absolute; left: 532px; top: ${ENT_ROW + 196}px; width: 308px; height: 172px; box-sizing: border-box; padding: 18px 22px; border: 2px dashed var(--ent);
+    border-radius: 14px; background: var(--ent-card); display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+  .ent-agent svg { width: 46px; height: 46px; fill: var(--ent); }
+  .ent-agent span { font-size: 25px; line-height: 1.15; color: var(--ent-ink); font-variation-settings: "wght" 600, "wdth" var(--wdth); }
+  .ent-agent small { display: block; margin-top: 4px; font: 500 17px/1.2 var(--mono); color: var(--ent-dim); }
+  .ent-in { position: absolute; left: 900px; top: ${ENT_ROW + 370}px; width: 260px; height: 84px; overflow: visible; pointer-events: none; }
+  .ent-in path { fill: none; stroke: var(--ent); stroke-width: 3; }
+  .ent-in path.hd { fill: var(--ent); stroke: none; }
+  .ent-in text { font: 600 17px var(--mono); fill: var(--ent-dim); letter-spacing: .06em; text-transform: uppercase; }
+  .ent-out { position: absolute; left: 420px; top: ${ENT_ROW + 370}px; width: 280px; height: 90px; overflow: visible; pointer-events: none; }
+  .ent-out path { fill: none; stroke: var(--ent); stroke-width: 3; stroke-dasharray: 8 6; }
+  .ent-out path.hd { fill: var(--ent); stroke: none; stroke-dasharray: none; }
+  .ent-out text { font: 600 17px var(--mono); fill: var(--ent-dim); letter-spacing: .06em; text-transform: uppercase; }
+  .bh.ent-bh .bh-row li .ent-exp { position: absolute; left: 70px; top: 13px; padding: 3px 6px; border: 1.5px solid var(--ent-dim); border-radius: 6px;
+    font: 700 12px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--ent-dim); }
+  .bh.ent-bh .bh-row { top: ${ENT_ROW}px; bottom: auto; left: 0; right: 0; height: 368px; display: block; }
+  .bh.ent-bh .bh-row li { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); box-sizing: border-box; padding: 14px 18px; border-top-color: var(--ent); }
+  .bh.ent-bh .bh-row li.ent-big { padding: 20px 22px; }
+  .bh.ent-bh .bh-row .bh-n { font-size: 18px; }
+  .bh.ent-bh .bh-row .bh-t { font-size: 23px; -webkit-line-clamp: 2; }
+  .bh.ent-bh .bh-row li.ent-big .bh-t { font-size: 26px; -webkit-line-clamp: 3; }
+  .active.ent-bh .ent-wall rect { animation: entDraw 1s cubic-bezier(.4,0,.2,1) both .3s; }
+  .active.ent-bh .ent-tag { animation: entFade .5s ease both 1s; }
+  .active.ent-bh .ent-zone { animation: entLit .7s ease both var(--zd); }
+  .active.ent-bh .ent-zone b, .active.ent-bh .ent-zone i { animation: entFade .5s ease both var(--zd); }
+  .active.ent-bh .bh-row li { animation: entFade .6s ease both calc(var(--zd) + var(--k) * 120ms); }
+  .active.ent-bh .ent-agent { animation: entFade .6s ease both calc(var(--zd) + 240ms); }
+  .active.ent-bh .ent-in, .active.ent-bh .ent-out { animation: entFade .6s ease both 2.9s; }
+  @keyframes entDraw { from { stroke-dasharray: 1 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1 0; stroke-dashoffset: 0; } }
+  @keyframes entFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes entLit { from { opacity: .25; border-color: transparent; background: transparent; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .ent-bh *, .ent-bh *::before { animation-delay: 0s !important; } }
+  `;
+  const decorateHeaders = () => {
+    const deck = window.CracktroDeck.deck?.();
+    if (!deck?.slides) return;
+    const all = deck.slides;
+    const ownWords = k => [...k.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").replace(/\s+/g, " ").trim();
+    for (const hd of all.filter(s => s.header))
+      for (const li of hd.el.querySelectorAll(".bh-row li[data-go]")) {
+        const s = all[+li.dataset.go],
+          t = li.querySelector(".bh-t"),
+          k = s?.el.querySelector(".kicker");
+        if (!t || !k || t.textContent.trim() !== k.textContent.trim()) continue;
+        const own = ownWords(k),
+          tagged = /^(illustrative|simulated|synthetic)\b/i.test(own);
+        if (own === t.textContent.trim() && !tagged) continue;
+        const name = own && !tagged ? own : TILE_NAMES[s.id] || (s.el.querySelector("h2")?.textContent || own).replace(/\s+/g, " ").trim();
+        t.textContent = name;
+        li.title = li.title.replace(/^.*?( \(type \d+, Enter\))$/, `${name}$1`);
+      }
+    const ent = all.find(s => s.header && s.group === "enterprise");
+    if (!ent) return;
+    document.head.append(Object.assign(document.createElement("style"), { textContent: ENT_CSS }));
+    const el = ent.el;
+    el.classList.add("ent-bh");
+    const zoneOf = {};
+    ENT_ZONES.forEach((z, zi) => z.ids.forEach((id, k) => (zoneOf[id] = [zi, k])));
+    const delay = zi => `${1.3 + zi * 0.45}s`;
+    for (const li of el.querySelectorAll(".bh-row li[data-go]")) {
+      const id = all[+li.dataset.go]?.id,
+        box = ENT_TILES[id],
+        zk = zoneOf[id];
+      if (!box || !zk) continue;
+      const [x, y, w, hh] = box;
+      Object.entries({ "--x": `${x}px`, "--y": `${y}px`, "--w": `${w}px`, "--h": `${hh}px`, "--zd": delay(zk[0]), "--k": zk[1] }).forEach(([p, v]) => li.style.setProperty(p, v));
+      li.dataset.zone = ENT_ZONES[zk[0]].id;
+      li.classList.toggle("ent-big", hh > 150);
+      if (ENT_EXPERIMENTAL.has(id) && !li.querySelector(".ent-exp")) li.append(h("span", { class: "ent-exp" }, "Experimental"));
+    }
+    const W0 = 1696,
+      H0 = 528;
+    const wall = svgElement("svg", { class: "ent-wall", viewBox: `0 0 ${W0} ${H0}`, "aria-hidden": "true" }, [svgElement("rect", { x: 1.5, y: 1.5, width: W0 - 3, height: H0 - 3, rx: 28, pathLength: 1 })]);
+    const zones = ENT_ZONES.map((z, zi) =>
+      h("div", { class: "ent-zone", "data-zone": z.id, "aria-hidden": "true", style: `left:${z.x}px;width:${z.w}px;--zd:${delay(zi)}` }, h("b", {}, z.name), h("i", {}, z.verb), zi < ENT_ZONES.length - 1 ? h("u", {}, "›") : null)
+    );
+    const agent = h(
+      "div",
+      { class: "ent-agent", style: `--zd:${delay(1)}`, "aria-hidden": "true" },
+      deckAw.iconSvg("copilot"),
+      h("span", {}, "The agent job", h("small", {}, "on your runner, behind the firewall"))
+    );
+    const inbound = svgElement("svg", { class: "ent-in", viewBox: "0 0 260 84", "aria-hidden": "true" }, [
+      svgElement("path", { d: "M260 84 V12" }),
+      svgElement("path", { class: "hd", d: "M248 16 L260 0 L272 16 Z" }),
+      svgElement("text", { x: 244, y: 74, "text-anchor": "end" }, "outside events"),
+    ]);
+    const outbound = svgElement("svg", { class: "ent-out", viewBox: "0 0 280 90", "aria-hidden": "true" }, [
+      svgElement("path", { d: "M266 0 V74" }),
+      svgElement("path", { class: "hd", d: "M254 72 L266 88 L278 72 Z" }),
+      svgElement("text", { x: 250, y: 56, "text-anchor": "end" }, "model API · allowlist"),
+    ]);
+    const tag = h("div", { class: "ent-tag", "aria-hidden": "true" }, "Your perimeter");
+    el.querySelector(".bh-row").before(wall, ...zones, agent, inbound, outbound, tag);
+  };
+  queueMicrotask(decorateHeaders);
   // Header-less rows of a single slide.
   const SOLO = { intro: "Title", mindset: "Factory mindset", trust: "Trust the process", adventure: "Choose your own workflow", finale: "Finale" };
   // Bands that are not shipped product: every slide (header included) carries a corner badge.

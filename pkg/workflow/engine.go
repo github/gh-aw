@@ -1088,6 +1088,12 @@ func (c *Compiler) getAgenticEngine(engineSetting string) (CodingAgentEngine, er
 
 	engineLog.Printf("Getting agentic engine for setting: %s", engineSetting)
 
+	if c.engineCatalog != nil {
+		if def := c.engineCatalog.Get(engineSetting); def != nil && def.RuntimeID != "" {
+			return c.engineRegistry.GetEngine(def.RuntimeID)
+		}
+	}
+
 	// First try exact match
 	if c.engineRegistry.IsValidEngine(engineSetting) {
 		engine, err := c.engineRegistry.GetEngine(engineSetting)

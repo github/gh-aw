@@ -530,7 +530,7 @@ For `detection.result`, the sanitized conclusion result at
 `usage/detection/detection_result.json` MUST take precedence over the raw
 `threat-detection/detection_result.json` verdict. The conclusion result combines
 trusted job outputs with verdict flags extracted from structured results or
-inline detector logs. These files MUST NOT produce duplicate detection results.
+custom-only scanner logs or historical inline detector logs. These files MUST NOT produce duplicate detection results.
 The raw structured verdict MAY be used when the conclusion result is absent.
 Provenance MUST identify the selected file; detection-log timestamps MUST NOT be
 invented for an extracted verdict.

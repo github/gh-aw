@@ -628,6 +628,6 @@ func TestDryRunLowScannerWarningsDoNotMaskCompilerWarnings(t *testing.T) {
 		Scope: "batch", Workflow: "shellcheck", Valid: true,
 		Warnings: []ValidationIssue{{Message: "advice", Severity: scanfindings.SeverityInfo}},
 	}}
-	err := enforceDevelopmentDiagnostics(CompileConfig{DryRun: true}, compiler, &CompilationStats{}, &results)
+	err := enforceDevelopmentDiagnostics(CompileConfig{DryRun: true}, compiler.BatchReport(), &CompilationStats{}, &results)
 	require.ErrorContains(t, err, "compiler reported warnings")
 }

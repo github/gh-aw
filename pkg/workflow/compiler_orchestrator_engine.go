@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -200,7 +199,7 @@ func (c *Compiler) emitGeminiDeprecationNotice(engine CodingAgentEngine) {
 	if c.batchMode {
 		c.featureUsage["gemini deprecation"]++
 	} else if !c.quiet {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/"))
+		c.emitDiagnostic(console.FormatInfoMessageStderr("The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/"))
 	}
 }
 
@@ -253,7 +252,7 @@ func (c *Compiler) validateAndRegisterInlineEngineConfig(engineConfig *EngineCon
 
 func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, mainEngine decodedMainEngine, strict bool, features map[string]any) error {
 	return c.withStrictMode(strict, func() error {
-		orchestratorEngineLog.Printf("Performing strict mode validation (strict=%v)", c.strictMode)
+		orchestratorEngineLog.Printf("Performing strict mode validation (strict=%v)", c.effectiveStrictMode())
 		if err := c.validateStrictMode(frontmatter, networkPermissions, features); err != nil {
 			orchestratorEngineLog.Printf("Strict mode validation failed: %v", err)
 			return err
@@ -277,11 +276,9 @@ func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, n
 }
 
 func (c *Compiler) withStrictMode(strict bool, fn func() error) error {
-	initialStrictMode := c.strictMode
-	c.strictMode = strict
-	defer func() {
-		c.strictMode = initialStrictMode
-	}()
+	previous := c.strictOverride
+	c.strictOverride = &strict
+	defer func() { c.strictOverride = previous }()
 	return fn()
 }
 
@@ -290,7 +287,7 @@ func (c *Compiler) applyEngineOverride(engineSetting string, engineConfig *Engin
 		return engineSetting, engineConfig
 	}
 	if engineSetting != "" && engineSetting != c.engineOverride {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
+		c.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
 		c.IncrementWarningCount()
 	}
 	if engineConfig != nil {
@@ -301,6 +298,9 @@ func (c *Compiler) applyEngineOverride(engineSetting string, engineConfig *Engin
 
 func (c *Compiler) injectBuiltinEngineImportIfNeeded(frontmatter map[string]any, isStringForm, selectsEngine bool, engineSetting string, engineConfig *EngineConfig) (string, *EngineConfig, bool) {
 	if c.engineOverride != "" || !isStringForm || engineSetting == "" {
+		return engineSetting, engineConfig, selectsEngine
+	}
+	if c.engineRuntimeID(engineSetting) != engineSetting {
 		return engineSetting, engineConfig, selectsEngine
 	}
 	builtinPath := builtinEnginePath(engineSetting)
@@ -333,7 +333,7 @@ func (c *Compiler) processEngineImportsAndMerge(
 		}
 		return nil, network.Config{}, err
 	}
-	if err := scanImportedMarkdownFiles(importsResult.ImportedFiles, markdownDir, importCache); err != nil {
+	if err := scanImportedMarkdownFiles(c.diagnosticSink, importsResult.ImportedFiles, markdownDir, importCache); err != nil {
 		return nil, network.Config{}, err
 	}
 	resolvedNetwork, err := c.resolveNetwork(strict, mainNetwork, importsResult)
@@ -348,7 +348,7 @@ func (c *Compiler) processEngineImportsAndMerge(
 	return importsResult, resolvedNetwork, nil
 }
 
-func scanImportedMarkdownFiles(importedFiles []string, markdownDir string, importCache *parser.ImportCache) error {
+func scanImportedMarkdownFiles(sink diagnosticSink, importedFiles []string, markdownDir string, importCache *parser.ImportCache) error {
 	for _, importedFile := range importedFiles {
 		importFilePath := importedFile
 		if idx := strings.Index(importFilePath, "#"); idx >= 0 {
@@ -360,13 +360,13 @@ func scanImportedMarkdownFiles(importedFiles []string, markdownDir string, impor
 		fullPath, resolveErr := parser.ResolveIncludePath(importFilePath, markdownDir, importCache)
 		if resolveErr != nil {
 			orchestratorEngineLog.Printf("Skipping security scan for unresolvable import: %s: %v", importedFile, resolveErr)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Skipping security scan for unresolvable import '%s': %v", importedFile, resolveErr)))
+			sink.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("Skipping security scan for unresolvable import '%s': %v", importedFile, resolveErr)))
 			continue
 		}
 		importContent, readErr := parser.ReadFile(fullPath)
 		if readErr != nil {
 			orchestratorEngineLog.Printf("Skipping security scan for unreadable import: %s: %v", fullPath, readErr)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Skipping security scan for unreadable import '%s' (resolved path: %s): %v", importedFile, fullPath, readErr)))
+			sink.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("Skipping security scan for unreadable import '%s' (resolved path: %s): %v", importedFile, fullPath, readErr)))
 			continue
 		}
 		if findings := scanImportedMarkdownSecurity(string(importContent)); len(findings) > 0 {
@@ -635,9 +635,9 @@ func (c *Compiler) resolveEngineRuntimeConfig(engineSetting string, engineConfig
 	}
 	workflowLog.Printf("AI engine: %s (%s)", agenticEngine.GetDisplayName(), engineSetting)
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("Using experimental engine: "+agenticEngine.GetDisplayName()+" (Gemini API key only; retain engine: gemini for WIF)"))
+		c.emitDiagnostic(console.FormatInfoMessageStderr("Using experimental engine: " + agenticEngine.GetDisplayName() + " (Gemini API key only; retain engine: gemini for WIF)"))
 	} else if agenticEngine.IsExperimental() && c.verbose {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Using experimental engine: "+agenticEngine.GetDisplayName()))
+		c.emitDiagnostic(console.FormatWarningMessage("Using experimental engine: " + agenticEngine.GetDisplayName()))
 		c.IncrementExperimentalWarningCount()
 	}
 	return agenticEngine, nil
@@ -681,13 +681,13 @@ func (c *Compiler) runPostEngineValidations(
 		if err := validateEngineCooldown(engineConfig); err != nil {
 			return err
 		}
-		orchestratorEngineLog.Printf("Validating strict firewall (strict=%v)", c.strictMode)
+		orchestratorEngineLog.Printf("Validating strict firewall (strict=%v)", c.effectiveStrictMode())
 		if err := c.validateStrictFirewall(engineSetting, &networkSlice, sandboxConfig); err != nil {
 			orchestratorEngineLog.Printf("Strict firewall validation failed: %v", err)
 			return err
 		}
-		orchestratorEngineLog.Printf("Validating strict sandbox customization (strict=%v)", c.strictMode)
-		resolvedSandbox, err := resolveStrictSandbox(sandboxSlice, c.strictMode)
+		orchestratorEngineLog.Printf("Validating strict sandbox customization (strict=%v)", c.effectiveStrictMode())
+		resolvedSandbox, err := resolveStrictSandbox(sandboxSlice, c.effectiveStrictMode())
 		if err != nil {
 			orchestratorEngineLog.Printf("Strict sandbox customization validation failed: %v", err)
 			return err
@@ -697,12 +697,12 @@ func (c *Compiler) runPostEngineValidations(
 			orchestratorEngineLog.Printf("Network support check failed: %v", err)
 			return err
 		}
-		orchestratorEngineLog.Printf("Validating imported steps for agentic secrets (strict=%v)", c.strictMode)
+		orchestratorEngineLog.Printf("Validating imported steps for agentic secrets (strict=%v)", c.effectiveStrictMode())
 		if err := c.validateImportedStepsNoAgenticSecrets(engineConfig, engineSetting); err != nil {
 			orchestratorEngineLog.Printf("Imported steps validation failed: %v", err)
 			return err
 		}
-		orchestratorEngineLog.Printf("Validating checkout persist-credentials (strict=%v)", c.strictMode)
+		orchestratorEngineLog.Printf("Validating checkout persist-credentials (strict=%v)", c.effectiveStrictMode())
 		if err := c.validateCheckoutPersistCredentials(frontmatter, importsResult); err != nil {
 			orchestratorEngineLog.Printf("Checkout persist-credentials validation failed: %v", err)
 			return err

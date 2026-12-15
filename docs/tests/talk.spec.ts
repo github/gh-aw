@@ -91,6 +91,37 @@ test("explains how to recover when the runner simulation cannot load", async ({ 
   await expect(sim.getByRole("status", { name: "Fixed schedule peak waiting" })).toHaveText("8");
 });
 
+test("workflow-editor loads the WASM compiler only on intent", async ({ page }) => {
+  const wasm: string[] = [];
+  page.on("request", r => r.url().includes("/wasm/") && wasm.push(r.url()));
+  await page.goto("/gh-aw/cracktro/#workflow-editor");
+  const slide = page.locator(".slide.active");
+  await expect(slide.getByRole("heading", { name: "13 lines you write. 2,428 you don't." })).toBeVisible();
+  const editor = slide.locator(".wfe-ta");
+  await expect(editor).toBeEditable();
+  for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowRight");
+  await expect(slide.locator(".wfe-big")).toHaveText("line 2");
+  await expect(slide.locator(".wfe-term")).toContainText("Did you mean: copilot?");
+  await slide.getByRole("button", { name: "Clean" }).click();
+  await expect(slide.locator(".wfe-big")).toHaveText("2,428");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  expect(wasm).toEqual([]);
+
+  await editor.click();
+  for (const key of ["ArrowRight", "ArrowDown", " ", "w", "t", "1"]) await page.keyboard.press(key);
+  await expect(page).toHaveURL(/#workflow-editor$/);
+  await expect(editor).toHaveValue(/ wt1/);
+  await page.keyboard.press("Escape");
+  await expect(editor).not.toBeFocused();
+
+  await slide.locator(".wfe-run").click();
+  await expect.poll(() => wasm.some(u => u.endsWith("/wasm/compiler-loader.js"))).toBe(true);
+  // a docs build without make build-wasm shows the inline fallback instead of throwing
+  await expect(slide.locator(".wfe-term")).toContainText(/compiled in this tab|error|compiler not available/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/#workflow-editor$/);
+});
+
 test("Cost management teaches context economics on secondary simulation slides", async ({ page }) => {
   const instance = (slide: string) => page.evaluate(id => Reflect.get(window, "CracktroSim").find(`${id}/context`)?.instanceId ?? null, slide);
   await page.goto(`/gh-aw/cracktro/#${slideId("Cost management")}`);
@@ -516,13 +547,13 @@ test("gives every navigation button a keyboard shortcut", async ({ page }) => {
 
 test("hangs CI reuse below workflow anatomy", async ({ page }) => {
   const parent = slideNo("Anatomy of a workflow");
-  const child = slideNo("Reuse your CI");
+  const child = slideNo("Eight pieces carry over, only the sandbox is new");
   const count = page.locator(CURRENT);
   await page.goto(`/gh-aw/cracktro/#${parent}`);
   await expect(page.getByRole("button", { name: "1 example below", exact: true })).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await expect(count).toHaveAttribute("aria-label", at(child));
-  await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText("Reuse your CI");
+  await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText("Eight pieces carry over, only the sandbox is new");
   await page.keyboard.press("ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(parent));
   await page.locator(".cr-vnb").click();
@@ -534,10 +565,10 @@ test("hangs CI reuse below workflow anatomy", async ({ page }) => {
   await expect(kids.getByRole("button", { name: new RegExp(`^Go to slide ${child}:`) })).toBeVisible();
 });
 
-test("keeps the CI reuse workflow inside its code panel", async ({ page }) => {
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Reuse your CI")}`);
+test("keeps the CI reuse card text inside its cards", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${slideNo("Eight pieces carry over, only the sandbox is new")}`);
   await page.evaluate(() => document.fonts.ready);
-  const overflowing = await page.locator(".cwa-ln").evaluateAll(lines => lines.filter(line => line.scrollWidth > line.clientWidth).map(line => line.textContent));
+  const overflowing = await page.locator(".cwa-card h3, .cwa-card code, .cwa-job, .cwa-steps").evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent));
   expect(overflowing).toEqual([]);
 });
 
@@ -1121,7 +1152,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["GitHub Actions, in five steps", "A real plain Actions workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15"],
   ["CI/CD meetsContinuous AI", "A real agent job in a compiled lock file", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L580-L588"],
   ["Anatomy of a workflow", "A real workflow: front matter, then prompt", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dev.md?plain=1#L21-L30"],
-  ["Reuse your CI", "A real custom Actions job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30"],
+  ["Eight pieces carry over, only the sandbox is new", "A real custom Actions job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30"],
   ["Turn Intent to Workflows", "A real compiled lock file header", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L20-L22"],
   [
     "Workflows evolve. Runs select.",
@@ -1171,7 +1202,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Need-to-know enclaves", "The documented enclaves contract", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8"],
   ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
   [
-    "Build The Factory That Works For You",
+    "At 128 factories, a person still makes every merge",
     "A real issue handed to a coding agent",
     "https://github.com/github/gh-aw/issues/73121#issuecomment-6593839401",
     "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
@@ -2337,7 +2368,7 @@ test("opens every hard-coded tour from the hash with all its slides found", asyn
   const dots = page.locator(".cr-dots");
   for (const heading of [
     "CI/CD meets Continuous AI",
-    "Build The Factory That Works For You",
+    "At 128 factories, a person still makes every merge",
     "Stop manually translating intent into code.",
     "Go Fan",
     "Hyperscale Agentics",

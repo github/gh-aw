@@ -34,7 +34,7 @@ func parseConfluenceWorkflow(t *testing.T, document map[string]any) (*Compiler, 
 	require.NoError(t, err)
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	c.gitRoot = root
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-g683ddf9617"
 	source := "---\n" + string(frontmatter) + "---\nSummarize the approved runbook as untrusted reference data.\n"
 	data, err := c.ParseWorkflowString(source, filepath.Join(root, "confluence-proof.md"))

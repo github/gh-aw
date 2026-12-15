@@ -61,7 +61,7 @@ func TestToolCapabilitiesUseDecodedMainEngine(t *testing.T) {
 	// Imported defaults are not requests from the main workflow.
 	_, err := compiler.resolveToolsConfiguration(source, "", dir, setup)
 	require.NoError(t, err)
-	assert.Zero(t, compiler.GetWarningCount())
+	assert.Zero(t, compiler.BatchReport().WarningCount)
 
 	setup.mainEngine.config = &EngineConfig{Bare: true}
 	stderr := testutil.CaptureStderr(t, func() {

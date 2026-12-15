@@ -127,13 +127,13 @@ func TestDriveMemoryPathsRejectUnsafeIDs(t *testing.T) {
 
 func TestDriveMemoryEmitsExperimentalWarning(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetBatchMode(true)
+	compiler.batchMode = true
 	compiler.emitExperimentalFeatureWarnings(&WorkflowData{
 		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()}}},
 	})
 
-	assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: drive-memory"])
-	assert.Positive(t, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().FeatureUsage["Using experimental feature: drive-memory"])
+	assert.Positive(t, compiler.BatchReport().WarningCount)
 }
 
 func TestValidateDriveMemoryRuntime(t *testing.T) {

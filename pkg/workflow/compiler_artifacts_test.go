@@ -795,8 +795,7 @@ safe-outputs:
 		t.Fatal(err)
 	}
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	if err := compiler.CompileWorkflow(testFile); err != nil {
 		t.Fatalf("Failed to compile workflow: %v", err)
 	}

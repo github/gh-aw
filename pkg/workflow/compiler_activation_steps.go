@@ -188,7 +188,7 @@ func (c *Compiler) addActivationLockFileStep(ctx *activationJobBuildContext) {
 }
 
 func (c *Compiler) addActivationVersionCheckStep(ctx *activationJobBuildContext) {
-	if !ctx.data.Slices.ActivationChecks.UpdateCheckEnabled() || !IsReleasedVersion(c.version) {
+	if !ctx.data.Slices.ActivationChecks.UpdateCheckEnabled() || !c.release {
 		return
 	}
 	ctx.steps = append(ctx.steps, "      - name: Check compile-agentic version\n")
@@ -227,9 +227,9 @@ func (c *Compiler) addActivationSkillInstallSteps(ctx *activationJobBuildContext
 	}
 
 	engineID := resolveActivationEngineID(ctx.data)
-	skillDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "skills")
+	skillDir := path.Join(c.engineConfigBaseDir(engineID), "skills")
 	skillInstallAgentName := ""
-	if engine, err := c.engineRegistry.GetEngine(strings.ToLower(engineID)); err == nil {
+	if engine, err := c.engineRegistry.GetEngine(strings.ToLower(c.engineRuntimeID(engineID))); err == nil {
 		skillInstallAgentName = engine.GetGHSkillAgentName()
 	}
 

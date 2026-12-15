@@ -59,7 +59,7 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 			if tc.mode != "" {
 				compiler.actionMode = tc.mode
 			}
-			compiler.SetDryRun(tc.dryRun)
+			compiler.dryRun = tc.dryRun
 			file := filepath.Join(t.TempDir(), "broker-test.md")
 			compiler.gitRoot = filepath.Dir(file)
 			data, err := compiler.ParseWorkflowString(source, file)
@@ -152,7 +152,7 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 				assert.NotContains(t, generated, "GH_AW_EXPERIMENTS_BROKER_URL")
 				assert.NotContains(t, extractJobSection(generated, "conclusion"), "/tmp/gh-aw/usage/activity/experiment-results.json")
 				if tc.storage == "broker" {
-					assert.NotContains(t, activation.Permissions, "id-token", "admission=%v dryRun=%v safeOutputBroker=%v", data.Slices.RunGating.Admission, data.DryRun, usesTokenBrokerSafeOutputs(data))
+					assert.NotContains(t, activation.Permissions, "id-token", "admission=%v dryRun=%v safeOutputBroker=%v", data.Slices.RunGating.Admission, tc.dryRun, usesTokenBrokerSafeOutputs(data))
 				}
 			}
 			if tc.storage == "broker" {
@@ -315,7 +315,7 @@ func TestExperimentsReportNameAvailableWithoutLiveBroker(t *testing.T) {
 	}{{"repo", false}, {"cache", false}, {"broker", true}} {
 		t.Run(fmt.Sprintf("%s/dry-run=%t", tc.storage, tc.dryRun), func(t *testing.T) {
 			compiler := NewCompiler(WithNoEmit(true))
-			compiler.SetDryRun(tc.dryRun)
+			compiler.dryRun = tc.dryRun
 			source := fmt.Sprintf("---\non: workflow_dispatch\nstrict: false\nexperiments:\n  storage: %s\n  prompt: [control, candidate]\njobs:\n  report_experiments:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo custom-report\n---\nTest.\n", tc.storage)
 			file := filepath.Join(t.TempDir(), "workflow.md")
 			data, err := compiler.ParseWorkflowString(source, file)
@@ -338,7 +338,7 @@ func TestExperimentsBrokerUsesFrameworkRunner(t *testing.T) {
 		t.Run(policy, func(t *testing.T) {
 			compiler := NewCompiler(WithNoEmit(true))
 			if policy == "cli" {
-				compiler.SetRequireSelfHostedRunners(true)
+				compiler.requireSelfHosted = true
 			} else {
 				compiler.repoConfig = &RepoConfig{RequireSelfHostedRunners: true}
 			}
@@ -375,7 +375,7 @@ func TestExperimentsBrokerReportEnvironmentIsolation(t *testing.T) {
 					source += env.String()
 				}
 				compiler := NewCompiler(WithNoEmit(true), WithVersion("v1.0.0"))
-				compiler.SetActionMode(mode)
+				compiler.actionMode = mode
 				compiler.gitRoot = dir
 				data, err := compiler.ParseWorkflowString(source+"---\nTest.\n", file)
 				require.NoError(t, err)
@@ -420,8 +420,7 @@ func TestExperimentsBrokerDryRunPickerIsEphemeral(t *testing.T) {
 		Slices: FeatureSlices{Experiments: experiments.Config{
 			Storage:     experiments.StorageBroker,
 			Experiments: map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}},
-		}},
-		DryRun: true,
+		}.DryRun()},
 	}), "")
 	assert.Contains(t, steps, "pick_experiment.cjs")
 	assert.Contains(t, steps, "Upload experiment artifact")

@@ -165,7 +165,7 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}},
 				},
 			}
-			command := strings.Join(NewCompiler().buildDetectionEngineExecutionStep(data), "")
+			command := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
 			allowed := firewallDomainRules(t, command, "allowDomains")
 			for _, host := range githubPackageRegistryDomains {
 				if slices.Contains(allowed, host) {
@@ -259,7 +259,7 @@ func TestThreatDetectionExecutionPreservesBlockedVendorDomains(t *testing.T) {
 	compiler := NewCompiler()
 	for _, blocked := range []string{"auth.openai.com", "openai.com"} {
 		for name, build := range map[string]func(*WorkflowData) []string{
-			"inline":   compiler.buildDetectionEngineExecutionStep,
+
 			"external": compiler.buildExternalDetectorExecutionStep,
 		} {
 			t.Run(name+"/"+blocked, func(t *testing.T) {
@@ -306,20 +306,12 @@ func TestThreatDetectionNetworkIsolation(t *testing.T) {
 			literalModel = "anthropic/claude-sonnet-4.5"
 		}
 		for _, model := range []string{"", literalModel, "${{ inputs.model }}"} {
-			for name, build := range map[string]func(*WorkflowData) []string{"inline": compiler.buildDetectionEngineExecutionStep, "bundled": compiler.buildExternalDetectorExecutionStep} {
-				// Imported engines use the bundled harness; inline detection falls back
-				// to a built-in engine with a separate provider configuration.
-				if engine == "fixture-agent" && name == "inline" {
-					continue
-				}
+			for name, build := range map[string]func(*WorkflowData) []string{"bundled": compiler.buildExternalDetectorExecutionStep} {
 				t.Run(engine+"/"+model+"/"+name, func(t *testing.T) {
 					data := &WorkflowData{Model: model, Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}}}, EngineConfig: &EngineConfig{ID: engine}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 					rules := func() []string {
 						command := strings.Join(build(data), "")
 						require.Contains(t, command, "awf-config.json")
-						if engine == "copilot" && name == "inline" {
-							require.NotContains(t, command, "--allow-all-tools", "empty detector grants must remain an explicit network restriction")
-						}
 						require.Contains(t, strings.ReplaceAll(command, `\"`, `"`), `"apiProxy":{"enabled":true`)
 						if !strings.Contains(command, "allowDomains") {
 							return nil

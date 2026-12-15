@@ -17,7 +17,7 @@ const { RUNS_FILE, STATE_FILE, hasRetiredUnexplainedUnverified, hasRoutingStateI
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
-const { stripFrameworkSystemBlock, SYSTEM_BLOCK_REMOVED_MARKER } = require("./setup_threat_detection.cjs");
+const { stripFrameworkSystemBlock, SYSTEM_BLOCK_REMOVED_MARKER } = require("./framework_prompt.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
 
 const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;

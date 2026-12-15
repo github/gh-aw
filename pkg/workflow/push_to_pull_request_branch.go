@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
@@ -127,7 +126,7 @@ func (c *Compiler) parsePushToPullRequestBranchConstraints(configMap map[string]
 				config.IfNoChanges = value
 			default:
 				if c.verbose {
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("invalid if-no-changes value '%s', using default 'warn'", value)))
+					c.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("invalid if-no-changes value '%s', using default 'warn'", value)))
 				}
 			}
 		}

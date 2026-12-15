@@ -75,6 +75,30 @@ describe.each(producers)("%s sandbox producer to host conclusion", producer => {
   });
 });
 
+describe("bundled detector claim transports", () => {
+  it.each(["patch", "bundle"])("includes a claim-only %s in detector context", extension => {
+    const source = path.join(fixture(), "artifacts");
+    const relative = `claims/${"a".repeat(64)}/aw-test.${extension}`;
+    fs.mkdirSync(path.dirname(path.join(source, relative)), { recursive: true });
+    fs.writeFileSync(path.join(source, relative), "claim transport");
+
+    const artifacts = require("./threat_artifacts.cjs").loadArtifacts(source, { expandBundles: false });
+    expect(artifacts.patches.readable).toBe(true);
+    expect(artifacts.patches.info).toContain(relative);
+  });
+
+  it("does not treat a symlinked claim patch as readable context", () => {
+    const source = path.join(fixture(), "artifacts");
+    const claimDir = path.join(source, "claims", "a".repeat(64));
+    fs.mkdirSync(claimDir, { recursive: true });
+    fs.symlinkSync(path.join(source, "agent_output.json"), path.join(claimDir, "aw-test.patch"));
+
+    const artifacts = require("./threat_artifacts.cjs").loadArtifacts(source, { expandBundles: false });
+    expect(artifacts.patches.readable).toBe(false);
+    expect(artifacts.warnings).toContainEqual(expect.objectContaining({ field: "patch", message: expect.stringContaining("Unable to inspect") }));
+  });
+});
+
 describe("eligibility after runner staging", () => {
   it.each([
     ["copilot", "empty output", [false, false, false]],

@@ -180,8 +180,7 @@ func (c *Compiler) collectEngineVersionsForMetadata(data *WorkflowData) map[stri
 		}
 		activeEngineIDs[detectionEngineID] = struct{}{}
 		// When both jobs use Copilot, keep the main default unless the detector pins a version.
-		if detectionEngineID == string(constants.CopilotEngine) && detectionEngineID != mainEngineID &&
-			isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
+		if detectionEngineID == string(constants.CopilotEngine) && detectionEngineID != mainEngineID {
 			detectionData := bundledDetectorConfig(data, detectionEngineID)
 			versions[detectionEngineID] = getDefaultCopilotCLIVersion(detectionData)
 		}
@@ -226,8 +225,7 @@ func (c *Compiler) copilotSDKVersionForMetadata(data *WorkflowData, mainEngineID
 		return copilotSDKInstallVersion(data.EngineConfig)
 	}
 
-	// Inline detection resets CopilotSDK and does not install it.
-	if !IsDetectionJobEnabled(data.SafeOutputs) || !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
+	if !IsDetectionJobEnabled(data.SafeOutputs) {
 		return ""
 	}
 

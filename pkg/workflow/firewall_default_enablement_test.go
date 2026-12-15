@@ -199,7 +199,6 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 
 		// Create compiler
 		c := NewCompiler()
-		c.SetSkipValidation(true)
 
 		// Extract engine config
 		engineSetting, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
@@ -268,7 +267,6 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 
 		// Create compiler
 		c := NewCompiler()
-		c.SetSkipValidation(true)
 
 		// Extract engine config
 		engineSetting, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
@@ -330,7 +328,6 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 
 		// Create compiler
 		c := NewCompiler()
-		c.SetSkipValidation(true)
 
 		// Extract engine config
 		engineSetting, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
@@ -368,7 +365,6 @@ func TestDailyTeamStatusFirewallEnabled(t *testing.T) {
 
 		// Create compiler
 		c := NewCompiler()
-		c.SetSkipValidation(true)
 
 		// Extract engine config (should default to copilot)
 		_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
@@ -408,8 +404,7 @@ func TestDailyTeamStatusFirewallEnabled(t *testing.T) {
 // TestStrictModeFirewallValidation tests strict mode firewall validation
 func TestStrictModeFirewallValidation(t *testing.T) {
 	t.Run("strict mode requires firewall for copilot with network restrictions", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 
 		networkPerms := &NetworkPermissions{
 			Allowed:           []string{"python"}, // Use known ecosystem instead of custom domain
@@ -429,8 +424,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 	})
 
 	t.Run("strict mode allows firewall disabled when allowed is wildcard", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 
 		networkPerms := &NetworkPermissions{
 			Allowed:           []string{"*"},
@@ -445,8 +439,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 	})
 
 	t.Run("strict mode passes when firewall is enabled", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 
 		networkPerms := &NetworkPermissions{
 			Allowed:           []string{"python"}, // Use known ecosystem instead of custom domain
@@ -463,8 +456,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 	})
 
 	t.Run("strict mode skips validation for non-copilot engines", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 
 		networkPerms := &NetworkPermissions{
 			Allowed:           []string{"python"}, // Use known ecosystem instead of custom domain
@@ -479,8 +471,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 	})
 
 	t.Run("strict mode refuses sandbox.agent: false for copilot", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 
 		networkPerms := &NetworkPermissions{
 			Allowed:           []string{"example.com"},
@@ -505,8 +496,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 	})
 
 	t.Run("strict mode refuses sandbox.agent: false for all engines", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 
 		networkPerms := &NetworkPermissions{
 			Allowed:           []string{"example.com"},
@@ -532,8 +522,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 	})
 
 	t.Run("strict mode skips validation when SRT is enabled", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 
 		networkPerms := &NetworkPermissions{
 			Allowed:           []string{"python"}, // Use known ecosystem instead of custom domain
@@ -552,8 +541,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 	})
 
 	t.Run("non-strict mode does not validate firewall", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 
 		networkPerms := &NetworkPermissions{
 			Allowed:           []string{"example.com"},
@@ -568,8 +556,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 	})
 
 	t.Run("sandbox.agent: false is rejected even in non-strict mode", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 
 		networkPerms := &NetworkPermissions{
 			Allowed:           []string{"example.com"},

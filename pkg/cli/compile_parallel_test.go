@@ -1,0 +1,242 @@
+//go:build !integration
+
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestCompileDirectoryWorkers(t *testing.T) {
+	err := validateCompileConfig(CompileConfig{Workers: -1})
+	require.ErrorContains(t, err, "got -1")
+	require.ErrorContains(t, err, "--workers 1")
+	for _, config := range []CompileConfig{
+		{}, {Workers: 1}, {Workers: 4, Watch: true}, {Workers: 4, ForceRefreshActionPins: true},
+		{Workers: 4, MCPProgressFile: "progress.json"},
+	} {
+		assert.Equal(t, 1, config.directoryWorkers(6))
+	}
+	config := CompileConfig{Workers: 4}
+	assert.Equal(t, 1, config.directoryWorkers(1))
+	assert.Equal(t, 2, config.directoryWorkers(2))
+	assert.Equal(t, 4, config.directoryWorkers(6))
+}
+
+func TestCompileParallelReplaysLocalIncludes(t *testing.T) {
+	for _, name := range []string{"missing lock", "symlink destination"} {
+		t.Run(name, func(t *testing.T) {
+			files := directoryCompileFixture(t, "a-target", "b-include")
+			lock := stringutil.MarkdownToLockFile(files[0])
+			include := filepath.Base(lock)
+			baseline := func() { require.NoError(t, os.Remove(lock)) }
+			if name == "symlink destination" {
+				include = "contents.txt"
+				require.NoError(t, os.Symlink(include, lock))
+				baseline = func() {
+					require.NoError(t, os.WriteFile(lock, []byte("old prompt text\n"), 0o644))
+				}
+				baseline()
+			}
+			require.NoError(t, os.WriteFile(files[1], []byte("---\non: workflow_dispatch\n---\n@include "+include+"\n"), 0o644))
+			run := func(workers int) ([]byte, []byte) {
+				t.Helper()
+				var results []ValidationResult
+				config := CompileConfig{Workers: workers, JSONOutput: true}
+				stage := compilePipelineStage{compiler: createAndConfigureCompiler(config, len(files)), config: config, stats: &CompilationStats{}, results: &results}
+				require.NoError(t, stage.compile(t.Context(), files, false))
+				require.Len(t, results, 2)
+				require.True(t, results[0].Valid)
+				encoded, err := json.Marshal(results)
+				require.NoError(t, err)
+				content, err := os.ReadFile(stringutil.MarkdownToLockFile(files[1]))
+				if results[1].Valid {
+					require.NoError(t, err)
+					require.NotEmpty(t, content)
+					require.NoError(t, os.Remove(stringutil.MarkdownToLockFile(files[1])))
+				} else {
+					require.ErrorIs(t, err, os.ErrNotExist)
+				}
+				return encoded, content
+			}
+			wantResult, wantLock := run(1)
+			baseline()
+			gotResult, gotLock := run(2)
+			assert.Equal(t, string(wantResult), string(gotResult))
+			assert.Equal(t, wantLock, gotLock)
+		})
+	}
+}
+
+func directoryCompileFixture(t *testing.T, names ...string) []string {
+	t.Helper()
+	setupGitRepo(t)
+	dir, err := filepath.Abs(filepath.Join(".github", "workflows"))
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	var files []string
+	for _, name := range names {
+		path := filepath.Join(dir, name+".md")
+		require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\n---\nRun.\n"), 0o644))
+		files = append(files, path)
+	}
+	return files
+}
+
+func TestCompileParallelReplay(t *testing.T) {
+	files := directoryCompileFixture(t, "a-target", "b-call", "c-dispatch", "d-import", "e-blocked")
+	for i, contents := range []string{
+		"---\non:\n  workflow_dispatch:\n  workflow_call:\n---\nRun.\n",
+		"---\non: workflow_dispatch\nsafe-outputs:\n  call-workflow:\n    workflows: [a-target]\n---\nRun.\n",
+		"---\non: workflow_dispatch\nsafe-outputs:\n  dispatch-workflow:\n    workflows: [a-target]\n---\nRun.\n",
+		"---\non: workflow_dispatch\n---\n{{#runtime-import .github/workflows/a-target.lock.yml}}\n",
+	} {
+		require.NoError(t, os.WriteFile(files[i], []byte(contents), 0o644))
+	}
+	blocked := stringutil.MarkdownToLockFile(files[4])
+	require.NoError(t, os.WriteFile(blocked, []byte("unchanged"), 0o644))
+	require.NoError(t, os.WriteFile(compileSBOMPath(blocked), []byte("{}"), 0o644))
+
+	run := func(workers int) ([]byte, [][]byte, int) {
+		t.Helper()
+		target := stringutil.MarkdownToLockFile(files[0])
+		// The old lock is safe to import but cannot be called or dispatched.
+		// The new lock enables both triggers but contains non-prompt expressions.
+		require.NoError(t, os.WriteFile(target, []byte("on: push\n"), 0o644))
+		var results []ValidationResult
+		config := CompileConfig{Workers: workers, Validate: true, JSONOutput: true, ExplicitBoolFlags: map[string]bool{"validate": true}}
+		options := workflow.CompilerOptions{
+			Validate: true, Lint: true, BatchMode: true, Quiet: true,
+			ActionMode: compileActionMode(config.ActionMode, config.ActionTag),
+			ActionAdvisoryChecker: workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
+				return nil, nil
+			}),
+		}
+		setupRepositoryContext(&options, config)
+		stage := compilePipelineStage{compiler: workflow.NewFileCompiler(options), config: config, stats: &CompilationStats{}, results: &results}
+		require.NoError(t, stage.compile(t.Context(), files, false))
+		require.Len(t, results, len(files))
+		require.Equal(t, 3, stage.successes)
+		require.NotEmpty(t, results[3].Errors)
+		require.Contains(t, results[3].Errors[0].Message, "runtime-import")
+		require.NoFileExists(t, stringutil.MarkdownToLockFile(files[3]))
+		require.NotEmpty(t, results[4].Errors)
+		require.Equal(t, "sbom_error", results[4].Errors[0].Type)
+		var locks [][]byte
+		for _, file := range files[:3] {
+			lock, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
+			require.NoError(t, err)
+			locks = append(locks, lock)
+		}
+		content, err := os.ReadFile(blocked)
+		require.NoError(t, err)
+		require.Equal(t, "unchanged", string(content))
+		output, err := json.Marshal(results)
+		require.NoError(t, err)
+		return output, locks, stage.compiler.BatchReport().WarningCount
+	}
+	want, wantLocks, wantWarnings := run(1)
+	for _, file := range files[1:3] {
+		require.NoError(t, os.Remove(stringutil.MarkdownToLockFile(file)))
+	}
+	got, locks, warnings := run(4)
+	assert.Equal(t, string(want), string(got))
+	assert.Equal(t, wantLocks, locks)
+	assert.Equal(t, wantWarnings, warnings)
+}
+
+func TestCompileParallelReportsInvalidSuppressionOnce(t *testing.T) {
+	files := directoryCompileFixture(t, "a-target", "b-invalid")
+	require.NoError(t, os.WriteFile(files[1], []byte(`---
+on: workflow_dispatch
+pre-steps:
+  # gh-aw: ignore[typo-rule] -- Reviewed
+  - run: echo ok
+---
+Run.
+`), 0o644))
+	var serial []ValidationIssue
+	for _, workers := range []int{1, 2} {
+		var results []ValidationResult
+		config := CompileConfig{Workers: workers, JSONOutput: true}
+		stage := compilePipelineStage{compiler: createAndConfigureCompiler(config, len(files)), config: config, stats: &CompilationStats{}, results: &results}
+		require.NoError(t, stage.compile(t.Context(), files, false))
+		require.Len(t, results, 2)
+		require.False(t, results[1].Valid)
+		require.Len(t, results[1].Errors, 1)
+		require.Contains(t, results[1].Errors[0].Message, "must name a registered lint rule")
+		if workers == 1 {
+			serial = results[1].Errors
+		} else {
+			assert.Equal(t, serial, results[1].Errors)
+		}
+	}
+}
+
+func TestCompileParallelCancellation(t *testing.T) {
+	files := directoryCompileFixture(t, "first", "second", "third", "fourth")
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	var calls atomic.Int32
+	compiler := workflow.NewCompiler(func(options *workflow.CompilerOptions) {
+		options.ConfiguredModelValidator = func(*workflow.WorkflowData) []string {
+			if calls.Add(1) == 2 {
+				cancel()
+			}
+			<-ctx.Done()
+			return nil
+		}
+	})
+	var results []ValidationResult
+	stage := compilePipelineStage{compiler: compiler, config: CompileConfig{Workers: 2}, stats: &CompilationStats{}, results: &results}
+	require.ErrorIs(t, stage.compile(ctx, files, false), context.Canceled)
+	assert.Equal(t, int32(2), calls.Load())
+	assert.Empty(t, results)
+	for _, file := range files {
+		assert.NoFileExists(t, stringutil.MarkdownToLockFile(file))
+	}
+}
+
+func TestCompileParallelExclusions(t *testing.T) {
+	files := directoryCompileFixture(t, "first", "second")
+	for _, explicit := range []bool{false, true} {
+		config := CompileConfig{Workers: 4}
+		input := files
+		if explicit {
+			input = []string{files[0], files[0]}
+		} else {
+			config.MCPProgressFile = filepath.Join(t.TempDir(), "progress.json")
+		}
+		var results []ValidationResult
+		var calls atomic.Int32
+		compiler := workflow.NewCompiler(func(options *workflow.CompilerOptions) {
+			options.ConfiguredModelValidator = func(*workflow.WorkflowData) []string {
+				if calls.Add(1) == 2 {
+					assert.Len(t, results, 1)
+					if !explicit {
+						data, err := os.ReadFile(config.MCPProgressFile)
+						assert.NoError(t, err)
+						var partial []ValidationResult
+						assert.NoError(t, json.Unmarshal(data, &partial))
+						assert.Len(t, partial, 1)
+					}
+				}
+				return nil
+			}
+		})
+		stage := compilePipelineStage{compiler: compiler, config: config, stats: &CompilationStats{}, results: &results}
+		require.NoError(t, stage.compile(t.Context(), input, explicit))
+		require.Equal(t, int32(2), calls.Load())
+		require.Equal(t, 2, stage.successes)
+	}
+}

@@ -61,11 +61,10 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 		{name: "GHES", trigger: "issues", ghes: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetGHESCompat(tt.ghes)
+			compiler := NewFileCompiler(CompilerOptions{GHESCompat: tt.ghes})
 			compiler.configureGHESCompatibility()
 			job, err := compiler.buildConclusionJob(&WorkflowData{
-				Name: "Test workflow", Triggers: TriggerSummary{YAML: tt.trigger}, GHES: tt.ghes, SafeOutputs: &SafeOutputsConfig{},
+				Name: "Test workflow", Triggers: TriggerSummary{YAML: tt.trigger}, SafeOutputs: &SafeOutputsConfig{},
 			}, string(constants.AgentJobName), nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
@@ -193,7 +192,6 @@ observability:
 Test metrics.
 `), 0600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	require.NoError(t, compiler.CompileWorkflow(path))
 	content, err := os.ReadFile(filepath.Join(dir, "metrics.lock.yml"))
 	require.NoError(t, err)
@@ -288,8 +286,7 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 			t.Run(id+"/"+strconv.FormatBool(reusable), func(t *testing.T) {
 				for _, ghes := range []bool{false, true} {
 					t.Run("ghes/"+strconv.FormatBool(ghes), func(t *testing.T) {
-						compiler := NewCompiler()
-						compiler.SetGHESCompat(ghes)
+						compiler := NewFileCompiler(CompilerOptions{GHESCompat: ghes})
 						compiler.configureGHESCompatibility()
 						data := &WorkflowData{
 							EngineConfig: &EngineConfig{ID: id},

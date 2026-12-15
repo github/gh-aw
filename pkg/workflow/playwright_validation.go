@@ -25,8 +25,6 @@
 package workflow
 
 import (
-	"fmt"
-	"os"
 	"regexp"
 	"strings"
 
@@ -109,7 +107,7 @@ func (c *Compiler) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowDat
 		return
 	}
 
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 		"custom steps install Playwright browser engines. Remove those installation commands and use `tools.playwright.browsers` instead; the compiler provisions the selected browsers before the agent starts."))
 	c.IncrementWarningCount()
 }

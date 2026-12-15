@@ -42,7 +42,7 @@ func TestAddCommentsCollapseData(t *testing.T) {
 		handler := runtimeSafeOutputBuilder("add_comment")(&SafeOutputsConfig{AddComments: config})
 		assert.Equal(t, enabled, handler["collapse_data"])
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{AddComments: config}}
-		generated, err := generateSafeOutputsConfig(data)
+		generated, err := generateSafeOutputsConfig(data, nil)
 		require.NoError(t, err)
 		assert.Contains(t, generated, `"collapse_data":`+strconv.FormatBool(enabled))
 	}

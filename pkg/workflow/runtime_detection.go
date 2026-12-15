@@ -33,27 +33,28 @@ func (c *Compiler) detectRuntimeRequirementsCached(workflowData *WorkflowData) [
 	if c == nil {
 		return DetectRuntimeRequirements(workflowData)
 	}
-	if c.compileState.runtimeRequirementsData == workflowData {
-		return cloneRuntimeRequirements(c.compileState.runtimeRequirements)
+	if !c.compileState.active {
+		return detectRuntimeRequirements(workflowData, c.version)
 	}
-	requirements := DetectRuntimeRequirements(workflowData)
-	if c.compileState.runtimeRequirementsData == nil {
-		c.compileState.runtimeRequirements = requirements
-		c.compileState.runtimeRequirementsData = workflowData
-		return cloneRuntimeRequirements(requirements)
+	if !c.compileState.runtimeRequirementsReady {
+		c.compileState.runtimeRequirements = detectRuntimeRequirements(workflowData, c.version)
+		c.compileState.runtimeRequirementsReady = true
 	}
-	// Preserve the rendered compile's cached requirements when validation inspects a distinct WorkflowData (e.g. dry-run).
-	return requirements
+	return cloneRuntimeRequirements(c.compileState.runtimeRequirements)
 }
 
 // DetectRuntimeRequirements analyzes workflow data to detect required runtimes
 func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement {
+	return detectRuntimeRequirements(workflowData, GetVersion())
+}
+
+func detectRuntimeRequirements(workflowData *WorkflowData, version string) []RuntimeRequirement {
 	runtimeSetupLog.Print("Detecting runtime requirements from workflow data")
 	requirements := make(map[string]*RuntimeRequirement) // map of runtime ID -> requirement
 
 	// Detect from custom steps
 	if workflowData.CustomSteps != "" {
-		detectFromCustomSteps(workflowData.CustomSteps, requirements)
+		detectFromCustomSteps(workflowData.CustomSteps, requirements, version)
 	}
 
 	// Detect from MCP server configurations
@@ -205,7 +206,7 @@ func detectFromInlineEngineDriver(workflowData *WorkflowData, requirements map[s
 }
 
 // detectFromCustomSteps scans custom steps YAML for runtime commands
-func detectFromCustomSteps(customSteps string, requirements map[string]*RuntimeRequirement) {
+func detectFromCustomSteps(customSteps string, requirements map[string]*RuntimeRequirement, version string) {
 	workflowLog.Print("Scanning custom steps for runtime commands")
 	lines := strings.SplitSeq(customSteps, "\n")
 	for line := range lines {
@@ -215,14 +216,14 @@ func detectFromCustomSteps(customSteps string, requirements map[string]*RuntimeR
 			parts := strings.SplitN(line, "run:", 2)
 			if len(parts) == 2 {
 				cmdLine := strings.TrimSpace(parts[1])
-				detectRuntimeFromCommand(cmdLine, requirements)
+				detectRuntimeFromCommand(cmdLine, requirements, version)
 			}
 		}
 	}
 }
 
 // detectRuntimeFromCommand scans a command string for runtime indicators
-func detectRuntimeFromCommand(cmdLine string, requirements map[string]*RuntimeRequirement) {
+func detectRuntimeFromCommand(cmdLine string, requirements map[string]*RuntimeRequirement, version string) {
 	// Split by common shell delimiters and operators
 	words := strings.FieldsFunc(cmdLine, func(r rune) bool {
 		return r == ' ' || r == '|' || r == '&' || r == ';' || r == '\n' || r == '\t'
@@ -232,7 +233,7 @@ func detectRuntimeFromCommand(cmdLine string, requirements map[string]*RuntimeRe
 	for i := range len(words) - 1 {
 		if strings.EqualFold(words[i], "gh") && strings.EqualFold(words[i+1], "aw") {
 			if runtime := findRuntimeByID("gh-aw"); runtime != nil {
-				updateRequiredRuntime(runtime, getDefaultGhAWRuntimeVersion(), requirements)
+				updateRequiredRuntime(runtime, getDefaultGhAWRuntimeVersion(version), requirements)
 			}
 			break
 		}
@@ -268,8 +269,7 @@ func detectRuntimeFromCommand(cmdLine string, requirements map[string]*RuntimeRe
 
 // getDefaultGhAWRuntimeVersion returns the default gh-aw runtime version to inject.
 // Release builds use the released compiler version; dev builds use the current build version.
-func getDefaultGhAWRuntimeVersion() string {
-	version := GetVersion()
+func getDefaultGhAWRuntimeVersion(version string) string {
 	if version == "" {
 		return "dev"
 	}

@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -52,12 +51,12 @@ func (c *Compiler) validatePromptTools(data *WorkflowData, markdownPath string) 
 			key := requirement
 			key.nativeMCP = false
 			key.fullCommand = ""
-			if seen[key] || promptToolAvailable(data, requirement, capabilities) {
+			if seen[key] || promptToolAvailable(data, requirement, capabilities, c.effectiveUseSamples(data)) {
 				continue
 			}
 			seen[key] = true
 			message := promptToolWarning(data, requirement)
-			fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 			c.IncrementWarningCount()
 		}
 	}
@@ -392,7 +391,7 @@ func promptToolTransportUnavailable(data *WorkflowData, requirement promptToolRe
 	return requirement.nativeMCP && slices.Contains(getMCPCLIExcludeFromAgentConfig(data), requirement.server)
 }
 
-func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, capabilities EngineCapabilities) bool {
+func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, capabilities EngineCapabilities, useSamples ...bool) bool {
 	if requirement.command != "" || (requirement.server == "bash" && requirement.tool == "") {
 		return promptShellAvailable(data, requirement.command, requirement.fullCommand, capabilities)
 	}
@@ -404,7 +403,7 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	case "native-read":
 		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(data.engineSettings()) != LLMProviderGitHub
 	case "safeoutputs":
-		return slices.Contains(collectSafeOutputsManifestTools(data), requirement.tool)
+		return slices.Contains(collectSafeOutputsManifestTools(data, useSamples...), requirement.tool)
 	case "mcpscripts":
 		if !data.Slices.MCPScripts.Enabled() {
 			return false

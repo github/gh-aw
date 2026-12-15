@@ -37,7 +37,7 @@
 //
 // # Strict Mode
 //
-// When the Compiler is running in strict mode (c.strictMode == true), missing
+// When the Compiler is running in strict mode (c.effectiveStrictMode() == true), missing
 // permissions for GitHub MCP toolsets are promoted to hard errors, except when all
 // enabled toolsets are default-only toolsets (which are downgraded back to warnings
 // to avoid blocking legacy workflows that relied on automatic permission injection).
@@ -47,7 +47,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 
@@ -99,7 +98,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 	}
 
 	// Warn when github-app.permissions is set in contexts that don't support it
-	warnGitHubAppPermissionsUnsupportedContexts(workflowData)
+	warnGitHubAppPermissionsUnsupportedContexts(c.diagnosticSink, workflowData)
 
 	// Validate workflow_run triggers have branch restrictions
 	workflowLog.Printf("Validating workflow_run triggers for branch restrictions")
@@ -129,17 +128,16 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 			workflowLog.Printf("Skipping permission validation: permissions exist but tools.github not explicitly configured")
 		} else {
 			// Validate permissions using the typed GitHub tool configuration.
-			// Cache parsed toolsets in per-compile state so validateToolConfiguration
-			// can reuse the same result without re-parsing.
-			validationResult := ValidatePermissions(workflowPermissions, workflowData.Tools.GitHub, c.cachedParsedGitHubToolsets(workflowData))
+			toolsets := ParseGitHubToolsets(workflowData.Tools.GitHub.GetToolsets())
+			validationResult := ValidatePermissions(workflowPermissions, workflowData.Tools.GitHub, toolsets)
 
 			if validationResult.HasValidationIssues {
 				// Format the validation message
-				message := FormatValidationMessage(validationResult, c.strictMode)
+				message := FormatValidationMessage(validationResult, c.effectiveStrictMode())
 
 				if len(validationResult.MissingPermissions) > 0 {
-					downgradeToWarning := c.strictMode && shouldDowngradeDefaultToolsetPermissionError(workflowData.Tools.GitHub)
-					if c.strictMode && !downgradeToWarning {
+					downgradeToWarning := c.effectiveStrictMode() && shouldDowngradeDefaultToolsetPermissionError(workflowData.Tools.GitHub)
+					if c.effectiveStrictMode() && !downgradeToWarning {
 						// In strict mode, missing permissions are errors
 						return nil, formatCompilerError(markdownPath, "error", message, nil)
 					}
@@ -148,20 +146,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 						message += "\n\n" + missingPermissionsDefaultToolsetWarning
 					}
 
-					// Emit to stderr once per markdown path + warning fingerprint.
-					// Prefer frontmatter hash when available; otherwise use the formatted
-					// message as a fallback fingerprint for code paths/tests where the hash
-					// is not set.
-					warningFingerprint := workflowData.FrontmatterHash
-					if warningFingerprint == "" {
-						warningFingerprint = message
-					}
-					if c.permissionWarningShown[markdownPath] != warningFingerprint {
-						// In non-strict mode, missing permissions are warnings.
-						// In strict mode with default-only toolsets, this is intentionally downgraded to warning.
-						fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
-						c.permissionWarningShown[markdownPath] = warningFingerprint
-					}
+					c.emitPermissionWarning(markdownPath, workflowData.FrontmatterHash, message)
 					c.IncrementWarningCount()
 				}
 			}
@@ -200,7 +185,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 		infoMsg := `This workflow grants id-token: write permission
 OIDC tokens can authenticate to cloud providers (AWS, Azure, GCP).
 Ensure proper audience validation and trust policies are configured.`
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "info", infoMsg))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "info", infoMsg))
 	}
 	if (!c.quiet || c.batchMode) && shouldEmitCopilotRequestsEnableTip(workflowData, workflowPermissions) && !c.repositoryOwnerIsIndividualUser() {
 		if c.batchMode {
@@ -212,7 +197,7 @@ Ensure proper audience validation and trust policies are configured.`
 	}
 	if shouldWarnClaudeCopilotRequestsPermission(workflowData, workflowPermissions) {
 		warnMsg := `Claude engine with model-provider: github uses the COPILOT_GITHUB_TOKEN secret because this workflow does not grant permissions: { copilot-requests: write }. Personal access tokens may be rejected by the Copilot model catalog (401 from /models), which leaves Claude-on-Copilot without models. Set permissions: { copilot-requests: write } to use ${{ github.token }} instead — see https://github.github.com/gh-aw/reference/billing/ for details. To keep using COPILOT_GITHUB_TOKEN and silence this warning, set permissions.copilot-requests: none.`
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", warnMsg))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", warnMsg))
 		c.IncrementWarningCount()
 	}
 
@@ -222,6 +207,24 @@ Ensure proper audience validation and trust policies are configured.`
 type ownerTypeCache struct {
 	mu      sync.Mutex
 	entries map[string]string
+}
+
+// Count every occurrence, but only publish a changed fingerprint for each path.
+func (c *Compiler) emitPermissionWarning(path, fingerprint, message string) {
+	if fingerprint == "" {
+		fingerprint = message
+	}
+	if c.permissionWarningShown[path] == fingerprint {
+		return
+	}
+	c.permissionWarningShown[path] = fingerprint
+	if c.worker != nil {
+		c.worker.enqueue(func(parent *Compiler) {
+			parent.emitPermissionWarning(path, fingerprint, message)
+		})
+		return
+	}
+	c.emitDiagnostic(formatCompilerMessage(path, "warning", message))
 }
 
 // repositoryOwnerIsIndividualUser reports whether the repository owner is confirmed

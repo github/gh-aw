@@ -35,7 +35,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 
@@ -99,7 +98,7 @@ func (c *Compiler) validateNpxPackages(workflowData *WorkflowData) error {
 		} else {
 			npmValidationLog.Printf("Package validated successfully: %s", pkg)
 			if c.verbose {
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("npm package validated: "+pkg))
+				c.emitDiagnostic(console.FormatSuccessMessage("npm package validated: " + pkg))
 			}
 		}
 	}

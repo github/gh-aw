@@ -368,7 +368,7 @@ engine: claude
 		sectionName: "",
 		inputs:      nil,
 	}
-	err = state.extractImportFields(content, item)
+	err = state.extractImportFields(content, item, nil)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file without inputs")
 
 	// Verify engine was preserved on the ordered frontmatter from the cached builtin file
@@ -404,7 +404,7 @@ engine: copilot
 		sectionName: "",
 		inputs:      map[string]any{"key": "value"},
 	}
-	err = state.extractImportFields(content, item)
+	err = state.extractImportFields(content, item, nil)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file with inputs")
 
 	// Verify engine was still preserved on the ordered frontmatter (from direct parse, not cache)

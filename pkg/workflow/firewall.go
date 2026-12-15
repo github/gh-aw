@@ -149,7 +149,7 @@ func isAWFNetworkIsolationEnabled(input engineInput) bool {
 	if isNVXRuntime(workflowData) {
 		return true
 	}
-	// Inline threat detection and evals run a standalone AWF with no MCP sidecars, so
+	// Threat detection and evals run a standalone AWF with no MCP sidecars, so
 	// there is nothing to attach to the isolated topology.
 	if workflowData != nil && (workflowRunPhase(workflowData) == runPhaseDetection || workflowRunPhase(workflowData) == runPhaseEvals) {
 		return false
@@ -159,7 +159,7 @@ func isAWFNetworkIsolationEnabled(input engineInput) bool {
 
 // isAWFAgentOnNetworkIsolationTopology reports whether AWF places the agent on its
 // network-isolation topology, which depends only on the sandbox runtime profile.
-// Unlike isAWFNetworkIsolationEnabled it does not exempt inline threat detection
+// Unlike isAWFNetworkIsolationEnabled it does not exempt threat detection
 // and evals: those runs attach no sidecars, but AWF still runs the agent on the
 // isolated topology, so addresses the agent must reach (such as the LLM gateway on
 // the api-proxy container) must follow it.

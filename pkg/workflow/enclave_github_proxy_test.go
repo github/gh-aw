@@ -318,7 +318,6 @@ Read the assigned repository's issues through the enclave.
 `
 	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	lockBytes, err := os.ReadFile(strings.TrimSuffix(workflowPath, ".md") + ".lock.yml")
 	require.NoError(t, err)
@@ -378,7 +377,6 @@ Read the private repository's issues through the enclave.
 `
 	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	lockBytes, err := os.ReadFile(strings.TrimSuffix(workflowPath, ".md") + ".lock.yml")
 	require.NoError(t, err)
@@ -520,7 +518,6 @@ Read the private repository's issues through the enclave and post a triage comme
 `
 	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	lockBytes, err := os.ReadFile(strings.TrimSuffix(workflowPath, ".md") + ".lock.yml")
 	require.NoError(t, err)
@@ -673,5 +670,5 @@ func TestStaticEnclaveGitHubScopeOverrideWarningIncrementsWarningCount(t *testin
 
 	require.NoError(t, compiler.validateCoreToolConfiguration(data, ""))
 
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }

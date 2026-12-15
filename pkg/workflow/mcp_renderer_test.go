@@ -128,9 +128,9 @@ func TestMCPRenderersPreserveMappedContainerDigests(t *testing.T) {
 					"ghcr.io/github/github-mcp-server:v1.0.0": image,
 					"example.com/custom:v1":                   image,
 				}
-				data := &WorkflowData{ContainerPinMappings: mappings}
+				data := &WorkflowData{}
 				renderer := NewMCPConfigRenderer(MCPRendererOptions{
-					Format: format, IsLast: true, ContainerPinMappings: mappings,
+					Format: format, IsLast: true, ContainerPinMappings: mappings, actionPins: actionPinServices{repositoryPins: repositoryPins{containers: mappings}},
 				})
 				renderers := map[string]func(*strings.Builder){
 					"safeoutputs": func(output *strings.Builder) { renderer.RenderSafeOutputsMCP(output, data) },

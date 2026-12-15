@@ -76,7 +76,11 @@ func appendCustomMCPServerIfEligible(servers []string, toolName string, toolValu
 //
 // Returns nil when no servers are eligible for mounting.
 // Engine capabilities control GitHub CLI proxying and automatic mount augmentation.
-func getMCPCLIServerNames(input engineInput) []string { //nolint:largefunc // Existing CLI proxy selection handles all supported tool sources.
+func getMCPCLIServerNames(input engineInput) []string {
+	return mcpCLIServerNames(input, false)
+}
+
+func mcpCLIServerNames(input engineInput, standalone bool) []string { //nolint:largefunc // Existing CLI proxy selection handles all supported tool sources.
 	data := engineSettings(input)
 	if data == nil {
 		return nil
@@ -87,13 +91,12 @@ func getMCPCLIServerNames(input engineInput) []string { //nolint:largefunc // Ex
 	var capabilities EngineCapabilities
 	if data.engineDefinition != nil && data.engineDefinition.Behaviors != nil {
 		capabilities = data.engineDefinition.Behaviors.Capabilities.ToRuntimeCapabilities()
-	} else if engineID := ResolveEngineID(data); engineID != "" {
-		engine, err := GetGlobalEngineRegistry().GetEngine(engineID)
-		if err != nil {
-			mcpCLIMountLog.Printf("Cannot resolve CLI mount capabilities for engine %q: %v", engineID, err)
-		} else {
+	} else if standalone {
+		if engine, err := GetGlobalEngineRegistry().GetEngine(ResolveEngineID(data)); err == nil {
 			capabilities = engine.GetCapabilities()
 		}
+	} else if engine := data.resolvedRuntime(); engine != nil {
+		capabilities = engine.GetCapabilities()
 	}
 
 	visible := input.engineVisibleTools()
@@ -290,7 +293,8 @@ func (c *Compiler) generateMCPCLIMountStep(yaml *strings.Builder, data *Workflow
 // Returns an empty string if no MCP CLIs are configured, so callers can safely
 // chain it with && without introducing empty commands.
 func GetMCPCLIPathSetup(input engineInput) string {
-	if getMCPCLIServerNames(input) == nil {
+	data, workflow := input.(*WorkflowData)
+	if mcpCLIServerNames(input, workflow && data != nil && data.engineCatalog == nil) == nil {
 		return ""
 	}
 	return `export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH"`

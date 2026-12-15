@@ -36,6 +36,162 @@ engine:
 ---
 `
 
+func TestCompilerHostServices(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GH_HOST", "")
+	t.Setenv("GITHUB_SERVER_URL", "https://github.com")
+	defer SetDefaultGHHost(getDefaultGHHost())
+	SetDefaultGHHost("")
+	t.Setenv("GH_AW_ACTION_MODE", "dev")
+	defer SetIsRelease(IsRelease())
+	SetIsRelease(true)
+	registry := NewEngineRegistry()
+	engine := newConfigRenderingEngine(nil)
+	require.NoError(t, registry.Register(engine))
+	catalog := NewEngineCatalog(registry)
+	catalog.Register(&EngineDefinition{ID: "host-engine", RuntimeID: "claude"})
+	catalog.Register(&EngineDefinition{ID: "copilot", RuntimeID: "claude"})
+	catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: engine.GetID()})
+	first := NewCompiler(WithVersion("v1.2.3"), WithDefaultGHHost("ghe.example.com"), WithEngineCatalog(catalog))
+	publicHost := "github.com"
+	second := NewFileCompiler(CompilerOptions{Version: "v4.5.6", DefaultGHHost: &publicHost, EngineCatalog: catalog})
+	publicHost = "later.example.com"
+	catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: "claude"})
+	require.NoError(t, registry.Register(newConfigRenderingEngine(nil)))
+	SetIsRelease(false)
+
+	type result struct {
+		yaml string
+		err  error
+	}
+	compile := func(c *Compiler) <-chan result {
+		c.SetContext(t.Context())
+		c.SetRepositorySlug("example/project")
+		c.GetSharedActionResolver().offline = true
+		out := make(chan result, 1)
+		go func() {
+			yaml, err := compileContractHost(c, "string", "test.md", "---\non: workflow_dispatch\nengine: host-engine\n---\nSummarize changes.\n")
+			out <- result{yaml, err}
+		}()
+		return out
+	}
+	a, b := compile(first), compile(second)
+	firstResult, secondResult := <-a, <-b
+	for _, tc := range []struct {
+		c             *Compiler
+		result        result
+		version, host string
+	}{
+		{first, firstResult, "v1.2.3", "ghe.example.com"},
+		{second, secondResult, "v4.5.6", "github.com"},
+	} {
+		require.NoError(t, tc.result.err)
+		require.Contains(t, tc.result.yaml, "GH_AW_VERSION: "+tc.version)
+		require.Equal(t, tc.host != "github.com", tc.c.pinServices().pinContext(&WorkflowData{}).SkipHardcodedFallback)
+		cmd := ExecGHContext(tc.c.requestContext(), "auth", "status")
+		require.Contains(t, cmd.Environ(), "GH_HOST="+tc.host)
+		require.Equal(t, tc.host != "github.com", configuredEnterpriseGitHubHost(tc.c.requestContext()) != "")
+		alias, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: host-engine\n---\nRun.\n", "alias.md")
+		require.NoError(t, err)
+		folders, files := resolveAgentManifestPaths(tc.c.engineRegistry, alias)
+		require.Contains(t, folders, ".claude")
+		require.Contains(t, files, "CLAUDE.md")
+		require.Equal(t, ".claude", tc.c.engineConfigBaseDir("host-engine"))
+		require.Contains(t, tc.c.getEngineBaseEnvVarKeys("host-engine"), "ANTHROPIC_API_KEY")
+		var restore strings.Builder
+		tc.c.generateRestoreInlineSubAgentsStep(&restore, alias)
+		tc.c.generateRestoreInlineSkillsStep(&restore, alias)
+		require.Contains(t, restore.String(), ".claude/agents")
+		require.Contains(t, restore.String(), ".claude/skills")
+		manifestFiles, _ := tc.c.getEngineAgentFileInfo(alias)
+		require.Contains(t, manifestFiles, "CLAUDE.md")
+		short, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n", "short.md")
+		require.NoError(t, err)
+		require.Equal(t, "claude", short.engineSettings().resolvedRuntime().GetID())
+		parsed, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: config-renderer\n---\nRun.\n", "custom.md")
+		require.NoError(t, err)
+		target, err := parsed.engineCatalog.Resolve(engine.GetID(), parsed.EngineConfig)
+		require.NoError(t, err)
+		require.Same(t, engine, target.Runtime)
+	}
+}
+
+func TestCompilerInterleavedEngineCatalog(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeWorkflowFile(t, ".", "first.md", hostContractEngine)
+	writeWorkflowFile(t, ".", "second.md", strings.ReplaceAll(hostContractEngine, "Execute Harness Engine", "Execute Other Engine"))
+	const source = `---
+on: workflow_dispatch
+engine:
+  id: harness-engine
+  model: copilot/gpt-5
+imports: [first.md]
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", "a.md")
+	a, err := c.ParseWorkflowString(source, "a.md")
+	require.NoError(t, err)
+	_, err = c.ParseWorkflowString(strings.ReplaceAll(source, "first.md", "second.md"), "b.md")
+	require.NoError(t, err)
+	got, err := c.CompileToYAML(a, "a.md")
+	require.NoError(t, err)
+	want, err := compileContractHost(newHostContractCompiler(t, "string", "a.md"), "string", "a.md", source)
+	require.NoError(t, err)
+	require.Contains(t, want, "Execute Harness Engine")
+	require.Equal(t, want, got)
+}
+
+func TestCompilerFailedRunIsolation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+strict: false
+sandbox:
+  mcp:
+    version: "v0.5.19"
+steps:
+  - run: echo agent
+    network: {}
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo prepare
+        network: {}
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo check
+        network: {}
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", "valid.md")
+	data, err := c.ParseWorkflowString(source, "valid.md")
+	require.NoError(t, err)
+	// Fail after building jobs, then compile an already parsed workflow.
+	// Use a different release so the batch's once-per-release warning still fires for valid.md.
+	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
+	_, err = compileContractHost(c, "string", "bad.md", bad+strings.Repeat("x", MaxExpressionSize+1))
+	require.ErrorContains(t, err, "expression size validation failed")
+	before := len(c.BatchReport().Diagnostics)
+	got, err := c.CompileToYAML(data, "valid.md")
+	require.NoError(t, err)
+	fresh := newHostContractCompiler(t, "string", "valid.md")
+	parsed, err := fresh.ParseWorkflowString(source, "valid.md")
+	require.NoError(t, err)
+	start := len(fresh.BatchReport().Diagnostics)
+	want, err := fresh.CompileToYAML(parsed, "valid.md")
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+	require.Equal(t, fresh.BatchReport().Diagnostics[start:], c.BatchReport().Diagnostics[before:])
+	again, err := c.CompileToYAML(data, "valid.md")
+	require.NoError(t, err)
+	require.Equal(t, want, again, "custom job step numbering must restart after the parsed agent steps")
+}
+
 // Review intentional compiler changes before refreshing with:
 // go test ./pkg/workflow -run '^TestCompilerHostContract$' -update
 func TestCompilerHostContract(t *testing.T) {
@@ -83,13 +239,35 @@ safe-outputs:
   staged: true
   create-issue:
     max: 1`},
+		{"gemini-steering", `on: workflow_dispatch
+engine:
+  id: gemini-experimental
+  cooldown: 0
+safe-outputs:
+  steer: true`},
+		{"durable-input", `on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        type: string
+engine:
+  id: copilot
+  durable:
+    retention-days: 7
+safe-outputs:
+  create-pull-request:
+    target-repo: example/${{ inputs.repo }}`},
 		{"invalid", `on: workflow_dispatch
 engine: copilot
 safe-outputs:
   dispatch-workflow:
     workflows: [invalid, missing]`},
 	} {
-		source := "---\n" + fixture.frontmatter + "\npermissions:\n  contents: read\n  copilot-requests: none\n---\n# Host contract\nSummarize changes.\n"
+		permissions := "\npermissions:\n  contents: read\n  copilot-requests: none\n"
+		if fixture.name == "gemini-steering" {
+			permissions += "  issues: read\n"
+		}
+		source := "---\n" + fixture.frontmatter + permissions + "---\n# Host contract\nSummarize changes.\n"
 		for _, host := range []string{"file", "string", "verification"} {
 			t.Logf("%s/%s", fixture.name, host)
 			fmt.Fprintf(&baseline, "[%s/%s]\n", fixture.name, host)
@@ -98,6 +276,38 @@ safe-outputs:
 	}
 	t.Chdir(packageDir)
 	golden.RequireEqual(t, baseline.String())
+}
+
+func TestCompilerHostDiagnosticSink(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+  copilot-requests: none
+---
+@include? missing.md
+Summarize changes.
+`
+	compile := func(c *Compiler) string {
+		return testutil.CaptureStderr(t, func() {
+			_, err := compileContractHost(c, "string", "example.md", source)
+			require.NoError(t, err)
+		})
+	}
+	cli := newHostContractCompiler(t, "string", "example.md")
+	want := compile(cli)
+	require.Contains(t, want, "Deprecated syntax")
+	require.Contains(t, want, "Could not validate engine.cooldown")
+
+	var sink strings.Builder
+	host := newHostContractCompiler(t, "string", "example.md", WithDiagnosticSink(&sink))
+	require.Empty(t, compile(host))
+	require.Equal(t, want, sink.String())
+	wantReport, gotReport := cli.BatchReport(), host.BatchReport()
+	require.Equal(t, wantReport.WarningCount, gotReport.WarningCount)
+	require.Equal(t, wantReport.Diagnostics, gotReport.Diagnostics)
 }
 
 func TestCompilerHostInvalidOutput(t *testing.T) {
@@ -158,7 +368,7 @@ func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, sour
 		output, err = compileContractHost(c, host, path, source)
 	})
 	fmt.Fprintf(baseline, "stderr: %q\n", filepath.ToSlash(stderr))
-	for _, d := range c.GetDiagnostics() {
+	for _, d := range c.BatchReport().Diagnostics {
 		fmt.Fprintf(baseline, "diagnostic: %s %s %q\n", filepath.ToSlash(d.Path), d.Level, d.Message)
 	}
 	if name == "invalid" {
@@ -186,19 +396,19 @@ func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, sour
 	require.Equal(t, want, hostContractTree(t))
 }
 
-func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
+func newHostContractCompiler(t *testing.T, host, path string, options ...CompilerOption) *Compiler {
 	var c *Compiler
 	if host == "verification" {
 		c = NewAuthorizationVerificationCompiler(".")
 	} else {
-		c = NewCompiler(WithWorkflowIdentifier(filepath.ToSlash(path)))
-		c.SetNoEmit(host == "no-emit")
+		c = NewCompiler(append(options, WithWorkflowIdentifier(filepath.ToSlash(path)))...)
+		c.noEmit = host == "no-emit"
 		c.gitRoot = "."
 		c.GetSharedActionResolver().offline = true
 		c.getSharedImportCache().SetLocalOnlyRoot(".")
-		c.SetPriorManifests(map[string]*GHAWManifest{
+		c.priorManifests = map[string]*GHAWManifest{
 			stringutil.MarkdownToLockFile(path): {Version: currentGHAWManifestVersion},
-		})
+		}
 	}
 	c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 	c.engineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}
@@ -227,7 +437,7 @@ func compileContractHost(c *Compiler, host, path, source string) (string, error)
 		}
 		return c.CompileToYAML(data, path)
 	default:
-		_, output, err := c.CompileAuthorizationSnapshot(path)
+		_, output, _, err := c.CompileAuthorizationSnapshot(path)
 		return output, err
 	}
 }

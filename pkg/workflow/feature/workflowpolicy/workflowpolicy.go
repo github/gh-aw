@@ -52,38 +52,32 @@ func (c Config) SamplesEnabled() bool {
 	return samplesEnabledInMap(c.Features)
 }
 
-// Options carries external compiler flags and repository configuration facts
-// needed to resolve workflow policy without performing file I/O in the slice.
-type Options struct {
-	CLIStrict     bool
-	RepoStrict    bool
-	CLIUseSamples bool
-}
-
 // Resolved holds resolved workflow policy and metadata settings for a compiled
 // workflow. Its zero value represents the defaults: strict mode enabled, no
 // features, imports not inlined, no docs URL, default image pull policy, no
 // top-level GitHub App fallback, and samples replay disabled.
 type Resolved struct {
-	StrictDisabled         bool
-	authoredStrictDisabled bool
-	MainFeatures           map[string]any
-	Features               map[string]any
-	UseSamples             bool
-	InlinedImports         bool
-	Docs                   string
-	DockerImagePullPolicy  DockerImagePullPolicy
-	GitHubApp              *githubapp.Config
+	StrictDisabled        bool
+	MainFeatures          map[string]any
+	Features              map[string]any
+	ImportedSamples       bool
+	InlinedImports        bool
+	Docs                  string
+	DockerImagePullPolicy DockerImagePullPolicy
+	GitHubApp             *githubapp.Config
 }
 
-// Strict reports whether strict mode is active for the workflow.
+// Strict reports whether strict mode is enabled by the workflow itself.
+// Host CLI and repository overrides are bound separately at compile time.
 func (r Resolved) Strict() bool {
 	return !r.StrictDisabled
 }
 
-// StrictForCompile applies the compiling compiler's overrides to the authored setting.
-func (r Resolved) StrictForCompile(forceStrict bool) bool {
-	return forceStrict || (!r.authoredStrictDisabled && !r.StrictDisabled)
+// SamplesEnabled reports whether the workflow or any of its imports declared
+// features.samples: true. Host --use-samples overrides are bound separately at
+// compile time.
+func (r Resolved) SamplesEnabled() bool {
+	return samplesEnabledInMap(r.MainFeatures) || samplesEnabledInMap(r.Features) || r.ImportedSamples
 }
 
 // Decode decodes the workflow policy and top-level metadata keys from section.
@@ -135,19 +129,19 @@ func Decode(section Section) (Config, error) {
 	return cfg, nil
 }
 
-// Resolve combines decoded main and ordered imported settings with CLI and
-// repository options using existing precedence rules:
-//   - strict: CLI flag > repository aw.json > frontmatter strict > default (true).
+// Resolve combines decoded main and ordered imported settings purely from
+// workflow sources without host overrides:
+//   - strict: main frontmatter strict > default (true).
 //   - features: main workflow wins per key, then first import in order;
 //     MainFeatures preserves main-workflow-only flags separately from merged Features.
-//   - UseSamples: CLI --use-samples flag, main features.samples: true, or any
-//     import declaring features.samples: true.
+//   - ImportedSamples: true when any import declares features.samples: true,
+//     preserving authored sample opt-in even if main or an earlier import sets
+//     features.samples: false.
 //   - metadata.docs: main workflow when non-empty, else first non-empty import.
 //   - github-app: main workflow when credentials are complete, else first import
 //     with complete credentials.
 //   - inlined-imports and docker-image-pull-policy: main workflow only.
-func Resolve(main Config, imports []Config, opts Options) Resolved {
-	strict := resolveStrict(main.Strict, opts.CLIStrict, opts.RepoStrict)
+func Resolve(main Config, imports []Config) Resolved {
 	mainFeatures := maps.Clone(main.Features)
 	mergedFeatures := mergeFeatures(main.Features, imports)
 
@@ -173,26 +167,15 @@ func Resolve(main Config, imports []Config, opts Options) Resolved {
 	}
 
 	return Resolved{
-		StrictDisabled:         !strict,
-		authoredStrictDisabled: main.Strict != nil && !*main.Strict,
-		MainFeatures:           mainFeatures,
-		Features:               mergedFeatures,
-		UseSamples:             opts.CLIUseSamples || main.SamplesEnabled() || slices.ContainsFunc(imports, Config.SamplesEnabled),
-		InlinedImports:         main.InlinedImports,
-		Docs:                   docs,
-		DockerImagePullPolicy:  main.DockerImagePullPolicy,
-		GitHubApp:              app,
+		StrictDisabled:        main.Strict != nil && !*main.Strict,
+		MainFeatures:          mainFeatures,
+		Features:              mergedFeatures,
+		ImportedSamples:       slices.ContainsFunc(imports, Config.SamplesEnabled),
+		InlinedImports:        main.InlinedImports,
+		Docs:                  docs,
+		DockerImagePullPolicy: main.DockerImagePullPolicy,
+		GitHubApp:             app,
 	}
-}
-
-func resolveStrict(frontmatterStrict *bool, cliStrict, repoStrict bool) bool {
-	if cliStrict || repoStrict {
-		return true
-	}
-	if frontmatterStrict != nil {
-		return *frontmatterStrict
-	}
-	return true
 }
 
 func mergeFeatures(mainFeatures map[string]any, imports []Config) map[string]any {

@@ -14,7 +14,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 
@@ -59,7 +58,7 @@ var runnerToolCacheInRunPattern = expressionReferenceAccessPattern([]string{"run
 //
 // In strict mode violations are errors; in non-strict mode they are warnings.
 func (c *Compiler) validateStepShellScripts(frontmatter map[string]any) error {
-	stepShellValidatorLog.Printf("Validating step shell scripts: strictMode=%t", c.strictMode)
+	stepShellValidatorLog.Printf("Validating step shell scripts: strictMode=%t", c.effectiveStrictMode())
 	for _, sectionName := range []string{"pre-steps", "steps", "pre-agent-steps", "post-steps"} {
 		if err := c.validateStepShellScriptsSection(frontmatter, sectionName); err != nil {
 			return err
@@ -105,11 +104,11 @@ func (c *Compiler) validateStepShellScriptsSection(frontmatter map[string]any, s
 
 	message := fmt.Sprintf("shell script validation failed in '%s'. Affected step(s): %s", sectionName, strings.Join(violations, ", "))
 
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		return fmt.Errorf("strict mode: %s", message)
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(message))
+	c.emitDiagnostic(console.FormatWarningMessage(message))
 	c.IncrementWarningCount()
 	return nil
 }

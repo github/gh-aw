@@ -153,7 +153,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 		}
 		depends, _ := c.buildMainJobDependencies(data, true)
 		assert.Equal(t, []string{"activation", "prepare"}, depends)
-		assert.Equal(t, depends, data.AgentJobNeeds)
+		assert.Equal(t, depends, c.compileState.agentJobNeeds)
 	})
 
 	t.Run("maintenance-dependent jobs are excluded even when referenced", func(t *testing.T) {
@@ -175,7 +175,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				}
 				depends, _ := c.buildMainJobDependencies(data, true)
 				assert.Equal(t, []string{"activation"}, depends)
-				assert.Equal(t, depends, data.AgentJobNeeds)
+				assert.Equal(t, depends, c.compileState.agentJobNeeds)
 			})
 		}
 	})
@@ -581,22 +581,22 @@ func TestBuildMainJobPermissions(t *testing.T) {
 func TestWarnBuiltinJobEnvReferences(t *testing.T) {
 	t.Run("warns when engine.env references a built-in job not in depends", func(t *testing.T) {
 		c := NewCompiler()
-		initial := c.GetWarningCount()
+		initial := c.BatchReport().WarningCount
 		c.warnBuiltinJobEnvReferences([]string{}, "${{ needs.safe_outputs.outputs.foo }}")
-		assert.Equal(t, initial+1, c.GetWarningCount())
+		assert.Equal(t, initial+1, c.BatchReport().WarningCount)
 	})
 
 	t.Run("no warning when built-in is already a direct dependency", func(t *testing.T) {
 		c := NewCompiler()
-		initial := c.GetWarningCount()
+		initial := c.BatchReport().WarningCount
 		c.warnBuiltinJobEnvReferences([]string{string(constants.ActivationJobName)}, "${{ needs.activation.outputs.model }}")
-		assert.Equal(t, initial, c.GetWarningCount())
+		assert.Equal(t, initial, c.BatchReport().WarningCount)
 	})
 
 	t.Run("no warning when engine env content is empty", func(t *testing.T) {
 		c := NewCompiler()
-		initial := c.GetWarningCount()
+		initial := c.BatchReport().WarningCount
 		c.warnBuiltinJobEnvReferences([]string{}, "")
-		assert.Equal(t, initial, c.GetWarningCount())
+		assert.Equal(t, initial, c.BatchReport().WarningCount)
 	})
 }

@@ -25,7 +25,7 @@ function capturedStdout() {
   return stdoutChunks.join("");
 }
 
-describe("render_detection_log.cjs", () => {
+describe("render_log_file.cjs", () => {
   let module;
   let tempDir;
   let logPath;
@@ -39,7 +39,7 @@ describe("render_detection_log.cjs", () => {
     logPath = path.join(tempDir, "detection.log");
 
     // Re-import on each test so internal state is fresh.
-    module = await import("./render_detection_log.cjs?t=" + Date.now());
+    module = await import("./render_log_file.cjs?t=" + Date.now());
   });
 
   afterEach(() => {
@@ -49,23 +49,23 @@ describe("render_detection_log.cjs", () => {
     }
   });
 
-  describe("main()", () => {
+  describe("renderLogFromFile()", () => {
     it("is a no-op when the log file does not exist", async () => {
-      await module.main("/nonexistent/path/detection.log");
+      await module.renderLogFromFile("/nonexistent/path/detection.log", "Detection Log");
       expect(capturedStdout()).toBe("");
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("not found"));
     });
 
     it("is a no-op when the log file is empty", async () => {
       fs.writeFileSync(logPath, "", "utf8");
-      await module.main(logPath);
+      await module.renderLogFromFile(logPath, "Detection Log");
       expect(capturedStdout()).toBe("");
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("empty"));
     });
 
     it("wraps content in ::group:: and ::endgroup::", async () => {
       fs.writeFileSync(logPath, "hello from detection\n", "utf8");
-      await module.main(logPath);
+      await module.renderLogFromFile(logPath, "Detection Log");
 
       const out = capturedStdout();
       expect(out).toMatch(/^::group::Detection Log\n/);
@@ -74,7 +74,7 @@ describe("render_detection_log.cjs", () => {
 
     it("wraps content in ::stop-commands::<token> and ::<token>::", async () => {
       fs.writeFileSync(logPath, "some log line\n", "utf8");
-      await module.main(logPath);
+      await module.renderLogFromFile(logPath, "Detection Log");
 
       const out = capturedStdout();
       const stopMatch = out.match(/::stop-commands::(render-[a-f0-9]+)\n/);
@@ -86,7 +86,7 @@ describe("render_detection_log.cjs", () => {
 
     it("places log content between stop-commands and endtoken lines", async () => {
       fs.writeFileSync(logPath, "the-log-content\n", "utf8");
-      await module.main(logPath);
+      await module.renderLogFromFile(logPath, "Detection Log");
 
       const out = capturedStdout();
       const stopIdx = out.indexOf("::stop-commands::");
@@ -100,7 +100,7 @@ describe("render_detection_log.cjs", () => {
     it("applies redactBuiltInPatterns and replaces GitHub tokens", async () => {
       const fakeToken = "ghp_" + "A".repeat(36);
       fs.writeFileSync(logPath, "token=" + fakeToken + "\n", "utf8");
-      await module.main(logPath);
+      await module.renderLogFromFile(logPath, "Detection Log");
 
       const out = capturedStdout();
       expect(out).not.toContain(fakeToken);
@@ -109,7 +109,7 @@ describe("render_detection_log.cjs", () => {
 
     it("appends a trailing newline when log content lacks one", async () => {
       fs.writeFileSync(logPath, "no-trailing-newline", "utf8");
-      await module.main(logPath);
+      await module.renderLogFromFile(logPath, "Detection Log");
 
       const out = capturedStdout();
       // The stop-token end marker must appear at the start of its own line.
@@ -118,7 +118,7 @@ describe("render_detection_log.cjs", () => {
 
     it("logs the rendered byte count via core.info", async () => {
       fs.writeFileSync(logPath, "data\n", "utf8");
-      await module.main(logPath);
+      await module.renderLogFromFile(logPath, "Detection Log");
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("bytes"));
     });
 
@@ -126,7 +126,7 @@ describe("render_detection_log.cjs", () => {
       // Write 1 MiB + 1 byte of content to trigger truncation.
       const overLimit = Buffer.alloc(1024 * 1024 + 1, "x");
       fs.writeFileSync(logPath, overLimit);
-      await module.main(logPath);
+      await module.renderLogFromFile(logPath, "Detection Log");
 
       const out = capturedStdout();
       expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("truncating"));
@@ -143,20 +143,9 @@ describe("render_detection_log.cjs", () => {
       const symlinkPath = path.join(tempDir, "symlink.log");
       fs.symlinkSync(realFile, symlinkPath);
 
-      await module.main(symlinkPath);
+      await module.renderLogFromFile(symlinkPath, "Detection Log");
       expect(capturedStdout()).toBe("");
       expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("symbolic link"));
-    });
-
-    it("uses the default DETECTION_LOG_PATH when no argument is supplied and file is absent", async () => {
-      // No log at the default path in this test environment — just verify no crash.
-      await expect(module.main()).resolves.toBeUndefined();
-    });
-  });
-
-  describe("DETECTION_LOG_PATH constant", () => {
-    it("exports the expected constant", () => {
-      expect(module.DETECTION_LOG_PATH).toBe("/tmp/gh-aw/threat-detection/detection.log");
     });
   });
 

@@ -20,8 +20,7 @@ import (
 
 func TestDevelopmentPushJobs(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
-		compiler := NewCompiler()
-		compiler.SetDryRun(enabled)
+		compiler := NewFileCompiler(CompilerOptions{DryRun: enabled})
 		for _, name := range []string{"push_repo_memory", "push_ledger_changes", "push_experiments_state", "push_evals_state", "push_custom", "update_cache_memory", "update_drive_memory", "agent", "conclusion"} {
 			job := &Job{Name: name, If: "${{ always() }}", Needs: []string{"agent"}}
 			require.NoError(t, compiler.jobManager.AddJob(job))
@@ -66,10 +65,8 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 		Cache:       "cache:\n  key: example\n  path: example\n",
 		RunName:     workQueueWorkerRunName,
 	}
-	compiler := NewCompiler()
-	compiler.SetDryRun(true)
+	compiler := NewFileCompiler(CompilerOptions{DryRun: true})
 	result := compiler.dryRunWorkflowData(data)
-	assert.True(t, result.DryRun)
 	assert.Equal(t, activationfeedback.ReactionNone, result.Slices.ActivationFeedback.Reaction.Type)
 	assert.False(t, result.Slices.ActivationFeedback.StatusComment.Enabled())
 	assert.False(t, result.Slices.ActivationFeedback.LockForAgent)
@@ -87,7 +84,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, result.Slices.Memory.Drive.Drives[0].RestoreOnly)
 	var steps strings.Builder
 	generateCacheMemorySteps(&steps, result)
-	generateCacheSteps(&steps, result, false)
+	generateCacheSteps(diagnosticSink{}, &steps, result, false, compiler.dryRunEffects().ReadOnlyCacheMode)
 	assert.Contains(t, steps.String(), "actions/cache/restore@")
 	assert.NotContains(t, steps.String(), "actions/cache@")
 	steps.Reset()
@@ -103,7 +100,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.False(t, data.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.False(t, data.Slices.Memory.Drive.Drives[0].RestoreOnly)
 	assert.Nil(t, data.SafeOutputs.Staged)
-	compiler.SetDryRun(false)
+	compiler.dryRun = false
 	assert.Same(t, data, compiler.dryRunWorkflowData(data))
 }
 
@@ -137,10 +134,10 @@ Test dry-run cache isolation.
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
 			compiler := NewCompiler()
 			compiler.gitRoot = dir
-			compiler.SetSkipValidation(true)
-			compiler.SetGHESCompat(host == "ghes-cli")
+			compiler.skipValidation = true
+			compiler.ghesCompatFromCLI = host == "ghes-cli"
 			for _, dryRun := range []bool{false, true, false} {
-				compiler.SetDryRun(dryRun)
+				compiler.dryRun = dryRun
 				require.NoError(t, compiler.CompileWorkflow(path))
 				content, err := os.ReadFile(filepath.Join(dir, "cache.lock.yml"))
 				require.NoError(t, err)
@@ -196,7 +193,7 @@ func TestDevelopmentConclusion(t *testing.T) {
 			require.Contains(t, strings.Join(normal.Steps, ""), "Update reaction comment with completion status")
 			require.Contains(t, strings.Join(normal.Steps, ""), "Log detection run")
 			require.Contains(t, strings.Join(normal.Steps, ""), "Report failed jobs")
-			compiler.SetDryRun(true)
+			compiler.dryRun = true
 			job, err := compiler.buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			steps := strings.Join(job.Steps, "")
@@ -219,7 +216,7 @@ func TestDevelopmentConclusion(t *testing.T) {
 			assert.Equal(t, policy, *data.SafeOutputs.ReportIncomplete.CreateIssue)
 			assert.True(t, *data.SafeOutputs.ThreatDetection.ReportAsIssue)
 			assert.Nil(t, data.SafeOutputs.Staged)
-			compiler.SetDryRun(false)
+			compiler.dryRun = false
 			restored, err := compiler.buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			assert.Equal(t, normal, restored)
@@ -238,8 +235,8 @@ func TestDryRunExperimentCacheKeepsArtifacts(t *testing.T) {
 	}
 	normal := strings.Join(compiler.generateExperimentSteps(data), "")
 	assert.Contains(t, normal, "actions/cache/save@")
-	data.DryRun = true
-	steps := strings.Join(compiler.generateExperimentSteps(data), "")
+	compiler.dryRun = true
+	steps := strings.Join(compiler.generateExperimentSteps(compiler.dryRunWorkflowData(data)), "")
 	assert.Contains(t, steps, "actions/cache/restore@")
 	assert.Contains(t, steps, "pick_experiment.cjs")
 	assert.Contains(t, steps, "actions/upload-artifact@")
@@ -264,18 +261,18 @@ func TestDryRunMemoryStepsWithAndWithoutDetection(t *testing.T) {
 		} else {
 			assert.Contains(t, normal.String(), "actions/cache@")
 		}
-		data.DryRun = true
+		dryData := NewFileCompiler(CompilerOptions{DryRun: true}).dryRunWorkflowData(data)
 		var steps strings.Builder
-		generateCacheMemorySteps(&steps, data)
-		generateDriveMemorySteps(&steps, data, getActionPin)
+		generateCacheMemorySteps(&steps, dryData)
+		generateDriveMemorySteps(&steps, dryData, getActionPin)
 		assert.Contains(t, steps.String(), "actions/cache/restore@")
 		assert.NotContains(t, steps.String(), "actions/cache@")
 		assert.Contains(t, steps.String(), "write: false")
 		assert.NotContains(t, steps.String(), "write: true")
 		steps.Reset()
-		generateCacheMemoryGitCommitSteps(&steps, data)
-		generateDriveMemoryGitCommitSteps(&steps, data)
-		generateDriveMemoryPersistence(&steps, data, getActionPin)
+		generateCacheMemoryGitCommitSteps(&steps, dryData)
+		generateDriveMemoryGitCommitSteps(&steps, dryData)
+		generateDriveMemoryPersistence(&steps, dryData, getActionPin)
 		assert.Empty(t, steps.String())
 	}
 }
@@ -307,12 +304,10 @@ Debug generated delegated workflow jobs.
 `
 	for _, source := range []string{queueSource, delegatedSource} {
 		require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
-		compiler.SetApprove(true)
+		compiler := NewFileCompiler(CompilerOptions{Approve: true})
 		compiler.gitRoot = dir
 		for _, enabled := range []bool{true, false} {
-			compiler.SetDryRun(enabled)
+			compiler.dryRun = enabled
 			require.NoError(t, compiler.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(dir, "gateway.lock.yml"))
 			require.NoError(t, err)
@@ -347,10 +342,7 @@ Debug generated delegated workflow jobs.
 
 	require.NoError(t, os.WriteFile(path, []byte(strings.Replace(queueSource, "---\nDebug", "safe-outputs:\n  call-workflow: [worker]\n---\nDebug", 1)), 0600))
 	for _, enabled := range []bool{true, false} {
-		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
-		compiler.SetApprove(true)
-		compiler.SetDryRun(enabled)
+		compiler := NewFileCompiler(CompilerOptions{Approve: true, DryRun: enabled})
 		require.ErrorContains(t, compiler.CompileWorkflow(path), "delegated workflow/repository dispatch requires a trusted per-Claim delivery adapter")
 	}
 }
@@ -400,9 +392,8 @@ Test development job controls.
 `
 	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	for _, enabled := range []bool{true, false} {
-		compiler.SetDryRun(enabled)
+		compiler.dryRun = enabled
 		require.NoError(t, compiler.CompileWorkflow(path))
 		content, err := os.ReadFile(filepath.Join(dir, "development.lock.yml"))
 		require.NoError(t, err)

@@ -161,8 +161,7 @@ Release exists
 `
 			path := filepath.Join(dir, "release.md")
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			compiler.inlinePrompt = mode == "inline"
 			require.NoError(t, compiler.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(dir, "release.lock.yml"))
@@ -201,8 +200,7 @@ jobs:
 `
 			path := filepath.Join(dir, "release.md")
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			compiler.inlinePrompt = inline
 			require.NoError(t, compiler.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(dir, "release.lock.yml"))
@@ -242,8 +240,7 @@ Release result: ${{ needs.release.result }}
 			}
 			path := filepath.Join(dir, "release.md")
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			compiler.inlinePrompt = mode == "inline"
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
@@ -344,8 +341,7 @@ Release result: ${{ needs.release.result }}
 `
 			path := filepath.Join(dir, "release.md")
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			compiler.inlinePrompt = inline
 			require.NoError(t, compiler.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(dir, "release.lock.yml"))
@@ -393,8 +389,7 @@ Release ID: ${{ needs.release.outputs.release_id }}
 `
 	path := filepath.Join(dir, "release.md")
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	require.NoError(t, compiler.CompileWorkflowData(data, path))

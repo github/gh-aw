@@ -390,10 +390,10 @@ Maintain the repository memory.
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 	compiler := NewCompiler(WithLint(true))
 	compiler.gitRoot = dir
-	compiler.SetReadOnly(true)
-	compiler.SetSkipValidation(true)
+	compiler.readOnly = true
+	compiler.skipValidation = true
 	require.NoError(t, compiler.CompileWorkflow(path))
-	require.Zero(t, compiler.GetWarningCount())
+	require.Zero(t, compiler.BatchReport().WarningCount)
 	lock, err := os.ReadFile(filepath.Join(dir, "repo-memory.lock.yml"))
 	require.NoError(t, err)
 	assert.NotContains(t, string(lock), "GH_AW_WIKI_NOTE: ${{ '' }}")

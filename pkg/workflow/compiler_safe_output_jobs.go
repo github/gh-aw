@@ -321,7 +321,7 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 		Uses: workflowPath,
 		With: inputs,
 	}
-	if c.dryRun {
+	if c.dryRunEffects().DisableCustomJobs {
 		callJob.Needs = []string{"safe_outputs"}
 		// Preserve dependency/output metadata before stripping the call. An inert
 		// job invokes no worker, so importing its secrets or permissions is unsafe

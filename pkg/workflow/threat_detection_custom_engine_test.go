@@ -71,7 +71,7 @@ func TestCustomEngineThreatDetectionRequiresHarness(t *testing.T) {
 }
 
 // TestGetThreatDetectionEngineIDNormalization covers the engine-id resolution rules used by
-// both the inline and external detection paths.
+// both values of the deprecated detection flag.
 func TestGetThreatDetectionEngineIDNormalization(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.engineCatalog.Register(&EngineDefinition{ID: "python-agent", DetectionEngine: "python-agent", Behaviors: &EngineBehaviorDefinition{HarnessScript: "/* fixture */", Execution: &EngineExecutionDefinition{CommandName: "python3"}}})

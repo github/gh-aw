@@ -98,8 +98,7 @@ Review the contribution.
 `
 	file := filepath.Join(testutil.TempDir(t, "bounded-target-cli"), "workflow.md")
 	require.NoError(t, os.WriteFile(file, []byte(source), 0600))
-	compiler := NewCompiler()
-	compiler.SetStrictMode(true)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 	require.ErrorContains(t, compiler.CompileWorkflow(file), "requires supported fork patterns")
 }
 
@@ -167,12 +166,12 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "workflow.md"))
 			})
 			if strict {
-				assert.Equal(t, 1, compiler.GetWarningCount(), "forks: %#v", forks)
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount, "forks: %#v", forks)
 				assert.Contains(t, output, "Prefer restricting forks")
 				assert.Contains(t, output, "acknowledge-risk does not suppress")
 				assert.Contains(t, output, "dangerously-allow-pull-request-target-forks-all")
 			} else {
-				assert.Equal(t, 1, compiler.GetWarningCount(), "forks: %#v", forks)
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount, "forks: %#v", forks)
 				assert.Contains(t, output, "Prefer restricting forks")
 				assert.Contains(t, output, "acknowledge-risk does not suppress")
 			}
@@ -215,15 +214,14 @@ Review the contribution.
 `, featureValue)
 			file := filepath.Join(testutil.TempDir(t, "prt-forks-feature-opt-in"), "workflow.md")
 			require.NoError(t, os.WriteFile(file, []byte(source), 0600))
-			compiler := NewCompiler()
-			compiler.SetNoEmit(true)
+			compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 			err := compiler.CompileWorkflow(file)
 			if featureValue == "true" {
 				require.NoError(t, err)
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
 				require.ErrorContains(t, err, "Strict mode requires")
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}

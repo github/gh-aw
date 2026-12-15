@@ -103,9 +103,7 @@ func TestWorkflowRunBranchValidation(t *testing.T) {
 			mdFile := filepath.Join(t.TempDir(), filename)
 			require.NoError(t, os.WriteFile(mdFile, []byte(frontmatterWithOn(tt.onYAML, tt.strictMode)), 0644))
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(tt.strictMode)
-			compiler.SetNoEmit(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: tt.strictMode, NoEmit: true})
 
 			err := compiler.CompileWorkflow(mdFile)
 			if tt.errorContains != "" {
@@ -113,7 +111,7 @@ func TestWorkflowRunBranchValidation(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, tt.warningCount, compiler.GetWarningCount())
+			assert.Equal(t, tt.warningCount, compiler.BatchReport().WarningCount)
 		})
 	}
 }

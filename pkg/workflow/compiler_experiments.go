@@ -84,7 +84,7 @@ func (c *Compiler) generateExperimentSteps(data *WorkflowData) []string {
 	experimentsLog.Printf("Generating experiment steps for %d experiment(s): %v (storage=%s)", len(experimentNames), experimentNames, storage)
 
 	if storage == experiments.StorageBroker {
-		if data.DryRun {
+		if data.Slices.Experiments.DryRunSuppressed {
 			steps := []string{initializeBrokerExperimentStateStep()}
 			steps = append(steps, c.generatePickExperimentStep(data)...)
 			return append(steps, c.generateExperimentArtifactUploadStep(data, SanitizeWorkflowIDForCacheKey(data.WorkflowID))...)
@@ -122,7 +122,7 @@ func (c *Compiler) generateExperimentCacheSteps(data *WorkflowData) []string {
 	steps = append(steps, c.generatePickExperimentStep(data)...)
 
 	// ── Step 3: Save experiment cache ─────────────────────────────────────────
-	if !data.DryRun {
+	if !data.Slices.Experiments.DryRunSuppressed {
 		steps = append(steps,
 			"      - name: Save experiment state\n",
 			"        if: always()\n",
@@ -428,7 +428,7 @@ func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 	steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
 	steps = append(steps, c.buildPushExperimentsStateDownloadStep(data))
 	steps = append(steps, c.buildPushExperimentsStateScriptStep(data))
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 	return steps
@@ -436,7 +436,7 @@ func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 
 func (c *Compiler) buildPushExperimentsStateSetupSteps(data *WorkflowData) []string {
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.actionMode.IsScript() {
+	if setupActionRef == "" && !c.GetActionMode().IsScript() {
 		return nil
 	}
 	traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)

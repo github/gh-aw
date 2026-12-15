@@ -101,10 +101,8 @@ func TestArtifactRetentionMatchesOnlyMappedMirrorRef(t *testing.T) {
 	config := &RepoConfig{ActionPins: map[string]string{"actions/upload-artifact@v4": "internal/actions@upload"}}
 	cache := NewActionCache(t.TempDir())
 	cache.Set("internal/actions", "upload", sha)
-	data := &WorkflowData{
-		ActionPinMappings: config.ActionPins,
-	}
-	pins := actionPinServices{
+	data := &WorkflowData{}
+	pins := actionPinServices{repositoryPins: repositoryPins{actions: config.ActionPins},
 		cache:    cache,
 		resolver: NewActionResolver(cache),
 	}

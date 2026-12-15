@@ -209,9 +209,11 @@ func TestBuildGitHubScriptStepMaintainsOrder(t *testing.T) {
 // TestApplySafeOutputEnvToMap verifies the helper function for map[string]string env variables
 func TestApplySafeOutputEnvToMap(t *testing.T) {
 	tests := []struct {
-		name         string
-		workflowData *WorkflowData
-		expected     map[string]string
+		name                    string
+		workflowData            *WorkflowData
+		trial                   trialPolicy
+		safeOutputsInputEnvVars map[string]string
+		expected                map[string]string
 	}{
 		{
 			name: "nil SafeOutputs",
@@ -244,10 +246,9 @@ func TestApplySafeOutputEnvToMap(t *testing.T) {
 		{
 			name: "trial mode",
 			workflowData: &WorkflowData{
-				TrialMode:        true,
-				TrialLogicalRepo: "owner/repo",
-				SafeOutputs:      &SafeOutputsConfig{},
+				SafeOutputs: &SafeOutputsConfig{},
 			},
+			trial: trialPolicy{Enabled: true, LogicalRepo: "owner/repo"},
 			expected: map[string]string{
 				"GH_AW_SAFE_OUTPUTS":        "${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}",
 				"GH_AW_SAFE_OUTPUTS_STAGED": "true",
@@ -276,10 +277,10 @@ func TestApplySafeOutputEnvToMap(t *testing.T) {
 			name: "safe outputs input env vars forwarded to agent step",
 			workflowData: &WorkflowData{
 				SafeOutputs: &SafeOutputsConfig{},
-				SafeOutputsInputEnvVars: map[string]string{
-					"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
-					"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
-				},
+			},
+			safeOutputsInputEnvVars: map[string]string{
+				"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
+				"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
 			},
 			expected: map[string]string{
 				"GH_AW_SAFE_OUTPUTS": "${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}",
@@ -292,7 +293,7 @@ func TestApplySafeOutputEnvToMap(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := make(map[string]string)
-			applySafeOutputEnvToMap(env, tt.workflowData)
+			applySafeOutputEnvToMap(env, tt.workflowData, tt.safeOutputsInputEnvVars, tt.trial)
 
 			if len(env) != len(tt.expected) {
 				t.Errorf("Expected %d env vars, got %d", len(tt.expected), len(env))
@@ -668,8 +669,6 @@ func TestBuildEngineMetadataEnvVars(t *testing.T) {
 // TestEnginesUseSameHelperLogic ensures all engines produce consistent env vars
 func TestEnginesUseSameHelperLogic(t *testing.T) {
 	workflowData := &WorkflowData{
-		TrialMode:        true,
-		TrialLogicalRepo: "owner/trial-repo",
 		SafeOutputs: &SafeOutputsConfig{
 			Staged: templatableBoolPtr("true"),
 			UploadAssets: &UploadAssetsConfig{
@@ -682,7 +681,7 @@ func TestEnginesUseSameHelperLogic(t *testing.T) {
 
 	// Test map-based helper (used by copilot, codex, and custom)
 	envMap := make(map[string]string)
-	applySafeOutputEnvToMap(envMap, workflowData)
+	applySafeOutputEnvToMap(envMap, workflowData, nil, trialPolicy{Enabled: true, LogicalRepo: "owner/trial-repo"})
 
 	expectedKeys := []string{
 		"GH_AW_SAFE_OUTPUTS",

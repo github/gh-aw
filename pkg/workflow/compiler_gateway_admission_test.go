@@ -129,7 +129,7 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeScript} {
 		t.Run(string(mode), func(t *testing.T) {
 			compiler := newWebhookCompiler()
-			compiler.SetActionMode(mode)
+			compiler.actionMode = mode
 			compiler.jobManager = NewJobManager()
 			data := &WorkflowData{
 				Name: "configured", WorkflowID: "configured",

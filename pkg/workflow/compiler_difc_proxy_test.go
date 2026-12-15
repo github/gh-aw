@@ -170,7 +170,11 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := hasDIFCProxyNeeded(tt.data)
+			var customSteps string
+			if tt.data != nil {
+				customSteps = tt.data.CustomSteps
+			}
+			got := hasDIFCProxyNeeded(tt.data, customSteps)
 			assert.Equal(t, tt.expected, got, "hasDIFCProxyNeeded: %s", tt.desc)
 		})
 	}
@@ -229,7 +233,11 @@ func TestHasPreAgentStepsWithGHToken(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := hasPreAgentStepsWithGHToken(tt.data)
+			var customSteps string
+			if tt.data != nil {
+				customSteps = tt.data.CustomSteps
+			}
+			got := hasPreAgentStepsWithGHToken(customSteps)
 			assert.Equal(t, tt.expected, got, "test: %s", tt.name)
 		})
 	}
@@ -348,7 +356,7 @@ func TestGitHubGuardPolicyRepositoryScopes(t *testing.T) {
 			require.NoError(t, err)
 			for name, policyJSON := range map[string]string{
 				"gateway":    string(gatewayJSON),
-				"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{}}}),
+				"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{}}}, nil),
 				"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
 			} {
 				t.Run(name, func(t *testing.T) {
@@ -375,7 +383,7 @@ func TestGitHubGuardPolicyLegacyReposFailsClosed(t *testing.T) {
 		require.NoError(t, err)
 		for name, policyJSON := range map[string]string{
 			"gateway":    string(gatewayJSON),
-			"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{}}}),
+			"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{}}}, nil),
 			"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -407,7 +415,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			CustomSteps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
 			Slices:      FeatureSlices{Sandbox: SandboxConfig{}},
 		}
-		c.generateStartDIFCProxyStep(&yaml, data)
+		c.generateStartDIFCProxyStep(&yaml, data, data.CustomSteps)
 		assert.Empty(t, yaml.String(), "should not generate proxy step without guard policy")
 	})
 
@@ -419,7 +427,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			}),
 			Slices: FeatureSlices{Sandbox: SandboxConfig{}},
 		}
-		c.generateStartDIFCProxyStep(&yaml, data)
+		c.generateStartDIFCProxyStep(&yaml, data, data.CustomSteps)
 		assert.Empty(t, yaml.String(), "should not generate proxy step without pre-agent GH_TOKEN steps")
 	})
 
@@ -435,7 +443,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Slices:      FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		ensureDefaultMCPGatewayConfig(data)
-		c.generateStartDIFCProxyStep(&yaml, data)
+		c.generateStartDIFCProxyStep(&yaml, data, data.CustomSteps)
 
 		result := yaml.String()
 		require.NotEmpty(t, result, "should generate proxy start step")
@@ -465,7 +473,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			}),
 			Slices: FeatureSlices{Sandbox: SandboxConfig{}},
 		}
-		c.generateStopDIFCProxyStep(&yaml, data)
+		c.generateStopDIFCProxyStep(&yaml, data, data.CustomSteps)
 		assert.Empty(t, yaml.String(), "should not generate stop step when proxy not needed")
 	})
 
@@ -478,7 +486,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			CustomSteps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
 			Slices:      FeatureSlices{Sandbox: SandboxConfig{}},
 		}
-		c.generateStopDIFCProxyStep(&yaml, data)
+		c.generateStopDIFCProxyStep(&yaml, data, data.CustomSteps)
 
 		result := yaml.String()
 		require.NotEmpty(t, result, "should generate proxy stop step")
@@ -1229,11 +1237,10 @@ func TestProxyContainerImagePins(t *testing.T) {
 			if tt.pinned {
 				cache.SetContainerPin(image, digest, pinnedImage)
 			}
-			if tt.mapped {
-				data.ContainerPinMappings = map[string]string{image: mappedImage}
-			}
-
 			c := &Compiler{actionCache: cache}
+			if tt.mapped {
+				c.repositoryPins.containers = map[string]string{image: mappedImage}
+			}
 			assert.Contains(t, c.buildStartDIFCProxyStepYAML(data), "DIFC_PROXY_IMAGE: '"+tt.expected+"'")
 			assert.Contains(t, c.buildStartCliProxyStepYAML(data), "CLI_PROXY_IMAGE: '"+tt.expected+"'")
 			gatewayCommand := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{

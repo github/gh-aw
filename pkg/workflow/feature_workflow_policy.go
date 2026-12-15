@@ -81,18 +81,6 @@ func importedWorkflowPolicySection(frontmatter map[string]any) workflowpolicy.Se
 	return section
 }
 
-func (c *Compiler) workflowPolicyOptions() workflowpolicy.Options {
-	repoStrict := false
-	if repoConfig, err := c.loadRepoConfig(); err == nil && repoConfig != nil && repoConfig.Strict {
-		repoStrict = true
-	}
-	return workflowpolicy.Options{
-		CLIStrict:     c.strictMode,
-		RepoStrict:    repoStrict,
-		CLIUseSamples: c.useSamples,
-	}
-}
-
 // resolveEngineStagePolicy decodes only the policy fields needed by engine setup
 // and strict frontmatter validations (strict and features), so engine-only
 // inspection (ResolveEffectiveEngineConfig / ResolveEffectiveEngineID) is not
@@ -106,21 +94,17 @@ func (c *Compiler) resolveEngineStagePolicy(frontmatter map[string]any) (strict 
 }
 
 // resolveMainStrictMode resolves effective strict mode for early pre-import
-// frontmatter validation through the workflowpolicy slice.
+// frontmatter validation by binding host strictness over the pure workflowpolicy slice.
 func (c *Compiler) resolveMainStrictMode(frontmatter map[string]any) bool {
 	cfg, err := workflowpolicy.Decode(workflowpolicy.Section{Strict: frontmatter["strict"]})
 	if err != nil {
 		return true
 	}
-	return workflowpolicy.Resolve(cfg, nil, c.workflowPolicyOptions()).Strict()
+	return c.bindStrictMode(workflowpolicy.Resolve(cfg, nil).Strict())
 }
 
 func (c *Compiler) workflowStrict(data *WorkflowData) bool {
-	policy := data.Slices.WorkflowPolicy
-	if forceStrict := c.compileState.forceStrict; forceStrict != nil {
-		return policy.StrictForCompile(*forceStrict)
-	}
-	return policy.Strict()
+	return c.activePolicy(data).Strict
 }
 
 func (c *Compiler) resolveWorkflowPolicy(
@@ -141,5 +125,5 @@ func (c *Compiler) resolveWorkflowPolicy(
 			importedCfgs = append(importedCfgs, cfg)
 		}
 	}
-	return workflowpolicy.Resolve(mainCfg, importedCfgs, c.workflowPolicyOptions()), nil
+	return workflowpolicy.Resolve(mainCfg, importedCfgs), nil
 }

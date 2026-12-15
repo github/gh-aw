@@ -12,24 +12,35 @@ func isAuthoredCheckout(step map[string]any) bool {
 	return strings.HasPrefix(strings.ToLower(uses), "actions/checkout@")
 }
 
-// Give authored checkouts stable identities before emitting any agent steps.
+type detectionCheckoutStepSections struct {
+	preSteps      string
+	customSteps   string
+	preAgentSteps string
+}
+
+// Give authored checkouts stable identities without mutating WorkflowData.
 // Existing IDs are preserved and every authored section participates in collision
-// avoidance. Repeated calls do not rewrite already prepared sections.
-func prepareDetectionCheckoutStepIDs(data *WorkflowData) error {
-	if !needsDetectionCheckoutState(data) {
-		return nil
+// avoidance. Repeated calls produce identical sections.
+func prepareDetectionCheckoutStepSections(data *WorkflowData) (detectionCheckoutStepSections, error) {
+	result := detectionCheckoutStepSections{
+		preSteps:      data.PreSteps,
+		customSteps:   data.CustomSteps,
+		preAgentSteps: data.PreAgentSteps,
 	}
-	sections := []*string{&data.PreSteps, &data.CustomSteps, &data.PreAgentSteps, &data.GeneratedPreSteps, &data.PostSteps}
+	if !needsDetectionCheckoutState(data) {
+		return result, nil
+	}
+	sections := []string{result.preSteps, result.customSteps, result.preAgentSteps, generatedPreSteps(data), data.PostSteps}
 	documents := make([]map[string][]map[string]any, len(sections))
 	comments := make([]yaml.CommentMap, len(sections))
 	used := map[string]bool{}
 	for index, section := range sections {
-		if *section == "" {
+		if section == "" {
 			continue
 		}
 		comments[index] = yaml.CommentMap{}
-		if err := yaml.UnmarshalWithOptions([]byte(*section), &documents[index], yaml.CommentToMap(comments[index])); err != nil {
-			return fmt.Errorf("reading checkout step identities for detection: %w", err)
+		if err := yaml.UnmarshalWithOptions([]byte(section), &documents[index], yaml.CommentToMap(comments[index])); err != nil {
+			return detectionCheckoutStepSections{}, fmt.Errorf("reading checkout step identities for detection: %w", err)
 		}
 		for _, steps := range documents[index] {
 			for _, step := range steps {
@@ -39,17 +50,18 @@ func prepareDetectionCheckoutStepIDs(data *WorkflowData) error {
 			}
 		}
 	}
+	targets := []*string{&result.preSteps, &result.customSteps, &result.preAgentSteps}
 	for index, document := range documents[:3] {
 		if !assignDetectionCheckoutStepIDs(document, used) {
 			continue
 		}
 		content, err := yaml.MarshalWithOptions(document, yaml.WithComment(comments[index]))
 		if err != nil {
-			return fmt.Errorf("serializing checkout step identities for detection: %w", err)
+			return detectionCheckoutStepSections{}, fmt.Errorf("serializing checkout step identities for detection: %w", err)
 		}
-		*sections[index] = string(content)
+		*targets[index] = string(content)
 	}
-	return nil
+	return result, nil
 }
 
 func assignDetectionCheckoutStepIDs(document map[string][]map[string]any, used map[string]bool) bool {

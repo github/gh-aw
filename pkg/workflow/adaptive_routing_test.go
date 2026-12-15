@@ -462,7 +462,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 				_, err = compiler.CompileToYAML(data, workflowPath)
 			}
 		})
-		return data, stderr, compiler.GetWarningCount(), err
+		return data, stderr, compiler.BatchReport().WarningCount, err
 	}
 
 	t.Run("pull_request alone and mixed compile without warning on current AWF", func(t *testing.T) {
@@ -656,7 +656,7 @@ func TestAdaptiveRoutingWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(
 	require.NoError(t, os.WriteFile(samplesPath, []byte(adaptiveRoutingSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  adaptive: true\n")), 0o600))
 	samplesCompiler := NewCompiler(WithNoEmit(true))
 	samplesCompiler.gitRoot = samplesRoot
-	samplesCompiler.SetUseSamples(true)
+	samplesCompiler.useSamples = true
 	var (
 		samplesData *WorkflowData
 		samplesLock string
@@ -691,7 +691,7 @@ func TestAdaptiveRoutingDryRunOmitsWriterJob(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
 	for _, dryRun := range []bool{true, false} {
-		compiler.SetDryRun(dryRun)
+		compiler.dryRun = dryRun
 		var (
 			data *WorkflowData
 			lock string
@@ -722,7 +722,7 @@ func TestAdaptiveRoutingDryRunOmitsWriterJob(t *testing.T) {
 	require.NoError(t, os.WriteFile(defaultPath, []byte(adaptiveRoutingSource(" workflow_dispatch", "")), 0o600))
 	defaultCompiler := NewCompiler(WithNoEmit(true))
 	defaultCompiler.gitRoot = defaultRoot
-	defaultCompiler.SetDryRun(true)
+	defaultCompiler.dryRun = true
 	var (
 		defaultData *WorkflowData
 		defaultLock string
@@ -742,7 +742,7 @@ func TestAdaptiveRoutingDryRunOmitsWriterJob(t *testing.T) {
 	invalidPath := filepath.Join(root, ".github", "workflows", "invalid.md")
 	invalidSource := adaptiveRoutingSource(" workflow_dispatch", "model: gpt-5.4\nmodel-routing:\n  adaptive: true\n")
 	require.NoError(t, os.WriteFile(invalidPath, []byte(invalidSource), 0o600))
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	testutil.CaptureStderr(t, func() {
 		_, err = compiler.ParseWorkflowFile(invalidPath)
 	})
@@ -758,7 +758,7 @@ func TestPushRoutingHistoryOTLPConclusionWiring(t *testing.T) {
 		require.NoError(t, os.WriteFile(workflowPath, []byte(adaptiveRoutingSource(" workflow_dispatch", "model-routing:\n  adaptive: true\n")), 0o600))
 		compiler := NewCompiler(WithNoEmit(true), WithVersion("1.0.0"))
 		compiler.gitRoot = root
-		compiler.SetActionMode(mode)
+		compiler.actionMode = mode
 		var (
 			data *WorkflowData
 			lock string

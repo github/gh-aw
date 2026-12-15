@@ -64,8 +64,7 @@ network:
 				t.Fatal(err)
 			}
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			err := compiler.CompileWorkflow(testFile)
 
 			if tt.expectError && err == nil {
@@ -237,8 +236,7 @@ engine: copilot
 				t.Fatal(err)
 			}
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			err := compiler.CompileWorkflow(testFile)
 
 			if tt.expectError && err == nil {
@@ -342,8 +340,7 @@ network: {}
 				t.Fatal(err)
 			}
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			err := compiler.CompileWorkflow(testFile)
 
 			if tt.expectError && err == nil {
@@ -397,8 +394,7 @@ tools:
 				t.Fatal(err)
 			}
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			err := compiler.CompileWorkflow(testFile)
 
 			if tt.expectError && err == nil {
@@ -553,8 +549,7 @@ tools:
 				t.Fatal(err)
 			}
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			err := compiler.CompileWorkflow(testFile)
 
 			if tt.expectError && err == nil {
@@ -736,7 +731,7 @@ network:
 	}
 
 	compiler := NewCompiler()
-	compiler.SetStrictMode(true) // CLI flag sets strict mode
+	compiler.strictMode = true // CLI flag sets strict mode
 	err := compiler.CompileWorkflow(testFile)
 
 	// Should fail because CLI flag enforces strict mode and wildcard network is not allowed
@@ -875,8 +870,7 @@ engine: copilot
 				t.Fatal(err)
 			}
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			err := compiler.CompileWorkflow(testFile)
 
 			if tt.expectError && err == nil {

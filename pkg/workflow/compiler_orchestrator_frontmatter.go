@@ -261,7 +261,7 @@ func (c *Compiler) validateMainWorkflowSchemaAndEventFilters(cleanPath string, f
 			return skills.Config{}, err
 		}
 		orchestratorFrontmatterLog.Printf("Push branch/tag scope warning (non-strict mode): %v", err)
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(err.Error()))
+		c.emitDiagnostic(console.FormatWarningMessage(err.Error()))
 		c.IncrementWarningCount()
 	}
 
@@ -308,7 +308,7 @@ func (c *Compiler) emitMainWorkflowWarnings(cleanPath, markdown string) {
 	// the compiler converts double quotes to single quotes automatically — but authors
 	// should fix the source to use single quotes to keep it consistent with the output.
 	for _, w := range detectDoubleQuotedExperimentComparisons(markdown) {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(cleanPath, "warning", w))
+		c.emitDiagnostic(formatCompilerMessage(cleanPath, "warning", w))
 		c.IncrementWarningCount()
 	}
 
@@ -316,7 +316,7 @@ func (c *Compiler) emitMainWorkflowWarnings(cleanPath, markdown string) {
 	// Keeping separators on their own lines improves compatibility with the
 	// template renderer and avoids brittle inline condition blocks.
 	for _, w := range detectMidlineTemplateSeparators(markdown) {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(cleanPath, "warning", w))
+		c.emitDiagnostic(formatCompilerMessage(cleanPath, "warning", w))
 		c.IncrementWarningCount()
 	}
 }

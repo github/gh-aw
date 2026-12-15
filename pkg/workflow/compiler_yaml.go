@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -120,29 +121,27 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 	return result
 }
 
+// Installation can select a default version that earlier steps must not see.
+func (c *Compiler) withInstalledEngineVersion(data *WorkflowData) *WorkflowData {
+	version := c.compileState.installedEngineVersion
+	if version == "" || data.EngineConfig == nil || data.EngineConfig.Version == version {
+		return data
+	}
+	copied, cfg := *data, *data.EngineConfig
+	cfg.Version = version
+	copied.EngineConfig = &cfg
+	return &copied
+}
+
 // buildJobsAndValidate builds all workflow jobs and validates their dependencies.
-// It resets the job manager, builds jobs from the workflow data, and performs
-// dependency and duplicate step validation.
 func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.Name)
 
-	// Reset job manager and emit scratch for this compilation while keeping
-	// per-compile caches populated during validation available to job builders.
-	c.jobManager = NewJobManager()
-	c.resetJobBuildCompileState()
-
-	// Build all jobs
-	if err := c.validateDryRunEffects(data); err != nil {
-		return err
-	}
-	data, err := c.prepareDryRunWorkflowData(data)
-	if err != nil {
-		return err
-	}
 	if err := c.buildJobs(data, markdownPath); err != nil {
 		compilerYamlLog.Printf("Failed to build jobs: %v", err)
 		return fmt.Errorf("job generation could not complete; check that each configured job has valid step fields such as run, uses, and with: %w", err)
 	}
+	data = c.withInstalledEngineVersion(data)
 
 	compilerYamlLog.Printf("Built %d jobs successfully", len(c.jobManager.GetAllJobs()))
 
@@ -192,11 +191,16 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 // generateWorkflowBody generates the main workflow structure including name, triggers,
 // permissions, concurrency, run-name, environment variables, cache comments, and jobs.
 func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowData) {
+	c.generateWorkflowPreamble(yaml, data, data.Triggers.YAML)
+	c.generateWorkflowJobsBody(yaml, data)
+}
+
+func (c *Compiler) generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML string) {
 	// Write basic workflow structure
 	fmt.Fprintf(yaml, "name: %q\n", data.Name) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 
 	// Inject on.workflow_call.outputs when workflow_call is configured and safe-outputs are present
-	onSection := data.Triggers.YAML
+	onSection := onYAML
 	if data.SafeOutputs != nil {
 		onSection = c.injectWorkflowCallOutputs(onSection, data.SafeOutputs)
 	}
@@ -220,7 +224,7 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 	yaml.WriteString("# Jobs receive only their explicitly declared permissions.\n")
 	yaml.WriteString("permissions: {}\n\n")
 
-	if data.DryRun && !data.GHES {
+	if c.dryRunEffects().ReadOnlyCacheMode && !c.ghesArtifactCompat {
 		yaml.WriteString("cache-mode: read\n\n")
 	}
 
@@ -228,7 +232,10 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 	yaml.WriteString("\n\n")
 	yaml.WriteString(data.RunName)
 	yaml.WriteString("\n\n")
+}
 
+func (c *Compiler) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData) {
+	c.compileState.jobBodyRenderCount++
 	// Add env section if present
 	if data.Env != "" {
 		yaml.WriteString(data.Env)
@@ -245,52 +252,16 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 	c.jobManager.WriteJobsYAML(yaml)
 }
 
-func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) { //nolint:largefunc // Existing workflow YAML assembly keeps generation steps in order.
-	wasActive := c.compileState.active
-	c.compileState.active = true
-	if c.compileState.compiledVersion == "" {
-		c.compileState.compiledVersion = GetCompiledVersionForEmission(c.version)
-	}
-	// Clear emit-time scratch on return so direct generateYAML callers cannot leak
-	// state into later helper calls; generatedActionRefs and compile-result fields
-	// stay until generateAndValidateYAML finishes and calls clearCompileState.
-	defer func() {
-		c.compileState.clearEmitScratch()
-		c.compileState.allowedDomainsData = nil
-		c.compileState.allowedDomains = ""
-		if !wasActive {
-			c.clearCompileState()
-		}
-	}()
-	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
-	frontmatterYAML := data.FrontmatterYAML
-	if data.ResolvedFrontmatterYAML != "" {
-		frontmatterYAML = data.ResolvedFrontmatterYAML
-	}
-	dynamicSecretReferences, err := collectDynamicSecretReferencesFromFrontmatter(frontmatterYAML)
-	if err != nil {
-		return "", nil, nil, fmt.Errorf("collect dynamic secret references from frontmatter: %w", err)
-	}
-	c.compileState.dynamicSecretReferences = dynamicSecretReferences
-	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.Triggers.YAML) && len(workflowCallSecretNames(data.Triggers.YAML)) == 0 {
-		return "", nil, nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
-	}
+type workflowHashes struct {
+	frontmatter        string
+	routingFrontmatter string
+	body               string
+}
 
-	repoConfig, err := c.loadRepoConfig()
-	if err != nil {
-		return "", nil, nil, err
-	}
-	if repoConfig != nil {
-		data.RepoProtectedFilesExclude = repoConfig.ProtectedFiles.Exclude
-	}
-	// Compute frontmatter hash BEFORE building jobs so that the stable hash is
-	// available to heredoc-delimiter generation throughout job construction.
-	// Using the hex-encoded SHA-256 frontmatter hash string as an HMAC key keeps
-	// the compiled lock file identical across repeated compilations of the same workflow.
-	var frontmatterHash string
-	var routingFrontmatterHash string
-	var bodyHash string
-	adaptiveActive := !c.dryRun && adaptiveRoutingActive(data)
+// computeWorkflowHashes computes the workflow's source fingerprints without mutating data.
+func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string) (workflowHashes, error) {
+	var hashes workflowHashes
+	adaptiveActive := !c.activePolicy(data).DryRun && c.adaptiveRoutingActive(data)
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
 		cache := c.getSharedImportCache()
@@ -323,9 +294,9 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 			},
 		)
 		if err != nil {
-			return "", nil, nil, fmt.Errorf("workflow YAML generation requires a stable frontmatter hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, err)
+			return workflowHashes{}, fmt.Errorf("workflow YAML generation requires a stable frontmatter hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, err)
 		}
-		frontmatterHash = hash
+		hashes.frontmatter = hash
 		compilerYamlLog.Printf("Computed frontmatter hash: %s", hash)
 
 		if adaptiveActive {
@@ -333,11 +304,11 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 			if body == "" {
 				content, err := parser.DefaultFileReader(markdownPath)
 				if err != nil {
-					return "", nil, nil, fmt.Errorf("reading workflow %q for routing generation hash: %w", markdownPath, err)
+					return workflowHashes{}, fmt.Errorf("reading workflow %q for routing generation hash: %w", markdownPath, err)
 				}
 				source, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(baseDir, cache))
 				if err != nil {
-					return "", nil, nil, fmt.Errorf("reading workflow frontmatter %q for routing generation hash: %w", markdownPath, err)
+					return workflowHashes{}, fmt.Errorf("reading workflow frontmatter %q for routing generation hash: %w", markdownPath, err)
 				}
 				routingFrontmatter, routingBody = strings.Join(source.FrontmatterLines, "\n"), source.Markdown
 			}
@@ -352,10 +323,10 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 				c.workflowReads.readHashFile,
 			)
 			if rErr != nil {
-				return "", nil, nil, fmt.Errorf("workflow YAML generation requires a stable routing generation hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, rErr)
+				return workflowHashes{}, fmt.Errorf("workflow YAML generation requires a stable routing generation hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, rErr)
 			}
-			routingFrontmatterHash = rHash
-			compilerYamlLog.Printf("Computed routing frontmatter hash: %s", routingFrontmatterHash)
+			hashes.routingFrontmatter = rHash
+			compilerYamlLog.Printf("Computed routing frontmatter hash: %s", hashes.routingFrontmatter)
 		}
 
 		// Compute body hash to cover changes to the markdown body that are not captured
@@ -370,34 +341,137 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		)
 		if bErr != nil {
 			if adaptiveActive {
-				return "", nil, nil, fmt.Errorf("computing workflow body hash %q for routing generation: %w", markdownPath, bErr)
+				return workflowHashes{}, fmt.Errorf("computing workflow body hash %q for routing generation: %w", markdownPath, bErr)
 			}
 			compilerYamlLog.Printf("Warning: could not compute body hash for %q: %v", markdownPath, bErr)
 			// Non-fatal: continue without body hash
 		} else {
-			bodyHash = bHash
-			compilerYamlLog.Printf("Computed body hash: %s", bodyHash)
+			hashes.body = bHash
+			compilerYamlLog.Printf("Computed body hash: %s", hashes.body)
 		}
 	}
-	// Store hash on WorkflowData so job-building helpers (MCP renderers, prompt
-	// step generators, etc.) can derive stable heredoc delimiters from it.
-	data.FrontmatterHash = frontmatterHash
-	data.RoutingFrontmatterHash = routingFrontmatterHash
-	data.BodyHash = bodyHash
-	if adaptiveActive && routingGenerationHash(data) == "" {
-		return "", nil, nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
+	return hashes, nil
+}
+
+// populateWorkflowHashes computes and attaches source fingerprints before YAML rendering
+// so emission itself never writes back to WorkflowData.
+func (c *Compiler) populateWorkflowHashes(data *WorkflowData, markdownPath string) error {
+	hashes, err := c.computeWorkflowHashes(data, markdownPath)
+	if err != nil {
+		return err
 	}
-	data = workflowDataWithArtifactRetention(data, repoConfig)
-	data, err = c.prepareDryRunWorkflowData(data)
+	data.FrontmatterHash = hashes.frontmatter
+	data.RoutingFrontmatterHash = hashes.routingFrontmatter
+	data.BodyHash = hashes.body
+	c.compileState.hashesReady = true
+	return nil
+}
+
+// cloneRenderSafeOutputs isolates render-time action, dispatch-workflow, and call-workflow
+// resolution fields on a shallow copy so emission never mutates the caller's WorkflowData.
+func cloneRenderSafeOutputs(data *WorkflowData) *WorkflowData {
+	outputs := data.SafeOutputs
+	if outputs == nil {
+		return data
+	}
+	if len(outputs.Actions) == 0 && outputs.DispatchWorkflow == nil && outputs.CallWorkflow == nil {
+		return data
+	}
+	renderData := *data
+	working := *outputs
+	if len(outputs.Actions) > 0 {
+		working.Actions = make(map[string]*SafeOutputActionConfig, len(outputs.Actions))
+		for name, action := range outputs.Actions {
+			if action == nil {
+				working.Actions[name] = nil
+				continue
+			}
+			copied := *action
+			working.Actions[name] = &copied
+		}
+	}
+	if outputs.DispatchWorkflow != nil {
+		dispatch := *outputs.DispatchWorkflow
+		dispatch.WorkflowFiles = maps.Clone(dispatch.WorkflowFiles)
+		dispatch.AwContextWorkflows = slices.Clone(dispatch.AwContextWorkflows)
+		dispatch.WorkQueueWorkflows = slices.Clone(dispatch.WorkQueueWorkflows)
+		working.DispatchWorkflow = &dispatch
+	}
+	if outputs.CallWorkflow != nil {
+		call := *outputs.CallWorkflow
+		call.WorkflowFiles = maps.Clone(call.WorkflowFiles)
+		working.CallWorkflow = &call
+	}
+	renderData.SafeOutputs = &working
+	return &renderData
+}
+
+func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) { //nolint:largefunc // Existing workflow YAML assembly keeps generation steps in order.
+	if !c.compileState.active {
+		defer c.finishRun(c.engineCatalog)
+		c.resetForCompile(data, markdownPath)
+	}
+	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
+	frontmatterYAML := data.FrontmatterYAML
+	if data.ResolvedFrontmatterYAML != "" {
+		frontmatterYAML = data.ResolvedFrontmatterYAML
+	}
+	dynamicSecretReferences, err := collectDynamicSecretReferencesFromFrontmatter(frontmatterYAML)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("collect dynamic secret references from frontmatter: %w", err)
+	}
+	c.compileState.dynamicSecretReferences = dynamicSecretReferences
+	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.Triggers.YAML) && len(workflowCallSecretNames(data.Triggers.YAML)) == 0 {
+		return "", nil, nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
+	}
+
+	repoConfig, err := c.loadRepoConfig()
 	if err != nil {
 		return "", nil, nil, err
 	}
 
-	// Build all jobs and validate dependencies
-	if err := c.buildJobsAndValidate(data, markdownPath); err != nil {
+	renderData := data
+	hashes := workflowHashes{
+		frontmatter:        data.FrontmatterHash,
+		routingFrontmatter: data.RoutingFrontmatterHash,
+		body:               data.BodyHash,
+	}
+	if !c.compileState.hashesReady {
+		hashes, err = c.computeWorkflowHashes(data, markdownPath)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		copied := *renderData
+		copied.FrontmatterHash = hashes.frontmatter
+		copied.RoutingFrontmatterHash = hashes.routingFrontmatter
+		copied.BodyHash = hashes.body
+		renderData = &copied
+	}
+	adaptiveActive := !c.activePolicy(renderData).DryRun && c.adaptiveRoutingActive(renderData)
+	if adaptiveActive && routingGenerationHash(renderData) == "" {
+		return "", nil, nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
+	}
+	renderData = workflowDataWithArtifactRetention(renderData, repoConfig)
+	if err := c.validateDryRunEffects(renderData); err != nil {
 		return "", nil, nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 	}
-	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(data)
+	renderData = c.applyCompileTimeSamplesPolicy(renderData)
+	renderData, err = c.prepareDryRunWorkflowData(renderData)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	c.compileState.dryRunNarrowed = c.activePolicy(renderData).DryRun
+	renderData = cloneRenderSafeOutputs(renderData)
+
+	// Build all jobs and validate dependencies
+	if err := c.buildJobsAndValidate(renderData, markdownPath); err != nil {
+		return "", nil, nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
+	}
+	renderData = c.withInstalledEngineVersion(renderData)
+	if renderData.SafeOutputs != nil && len(renderData.SafeOutputs.Actions) > 0 {
+		c.compileState.resolvedSafeOutputActions = renderData.SafeOutputs.Actions
+	}
+	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(renderData)
 	c.compileState.compiledMarkdownMetadata = fullMetadata
 	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return "", nil, nil, err
@@ -409,7 +483,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 			}
 		}
 	}
-	repoConfig, err = resolvedArtifactRetentionConfigWithPins(repoConfig, data, c.pinServices())
+	repoConfig, err = resolvedArtifactRetentionConfigWithPins(repoConfig, renderData, c.pinServices())
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -423,21 +497,27 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	var yaml strings.Builder
 	yaml.Grow(initialBuilderCapacity)
 
-	// Generate workflow body first so we can collect secrets and custom actions
-	// for inclusion in the header comment.
-	var body strings.Builder
-	body.Grow(initialBuilderCapacity)
-	c.generateWorkflowBody(&body, data)
-	bodyContent, err := applyArtifactRetention(body.String(), repoConfig, c.structuralSnapshotUploadStep(data))
+	// Render the job body (workflow-level env, cache comment, and jobs) once so
+	// pre-header secret inventory can assemble triggers and header without mutating
+	// WorkflowData or regenerating jobs.
+	var jobsBody strings.Builder
+	jobsBody.Grow(initialBuilderCapacity)
+	c.generateWorkflowJobsBody(&jobsBody, renderData)
+	jobsBodyContent, err := applyArtifactRetention(jobsBody.String(), repoConfig, c.structuralSnapshotUploadStep(renderData))
 	if err != nil {
 		return "", nil, nil, err
 	}
-	if c.dryRun {
-		bodyContent, err = disableDryRunTelemetryEnv(bodyContent)
+	var dryRunEnvPrefix string
+	if c.dryRunEffects().StripTelemetry {
+		dryRunEnvPrefix, jobsBodyContent, err = rewriteDryRunTelemetryEnvWithPrefix(jobsBodyContent, dryRunTelemetryOptOuts)
 		if err != nil {
 			return "", nil, nil, err
 		}
 	}
+
+	var preamble strings.Builder
+	c.generateWorkflowPreamble(&preamble, renderData, renderData.Triggers.YAML)
+	bodyContent := preamble.String() + jobsBodyContent
 
 	// Collect secrets and external action references from the generated body.
 	// These are returned to the caller so they can be used for safe update enforcement
@@ -446,44 +526,34 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	c.compileState.dynamicSecretReferences = append(c.compileState.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent)...)
 	slices.Sort(c.compileState.dynamicSecretReferences)
 	c.compileState.dynamicSecretReferences = slices.Compact(c.compileState.dynamicSecretReferences)
-	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.Triggers.YAML) && len(workflowCallSecretNames(data.Triggers.YAML)) == 0 {
+	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(renderData.Triggers.YAML) && len(workflowCallSecretNames(renderData.Triggers.YAML)) == 0 {
 		return "", nil, nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
-	if hasWorkflowCallTrigger(data.Triggers.YAML) {
-		secrets = append(secrets, workflowCallSecretNames(data.Triggers.YAML)...)
+	if hasWorkflowCallTrigger(renderData.Triggers.YAML) {
+		secrets = append(secrets, workflowCallSecretNames(renderData.Triggers.YAML)...)
 		slices.Sort(secrets)
 		secrets = slices.Compact(secrets)
 	}
 
 	// If this workflow has a workflow_call trigger, inject on.workflow_call.secrets:
-	// declarations so callers can map secrets explicitly instead of using secrets: inherit.
-	// We update data.Triggers.YAML and regenerate the body so the compiled output includes the
-	// declarations. The set of secrets does not change between the two passes (the
-	// injected declarations do not add new ${{ secrets.* }} references).
-	if hasWorkflowCallTrigger(data.Triggers.YAML) && len(secrets) > 0 {
-		updatedOn := injectWorkflowCallSecretsSection(data.Triggers.YAML, secrets)
-		if updatedOn != data.Triggers.YAML {
-			data.Triggers.YAML = updatedOn
-			body.Reset()
-			body.Grow(initialBuilderCapacity)
-			c.generateWorkflowBody(&body, data)
-			bodyContent, err = applyArtifactRetention(body.String(), repoConfig, c.structuralSnapshotUploadStep(data))
-			if err != nil {
-				return "", nil, nil, err
-			}
-			if c.dryRun {
-				bodyContent, err = disableDryRunTelemetryEnv(bodyContent)
-				if err != nil {
-					return "", nil, nil, err
-				}
-			}
-			compilerYamlLog.Printf("Regenerated workflow body with on.workflow_call.secrets declarations")
+	// declarations into a local trigger override so callers can map secrets explicitly
+	// without mutating WorkflowData or regenerating the job body.
+	if hasWorkflowCallTrigger(renderData.Triggers.YAML) && len(secrets) > 0 {
+		updatedOn := injectWorkflowCallSecretsSection(renderData.Triggers.YAML, secrets)
+		if updatedOn != renderData.Triggers.YAML {
+			preamble.Reset()
+			c.generateWorkflowPreamble(&preamble, renderData, updatedOn)
+			bodyContent = preamble.String() + jobsBodyContent
+			compilerYamlLog.Printf("Assembled workflow triggers with on.workflow_call.secrets declarations")
 		}
+	}
+	if dryRunEnvPrefix != "" {
+		bodyContent = dryRunEnvPrefix + bodyContent
 	}
 
 	pins := c.pinServices()
 	pinCtx := &actionpins.PinContext{
-		Mappings: data.ActionPinMappings, PrefixMappings: data.ActionPinPrefixes,
+		Mappings: pins.actions, PrefixMappings: pins.prefixes,
 		Warnings: pins.warnings, EmitWarning: pins.emitWarning,
 	}
 	if pins.resolver != nil {
@@ -496,7 +566,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	actions := CollectActionReferences(bodyContent)
 
 	// Generate workflow header comments (including metadata as first line, plus secrets/actions lists)
-	if err := c.generateWorkflowHeader(&yaml, data, frontmatterHash, bodyHash, secrets, actions, repoConfig); err != nil {
+	if err := c.generateWorkflowHeader(&yaml, renderData, hashes.frontmatter, hashes.body, secrets, actions, repoConfig); err != nil {
 		return "", nil, nil, fmt.Errorf("workflow header rendering could not complete; ensure lockfile metadata inputs are valid: %w", err)
 	}
 
@@ -507,7 +577,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 
 	// If we're in non-cloning trial mode and this workflow has issue triggers,
 	// replace github.event.issue.number with inputs.issue_number
-	if c.trialMode && c.hasIssueTrigger(data.Triggers.YAML) {
+	if c.trialMode && c.hasIssueTrigger(renderData.Triggers.YAML) {
 		compilerYamlLog.Print("Trial mode enabled, replacing issue number references")
 		yamlContent = c.replaceIssueNumberReferences(yamlContent)
 	}
@@ -518,7 +588,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	}
 	documentedYAML, err := documentPermissionComments(yamlContent, frontmatterYAML)
 	if err != nil {
-		compilerYamlLog.Printf("Could not document permission comments for workflow %s: %v", data.Name, err)
+		compilerYamlLog.Printf("Could not document permission comments for workflow %s: %v", renderData.Name, err)
 	} else {
 		yamlContent = documentedYAML
 	}
@@ -529,6 +599,6 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// ensures the file ends with exactly one trailing newline.
 	yamlContent = normalizeBlankLines(yamlContent)
 
-	compilerYamlLog.Printf("Successfully generated YAML for workflow: %s (%d bytes)", data.Name, len(yamlContent))
+	compilerYamlLog.Printf("Successfully generated YAML for workflow: %s (%d bytes)", renderData.Name, len(yamlContent))
 	return yamlContent, secrets, actions, nil
 }
