@@ -11,7 +11,7 @@ type CompilerOption func(*Compiler)
 // WithDiagnosticSink redirects formatted compiler messages, including their
 // trailing newlines. A nil writer uses the current standard error stream.
 func WithDiagnosticSink(w io.Writer) CompilerOption {
-	return func(c *Compiler) { c.diagnosticSink.writer = w }
+	return func(c *Compiler) { c.writer = w }
 }
 
 // WithVerbose sets the verbose logging flag

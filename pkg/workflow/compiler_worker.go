@@ -28,7 +28,7 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	w := *c
 	w.worker = &deferredWorkflowOutput{}
-	w.diagnosticSink.writer = w.worker
+	w.writer = w.worker
 	w.resetForParse("")
 	w.workflowIdentifier = ""
 	w.fileTracker = nil // Only the parent runs post-processing generators.
