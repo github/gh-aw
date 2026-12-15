@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -158,6 +159,9 @@ func TestCompileParallelReplay(t *testing.T) {
 }
 
 func TestCompileParallelMultiFeatureParity(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake gh is not supported on Windows")
+	}
 	setupGitRepo(t)
 	prependFakeGH(t, `case "$*" in
   *"/advisories"*) echo '[]' ;;
