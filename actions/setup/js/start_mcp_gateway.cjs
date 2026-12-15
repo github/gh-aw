@@ -1222,7 +1222,11 @@ async function main() {
     setFailed(`${ERR_CONFIG}: Configuration is missing required 'gateway' section`);
     return;
   }
-  applyBuiltinMCPRunnerIdentity(configObj);
+  const rootless = isRootlessDockerDaemon();
+  if (rootless) {
+    core.info("Rootless Docker daemon detected; built-in MCP backends run as container root with all capabilities dropped");
+  }
+  applyBuiltinMCPRunnerIdentity(configObj, undefined, undefined, rootless);
   applyGatewayRuntimeTimeouts(configObj, process.env);
   const caMountArgs = prepareMCPServerCAs(configObj);
   mcpConfig = JSON.stringify(configObj);
@@ -1774,14 +1778,30 @@ if (require.main === module) {
   });
 }
 
+/** @param {((dockerHost: string) => string) | undefined} [runDockerInfo] */
+function isRootlessDockerDaemon(runDockerInfo, dockerHost = `unix://${process.env.DOCKER_SOCK_PATH || "/var/run/docker.sock"}`) {
+  try {
+    const output = runDockerInfo
+      ? runDockerInfo(dockerHost)
+      : execFileSync("docker", ["--host", dockerHost, "info", "--format", "{{json .SecurityOptions}}"], { encoding: "utf8", timeout: CONTAINER_STATUS_TIMEOUT_MS, maxBuffer: 64 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+    const options = JSON.parse(output);
+    return Array.isArray(options) && options.some(option => typeof option === "string" && option.split(",", 1)[0] === "name=rootless");
+  } catch (err) {
+    const errorCode = err && typeof err === "object" && "code" in err && typeof err.code === "string" && /^[A-Z0-9_]{1,64}$/.test(err.code) ? ` (${err.code})` : "";
+    core.warning(`Docker daemon mode detection failed${errorCode}; assuming rootful Docker behavior.`);
+    return false;
+  }
+}
+
 /**
  * Backend containers do not inherit the gateway container's Docker user.
  * Keep private logs and staged assets runner-owned for redaction and upload.
  * @param {Record<string, unknown>} config
  * @param {number | undefined} [uid]
  * @param {number | undefined} [gid]
+ * @param {boolean} [rootless]
  */
-function applyBuiltinMCPRunnerIdentity(config, uid = process.geteuid?.(), gid = process.getegid?.()) {
+function applyBuiltinMCPRunnerIdentity(config, uid = process.geteuid?.(), gid = process.getegid?.(), rootless = false) {
   const servers = config.mcpServers;
   if (!servers || typeof servers !== "object") return;
   for (const [name, server] of Object.entries(servers)) {
@@ -1794,16 +1814,18 @@ function applyBuiltinMCPRunnerIdentity(config, uid = process.geteuid?.(), gid = 
     // Docker parses any suffix after -u as a username or UID, including -uroot.
     const hasExplicitUser = args.some(arg => arg === "--user" || arg === "-u" || arg.startsWith("--user=") || (arg.startsWith("-u") && !arg.startsWith("--")));
     if (hasExplicitUser && name !== "agenticworkflows") continue;
-    if (!hasExplicitUser && (!Number.isSafeInteger(uid) || !Number.isSafeInteger(gid) || uid === undefined || gid === undefined || uid < 0 || gid < 0)) {
+    if (!hasExplicitUser && !rootless && (!Number.isSafeInteger(uid) || !Number.isSafeInteger(gid) || uid === undefined || gid === undefined || uid < 0 || gid < 0)) {
       throw codedError(`Runner identity is required for the ${name} container`, ERR_CONFIG);
     }
     const env = "env" in server ? server.env : {};
     if (!env || typeof env !== "object" || Array.isArray(env)) {
       throw codedError(`Invalid ${name} container environment`, ERR_CONFIG);
     }
+    // Rootless Docker maps container root to the daemon's host user.
+    const identityArgs = rootless ? ["--user", "0:0", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"] : ["--user", `${uid}:${gid}`];
     Object.assign(server, {
-      ...(hasExplicitUser ? {} : { args: [...args, "--user", `${uid}:${gid}`] }),
-      // /tmp is private to this backend container; /root is not writable as the runner.
+      ...(hasExplicitUser ? {} : { args: [...args, ...identityArgs] }),
+      // Use a writable, container-local home without exposing the host home.
       env: {
         ...(hasExplicitUser ? {} : { HOME: "/tmp" }),
         ...env,
@@ -1818,6 +1840,7 @@ module.exports = {
   resolveMCPConfigExpressions,
   addInvocationLabel,
   applyBuiltinMCPRunnerIdentity,
+  isRootlessDockerDaemon,
   applyOTLPIgnoreIfMissing,
   clearGatewayStartupMarker,
   createGatewayStderrPath,
