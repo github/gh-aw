@@ -155,7 +155,6 @@ func TestDailyBYOKOllamaDetectionUsesHostedProvider(t *testing.T) {
 	assert.Equal(t, LLMProviderGitHub, NewClaudeEngine().ResolveLLMProvider(detector))
 	for name, build := range map[string]func(*WorkflowData) []string{
 		"external": compiler.buildExternalDetectorExecutionStep,
-		"inline":   compiler.buildDetectionEngineExecutionStep,
 	} {
 		t.Run(name, func(t *testing.T) {
 			steps := strings.Join(build(data), "\n")

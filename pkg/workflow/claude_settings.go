@@ -3,7 +3,6 @@ package workflow
 import (
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -44,8 +43,7 @@ func claudeArgsSettingsValue(args []string) (string, bool) {
 // Claude-on-Copilot detection run: the workflow's own --settings from engine.args
 // on the bundled detector path.
 func claudeDetectionSettings(workflowData *EngineRun) string {
-	if !claudeUsesCopilotInference(workflowData) || workflowData.EngineConfig == nil ||
-		!isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData) {
+	if !claudeUsesCopilotInference(workflowData) || workflowData.EngineConfig == nil {
 		return ""
 	}
 	settings, found := claudeArgsSettingsValue(workflowData.EngineConfig.Args)

@@ -360,39 +360,6 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 	})
 }
 
-func TestBuildUploadDetectionLogStep(t *testing.T) {
-	compiler := NewCompiler()
-
-	// Test that upload detection log step is created with correct properties
-	steps := compiler.buildUploadDetectionLogStep(&WorkflowData{})
-
-	if len(steps) == 0 {
-		t.Fatal("Expected non-empty steps for upload detection log")
-	}
-
-	// Join all steps into a single string for easier verification
-	stepsString := strings.Join(steps, "")
-
-	// Verify key components of the upload step
-	expectedComponents := []string{
-		"name: Upload threat detection log",
-		"if: always()",
-		"uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-		"name: " + constants.DetectionArtifactName.String(),
-		"            /tmp/gh-aw/threat-detection/detection.log",
-		"            /tmp/gh-aw/threat-detection/detection_usage.json",
-		"            /tmp/gh-aw/threat-detection/detection_usage.jsonl",
-		"            /tmp/gh-aw/threat-detection/detection_harness_retry.json",
-		"if-no-files-found: ignore",
-	}
-
-	for _, expected := range expectedComponents {
-		if !strings.Contains(stepsString, expected) {
-			t.Errorf("Expected upload detection log step to contain %q, but it was not found.\nGenerated steps:\n%s", expected, stepsString)
-		}
-	}
-}
-
 func TestThreatDetectionStepsIncludeUpload(t *testing.T) {
 	compiler := NewCompiler()
 
@@ -429,33 +396,6 @@ func TestThreatDetectionStepsIncludeUpload(t *testing.T) {
 	}
 }
 
-func TestSetupScriptReferencesPromptFile(t *testing.T) {
-	compiler := NewCompiler()
-
-	// Test that the setup script requires the external .cjs file
-	script := compiler.buildSetupScriptRequire()
-
-	// Verify the script uses require to load setup_threat_detection.cjs
-	if !strings.Contains(script, "require('"+SetupActionDestination+"/setup_threat_detection.cjs')") {
-		t.Error("Expected setup script to require setup_threat_detection.cjs")
-	}
-
-	// Verify setupGlobals is called
-	if !strings.Contains(script, "setupGlobals(core, github, context, exec, io, getOctokit)") {
-		t.Error("Expected setup script to call setupGlobals")
-	}
-
-	// Verify main() is awaited without parameters (template is read from file)
-	if !strings.Contains(script, "await main()") {
-		t.Error("Expected setup script to await main() without parameters")
-	}
-
-	// Verify template content is NOT passed as parameter (now read from file)
-	if strings.Contains(script, "templateContent") {
-		t.Error("Expected setup script to NOT pass templateContent parameter (should read from file)")
-	}
-}
-
 func TestBuildWorkflowContextEnvVarsExcludesMarkdown(t *testing.T) {
 	compiler := NewCompiler()
 
@@ -484,7 +424,7 @@ func TestBuildWorkflowContextEnvVarsExcludesMarkdown(t *testing.T) {
 	}
 }
 
-// TestDetectionGuardStepCondition verifies that the inline detection guard step
+// TestDetectionGuardStepCondition verifies that the detection guard step
 // has the correct conditional logic to skip when there are no safe outputs and no patches
 func TestDetectionGuardStepCondition(t *testing.T) {
 	compiler := NewCompiler()

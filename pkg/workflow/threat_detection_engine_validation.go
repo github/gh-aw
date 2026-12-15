@@ -5,14 +5,12 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 )
 
-// The bundled path never silently substitutes a harness. Keep legacy inline
-// selection separate until that path is removed.
+// Detection never silently substitutes a harness.
 func (c *Compiler) validateBundledDetectionEngine(data *WorkflowData) error {
-	if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) || !IsDetectionJobEnabled(data.SafeOutputs) || data.SafeOutputs.ThreatDetection.EngineDisabled {
+	if !IsDetectionJobEnabled(data.SafeOutputs) || data.SafeOutputs.ThreatDetection.EngineDisabled {
 		return nil
 	}
 	mainID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))

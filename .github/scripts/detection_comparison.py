@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generate detection feature comparison chart from pre-computed metrics JSON.
+"""Generate detection job comparison chart from pre-computed metrics JSON.
 
 Usage:
     python3 detection_comparison.py --metrics <path-to-metrics.json> --output <output.png>
 
-Input JSON keys:
+Input JSON keys (classification_version must be 2):
     regular_runs, detection_runs, regular_success_rate, detection_success_rate,
     regular_failure_count, detection_failure_count, misconfigured_count
 """
@@ -13,19 +13,23 @@ import argparse
 import json
 import os
 
-import matplotlib.pyplot as plt
-import numpy as np
-import seaborn as sns
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate detection feature comparison chart")
+    parser = argparse.ArgumentParser(description="Generate detection job comparison chart")
     parser.add_argument("--metrics", required=True, help="Path to metrics JSON file")
     parser.add_argument("--output", required=True, help="Output PNG file path")
     args = parser.parse_args()
 
     with open(args.metrics) as f:
         m = json.load(f)
+
+    if m.get("classification_version") != 2:
+        parser.error("classification_version must be 2; historical feature-flag groups cannot be relabeled as detection-job groups")
+
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import seaborn as sns
 
     def get_int(key: str, default: int = 0) -> int:
         return int(m.get(key, default))
@@ -80,9 +84,9 @@ def main() -> None:
         )
 
     ax1.set_xticks(x)
-    ax1.set_xticklabels(["Regular Runs", "Detection Runs"], fontsize=12)
-    ax1.set_ylabel("Run Count", fontsize=12)
-    ax1.set_title("Detection Feature Comparison — Last 24h", fontsize=14, fontweight="bold")
+    ax1.set_xticklabels(["No Detection Job", "Detection Job Present"], fontsize=12)
+    ax1.set_ylabel("Collected Run Count", fontsize=12)
+    ax1.set_title("Detection Jobs — Collected Runs (Last 24h)", fontsize=14, fontweight="bold")
     ax2.set_ylabel("Success Rate (%)", fontsize=12)
     ax2.set_ylim(0, 110)
 
