@@ -145,8 +145,7 @@ imports:
 Verify imported OTLP GitHub App credential minting and dry-run suppression.
 `), 0600))
 
-		compiler := NewCompiler()
-		compiler.SetApprove(true)
+		compiler := NewFileCompiler(CompilerOptions{Approve: true})
 		require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
 		lockBytes, err := os.ReadFile(filepath.Join(dir, "imported-app.lock.yml"))
@@ -160,7 +159,7 @@ Verify imported OTLP GitHub App credential minting and dry-run suppression.
 		assert.Contains(t, compiled, "Generate observability summary")
 		assert.Contains(t, compiled, "OTEL_CUSTOM: authored-workflow-telemetry")
 
-		compiler.SetDryRun(true)
+		compiler.dryRun = true
 		require.NoError(t, compiler.CompileWorkflow(workflowPath))
 		dryBytes, err := os.ReadFile(filepath.Join(dir, "imported-app.lock.yml"))
 		require.NoError(t, err)
@@ -577,9 +576,7 @@ observability:
 Verify workload identity is suppressed in dry run.
 `), 0600))
 
-		compiler := NewCompiler()
-		compiler.SetApprove(true)
-		compiler.SetDryRun(true)
+		compiler := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 		require.NoError(t, compiler.CompileWorkflow(workflowPath))
 		dryBytes, err := os.ReadFile(filepath.Join(dir, "wif-dry-run.lock.yml"))
 		require.NoError(t, err)
@@ -653,8 +650,7 @@ safe-outputs:
 Verify imported OTLP auth is emitted in normal jobs and omitted in claim preparation.
 `), 0600))
 
-				compiler := NewCompiler()
-				compiler.SetNoEmit(true)
+				compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 				data, err := compiler.ParseWorkflowFile(workflowPath)
 				require.NoError(t, err)
 				assert.NotContains(t, data.SourceDocument.Frontmatter, "observability")

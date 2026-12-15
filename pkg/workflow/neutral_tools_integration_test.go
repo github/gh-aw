@@ -13,7 +13,7 @@ import (
 
 func TestNeutralToolsIntegration(t *testing.T) {
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true) // Skip schema validation for this test
+	compiler.skipValidation = true // Skip schema validation for this test
 	tempDir := testutil.TempDir(t, "test-*")
 
 	workflowContent := `---
@@ -110,7 +110,7 @@ Test workflow with neutral tools format.
 
 func TestBackwardCompatibilityWithClaudeFormat(t *testing.T) {
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true) // Skip schema validation for this test
+	compiler.skipValidation = true // Skip schema validation for this test
 	tempDir := testutil.TempDir(t, "test-*")
 
 	workflowContent := `---

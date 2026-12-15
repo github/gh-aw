@@ -121,12 +121,14 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 
 func TestSafeOutputsHandlerActionResolutionError(t *testing.T) {
 	data := &WorkflowData{
-		ActionPinMappings: map[string]string{"actions/source@v1": "./invalid-mapped-action"},
+
 		SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
 			"source": {Uses: "actions/source@v1"},
 		}},
 	}
-	steps, outputs, names, err := NewCompiler().buildSafeOutputsHandlerOutputsAndActionSteps(data, "", "workflow.md")
+	compiler := NewCompiler()
+	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
+	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(data, "", "workflow.md")
 	require.ErrorContains(t, err, "invalid action pin mapping")
 	require.Nil(t, steps)
 	require.Nil(t, outputs)
@@ -1210,10 +1212,10 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			if tt.trialMode {
-				compiler.SetTrialMode(true)
+				compiler.trialMode = true
 			}
 			if tt.trialRepo != "" {
-				compiler.SetTrialLogicalRepoSlug(tt.trialRepo)
+				compiler.trialLogicalRepoSlug = tt.trialRepo
 			}
 
 			envVars := compiler.buildJobLevelSafeOutputEnvVars(tt.workflowData, tt.workflowID)
@@ -2044,7 +2046,7 @@ func TestJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
 func TestConclusionJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = NewJobManager()
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",

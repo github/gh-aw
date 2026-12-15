@@ -1269,7 +1269,7 @@ func TestFuzzyScheduleScatteringWarningWithoutRepoSlug(t *testing.T) {
 	// Explicitly NOT setting repository slug
 
 	// Get initial warning count
-	initialWarnings := compiler.GetWarningCount()
+	initialWarnings := compiler.BatchReport().WarningCount
 
 	err := compiler.preprocessScheduleFields(frontmatter, "", "")
 	if err != nil {
@@ -1287,13 +1287,13 @@ func TestFuzzyScheduleScatteringWarningWithoutRepoSlug(t *testing.T) {
 	}
 
 	// Verify warning was added
-	finalWarnings := compiler.GetWarningCount()
+	finalWarnings := compiler.BatchReport().WarningCount
 	if finalWarnings <= initialWarnings {
 		t.Errorf("expected warning count to increase, got initial=%d, final=%d", initialWarnings, finalWarnings)
 	}
 
 	// Verify warning message was added
-	warnings := compiler.GetScheduleWarnings()
+	warnings := compiler.BatchReport().ScheduleWarnings
 	foundWarning := false
 	for _, warning := range warnings {
 		if strings.Contains(warning, "repository context") && strings.Contains(warning, "Fuzzy schedule scattering") {

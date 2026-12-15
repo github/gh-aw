@@ -428,7 +428,7 @@ func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 	steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
 	steps = append(steps, c.buildPushExperimentsStateDownloadStep(data))
 	steps = append(steps, c.buildPushExperimentsStateScriptStep(data))
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 	return steps
@@ -436,7 +436,7 @@ func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 
 func (c *Compiler) buildPushExperimentsStateSetupSteps(data *WorkflowData) []string {
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.actionMode.IsScript() {
+	if setupActionRef == "" && !c.GetActionMode().IsScript() {
 		return nil
 	}
 	traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)

@@ -117,7 +117,7 @@ func TestAgyExperimentalDiagnosticIsInformational(t *testing.T) {
 	engine, err := compiler.resolveEngineRuntimeConfig("agy", &EngineConfig{ID: "agy"}, budgets.Config{})
 	require.NoError(t, err)
 	assert.True(t, engine.IsExperimental())
-	assert.Zero(t, compiler.GetWarningCount())
+	assert.Zero(t, compiler.BatchReport().WarningCount)
 }
 
 func TestAgyInstallationDoesNotMutateOptionalConfiguration(t *testing.T) {
@@ -204,9 +204,7 @@ func TestAgyDryRunAllowsBuiltInNativePermissions(t *testing.T) {
 			dir := t.TempDir()
 			source := filepath.Join(dir, "agy.md")
 			require.NoError(t, os.WriteFile(source, []byte("---\nstrict: false\non: workflow_dispatch\nengine: "+selection+"\n---\nSay hello.\n"), 0o600))
-			compiler := NewCompiler()
-			compiler.SetDryRun(true)
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{DryRun: true, StrictMode: true})
 			require.NoError(t, compiler.CompileWorkflow(source))
 			content, err := os.ReadFile(filepath.Join(dir, "agy.lock.yml"))
 			require.NoError(t, err)

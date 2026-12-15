@@ -253,8 +253,7 @@ func TestCompilerPromptConfigurationVariableBoundary(t *testing.T) {
 						filename := filepath.Join(workflows, "test.md")
 						source := "---\non: workflow_dispatch\nstrict: " + strict + "\nengine: copilot\nenv:\n  LOG_LEVEL: " + test.value + "\n---\n" + body
 						require.NoError(t, os.WriteFile(filename, []byte(source), 0600))
-						compiler := NewCompiler()
-						compiler.SetQuiet(true)
+						compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 						err := compiler.CompileWorkflow(filename)
 						if test.errorText != "" {
 							errorText := test.errorText
@@ -294,7 +293,7 @@ func TestCompilerPromptSecretAccess(t *testing.T) {
 			source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\n" + tt.prompt + "\n"
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 			compiler := NewCompiler(WithLint(false), WithNoEmit(true))
-			compiler.SetQuiet(true)
+			compiler.quiet = true
 			err := compiler.CompileWorkflow(path)
 			if tt.rejected == "" {
 				require.NoError(t, err)
@@ -315,7 +314,6 @@ func TestCompilerRejectsSecretBackedLocalAuthorBinding(t *testing.T) {
 	source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\nenv:\n  PRIVATE: ${{ secrets.PRIVATE }}\n---\n{{#runtime-import outer.md}}\n"
 	filename := filepath.Join(workflows, "test.md")
 	require.NoError(t, os.WriteFile(filename, []byte(source), 0600))
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 	require.ErrorContains(t, compiler.CompileWorkflow(filename), "prompt creation has no secrets")
 }

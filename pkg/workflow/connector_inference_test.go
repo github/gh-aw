@@ -498,7 +498,7 @@ func TestConnectorInferenceOIDCSafetyGates(t *testing.T) {
 					f["sandbox"] = map[string]any{"agent": map[string]any{"version": "v0.25.2"}}
 				}
 			})
-			compiler.SetDryRun(tc.mode == "dry-run")
+			compiler.dryRun = tc.mode == "dry-run"
 			require.ErrorContains(t, compiler.CompileWorkflow(path), tc.want)
 		})
 	}

@@ -778,8 +778,7 @@ func TestRunStepShellEvaluationCompilationBoundary(t *testing.T) {
 				source := "---\nengine: copilot\npermissions:\n  contents: read\nnetwork:\n  allowed: [defaults]\n" + authored + "---\nTest.\n"
 				path := filepath.Join(t.TempDir(), "test.md")
 				require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-				compiler := NewCompiler()
-				compiler.SetSkipValidation(skipValidation)
+				compiler := NewFileCompiler(CompilerOptions{Validate: !(skipValidation)})
 				err := compiler.CompileWorkflow(path)
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), "CTR-006")

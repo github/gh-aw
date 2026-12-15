@@ -110,9 +110,9 @@ Read the saved drive state and persist this admitted run's notes.
 	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
 	compiler := NewCompiler()
 	compiler.gitRoot = dir
-	compiler.SetSkipValidation(true)
-	compiler.SetGHESCompat(ghes)
-	compiler.SetDryRun(dryRun)
+	compiler.skipValidation = true
+	compiler.ghesCompatFromCLI = ghes
+	compiler.dryRun = dryRun
 	require.NoError(t, compiler.CompileWorkflow(path))
 	content, err := os.ReadFile(filepath.Join(dir, "drive.lock.yml"))
 	require.NoError(t, err)

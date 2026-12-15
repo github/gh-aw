@@ -335,7 +335,7 @@ Run check.
 				assert.Contains(t, compileErr.Error(), tt.wantSetting)
 				assert.Contains(t, compileErr.Error(), tt.wantLine)
 				assert.Contains(t, compileErr.Error(), tt.wantContains)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.NotContains(t, stderr, "Failed to parse frontmatter config")
 				assert.NoFileExists(t, lockPath)
 			})
@@ -350,7 +350,7 @@ Run check.
 				assert.Contains(t, parseErr.Error(), tt.wantSetting)
 				assert.Contains(t, parseErr.Error(), tt.wantLine)
 				assert.Contains(t, parseErr.Error(), tt.wantContains)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				assert.NotContains(t, stderr, "Failed to parse frontmatter config")
 			})
 		})
@@ -483,7 +483,7 @@ Run summary.
 	assert.Equal(t, "owner/repo/workflows/summary-v2.md@main", data.Redirect)
 	assert.Equal(t, "core-fields-123", data.TrackerID)
 
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	for _, workflow := range []*WorkflowData{data, compiler.dryRunWorkflowData(data)} {
 		assert.Equal(t, []string{"summary"}, workflow.Labels)
 		assert.Equal(t, []string{"shared/helper.md"}, workflow.Resources)

@@ -33,16 +33,10 @@ func compileWorkflowWithRefreshAndActionRef(ctx context.Context, filePath string
 	addWorkflowCompilationLog.Printf("Compiling workflow: file=%s, refresh_stop_time=%v, engine=%s, approve=%v", filePath, refreshStopTime, engineOverride, approve)
 
 	// Create compiler with auto-detected version and action mode
-	compiler := workflow.NewCompiler(
-		workflow.WithVerbose(verbose),
-		workflow.WithEngineOverride(engineOverride),
-		workflow.WithLint(true),
-	)
-	applyAddActionRef(compiler, actionRef)
-
-	compiler.SetRefreshStopTime(refreshStopTime)
-	compiler.SetApprove(approve)
-	compiler.SetQuiet(quiet)
+	options := workflow.CompilerOptions{Verbose: verbose, EngineOverride: engineOverride, Lint: true,
+		Quiet: quiet, RefreshStopTime: refreshStopTime, Approve: approve}
+	applyAddActionRef(&options, actionRef)
+	compiler := workflow.NewFileCompiler(options)
 	if err := CompileWorkflowWithValidation(ctx, compiler, filePath, CompileValidationOptions{Verbose: verbose, NoEmit: compiler.IsNoEmit()}); err != nil {
 		addWorkflowCompilationLog.Printf("Compilation failed: %v", err)
 		return err
@@ -103,15 +97,10 @@ func compileWorkflowWithTrackingAndOptions(ctx context.Context, filePath string,
 	}
 
 	// Create compiler with auto-detected version and action mode
-	compiler := workflow.NewCompiler(
-		workflow.WithVerbose(opts.verbose),
-		workflow.WithEngineOverride(opts.engineOverride),
-		workflow.WithLint(true),
-	)
-	applyAddActionRef(compiler, opts.actionRef)
-	compiler.SetFileTracker(opts.tracker)
-	compiler.SetRefreshStopTime(opts.refreshStopTime)
-	compiler.SetQuiet(opts.quiet)
+	options := workflow.CompilerOptions{Verbose: opts.verbose, EngineOverride: opts.engineOverride, Lint: true,
+		Quiet: opts.quiet, RefreshStopTime: opts.refreshStopTime, FileTracker: opts.tracker}
+	applyAddActionRef(&options, opts.actionRef)
+	compiler := workflow.NewFileCompiler(options)
 	if err := CompileWorkflowWithValidation(ctx, compiler, filePath, CompileValidationOptions{Verbose: opts.verbose, NoEmit: compiler.IsNoEmit()}); err != nil {
 		return err
 	}
@@ -215,12 +204,12 @@ func compileSafeOutputsWorkflowDependencies(ctx context.Context, workflowFile, l
 	return nil
 }
 
-func applyAddActionRef(compiler *workflow.Compiler, actionRef string) {
+func applyAddActionRef(options *workflow.CompilerOptions, actionRef string) {
 	if actionRef == "" {
 		return
 	}
-	compiler.SetActionMode(workflow.ActionModeRelease)
-	compiler.SetActionTag(actionRef)
+	options.ActionMode = workflow.ActionModeRelease
+	options.ActionTag = actionRef
 }
 
 func callWorkflowNamesForCompilation(workflowFile string) []string {

@@ -532,7 +532,7 @@ func TestValidateModelAliasMap_EngineModelUnknownParamEmitsWarning(t *testing.T)
 		"/fake/path/workflow.md",
 	)
 	require.NoError(t, err, "unknown param in engine.model should not be a hard error")
-	assert.Positive(t, compiler.GetWarningCount(), "unknown param in engine.model should emit a V-MAF-011 warning")
+	assert.Positive(t, compiler.BatchReport().WarningCount, "unknown param in engine.model should emit a V-MAF-011 warning")
 }
 
 // isAliasReference helper tests.
@@ -667,10 +667,10 @@ func TestWarnUnrecognizedModelParams_ExpressionSkipped(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.warnUnrecognizedModelParams(tt.identifiers, "/fake/path.md")
 			if tt.wantWarning {
-				assert.Positive(t, compiler.GetWarningCount(),
+				assert.Positive(t, compiler.BatchReport().WarningCount,
 					"expected V-MAF-011 warning but warning counter is zero")
 			} else {
-				assert.Zero(t, compiler.GetWarningCount(),
+				assert.Zero(t, compiler.BatchReport().WarningCount,
 					"expected no V-MAF-011 warning for expression-containing identifier")
 			}
 		})

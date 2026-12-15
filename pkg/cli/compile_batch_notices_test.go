@@ -140,16 +140,12 @@ func TestDisplayBatchCompilationNotices(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := workflow.NewCompiler()
-			compiler.SetBatchMode(true)
-			compiler.SetExperimentalFeatureUsage(tt.featureUsage)
-			compiler.SetCopilotTipNeeded(tt.copilotTipNeeded)
-
+			report := workflow.BatchReport{FeatureUsage: tt.featureUsage, CopilotTipNeeded: tt.copilotTipNeeded}
 			oldStderr := os.Stderr
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			displayBatchCompilationNotices(compiler, tt.config)
+			displayBatchCompilationNotices(report, tt.config)
 
 			w.Close()
 			os.Stderr = oldStderr
@@ -161,7 +157,7 @@ func TestDisplayBatchCompilationNotices(t *testing.T) {
 				if count := strings.Count(output, workflow.DetectionFlagDeprecationWarning); count != 1 {
 					t.Errorf("expected one aggregated deprecation warning, got %d: %s", count, output)
 				}
-				if compiler.GetExperimentalFeatureUsage()[workflow.DetectionFlagDeprecationWarning] != tt.featureUsage[workflow.DetectionFlagDeprecationWarning] {
+				if report.FeatureUsage[workflow.DetectionFlagDeprecationWarning] != tt.featureUsage[workflow.DetectionFlagDeprecationWarning] {
 					t.Error("displaying the warning must preserve compiler usage counts")
 				}
 			}
@@ -180,37 +176,14 @@ func TestDisplayBatchCompilationNotices(t *testing.T) {
 	}
 }
 
-// TestBatchModeSetOnMultipleSpecificFiles verifies that compileSpecificFiles enables
-// batch mode (quiet, aggregation) when more than one file is provided and verbose is off.
-// It also checks that displayBatchCompilationNotices is called at the end by confirming
-// the per-workflow success message is absent from stderr for multiple-file batches.
-func TestBatchModeSetOnSpecificFilesWhenMultiple(t *testing.T) {
-	compiler := workflow.NewCompiler()
-	compiler.SetBatchMode(false)
-	compiler.SetQuiet(false)
-
-	// Simulating the batch-mode condition directly: when !config.Verbose && len(files) > 1
-	files := []string{"a.md", "b.md", "c.md"}
-	config := CompileConfig{Verbose: false}
-
-	batchMode := !config.Verbose && len(files) > 1
-	if !batchMode {
-		t.Fatal("expected batchMode=true for 3 non-verbose files")
-	}
-
-	compiler.SetBatchMode(batchMode)
-	compiler.SetQuiet(batchMode)
-
-	// Set some feature usage so the notice would appear in batch mode
-	compiler.SetExperimentalFeatureUsage(map[string]int{
-		"Using experimental feature: canvas": 2,
-	})
-
+func TestBatchNoticesAggregateFeatureUsage(t *testing.T) {
+	config := CompileConfig{}
+	report := workflow.BatchReport{FeatureUsage: map[string]int{"Using experimental feature: canvas": 2}}
 	oldStderr := os.Stderr
 	r, w, _ := os.Pipe()
 	os.Stderr = w
 
-	displayBatchCompilationNotices(compiler, config)
+	displayBatchCompilationNotices(report, config)
 
 	w.Close()
 	os.Stderr = oldStderr

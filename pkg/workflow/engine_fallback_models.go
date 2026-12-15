@@ -200,7 +200,7 @@ func (c *Compiler) validateEngineFallbackModels(data *WorkflowData) error {
 }
 
 func validateEngineFallbackModelsWithPins(input engineInput, pins actionPinServices) error {
-	data := engineSettings(input)
+	data := pins.settings(input)
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
 	}

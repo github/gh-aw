@@ -202,7 +202,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 func (c *Compiler) generateDetectorCodexSetup(yaml *strings.Builder, codex *CodexEngine, run *EngineRun, inventory *WorkflowData) error {
 	pins := c.pinServices()
 	run.Slices.Sandbox = sandboxWithGatewayDefaults(run)
-	images := collectRunDockerImages(nil, run, inventory, c.actionMode, pins)
+	images := collectRunDockerImages(nil, run, inventory, c.GetActionMode(), pins)
 	generateDownloadDockerImagesStep(yaml, images, dockerImagePullPolicy(inventory))
 	step, err := codex.renderConfigurationStep(run, nil, false)
 	if err != nil {

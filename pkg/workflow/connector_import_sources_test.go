@@ -103,7 +103,7 @@ func TestCompilerRejectsBrokenLocalConnectorImports(t *testing.T) {
 		for _, nested := range []bool{false, true} {
 			t.Run(test.path+map[bool]string{false: "/direct", true: "/nested"}[nested], func(t *testing.T) {
 				c, root := awConnectorCompiler(t)
-				c.SetNoEmit(false)
+				c.noEmit = false
 				dir := filepath.Join(root, ".github", "workflows")
 				require.NoError(t, os.MkdirAll(dir, 0700))
 				imports := "imports:\n  - uses: \"" + test.path + "\"\n"

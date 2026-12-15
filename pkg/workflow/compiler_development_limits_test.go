@@ -49,8 +49,7 @@ func TestDryRunCreditLimits(t *testing.T) {
 				},
 				EngineConfig: &EngineConfig{},
 			}
-			compiler := NewCompiler()
-			compiler.SetDryRun(true)
+			compiler := NewFileCompiler(CompilerOptions{DryRun: true})
 			result := compiler.dryRunWorkflowData(data)
 			assert.Equal(t, dailyaicredits.Resolved{Disabled: true}, result.Slices.DailyAICredits)
 			assert.False(t, hasMaxDailyAICGuardrail(result))
@@ -68,7 +67,7 @@ func TestDryRunCreditLimits(t *testing.T) {
 			assert.Equal(t, tc.perRun, data.Slices.Budgets.MaxAICredits.Numeric)
 			assert.Equal(t, tc.expression, data.Slices.Budgets.MaxAICredits.Expression)
 			assert.Same(t, app, data.Slices.DailyAICredits.GitHubApp)
-			compiler.SetDryRun(false)
+			compiler.dryRun = false
 			assert.Same(t, data, compiler.dryRunWorkflowData(data))
 		})
 	}
@@ -94,12 +93,10 @@ func TestDryRunCompiledCreditLimits(t *testing.T) {
 			path := filepath.Join(dir, "credits.md")
 			source := "---\non: workflow_dispatch\nengine: copilot\nstrict: false\npermissions:\n  contents: read\n" + tc.config + "---\nBounded diagnostic.\n"
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
-			compiler.SetApprove(true)
+			compiler := NewFileCompiler(CompilerOptions{Approve: true})
 			var normal string
 			for _, dryRun := range []bool{false, true, false} {
-				compiler.SetDryRun(dryRun)
+				compiler.dryRun = dryRun
 				require.NoError(t, compiler.CompileWorkflow(path))
 				content, err := os.ReadFile(filepath.Join(dir, "credits.lock.yml"))
 				require.NoError(t, err)

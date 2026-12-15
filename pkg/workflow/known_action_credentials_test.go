@@ -439,7 +439,6 @@ Test workflow.
 				"should write test file")
 
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 
 			workflowData, err := compiler.ParseWorkflowFile(testFile)
 			require.NoError(t, err, "should parse workflow file")
@@ -488,7 +487,6 @@ Test workflow.
 		"should write test file")
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err, "should parse workflow file")

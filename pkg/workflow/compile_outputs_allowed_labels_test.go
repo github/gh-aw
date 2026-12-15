@@ -303,7 +303,7 @@ This workflow tests that allowed-labels are included in safe outputs config JSON
 	}
 
 	// Generate safe outputs config
-	configJSON, err := generateSafeOutputsConfig(workflowData)
+	configJSON, err := generateSafeOutputsConfig(workflowData, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 
 	// Verify that allowed_labels is in the config

@@ -487,8 +487,7 @@ func TestValidateStrictMode(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetStrictMode(tt.strictMode)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: tt.strictMode})
 			features, _ := tt.frontmatter["features"].(map[string]any)
 			err := compiler.validateStrictMode(tt.frontmatter, tt.networkPermissions, features)
 
@@ -556,8 +555,7 @@ func TestValidateStrictModeEdgeCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			features, _ := tt.frontmatter["features"].(map[string]any)
 			err := compiler.validateStrictMode(tt.frontmatter, tt.networkPermissions, features)
 

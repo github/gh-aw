@@ -166,7 +166,7 @@ func TestAddAllSafeOutputConfigEnvVars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			if tt.trialMode {
-				compiler.SetTrialMode(true)
+				compiler.trialMode = true
 			}
 
 			workflowData := &WorkflowData{
@@ -290,9 +290,7 @@ func TestStagedFlagWithTargetRepo(t *testing.T) {
 
 // TestTrialModeOverridesStagedFlag tests that trial mode prevents staged flag
 func TestTrialModeOverridesStagedFlag(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetTrialMode(true)
-	compiler.SetTrialLogicalRepoSlug("org/trial-repo")
+	compiler := NewFileCompiler(CompilerOptions{TrialMode: true, TrialLogicalRepoSlug: "org/trial-repo"})
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
@@ -460,7 +458,7 @@ func TestStagedFlagPrecedence(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			if tt.trialMode {
-				compiler.SetTrialMode(true)
+				compiler.trialMode = true
 			}
 
 			workflowData := &WorkflowData{

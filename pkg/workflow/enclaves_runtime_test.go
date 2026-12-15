@@ -218,10 +218,10 @@ func TestEnclavesCloudHypervisorExperimentalWarning(t *testing.T) {
 			compiler.emitExperimentalFeatureWarningsTo(tc.data, &output)
 			if tc.want {
 				assert.Contains(t, output.String(), warning)
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
 				assert.NotContains(t, output.String(), warning)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}

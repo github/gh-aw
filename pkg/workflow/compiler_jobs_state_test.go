@@ -167,8 +167,7 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 }
 
 func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetGHESCompat(true)
+	compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
 	compiler.configureGHESCompatibility()
 	compiler.jobManager = NewJobManager()
 
@@ -323,8 +322,7 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 }
 
 func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetGHESCompat(true)
+	compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
 	compiler.configureGHESCompatibility()
 	compiler.jobManager = NewJobManager()
 

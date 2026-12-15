@@ -337,13 +337,10 @@ func TestFetchAndParseActionYAMLUsesMappedTargetMetadata(t *testing.T) {
 	cache.SetInputs("internal/script", "v1", targetInputs)
 	cache.SetActionDescription("internal/script", "v1", "Mapped action")
 
-	data := &WorkflowData{
-		ActionPinMappings: map[string]string{
-			"actions/source@v1": "internal/script@v1",
-		},
-	}
-	config := &SafeOutputActionConfig{Uses: "actions/source@v1"}
+	data := &WorkflowData{}
 	compiler := NewCompiler()
+	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "internal/script@v1"}
+	config := &SafeOutputActionConfig{Uses: "actions/source@v1"}
 	compiler.actionCache = cache
 	compiler.actionResolver = NewActionResolver(cache)
 
@@ -362,8 +359,9 @@ func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
 	compiler.actionCache = cache
 	compiler.actionResolver = NewActionResolver(cache)
 
+	compiler.ghesArtifactCompat = true
 	config := &SafeOutputActionConfig{Uses: "actions/upload-artifact@v7.0.2"}
-	require.NoError(t, compiler.fetchAndParseActionYAML("upload", config, "workflow.md", &WorkflowData{GHES: true}))
+	require.NoError(t, compiler.fetchAndParseActionYAML("upload", config, "workflow.md", &WorkflowData{}))
 	require.Equal(t, "Fetched action", config.ActionDescription)
 	_, found := cache.Get("actions/upload-artifact", "v7.0.2")
 	assert.False(t, found, "GHES override must not seed the explicit version")
@@ -378,7 +376,8 @@ func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
 		Inputs: map[string]*ActionYAMLInput{"other": {}}, Description: "Root action",
 	})
 	cache.Set("internal/tools/nested", "v1", sha)
-	data := &WorkflowData{ActionPinMappings: map[string]string{"actions/source@v1": "internal/tools/nested@v1"}}
+	data := &WorkflowData{}
+	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "internal/tools/nested@v1"}
 	config = &SafeOutputActionConfig{Uses: "actions/source@v1"}
 	require.NoError(t, compiler.fetchAndParseActionYAML("nested", config, "workflow.md", data))
 	assert.Contains(t, config.Inputs, "title")

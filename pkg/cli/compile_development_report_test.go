@@ -104,13 +104,13 @@ func TestDryRunExperimentalOptIn(t *testing.T) {
 			compiler.IncrementExperimentalWarningCount()
 			config := applyDevelopmentCompileMode(CompileConfig{DryRun: true, AllowExperimental: test.allow, JSONOutput: true})
 			config.dryRunReport = newDryRunCompileReport(config)
-			stats := CompilationStats{Succeeded: 1, Warnings: compiler.GetWarningCount()}
+			stats := CompilationStats{Succeeded: 1, Warnings: compiler.BatchReport().WarningCount}
 			results := []ValidationResult{{Workflow: "experimental.md", Valid: true}}
 			if test.setup != nil {
 				test.setup(compiler, &stats, &results, &config)
 			}
 			warningsBefore := stats.Warnings
-			err := enforceDevelopmentDiagnostics(config, compiler, &stats, &results, test.scannerError)
+			err := enforceDevelopmentDiagnostics(config, compiler.BatchReport(), &stats, &results, test.scannerError)
 			appendDryRunCompileReport(config, &stats, &results)
 			assert.Equal(t, warningsBefore, stats.Warnings, "accepted notices must not be erased")
 			assert.Equal(t, test.passed, err == nil)
