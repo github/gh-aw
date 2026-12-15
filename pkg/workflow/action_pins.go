@@ -428,12 +428,11 @@ func (pins actionPinServices) resolveGatewayContainerFromMappings(image string, 
 	if len(mappings) == 0 {
 		return image
 	}
-	ctx := &actionpins.PinContext{ContainerMappings: mappings, EmitWarning: pins.emitWarning}
-	// Preserve standalone rendering, but share worker notices with pre-download.
-	if _, deferred := pins.writer.(*deferredWorkflowOutput); deferred {
-		ctx.Warnings = pins.warnings
-	}
-	return actionpins.ApplyContainerPinMapping(image, ctx)
+	return actionpins.ApplyContainerPinMapping(image, &actionpins.PinContext{
+		ContainerMappings: mappings,
+		Warnings:          pins.warnings,
+		EmitWarning:       pins.emitWarning,
+	})
 }
 
 // applyContainerPinMappingWithPins applies the container_pins redirect from aw.json
