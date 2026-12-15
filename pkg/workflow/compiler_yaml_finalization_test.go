@@ -1,3 +1,5 @@
+//go:build !integration
+
 package workflow
 
 import (
@@ -6,19 +8,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
-
-// Generation-only fixtures can omit host validation, unlike production callers.
-func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
-	if !c.compileState.active {
-		defer c.finishRun(c.engineCatalog)
-		c.resetForCompile(data, markdownPath)
-	}
-	doc, err := c.prepareWorkflowYAML(data, markdownPath)
-	if err != nil {
-		return "", nil, nil, err
-	}
-	return doc.finalize(markdownPath, func(string) error { return nil })
-}
 
 func TestYAMLFinalizationInventoriesAndVerification(t *testing.T) {
 	compiler := NewCompiler()
