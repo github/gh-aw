@@ -71,6 +71,19 @@ for artifact_pattern in aw-*.patch aw-*.bundle; do
     fi
   done
 done
+if [ -d "${SOURCE_DIR}/claims" ] && [ ! -L "${SOURCE_DIR}/claims" ]; then
+  for claim_dir in "${SOURCE_DIR}"/claims/*; do
+    claim="$(basename "${claim_dir}")"
+    if [[ ! "${claim}" =~ ^[a-f0-9]{64}$ || ! -d "${claim_dir}" || -L "${claim_dir}" ]]; then
+      continue
+    fi
+    for artifact_file in "${claim_dir}"/aw-*.patch "${claim_dir}"/aw-*.bundle; do
+      if [ -f "${artifact_file}" ] && [ ! -L "${artifact_file}" ]; then
+        copy_detection_input "${artifact_file}" "${DETECTION_DIR}/claims/${claim}/$(basename "${artifact_file}")"
+      fi
+    done
+  done
+fi
 
 rm -rf "${INPUT_DIR}"
 mkdir -p "${INPUT_DIR}"
@@ -96,6 +109,17 @@ for artifact_pattern in aw-*.patch aw-*.bundle; do
     fi
   done
 done
+if [ -d "${DETECTION_DIR}/claims" ] && [ ! -L "${DETECTION_DIR}/claims" ]; then
+  for claim_dir in "${DETECTION_DIR}"/claims/*; do
+    claim="$(basename "${claim_dir}")"
+    if [[ ! "${claim}" =~ ^[a-f0-9]{64}$ || ! -d "${claim_dir}" || -L "${claim_dir}" ]]; then
+      continue
+    fi
+    for artifact_file in "${claim_dir}"/aw-*.patch "${claim_dir}"/aw-*.bundle; do
+      copy_detection_input "${artifact_file}" "${INPUT_DIR}/claims/${claim}/$(basename "${artifact_file}")"
+    done
+  done
+fi
 
 echo "Prepared threat detection files:"
 ls -la "${DETECTION_DIR}"

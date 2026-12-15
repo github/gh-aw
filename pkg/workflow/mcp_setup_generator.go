@@ -97,7 +97,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	// This ensures workflow_files is available in the config.json
 	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
 
-	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData)
+	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.compileState.agentJobNeeds...)
 	if err != nil {
 		return fmt.Errorf("safe outputs setup preparation failed: %w", err)
 	}
@@ -253,11 +253,11 @@ func (workflowData *WorkflowData) gatewaySetupServers() gatewayServers {
 	return gatewayServers{names: mcpTools, tools: tools}
 }
 
-func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData) (string, error) {
+func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData, agentJobNeeds ...string) (string, error) {
 	if !HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return "", nil
 	}
-	safeOutputConfig, err := generateSafeOutputsConfig(workflowData)
+	safeOutputConfig, err := generateSafeOutputsConfig(workflowData, agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate safe outputs config: %w", err)
 	}

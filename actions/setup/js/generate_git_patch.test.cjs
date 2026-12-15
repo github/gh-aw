@@ -39,6 +39,19 @@ describe("generateGitPatch", () => {
     expect(embedBaseCommit(patchContent, "main\nX-Injected: true")).toBe(patchContent);
   });
 
+  it("uses the exchange for generated transports without changing canonical publication paths", async () => {
+    process.env.GH_AW_PR_TRANSPORT_EXCHANGE = "1";
+    try {
+      const { generateGitPatch } = await import("./generate_git_patch.cjs");
+      const { getPatchPathForBranch } = await import("./git_patch_utils.cjs");
+      const result = await generateGitPatch("feature", "main", { workspacePath: "../outside" });
+      expect(result.patchPath).toBe("/tmp/gh-aw-safeoutputs-exchange/aw-feature.patch");
+      expect(getPatchPathForBranch("feature")).toBe("/tmp/gh-aw/aw-feature.patch");
+    } finally {
+      delete process.env.GH_AW_PR_TRANSPORT_EXCHANGE;
+    }
+  });
+
   it("should return error when no commits can be found", async () => {
     delete process.env.GITHUB_SHA;
     process.env.GITHUB_WORKSPACE = "/tmp/test-repo";

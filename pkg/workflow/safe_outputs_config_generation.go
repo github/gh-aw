@@ -25,7 +25,7 @@ import (
 // generateSafeOutputsConfig generates the JSON configuration for the safe-outputs
 // MCP server. Standard handler configs use the same builders as the manager so
 // they stay in sync with GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG.
-func generateSafeOutputsConfig(data *WorkflowData) (string, error) {
+func generateSafeOutputsConfig(data *WorkflowData, agentJobNeeds ...string) (string, error) {
 	if data.SafeOutputs == nil {
 		if data.Slices.Memory.Comment == nil && (data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled()) {
 			safeOutputsConfigLog.Print("No safe outputs configuration found, returning empty config")
@@ -69,7 +69,7 @@ func generateSafeOutputsConfig(data *WorkflowData) (string, error) {
 	// agent already directly depends on them; the handler job's own config is unaffected.
 	unresolvableJobs := make([]string, 0, len(data.SafeOutputs.Needs))
 	for _, job := range data.SafeOutputs.Needs {
-		if !slices.Contains(data.AgentJobNeeds, job) {
+		if !slices.Contains(agentJobNeeds, job) {
 			unresolvableJobs = append(unresolvableJobs, job)
 		}
 	}

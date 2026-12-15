@@ -42,7 +42,7 @@ func TestCustomJobDetectionAuthoredMaintenanceCompilation(t *testing.T) {
 			compiler := NewCompiler(WithNoEmit(true))
 			data, err := compiler.ParseWorkflowDocument(document, filepath.Join(t.TempDir(), "test.md"))
 			require.NoError(t, err)
-			_, err = compiler.CompileToYAML(data, "test.md")
+			_, err = compiler.compileToYAML(data, "test.md")
 			require.NoError(t, err)
 			job, exists := compiler.jobManager.GetJob(name)
 			require.True(t, exists)

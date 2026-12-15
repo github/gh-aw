@@ -5,7 +5,7 @@ sidebar:
   order: 820
 ---
 
-Staged mode lets you run a workflow and preview the built-in [safe outputs](/gh-aw/reference/safe-outputs/) it would create — issues, comments, pull requests, and more — without applying those writes. Staged built-in operations are replaced with a detailed 🎭 preview in the GitHub Actions step summary.
+Staged mode lets you run a workflow and preview the built-in [safe outputs](/gh-aw/reference/safe-outputs/) it would create — issues, comments, pull requests, and more — without applying those writes. Staged built-in operations are replaced with a preview in the GitHub Actions step summary. Most previews show targets and metadata, not message bodies.
 
 Use it to review proposed safe outputs before enabling their production writes.
 Staging is not a sandbox: custom jobs, scripts, external MCP servers, custom
@@ -57,63 +57,58 @@ or `--dry-run`.
 
 ## What the Preview Looks Like
 
-The step summary contains a preview for each output type, with every heading marked 🎭:
+Most staged safe outputs get a standard entry in the step summary, in the same layout as a live result. A successful standard entry can show the target, title, labels, and temporary ID when available; it does not show message bodies, such as an issue body or comment text.
+
+Dedicated previews can include more text: `create-agent-session` shows the task description, and `create-security-advisory` shows its request as JSON with secrets redacted. `create-pull-request` can show the PR body and a patch preview, PR review finalization can show the review body and inline comment excerpts, and `push-to-pull-request-branch` can show the commit message and a patch preview. `assign-to-agent` can show configured custom instructions. Step summaries can expose secrets, so review their contents accordingly.
+
+For a staged `add-comment`, the entry shows the target, not the comment text:
 
 ```markdown
-## 🎭 Staged Mode: Issue Creation Preview
+<details>
+<summary>✅ Add Comment - Success (Message 1)</summary>
 
-The following 2 issue(s) would be performed if staged mode was disabled:
+### Add Comment
 
-### Operation 1: Add caching layer to database queries
+**Target:** [owner/repo#42](https://github.com/owner/repo/issues/42)
 
-**Type**: create-issue
-**Title**: Add caching layer to database queries
-**Body**:
-Performance profiling shows repeated queries to the users table …
-
-**Additional Fields**:
-- Labels: performance, database
-- Assignees: octocat
-
-### Operation 2: Update connection pool settings
-
-…
-
----
-**Preview Summary**: 2 operations previewed. No GitHub resources were created.
+</details>
 ```
 
-The preview includes every populated field.
+To review the proposed comment, download the `agent` artifact and open `agent_output.json`. See [Artifacts](/gh-aw/reference/artifacts/). Standard staged entries use the same status labels as live results, so `Success` in a staged run does not mean a write happened.
+
+With detection enabled, a read-only top-level custom job can declare `needs: [agent, detection]` and download the `agent` artifact to inspect `agent_output.json`. Do not try to access this file from `post-steps`; keep the detection dependency so the review job remains behind the detection gate. Do not publish raw artifact contents to logs or summaries. See the [Custom Jobs guidance](/gh-aw/reference/steps-jobs/#custom-jobs-jobs).
 
 ## Supported Output Types
 
 All built-in safe output types support staged mode:
 
-| Output type | What the preview shows |
+Standard entries use the fields described above, not every field in the proposed operation. `update-release` instead produces a skipped entry with reason `staged_mode`.
+
+| Output type | Summary |
 |---|---|
-| [`create-issue`](/gh-aw/reference/safe-outputs/#issue-creation-create-issue) | Title, body, labels, assignees |
-| [`update-issue`](/gh-aw/reference/safe-outputs/#issue-updates-update-issue) | Target issue, updated fields |
-| [`close-issue`](/gh-aw/reference/safe-outputs/#close-issue-close-issue) | Target issue, closing comment |
-| [`add-comment`](/gh-aw/reference/safe-outputs/#comment-creation-add-comment) | Target issue/PR/discussion, comment body |
-| [`add-labels`](/gh-aw/reference/safe-outputs/#add-labels-add-labels) | Target item, labels to add |
-| [`remove-labels`](/gh-aw/reference/safe-outputs/#remove-labels-remove-labels) | Target item, labels to remove |
-| [`create-discussion`](/gh-aw/reference/safe-outputs/#discussion-creation-create-discussion) | Title, body, category |
-| [`update-discussion`](/gh-aw/reference/safe-outputs/#discussion-updates-update-discussion) | Target discussion, updated fields |
-| [`close-discussion`](/gh-aw/reference/safe-outputs/#close-discussion-close-discussion) | Target discussion, closing comment |
-| [`create-pull-request`](/gh-aw/reference/safe-outputs-pull-requests/#pull-request-creation-create-pull-request) | Title, body, branch, diff |
-| [`update-pull-request`](/gh-aw/reference/safe-outputs/#pull-request-updates-update-pull-request) | Target PR, updated fields |
-| [`close-pull-request`](/gh-aw/reference/safe-outputs/#close-pull-request-close-pull-request) | Target PR |
-| [`create-pull-request-review-comment`](/gh-aw/reference/safe-outputs/#pr-review-comments-create-pull-request-review-comment) | File, line, comment body |
-| [`push-to-pull-request-branch`](/gh-aw/reference/safe-outputs-pull-requests/#push-to-pr-branch-push-to-pull-request-branch) | Branch, patch summary |
-| [`create-project`](/gh-aw/reference/safe-outputs/#project-creation-create-project) | Project title, description |
-| [`update-project`](/gh-aw/reference/safe-outputs/#project-board-updates-update-project) | Target project, project items and fields to update |
-| [`create-project-status-update`](/gh-aw/reference/safe-outputs/#project-status-updates-create-project-status-update) | Status, body |
-| [`update-release`](/gh-aw/reference/safe-outputs/#release-updates-update-release) | Target release, updated body |
-| [`upload-asset`](/gh-aw/reference/safe-outputs/#asset-uploads-upload-asset) | File names and sizes |
-| [`dispatch-workflow`](/gh-aw/reference/safe-outputs/#workflow-dispatch-dispatch-workflow) | Target workflow, inputs |
-| [`assign-to-agent`](/gh-aw/reference/safe-outputs/#assign-to-agent-assign-to-agent) | Target issue/PR |
-| [`assign-to-user`](/gh-aw/reference/safe-outputs/#assign-to-user-assign-to-user) | Target item, user |
-| [`create-agent-session`](/gh-aw/reference/copilot-cloud-agent/#create-agent-session) | Session details |
+| [`create-issue`](/gh-aw/reference/safe-outputs/#issue-creation-create-issue) | Standard entry |
+| [`update-issue`](/gh-aw/reference/safe-outputs/#issue-updates-update-issue) | Standard entry |
+| [`close-issue`](/gh-aw/reference/safe-outputs/#close-issue-close-issue) | Standard entry |
+| [`add-comment`](/gh-aw/reference/safe-outputs/#comment-creation-add-comment) | Standard entry |
+| [`add-labels`](/gh-aw/reference/safe-outputs/#add-labels-add-labels) | Standard entry |
+| [`remove-labels`](/gh-aw/reference/safe-outputs/#remove-labels-remove-labels) | Standard entry |
+| [`create-discussion`](/gh-aw/reference/safe-outputs/#discussion-creation-create-discussion) | Standard entry |
+| [`update-discussion`](/gh-aw/reference/safe-outputs/#discussion-updates-update-discussion) | Standard entry |
+| [`close-discussion`](/gh-aw/reference/safe-outputs/#close-discussion-close-discussion) | Standard entry |
+| [`create-pull-request`](/gh-aw/reference/safe-outputs-pull-requests/#pull-request-creation-create-pull-request) | Dedicated preview |
+| [`update-pull-request`](/gh-aw/reference/safe-outputs/#pull-request-updates-update-pull-request) | Standard entry |
+| [`close-pull-request`](/gh-aw/reference/safe-outputs/#close-pull-request-close-pull-request) | Standard entry |
+| [`create-pull-request-review-comment`](/gh-aw/reference/safe-outputs/#pr-review-comments-create-pull-request-review-comment) | Standard entry and dedicated PR review preview |
+| [`push-to-pull-request-branch`](/gh-aw/reference/safe-outputs-pull-requests/#push-to-pr-branch-push-to-pull-request-branch) | Dedicated preview |
+| [`create-project`](/gh-aw/reference/safe-outputs/#project-creation-create-project) | Standard entry |
+| [`update-project`](/gh-aw/reference/safe-outputs/#project-board-updates-update-project) | Standard entry |
+| [`create-project-status-update`](/gh-aw/reference/safe-outputs/#project-status-updates-create-project-status-update) | Standard entry |
+| [`update-release`](/gh-aw/reference/safe-outputs/#release-updates-update-release) | Skipped: `staged_mode` |
+| [`upload-asset`](/gh-aw/reference/safe-outputs/#asset-uploads-upload-asset) | Dedicated asset summary |
+| [`dispatch-workflow`](/gh-aw/reference/safe-outputs/#workflow-dispatch-dispatch-workflow) | Standard entry |
+| [`assign-to-agent`](/gh-aw/reference/safe-outputs/#assign-to-agent-assign-to-agent) | Dedicated preview |
+| [`assign-to-user`](/gh-aw/reference/safe-outputs/#assign-to-user-assign-to-user) | Standard entry |
+| [`create-agent-session`](/gh-aw/reference/copilot-cloud-agent/#create-agent-session) | Dedicated preview |
 
 ## Staged Mode for Custom Safe Output Jobs
 

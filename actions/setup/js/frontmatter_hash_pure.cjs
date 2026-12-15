@@ -318,8 +318,7 @@ function extractImportsFromText(frontmatterText) {
         } else if (item.startsWith("path:")) {
           item = item.substring("path:".length).trim();
         }
-        // Remove quotes if present
-        item = item.replace(/^["']|["']$/g, "");
+        item = stripImportInlineComment(item).replace(/^["']|["']$/g, "");
         if (item) {
           imports.push(item);
         }
@@ -328,6 +327,29 @@ function extractImportsFromText(frontmatterText) {
   }
 
   return imports;
+}
+
+/**
+ * Strip a comment from a trimmed YAML scalar without changing its quoted content.
+ * Keep in sync with stripImportInlineComment in pkg/parser/frontmatter_hash.go.
+ * @param {string} item
+ * @returns {string}
+ */
+function stripImportInlineComment(item) {
+  let quote = item[0] === '"' || item[0] === "'" ? item[0] : "";
+  for (let i = quote ? 1 : 0; i < item.length; i++) {
+    const ch = item[i];
+    if (quote) {
+      if ((quote === '"' && ch === "\\") || (quote === "'" && ch === "'" && item[i + 1] === "'")) {
+        i++;
+      } else if (ch === quote) {
+        quote = "";
+      }
+    } else if (ch === "#" && (i === 0 || item[i - 1] === " " || item[i - 1] === "\t")) {
+      return item.slice(0, i).trim();
+    }
+  }
+  return item;
 }
 
 /**

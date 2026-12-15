@@ -153,7 +153,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 		}
 		depends, _ := c.buildMainJobDependencies(data, true)
 		assert.Equal(t, []string{"activation", "prepare"}, depends)
-		assert.Equal(t, depends, data.AgentJobNeeds)
+		assert.Equal(t, depends, c.compileState.agentJobNeeds)
 	})
 
 	t.Run("maintenance-dependent jobs are excluded even when referenced", func(t *testing.T) {
@@ -175,7 +175,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				}
 				depends, _ := c.buildMainJobDependencies(data, true)
 				assert.Equal(t, []string{"activation"}, depends)
-				assert.Equal(t, depends, data.AgentJobNeeds)
+				assert.Equal(t, depends, c.compileState.agentJobNeeds)
 			})
 		}
 	})
