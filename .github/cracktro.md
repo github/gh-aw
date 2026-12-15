@@ -9,11 +9,20 @@ url: https://github.github.com/gh-aw/cracktro/
 people: mascots
 engines: random
 visualization: editorial
+audience: "Developers, maintainers and engineering leads who know GitHub but not agentic workflows; decide whether and how to adopt gh-aw safely; confident, concrete, lightly playful tone; conceptual main line with optional security, cost and enterprise depth"
 ---
 
 # Cracktro deck layout
 
 Update this layout when the docs or deployment change.
+
+## Audience
+
+- Primary readers: developers and repository maintainers who use GitHub daily and want AI agents to automate repository chores (triage, CI failure investigation, docs, reviews) without giving up control. Product users write workflows; the talk's viewers are mostly evaluating adoption. Evidence: `README.md:16`, `README.md:18`, `docs/src/content/docs/index.mdx:3`.
+- Secondary readers: engineering leads, security reviewers and platform/enterprise admins deciding on rollout; the Security, FinOps and Enterprise bands serve them as optional depth. Evidence: `docs/src/cracktro/slides.md:388`, `docs/src/cracktro/slides.md:1583`, `docs/src/cracktro/slides.md:2906`.
+- Familiarity: GitHub repositories, issues and pull requests are assumed. GitHub Actions is introduced from scratch (`docs/src/cracktro/slides.md:98`) and newcomers get a guide after the first band header (`docs/src/cracktro/slides.md:96`). Introduce MCP, safe outputs, sandboxing/firewall, engines and frontmatter before relying on them.
+- Tone and depth: confident, concrete and lightly playful (two-speaker captions); the main line stays conceptual with real workflows and measured data; code and configuration detail is optional.
+- Assumption (editorial, not mined): viewers are not AI/LLM specialists; avoid model-internals jargon.
 
 ## Docs system
 
