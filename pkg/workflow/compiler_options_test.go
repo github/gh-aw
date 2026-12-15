@@ -47,6 +47,27 @@ func TestCompilerSnapshotsOptionsAndBatchReport(t *testing.T) {
 	assert.Equal(t, "original", next.Diagnostics[0].Message)
 }
 
+func TestCompilerHostPolicyOnEngineRuns(t *testing.T) {
+	c := NewFileCompiler(CompilerOptions{Validate: true, StrictMode: true, AllowActionRefs: true, GHESCompat: true})
+	c.gitRoot = t.TempDir()
+	writeAWJSON(t, c.gitRoot, `{"action_pins":{"actions/checkout@v4":"internal/checkout@v4"}}`)
+	c.resetForParse("example.md")
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
+	pins := c.pinServices()
+	main := newMainEngineRun(data, pins)
+	assert.True(t, main.ValidateAWFConfig)
+	ctx := pins.pinContext(main)
+	assert.True(t, ctx.StrictMode)
+	assert.True(t, ctx.AllowActionRefs)
+	assert.True(t, ctx.GHES)
+	assert.Equal(t, "internal/checkout@v4", ctx.Mappings["actions/checkout@v4"])
+
+	detector := newDetectionBase(data, "copilot", pins)
+	assert.False(t, detector.ValidateAWFConfig)
+	assert.False(t, pins.pinContext(detector).AllowActionRefs)
+	assert.Empty(t, pins.pinContext(detector).Mappings)
+}
+
 func TestNewCompilerDefaults(t *testing.T) {
 	c := NewCompiler()
 

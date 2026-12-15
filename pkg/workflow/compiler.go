@@ -102,6 +102,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 		c.workflowReads = workflowReadRecorder{}
 	}
 	c.workflowRun = newWorkflowRun(workflowData.engineCatalog, c.verifyAuthorization)
+	c.stringRun = workflowData.SourceDocument != nil && workflowData.SourceDocument.Location.Virtual
 	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
@@ -173,12 +174,8 @@ func (c *Compiler) configureGHESCompatibility() {
 		return
 	}
 	c.ghesCompatConfigured = true
-	c.ghesArtifactCompat = c.ghesCompatFromCLI
-	if !c.ghesArtifactCompat {
-		if repoConfig, err := c.loadRepoConfig(); err == nil && repoConfig != nil {
-			c.ghesArtifactCompat = repoConfig.GHES
-		}
-	}
+	repoConfig, err := c.loadRepoConfig()
+	c.ghesArtifactCompat = c.ghesCompatFromCLI || (err == nil && repoConfig != nil && repoConfig.GHES)
 }
 
 // validateWorkflowData orchestrates all validation of workflow configuration by

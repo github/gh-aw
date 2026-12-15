@@ -32,7 +32,6 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	c.resetForCompile(workflowData, markdownPath)
 
 	c.yamlOutput = true
-	c.stringRun = true
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
@@ -142,6 +141,7 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 
 	// Build parse result to reuse the rest of the orchestrator pipeline
 	parsed := createFrontmatterParseResult(cleanPath, []byte(content), result, frontmatterForValidation)
+	document.Location.Virtual = true
 	parsed.document = document
 	parsed.skills = skillsCfg
 	return parsed, nil
