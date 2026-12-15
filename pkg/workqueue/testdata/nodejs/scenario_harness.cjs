@@ -60,6 +60,34 @@ function fakeOctokit(token) {
   return client;
 }
 
+/** A Claim library failure as both sides report it. */
+function claimFailure(error) {
+  return {
+    ok: false,
+    code: typeof error?.code === "string" ? error.code : null,
+    message: Number.isInteger(error?.status) ? `HTTP ${error.status}` : error?.message,
+    ...(error?.state === undefined ? {} : { state: error.state }),
+    ...(error?.suppressed === undefined ? {} : { suppressed: error.suppressed }),
+  };
+}
+
+/** Runs fn inside the snapshot Claim's execution; output "result", effects appended to the effects file. */
+async function claimScenario(fn, options) {
+  const scope = load("work_queue_claim_scope.cjs");
+  const { assignment } = scope.readClaimScopeContext();
+  const effects = [];
+  let result;
+  try {
+    result = await scope.withClaimExecution({ assignment, claim_handle: assignment.claims[0].handle, effects, ...(options.staged ? { staged: true } : {}) }, () =>
+      scope.withClaimOutputType(options.output_type, () => fn(scope))
+    );
+  } catch (error) {
+    result = claimFailure(error);
+  }
+  core.setOutput("result", load("work_queue_codec.cjs").canonical(result));
+  load("work_queue_effect_client.cjs").appendClaimEffects(effects);
+}
+
 const ENTRIES = {
   operator_submit_work: async options => {
     const { WorkQueue } = load("work_queue.cjs");
@@ -94,6 +122,46 @@ const ENTRIES = {
   },
   summary: options => load("work_queue_summary.cjs").main({ core, githubClient: global.github, context: global.context, ...options }),
   prepare_claim_adapter: options => load("work_queue_prepare_claim_adapter.cjs").main(options),
+  // Claim plane library calls (S14-S16): one per-Claim execution of the snapshot's Claim.
+  claim_authorize: options =>
+    claimScenario(async scope => {
+      let proof = null;
+      try {
+        const message = await scope.assertClaimAuthorized(options.message, {
+          effect: options.effect === true,
+          ...(options.resource === undefined ? {} : { resource: options.resource }),
+          requireCompletion: options.require_completion !== false,
+          authorize: async request => (proof = await load("finish_work_queue_claim.cjs").authorizeWorkerClaim(request)),
+        });
+        return { ok: true, message, proof };
+      } catch (error) {
+        return { ...claimFailure(error), proof };
+      }
+    }, options),
+  claim_effect: options =>
+    claimScenario(async scope => {
+      const client = load("work_queue_effect_client.cjs").wrapClaimEffectClient(global.github, { claim_handle: scope.currentClaimHandle(), ...(options.target_repository ? { targetRepository: options.target_repository } : {}) });
+      const run = async () => {
+        if (options.graphql) return client.graphql(options.graphql.query, options.graphql.variables);
+        let target = client;
+        for (const name of options.call.names) target = target[name];
+        return (await target(...options.call.args)).data;
+      };
+      return { ok: true, value: await (options.resources ? scope.withClaimResourceEffects(options.resources, options.operations, run) : run()) };
+    }, options),
+  effect_execute: options =>
+    claimScenario(async () => {
+      const handlers = {
+        github_rest: () => load("work_queue_rest_adapter.cjs").createRestEffectHandler(options.adapter, global.github),
+        github_graphql: () => load("work_queue_graphql_adapter.cjs").createGraphqlEffectHandler(options.adapter, global.github),
+        git_tree: () => load("work_queue_git_tree_adapter.cjs").createGitTreeEffectHandler(options.adapter, global.github),
+        sarif: () => load("work_queue_code_scanning.cjs").main(options.config, global.github),
+        code_coverage: () => load("work_queue_code_coverage.cjs").main(options.config, global.github),
+        upload_asset: () => load("work_queue_upload_assets.cjs").main(options.config, global.github),
+      };
+      const handler = await handlers[options.kind]();
+      return { ok: true, value: await handler(options.message) };
+    }, options),
 };
 
 async function run() {
@@ -108,7 +176,10 @@ async function run() {
   global.exec = require(path.join(root, "node_modules/@actions/exec"));
   global.io = require(path.join(root, "node_modules/@actions/io"));
   if (!Object.hasOwn(ENTRIES, input.entry)) throw new Error(`unknown scenario entry ${input.entry}`);
-  await ENTRIES[input.entry](input.options ?? {});
+  const options = input.options ?? {};
+  // Claim entries name step files through $DIR, the directory of RUNNER_TEMP.
+  const claimEntry = ["claim_authorize", "claim_effect", "effect_execute"].includes(input.entry);
+  await ENTRIES[input.entry](claimEntry ? JSON.parse(JSON.stringify(options).replaceAll("$DIR", path.dirname(process.env.RUNNER_TEMP))) : options);
 }
 
 run()

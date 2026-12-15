@@ -143,7 +143,7 @@ func claimRefEffect(prefix, namespace, sha string) map[string]any {
 	return map[string]any{"kind": "push_to_branch", "resource": map[string]any{"repository": scenarioRepository, "id": sha, "claim_ref": "refs/heads/" + prefix + "/claims/" + namespace, "claim_ref_prefix": prefix}}
 }
 
-func effectLines(handle string, effects []map[string]any) string {
+func scenarioEffectLines(handle string, effects []map[string]any) string {
 	var lines strings.Builder
 	for _, effect := range effects {
 		line := map[string]any{"claim_handle": handle}
@@ -180,15 +180,15 @@ func scenarioFinishEffects() scenario {
 			finish(9_500, 0, "staged", map[string]string{"staged.finish.jsonl": finishIntentLine(fixture.handles[0], "completed")}, map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "true"}),
 			finish(10_000, 0, "effects", map[string]string{
 				"effects.finish.jsonl":  finishIntentLine(fixture.handles[0], "completed"),
-				"effects.effects.jsonl": effectLines(fixture.handles[0], []map[string]any{issue}) + effectLines("other", []map[string]any{issue}),
+				"effects.effects.jsonl": scenarioEffectLines(fixture.handles[0], []map[string]any{issue}) + scenarioEffectLines("other", []map[string]any{issue}),
 			}, nil),
 			finish(11_000, 1, "metadata", map[string]string{
 				"metadata.finish.jsonl":  finishIntentLine(fixture.handles[1], "completed"),
-				"metadata.effects.jsonl": effectLines(fixture.handles[1], metadata),
+				"metadata.effects.jsonl": scenarioEffectLines(fixture.handles[1], metadata),
 			}, nil),
 			finish(12_000, 2, "oversized", map[string]string{
 				"oversized.finish.jsonl":  finishIntentLine(fixture.handles[2], "completed"),
-				"oversized.effects.jsonl": effectLines(fixture.handles[2], oversized),
+				"oversized.effects.jsonl": scenarioEffectLines(fixture.handles[2], oversized),
 			}, nil),
 			finish(13_000, 0, "again", map[string]string{"again.finish.jsonl": finishIntentLine(fixture.handles[0], "completed")}, nil),
 			finish(14_000, 1, "badeffects", map[string]string{"badeffects.effects.jsonl": `{"kind":1}` + "\n"}, nil),

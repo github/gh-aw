@@ -792,7 +792,7 @@ func (o *controlOptions) processIntent(ctx context.Context, runtime WorkQueueRun
 func configuredDispatchBudget(explicit *float64, config object, env map[string]string) (int, error) {
 	invalid := queueError("ledger_invalid", "invalid run dispatch budget")
 	if explicit != nil {
-		if !jsSafeInteger(*explicit) || *explicit < 0 || *explicit > 4096 {
+		if !isSafeIntegerFloat(*explicit) || *explicit < 0 || *explicit > 4096 {
 			return 0, invalid
 		}
 		return int(*explicit), nil
@@ -809,7 +809,7 @@ func configuredDispatchBudget(explicit *float64, config object, env map[string]s
 		return 0, plainError("work_queue_dispatch_budget_invalid")
 	}
 	number, _ := jsNumberFromString(raw)
-	if !jsSafeInteger(number) || number > 4096 {
+	if !isSafeIntegerFloat(number) || number > 4096 {
 		return 0, invalid
 	}
 	return int(number), nil
@@ -851,8 +851,8 @@ func jsNumberFromString(text string) (float64, bool) {
 	return value, true
 }
 
-// jsSafeInteger is Number.isSafeInteger(value).
-func jsSafeInteger(value float64) bool {
+// isSafeIntegerFloat is Number.isSafeInteger(value).
+func isSafeIntegerFloat(value float64) bool {
 	return value == math.Trunc(value) && math.Abs(value) <= float64(maxSafeInteger)
 }
 

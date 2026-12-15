@@ -264,14 +264,14 @@ func parseOrdered(t *testing.T, data []byte) any {
 	t.Helper()
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
-	value, err := readOrdered(decoder)
+	value, err := readFixtureOrdered(decoder)
 	require.NoError(t, err)
 	_, err = decoder.Token()
 	require.ErrorIs(t, err, io.EOF)
 	return value
 }
 
-func readOrdered(decoder *json.Decoder) (any, error) {
+func readFixtureOrdered(decoder *json.Decoder) (any, error) {
 	token, err := decoder.Token()
 	if err != nil {
 		return nil, err
@@ -285,7 +285,7 @@ func readOrdered(decoder *json.Decoder) (any, error) {
 				if err != nil {
 					return nil, err
 				}
-				value, err := readOrdered(decoder)
+				value, err := readFixtureOrdered(decoder)
 				if err != nil {
 					return nil, err
 				}
@@ -296,7 +296,7 @@ func readOrdered(decoder *json.Decoder) (any, error) {
 		}
 		array := []any{}
 		for decoder.More() {
-			value, err := readOrdered(decoder)
+			value, err := readFixtureOrdered(decoder)
 			if err != nil {
 				return nil, err
 			}

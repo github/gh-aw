@@ -1,0 +1,30 @@
+{"ok":true,"value":{"files":[{"content":"{\"count\":3,\"mode\":\"a\",\"notes\":[\"a\"],\"work_id\":\"w1\"}\n","path":"memory/state.json"}]}}
+{"code":"Error: Memory work_id conflicts with its original Claim","ok":false}
+{"code":"Error: memory: requires notes","ok":false}
+{"code":"Error: memory: does not allow undeclared properties","ok":false}
+{"code":"Error: memory.notes[0]: exceeds maxLength","ok":false}
+{"code":"Error: memory.notes: exceeds maxItems","ok":false}
+{"code":"Error: memory.count: is below minimum","ok":false}
+{"code":"Error: memory.count: exceeds maximum","ok":false}
+{"code":"Error: memory.mode: is not a configured enum choice","ok":false}
+{"code":"Error: memory.notes: must have type array","ok":false}
+{"code":"Error: Memory must contain finite JSON data only","ok":false}
+{"code":"Error: memory: must have type object","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"Error: Memory snapshot exceeds max-bytes","ok":false}
+{"code":"Error: Memory requires a fixed relative JSON path","ok":false}
+{"code":"Error: Memory requires a fixed relative JSON path","ok":false}
+{"code":"Error: Memory requires a fixed relative JSON path","ok":false}
+{"code":"Error: Memory requires a fixed relative JSON path","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"Error: Memory schema requires one supported type","ok":false}
+{"code":"Error: Memory requires a bounded object schema","ok":false}
+{"code":"Error: Memory enum requires scalar choices","ok":false}
+{"code":"Error: Memory enum choices must be unique","ok":false}
+{"code":"Error: Memory required must contain unique property names","ok":false}
+{"code":"Error: Memory length bounds must be nonnegative integers","ok":false}
+{"code":"Error: Memory schema description must be a string","ok":false}
+{"code":"Error: Memory additionalProperties must be boolean","ok":false}
+{"code":"Error: Memory preparation requires the compiler-produced original Claim assignment","ok":false}

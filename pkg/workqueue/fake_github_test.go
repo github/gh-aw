@@ -40,6 +40,8 @@ type fakeGitHub struct {
 	commits             map[string]fakeGitCommit
 	refs                map[string]string
 	runSerial           int
+	// scope selects the scenario file's own routes ahead of the shared ones.
+	scope string
 }
 
 type fakeTree struct{ entries []fakeTreeEntry }
@@ -89,13 +91,56 @@ type fakeRoute struct {
 	serve   func(f *fakeGitHub, request fakeRequest) (int, any)
 	// ledger marks Git Data traffic of the queue ledger, excluded from writes.
 	ledger bool
+	// scope is the scenario file that owns the route; "" routes are shared.
+	scope string
 }
 
 // fakeRoutes are the routes of every fake; scenario test files append theirs.
 var fakeRoutes = []fakeRoute{}
 
+// currentFakeScope is the scope routes and scenarios registered now belong to.
+var currentFakeScope string
+
+// scenarioScopes are the fake route scopes of scoped scenarios by name.
+var scenarioScopes = map[string]string{}
+
+// fakeScope makes the routes and scenarios an init registers until the returned
+// function runs private to scope: its scenarios see them ahead of the shared
+// routes, and no other scenario sees them. Use `defer fakeScope("x")()`.
+func fakeScope(scope string) func() {
+	existing := map[string]bool{}
+	for name := range scenarios {
+		existing[name] = true
+	}
+	currentFakeScope = scope
+	return func() {
+		for name := range scenarios {
+			if !existing[name] {
+				scenarioScopes[name] = scope
+			}
+		}
+		currentFakeScope = ""
+	}
+}
+
 func registerFakeRoute(method, pattern string, ledger bool, serve func(f *fakeGitHub, request fakeRequest) (int, any)) {
-	fakeRoutes = append(fakeRoutes, fakeRoute{method: method, pattern: regexp.MustCompile("^" + pattern + "$"), serve: serve, ledger: ledger})
+	fakeRoutes = append(fakeRoutes, fakeRoute{method: method, pattern: regexp.MustCompile("^" + pattern + "$"), serve: serve, ledger: ledger, scope: currentFakeScope})
+}
+
+// routes are the routes f serves in match order: its scope's, then the shared.
+func (f *fakeGitHub) routes() []fakeRoute {
+	ordered := make([]fakeRoute, 0, len(fakeRoutes))
+	for _, route := range fakeRoutes {
+		if f.scope != "" && route.scope == f.scope {
+			ordered = append(ordered, route)
+		}
+	}
+	for _, route := range fakeRoutes {
+		if route.scope == "" {
+			ordered = append(ordered, route)
+		}
+	}
+	return ordered
 }
 
 func newFakeGitHub(repository, branch string, data map[string]any, ledger string) *fakeGitHub {
@@ -216,7 +261,7 @@ func (f *fakeGitHub) serve(method, rawPath string, body any) (int, http.Header, 
 		route += "?" + canonicalQuery(query)
 	}
 	headers := http.Header{"X-Github-Request-Id": {"0001:0002:0003:0004:0005"}}
-	for _, candidate := range fakeRoutes {
+	for _, candidate := range f.routes() {
 		if candidate.method != method {
 			continue
 		}

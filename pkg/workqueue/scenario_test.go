@@ -36,6 +36,8 @@ type scenario struct {
 	// GitHub is the fake's canned data ("repository", "runs", "issues", "fail", ...).
 	GitHub map[string]any `json:"github,omitempty"`
 	Steps  []scenarioStep `json:"steps"`
+	// scope is the fake route scope of the scenario's file (scenarioScopes).
+	scope string
 }
 
 type scenarioStep struct {
@@ -239,6 +241,7 @@ func collectScenarioReport(t *testing.T, fake *fakeGitHub, dir string, exit int)
 func runJSScenario(t *testing.T, sc scenario) []string {
 	t.Helper()
 	fake := newFakeGitHub(scenarioRepository, DefaultBranch, cloneData(t, sc.GitHub), sc.Ledger)
+	fake.scope = sc.scope
 	server := httptest.NewServer(fake)
 	defer server.Close()
 	jsRoot, err := filepath.Abs(filepath.Join("..", "..", "actions", "setup", "js"))
@@ -269,6 +272,7 @@ func runJSScenario(t *testing.T, sc scenario) []string {
 func runGoScenario(t *testing.T, sc scenario) []string {
 	t.Helper()
 	fake := newFakeGitHub(scenarioRepository, DefaultBranch, cloneData(t, sc.GitHub), sc.Ledger)
+	fake.scope = sc.scope
 	dir := t.TempDir()
 	reports := make([]string, len(sc.Steps))
 	for index, step := range sc.Steps {
@@ -386,6 +390,10 @@ func TestDifferentialScenario(t *testing.T) {
 	}
 	slices.Sort(names)
 	for _, name := range names {
-		t.Run(name, func(t *testing.T) { requireScenario(t, name, scenarios[name]()) })
+		t.Run(name, func(t *testing.T) {
+			sc := scenarios[name]()
+			sc.scope = scenarioScopes[name]
+			requireScenario(t, name, sc)
+		})
 	}
 }
