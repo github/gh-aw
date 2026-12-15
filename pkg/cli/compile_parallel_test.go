@@ -233,7 +233,7 @@ Create an issue.
 			var results []ValidationResult
 			require.NoError(t, json.Unmarshal([]byte(stdout), &results))
 			require.Len(t, results, 4)
-			for _, line := range strings.SplitSeq(stderr, "\n") {
+			for line := range strings.Lines(stderr) {
 				if strings.Contains(line, "Action pin mapping applied:") {
 					out.buffered = append(out.buffered, line)
 				} else {
