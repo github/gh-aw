@@ -375,7 +375,7 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 	_, err := parent.MergeBatchState(first)
 	require.NoError(t, err)
 	require.Equal(t, []string{reachCmp, reachRefs}, stub.calls)
-	require.Equal(t, first.warningCount+1, parent.GetWarningCount())
+	require.Equal(t, first.warningCount+1, parent.BatchReport().WarningCount)
 	_, err = parent.MergeBatchState(second)
 	require.NoError(t, err)
 	require.Equal(t, []string{reachCmp, reachRefs, laterCompare}, stub.calls)
