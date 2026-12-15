@@ -4262,7 +4262,7 @@ ranked: 2026-12-15
 why: Subtitle 'CAO · gh cao · research prototype' is a label with no claim or question about fleets; captions add only hype ('a whole new level').
 fix: Dense canvas grid opener: hundreds of repository cells each running workflows, a control repository sweeps a campaign across them and one aggregate query lights the costliest cell, keeping the RESEARCH PROTOTYPE badge: "Run a fleet of agentic workflows from one control repository".
 
-### Hyperscale Agentics {#hyperscale-agentics}
+### At 128,701 repos you can't watch runs, only aggregates {#hyperscale-agentics}
 
 #### Notes
 
@@ -4270,18 +4270,35 @@ illustrative
 
 #### Summary
 
-Research prototype: at enterprise scale every agent run reports into telemetry, an operations database and a session data lake, so fleets are managed from aggregates.
+Research prototype, illustrative fleet: at 128,701 repositories (one square ≈ 87) nobody can watch runs. Every run reports into telemetry, an operations database and a session data lake, and the gh cao loop (monitoring, a fix campaign, cost control) manages the fleet from aggregates.
 
 #### Keywords
 
-scale, fleet, telemetry, operations database, data lake, show evidence
+scale, fleet, hyperscale, aggregates, unit chart, telemetry, OpenTelemetry, operations database, data lake, drift, fix campaign, cost control, budget, gh cao, research prototype, show evidence
 
 #### Captions
 
-- Here's a research prototype from the world of hyperscale agentics.
-- At enterprise scale, every agent run reports into telemetry, an operations database and a session data lake.
-- So how does anyone keep track of that many runs?
-- You manage fleets from aggregates, not by staring at individual runs.
+- Picture an illustrative fleet: a hundred and twenty-eight thousand repositories running agents. Could anyone just watch the runs?
+- You would see one square, about eighty-seven repos. So every run reports into telemetry, an operations database and a session data lake instead.
+- Fine, but what does all that data actually buy you?
+- One query outlines the drift. Then the control repo sends a fix campaign, and its ripple turns most amber squares healthy again.
+- And who stops those campaigns from getting expensive?
+- Each wave stays under budget and costs less per repo. That is the peak: ninety-nine percent healthy, all illustrative, managed from aggregates, never one run at a time.
+
+#### Reading
+
+[{"type":"table","caption":"Illustrative fleet managed from aggregates (research prototype; synthetic numbers; 1 square ≈ 87 of 128,701 repos)","columns":["Step","What appears","Illustrative value"],"rows":[["Fleet","Unit chart of 1,472 squares; one highlighted square is all a person can watch","128,701 repos"],["Stores","Runs report into OpenTelemetry, an ops database and a session data lake","—"],["Monitoring","One query over the stores outlines drifted squares","≈18,900 drifted"],["Evolution","A fix campaign ripples out from the control repo","≈17,600 fixed"],["Cost control","Four waves under budget, AI Credits per repo falling","0.92 → 0.62"],["Value","Healthy repositories, repositories fixed, cost per fix","99% · ≈17,600 · −33%"]]}]
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, flow
+narrative-pattern: overview-to-detail, accumulation
+techniques: unit-chart, big-number, flow-diagram, bar-chart
+composition: sequential
+animation: staged-transition
+devices: highlight, direct-labels, annotation
+continuity: opens the CAO band after #central-agentic-ops; ends on acting from aggregates, which centralized-campaigns answers by rolling one campaign out in stages
 
 #### Rank
 

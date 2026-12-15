@@ -1731,41 +1731,39 @@
   .dw.s3 .dw-pl.keep { border-color: #56d4dd; color: #f0f6fc; }
   .dw.still * { transition: none !important; }
   /* --- gh cao: hyperscale agentics --- */
-  .hyp-scale, .hyp-cv, .hyp-sinks, .hyp-outs { position: absolute; opacity: 0; }
-  .active .hyp-scale, .active .hyp-cv, .active .hyp-sinks, .active .hyp-outs { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 300ms); }
+  .hyp-scale, .hyp-cv { position: absolute; opacity: 0; }
+  .active .hyp-scale, .active .hyp-cv { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 300ms); }
   .hyp-scale { left: 110px; top: 300px; width: 760px; display: flex; align-items: baseline; gap: 18px; }
-  .hyp-scale b { font: 700 64px/1 var(--mono); color: #56d4dd; min-width: 380px; }
+  .hyp-scale b { font: 700 64px/1 var(--mono); color: #56d4dd; }
   .hyp-scale span { font: 600 20px/1.1 var(--mono); color: #c9d1d9; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-  .hyp-ruler { position: absolute; left: 110px; top: 384px; width: 740px; height: 26px; }
-  .hyp-ruler i { position: absolute; top: 0; height: 4px; left: 0; right: 0; background: #30363d; border-radius: 2px; }
-  .hyp-ruler i + i { right: auto; width: 0; background: linear-gradient(90deg, #1b9aaa, #56d4dd); }
-  .hyp-ruler em { position: absolute; top: 12px; font: 600 16px/1 var(--mono); font-style: normal; color: #6e7681; transform: translateX(-50%); transition: color .3s; }
-  .hyp-ruler em.on { color: #56d4dd; }
-  .hyp-ruler em:first-of-type { transform: none; }
-  .hyp-ruler em:last-of-type { transform: translateX(-100%); }
+  .hyp-ill { align-self: center; padding: 4px 7px; border-radius: 5px; border: 1px solid #3d444d; font: 600 11px/1 var(--mono); font-style: normal; letter-spacing: .12em; color: #9198a1; white-space: nowrap; }
   .hyp-cv { left: 110px; top: 300px; width: 1700px; height: 740px; pointer-events: none; }
-  .hyp-per { position: absolute; left: 110px; top: 972px; font: 500 17px/1 var(--mono); color: #9198a1; }
-  .hyp-sinks { left: 1010px; top: 440px; width: 300px; display: flex; flex-direction: column; gap: 35px; }
-  .hyp-sink { position: relative; height: 150px; box-sizing: border-box; padding: 18px 22px; border: 2px solid var(--c); border-radius: 14px; background: #0d1117e6; display: flex; flex-direction: column; gap: 8px; transition: box-shadow .2s; }
-  .hyp-sink.hot { box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); }
-  .hyp-sink b { font-size: 28px; }
-  .hyp-sink span { font: 500 16px/1.2 var(--mono); color: #9198a1; }
-  .hyp-sink strong { font: 700 24px/1 var(--mono); color: var(--c); margin-top: auto; }
-  .hyp-sink em { position: absolute; top: -13px; right: 14px; padding: 5px 10px; border-radius: 999px; background: #0d1117; border: 1px solid var(--c); font: 700 13px/1 var(--mono); font-style: normal; color: var(--c); letter-spacing: .08em; text-transform: uppercase; }
-  .hyp-outs { left: 1380px; top: 300px; width: 430px; display: flex; flex-direction: column; gap: 16px; }
-  .hyp-outs > i { font: 600 17px/1 var(--mono); letter-spacing: .12em; color: #56d4dd; font-style: normal; text-transform: uppercase; }
-  .hyp-out { padding: 16px 22px; border: 1px solid #30363d; border-left: 4px solid var(--c); border-radius: 12px; background: #0d1117e6; display: flex; flex-direction: column; gap: 8px; }
-  .hyp-out header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .hyp-per { position: absolute; left: 110px; top: 968px; font: 500 17px/1 var(--mono); color: #9198a1; }
+  .hyp-strip { position: absolute; left: 900px; top: 440px; width: 240px; height: 520px; box-sizing: border-box; padding: 14px 18px; border: 1px solid #30363d; border-radius: 14px; background: #0d1117e6; display: flex; flex-direction: column; justify-content: space-around; opacity: 0; transform: translateX(-12px); transition: opacity .5s, transform .5s; }
+  .hyp-strip.on { opacity: 1; transform: none; }
+  .hyp-strip > i { font: 600 13px/1 var(--mono); font-style: normal; letter-spacing: .12em; text-transform: uppercase; color: #6e7681; }
+  .hyp-strip div { display: flex; flex-direction: column; gap: 6px; }
+  .hyp-strip b { font-size: 22px; color: #c9d1d9; }
+  .hyp-strip span { font: 500 14px/1.2 var(--mono); color: #8b949e; }
+  .hyp-outs { position: absolute; left: 1200px; top: 300px; width: 610px; height: 640px; }
+  .hyp-out, .hyp-val { position: absolute; left: 0; right: 0; top: calc(var(--n) * 132px); box-sizing: border-box; border-radius: 12px; background: #0d1117e6; display: flex; flex-direction: column; gap: 8px; opacity: 0; transform: translateY(14px); transition: opacity .5s, transform .5s; }
+  .hyp-out { height: 118px; padding: 16px 22px; border: 1px solid #30363d; border-left: 4px solid #56d4dd; }
+  .hyp-out:nth-child(3) { height: 150px; }
+  .hyp-out.on, .hyp-val.on { opacity: 1; transform: none; }
+  .hyp-out header, .hyp-val header { display: flex; align-items: baseline; gap: 12px; }
   .hyp-out b { font-size: 28px; }
-  .hyp-out strong { font: 700 22px/1 var(--mono); color: var(--c); white-space: nowrap; }
+  .hyp-out strong { margin-left: auto; font: 700 22px/1 var(--mono); color: #56d4dd; white-space: nowrap; }
   .hyp-out span { font: 500 16px/1.3 var(--mono); color: #9198a1; }
-  .hyp-spark { position: relative; height: 54px; display: flex; align-items: flex-end; gap: 6px; border-bottom: 1px solid #30363d; }
+  .hyp-spark { position: relative; height: 40px; display: flex; align-items: flex-end; gap: 8px; border-bottom: 1px solid #30363d; }
   .hyp-spark::before { content: "budget"; position: absolute; left: 0; right: 0; top: 0; border-top: 2px dashed #e3b341; font: 600 12px/1 var(--mono); color: #e3b341; text-align: right; padding-top: 3px; }
-  .hyp-spark i { flex: 0 0 34px; background: linear-gradient(180deg, #56d4dd, #1b9aaa); border-radius: 3px 3px 0 0; transition: height .4s; }
-  .hyp-val { padding: 18px 22px; border: 2px solid #3fb950; border-radius: 14px; background: color-mix(in srgb, #3fb950 10%, #0d1117); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 0 30px #3fb95022; }
-  .hyp-val > b { font-size: 34px; color: #3fb950; }
-  .hyp-val div { display: flex; justify-content: space-between; font: 500 18px/1 var(--mono); color: #c9d1d9; }
-  .hyp-val strong { font: 700 22px/1 var(--mono); color: #f0f6fc; }
+  .hyp-spark i { position: relative; flex: 0 0 54px; height: 0; background: linear-gradient(180deg, #56d4dd, #1b9aaa); border-radius: 3px 3px 0 0; transition: height .4s calc(.4s + var(--k) * .25s); }
+  .hyp-out.on .hyp-spark i { height: var(--h); }
+  .hyp-spark span { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font: 700 12px/1 var(--mono); color: #0d1117; }
+  .hyp-val { top: 428px; padding: 18px 22px; border: 2px solid #3fb950; background: color-mix(in srgb, #3fb950 10%, #0d1117); gap: 12px; box-shadow: 0 0 30px #3fb95022; }
+  .hyp-val > header b { font-size: 34px; color: #3fb950; }
+  .hyp-val > div { display: flex; justify-content: space-between; font: 500 20px/1 var(--mono); color: #c9d1d9; }
+  .hyp-val strong { font: 700 26px/1 var(--mono); color: #f0f6fc; }
+  .hyp.still .hyp-strip, .hyp.still .hyp-out, .hyp.still .hyp-val, .hyp.still .hyp-spark i { transition: none; }
   /* --- gh cao: AW maintenance --- */
   .mnt-msg { position: absolute; left: 110px; top: 258px; width: 1700px; font-size: 44px; line-height: 1.1; color: #f0f6fc; font-variation-settings: "wght" 650, "wdth" var(--wdth); }
   .mnt-msg.in { animation: rise .5s cubic-bezier(.2,.9,.2,1) both; }
@@ -25886,8 +25884,10 @@
     });
   }
 
-  // Hyperscale Agentics: 1K → 1M repositories running agents report into OTEL and an on-prem ops database and session lake;
-  // gh cao answers with campaigns that ripple across the fleet, drift reappears, and each next ripple clears it within budget and cheaper
+  // Hyperscale Agentics: an illustrative fleet of 128,701 repositories as a unit chart (1 square ≈ 87 repos). Step 0: one
+  // highlighted square is all a person can watch. Step 1: runs report into three stores (one muted strip). Steps 2–4: the
+  // gh cao loop cards arrive one at a time (drift found, fix campaign ripples from the control repo, cost per wave falls).
+  // Step 5 (Peak): Value. Every KPI is synthetic and tagged ILLUSTRATIVE. Deterministic: no random draws, no wall time.
   {
     resetIndex();
     const CW = 1700,
@@ -25896,105 +25896,226 @@
       GH = 520,
       GY = 140,
       LANE = 718,
-      LX = 1240,
+      LX = 1060,
       GX = 370,
       DPR = 1.25,
-      SPEED = 0.08,
-      RING = 400,
-      MAXC = 64;
-    const SINKS = [
-      { name: "OpenTelemetry", sub: "traces · metrics · logs", unit: "spans", c: "#b3f0f5", k: 42 },
-      { name: "Ops database", sub: "runs · campaigns · budgets", unit: "runs", c: "#56d4dd", k: 1, prem: 1 },
-      { name: "Session data lake", sub: "aw_session.jsonl → Parquet", unit: "events", c: "#39c5cf", k: 180, prem: 1 },
-    ];
-    const CAMP = [
-      { name: "cost", c: "#56d4dd" },
-      { name: "upgrade", c: "#b3f0f5" },
-      { name: "fix", c: "#39c5cf" },
-    ];
-    const ORDER = [0, 1, 0, 2];
-    const cv = h("canvas", { class: "hyp-cv", width: CW * DPR, height: CH * DPR, style: "--i:1" });
-    const ctx = cv.getContext("2d");
-    const num = h("b", {}, "1,000");
-    const fill = h("i", {});
-    const ticks = ["1K", "10K", "100K", "1M"].map((l, i) => h("em", { style: `left:${(i / 3) * 100}%` }, l));
-    const per = h("div", { class: "hyp-per" }, "");
-    const sinkEls = SINKS.map(k => {
-      const v = h("strong", {}, "0");
-      const e = h("div", { class: "hyp-sink", style: `--c:${k.c}` }, k.prem ? h("em", {}, "on prem") : "", h("b", {}, k.name), h("span", {}, k.sub), v);
-      return { e, v };
-    });
-    const card = (name, c, sub, ...extra) => {
-      const v = h("strong", {}, "");
-      const e = h("div", { class: "hyp-out", style: `--c:${c}` }, h("header", {}, h("b", {}, name), v), h("span", {}, sub), ...extra);
-      return { e, v };
-    };
-    const spark = h("div", { class: "hyp-spark" });
-    const outEls = [
-      card("Cost control", "#56d4dd", "each campaign capped · optimize as you go", spark),
-      card("Evolution", "#b3f0f5", "upgrade campaigns recompile the fleet"),
-      card("Monitoring", "#39c5cf", "drift detected → next campaign"),
-    ];
-    const vals = [0, 1, 2].map(() => h("strong", {}, ""));
-    const valBox = h("div", { class: "hyp-val" }, h("b", {}, "Value"), h("div", {}, "healthy repositories", vals[0]), h("div", {}, "changes landed", vals[1]), h("div", {}, "cost per fix", vals[2]));
-    const el = h(
-      "section",
-      { class: "slide hyp", "--lg": "#56d4dd" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · agentic workflows at enterprise scale"), h("h2", {}, letters("Hyperscale "), letters("Agentics", "l-grad"))),
-      h("div", { class: "hyp-scale", style: "--i:0" }, num, h("span", {}, "repositories running agents")),
-      h("div", { class: "hyp-ruler" }, h("i", {}), fill, ...ticks),
-      cv,
-      per,
-      h("div", { class: "hyp-sinks", style: "--i:2" }, ...sinkEls.map(s => s.e)),
-      h("div", { class: "hyp-outs", style: "--i:3" }, h("i", {}, "gh cao closes the loop"), ...outEls.map(o => o.e), valBox)
-    );
-    const fmt = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : Math.round(n).toLocaleString("en-US"));
-    const ease = aw.ease;
+      CELL = 16,
+      COLS = Math.floor(GW / CELL),
+      ROWS = Math.floor(GH / CELL),
+      SPEED = 0.36,
+      LAST = 5,
+      FLEET = 128701;
+    const ACC = "#56d4dd",
+      AMBER = "#d29922",
+      GREEN = "#3fb950";
+    const PER = FLEET / (COLS * ROWS);
     const hash = (i, j) => {
       const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
       return x - Math.floor(x);
     };
+    const caoI = COLS >> 1,
+      caoJ = ROWS >> 1,
+      caoX = caoI * CELL,
+      caoY = GY + caoJ * CELL;
+    const isCao = (i, j) => i >= caoI - 1 && i < caoI + 1 && j >= caoJ - 1 && j < caoJ + 1;
+    // synthetic fleet state per square: about one in seven drifts; a few stragglers survive the fix campaign
+    const cells = [];
+    for (let i = 0; i < COLS; i++)
+      for (let j = 0; j < ROWS; j++) {
+        if (isCao(i, j)) continue;
+        const x = i * CELL + CELL / 2,
+          y = GY + j * CELL + CELL / 2,
+          drift = hash(i, j) < 0.15;
+        cells.push({ i, j, x, y, drift, stay: drift && hash(j + 7, i + 3) < 0.08, dly: hash(i + 11, j + 5) * 900, dist: Math.hypot(x - caoX, y - caoY) });
+      }
+    const drifted = cells.filter(c => c.drift).length,
+      stays = cells.filter(c => c.stay).length;
+    const approx = n => `≈${(Math.round(n / 100) * 100).toLocaleString("en-US")}`;
+    const DRIFT = approx(drifted * PER),
+      FIXED = approx((drifted - stays) * PER),
+      HEALTHY = `${Math.round((1 - stays / cells.length) * 100)}%`;
+    const WAVES = [0.92, 0.81, 0.71, 0.62];
+    const CUT = `−${Math.round((1 - WAVES[WAVES.length - 1] / WAVES[0]) * 100)}%`;
+    const WATCH = { i: 7, j: 5 };
+    const STORES = [
+      ["OpenTelemetry", "traces · metrics · logs"],
+      ["Ops database", "runs · campaigns · budgets"],
+      ["Session data lake", "aw_session.jsonl → Parquet"],
+    ];
+    const storeY = STORES.map((_, k) => GY + ((k + 0.5) * GH) / STORES.length);
+    const tag = () => h("em", { class: "hyp-ill" }, "ILLUSTRATIVE");
+    const cv = h("canvas", { class: "hyp-cv", width: CW * DPR, height: CH * DPR, style: "--i:1" });
+    const ctx = cv.getContext("2d");
+    const strip = h("div", { class: "hyp-strip" }, h("i", {}, "every run reports into"), ...STORES.map(([b, s]) => h("div", {}, h("b", {}, b), h("span", {}, s))));
+    const card = (n, name, kpi, sub, ...extra) => h("div", { class: "hyp-out", style: `--n:${n}` }, h("header", {}, h("b", {}, name), h("strong", {}, kpi), tag()), h("span", {}, sub), ...extra);
+    const bars = WAVES.map((v, k) => h("i", { style: `--h:${v * 100}%;--k:${k}` }, h("span", {}, v.toFixed(2))));
+    const outs = [
+      card(0, "Monitoring", `${DRIFT} drifted`, "one query over the stores finds the drift"),
+      card(1, "Evolution", `${FIXED} fixed`, "a fix campaign ripples out from the control repo"),
+      card(2, "Cost control", "under budget", "AI Credits per repo, wave by wave", h("div", { class: "hyp-spark" }, ...bars)),
+      h(
+        "div",
+        { class: "hyp-val", style: "--n:3" },
+        h("header", {}, h("b", {}, "Value"), tag()),
+        h("div", {}, "healthy repositories", h("strong", {}, HEALTHY)),
+        h("div", {}, "repositories fixed", h("strong", {}, FIXED)),
+        h("div", {}, "cost per fix", h("strong", {}, CUT))
+      ),
+    ];
+    const el = h(
+      "section",
+      { class: "slide hyp", "--lg": ACC },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "gh cao · agentic workflows at fleet scale", h("span", { class: "sx-tag" }, "RESEARCH PROTOTYPE · ILLUSTRATIVE FLEET")),
+        h("h2", {}, letters("At 128,701 repos you can't watch runs, "), letters("only aggregates", "l-grad"))
+      ),
+      h("div", { class: "hyp-scale", style: "--i:0" }, h("b", {}, FLEET.toLocaleString("en-US")), h("span", {}, "repositories running agents"), tag()),
+      cv,
+      h("div", { class: "hyp-per" }, `1 square ≈ ${Math.round(PER)} repositories · amber outline = drifted`),
+      strip,
+      h("div", { class: "hyp-outs" }, ...outs)
+    );
     const mono = () => font("mono");
-    const CYCLE = 22000,
-      GROW = 13000;
-    let t0 = 0,
-      cyc = -1,
-      decade = 3,
-      parts = [],
-      ups = [],
-      backs = [],
-      waves = [],
-      costs = [],
-      tot = [0, 0, 0],
-      hot = [0, 0, 0];
-    let nextUp = 0,
-      nextBack = 0,
-      nWave = 0,
-      landed = 0,
-      outY = [],
-      sinkY = [];
-    // per-cell state, keyed i * MAXC + j: drifted, seen, upgraded, last fix time, last flash
-    const bad = new Uint8Array(MAXC * MAXC),
-      seen = new Uint8Array(MAXC * MAXC),
-      upg = new Uint8Array(MAXC * MAXC);
-    const fixT = new Float64Array(MAXC * MAXC),
-      flashT = new Float64Array(MAXC * MAXC);
-    let lastT = 0,
-      work = [];
-    const reset = () => {
-      [bad, seen, upg, fixT, flashT].forEach(a => a.fill(0));
-      work = [];
-      lastT = 0;
-      parts = [];
-      ups = [];
-      backs = [];
-      waves = [];
-      costs = [];
-      tot = [0, 0, 0];
-      nWave = landed = 0;
-      decade = 3;
-      spark.replaceChildren();
-      ticks.forEach((e, i) => e.classList.toggle("on", i === 0));
+    const ease = aw.ease;
+    // cur is the step; ms is time since that step began (Infinity paints it finished)
+    let cur = 0,
+      ms = Infinity,
+      t0 = null,
+      anim = false;
+    const draw = () => {
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.clearRect(0, 0, CW, CH);
+      ctx.textBaseline = "alphabetic";
+      const sz = CELL - 4,
+        off = 2,
+        front = cur === 3 ? ms * SPEED : cur > 3 ? Infinity : -1;
+      for (const c of cells) {
+        if (cur === 0 && ms < c.i * 25) continue;
+        const shown = cur > 2 || (cur === 2 && ms >= c.dly),
+          fixed = c.drift && !c.stay && front >= c.dist,
+          bad = c.drift && shown && !fixed,
+          ring = cur === 3 && c.dist <= front && front - c.dist < 60;
+        const x = c.i * CELL + off,
+          y = GY + c.j * CELL + off;
+        ctx.fillStyle = ring ? ACC : fixed ? "#2a8f99" : bad ? "#3d2c0a" : "#1d4c56";
+        ctx.fillRect(x, y, sz, sz);
+        if (bad) {
+          ctx.strokeStyle = AMBER;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 1, y + 1, sz - 2, sz - 2);
+        }
+      }
+      // the CAO control repository fills a 2x2 block in the middle of the fleet
+      const cs = 2 * CELL - 6;
+      ctx.fillStyle = cur === 3 && ms < 700 ? ACC : "#f0f6fc";
+      ctx.beginPath();
+      ctx.roundRect(caoX - cs / 2, caoY - cs / 2, cs, cs, 4);
+      ctx.fill();
+      ctx.font = `700 13px ${mono()}`;
+      const ct = "cao",
+        ctw = ctx.measureText(ct).width;
+      ctx.fillStyle = "#0d1117cc";
+      ctx.fillRect(caoX - ctw / 2 - 4, caoY - cs / 2 - 24, ctw + 8, 17);
+      ctx.fillStyle = "#f0f6fc";
+      ctx.fillText(ct, caoX - ctw / 2, caoY - cs / 2 - 11);
+      // step 0: the one square a person can actually watch
+      if (cur === 0) {
+        const a = Math.min(1, Math.max(0, (ms - 1200) / 400));
+        const wx = WATCH.i * CELL,
+          wy = GY + WATCH.j * CELL;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = "#f0f6fc";
+        ctx.fillRect(wx + off, wy + off, sz, sz);
+        ctx.strokeStyle = "#f0f6fc";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wx - 4, wy - 4, CELL + 8, CELL + 8);
+        ctx.beginPath();
+        ctx.moveTo(wx + CELL + 4, wy + CELL / 2);
+        ctx.lineTo(wx + CELL + 40, wy + CELL / 2);
+        ctx.stroke();
+        const txt = `the runs you can watch: 1 of ${FLEET.toLocaleString("en-US")} repos`;
+        ctx.font = `600 17px ${mono()}`;
+        const tw = ctx.measureText(txt).width;
+        ctx.fillStyle = "#0d1117e6";
+        ctx.fillRect(wx + CELL + 44, wy - 6, tw + 16, 30);
+        ctx.fillStyle = "#f0f6fc";
+        ctx.fillText(txt, wx + CELL + 52, wy + 15);
+        ctx.globalAlpha = 1;
+      }
+      // step 1+: runs report into the stores; packets travel once, then faint guides remain
+      if (cur >= 1) {
+        ctx.strokeStyle = "#3d444d";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 7]);
+        for (const y of storeY) {
+          ctx.beginPath();
+          ctx.moveTo(GW + 8, y);
+          ctx.lineTo(790, y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      if (cur === 1 && ms < 2600)
+        for (let n = 0; n < 120; n++) {
+          const c = cells[Math.floor(hash(n, 3) * cells.length)],
+            v = (ms - n * 14) / 1000;
+          if (v <= 0 || v >= 1) continue;
+          const k = n % 3,
+            e = ease(v),
+            x = c.x + (790 - c.x) * e,
+            y = c.y + (storeY[k] - c.y) * (1 - (1 - v) ** 2);
+          ctx.fillStyle = ACC;
+          ctx.globalAlpha = 0.35 + 0.65 * v;
+          ctx.beginPath();
+          ctx.arc(x, y, 2.5 + v * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      // step 3+: the feedback lane from the Evolution card back into the control repository
+      if (cur >= 3) {
+        const ey = 191;
+        ctx.strokeStyle = "#56d4dd88";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 10]);
+        ctx.lineDashOffset = cur === 3 && ms < 1500 ? -(ms / 30) % 20 : 0;
+        ctx.beginPath();
+        ctx.moveTo(1090, ey);
+        ctx.lineTo(LX, ey);
+        ctx.lineTo(LX, LANE);
+        ctx.lineTo(GX, LANE);
+        ctx.lineTo(GX, GY + GH + 14);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+        ctx.fillStyle = ACC;
+        ctx.beginPath();
+        ctx.moveTo(GX, GY + GH + 4);
+        ctx.lineTo(GX - 9, GY + GH + 18);
+        ctx.lineTo(GX + 9, GY + GH + 18);
+        ctx.fill();
+        ctx.font = `600 16px ${mono()}`;
+        ctx.fillText("↺ the control repo sends a fix campaign back into the fleet", GX + 24, LANE - 14);
+      }
+    };
+    const SAY = [
+      `A unit chart of an illustrative fleet: ${FLEET.toLocaleString("en-US")} repositories, one square for about ${Math.round(PER)}. One square is highlighted: the runs a person can watch.`,
+      "Packets flow from the squares into a muted strip of three stores: OpenTelemetry, an ops database and a session data lake.",
+      `Monitoring arrives: one query over the stores outlines drifted squares in amber, ${DRIFT} repositories.`,
+      `Evolution arrives: a fix campaign ripples out from the control repository and turns most amber squares teal, ${FIXED} fixed.`,
+      `Cost control arrives: four campaign waves under a budget line, each costing fewer AI Credits per repository, from ${WAVES[0]} to ${WAVES[WAVES.length - 1]}.`,
+      `Value, the Peak: ${HEALTHY} healthy repositories, ${FIXED} fixed, cost per fix ${CUT}. All illustrative.`,
+    ];
+    const show = (s, animate) => {
+      cur = s;
+      anim = animate && !CracktroDeck.reducedMotion();
+      ms = anim ? 0 : Infinity;
+      t0 = null;
+      el.classList.toggle("still", !anim);
+      strip.classList.toggle("on", s >= 1);
+      outs.forEach((o, k) => o.classList.toggle("on", s >= k + 2));
+      draw();
     };
     slides.push({
       group: "cao",
@@ -26019,254 +26140,34 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14",
       },
       notes:
-        "What: Illustrative and simulated: counts, telemetry, costs and percentages are synthetic, and each square stands for more repositories as the grid scales to a million. Runs report into OpenTelemetry, an operations database and a session data lake kept on premises. Central Agentic Ops, the gh cao research prototype, reads that data and sends cost, upgrade and fix campaigns across the fleet in waves; drift keeps reappearing and the next wave fixes it.\nWhy: At that scale nobody reads individual runs. The falling cost per fix is an illustrative goal, not a measured result.\nWhen: Think this way once you operate agents across many organisations.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-        outY = [];
-        reset();
+        "What: Illustrative and synthetic: the fleet size, drift, fixes, costs and percentages are invented; gh cao, Central Agentic Ops, is a GitHub Next research prototype. Each square stands for about 87 of 128,701 repositories, and the one highlighted square is all a person can watch. Runs report into OpenTelemetry, an operations database and a session data lake. Press → to add the loop one card at a time: monitoring finds drift with one query, evolution sends a fix campaign from the control repository, cost control keeps each wave under budget, and value closes it.\nWhy: At fleet scale nobody reads individual runs; you manage from aggregates. Only the OpenTelemetry export ships today, shown under Show evidence.\nWhen: Think this way once you operate agents across many organisations; the next slide shows how one campaign rolls out.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, dir >= 0);
+      },
+      steps: () => [cur, LAST],
+      onNext() {
+        if (cur >= LAST) return false;
+        show(cur + 1, true);
+        return true;
+      },
+      onPrev() {
+        if (cur <= 0) return false;
+        show(cur - 1, false);
+        return true;
+      },
+      describe: k => SAY[Math.max(0, Math.min(LAST, k))],
+      still() {
+        show(LAST, false);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const a = t - t0,
-          c = Math.floor(a / CYCLE),
-          r = a % CYCLE;
-        if (c !== cyc) ((cyc = c), reset());
-        if (!outY.length) {
-          outY = outEls.map(o => o.e.offsetTop + o.e.offsetHeight / 2);
-          sinkY = sinkEls.map(s => GY + s.e.offsetTop + s.e.offsetHeight / 2);
+        if (!anim) return;
+        t0 ??= t;
+        ms = t - t0;
+        if (ms > 2800) {
+          anim = false;
+          ms = Infinity;
         }
-        const u = ease(Math.min(1, Math.max(0, (r - 500) / GROW)));
-        const lg = 3 + 3 * u,
-          N = 10 ** lg;
-        num.textContent = Math.round(N).toLocaleString("en-US");
-        fill.style.width = `${(u * 100).toFixed(1)}%`;
-        if (Math.floor(lg + 1e-6) > decade && decade < 6) {
-          decade = Math.floor(lg + 1e-6);
-          ticks.forEach((e, i) => e.classList.toggle("on", i <= decade - 3));
-          sfx.step(1);
-        }
-        // the fleet grid is drawn at full scale from the start; each square stands for more repositories as the fleet grows
-        const cell = 16;
-        const cols = Math.floor(GW / cell),
-          rows = Math.floor(GH / cell),
-          sq = cols * rows,
-          perSq = N / sq;
-        per.textContent = `1 square ≈ ${fmt(perSq)} repositories`;
-        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-        ctx.clearRect(0, 0, CW, CH);
-        const sz = cell - 4,
-          off = (cell - sz) / 2;
-        // the CAO control repository sits in the middle of the fleet
-        // the CAO control repository fills a 2x2 block in the middle of the fleet
-        const caoI = cols >> 1,
-          caoJ = rows >> 1,
-          caoX = caoI * cell,
-          caoY = GY + caoJ * cell;
-        const isCao = (i, j) => i >= caoI - 1 && i < caoI + 1 && j >= caoJ - 1 && j < caoJ + 1;
-        const live = r > 600 && r < CYCLE - 1500;
-        let dirty = 0,
-          upd = 0;
-        for (let i = 0; i < cols; i++)
-          for (let j = 0; j < rows; j++) {
-            if (isCao(i, j)) continue;
-            const idx = i * MAXC + j,
-              cx = i * cell + cell / 2,
-              cy = GY + j * cell + cell / 2;
-            if (!seen[idx]) ((seen[idx] = 1), (bad[idx] = hash(i, j) < 0.55 ? 1 : 0));
-            let front = -1;
-            for (const w of waves) {
-              const pt = w.s + Math.hypot(cx - w.x, cy - w.y) / SPEED;
-              if (pt > t) continue;
-              if (pt > fixT[idx]) {
-                fixT[idx] = pt;
-                work.push({ x: cx, y: cy });
-                if (bad[idx]) ((bad[idx] = 0), (landed += perSq));
-                if (w.k === 1) upg[idx] = 1;
-              }
-              if (t - pt < RING) front = w.k;
-            }
-            if (bad[idx]) dirty++;
-            if (upg[idx]) upd++;
-            ctx.fillStyle = front >= 0 ? CAMP[front].c : t - flashT[idx] < 350 ? "#f0f6fc" : bad[idx] ? "#bb8009" : fixT[idx] ? "#1d5560" : "#16303a";
-            ctx.fillRect(i * cell + off, GY + j * cell + off, sz, sz);
-          }
-        // drift never stops: healthy repositories keep slipping back to amber
-        const dt = lastT ? Math.min(100, t - lastT) : 0;
-        lastT = t;
-        if (live && r > 2500)
-          for (let n = ((2 + 6 * u) * dt) / 1000; n > 0; n--) {
-            if (Math.random() >= n) continue;
-            const i = (Math.random() * cols) | 0,
-              j = (Math.random() * rows) | 0,
-              idx = i * MAXC + j;
-            if (!isCao(i, j) && seen[idx] && !bad[idx]) bad[idx] = 1;
-          }
-        // the CAO block flashes and throws a launch ring in the colour of each campaign it starts
-        const cs = 2 * cell - 6,
-          pr = (t / 20) % 24,
-          lw = waves[waves.length - 1],
-          la = lw ? t - lw.s : 1e9;
-        ctx.strokeStyle = "#f0f6fc";
-        ctx.lineWidth = 1.5;
-        ctx.globalAlpha = 0.7 * (1 - pr / 24);
-        ctx.strokeRect(caoX - cs / 2 - pr / 2, caoY - cs / 2 - pr / 2, cs + pr, cs + pr);
-        if (la < 900) {
-          const g = (la / 900) * 70;
-          ctx.strokeStyle = CAMP[lw.k].c;
-          ctx.lineWidth = 2;
-          ctx.globalAlpha = 1 - la / 900;
-          ctx.strokeRect(caoX - cs / 2 - g / 2, caoY - cs / 2 - g / 2, cs + g, cs + g);
-        }
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = la < 700 ? CAMP[lw.k].c : "#f0f6fc";
-        ctx.shadowColor = la < 900 ? CAMP[lw.k].c : "#f0f6fc55";
-        ctx.shadowBlur = la < 900 ? 18 : 10;
-        ctx.beginPath();
-        ctx.roundRect(caoX - cs / 2, caoY - cs / 2, cs, cs, 4);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.font = `700 13px ${mono()}`;
-        const ct = "cao",
-          ctw = ctx.measureText(ct).width;
-        ctx.fillStyle = "#0d1117cc";
-        ctx.fillRect(caoX - ctw / 2 - 4, caoY - cs / 2 - 24, ctw + 8, 17);
-        ctx.fillStyle = "#f0f6fc";
-        ctx.fillText(ct, caoX - ctw / 2, caoY - cs / 2 - 11);
-        // telemetry: only squares where an agent just worked (a campaign wave) report into the three sinks
-        if (work.length > 300) work.splice(0, work.length - 300);
-        if (live)
-          for (let q = 0, rate = 1 + Math.floor(u * 4); q < rate && work.length && parts.length < 220; q++) {
-            const w = work.splice((Math.random() * work.length) | 0, 1)[0];
-            const k = Math.random() < 0.4 ? 0 : Math.random() < 0.5 ? 1 : 2;
-            parts.push({ x: w.x, y: w.y, k, s: t, d: 900 + Math.random() * 600 });
-          }
-        parts = parts.filter(p => {
-          const v = (t - p.s) / p.d;
-          if (v >= 1) return ((tot[p.k] += SINKS[p.k].k * perSq * (2 + Math.random() * 4)), (hot[p.k] = t), false);
-          const x = p.x + (896 - p.x) * v * v,
-            y = p.y + (sinkY[p.k] - p.y) * (1 - (1 - v) ** 2);
-          ctx.fillStyle = SINKS[p.k].c;
-          ctx.globalAlpha = 0.35 + 0.65 * v;
-          ctx.beginPath();
-          ctx.arc(x, y, 2.5 + v * 2, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = 1;
-          return true;
-        });
-        // sinks → outcome cards
-        ctx.setLineDash([3, 7]);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#3d444d";
-        sinkY.forEach(y => outY.forEach(oy => (ctx.beginPath(), ctx.moveTo(1200, y), ctx.lineTo(1270, oy), ctx.stroke())));
-        if (live && t >= nextUp) {
-          nextUp = t + 160;
-          ups.push({ k: (Math.random() * 3) | 0, o: (Math.random() * 3) | 0, s: t });
-        }
-        ups = ups.filter(p => {
-          const v = (t - p.s) / 500;
-          if (v >= 1) return false;
-          ctx.fillStyle = SINKS[p.k].c;
-          ctx.beginPath();
-          ctx.arc(1200 + 70 * v, sinkY[p.k] + (outY[p.o] - sinkY[p.k]) * v, 3, 0, Math.PI * 2);
-          ctx.fill();
-          return true;
-        });
-        // the feedback lane: outcome cards ↓ lane ← fleet ↑
-        ctx.strokeStyle = "#56d4dd88";
-        ctx.lineWidth = 3;
-        ctx.setLineDash([10, 10]);
-        ctx.lineDashOffset = (t / 30) % 20;
-        ctx.beginPath();
-        ctx.moveTo(1270, outY[0]);
-        ctx.lineTo(LX, outY[0]);
-        ctx.lineTo(LX, LANE);
-        ctx.lineTo(GX, LANE);
-        ctx.lineTo(GX, GY + GH + 6);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.lineDashOffset = 0;
-        ctx.fillStyle = "#56d4dd";
-        ctx.beginPath();
-        (ctx.moveTo(GX, GY + GH + 2), ctx.lineTo(GX - 9, GY + GH + 16), ctx.lineTo(GX + 9, GY + GH + 16));
-        ctx.fill();
-        ctx.font = `600 16px ${mono()}`;
-        ctx.fillText("↺ feedback loop · campaigns ripple back into the fleet", GX + 24, LANE - 14);
-        if (live && r > 1400 && t >= nextBack) {
-          nextBack = t + 5000;
-          const k = ORDER[nWave % ORDER.length];
-          const pts = [
-            [1270, outY[k]],
-            [LX, outY[k]],
-            [LX, LANE],
-            [GX, LANE],
-            [GX, GY + GH],
-            [caoX, caoY],
-          ];
-          let L = 0;
-          const seg = pts.slice(1).map((q, i) => ((L += Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1])), L));
-          backs.push({ k, pts, seg, L, s: t, d: 1500 });
-          nWave++;
-        }
-        backs = backs.filter(p => {
-          const v = Math.min(1, (t - p.s) / p.d),
-            at = v * p.L;
-          let i = p.seg.findIndex(x => x >= at);
-          if (i < 0) i = p.seg.length - 1;
-          const s0 = i ? p.seg[i - 1] : 0,
-            w = (at - s0) / (p.seg[i] - s0 || 1);
-          const [ax, ay] = p.pts[i],
-            [bx, by] = p.pts[i + 1];
-          const x = ax + (bx - ax) * w,
-            y = ay + (by - ay) * w;
-          if (v >= 1) {
-            // a campaign reaches the CAO repository and ripples out from it; each wave costs less per repository than the last
-            const cost = 0.92 * 0.8 ** costs.length;
-            costs.push(cost);
-            waves.push({ x, y, k: p.k, s: t, cost });
-            if (waves.length > 10) waves.shift();
-            const bar = h("i", { style: "height:0" });
-            spark.append(bar);
-            if (spark.children.length > 9) spark.firstChild.remove();
-            requestAnimationFrame(() => (bar.style.height = `${(cost * 100).toFixed(0)}%`));
-            sfx.pop(p.k);
-            return false;
-          }
-          ctx.fillStyle = CAMP[p.k].c;
-          ctx.shadowColor = CAMP[p.k].c;
-          ctx.shadowBlur = 12;
-          ctx.beginPath();
-          ctx.arc(x, y, 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.shadowBlur = 0;
-          return true;
-        });
-        // label each fresh wave at its origin with its per-repository cost
-        ctx.font = `700 15px ${mono()}`;
-        for (const w of waves) {
-          const age = t - w.s;
-          if (age > 2600) continue;
-          ctx.globalAlpha = 1 - age / 2600;
-          ctx.fillStyle = "#0d1117cc";
-          const txt = `${CAMP[w.k].name} campaign · ${w.cost.toFixed(2)} AIC/repo`;
-          const tw = ctx.measureText(txt).width;
-          const lx = Math.min(GW - tw - 12, Math.max(4, w.x - tw / 2));
-          ctx.fillRect(lx - 6, w.y + 24, tw + 12, 24);
-          ctx.fillStyle = CAMP[w.k].c;
-          ctx.fillText(txt, lx, w.y + 42);
-          ctx.globalAlpha = 1;
-        }
-        sinkEls.forEach((s, i) => {
-          s.v.textContent = `${fmt(tot[i])} ${SINKS[i].unit}`;
-          s.e.classList.toggle("hot", t - hot[i] < 160);
-        });
-        const cost = costs.length ? costs[costs.length - 1] : 0;
-        outEls[0].v.textContent = costs.length ? "✓ within budget" : "budget set";
-        outEls[1].v.textContent = `${Math.round((upd / sq) * 100)}% current`;
-        outEls[2].v.textContent = `${fmt(dirty * perSq)} drifted`;
-        vals[0].textContent = `${Math.round((1 - dirty / sq) * 100)}%`;
-        vals[1].textContent = fmt(landed);
-        vals[2].textContent = costs.length > 1 ? `−${Math.round((1 - cost / costs[0]) * 100)}%` : "—";
+        draw();
       },
       el,
     });
