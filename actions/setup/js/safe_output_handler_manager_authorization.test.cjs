@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { createRequire } from "node:module";
 
@@ -67,6 +68,33 @@ function deny() {
 }
 
 describe("manager prepared authorization boundary", () => {
+  it.each(["add_labels", "remove_labels", "replace_label"])("binds and rechecks the shared selector for %s", async type => {
+    const handlerPath = require.resolve(`./${type}.cjs`);
+    const helperPath = require.resolve("./label_target_helpers.cjs");
+    const hash = data => createHash("sha256").update(data).digest("hex");
+    const expectedDigest = protocol.canonicalDigest([hash(fs.readFileSync(handlerPath)), hash(fs.readFileSync(helperPath))]);
+    const factory = vi.spyOn(require(handlerPath), "main").mockResolvedValue(vi.fn());
+    const readFile = fs.readFileSync.bind(fs);
+    let changed = false;
+    vi.spyOn(fs, "readFileSync").mockImplementation((file, ...options) => {
+      const contents = readFile(file, ...options);
+      return file === helperPath && changed ? Buffer.concat([Buffer.from(contents), Buffer.from("\n// changed")]) : contents;
+    });
+    const authorize = allow();
+    const allowed = authorize.getMockImplementation();
+    authorize.mockImplementation(async input => {
+      expect(input.invocation.output.implementation_digest).toBe(expectedDigest);
+      changed = true;
+      return allowed(input);
+    });
+    const handlers = await loadHandlers({ [type]: { authorization: requirement, target: "*" } });
+    const { results } = await processMessages(handlers, [{ type, item_number: 21 }]);
+
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(factory).not.toHaveBeenCalled();
+    expect(results[0]).toMatchObject({ success: false, error: expect.stringContaining("Safe-output implementation changed after preparation") });
+  });
+
   it("defers an MCP duplicate alias before authorization until its canonical issue is produced", async () => {
     const authorize = allow();
     const producerObservations = [];
