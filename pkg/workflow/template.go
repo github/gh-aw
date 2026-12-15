@@ -133,7 +133,7 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 		fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: \"%s\"\n", data.EngineConfig.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	engineID := resolveActivationEngineID(data)
-	baseDir := engineConfigBaseDirForRegistry(c.engineRegistry, engineID)
+	baseDir := c.engineConfigBaseDir(engineID)
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_DIR", path.Join(baseDir, "agents")))
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_EXT", parser.GetEngineSubAgentExt(engineID)))
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_DIR", path.Join(baseDir, "skills")))

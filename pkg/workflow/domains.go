@@ -605,10 +605,10 @@ func resolveEngineNetworkDomains(network *EngineNetworkDefinition, model string)
 }
 
 // engineDeclaredNetworkDomains returns the declarative default domains for a
-// built-in behavior-defined engine, or nil when the
+// behavior-defined engine in the supplied registry, or nil when the
 // engine is unknown or declares no behaviors.network block.
-func engineDeclaredNetworkDomains(engineID string, model string) ([]string, error) {
-	engine, err := builtinRegistry().GetEngine(strings.ToLower(engineID))
+func engineDeclaredNetworkDomains(registry *EngineRegistry, engineID string, model string) ([]string, error) {
+	engine, err := registry.GetEngine(strings.ToLower(engineID))
 	if err != nil {
 		return nil, nil
 	}
@@ -641,6 +641,10 @@ var engineDefaultDomains = map[constants.EngineName][]string{
 // Falls back to an empty default domain list for unknown engines.
 // Returns an error if the model string is malformed (e.g. a leading slash).
 func GetDefaultDomainsForEngine(engine constants.EngineName, model string) ([]string, error) {
+	return defaultDomainsForEngine(GetGlobalEngineRegistry, engine, model)
+}
+
+func defaultDomainsForEngine(registry func() *EngineRegistry, engine constants.EngineName, model string) ([]string, error) {
 	if engine == constants.PiEngine {
 		return getPiDefaultDomains(model)
 	}
@@ -649,7 +653,7 @@ func GetDefaultDomainsForEngine(engine constants.EngineName, model string) ([]st
 		return domains, nil
 	}
 
-	return engineDeclaredNetworkDomains(string(engine), model)
+	return engineDeclaredNetworkDomains(registry(), string(engine), model)
 }
 
 // GetAllowedDomainsForEngineWithModel merges NetworkPermissions, Playwright
@@ -668,11 +672,11 @@ func GetAllowedDomainsForEngineWithModel(engine constants.EngineName, model stri
 // panics if the model is malformed. It is intended for call sites where the model has
 // already been validated and an error represents an internal invariant violation (BUG).
 func mustGetAllowedDomainsForEngineWithModel(engine constants.EngineName, model string, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) string {
-	result, err := GetAllowedDomainsForEngineWithModel(engine, model, network, tools, entries)
+	_, err := defaultDomainsForEngine(builtinRegistry, engine, model)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: invalid model %q reached domain computation (should have been caught by validation): %v", model, err))
 	}
-	return result
+	return mergeDomainsWithNetworkToolsAndRuntimes(nil, network, tools, entries)
 }
 
 // GetAllowedDomainsForEngine merges NetworkPermissions,
@@ -936,7 +940,7 @@ func validateDomainEngineModel(data *WorkflowData) (string, error) {
 	if data.EngineConfig != nil {
 		model = data.Model
 	}
-	_, err := GetDefaultDomainsForEngine(constants.EngineName(engineID), model)
+	_, err := defaultDomainsForEngine(builtinRegistry, constants.EngineName(engineID), model)
 	return engineID, err
 }
 

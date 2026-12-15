@@ -214,7 +214,7 @@ func connectorTriggerConfigResult(accumulated *ConnectorTriggerConfigError) erro
 // locateConnectorTriggerConfigError attaches file and YAML positions. Paths
 // are located against the original frontmatter text, which still contains the
 // selection keys that connector normalization consumes.
-func (c *Compiler) locateConnectorTriggerConfigError(err error, path string, result *parser.FrontmatterResult, content string) {
+func locateConnectorTriggerConfigError(err error, path string, result *parser.FrontmatterResult, content string) {
 	var configErr *ConnectorTriggerConfigError
 	if !errors.As(err, &configErr) {
 		return
@@ -229,7 +229,6 @@ func (c *Compiler) locateConnectorTriggerConfigError(err error, path string, res
 	}
 	for index := range configErr.Triggers {
 		trigger := &configErr.Triggers[index]
-		trigger.CompilerVersion = c.version
 		if path != "" {
 			trigger.Workflow = workflowName
 		}

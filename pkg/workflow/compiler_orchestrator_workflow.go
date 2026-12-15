@@ -173,6 +173,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
+	ctx.workflowData.engineRuntime = engineSetup.agenticEngine
 	ctx.workflowData.engineCatalog = c.engineCatalog
 	ctx.workflowData.SourceDocument = ctx.document
 	return nil

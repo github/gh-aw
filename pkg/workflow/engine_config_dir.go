@@ -9,11 +9,20 @@ import (
 var engineConfigDirLog = logger.New("workflow:engine_config_dir")
 
 // engineConfigBaseDir returns the base config directory for the given engine ID,
-// determined by looking up the built-in engine and reading the first
+// determined by looking up the registered engine and reading the first
 // AgentManifestPathPrefix from the AgentFileProvider interface.
 // Falls back to ".github" when the engine is not found or provides no path prefixes.
 func engineConfigBaseDir(engineID string) string {
-	return engineConfigBaseDirForRegistry(builtinRegistry(), engineID)
+	return engineConfigBaseDirForRegistry(GetGlobalEngineRegistry(), engineID)
+}
+
+func (c *Compiler) engineConfigBaseDir(engineID string) string {
+	if c.engineCatalog != nil {
+		if def := c.engineCatalog.Get(engineID); def != nil && def.RuntimeID != "" {
+			engineID = def.RuntimeID
+		}
+	}
+	return engineConfigBaseDirForRegistry(c.engineRegistry, engineID)
 }
 
 func engineConfigBaseDirForRegistry(registry *EngineRegistry, engineID string) string {

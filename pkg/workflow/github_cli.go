@@ -71,10 +71,15 @@ func setupGHCommand(ctx context.Context, args ...string) *exec.Cmd {
 	}
 	if ghHost == "" {
 		defaultHost := requestDefaultGHHost(ctx)
-		if defaultHost != "" && defaultHost != "github.com" && cmd.Env == nil {
-			cmd.Env = filteredGHCLIEnv(ghToken, githubToken, ghHost)
+		_, compilerScoped := ctx.Value(defaultGHHostKey{}).(string)
+		if defaultHost == "github.com" && compilerScoped {
+			forceGitHubComGHEnv(ctx, cmd)
+		} else if defaultHost != "" && defaultHost != "github.com" {
+			if cmd.Env == nil {
+				cmd.Env = filteredGHCLIEnv(ghToken, githubToken, ghHost)
+			}
+			SetGHHostEnv(cmd, defaultHost)
 		}
-		SetGHHostEnv(cmd, defaultHost)
 	}
 
 	return cmd

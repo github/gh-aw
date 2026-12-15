@@ -71,11 +71,12 @@ type WorkflowData struct {
 	CompiledPromptMarkdown        []string               // Actual compiler-substituted prompt templates for runtime metadata provenance
 	SubAgentModels                []parser.SubAgentModel // models declared by inline and imported sub-agents
 	SubAgents                     []parser.InlineSubAgent
-	Model                         string                  // Top-level LLM model override (from frontmatter model: field or imports)
-	EngineConfig                  *EngineConfig           // Extended engine configuration
-	sandboxedAgentStepCount       int                     // Number of already numbered steps in the parsed agent sections.
-	engineCatalog                 *EngineCatalog          // Read-only after parse, including imported detector runtimes.
-	engineDefinition              *EngineDefinition       // Per-workflow metadata, retained across batch compiler registry resets
+	Model                         string            // Top-level LLM model override (from frontmatter model: field or imports)
+	EngineConfig                  *EngineConfig     // Extended engine configuration
+	sandboxedAgentStepCount       int               // Number of already numbered steps in the parsed agent sections.
+	engineCatalog                 *EngineCatalog    // Read-only after parse, including imported detector runtimes.
+	engineDefinition              *EngineDefinition // Per-workflow metadata, retained across batch compiler registry resets
+	engineRuntime                 CodingAgentEngine
 	webFetchFallback              bool                    // Resolved engine preference for MCP detection and manifest generation
 	AgentFile                     string                  // Path to custom agent file (from imports)
 	AgentImportSpec               string                  // Original import specification for agent file (e.g., "owner/repo/path@ref")

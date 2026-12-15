@@ -29,6 +29,7 @@ type EngineRun struct {
 	WorkflowID                     string
 	EngineConfig                   *EngineConfig
 	engineDefinition               *EngineDefinition
+	engineRuntime                  CodingAgentEngine
 	Model                          string
 	PromptPath                     string
 	Slices                         engineRunSlices
@@ -105,6 +106,16 @@ func engineSettings(input engineInput) *EngineRun {
 
 func (run *EngineRun) engineSettings() *EngineRun { return run }
 
+func (run *EngineRun) resolvedRuntime() CodingAgentEngine {
+	if run == nil {
+		return nil
+	}
+	if run.engineRuntime != nil {
+		return run.engineRuntime
+	}
+	return builtinEngine(ResolveEngineID(run))
+}
+
 func (run *EngineRun) emittedVersion() string {
 	if run != nil && run.compiledVersion != "" {
 		return run.compiledVersion
@@ -123,7 +134,7 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 	s := &data.Slices
 	run := &EngineRun{
 		phase: runPhaseAgent, Name: data.Name, WorkflowID: data.WorkflowID,
-		EngineConfig: data.EngineConfig, engineDefinition: data.engineDefinition, Model: data.Model,
+		EngineConfig: data.EngineConfig, engineDefinition: data.engineDefinition, engineRuntime: data.engineRuntime, Model: data.Model,
 		PromptPath: constants.AwPromptsFile, Env: data.Env,
 		Tools: data.Tools, webFetchFallback: data.webFetchFallback,
 		ToolsTimeout: data.ToolsTimeout, ToolsStartupTimeout: data.ToolsStartupTimeout,

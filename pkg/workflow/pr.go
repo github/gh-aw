@@ -76,22 +76,25 @@ func resolveAgentManifestPaths(registry *EngineRegistry, data *WorkflowData) (fo
 	folders = append(folders, ambientFolders(data)...)
 	files = []string{"AGENTS.md"}
 
-	if registry != nil {
+	var engine CodingAgentEngine
+	if data != nil {
+		engine = data.engineRuntime
+	}
+	if engine == nil && registry != nil {
 		engineID := strings.ToLower(resolveActivationEngineID(data))
-		engine, err := registry.GetEngine(engineID)
+		var err error
+		engine, err = registry.GetEngine(engineID)
 		if err != nil {
-			engine, err = registry.GetEngineByPrefix(engineID)
+			engine, _ = registry.GetEngineByPrefix(engineID)
 		}
-		if err == nil {
-			if provider, ok := engine.(AgentFileProvider); ok {
-				for _, prefix := range provider.GetAgentManifestPathPrefixes() {
-					if folder := strings.TrimSuffix(prefix, "/"); folder != "" {
-						folders = append(folders, folder)
-					}
-				}
-				files = append(files, provider.GetAgentManifestFiles()...)
+	}
+	if provider, ok := engine.(AgentFileProvider); ok {
+		for _, prefix := range provider.GetAgentManifestPathPrefixes() {
+			if folder := strings.TrimSuffix(prefix, "/"); folder != "" {
+				folders = append(folders, folder)
 			}
 		}
+		files = append(files, provider.GetAgentManifestFiles()...)
 	}
 
 	return sortedUniqueStrings(folders), sortedUniqueStrings(files)

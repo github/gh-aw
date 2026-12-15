@@ -132,7 +132,7 @@ func (c *Compiler) generateDeferredPromptSubstitutionStep(yaml *strings.Builder,
 	if data.EngineConfig != nil {
 		engineID = data.EngineConfig.ID
 	}
-	baseDir := engineConfigBaseDirForRegistry(c.engineRegistry, engineID)
+	baseDir := c.engineConfigBaseDir(engineID)
 	generatePlaceholderSubstitutionScript(yaml, c.compileState.deferredPromptExpressions, "      ",
 		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "agents"), Extension: parser.GetEngineSubAgentExt(engineID)},
 		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "skills"), Extension: engineInlineSkillExt(engineID)},

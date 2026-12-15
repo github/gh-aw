@@ -227,7 +227,7 @@ func (c *Compiler) addActivationSkillInstallSteps(ctx *activationJobBuildContext
 	}
 
 	engineID := resolveActivationEngineID(ctx.data)
-	skillDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "skills")
+	skillDir := path.Join(c.engineConfigBaseDir(engineID), "skills")
 	skillInstallAgentName := ""
 	if engine, err := c.engineRegistry.GetEngine(strings.ToLower(engineID)); err == nil {
 		skillInstallAgentName = engine.GetGHSkillAgentName()
