@@ -2835,6 +2835,7 @@ jobs:
       actions: read # Read workflow runs and artifacts for workflow context.
     timeout-minutes: 10
     env:
+      GH_AW_CLAIM_ADAPTER_STAGED: "false"
       GH_AW_OTEL_METRICS: ""
       GH_AW_OTLP_ALL_HEADERS: ""
       GH_AW_OTLP_ENDPOINTS: ""

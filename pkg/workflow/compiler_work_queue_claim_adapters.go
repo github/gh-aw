@@ -89,31 +89,34 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 	}
 	for rawName, config := range data.SafeOutputs.Jobs {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
-			if (config.Permissions["id-token"] == "none" || config.RawPermissions == "read-all") && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), config.Staged) {
+			if data.SafeOutputs.AuthorizationRequirements[name] != nil && (config.Permissions["id-token"] == "none" || config.RawPermissions == "read-all") && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), config.Staged) {
 				return nil, nil, fmt.Errorf("safe-output job %q authorization requires id-token: write", name)
 			}
 			return config, config.Staged, nil
 		}
 	}
+	if name == "raw_steps" && data.SafeOutputs.AuthorizationRequirements[name] == nil {
+		return data.SafeOutputs.Steps, nil, nil
+	}
 	return nil, nil, fmt.Errorf("safe-output %q has no configured Claim adapter executor", name)
 }
 
 func (c *Compiler) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, job *Job, implementation map[string]any) ([]string, error) {
-	if data.SafeOutputs.AuthorizationRequirements[name] == nil {
-		return nil, nil
-	}
 	configuration, staged, err := workQueuePreparedAuthorizationConfig(data, name)
 	if err != nil {
 		return nil, err
-	}
-	implementation["configuration"] = configuration
-	if !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), staged) {
-		job.Permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
 		job.Env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
 	}
 	job.Env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprintf("%q", fmt.Sprint(authorizationStagedValue(staged)))
+	if data.SafeOutputs.AuthorizationRequirements[name] == nil {
+		return nil, nil
+	}
+	implementation["configuration"] = configuration
+	if !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), staged) {
+		job.Permissions.Set(PermissionIdToken, PermissionWrite)
+	}
 	return c.buildAuthorizationGateStep(data, name, "job", implementation, staged, authorizationGateOptions{
 		OutputPath: "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}",
 		Condition:  "steps.claim_adapter_context.outputs.active == 'true'",

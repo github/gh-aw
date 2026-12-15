@@ -1416,7 +1416,12 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
   const batchDigest = authorizationConfigured ? sourceBatch?.digest || protocol.canonicalDigest(originalMessages) : null;
   const stagedFor = (type, message = null) => isStagedMode(trustedConfig) || isStagedMode(trustedDescriptor(trustedConfig, type, message));
   // A staged routed continuation previews only; its handler never runs.
-  const previewOnly = (type, message) => !!effectiveAuthorization(trustedConfig, type, message) || scriptTypes.has(type) || actionTypes.has(type) || (type === "request_continuation" && isRoutedContinuation(trustedConfig));
+  const previewOnly = (type, message) =>
+    !!effectiveAuthorization(trustedConfig, type, message) ||
+    scriptTypes.has(type) ||
+    actionTypes.has(type) ||
+    ["prepared", "script"].includes(trustedConfig.claim_adapters?.[type]?.mode) ||
+    (type === "request_continuation" && isRoutedContinuation(trustedConfig));
 
   // Claim effects recorded during an invocation carry its safe-output type.
   function executeInvocation(type, index, message, resolvedTemporaryIds, temporaryIdMap, handler, phase = "primary") {
