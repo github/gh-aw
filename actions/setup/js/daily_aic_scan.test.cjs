@@ -126,7 +126,7 @@ describe("concurrent daily AIC resolution", () => {
     expect([...readScanCache(fs.readFileSync(cachePath, "utf8"), repository, 7, now).keys()][0]).toBe(2);
   });
 
-  it.each(["quota", "fatal"])("stops scheduling on a %s error and persists in-flight successes", async kind => {
+  it.each(["quota", "headerless quota", "fatal"])("stops scheduling on a %s error and persists in-flight successes", async kind => {
     const f = fixture(Array.from({ length: 7 }, (_, index) => run(index + 1)));
     const fail = Promise.withResolvers();
     const finish = Promise.withResolvers();
@@ -136,7 +136,10 @@ describe("concurrent daily AIC resolution", () => {
         await fail.promise;
         if (kind === "fatal") throw apiError(404, {}, "required evidence not found");
         try {
-          await f.budget.request(async () => ({ ...response({}), headers: { "x-ratelimit-remaining": "100" } }));
+          await f.budget.request(async () => {
+            if (kind === "headerless quota") throw apiError(403, {}, "API rate limit exceeded for installation");
+            return { ...response({}), headers: { "x-ratelimit-remaining": "100" } };
+          });
         } catch (error) {
           // Other workers must stop taking runs even before this error reaches the pool.
           await propagate.promise;
@@ -148,13 +151,13 @@ describe("concurrent daily AIC resolution", () => {
     });
 
     const pending = scanDailyAIC(f);
-    const rejected = expect(pending).rejects.toThrow(kind === "quota" ? "preserve GitHub API quota" : "required evidence not found");
+    const rejected = expect(pending).rejects.toThrow(kind === "fatal" ? "required evidence not found" : kind === "quota" ? "preserve GitHub API quota" : "API rate limit exceeded for installation");
     await vi.waitFor(() => expect(f.getRunAIC).toHaveBeenCalledTimes(5));
     fail.resolve();
     await new Promise(setImmediate);
-    if (kind === "quota") {
+    if (kind !== "fatal") {
       const read = vi.fn(async () => response({}));
-      await expect(f.budget.request(read)).rejects.toMatchObject({ code: "DAILY_AIC_QUOTA_STOP" });
+      await expect(f.budget.request(read)).rejects.toBe(f.budget.quotaStop);
       expect(read).not.toHaveBeenCalled();
     }
     finish.resolve();

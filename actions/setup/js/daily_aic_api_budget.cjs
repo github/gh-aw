@@ -151,6 +151,7 @@ function createAPIBudget(reserve = 100) {
           }
           return response;
         } catch (error) {
+          if (isQuotaError(error)) quotaStop ??= error;
           const transient = isTransientError(error);
           const status = getErrorStatus(error) || null;
           if (attempt >= 2 || !transient) {

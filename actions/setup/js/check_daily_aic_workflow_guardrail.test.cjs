@@ -41,6 +41,16 @@ describe("check_daily_aic_workflow_guardrail", () => {
     }
   });
 
+  it.each([{ status: "completed" }, { status: "in_progress", run_attempt: 1 }, { status: "completed", conclusion: "success", run_attempt: 1 }])("inspects jobs when the skipped first-attempt shortcut does not apply: %j", async overrides => {
+    vi.stubGlobal("core", { info: vi.fn() });
+    const listJobsForWorkflowRun = vi.fn(async () => ({ status: 200, data: { jobs: [] } }));
+    const inspection = { github: { rest: { actions: { listJobsForWorkflowRun } } }, budget: apiBudget.createAPIBudget() };
+    const run = { id: 1, conclusion: "skipped", ...overrides };
+
+    await expect(exports.getRunAIC({}, run.id, "synthetic", "example", "project", run, inspection)).resolves.toBe(0);
+    expect(listJobsForWorkflowRun).toHaveBeenCalledOnce();
+  });
+
   it("fails closed for the repo-memory backend unless explicitly enabled", async () => {
     const outputs = {};
     const setFailed = vi.fn();
