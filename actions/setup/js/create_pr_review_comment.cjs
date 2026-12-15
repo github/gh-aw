@@ -372,12 +372,15 @@ async function main(config = {}) {
       }
     }
 
-    buffer.setReviewContext({
-      repo: itemRepo,
-      repoParts: repoParts,
-      pullRequestNumber: pullRequestNumber,
-      pullRequest: pullRequest,
-    });
+    buffer.setReviewContext(
+      {
+        repo: itemRepo,
+        repoParts: repoParts,
+        pullRequestNumber: pullRequestNumber,
+        pullRequest: pullRequest,
+      },
+      githubClient
+    );
 
     // Buffer the comment instead of posting it individually
     const rawBody = sanitizeContent(commentItem.body.trim(), { allowedAliases: allowedMentionAliases, maxMentions });
