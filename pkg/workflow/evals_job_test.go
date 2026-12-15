@@ -49,7 +49,7 @@ func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		WorkflowID: "example",
-		Slices:     FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true}},
+		Slices:     FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}}},
 	}
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)

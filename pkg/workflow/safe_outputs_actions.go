@@ -300,7 +300,7 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 		return nil
 	}
 
-	actionYAML, err := fetchRemoteActionYAML(metadataRef.Repo, metadataRef.Subdir, fetchRef)
+	actionYAML, err := fetchRemoteActionYAML(c.requestContext(), metadataRef.Repo, metadataRef.Subdir, fetchRef)
 	if err != nil {
 		safeOutputActionsLog.Printf("Warning: failed to fetch action.yml for %q (%s): %v", actionName, config.Uses, err)
 	}
@@ -334,7 +334,7 @@ func extractSHAFromPinnedRef(pinned string) string {
 
 // fetchRemoteActionYAML fetches and parses action.yml from a GitHub repository.
 // It tries both action.yml and action.yaml filenames.
-func fetchRemoteActionYAML(repo, subdir, ref string) (*actionYAMLFile, error) {
+func fetchRemoteActionYAML(parent context.Context, repo, subdir, ref string) (*actionYAMLFile, error) {
 	for _, filename := range []string{"action.yml", "action.yaml"} {
 		var contentPath string
 		if subdir != "" {
@@ -350,7 +350,7 @@ func fetchRemoteActionYAML(repo, subdir, ref string) (*actionYAMLFile, error) {
 		// defer cancel() runs when the literal returns (not when the outer function returns),
 		// avoiding a defer-inside-loop resource-lifecycle issue.
 		output, err := func() ([]byte, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 			defer cancel()
 			cmd := ExecGHContext(ctx, "api", apiPath, "--jq", ".content")
 			return cmd.Output()

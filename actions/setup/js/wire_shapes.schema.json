@@ -989,7 +989,8 @@
       "properties": {
         "concurrency": true,
         "max_attempts": true,
-        "mode": true
+        "mode": true,
+        "deadline": true
       },
       "required": [
         "concurrency",
@@ -1160,7 +1161,8 @@
         "subject": true,
         "tracker": true,
         "replacement_of": true,
-        "continuation": true
+        "continuation": true,
+        "deadline": true
       },
       "required": [
         "kind",
@@ -1231,10 +1233,12 @@
         "state": true,
         "position": true,
         "attempts": true,
+        "admitted_at": true,
         "subject": true,
         "tracker": true,
         "replacement_of": true,
         "continuation": true,
+        "deadline": true,
         "claim_id": true,
         "completion_id": true,
         "effects": true,
@@ -1255,7 +1259,8 @@
         "depends_on",
         "state",
         "position",
-        "attempts"
+        "attempts",
+        "admitted_at"
       ],
       "additionalProperties": false
     },

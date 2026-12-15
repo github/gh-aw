@@ -159,7 +159,7 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Print("Adding activation artifact upload step")
 	engineID := resolveActivationEngineID(ctx.data)
-	skillInventoryEnabled := hasSkillInventory(ctx.data)
+	skillInventoryEnabled := hasSkillInventory(ctx.data, c.effectiveUseSamples(ctx.data))
 	if skillInventoryEnabled {
 		c.addActivationSkillInventoryStep(ctx, engineID)
 	}
@@ -193,7 +193,7 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-template.txt\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-import-tree.json\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-literal-values.json\n")
-	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data) {
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.effectiveUseSamples(ctx.data)) {
 		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/system-prompt-handoff\n")
 	}
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/"+constants.GithubRateLimitsFilename.String()+"\n")
@@ -203,11 +203,11 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	}
 	// Include the engine-specific sub-agent staging directory only when inline agents are enabled.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), ctx.data) {
-		subAgentDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "agents")
+		subAgentDir := path.Join(c.engineConfigBaseDir(engineID), "agents")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("            /tmp/gh-aw/%s\n", subAgentDir))
 	}
 	if skillInventoryEnabled {
-		skillDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "skills")
+		skillDir := path.Join(c.engineConfigBaseDir(engineID), "skills")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("            /tmp/gh-aw/%s\n", skillDir))
 		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/skill_inventory.json\n")
 	}
@@ -215,14 +215,14 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	ctx.steps = append(ctx.steps, "          retention-days: 1\n")
 }
 
-func hasSkillInventory(data *WorkflowData) bool {
+func hasSkillInventory(data *WorkflowData, useSamples ...bool) bool {
 	return data != nil && (data.Slices.Skills.Enabled() ||
 		isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) ||
-		(systemPromptMode(data) != "" && lazySystemPromptSupported(data)))
+		(systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples...)))
 }
 
 func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContext, engineID string) {
-	skillDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "skills")
+	skillDir := path.Join(c.engineConfigBaseDir(engineID), "skills")
 	ctx.steps = append(ctx.steps,
 		"      - name: Inventory installed skills\n",
 		"        if: success() || failure()\n",
@@ -230,7 +230,7 @@ func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContex
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir),
 	)
-	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data) {
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.effectiveUseSamples(ctx.data)) {
 		ctx.steps = append(ctx.steps,
 			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", "${{ steps.create-system-prompt.outputs.mode }}"),
 			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"),
@@ -258,7 +258,7 @@ func (c *Compiler) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 		"        id: work_queue_snapshot\n",
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
 	)
-	ctx.steps = append(ctx.steps, workQueuePolicyEnvironment(ctx.data)...)
+	ctx.steps = append(ctx.steps, c.workQueuePolicyEnvironment(ctx.data)...)
 	if workQueueRequiresAssignment(ctx.data) {
 		var staged *TemplatableBool
 		if ctx.data.SafeOutputs != nil {

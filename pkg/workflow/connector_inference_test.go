@@ -175,7 +175,7 @@ func TestConnectorInferenceAllowsLearningOptOut(t *testing.T) {
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	require.Equal(t, "gpt-5.2", data.Model)
-	require.False(t, data.Slices.ModelPolicy.AdaptiveRouting)
+	require.False(t, data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
 }
 
 func TestConnectorInferenceAutoAllowsSelectedProfileHosts(t *testing.T) {

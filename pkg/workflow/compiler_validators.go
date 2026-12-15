@@ -166,7 +166,7 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection.engine.features is not supported; configure engine.features on the main engine", nil)
 		}
 	}
-	if c.dryRun {
+	if c.activePolicy(workflowData).DryRun {
 		if err := validateDryRunFeatures(features); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
@@ -255,26 +255,31 @@ func isUnsupportedDaybreakBlueVersion(version string) bool {
 // permission requirement, and dispatch/call-workflow configurations.
 // workflowPermissions is the *Permissions value returned by validatePermissions.
 func (c *Compiler) validateToolConfiguration(workflowData *WorkflowData, markdownPath string, workflowPermissions *Permissions) error {
-	if err := c.validateBundledDetectionEngine(workflowData); err != nil {
+	if !c.activePolicy(workflowData).DryRun && explicitlyDisablesAuthorizationOIDC(workflowData.SafeOutputs) {
+		err := errors.New("safe-output authorization requires id-token: write; remove safe-outputs.id-token: none")
+		return formatCompilerError(markdownPath, "error", err.Error(), err)
+	}
+	runtimeData := c.applyCompileTimeSamplesPolicy(workflowData)
+	if err := c.validateBundledDetectionEngine(runtimeData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateEngineCooldown(workflowData.EngineConfig); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	c.warnLegacyBehaviorInstallationCooldown(workflowData, markdownPath)
-	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
-		if err := validateEngineCooldown(workflowData.SafeOutputs.ThreatDetection.EngineConfig); err != nil {
+	if runtimeData.SafeOutputs != nil && runtimeData.SafeOutputs.ThreatDetection != nil {
+		if err := validateEngineCooldown(runtimeData.SafeOutputs.ThreatDetection.EngineConfig); err != nil {
 			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection: "+err.Error(), err)
 		}
 	}
-	if cfg := workflowData.SafeOutputs; cfg != nil && cfg.CreateIssueArtifact != nil && (!IsDetectionJobEnabled(cfg) || cfg.ThreatDetection.EngineDisabled) {
+	if cfg := runtimeData.SafeOutputs; cfg != nil && cfg.CreateIssueArtifact != nil && (!IsDetectionJobEnabled(cfg) || cfg.ThreatDetection.EngineDisabled) {
 		return formatCompilerError(markdownPath, "error", "safe-outputs.create-issue-artifact requires threat detection with an AI engine enabled", nil)
 	}
 	workflowLog.Printf("Validating release checksum pins")
-	if err := c.validateReleaseIntegrityPins(workflowData); err != nil {
+	if err := c.validateReleaseIntegrityPins(runtimeData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.validateEngineReleaseCooldowns(workflowData, markdownPath); err != nil {
+	if err := c.validateEngineReleaseCooldowns(runtimeData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateExperimentalSubagentModels(workflowData); err != nil {
@@ -304,7 +309,7 @@ func (c *Compiler) validateToolConfiguration(workflowData *WorkflowData, markdow
 	if err := c.resolveFrontmatterPluginRefs(workflowData); err != nil {
 		return err
 	}
-	if err := c.validateThreatDetectionSandboxRequirement(workflowData, markdownPath); err != nil {
+	if err := c.validateThreatDetectionSandboxRequirement(runtimeData, markdownPath); err != nil {
 		return err
 	}
 	if err := c.validateGitHubToolsAndPermissions(workflowData, markdownPath, workflowPermissions); err != nil {
@@ -373,7 +378,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		{logMessage: "Validating max-daily-ai-credits frontmatter", validateFn: func() error { return validateDailyAICredits(workflowData) }},
 		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData) }},
 		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData) }},
-		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(workflowData) }},
+		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(c.applyCompileTimeSamplesPolicy(workflowData)) }},
 		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData) }},
 		{logMessage: "Validating OTLP metrics URLs", validateFn: func() error { return validateOTLPMetricsURLs(workflowData) }},
 		{logMessage: "Validating default AI credits pricing values", validateFn: func() error { return validateDefaultAiCreditsPricing(workflowData) }},
@@ -391,7 +396,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		c.IncrementWarningCount()
 	}
 	workflowLog.Printf("Validating BYOK provider host firewall coverage")
-	if err := c.validateBYOKProviderHostAllowlist(workflowData, markdownPath); err != nil {
+	if err := c.validateBYOKProviderHostAllowlist(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
 		return err
 	}
 	workflowLog.Printf("Validating cross-repo checkout paths")
@@ -520,7 +525,7 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 		c.IncrementWarningCount()
 	}
 	c.emitSandboxRuntimeWarnings(workflowData, markdownPath)
-	c.warnClaudeCopilotDetectionSettingsOverride(workflowData, markdownPath)
+	c.warnClaudeCopilotDetectionSettingsOverride(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath)
 	c.emitContextWindowSupportWarning(workflowData)
 	c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
@@ -1108,7 +1113,7 @@ func validateAzureWIFEngineAuth(workflowData *WorkflowData) error {
 // succeeds without performing the configured operation — a failure mode that is
 // otherwise only visible by inspecting `GH_AW_SAMPLES` in the lock file.
 func (c *Compiler) emitSamplesCoverageWarnings(workflowData *WorkflowData, markdownPath string) {
-	if workflowData == nil || !workflowData.Slices.WorkflowPolicy.UseSamples {
+	if workflowData == nil || !c.effectiveUseSamples(workflowData) {
 		return
 	}
 	missing := safeOutputsMissingSamples(workflowData.SafeOutputs)

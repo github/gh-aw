@@ -152,7 +152,7 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 				assert.NotContains(t, generated, "GH_AW_EXPERIMENTS_BROKER_URL")
 				assert.NotContains(t, extractJobSection(generated, "conclusion"), "/tmp/gh-aw/usage/activity/experiment-results.json")
 				if tc.storage == "broker" {
-					assert.NotContains(t, activation.Permissions, "id-token", "admission=%v dryRun=%v safeOutputBroker=%v", data.Slices.RunGating.Admission, data.DryRun, usesTokenBrokerSafeOutputs(data))
+					assert.NotContains(t, activation.Permissions, "id-token", "admission=%v dryRun=%v safeOutputBroker=%v", data.Slices.RunGating.Admission, tc.dryRun, usesTokenBrokerSafeOutputs(data))
 				}
 			}
 			if tc.storage == "broker" {
@@ -420,8 +420,7 @@ func TestExperimentsBrokerDryRunPickerIsEphemeral(t *testing.T) {
 		Slices: FeatureSlices{Experiments: experiments.Config{
 			Storage:     experiments.StorageBroker,
 			Experiments: map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}},
-		}},
-		DryRun: true,
+		}.DryRun()},
 	}), "")
 	assert.Contains(t, steps, "pick_experiment.cjs")
 	assert.Contains(t, steps, "Upload experiment artifact")

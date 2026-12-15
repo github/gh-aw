@@ -51,11 +51,14 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 		return nil, errors.New("watch mode cannot be used in CI or Copilot coding agent environments")
 	}
 
+	config.defaultGHHost = workflow.GitHubCLIHost()
 	if os.Getenv("GH_HOST") == "" { //nolint:osgetenvlibrary
 		if detectedHost := getHostFromOriginRemote(); detectedHost != "github.com" && detectedHost != "" {
 			compileOrchestratorLog.Printf("Auto-detected GHES host from git remote: %s", detectedHost)
+			config.defaultGHHost = detectedHost
 			workflow.SetDefaultGHHost(detectedHost)
 		} else if detectedHost == "github.com" {
+			config.defaultGHHost = ""
 			workflow.SetDefaultGHHost("")
 		}
 	}

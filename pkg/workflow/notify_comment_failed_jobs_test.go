@@ -22,7 +22,7 @@ func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 		return strings.Join(steps, "")
 	}
 	require.NotContains(t, render(), "GH_AW_REPORT_EVALS_FAILURE")
-	data.Slices.ModelPolicy.AdaptiveRouting = true
+	data.Slices.ModelPolicy.AdaptiveSetting.Enabled = true
 	require.Contains(t, render(), "GH_AW_REPORT_EVALS_FAILURE: ${{ needs.agent.result == 'success' }}")
 	data.Slices.Evals = evals.Config{}
 	require.Contains(t, render(), `GH_AW_REPORT_EVALS_FAILURE: "false"`)

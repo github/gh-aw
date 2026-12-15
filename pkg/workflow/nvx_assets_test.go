@@ -83,15 +83,15 @@ func TestNVXDefaultGuestWorkDir(t *testing.T) {
 }
 
 func TestNVXAssetCollectionStep(t *testing.T) {
-	data := validNVXWorkflowData()
-	step := strings.Join(generateNVXAssetCollectionStep(data), "\n")
+	slots := buildNVXAgentSteps(nil, "", false)
+	require.Len(t, slots.afterAgent, 2)
+	step := strings.Join(slots.afterAgent[0], "\n")
 	assert.Contains(t, step, "if: always()")
 	assert.Contains(t, step, `nvx_assets.cjs" collect`)
-	data.Slices.WorkflowPolicy.UseSamples = true
-	assert.Nil(t, generateNVXAssetCollectionStep(data))
-	data.Slices.WorkflowPolicy.UseSamples = false
-	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
-	assert.Nil(t, generateNVXAssetCollectionStep(data))
+	assert.Contains(t, slots.afterAgent[1][0], "Remove staged NVX artifacts")
+	samples := buildNVXAgentSteps(nil, "", true)
+	assert.Equal(t, slots.beforeMCPSetup, samples.beforeMCPSetup)
+	assert.Equal(t, slots.afterAgent[1:], samples.afterAgent)
 }
 
 func TestNVXNpmEngineAssets(t *testing.T) {
@@ -153,8 +153,16 @@ func TestNVXBehaviorDefinedNpmEngineAssets(t *testing.T) {
 }
 
 func TestNVXCompiledAssetHandoff(t *testing.T) {
-	for _, policy := range []string{"workspace-only", "workspace-and-tool-cache"} {
-		t.Run(policy, func(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		policy     string
+		useSamples bool
+	}{
+		{name: "workspace-only", policy: "workspace-only"},
+		{name: "workspace-and-tool-cache", policy: "workspace-and-tool-cache"},
+		{name: "sample replay", policy: "workspace-only", useSamples: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			source := filepath.Join(dir, "nvx.md")
 			require.NoError(t, os.WriteFile(source, []byte(`---
@@ -175,21 +183,28 @@ sandbox:
       initramfs-path: /tmp/nvx/initramfs.cpio.gz
       artifact-manifest-path: /tmp/nvx/nvx-test-x86_64.manifest.json
       artifact-manifest-bundle-path: /tmp/nvx/nvx-test-x86_64.manifest.sigstore.jsonl
-      mount-policy: `+policy+`
+      mount-policy: `+tt.policy+`
 safe-outputs:
   noop:
 ---
 Read the workspace and report completion.
 `), 0600))
-			require.NoError(t, NewCompiler().CompileWorkflow(source))
+			require.NoError(t, NewFileCompiler(CompilerOptions{UseSamples: tt.useSamples}).CompileWorkflow(source))
 			lock, err := os.ReadFile(filepath.Join(dir, "nvx.lock.yml"))
 			require.NoError(t, err)
 			content := string(lock)
+			cleanupIndex := strings.Index(content, "name: Remove staged NVX artifacts")
+			if tt.useSamples {
+				replayIndex := strings.Index(content, "name: Replay safe-outputs samples (deterministic)")
+				require.NotEqual(t, -1, replayIndex, "expected the compiled sample replay step")
+				assert.Greater(t, cleanupIndex, replayIndex, "NVX cleanup must follow sample replay")
+				assert.NotContains(t, content, "name: Collect NVX guest outputs")
+				return
+			}
 			assert.Contains(t, content, nvxGuestRuntimeDir+"/actions/copilot_harness.cjs")
 			assert.Contains(t, content, "GH_AW_COPILOT_GUEST_LIBC: musl")
 			stageIndex := strings.Index(content, `nvx_assets.cjs" stage`)
 			collectIndex := strings.Index(content, "Collect NVX guest outputs")
-			cleanupIndex := strings.Index(content, "name: Remove staged NVX artifacts")
 			require.NotEqual(t, -1, stageIndex)
 			require.Greater(t, collectIndex, stageIndex)
 			require.Greater(t, cleanupIndex, collectIndex)

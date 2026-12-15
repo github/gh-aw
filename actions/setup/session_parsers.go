@@ -62,7 +62,7 @@ import (
 //go:embed js/messages_core.cjs
 //go:embed js/work_queue.cjs js/work_queue_cli.cjs
 //go:embed js/work_queue_mcp_server.cjs js/work_queue_replay.cjs js/work_queue_intents.cjs
-//go:embed js/work_queue_binding.cjs js/work_queue_policy.cjs js/work_queue_store.cjs js/work_queue_convert_v3.cjs
+//go:embed js/work_queue_binding.cjs js/work_queue_policy.cjs js/work_queue_store.cjs js/work_queue_convert_v3.cjs js/work_queue_convert_v5.cjs
 //go:embed js/work_queue_git_transport.cjs js/work_queue_git_objects.cjs js/git_auth_env.cjs
 //go:embed js/work_queue_policy_config.cjs
 //go:embed js/work_queue_summary_renderer.cjs

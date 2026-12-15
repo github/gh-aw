@@ -89,7 +89,7 @@ func (c *Compiler) compileWorkflow(markdownPath string) error {
 func (c *Compiler) resetForParse(markdownPath string) {
 	c.workflowReads = workflowReadRecorder{}
 	c.markdownPath = markdownPath
-	c.workflowRun = newWorkflowRun(nil, c.verifyAuthorization)
+	c.workflowRun = c.newWorkflowRun(nil)
 	c.configureGHESCompatibility()
 }
 
@@ -101,17 +101,16 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	if c.worker == nil {
 		c.workflowReads = workflowReadRecorder{}
 	}
-	c.workflowRun = newWorkflowRun(workflowData.engineCatalog, c.verifyAuthorization)
+	c.workflowRun = c.newWorkflowRun(workflowData.engineCatalog)
 	c.stringRun = workflowData.SourceDocument != nil && workflowData.SourceDocument.Location.Virtual
 	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
-	policyOptions := c.workflowPolicyOptions()
-	forceStrict := policyOptions.CLIStrict || policyOptions.RepoStrict
 	c.compileState = compileState{
 		active:          true,
-		compiledVersion: GetCompiledVersionForEmission(c.version),
-		forceStrict:     &forceStrict,
+		policy:          c.bindCompilePolicy(workflowData),
+		features:        featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
+		compiledVersion: c.emittedVersion(),
 	}
 
 	c.configureGHESCompatibility()
@@ -123,7 +122,8 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 // Restore the host's built-ins without reloading the embedded definitions.
 // The path and read recorder remain available for the worker outcome.
 func (c *Compiler) finishRun(host *EngineCatalog) {
-	c.workflowRun = newWorkflowRun(host, c.verifyAuthorization)
+	c.compileState.active = false
+	c.workflowRun = c.newWorkflowRun(host)
 }
 
 func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
@@ -131,6 +131,14 @@ func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionF
 		return
 	}
 	c.compileState.actionResolutionFailures = append(c.compileState.actionResolutionFailures, failure)
+}
+
+func (c *Compiler) recordDockerImages(images []string, pins []GHAWManifestContainer) {
+	if c == nil {
+		return
+	}
+	c.compileState.dockerImages = mergeDockerImages(c.compileState.dockerImages, images)
+	c.compileState.dockerImagePins = mergeDockerImagePins(c.compileState.dockerImagePins, pins)
 }
 
 func (c *Compiler) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
@@ -155,13 +163,14 @@ func (c *Compiler) compiledVersionForEmission() string {
 	if c.compileState.compiledVersion != "" {
 		return c.compileState.compiledVersion
 	}
-	return GetCompiledVersionForEmission(c.version)
+	return c.emittedVersion()
 }
 
 func (c *Compiler) buildCompileResult(data *WorkflowData) *CompileResult {
 	failures := c.allActionResolutionFailures(data)
 	slices.SortFunc(failures, compareResolutionFailures)
 	return &CompileResult{
+		WorkQueue:                c.compileState.features.queue,
 		DynamicSecretReferences:  slices.Clone(c.compileState.dynamicSecretReferences),
 		ActionResolutionFailures: failures,
 		CompiledVersion:          c.compiledVersionForEmission(),
@@ -205,9 +214,11 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 	if err := validateReservedWorkflowInputs(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.PrepareWorkQueuePolicy(workflowData, markdownPath); err != nil {
+	queue, err := c.PrepareWorkQueuePolicy(workflowData, markdownPath)
+	if err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
+	c.compileState.features.queue = queue
 	if err := c.validateWorkQueueTargets(workflowData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
@@ -231,7 +242,10 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 		return err
 	}
 	c.validatePromptTools(workflowData, markdownPath)
-	if err := c.validateFeatureConfig(workflowData, markdownPath); err != nil {
+	if err := c.validateActivationChecksForCompile(workflowData, markdownPath); err != nil {
+		return err
+	}
+	if err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
 		return err
 	}
 
@@ -262,9 +276,7 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 	return slices.Equal(githubTool.Toolset, []GitHubToolset{"default"})
 }
 
-// generateAndValidateYAML generates GitHub Actions YAML and validates
-// the output size and format.
-func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) { //nolint:largefunc // Existing YAML generation and validation remains centralized.
+func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) {
 	if !c.compileState.active {
 		defer c.finishRun(c.engineCatalog)
 		c.resetForCompile(workflowData, markdownPath)
@@ -280,29 +292,16 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		requireSelfHostedRunners = requireSelfHostedRunners || repoConfig.RequireSelfHostedRunners
 	}
 
-	// Runtime setup consumes redundant steps only for the current rendering.
-	customSteps := workflowData.CustomSteps
-	defer func() { workflowData.CustomSteps = customSteps }()
-
-	if outputs := workflowData.SafeOutputs; outputs != nil && len(outputs.Actions) > 0 {
-		// Resolved action metadata belongs to this compile, including any fallback refs.
-		working := *outputs
-		working.Actions = make(map[string]*SafeOutputActionConfig, len(outputs.Actions))
-		for name, action := range outputs.Actions {
-			config := *action
-			working.Actions[name] = &config
-		}
-		workflowData.SafeOutputs = &working
-		defer func() { workflowData.SafeOutputs = outputs }()
-	}
-
-	// Generate the YAML content along with the collected body secrets and action refs
-	// (returned to avoid a second scan of the full YAML in the caller for safe update enforcement).
-	yamlContent, bodySecrets, bodyActions, err := c.generateYAML(workflowData, markdownPath)
+	doc, err := c.prepareWorkflowYAML(workflowData, markdownPath)
 	if err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
+	return doc.finalize(markdownPath, func(content string) error {
+		return c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content)
+	})
+}
 
+func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput, requireSelfHostedRunners bool, yamlContent string) error { //nolint:largefunc // Validators share the parsed final document.
 	// Always validate expression sizes - this is a hard limit from GitHub Actions (21KB)
 	// that cannot be bypassed, so we validate it unconditionally
 	workflowLog.Print("Validating expression sizes")
@@ -310,7 +309,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		// Store error first so we can write invalid YAML before returning
 		formattedErr := formatCompilerError(markdownPath, "error", fmt.Sprintf("expression size validation failed: %v", err), err)
 		output.writeInvalid(lockFile, yamlContent, "Invalid workflow YAML written to: ")
-		return "", nil, nil, formattedErr
+		return formattedErr
 	}
 
 	// Template injection validation and GitHub Actions schema validation both require a
@@ -337,7 +336,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 				if requireSelfHostedRunners {
 					reason = "self-hosted runner policy could not inspect compiled workflow"
 				}
-				return "", nil, nil, formatCompilerError(markdownPath, "error",
+				return formatCompilerError(markdownPath, "error",
 					fmt.Sprintf("%s: %v", reason, parseErr), parseErr)
 			}
 			// If parsing fails here the subsequent validators would also fail; keep going
@@ -348,7 +347,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 
 	if requireSelfHostedRunners {
 		if err := validateSelfHostedRunners(parsedWorkflow); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
+			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
 
@@ -361,7 +360,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 
 	if needsAppTokenCheck {
 		if err := c.validateAppTokenPermissions(parsedWorkflow, c.workflowStrict(workflowData), len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
+			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
 
@@ -384,7 +383,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 	}
 	if templateErr != nil {
 		if !isThreatDetectionDiagnosticSuppressed(templateErr, workflowData.ThreatDetectionSuppressions, time.Now()) {
-			return "", nil, nil, templateErr
+			return templateErr
 		}
 		templateInjectionValidationLog.Print("Skipping CTR-006 diagnostic due to active threat-detection-suppress entry")
 	}
@@ -417,7 +416,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 			formattedErr := formatCompilerErrorWithPosition(markdownPath, fieldLine, 1, "error",
 				fmt.Sprintf("invalid workflow: %v", schemaErr), schemaErr)
 			output.writeInvalid(lockFile, yamlContent, "Invalid workflow YAML written to: ")
-			return "", nil, nil, formattedErr
+			return formattedErr
 		}
 
 		// Validate container images used in MCP configurations
@@ -432,30 +431,26 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		// Validate runtime packages (npx, uv)
 		workflowLog.Print("Validating runtime packages")
 		if err := c.validateRuntimePackages(workflowData); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("runtime package validation failed: %v", err), err)
+			return formatCompilerError(markdownPath, "error", fmt.Sprintf("runtime package validation failed: %v", err), err)
 		}
 
 		// Validate firewall configuration (log-level enum)
 		workflowLog.Print("Validating firewall configuration")
 		if err := c.validateFirewallConfig(workflowData); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("firewall configuration validation failed: %v", err), err)
+			return formatCompilerError(markdownPath, "error", fmt.Sprintf("firewall configuration validation failed: %v", err), err)
 		}
 
 		// Validate repository features (discussions, issues)
 		workflowLog.Print("Validating repository features")
 		if err := c.validateRepositoryFeatures(workflowData); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
+			return formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
 		}
 	} else if c.verbose {
 		c.emitDiagnostic(console.FormatWarningMessageStderr("Schema validation available but skipped (use SetSkipValidation(false) to enable)"))
 		c.IncrementWarningCount()
 	}
 
-	if err := c.lintCompiledWorkflow(workflowData, yamlContent, markdownPath); err != nil {
-		return "", nil, nil, err
-	}
-
-	return yamlContent, bodySecrets, bodyActions, nil
+	return c.lintCompiledWorkflow(workflowData, yamlContent, markdownPath)
 }
 
 // A host selects one sink for both successful output and validation failures.
@@ -775,6 +770,10 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 
 	// Note: compute-text functionality is now inlined directly in the task job
 	// instead of using a shared action file
+
+	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
+		return nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
+	}
 
 	// Generate and validate YAML (also embeds the new gh-aw-manifest in the header).
 	// Returns the collected body secrets and action refs to avoid duplicate scans for

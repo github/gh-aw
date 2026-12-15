@@ -288,7 +288,7 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 
 func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
 	servers := (&WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{UseSamples: true}},
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"samples": true}}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 			NoOp:         &NoOpConfig{},
@@ -298,6 +298,18 @@ func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
 	assert.Equal(t, []GHAWManifestMCPServer{
 		{Name: "safeoutputs", Tools: []string{"noop"}},
 	}, servers)
+
+	// Host --use-samples override selects replay without persisting it on WorkflowPolicy.
+	hostServers := (&WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{
+			CreateIssues: &CreateIssuesConfig{},
+			NoOp:         &NoOpConfig{},
+		},
+	}).manifestInventory(true)
+
+	assert.Equal(t, []GHAWManifestMCPServer{
+		{Name: "safeoutputs", Tools: []string{"noop"}},
+	}, hostServers)
 }
 
 func TestCollectMCPServersForManifestGitHubToolsets(t *testing.T) {

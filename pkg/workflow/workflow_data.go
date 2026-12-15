@@ -13,11 +13,8 @@ import (
 // decoded-only input) or supply FrontmatterYAML when no document is available.
 type WorkflowData struct {
 	SourceDocument                *aw.Document // Authored source before preprocessing, import merging, or defaults
-	DryRun                        bool         // Disable compiler-managed GitHub mutations while retaining local diagnostics
 	Name                          string
 	WorkflowID                    string            // workflow identifier derived from markdown filename (basename without extension)
-	TrialMode                     bool              // whether the workflow is running in trial mode
-	TrialLogicalRepo              string            // target repository slug for trial mode (owner/repo)
 	FrontmatterName               string            // name field from frontmatter (for code scanning alert driver default)
 	FrontmatterEmoji              string            // emoji field from frontmatter (for display in footers and UI)
 	FrontmatterYAML               string            // raw frontmatter YAML content (rendered as comment in lock file for reference)
@@ -35,7 +32,6 @@ type WorkflowData struct {
 	Labels                        []string          // Workflow categories, not labels applied by safe outputs
 	Resources                     []string          // Additional files fetched alongside the workflow
 	ImportedFiles                 []string          // list of files imported via imports field (rendered as comment in lock file)
-	ResolvedDependencyFiles       []string          // canonical local dependency paths captured during protected verification
 	ImportedMetadataDocuments     map[string]string // compiler-resolved raw imports for JSON metadata generation
 	routingHashImports            []parser.RoutingHashImport
 	ImportedMarkdown              string   // Only imports WITH inputs (for compile-time substitution)
@@ -56,7 +52,6 @@ type WorkflowData struct {
 	TimeoutMinutes                string
 	CustomSteps                   string
 	PreSteps                      string                         // authored/imported steps to run at the very start of the agent job, before checkout
-	GeneratedPreSteps             string                         // compiler-owned pre-steps, kept separate from authored/imported steps for effect validation
 	PreAgentSteps                 string                         // steps to run immediately before the agent execution step
 	enginePrerequisites           map[string]enginePrerequisites // definition-local runtimes and pinned pre-agent-steps
 	PostSteps                     string                         // steps to run after AI execution
@@ -68,28 +63,24 @@ type WorkflowData struct {
 	Services                      string       // services setting for the main job
 	Tools                         *ToolsConfig // Effective built-in and MCP tool policy
 	MarkdownContent               string
-	CompiledPromptMarkdown        []string               // Actual compiler-substituted prompt templates for runtime metadata provenance
 	SubAgentModels                []parser.SubAgentModel // models declared by inline and imported sub-agents
 	SubAgents                     []parser.InlineSubAgent
-	Model                         string                  // Top-level LLM model override (from frontmatter model: field or imports)
-	EngineConfig                  *EngineConfig           // Extended engine configuration
-	sandboxedAgentStepCount       int                     // Number of already numbered steps in the parsed agent sections.
-	engineCatalog                 *EngineCatalog          // Read-only after parse, including imported detector runtimes.
-	engineDefinition              *EngineDefinition       // Per-workflow metadata, retained across batch compiler registry resets
-	webFetchFallback              bool                    // Resolved engine preference for MCP detection and manifest generation
-	AgentFile                     string                  // Path to custom agent file (from imports)
-	AgentImportSpec               string                  // Original import specification for agent file (e.g., "owner/repo/path@ref")
-	RepositoryImports             []string                // Repository-only imports (format: "owner/repo@ref") for .github folder merging
-	Slices                        FeatureSlices           // resolved per-feature slice configurations
-	Jobs                          map[string]any          // custom job configurations with dependencies
-	Cache                         string                  // cache configuration
-	NeedsTextOutput               bool                    // whether the workflow uses ${{ needs.task.outputs.text }}
-	SafeOutputs                   *SafeOutputsConfig      // output configuration for automatic output routes
-	SafeOutputsInputEnvVars       map[string]string       // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
-	ToolsTimeout                  string                  // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
-	ToolsStartupTimeout           string                  // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
-	DockerImages                  []string                // container images collected at compile time (pinned refs when pins are cached)
-	DockerImagePins               []GHAWManifestContainer // full container pin info (image, digest, pinned_image) for manifest
+	Model                         string             // Top-level LLM model override (from frontmatter model: field or imports)
+	EngineConfig                  *EngineConfig      // Extended engine configuration
+	sandboxedAgentStepCount       int                // Number of already numbered steps in the parsed agent sections.
+	engineCatalog                 *EngineCatalog     // Read-only after parse, including imported detector runtimes.
+	engineDefinition              *EngineDefinition  // Per-workflow metadata, retained across batch compiler registry resets
+	webFetchFallback              bool               // Resolved engine preference for MCP detection and manifest generation
+	AgentFile                     string             // Path to custom agent file (from imports)
+	AgentImportSpec               string             // Original import specification for agent file (e.g., "owner/repo/path@ref")
+	RepositoryImports             []string           // Repository-only imports (format: "owner/repo@ref") for .github folder merging
+	Slices                        FeatureSlices      // resolved per-feature slice configurations
+	Jobs                          map[string]any     // custom job configurations with dependencies
+	Cache                         string             // cache configuration
+	NeedsTextOutput               bool               // whether the workflow uses ${{ needs.task.outputs.text }}
+	SafeOutputs                   *SafeOutputsConfig // output configuration for automatic output routes
+	ToolsTimeout                  string             // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
+	ToolsStartupTimeout           string             // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	ThreatDetectionSuppressions   []ThreatDetectionSuppression
 	parseActionResolutionFailures []GHAWManifestResolutionFailure // immutable parse-time action pin failures recorded while pinning authored steps; never mutated during compile
 	ConcurrencyJobDiscriminator   string                          // optional discriminator expression appended to job-level concurrency groups (from concurrency.job-discriminator)

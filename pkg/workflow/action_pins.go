@@ -84,6 +84,8 @@ type actionPinServices struct {
 	repositoryPins
 	actionMode                           ActionMode
 	strict, allowRefs, ghes, validateAWF bool
+	useSamples                           bool
+	trial                                trialPolicy
 	ctx                                  context.Context
 	cache                                *ActionCache
 	resolver                             *ActionResolver
@@ -91,7 +93,10 @@ type actionPinServices struct {
 	emitWarning                          func(key, line string)
 	recordGeneratedRef                   func(string)
 	recordResolutionFailure              func(GHAWManifestResolutionFailure)
+	recordDockerImages                   func([]string, []GHAWManifestContainer)
+	safeOutputsInputEnvVars              map[string]string
 	compiledVersion                      string
+	build                                *compilerBuild
 	allowedDomains                       func(*WorkflowData) (string, bool)
 }
 
@@ -147,13 +152,8 @@ func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
 	// for example from auto-detected git remotes).  Mirror setupGHCommand's
 	// (github_cli.go) precedence: GH_HOST wins when present; default host is
 	// only consulted when GH_HOST is absent.
-	if ghHost := lookupProcessEnv("GH_HOST"); ghHost != "" {
-		if ghHost != "github.com" {
-			actionPinsLog.Print("Non-github.com GH_HOST detected; disabling hardcoded action pin fallback")
-			pinCtx.SkipHardcodedFallback = true
-		}
-	} else if defaultHost := getDefaultGHHost(); defaultHost != "" && defaultHost != "github.com" {
-		actionPinsLog.Print("Non-github.com default host detected; disabling hardcoded action pin fallback")
+	if host := requestGHHost(pins.ctx); host != "" && host != "github.com" {
+		actionPinsLog.Print("Non-github.com host detected; disabling hardcoded action pin fallback")
 		pinCtx.SkipHardcodedFallback = true
 	}
 	actionPinsLog.Printf("Built pin context: strictMode=%t, skipHardcodedFallback=%t", pinCtx.StrictMode, pinCtx.SkipHardcodedFallback)

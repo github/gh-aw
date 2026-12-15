@@ -461,7 +461,7 @@ func TestResolveDefaultAiCreditsPricing(t *testing.T) {
 		impCfg := modelpolicy.DecodeImport(modelPolicySection(map[string]any{
 			"models": map[string]any{"default-ai-credits-pricing": imported},
 		}), "import.md")
-		resolved, err := modelpolicy.Resolve(mainCfg, []modelpolicy.ImportEntry{{Path: "import.md", Config: impCfg}}, modelpolicy.ResolveOptions{})
+		resolved, _, err := modelpolicy.Resolve(mainCfg, []modelpolicy.ImportEntry{{Path: "import.md", Config: impCfg}}, modelpolicy.ResolveOptions{})
 		require.NoError(t, err)
 		return resolved.DefaultPricing
 	}

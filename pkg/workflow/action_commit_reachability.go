@@ -33,7 +33,7 @@ func defaultGHAPI(ctx context.Context, path, jq string) (string, error) {
 	}
 	commitReachabilityLog.Printf("gh api %s", path)
 	cmd := ExecGHContext(callCtx, args...)
-	ForceGHHostEnv(cmd, "github.com")
+	forceGitHubComGHEnv(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		return "", enrichGHError(err)

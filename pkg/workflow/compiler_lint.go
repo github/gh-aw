@@ -41,7 +41,7 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 		}
 		input.CommitVerifier = nil
 	}
-	diagnostics, err := runner.Run(c.ctx, input)
+	diagnostics, err := runner.Run(c.requestContext(), input)
 	var failures []error
 	if err != nil {
 		failures = append(failures, fmt.Errorf("workflow lint analysis failed: %w", err))
@@ -69,7 +69,7 @@ func (c *Compiler) deferCommitReachabilityLint(runner *workflowlint.Runner, inpu
 	if err != nil {
 		return fmt.Errorf("configure ordered commit reachability lint: %w", err)
 	}
-	ctx := c.ctx
+	ctx := c.requestContext()
 	// Only accepted workflows may advance the shared reachability circuit breaker.
 	input = workflowlint.Input{
 		Workflow: input.Workflow, Document: input.Document, SourcePath: input.SourcePath, CommitVerifier: input.CommitVerifier,
@@ -113,7 +113,7 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 	if c.actionAdvisories == nil {
 		return nil
 	}
-	index, err := c.actionAdvisories.index(c.ctx, c.GetSharedActionCache(), content)
+	index, err := c.actionAdvisories.index(c.requestContext(), c.GetSharedActionCache(), content)
 	if err == nil {
 		return index
 	}
@@ -179,20 +179,16 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 			resolvedScripts[name] = tool.Run
 		}
 	}
-	var resolvedAgentSandbox *bool
-	if data.Slices.Sandbox.Configured() {
-		enabled := isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network)
-		resolvedAgentSandbox = &enabled
-	}
+	resolvedAgentSandbox := isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network)
 	input := workflowlint.Input{
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
 		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Slices.TriggerAccess.Roles, ResolvedMCPScripts: resolvedScripts,
-		ResolvedAgentSandbox: resolvedAgentSandbox,
+		ResolvedAgentSandbox: &resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
 		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
-	host := GitHubCLIHost()
+	host := requestGHHost(c.requestContext())
 	if !c.verifyAuthorization && !c.ghesArtifactCompat && (host == "" || host == "github.com") {
 		if resolver := c.GetSharedActionResolver(); resolver != nil {
 			input.CommitVerifier = resolver
@@ -233,7 +229,11 @@ func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]st
 	}
 	if data.SafeOutputs != nil {
 		removeAuthoredStepActionRefs(generated, data.SafeOutputs.Steps)
-		for _, action := range data.SafeOutputs.Actions {
+		actions := c.compileState.resolvedSafeOutputActions
+		if len(actions) == 0 {
+			actions = data.SafeOutputs.Actions
+		}
+		for _, action := range actions {
 			reference := action.ResolvedRef
 			if reference == "" {
 				reference = action.Uses

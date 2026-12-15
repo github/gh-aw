@@ -26,7 +26,7 @@ import (
 )
 
 func TestCompilerWorkerFieldOwnership(t *testing.T) {
-	parent := NewCompiler(WithVerbose(true), WithEngineOverride("copilot"), WithVersion("v1.2.3"))
+	parent := NewCompiler(WithVerbose(true), WithEngineOverride("copilot"), WithVersion("v1.2.3"), WithDefaultGHHost("ghe.example.com"))
 	parent.ctx, parent.gitRoot = t.Context(), t.TempDir()
 	parent.quiet, parent.batchMode, parent.lint, parent.noEmit = true, true, true, true
 	parent.readOnly, parent.verifyAuthorization, parent.strictMode, parent.allowActionRefs = true, true, true, true
@@ -60,7 +60,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			require.Equal(t, parent.ctx.Done(), worker.ctx.Done())
 			require.Nil(t, parent.ctx.Value(actionUsageKey{}))
 			require.Same(t, &worker.worker.actionUsage, worker.ctx.Value(actionUsageKey{}))
-		case "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "version",
+		case "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost", "baseCatalog",
 			"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode",
 			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
 			"trialLogicalRepoSlug", "useSamples", "refreshStopTime", "forceRefreshActionPins", "failFast",
@@ -349,9 +349,9 @@ func TestCompilerWorkerSnapshotDependencies(t *testing.T) {
 		writeWorkflowFile(t, root, imported, "Shared instructions.\n")
 		writeWorkflowFile(t, root, name+".md", "---\non: workflow_dispatch\nengine: copilot\nimports: ["+imported+"]\npermissions:\n  contents: read\n---\nDo the task.\n")
 		w := parent.CloneForWorker()
-		data, _, err := w.CompileAuthorizationSnapshot(filepath.Join(root, name+".md"))
+		_, _, dependencies, err := w.CompileAuthorizationSnapshot(filepath.Join(root, name+".md"))
 		require.NoError(t, err)
-		require.Equal(t, []string{filepath.Join(root, imported)}, data.ResolvedDependencyFiles)
+		require.Equal(t, []string{filepath.Join(root, imported)}, dependencies)
 		_, err = parent.MergeBatchState(w.WorkerOutcome())
 		require.NoError(t, err)
 	}

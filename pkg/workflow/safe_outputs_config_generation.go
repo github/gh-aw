@@ -31,7 +31,9 @@ func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJob
 			safeOutputsConfigLog.Print("No safe outputs configuration found, returning empty config")
 			return "", nil
 		}
-		data.SafeOutputs = &SafeOutputsConfig{}
+		copied := *data
+		copied.SafeOutputs = &SafeOutputsConfig{}
+		data = &copied
 	}
 	safeOutputsConfigLog.Print("Generating safe outputs configuration for workflow")
 
@@ -416,8 +418,9 @@ func getEngineAgentFileInfoFromWorkflowData(data *WorkflowData) (manifestFiles [
 		return nil, nil
 	}
 
-	engineRegistry := GetGlobalEngineRegistry()
-	engine, err := engineRegistry.GetEngine(data.EngineConfig.ID)
+	// This static configuration only includes built-in manifest paths.
+	// The runtime configuration separately handles workflow-local engines.
+	engine, err := builtinRegistry().GetEngine(data.EngineConfig.ID)
 	if err != nil {
 		safeOutputsConfigLog.Printf("Engine lookup failed for %q: %v — skipping agent manifest file injection", data.EngineConfig.ID, err)
 		return nil, nil

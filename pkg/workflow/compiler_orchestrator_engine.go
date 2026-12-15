@@ -21,16 +21,17 @@ var orchestratorEngineLog = logger.New("workflow:compiler_orchestrator_engine")
 
 // engineSetupResult holds the results of engine configuration and validation
 type engineSetupResult struct {
-	engineSetting string
-	model         string
-	engineConfig  *EngineConfig
-	mainEngine    decodedMainEngine
-	agenticEngine CodingAgentEngine
-	networkSlice  network.Config
-	sandboxSlice  sandbox.Config
-	modelPolicy   modelpolicy.Resolved
-	budgetsSlice  budgets.Config
-	importsResult *parser.ImportsResult
+	engineSetting    string
+	model            string
+	engineConfig     *EngineConfig
+	mainEngine       decodedMainEngine
+	agenticEngine    CodingAgentEngine
+	networkSlice     network.Config
+	sandboxSlice     sandbox.Config
+	modelPolicy      modelpolicy.Resolved
+	modelDiagnostics modelpolicy.Diagnostics
+	budgetsSlice     budgets.Config
+	importsResult    *parser.ImportsResult
 	// modelChoiceDeclared is true when the workflow or its resolved imports choose a
 	// model or routing configuration; compiler-synthesized fallback models do not count.
 	modelChoiceDeclared bool
@@ -101,7 +102,7 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 	if err != nil {
 		return nil, err
 	}
-	modelPolicy, err := c.resolveModelPolicy(mainModelPolicy, importsResult)
+	modelPolicy, diagnostics, err := resolveModelPolicy(mainModelPolicy, importsResult)
 	if err != nil {
 		return nil, err
 	}
@@ -152,6 +153,7 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 		networkSlice:        networkSlice,
 		sandboxSlice:        sandboxSlice,
 		modelPolicy:         modelPolicy,
+		modelDiagnostics:    diagnostics,
 		budgetsSlice:        budgetsSlice,
 		importsResult:       importsResult,
 		modelChoiceDeclared: modelChoiceDeclared,
@@ -298,6 +300,9 @@ func (c *Compiler) applyEngineOverride(engineSetting string, engineConfig *Engin
 
 func (c *Compiler) injectBuiltinEngineImportIfNeeded(frontmatter map[string]any, isStringForm, selectsEngine bool, engineSetting string, engineConfig *EngineConfig) (string, *EngineConfig, bool) {
 	if c.engineOverride != "" || !isStringForm || engineSetting == "" {
+		return engineSetting, engineConfig, selectsEngine
+	}
+	if c.engineRuntimeID(engineSetting) != engineSetting {
 		return engineSetting, engineConfig, selectsEngine
 	}
 	builtinPath := builtinEnginePath(engineSetting)

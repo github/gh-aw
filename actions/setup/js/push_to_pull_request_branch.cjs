@@ -32,6 +32,7 @@ const { withGitHubHostToken } = require("./git_auth_helpers.cjs");
 const gitHelpers = require("./git_helpers.cjs");
 const { ensureFullHistoryForBundle, importLocalBundle, offlineGitOptions, linearizeRangeAsCommit, ensureSafeDirectoryTrust } = gitHelpers;
 const { extractPatchBaseCommit } = require("./commit_sha_helpers.cjs");
+const { BUNDLE_PREVIEW_HEADER } = require("./git_patch_utils.cjs");
 const { findRepoCheckout } = require("./find_repo_checkout.cjs");
 const { getEffectiveDetectionConclusion } = require("./threat_detection_warning.cjs");
 const { getDetectionWarningBlocks } = require("./messages_run_status.cjs");
@@ -710,6 +711,10 @@ async function main(config = {}) {
     if (!hasBundleFile && patchContent.startsWith(`${OBJECT_PACK_PREVIEW_HEADER}\n`)) {
       return { success: false, error: "Object-pack recovery envelope is missing. The preview changed after packaging, so the push cannot be applied." };
     }
+    const compactBundlePreview = patchContent.startsWith(`${BUNDLE_PREVIEW_HEADER}\n`);
+    if (!hasBundleFile && compactBundlePreview) {
+      return { success: false, error: "The Git bundle for this preview is missing. A bundle preview cannot be applied with git am." };
+    }
     if (bundleFilePath && !hasBundleFile) {
       core.warning(`Bundle file path was provided but file is not present on disk: ${bundleFilePath}; falling back to patch transport`);
     }
@@ -824,7 +829,7 @@ async function main(config = {}) {
       }
     }
 
-    core.info("Patch content validation passed");
+    core.info(isStaged && hasBundleFile ? "Patch preview validation passed; bundle history has not been validated" : "Patch content validation passed");
     core.info(`Target configuration: ${target}`);
 
     // If in staged mode, emit 🎭 Staged Mode Preview via generateStagedPreview
@@ -832,7 +837,9 @@ async function main(config = {}) {
       trace("stag");
       await generateStagedPreview({
         title: "Push to PR Branch",
-        description: "The following changes would be pushed if staged mode was disabled:",
+        description: hasBundleFile
+          ? "The following changes would be pushed if staged mode was disabled. Bundle history and file protection have not been fully validated; a live push may be rejected."
+          : "The following changes would be pushed if staged mode was disabled:",
         items: [{ target, commit_message: message.commit_message }],
         renderItem: item => {
           let content = `**Target:** ${item.target}\n\n`;
@@ -1349,7 +1356,7 @@ async function main(config = {}) {
         core.info(`Applying changes from bundle: ${bundleFilePath}`);
         const bundleRef = `refs/bundles/push-${branchName.replace(/[^a-zA-Z0-9-]/g, "-")}`;
         try {
-          const trustedTip = signedCommits ? "" : await resolveTrustedBaseTip(gitHelpers, baseGitOpts, pullRequest.base?.ref);
+          const trustedTip = await resolveTrustedBaseTip(gitHelpers, baseGitOpts, pullRequest.base?.ref);
           const bundleGitOpts = offlineGitOptions(baseGitOpts);
           await ensureFullHistoryForBundle(
             exec,
@@ -1367,7 +1374,8 @@ async function main(config = {}) {
 
           await importLocalBundle(exec, bundleFilePath, `refs/heads/${branchName}`, bundleRef, baseGitOpts);
           core.info(`Imported local bundle to ${bundleRef}`);
-          const trustedBase = await resolveBundleTrustedBase(gitHelpers, baseGitOpts, rangeBaseRef, bundleRef, trustedTip, githubClient, repoParts, allowMergedBaseBaseline);
+          const trustedBase = signedCommits ? "" : await resolveBundleTrustedBase(gitHelpers, baseGitOpts, rangeBaseRef, bundleRef, trustedTip, githubClient, repoParts, allowMergedBaseBaseline);
+          const signedOctopusBase = signedCommits ? await resolveBundleTrustedBase(gitHelpers, baseGitOpts, rangeBaseRef, bundleRef, trustedTip, githubClient, repoParts, false) : "";
           const validationBase = await getBundleValidationBase(gitHelpers, baseGitOpts, rangeBaseRef, bundleRef, trustedBase);
           validationBaseRef = validationBase.ref;
           validationConflictFiles = validationBase.conflictedFiles;
@@ -1401,8 +1409,9 @@ async function main(config = {}) {
           // content preserved only by the bundle transport).
           {
             let bundleFiles = await getBundlePreApplyFiles(exec, bundleGitOpts, protectionBaseRef, bundleRef, validationConflictFiles);
-            if (deferBundleValidation) {
-              const octopus = await exec.getExecOutput("git", ["rev-list", "--min-parents=3", bundleRef, "--not", ...agentHistoryExclusions], bundleGitOpts);
+            {
+              const octopusExclusions = signedOctopusBase ? [rangeBaseRef, signedOctopusBase] : agentHistoryExclusions;
+              const octopus = await exec.getExecOutput("git", ["rev-list", "--min-parents=3", bundleRef, "--not", ...octopusExclusions], bundleGitOpts);
               if (octopus.stdout.trim()) {
                 trace("octo");
                 return { success: false, error: "Cannot validate agent-created octopus merge commits in the bundle. Use two-parent merges instead." };

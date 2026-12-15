@@ -23,7 +23,7 @@ async function withTempFile(contents, fn) {
 describe("work_queue_cli exports", () => {
   it("returns protocol constants", async () => {
     const res = await constants();
-    expect(res.version).toBe(5);
+    expect(res.version).toBe(6);
     expect(res.default_branch).toBe("work-queue");
     expect(res.file_name).toBe("work-queue.jsonl");
     expect(res.operations_per_commit).toBe(256);
@@ -46,7 +46,7 @@ describe("work_queue_cli exports", () => {
   it("replays a snapshot with pool and budgets and returns prediction", async () => {
     const a = work("a");
     const snap = canonical({
-      version: 5,
+      version: 6,
       sha: null,
       transactionLog: ledgerText(submit([], [a])),
       origin: { role: "dispatcher", repository, workflow: ".github/workflows/dispatcher.lock.yml", run_id: "1", run_attempt: 1 },

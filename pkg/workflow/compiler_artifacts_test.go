@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,23 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestMCPScriptsPostAgentPlacement(t *testing.T) {
+	compiler := NewCompiler()
+	engine := NewCopilotEngine()
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
+	data.Slices.MCPScripts.Tools = map[string]*MCPScriptToolConfig{"echo": {Run: "echo ok"}}
+	outputs := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil)
+	logs := slices.Index(outputs.artifactPaths, constants.TmpMcpLogsDir)
+	require.GreaterOrEqual(t, logs, 0)
+	assert.Equal(t, logs+1, slices.Index(outputs.artifactPaths, constants.TmpMcpScriptsLogsDir))
+
+	var summary strings.Builder
+	compiler.generateSummarySteps(&summary, data, engine, outputs.summaryStep)
+	scripts := strings.Index(summary.String(), "Parse MCP Scripts logs")
+	require.GreaterOrEqual(t, scripts, 0)
+	assert.Less(t, scripts, strings.Index(summary.String(), "Parse MCP Gateway logs"))
+}
 
 func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
 	compiler := NewCompiler()
@@ -37,7 +55,7 @@ func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 				data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
 			}
 			compiler := NewCompiler()
-			paths := compiler.collectArtifactPaths(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil)
+			paths := compiler.collectPostAgentOutputs(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 			reflectPath := buildConditionalAWFReflectArtifactPath(arcDind)
 			require.Contains(t, paths, reflectPath)
 			assert.Contains(t, reflectPath, "steps.awf_reflect_summary.outputs.artifact_ready == 'true'")
@@ -925,7 +943,7 @@ Body.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err)
-	require.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
+	require.True(t, data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
 	require.True(t, data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue)
 
 	lockYAML, err := compiler.CompileToYAML(data, testFile)
@@ -961,14 +979,14 @@ Body.
 	// including ARC/DinD path rewriting.
 	var nilSafeOutputs strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{
-		Slices: FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true}},
+		Slices: FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}}},
 	}, "", false)
 	assert.Contains(t, nilSafeOutputs.String(), "name: agent-output-fallback\n")
 
 	var arcDindAdaptive strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
 		Slices: FeatureSlices{
-			ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true},
+			ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
 			Runner:      runner.Config{Topology: runner.TopologyArcDind},
 		},
 	}, "", false)

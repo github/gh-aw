@@ -36,6 +36,86 @@ engine:
 ---
 `
 
+func TestCompilerHostServices(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GH_HOST", "")
+	t.Setenv("GITHUB_SERVER_URL", "https://github.com")
+	defer SetDefaultGHHost(getDefaultGHHost())
+	SetDefaultGHHost("")
+	t.Setenv("GH_AW_ACTION_MODE", "dev")
+	defer SetIsRelease(IsRelease())
+	SetIsRelease(true)
+	registry := NewEngineRegistry()
+	engine := newConfigRenderingEngine(nil)
+	require.NoError(t, registry.Register(engine))
+	catalog := NewEngineCatalog(registry)
+	catalog.Register(&EngineDefinition{ID: "host-engine", RuntimeID: "claude"})
+	catalog.Register(&EngineDefinition{ID: "copilot", RuntimeID: "claude"})
+	catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: engine.GetID()})
+	first := NewCompiler(WithVersion("v1.2.3"), WithDefaultGHHost("ghe.example.com"), WithEngineCatalog(catalog))
+	publicHost := "github.com"
+	second := NewFileCompiler(CompilerOptions{Version: "v4.5.6", DefaultGHHost: &publicHost, EngineCatalog: catalog})
+	publicHost = "later.example.com"
+	catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: "claude"})
+	require.NoError(t, registry.Register(newConfigRenderingEngine(nil)))
+	SetIsRelease(false)
+
+	type result struct {
+		yaml string
+		err  error
+	}
+	compile := func(c *Compiler) <-chan result {
+		c.SetContext(t.Context())
+		c.SetRepositorySlug("example/project")
+		c.GetSharedActionResolver().offline = true
+		out := make(chan result, 1)
+		go func() {
+			yaml, err := compileContractHost(c, "string", "test.md", "---\non: workflow_dispatch\nengine: host-engine\n---\nSummarize changes.\n")
+			out <- result{yaml, err}
+		}()
+		return out
+	}
+	a, b := compile(first), compile(second)
+	firstResult, secondResult := <-a, <-b
+	for _, tc := range []struct {
+		c             *Compiler
+		result        result
+		version, host string
+	}{
+		{first, firstResult, "v1.2.3", "ghe.example.com"},
+		{second, secondResult, "v4.5.6", "github.com"},
+	} {
+		require.NoError(t, tc.result.err)
+		require.Contains(t, tc.result.yaml, "GH_AW_VERSION: "+tc.version)
+		require.Equal(t, tc.host != "github.com", tc.c.pinServices().pinContext(&WorkflowData{}).SkipHardcodedFallback)
+		cmd := ExecGHContext(tc.c.requestContext(), "auth", "status")
+		require.Contains(t, cmd.Environ(), "GH_HOST="+tc.host)
+		require.Equal(t, tc.host != "github.com", configuredEnterpriseGitHubHost(tc.c.requestContext()) != "")
+		alias, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: host-engine\n---\nRun.\n", "alias.md")
+		require.NoError(t, err)
+		folders, files := resolveAgentManifestPaths(tc.c.engineRegistry, alias)
+		require.Contains(t, folders, ".claude")
+		require.Contains(t, files, "CLAUDE.md")
+		require.Equal(t, ".claude", tc.c.engineConfigBaseDir("host-engine"))
+		require.Contains(t, tc.c.getEngineBaseEnvVarKeys("host-engine"), "ANTHROPIC_API_KEY")
+		var restore strings.Builder
+		tc.c.generateRestoreInlineSubAgentsStep(&restore, alias)
+		tc.c.generateRestoreInlineSkillsStep(&restore, alias)
+		require.Contains(t, restore.String(), ".claude/agents")
+		require.Contains(t, restore.String(), ".claude/skills")
+		manifestFiles, _ := tc.c.getEngineAgentFileInfo(alias)
+		require.Contains(t, manifestFiles, "CLAUDE.md")
+		short, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n", "short.md")
+		require.NoError(t, err)
+		require.Equal(t, "claude", short.engineSettings().resolvedRuntime().GetID())
+		parsed, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: config-renderer\n---\nRun.\n", "custom.md")
+		require.NoError(t, err)
+		target, err := parsed.engineCatalog.Resolve(engine.GetID(), parsed.EngineConfig)
+		require.NoError(t, err)
+		require.Same(t, engine, target.Runtime)
+	}
+}
+
 func TestCompilerInterleavedEngineCatalog(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeWorkflowFile(t, ".", "first.md", hostContractEngine)
@@ -159,13 +239,35 @@ safe-outputs:
   staged: true
   create-issue:
     max: 1`},
+		{"gemini-steering", `on: workflow_dispatch
+engine:
+  id: gemini-experimental
+  cooldown: 0
+safe-outputs:
+  steer: true`},
+		{"durable-input", `on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        type: string
+engine:
+  id: copilot
+  durable:
+    retention-days: 7
+safe-outputs:
+  create-pull-request:
+    target-repo: example/${{ inputs.repo }}`},
 		{"invalid", `on: workflow_dispatch
 engine: copilot
 safe-outputs:
   dispatch-workflow:
     workflows: [invalid, missing]`},
 	} {
-		source := "---\n" + fixture.frontmatter + "\npermissions:\n  contents: read\n  copilot-requests: none\n---\n# Host contract\nSummarize changes.\n"
+		permissions := "\npermissions:\n  contents: read\n  copilot-requests: none\n"
+		if fixture.name == "gemini-steering" {
+			permissions += "  issues: read\n"
+		}
+		source := "---\n" + fixture.frontmatter + permissions + "---\n# Host contract\nSummarize changes.\n"
 		for _, host := range []string{"file", "string", "verification"} {
 			t.Logf("%s/%s", fixture.name, host)
 			fmt.Fprintf(&baseline, "[%s/%s]\n", fixture.name, host)
@@ -335,7 +437,7 @@ func compileContractHost(c *Compiler, host, path, source string) (string, error)
 		}
 		return c.CompileToYAML(data, path)
 	default:
-		_, output, err := c.CompileAuthorizationSnapshot(path)
+		_, output, _, err := c.CompileAuthorizationSnapshot(path)
 		return output, err
 	}
 }

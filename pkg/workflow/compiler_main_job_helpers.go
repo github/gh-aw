@@ -240,7 +240,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	if checkoutError := dynamicCheckoutFailureOutput(data.Slices.Checkout.Entries); checkoutError != "" {
 		outputs["checkout_error"] = checkoutError
 	}
-	if data.effectiveTools().LSP.StructuralDiffs && !data.Slices.WorkflowPolicy.UseSamples {
+	if data.effectiveTools().LSP.StructuralDiffs && !c.effectiveUseSamples(data) {
 		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
 	}
 	if isFirewallEnabled(data) {
@@ -294,7 +294,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 
 	c.addMainJobEngineErrorOutputs(outputs, data)
 	addRepoMemoryBaseCommitOutputs(outputs, data)
-	if adaptiveRoutingActive(data) {
+	if c.adaptiveRoutingActive(data) {
 		// Default to 'false' only when prepare was skipped (earlier agent step failed before AWF ran),
 		// while preserving empty output on a prepare failure so push_routing_history fails closed.
 		outputs["adaptive_routing_explore_allowed"] = "${{ steps." + prepareRoutingHistoryStepID + ".outcome == 'skipped' && 'false' || steps." + prepareRoutingHistoryStepID + ".outputs.adaptive_routing_explore_allowed }}"
@@ -414,7 +414,7 @@ func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (*Permissions, er
 			permissions.Set(PermissionContents, PermissionRead)
 		}
 	}
-	augmentPermissionsForAdaptiveRouting(data, permissions)
+	c.augmentPermissionsForAdaptiveRouting(data, permissions)
 	if isWorkQueueParticipant(data) {
 		permissions.Set(PermissionActions, PermissionRead)
 	}

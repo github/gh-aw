@@ -91,15 +91,15 @@ func TestAuthorizationCompilerRejectsUncontrolledInputs(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(root, "workflow.lock.yml"), []byte("# gh-aw-metadata: {\"stop_time\":\"2099-12-31 00:00:00\"}\n"), 0o600))
 		if stop == "+48h" {
 			require.NoError(t, os.WriteFile(path, []byte("---\non:\n  workflow_dispatch:\n  stop-after: +48h\npermissions:\n  contents: read\n---\n# Test\nDo nothing.\n"), 0o600))
-			_, _, err = compiler.CompileAuthorizationSnapshot(path)
+			_, _, _, err = compiler.CompileAuthorizationSnapshot(path)
 			require.ErrorContains(t, err, "absolute")
 		} else {
 			err := compiler.resolveRunGating(map[string]any{"on": map[string]any{"stop-after": stop}}, data, path)
 			require.NoError(t, err)
-			require.Equal(t, stop, data.Slices.RunGating.StopTime)
+			require.Equal(t, stop, data.Slices.RunGating.StopAfter)
 		}
 	}
-	_, _, err = NewCompiler().CompileAuthorizationSnapshot(path)
+	_, _, _, err = NewCompiler().CompileAuthorizationSnapshot(path)
 	require.ErrorContains(t, err, "read-only")
 }
 
@@ -123,6 +123,6 @@ Do nothing.
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
 	compiler := NewAuthorizationVerificationCompiler(root)
-	_, _, err := compiler.CompileAuthorizationSnapshot(path)
+	_, _, _, err := compiler.CompileAuthorizationSnapshot(path)
 	require.ErrorContains(t, err, "protected verification requires all action references to be pinned")
 }

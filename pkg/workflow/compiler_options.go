@@ -55,6 +55,17 @@ func WithVersion(version string) CompilerOption {
 	return func(c *CompilerOptions) { c.Version = version }
 }
 
+// WithDefaultGHHost supplies the repository host when GH_HOST is unset.
+func WithDefaultGHHost(host string) CompilerOption {
+	return func(c *CompilerOptions) { c.DefaultGHHost = &host }
+}
+
+// WithEngineCatalog snapshots the base registrations for each workflow.
+// Registered engines and definitions must be immutable after construction.
+func WithEngineCatalog(catalog *EngineCatalog) CompilerOption {
+	return func(c *CompilerOptions) { c.EngineCatalog = catalog }
+}
+
 // CompilerOptions is copied at construction. Services are shared, not owned by the compiler.
 type CompilerOptions struct {
 	Verbose, Quiet, BatchMode                                            bool
@@ -72,7 +83,9 @@ type CompilerOptions struct {
 	FileTracker                                                          FileCreationTracker
 	ActionAdvisoryChecker                                                *ActionAdvisoryChecker
 	ConfiguredModelValidator                                             func(*WorkflowData) []string
-	DiagnosticSink                                                       io.Writer // nil uses the current standard error stream
+	DefaultGHHost                                                        *string        // Nil uses the CLI default; empty selects the public host.
+	EngineCatalog                                                        *EngineCatalog // Registrations are copied at construction.
+	DiagnosticSink                                                       io.Writer      // nil uses the current standard error stream
 }
 
 // NewCompiler keeps the functional constructor for callers with a few overrides.
@@ -86,23 +99,34 @@ func NewCompiler(opts ...CompilerOption) *Compiler {
 
 // NewFileCompiler creates the file host used by CLI compilation.
 func NewFileCompiler(o CompilerOptions) *Compiler {
-	if o.Version == "" {
-		o.Version = GetVersion()
+	build := defaultCompilerBuild()
+	if o.Version != "" {
+		build.version = o.Version
 	}
 	if o.ActionMode == "" {
-		o.ActionMode = DetectActionMode(o.Version)
+		o.ActionMode = build.detectActionMode(lookupProcessEnv)
+	}
+	defaultHost := getDefaultGHHost()
+	if o.DefaultGHHost != nil {
+		defaultHost = *o.DefaultGHHost
+	}
+	var baseCatalog *EngineCatalog
+	if o.EngineCatalog != nil {
+		baseCatalog = o.EngineCatalog.clone()
+	} else {
+		baseCatalog = NewEngineCatalog(NewEngineRegistry())
 	}
 	prior := make(map[string]*GHAWManifest, len(o.PriorManifests))
 	maps.Copy(prior, o.PriorManifests)
-	return &Compiler{
+	c := &Compiler{
 		diagnosticSink: diagnosticSink{writer: o.DiagnosticSink},
 		ctx:            context.Background(), gitRoot: findGitRoot(),
-		workflowRun: newWorkflowRun(nil, false), batchState: newBatchState(),
+		batchState: newBatchState(), compilerBuild: build, defaultGHHost: defaultHost, baseCatalog: baseCatalog,
 		actionPinWarnings: make(map[string]bool), priorManifests: prior,
 		ownerTypeCache:         &ownerTypeCache{entries: make(map[string]string)},
 		permissionWarningShown: make(map[string]string), allowedDomainsCache: make(map[string]allowedDomain),
 		verbose: o.Verbose, quiet: o.Quiet, batchMode: o.BatchMode,
-		version: o.Version, engineOverride: o.EngineOverride, workflowIdentifier: o.WorkflowIdentifier,
+		engineOverride: o.EngineOverride, workflowIdentifier: o.WorkflowIdentifier,
 		skipValidation: !o.Validate, lint: o.Lint, noEmit: o.NoEmit, readOnly: o.ReadOnly, failFast: o.FailFast,
 		strictMode: o.StrictMode, allowActionRefs: o.AllowActionRefs, requireDocker: o.RequireDocker,
 		requireSelfHosted: o.RequireSelfHostedRunners, approve: o.Approve, forceStaged: o.ForceStaged,
@@ -113,6 +137,8 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 		repositorySlug: o.RepositorySlug, repositorySlugLocked: o.RepositorySlugLocked,
 		fileTracker: o.FileTracker, actionAdvisories: o.ActionAdvisoryChecker, configuredModelValidator: o.ConfiguredModelValidator,
 	}
+	c.workflowRun = c.newWorkflowRun(nil)
+	return c
 }
 
 // NewStringCompiler creates the non-publishing editor and Wasm host.

@@ -2,6 +2,7 @@
 package workflow
 
 import (
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -37,6 +38,37 @@ func appendDeferredPromptProducers(needs []string, mappings []*ExpressionMapping
 
 // stepEnvIndent is the indentation prefix used for env var lines in rendered step YAML.
 const stepEnvIndent = "        "
+
+func detectionConclusion(enabled, report bool, workflowEnv []string) conclusionReport {
+	if !enabled {
+		return conclusionReport{commentEnv: []string{
+			"          GH_AW_DETECTION_ACCEPTED: \"false\"\n",
+			"          GH_AW_DETECTION_CONCLUSION: \"\"\n",
+		}}
+	}
+	var envVars []string
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_CONCLUSION: ${{ needs.%s.outputs.detection_conclusion }}\n", constants.DetectionJobName))
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_REASON: ${{ needs.%s.outputs.detection_reason }}\n", constants.DetectionJobName))
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_THREAT_KINDS: ${{ needs.%s.outputs.detection_threat_kinds }}\n", constants.DetectionJobName))
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_MODELS: ${{ needs.%s.outputs.detection_models || '[]' }}\n", constants.DetectionJobName))
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.%s.outputs.detection_model_names_unavailable || 'false' }}\n", constants.DetectionJobName))
+	envVars = append(envVars, fmt.Sprintf("          GH_AW_RUN_DETECTION: ${{ needs.%s.outputs.run_detection }}\n", constants.DetectionJobName))
+	// Acceptance can also be true for skipped scans; publication still requires an explicit clean conclusion.
+	comment := []string{fmt.Sprintf("          GH_AW_DETECTION_ACCEPTED: ${{ %s }}\n", RenderCondition(buildDetectionAcceptedCondition()))}
+	comment = append(comment, envVars...)
+	comment = append(comment, fmt.Sprintf("          GH_AW_THREAT_DETECTION_AIC: ${{ needs.%s.outputs.aic }}\n", constants.DetectionJobName))
+	result := conclusionReport{commentEnv: comment}
+	if report {
+		logEnv := append(slices.Clone(workflowEnv), "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
+		result.step = &GitHubScriptStepConfig{
+			StepName:      "Log detection run",
+			StepID:        "detection_runs",
+			CustomEnvVars: append(logEnv, envVars...),
+			ScriptFile:    "handle_detection_runs.cjs",
+		}
+	}
+	return result
+}
 
 // IsDetectionJobEnabled reports whether a detection job should be created for
 // the given safe-outputs configuration. This is the single source of truth
@@ -130,7 +162,8 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 // cache. Mapping notices still belong to the worker.
 func (c *Compiler) detectorSetupPins() actionPinServices {
 	pins := c.pinWarningServices()
-	pins.repositoryPins.containers = c.repositoryPins.containers
+	pins.ctx = c.requestContext()
+	pins.containers = c.repositoryPins.containers
 	return pins
 }
 

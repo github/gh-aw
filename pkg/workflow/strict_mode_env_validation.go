@@ -103,8 +103,10 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 		authoredConfig := *mainEngine.config
 		authoredConfig.ID = mainEngine.setting
 		data := &WorkflowData{
-			EngineConfig: &authoredConfig,
-			Model:        mainEngine.model,
+			EngineConfig:     &authoredConfig,
+			Model:            mainEngine.model,
+			engineCatalog:    c.engineCatalog,
+			engineDefinition: c.engineCatalog.Get(mainEngine.setting),
 			Slices: FeatureSlices{
 				ModelPolicy: modelpolicy.Resolved{Aliases: models},
 			},
@@ -121,7 +123,7 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 }
 
 func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
-	return c.withStrictMode(ctx.workflowData.Slices.WorkflowPolicy.Strict(), func() error {
+	return c.withStrictMode(c.workflowStrict(ctx.workflowData), func() error {
 		cfg := ctx.workflowData.EngineConfig
 		if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
 			// Top-level env was already checked before imports were merged.
@@ -150,7 +152,7 @@ func (c *Compiler) getEngineBaseEnvVarKeys(engineID string) map[string]struct {
 	if engineID == "" {
 		return nil
 	}
-	engine, err := c.engineRegistry.GetEngine(engineID)
+	engine, err := c.engineRegistry.GetEngine(c.engineRuntimeID(engineID))
 	if err != nil {
 		strictModeValidationLog.Printf("Could not look up engine '%s' for env-key allowlist: %v", engineID, err)
 		return nil

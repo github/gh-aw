@@ -110,13 +110,10 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		"AgentImageRunner", "webFetchFallback", "NeedsTextOutput", "ServicePortExpressions", "KnownActionCredentialEnvVars",
 	}
 	awaitingEviction := map[string][]string{
-		"host": {
-			"DryRun", "TrialMode", "TrialLogicalRepo",
-		},
 		"run": {
-			"GeneratedPreSteps", "engineDefinition", "SafeOutputsInputEnvVars",
+			"engineDefinition",
 		},
-		"result": {"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures"},
+		"result": {"parseActionResolutionFailures"},
 	}
 
 	var fields []string

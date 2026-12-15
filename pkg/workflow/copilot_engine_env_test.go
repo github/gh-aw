@@ -304,13 +304,15 @@ func TestCopilotEngineForwardsSafeOutputsInputEnvVars(t *testing.T) {
 				TargetRepoSlug:       "${{ inputs.owner }}/${{ inputs.repo }}",
 			},
 		},
-		SafeOutputsInputEnvVars: map[string]string{
+	}
+	pins := actionPinServices{
+		safeOutputsInputEnvVars: map[string]string{
 			"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
 			"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
 		},
 	}
 
-	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(newMainEngineRun(workflowData, pins), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}

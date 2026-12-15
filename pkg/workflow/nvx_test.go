@@ -135,13 +135,15 @@ func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 	assert.Contains(t, command, "--container-runtime nvx")
 	assert.Contains(t, command, "--nvx-artifact-manifest-bundle")
 
-	steps := generateNVXRuntimeSetupSteps(data)
+	slots := buildNVXAgentSteps(nil, getAWFVersionForSetup(data), false)
+	steps := slots.beforeMCPSetup
 	require.Len(t, steps, 1)
 	step := strings.Join(steps[0], "\n")
 	assert.Contains(t, step, `${{ runner.temp }}/nvx/guest-layer`)
 	assert.Contains(t, step, `${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.json`)
 
-	cleanupStep := strings.Join(generateNVXRuntimeCleanupStep(data), "\n")
+	require.Len(t, slots.afterAgent, 2)
+	cleanupStep := strings.Join(slots.afterAgent[1], "\n")
 	assert.Contains(t, cleanupStep, "if: always()")
 	assert.Contains(t, cleanupStep, `sudo -n "$sudo_bin" "$setfacl_bin" -m "u:${acl_uid}:${acl_permissions}" /dev/kvm`)
 	assert.Contains(t, cleanupStep, `sudo -n "$sudo_bin" "$setfacl_bin" -x "u:${acl_uid}" /dev/kvm`)
@@ -149,7 +151,7 @@ func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 	assert.Contains(t, cleanupStep, `^/tmp/gh-aw-nvx\.[[:alnum:]]{10}$`)
 
 	var cleanupScript strings.Builder
-	for _, line := range generateNVXRuntimeCleanupStep(data)[3:] {
+	for _, line := range slots.afterAgent[1][3:] {
 		cleanupScript.WriteString(strings.TrimPrefix(line, "          "))
 		cleanupScript.WriteByte('\n')
 	}
@@ -233,7 +235,7 @@ func TestNVXAWFConfigAndCommand(t *testing.T) {
 
 func TestNVXSetupStepUsesConfiguredExpressionPaths(t *testing.T) {
 	data := validNVXWorkflowData()
-	steps := generateNVXRuntimeSetupSteps(data)
+	steps := buildNVXAgentSteps(data.Slices.Sandbox.Agent.NVX, getAWFVersionForSetup(data), false).beforeMCPSetup
 	require.Len(t, steps, 1)
 
 	step := strings.Join(steps[0], "\n")

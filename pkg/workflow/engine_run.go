@@ -25,10 +25,12 @@ import (
 type EngineRun struct {
 	diagnosticSink
 	phase                          string
+	compiledVersion                string
 	Name                           string
 	WorkflowID                     string
 	EngineConfig                   *EngineConfig
 	engineDefinition               *EngineDefinition
+	engineRegistry                 *EngineRegistry
 	Model                          string
 	PromptPath                     string
 	Slices                         engineRunSlices
@@ -105,6 +107,34 @@ func engineSettings(input engineInput) *EngineRun {
 
 func (run *EngineRun) engineSettings() *EngineRun { return run }
 
+func (run *EngineRun) resolvedRuntime() CodingAgentEngine {
+	if run == nil {
+		return nil
+	}
+	id := ResolveEngineID(run)
+	if run.engineRegistry == nil {
+		return builtinEngine(id)
+	}
+	if run.engineDefinition != nil && run.engineDefinition.RuntimeID != "" {
+		id = run.engineDefinition.RuntimeID
+	}
+	if id == "" {
+		return nil
+	}
+	engine, err := run.engineRegistry.GetEngine(id)
+	if err != nil {
+		engine, _ = run.engineRegistry.GetEngineByPrefix(id)
+	}
+	return engine
+}
+
+func (run *EngineRun) emittedVersion() string {
+	if run != nil && run.compiledVersion != "" {
+		return run.compiledVersion
+	}
+	return defaultCompilerBuild().emittedVersion()
+}
+
 func (run *EngineRun) engineVisibleTools() map[string]any {
 	return run.effectiveTools().engineVisibleTools(run.Slices.WorkQueue.Enabled())
 }
@@ -116,7 +146,7 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 	s := &data.Slices
 	run := &EngineRun{
 		phase: runPhaseAgent, Name: data.Name, WorkflowID: data.WorkflowID,
-		EngineConfig: data.EngineConfig, engineDefinition: data.engineDefinition, Model: data.Model,
+		engineDefinition: data.engineDefinition, Model: data.Model,
 		PromptPath: constants.AwPromptsFile, Env: data.Env,
 		Tools: data.Tools, webFetchFallback: data.webFetchFallback,
 		ToolsTimeout: data.ToolsTimeout, ToolsStartupTimeout: data.ToolsStartupTimeout,
@@ -127,8 +157,8 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		workflowCallNetworkAllowed: s.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
 		TimeoutMinutes:             data.TimeoutMinutes, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
 		ActionPinSourceVersions: data.ActionPinSourceVersions,
-		SkipQuestions:           s.SkipIfDecision.Questions, admissionOutputs: admissionBudgetOutputsEnabled(data),
-		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.UseSamples,
+		SkipQuestions:           s.SkipIfDecision.Questions, admissionOutputs: data.Slices.RunGating.Admission,
+		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.SamplesEnabled(),
 		Slices: engineRunSlices{
 			ModelPolicy: s.ModelPolicy, Network: s.Network, Sandbox: s.Sandbox, Budgets: s.Budgets,
 			Enclaves: s.Enclaves, ExcludedEnv: s.ExcludedEnv, Experiments: s.Experiments,
@@ -136,9 +166,16 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkQueue: s.WorkQueue,
 		},
 	}
-	run.Slices.ModelPolicy.AdaptiveRouting = adaptiveRoutingActive(data)
-	if data.DryRun && s.Budgets.MaxAICredits.IsExpression() {
-		run.creditExpression = s.Budgets.MaxAICredits.Expression
+	if data.EngineConfig != nil {
+		cfg := *data.EngineConfig
+		run.EngineConfig = &cfg
+	}
+	if data.engineCatalog != nil {
+		run.engineRegistry = data.engineCatalog.registry
+	}
+	run.Slices.ModelPolicy.AdaptiveSetting.Enabled = adaptiveRoutingActive(data)
+	if expr := s.Budgets.EffectiveCreditExpression(); expr != "" {
+		run.creditExpression = expr
 	}
 	return run
 }
@@ -155,21 +192,25 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 	}
 	run.diagnosticSink = pins.diagnosticSink
 	run.agentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
+	run.compiledVersion = pins.compiledVersion
 	if pins.allowedDomains != nil {
 		if domains, ok := pins.allowedDomains(data); ok {
 			run.allowedDomains = &domains
 		}
 	}
+	useSamples := effectiveSamplesFlag(data, pins.useSamples)
+	run.skipTimeoutHeadroom = useSamples
+	run.Slices.ModelPolicy.AdaptiveSetting.Enabled = !useSamples && adaptiveRoutingActive(data)
 	run.Slices.Network = data.Slices.Network.Clone()
 	run.Slices.Sandbox = data.Slices.Sandbox.Clone()
 	run.SkipQuestions = slices.Clone(run.SkipQuestions)
 	run.otlpEnabled = isOTLPEnabled(data)
-	run.promptIsolation = systemPromptIsolation(data)
+	run.promptIsolation = systemPromptIsolation(data, useSamples)
 	if data.SafeOutputs != nil {
 		run.safeOutputsConfigured = true
 		run.stageSafeOutputArtifacts = usesSafeOutputsArtifactStaging(data.SafeOutputs)
 		run.safeOutputEnv = map[string]string{}
-		applySafeOutputEnvToMap(run.safeOutputEnv, data)
+		applySafeOutputEnvToMap(run.safeOutputEnv, data, pins.safeOutputsInputEnvVars, pins.trial)
 	}
 
 	if data.EngineConfig != nil {
@@ -253,10 +294,11 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	run := &EngineRun{
 		diagnosticSink:       pins.diagnosticSink,
 		phase:                runPhaseDetection,
+		compiledVersion:      pins.compiledVersion,
 		EngineConfig:         &EngineConfig{ID: id},
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
-		ContainerPinMappings: maps.Clone(pins.containers), admissionOutputs: admissionBudgetOutputsEnabled(data),
+		ContainerPinMappings: maps.Clone(pins.containers), admissionOutputs: data.Slices.RunGating.Admission,
 		Slices: engineRunSlices{
 			Sandbox:     SandboxConfig{Agent: agent},
 			Network:     NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),

@@ -223,14 +223,14 @@ func (c *Compiler) generateOTLPOIDCMintStepForJob(jobName string, data *Workflow
 // OTEL_EXPORTER_OTLP_ENDPOINT env var into workflowData.Env, which is the authoritative
 // result of OTLP detection after all frontmatter (main + imports) has been processed.
 func isOTLPEnabled(data *WorkflowData) bool {
-	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
+	if data == nil || data.Slices.Observability.IsSuppressed() {
 		return false
 	}
 	return strings.Contains(data.Env, "OTEL_EXPORTER_OTLP_ENDPOINT") || strings.Contains(data.Env, "GH_AW_OTLP_ENDPOINTS")
 }
 
 func isOTLPLocalTelemetryEnabled(data *WorkflowData) bool {
-	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
+	if data == nil || data.Slices.Observability.IsSuppressed() {
 		return false
 	}
 	return isOTLPEnabled(data) || resolvedObservability(data).IsDisabled()
@@ -268,7 +268,7 @@ func generateOTLPDefaultCredentialsCheckStep() string {
 // This indicates that header masking is needed so that authentication tokens in
 // the header value do not leak into GitHub Actions runner logs.
 func isOTLPHeadersPresent(data *WorkflowData) bool {
-	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
+	if data == nil || data.Slices.Observability.IsSuppressed() {
 		return false
 	}
 	return strings.Contains(data.Env, "OTEL_EXPORTER_OTLP_HEADERS") ||
@@ -304,7 +304,7 @@ func generateOTLPHeadersMaskStep() string {
 // value masking is needed so that user-supplied values do not leak into
 // GitHub Actions runner logs.
 func isOTLPAttributesPresent(data *WorkflowData) bool {
-	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
+	if data == nil || data.Slices.Observability.IsSuppressed() {
 		return false
 	}
 	return strings.Contains(data.Env, "GH_AW_OTLP_ATTRIBUTES")

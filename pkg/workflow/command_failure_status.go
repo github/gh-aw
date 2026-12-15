@@ -94,7 +94,7 @@ func commandFailureStatusNativeSlashEvents(data *WorkflowData) ConditionNode {
 }
 
 func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
-	if !data.Slices.ActivationFeedback.StatusComment.FailureOnly() || data.DryRun {
+	if !data.Slices.ActivationFeedback.StatusComment.FailureOnly() {
 		return nil
 	}
 	if _, exists := data.Jobs[commandFailureStatusJob]; exists {

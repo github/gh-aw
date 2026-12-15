@@ -391,7 +391,7 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	c.applyAutoModelRouting(ctx)
 	c.applySizeAliasRouting(ctx.workflowData)
 	c.applyDynamicModelRouting(ctx)
-	if err := c.applyAdaptiveRouting(ctx); err != nil {
+	if err := c.validateAdaptiveRouting(ctx); err != nil {
 		return err
 	}
 	if err := c.validateConnectorInferenceConsumers(ctx.workflowData); err != nil {
@@ -462,7 +462,7 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 		return err
 	}
 	if frontmatterDeclaresImports(frontmatter) {
-		if err := c.withStrictMode(workflowData.Slices.WorkflowPolicy.Strict(), func() error {
+		if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {
 			return c.validateEnvSecretsSection(map[string]any{"env": mergedEnvMap}, "env", nil)
 		}); err != nil {
 			return err
@@ -590,9 +590,10 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		}
 	}
 
-	// Force-disable threat detection when samples replay is active (including when
-	// safe-outputs or features.samples came from imports/includes).
-	if workflowData.Slices.WorkflowPolicy.UseSamples && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
+	// Force-disable threat detection during parse only for authored/imported
+	// features.samples: true; host --use-samples is bound at compile time so
+	// parsed WorkflowData remains reusable by non-samples compilers.
+	if workflowData.Slices.WorkflowPolicy.SamplesEnabled() && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
 		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled")
 		workflowData.SafeOutputs.ThreatDetection = nil
 	}
@@ -603,7 +604,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	if err := c.applyRepoSafeOutputAuthorization(workflowData); err != nil {
 		return err
 	}
-	if err := resolveWorkflowSafeOutputAuthorizations(workflowData); err != nil {
+	if err := resolveWorkflowSafeOutputAuthorizationsForMode(workflowData, c.dryRun); err != nil {
 		return err
 	}
 

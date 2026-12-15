@@ -24,9 +24,7 @@ func TestGenerateWorkQueueEventWorkflowSkipsRepoConfigWhenIssueMirroringIsUnused
 	generatedPath := filepath.Join(workflowDir, "agentic-workqueue.yml")
 	require.NoError(t, os.WriteFile(generatedPath, []byte("stale"), 0o600))
 
-	err := generateWorkQueueEventWorkflowWrapper(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{{
-		Tools: workflow.NewTools(map[string]any{"work-queue": true}),
-	}}, workflowDir, repoRoot, true, false)
+	err := generateWorkQueueEventWorkflowWrapper(context.Background(), workflow.NewCompiler(), nil, workflowDir, repoRoot, true, false)
 
 	require.NoError(t, err)
 	_, err = os.Stat(generatedPath)
@@ -41,10 +39,7 @@ func TestGenerateWorkQueueWorkersNeedNoEventWorkflow(t *testing.T) {
 	require.NoError(t, os.MkdirAll(workflowDir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(workflowDir, "aw.json"), []byte("{"), 0o600))
 
-	err := generateWorkQueueEventWorkflowWrapper(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{{
-		Name:  "Queue worker",
-		Tools: workflow.NewTools(map[string]any{"work-queue": map[string]any{"worker": true}}),
-	}}, workflowDir, repoRoot, true, false)
+	err := generateWorkQueueEventWorkflowWrapper(context.Background(), workflow.NewCompiler(), workflow.WorkQueuePolicies{{PolicyJSON: `{"version":5}`}}, workflowDir, repoRoot, true, false)
 
 	require.NoError(t, err)
 	_, err = os.Stat(filepath.Join(workflowDir, "agentic-workqueue.yml"))

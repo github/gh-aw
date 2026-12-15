@@ -263,7 +263,7 @@ func TestExtractPlaywrightDomains(t *testing.T) {
 			sort.Strings(result)
 			sort.Strings(tt.expected)
 
-			assert.Equal(t, tt.expected, result, "Extracted Playwright domains should match expected")
+			assert.Equal(t, firewallDomains(tt.expected), result, "Extracted Playwright domains should match expected")
 		})
 	}
 }

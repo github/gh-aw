@@ -84,7 +84,7 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	if err := validateSystemPromptMode(data); err != nil {
 		return err
 	}
-	if err := validatePiLazySystemPrompt(data); err != nil {
+	if err := validatePiLazySystemPrompt(data, c.effectiveUseSamples(data)); err != nil {
 		return err
 	}
 	var builtinSections []PromptSection
@@ -106,7 +106,7 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	if err != nil {
 		return err
 	}
-	data.CompiledPromptMarkdown = append(data.CompiledPromptMarkdown, strings.Join(userPromptChunks, "\n"))
+	c.compileState.compiledPromptMarkdown = append(c.compileState.compiledPromptMarkdown, strings.Join(userPromptChunks, "\n"))
 	promptMarkdown := data.MarkdownContent + "\n" + data.PromptMarkdown + "\n" + data.ImportedMarkdown + "\n" + c.collectRuntimeImportMarkdownForPromptExpressions(data)
 	expressionMappings, c.compileState.deferredPromptExpressions = rewriteDeferredPromptExpressions(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
 	expressionMappings = filterPromptExpressionsForActivation(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)

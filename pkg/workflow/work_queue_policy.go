@@ -11,6 +11,21 @@ import (
 
 const workQueueWorkerRunName = workqueueslice.WorkerRunName
 
+func buildWorkQueueAgentSteps(queue workqueueslice.Resolved, getActionPin func(string) string) agentStepSlots {
+	if !queue.Enabled() {
+		return agentStepSlots{}
+	}
+	return agentStepSlots{beforeRedaction: agentSteps{{
+		"      - name: Collect work queue intents",
+		"        if: always()",
+		"        uses: " + getActionPin("actions/github-script"),
+		"        with:",
+		"          script: |",
+		"            const { main } = require('${{ runner.temp }}/gh-aw/actions/collect_work_queue_intents.cjs');",
+		"            main({ core });",
+	}}}
+}
+
 func workQueueSubmitDisabled(data *WorkflowData) bool {
 	return data != nil && data.Slices.WorkQueue.Config.DisableSubmit
 }
@@ -80,12 +95,10 @@ func validateWorkQueueConfiguration(data *WorkflowData) error {
 		}
 	}
 
-	repoIssuesConfigured := data.Slices.WorkQueue.RepoIssuesConfigured
 	resolved, err := workqueueslice.Resolve(data.Slices.WorkQueue.Config, opts)
 	if err != nil {
 		return err
 	}
-	resolved.RepoIssuesConfigured = repoIssuesConfigured
 	data.Slices.WorkQueue = resolved
 	if resolved.Backoff != nil {
 		workQueueBackoffLog.Printf("Compiled work queue backoff: size=%d, step=%d, schedules=%v", resolved.Backoff.Size, resolved.Backoff.Step, resolved.Backoff.Schedules)
@@ -168,7 +181,7 @@ func resolveWorkQueueWorkerSource(reads *workflowReadRecorder, name, markdownPat
 
 // workQueuePolicyEnvironment renders the env block shared by every queue step:
 // the runtime role and, for participants, the compiled v5 policy.
-func workQueuePolicyEnvironment(data *WorkflowData) []string {
+func (c *Compiler) workQueuePolicyEnvironment(data *WorkflowData) []string {
 	if data == nil || !data.Slices.WorkQueue.HasPolicy() {
 		return nil
 	}
@@ -180,8 +193,8 @@ func workQueuePolicyEnvironment(data *WorkflowData) []string {
 	if workQueueSubmitDisabled(data) {
 		lines = append(lines, "          GH_AW_WORK_QUEUE_ALLOW_SUBMIT: \"false\"\n")
 	}
-	if data.Slices.WorkQueue.PolicyJSON != "" {
-		lines = append(lines, workQueuePolicyJSONEnvironment(data.Slices.WorkQueue.PolicyJSON)...)
+	if c.compileState.features.queue.PolicyJSON != "" {
+		lines = append(lines, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
 	if isWorkQueueParticipant(data) && data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil {
 		budget := "1"

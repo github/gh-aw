@@ -23,7 +23,9 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 			consolidatedSafeOutputsJobLog.Print("No safe outputs configured, skipping consolidated job")
 			return nil, nil, nil
 		}
-		data.SafeOutputs = &SafeOutputsConfig{}
+		copied := *data
+		copied.SafeOutputs = &SafeOutputsConfig{}
+		data = &copied
 	}
 
 	consolidatedSafeOutputsJobLog.Print("Building consolidated safe outputs job with file mode")

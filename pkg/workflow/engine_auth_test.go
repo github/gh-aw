@@ -586,5 +586,5 @@ func TestDecodeEngineConfigDoesNotPartiallyPopulateTargetOnError(t *testing.T) {
 // newTestCompiler creates a minimal Compiler for unit testing engine-definition logic.
 func newTestCompiler(t *testing.T) *Compiler {
 	t.Helper()
-	return &Compiler{workflowRun: newWorkflowRun(nil, false)}
+	return NewCompiler()
 }

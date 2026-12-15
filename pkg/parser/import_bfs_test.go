@@ -288,3 +288,77 @@ Nested instructions.
 	assert.True(t, result.Frontmatters[2].RelaxedRuntimeValidation)
 	assert.False(t, result.Frontmatters[2].RelaxedValidation, "runtime mode must not change MCP merge behavior")
 }
+
+func TestImportsResultPromptProjections(t *testing.T) {
+	dir := t.TempDir()
+	const agentPath = ".github/agents/imported.md"
+	const input = "${{ github.aw.import-inputs.greeting }}"
+	const schema = "---\nimport-schema:\n  greeting:\n    type: string\n    default: hello\n"
+	require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, agentPath)), 0o755))
+	for path, content := range map[string]string{
+		"runtime.md": "Runtime instructions.",
+		"inline.md":  schema + "---\nSay " + input + ".\n",
+		"empty.md":   schema + "name: " + input + "\n---\n",
+		agentPath:    schema + "description: " + input + "\n---\nAgent instructions.\n",
+		"tail.md":    "Repeat " + input + ".\n\n",
+		"last.md":    "Last runtime instructions.",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, path), []byte(content), 0o600))
+	}
+
+	withInput := func(path string) map[string]any {
+		return map[string]any{"uses": path, "with": map[string]any{"greeting": "goodbye"}}
+	}
+	resolve := func(t *testing.T, imports ...any) *ImportsResult {
+		t.Helper()
+		result, err := ProcessImportsFromFrontmatterWithSource(
+			map[string]any{"imports": imports}, dir, nil, filepath.Join(dir, "main.md"), "",
+		)
+		require.NoError(t, err)
+		return result
+	}
+
+	for _, tt := range []struct {
+		name        string
+		agentImport any
+		agentEntry  PromptImportEntry
+		wantPaths   []string
+		wantMerged  string
+	}{
+		{
+			name:        "runtime agent",
+			agentImport: agentPath,
+			agentEntry:  PromptImportEntry{ImportPath: agentPath},
+			wantPaths:   []string{"runtime.md", agentPath, "last.md"},
+			wantMerged:  "Say hello.\n\nRepeat goodbye.\n\n",
+		},
+		{
+			name:        "inline agent with inputs",
+			agentImport: withInput(agentPath),
+			agentEntry:  PromptImportEntry{Markdown: "Agent instructions.\n"},
+			wantPaths:   []string{"runtime.md", "last.md"},
+			wantMerged:  "Say hello.\n\nAgent instructions.\n\nRepeat goodbye.\n\n",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			result := resolve(t, "runtime.md", "inline.md", "empty.md", tt.agentImport, withInput("tail.md"), "last.md")
+			assert.Equal(t, []PromptImportEntry{
+				{ImportPath: "runtime.md"},
+				{Markdown: "Say hello."},
+				{},
+				tt.agentEntry,
+				{Markdown: "Repeat goodbye.\n\n"},
+				{ImportPath: "last.md"},
+			}, result.PromptImports)
+			assert.Equal(t, tt.wantPaths, result.ImportPaths)
+			assert.Equal(t, tt.wantMerged, result.MergedMarkdown)
+		})
+	}
+
+	t.Run("empty inline import only", func(t *testing.T) {
+		result := resolve(t, "empty.md")
+		assert.Equal(t, []PromptImportEntry{{}}, result.PromptImports)
+		assert.Nil(t, result.ImportPaths)
+		assert.Empty(t, result.MergedMarkdown)
+	})
+}

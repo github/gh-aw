@@ -15,6 +15,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMemoryPromptSections(t *testing.T) {
+	assert.Empty(t, buildMemoryPromptSections(memory.Config{}))
+	sections := buildMemoryPromptSections(memory.Config{
+		Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
+		Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+			ID: "default", BranchName: "memory", Ledger: &RepoMemoryLedgerConfig{},
+		}}},
+	})
+	require.Len(t, sections, 3)
+	assert.Equal(t, cacheMemoryPromptFile, sections[0].Content)
+	assert.Equal(t, repoMemoryPromptFile, sections[1].Content)
+	assert.Contains(t, sections[2].Content, "ledger_append")
+}
+
 func TestCollectPromptSections_Order(t *testing.T) {
 	// Test that sections are collected in the correct order
 	compiler := &Compiler{
@@ -33,7 +47,7 @@ func TestCollectPromptSections_Order(t *testing.T) {
 		Permissions: NewPermissionsContentsRead(),
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
 		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{{ID: "default"}},
+			Caches: []CacheMemoryEntry{{ID: "default"}, {ID: "extra"}},
 		}, Repo: &RepoMemoryConfig{
 			Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
 		}}},
@@ -61,16 +75,16 @@ func TestCollectPromptSections_Order(t *testing.T) {
 				sectionTypes = append(sectionTypes, "temp")
 			} else if strings.Contains(section.Content, "playwright") {
 				sectionTypes = append(sectionTypes, "playwright")
+			} else if section.Content == cacheMemoryPromptMultiFile {
+				sectionTypes = append(sectionTypes, "cache")
+			} else if section.Content == repoMemoryPromptFile {
+				sectionTypes = append(sectionTypes, "repo")
 			} else if strings.Contains(section.Content, "pr_context") {
 				sectionTypes = append(sectionTypes, "pr-context")
 			}
 		} else {
 			if strings.Contains(section.Content, "## Note") {
 				sectionTypes = append(sectionTypes, "trial")
-			} else if strings.Contains(section.Content, "Cache Folder") {
-				sectionTypes = append(sectionTypes, "cache")
-			} else if strings.Contains(section.Content, "Repo Memory") {
-				sectionTypes = append(sectionTypes, "repo")
 			} else if strings.Contains(section.Content, "safe-outputs") {
 				sectionTypes = append(sectionTypes, "safe-outputs")
 			} else if strings.Contains(section.Content, "github-context") {
@@ -81,6 +95,8 @@ func TestCollectPromptSections_Order(t *testing.T) {
 
 	// Verify expected order (not all may be present, but order should be maintained)
 	expectedOrder := []string{"temp", "playwright", "trial", "cache", "repo", "safe-outputs", "github", "pr-context"}
+	require.Contains(t, sectionTypes, "cache", "Should include the multi-cache prompt")
+	require.Contains(t, sectionTypes, "repo", "Should include the repository memory prompt")
 
 	// Check that the sections we found appear in the expected order
 	lastIndex := -1
@@ -733,16 +749,14 @@ func TestGenerateUnifiedPromptCreationStep_BlankRunCapAdjacentToRuntimeImport(t 
 }
 
 func TestCollectPromptSections_TrialLogicalRepoGitHubContext(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := &Compiler{trialMode: true, trialLogicalRepoSlug: "owner/target"}
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{
 			"github": true,
 		}),
-		Permissions:      NewPermissionsContentsRead(),
-		Triggers:         TriggerSummary{YAML: "issue_comment"},
-		TrialMode:        true,
-		TrialLogicalRepo: "owner/target",
+		Permissions: NewPermissionsContentsRead(),
+		Triggers:    TriggerSummary{YAML: "issue_comment"},
 	}
 
 	sections := compiler.collectPromptSections(data)

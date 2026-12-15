@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -32,6 +33,25 @@ type stubGHAPI struct {
 	responses map[string]string
 	errors    map[string]error
 	calls     []string
+}
+
+func TestCommitReachabilityPublicRequestDoesNotForwardEnterpriseToken(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh requires a POSIX shell")
+	}
+	t.Setenv("GH_HOST", "")
+	t.Setenv("GITHUB_SERVER_URL", "")
+	t.Setenv("GH_TOKEN", "test-enterprise-token")
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv(GitHubComTokenEnvVar, "")
+	SetOriginRemoteHostDetector(func() string { return "github.example.com" })
+	t.Cleanup(func() { SetOriginRemoteHostDetector(nil) })
+	fakeGHBin(t, `test "$GH_HOST" = github.com && test -z "$GH_TOKEN" && echo safe`)
+
+	c := NewCompiler(WithDefaultGHHost(""))
+	got, err := defaultGHAPI(c.requestContext(), reachCmp, ".status")
+	require.NoError(t, err)
+	require.Equal(t, "safe", got)
 }
 
 func (s *stubGHAPI) call(_ context.Context, path, _ string) (string, error) {

@@ -221,7 +221,7 @@ func applyEngineAndAgentEnv(env map[string]string, input engineInput, log *logge
 		}
 	}
 	applySkipIfDecisionEnv(env, workflowData)
-	if workflowData != nil && workflowData.Slices.ModelPolicy.AdaptiveRouting {
+	if workflowData != nil && workflowData.Slices.ModelPolicy.AdaptiveSetting.Enabled {
 		// Remove any case-insensitive collision (e.g. gh_aw_routing_summary_file from engine.env)
 		// before binding the canonical trusted prepare output so actionlint never sees duplicates.
 		for k := range env {

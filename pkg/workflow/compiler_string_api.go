@@ -30,6 +30,12 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	}()
 
 	c.resetForCompile(workflowData, markdownPath)
+	if workflowData.engineCatalog == nil {
+		bound := *workflowData
+		bound.engineCatalog = c.engineCatalog
+		bound.engineDefinition = c.engineCatalog.Get(ResolveEngineID(workflowData))
+		workflowData = &bound
+	}
 
 	c.yamlOutput = true
 
@@ -37,6 +43,10 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 
 	if err := c.validateWorkflowData(workflowData, markdownPath); err != nil {
 		return "", err
+	}
+
+	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
+		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
 
 	var output memoryWorkflowOutput

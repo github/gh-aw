@@ -19,16 +19,16 @@ func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
 }
 
 func (c *Compiler) generatePreSteps(yaml *strings.Builder, data *WorkflowData) {
-	writeStepsSection(yaml, data.PreSteps)
-	writeStepsSection(yaml, data.GeneratedPreSteps)
+	c.generatePreStepsSection(yaml, data.PreSteps, data)
+}
+
+func (c *Compiler) generatePreStepsSection(yaml *strings.Builder, preSteps string, data *WorkflowData) {
+	writeStepsSection(yaml, preSteps)
+	writeStepsSection(yaml, generatedPreSteps(data))
 }
 
 func (c *Compiler) generatePostSteps(yaml *strings.Builder, data *WorkflowData) {
 	writeStepsSection(yaml, data.PostSteps)
-}
-
-func (c *Compiler) generatePreAgentSteps(yaml *strings.Builder, data *WorkflowData) {
-	writeStepsSection(yaml, data.PreAgentSteps)
 }
 
 // writeStepsSection writes a steps section (pre-steps, pre-agent-steps, or post-steps) to the YAML builder,
@@ -176,7 +176,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	writeFormattedYAML(yaml, "          GH_AW_INFO_VERSION: \"%s\"\n", version)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_AGENT_VERSION: \"%s\"\n", agentVersion)
 	// CLI version only for released builds
-	if IsReleasedVersion(c.version) {
+	if c.release {
 		writeFormattedYAML(yaml, "          GH_AW_INFO_CLI_VERSION: \"%s\"\n", c.version)
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_NAME: %q\n", data.Name)
@@ -186,7 +186,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	writeFormattedYAML(yaml, "          GH_AW_INFO_EXPERIMENTAL: \"%t\"\n", engine.IsExperimental())
 	writeFormattedYAML(yaml, "          GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: \"%t\"\n", engine.GetCapabilities().ToolsAllowlist)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_STAGED: \"%s\"\n", stagedValue)
-	if c.dryRun {
+	if c.activePolicy(data).DryRun {
 		yaml.WriteString("          GH_AW_INFO_DRY_RUN: \"true\"\n")
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_ALLOWED_DOMAINS: '%s'\n", domainsJSON)

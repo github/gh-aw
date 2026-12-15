@@ -112,9 +112,9 @@ func TestReactionCleanupRunsAfterConclusionReporting(t *testing.T) {
 			if tc.workQueue {
 				data.Slices.WorkQueue = workQueueWorkerSlice()
 			}
-			steps, err := NewCompiler().buildConclusionJobSteps(data, "agent", nil)
+			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
-			allSteps := strings.Join(steps, "")
+			allSteps := strings.Join(job.Steps, "")
 			cleanupIndex := strings.Index(allSteps, "Remove trigger reaction on completion")
 			require.NotEqual(t, -1, cleanupIndex)
 			assert.Greater(t, cleanupIndex, strings.Index(allSteps, "Retry upload usage artifact"))
@@ -151,7 +151,7 @@ func TestReactionCleanupDryRun(t *testing.T) {
 	data := &WorkflowData{Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}}, SafeOutputs: &SafeOutputsConfig{}}
 	c := NewCompiler()
 	c.dryRun = true
-	dry := c.dryRunConclusionData(data)
+	dry := c.dryRunWorkflowData(data)
 	assert.False(t, dry.Slices.ActivationFeedback.Reaction.RemoveOnComplete)
 	assert.Equal(t, activationfeedback.ReactionNone, dry.Slices.ActivationFeedback.Reaction.Type)
 	assert.Empty(t, c.buildReactionCleanupSteps(dry))

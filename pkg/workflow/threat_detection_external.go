@@ -312,7 +312,7 @@ func normalizeThreatDetectionEngineID(data *WorkflowData, engineID string) strin
 			return engineID
 		}
 	}
-	engine, err := NewEngineRegistry().GetEngineByPrefix(engineID)
+	engine, err := builtinRegistry().GetEngineByPrefix(engineID)
 	if err != nil || !isThreatDetectionCapableEngineID(engine.GetID()) {
 		return engineID
 	}
@@ -493,7 +493,7 @@ func (c *Compiler) buildImportedDetectorInstallation(data *WorkflowData, detecti
 	entries := map[string]runtimes.Entry{"node": {}} // the harness always needs Node
 	maps.Copy(entries, prereqs.Runtimes)
 	pins := c.pinServices()
-	requirements := DetectRuntimeRequirements(&WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: entries}}})
+	requirements := detectRuntimeRequirements(&WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: entries}}}, c.version)
 	steps := generateRuntimeSetupStepsWithPins(requirements, data, pins)
 	for _, step := range getEngineInstallationStepsWithPins(engine, detectionData, pins) {
 		// Node was provisioned above, and AWF is installed separately.

@@ -2608,7 +2608,7 @@ func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
 			GitHubApp:          &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"},
 			CreatePullRequests: &CreatePullRequestsConfig{},
 		},
-		Slices: FeatureSlices{WorkQueue: workQueueWorkerPolicySlice(`{"version":5}`)},
+		Slices: FeatureSlices{WorkQueue: workQueueWorkerPolicySlice()},
 	}
 	job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
 	require.NoError(t, err)

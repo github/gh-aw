@@ -2,7 +2,7 @@
 "use strict";
 
 const { canonical, canonicalBytes, closed, digest, fields, identity, integer, queueError, utf8Compare, validString } = require("./work_queue_codec.cjs");
-const { ASSIGNMENT_BYTES, EFFECTS_BYTES, GRAPH_NODES, MAX_PENDING_WORK, PAYLOAD_BYTES, PREDECESSORS, boundedBytes } = require("./work_queue_limits.cjs");
+const { ASSIGNMENT_BYTES, DEADLINE_MINUTES_MAX, EFFECTS_BYTES, GRAPH_NODES, MAX_PENDING_WORK, PAYLOAD_BYTES, PREDECESSORS, boundedBytes } = require("./work_queue_limits.cjs");
 const { decimal } = require("./work_queue_policy.cjs");
 const { expectedGitHubHost } = require("./work_queue_host.cjs");
 
@@ -169,6 +169,7 @@ function validateWork(node) {
     identity(node.replacement_of.work_id, "replaced Work");
     if (node.replacement_of.work_id === node.work_id) throw queueError("work_invalid", "Work cannot replace itself");
   }
+  if (Object.hasOwn(node, "deadline")) integer(node.deadline, 1, DEADLINE_MINUTES_MAX, "deadline");
   // A worker receives its payload and continuation plus each predecessor's recorded effects.
   if (workBytes + workEdges * EFFECTS_BYTES > ASSIGNMENT_BYTES) throw queueError("assignment_limit", "Work payload and predecessor effects cannot fit one assignment");
   return node;
@@ -198,6 +199,7 @@ function continuationChild(parent, { route, message, remaining }, approval = und
     continuation: { route, message, remaining },
   };
   if (Object.hasOwn(parent, "subject")) child.subject = structuredClone(parent.subject);
+  if (Object.hasOwn(parent, "deadline")) child.deadline = parent.deadline;
   return validateWork(child);
 }
 
@@ -352,6 +354,11 @@ function dependencyStatus(state, work) {
   return { ready: true, reason: "ready" };
 }
 
+/** Whether `work` has any Work predecessor that is missing or cancelled. */
+function hasFailedDependency(state, work) {
+  return work.depends_on.some(edge => edge.kind === "work" && (state.works.get(edge.work_id)?.state ?? "cancelled") === "cancelled");
+}
+
 function resultReferences(state, work) {
   return work.depends_on
     .filter(edge => edge.kind === "work")
@@ -374,6 +381,7 @@ module.exports = {
   trackerOwner,
   continuationChild,
   dependencyStatus,
+  hasFailedDependency,
   gateKey,
   issueKey,
   nodeId,

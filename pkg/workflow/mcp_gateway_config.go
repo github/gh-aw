@@ -88,11 +88,11 @@ func githubBackendIsDynamicDelegationOnly(workflowData *WorkflowData) bool {
 	return enclaveDynamicRepositoryPolicyEnabled(workflowData) && !primaryGitHubMCPEnabled(workflowData)
 }
 
-// ensureDefaultMCPGatewayConfig ensures MCP gateway has default configuration if not provided
-// The MCP gateway is mandatory and defaults to github/gh-aw-mcpg
-func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
+// resolvedMCPGatewaySandbox returns workflowData's sandbox configuration with
+// mandatory MCP gateway defaults filled in, without mutating workflowData.
+func resolvedMCPGatewaySandbox(workflowData *WorkflowData) SandboxConfig {
 	if workflowData == nil {
-		return
+		return SandboxConfig{}
 	}
 
 	if workflowData.Slices.Sandbox.MCP == nil {
@@ -113,7 +113,16 @@ func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
 		// The gateway uses its configured mounts to build the host-path allowlist.
 		extraMounts = append(extraMounts, arcDindSafeOutputsExchangeDir+":"+arcDindSafeOutputsExchangeDir+":rw")
 	}
-	workflowData.Slices.Sandbox = sandboxWithGatewayDefaults(workflowData.engineSettings(), extraMounts...)
+	return sandboxWithGatewayDefaults(workflowData.engineSettings(), extraMounts...)
+}
+
+// ensureDefaultMCPGatewayConfig ensures MCP gateway has default configuration if not provided
+// The MCP gateway is mandatory and defaults to github/gh-aw-mcpg
+func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
+	if workflowData == nil {
+		return
+	}
+	workflowData.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
 }
 
 func sandboxWithGatewayDefaults(workflowData *EngineRun, extraMounts ...string) SandboxConfig {
@@ -148,9 +157,9 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 	}
 	mcpGatewayConfigLog.Print("Building MCP gateway configuration")
 
-	// Ensure default configuration is set
-	ensureDefaultMCPGatewayConfig(workflowData)
-	return gatewayRuntimeConfig(workflowData.engineSettings(), workflowData)
+	run := workflowData.engineSettings()
+	run.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
+	return gatewayRuntimeConfig(run, workflowData)
 }
 
 func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewayRuntimeConfig {

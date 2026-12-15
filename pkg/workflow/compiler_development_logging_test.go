@@ -58,7 +58,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 					Drive: &memory.DriveConfig{Drives: []memory.DriveEntry{{ID: "test"}}},
 				},
 				ModelPolicy: modelpolicy.Resolved{
-					AdaptiveRouting: true,
+					AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true},
 				},
 			},
 			Env:          "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
@@ -86,10 +86,10 @@ func TestDryRunMutationLogging(t *testing.T) {
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, string(output))
 	for _, path := range []string{
-		"DryRun", "Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.ActivationFeedback.Reaction.Type", "Slices.ActivationFeedback.Reaction.RemoveOnComplete",
+		"Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.ActivationFeedback.Reaction.Type", "Slices.ActivationFeedback.Reaction.RemoveOnComplete",
 		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "Slices.Commands.Label.RemoveLabel",
-		"Slices.ModelPolicy.AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed",
-		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "Slices.Budgets.MaxAICredits.Numeric", "Tools.GitHub.ReadOnly", "Slices.WorkQueue.DryRunSuppressed",
+		"Slices.ModelPolicy.AdaptiveSetting.Enabled", "Slices.Observability.Endpoints", "Slices.Observability.State",
+		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "Slices.Budgets.MaxAICredits.Numeric", "Tools.GitHub.ReadOnly", "Slices.WorkQueue.Config.Enabled",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",
 		"Slices.Memory.Cache.Caches[0].RestoreOnly", "Slices.Memory.Drive.Drives[0].RestoreOnly",
 		"OTEL_SERVICE_NAME", "Triggers.YAML", "push_custom",

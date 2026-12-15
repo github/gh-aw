@@ -56,7 +56,7 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 		// - Dev mode: "dev/workflow-path"
 		// - Release mode: "owner/repo/workflow-path" or just "workflow-path" if no repo slug
 		seed := c.workflowIdentifier
-		if IsRelease() {
+		if c.release {
 			// Release mode: use repository slug if available
 			if c.repositorySlug != "" {
 				seed = c.repositorySlug + "/" + c.workflowIdentifier

@@ -61,8 +61,12 @@ var mcpEnvironmentLog = logger.New("workflow:mcp_environment")
 
 // collectMCPEnvironmentVariables collects all MCP-related environment variables
 // from the workflow configuration to be passed to both Start MCP gateway and MCP Gateway steps
-func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, workflowData *WorkflowData, hasAgenticWorkflows bool) map[string]string { //nolint:largefunc // Existing MCP environment collection remains centralized.
+func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, workflowData *WorkflowData, hasAgenticWorkflows bool, trials ...trialPolicy) map[string]string { //nolint:largefunc // Existing MCP environment collection remains centralized.
 	envVars := make(map[string]string)
+	var trial trialPolicy
+	if len(trials) > 0 {
+		trial = trials[0]
+	}
 	if workflowData != nil {
 		if workflowData.ToolsStartupTimeout != "" {
 			envVars["GH_AW_STARTUP_TIMEOUT"] = workflowData.ToolsStartupTimeout
@@ -155,8 +159,8 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 		envVars["GH_AW_SAFE_OUTPUTS_CONFIG_PATH"] = "${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS_CONFIG_PATH }}"
 		addObjectPackLimitEnv(envVars)
 		envVars["GH_AW_SAFE_OUTPUTS_TOOLS_PATH"] = "${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS_TOOLS_PATH }}"
-		if workflowData.TrialMode && workflowData.TrialLogicalRepo != "" {
-			envVars["GH_AW_TARGET_REPO_SLUG"] = workflowData.TrialLogicalRepo
+		if trial.Enabled && trial.LogicalRepo != "" {
+			envVars["GH_AW_TARGET_REPO_SLUG"] = trial.LogicalRepo
 		}
 		// PolicyAllowCreatePullRequest is sourced from vars.* (GitHub repository/environment
 		// configuration variables, not runner env) so that org admins can disable PR creation

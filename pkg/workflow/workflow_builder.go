@@ -97,8 +97,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		NeedsTextOutput:           toolsResult.needsTextOutput,
 		ToolsTimeout:              toolsResult.toolsTimeout,
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
-		TrialMode:                 c.trialMode,
-		TrialLogicalRepo:          c.trialLogicalRepoSlug,
 
 		ThreatDetectionSuppressions: parsedFrontmatter.ThreatDetectionSuppressions,
 		Slices: FeatureSlices{
@@ -124,10 +122,10 @@ func (c *Compiler) buildInitialWorkflowData(
 		}
 	}
 
-	if err := wrapModelPolicyError(engineSetup.modelPolicy.ValidatePolicy()); err != nil {
+	if err := wrapModelPolicyError(engineSetup.modelDiagnostics.Policy); err != nil {
 		return nil, err
 	}
-	c.emitModelPolicyWarnings(engineSetup.modelPolicy.Warnings)
+	c.emitModelPolicyWarnings(engineSetup.modelDiagnostics.Warnings)
 
 	return workflowData, nil
 }

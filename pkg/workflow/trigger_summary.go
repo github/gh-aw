@@ -19,6 +19,7 @@ type TriggerSummary struct {
 	workflowRun          bool
 	hasPullRequest       bool
 	hasPullRequestTarget bool
+	pullRequestMaxStack  int
 	target               pullRequestTargetPolicy
 	headSHAExpression    string
 	LabelNames           []string

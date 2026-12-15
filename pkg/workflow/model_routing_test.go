@@ -437,11 +437,11 @@ func TestBuildAWFConfigJSON_ModelRoutingUsesEffectiveAWFVersion(t *testing.T) {
 func assertModelRoutingImagesInManifest(t *testing.T, data *WorkflowData, images map[string]any) {
 	t.Helper()
 
-	manifestImages := collectDockerImages(map[string]any{}, data, ActionModeRelease)
+	manifestImages, manifestPins := collectDockerImagesWithInventory(map[string]any{}, data, ActionModeRelease, actionPinServices{})
 	for _, role := range []string{awfImageRoleAgent, awfImageRoleAPIProxy, awfImageRoleSquid, awfImageRoleRouter} {
 		image := images[role].(string)
 		require.Contains(t, manifestImages, image, role)
-		require.Contains(t, data.DockerImagePins, GHAWManifestContainer{Image: image}, role)
+		require.Contains(t, manifestPins, GHAWManifestContainer{Image: image}, role)
 	}
 }
 
@@ -1282,7 +1282,7 @@ func TestRecompileDefaultModelRouting_EligibleLocksOnly(t *testing.T) {
 		name := filepath.Base(sourcePath)
 		mainPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
 		require.NoError(t, mainPolicy.Validate())
-		resolvedPolicy, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
+		resolvedPolicy, _, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
 		require.NoError(t, err)
 		mainEngine := NewCompiler().decodeMainEngine(result.Frontmatter, mainPolicy.Model)
 		explicitChoice := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, "", nil, "", false, resolvedPolicy)

@@ -114,6 +114,15 @@ Test workflow rejecting check-for-updates: false in strict mode.
 	require.ErrorContains(t, err, "strict mode: 'check-for-updates: false' is not allowed")
 }
 
+func TestUpdateCheckDisabledRejectedWhenReusingDataInStrictCompile(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ncheck-for-updates: false\n---\nReuse parsed data.\n"
+	data, err := NewCompiler().ParseWorkflowString(source, "check.md")
+	require.NoError(t, err)
+	strict := NewFileCompiler(CompilerOptions{StrictMode: true, NoEmit: true})
+	_, err = strict.CompileToYAML(data, "check.md")
+	require.ErrorContains(t, err, "strict mode: 'check-for-updates: false' is not allowed")
+}
+
 // TestUpdateCheckInActivationJob tests that the update check step is correctly
 // added (or omitted) in the activation job based on the activation checks slice
 // and whether the build is a release build.

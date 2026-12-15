@@ -65,7 +65,7 @@ func TestSkillInventoryIncludedInAgentArtifact(t *testing.T) {
 		{Slices: testSkillSlices("skills/review")},
 		{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"inline-agents": true}}}},
 	} {
-		paths := compiler.collectArtifactPaths(data, engine, "/tmp/gh-aw/agent-stdio.log", nil)
+		paths := compiler.collectPostAgentOutputs(data, engine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 		assert.Contains(t, paths, "/tmp/gh-aw/skill_inventory.json")
 	}
 }

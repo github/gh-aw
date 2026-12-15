@@ -1,12 +1,16 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { ensureCracktro } from "../../.github/scripts/prepare_cracktro.mjs";
+import { loadCracktroMetadata } from "../../.github/scripts/prepare_cracktro.mjs";
 
-const cracktro = pathToFileURL(join(ensureCracktro(), "build/"));
-const { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } = await import(new URL("slides.js", cracktro).href);
-const { readVoiceFingerprint } = await import(new URL("voiceFingerprint.js", cracktro).href);
+const { slides: { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts }, readVoiceFingerprint } = await loadCracktroMetadata();
+
+function readGeneratedAssignment<T>(source: string, name: string): T {
+  const assignment = source.split("\n").filter(line => !line.startsWith("//")).join("\n").trim();
+  const prefix = `window.${name} = `;
+  if (!assignment.startsWith(prefix) || !assignment.endsWith(";")) throw new Error(`Missing generated ${name} assignment`);
+  return JSON.parse(assignment.slice(prefix.length, -1));
+}
 
 // The ordered slide list lives in docs/src/cracktro/slides.md; a slide's number is its position, its link the stable #id.
 const SLIDES = loadSlides();
@@ -295,7 +299,7 @@ test("fuzzy-searches slide titles, keywords, summaries and text from the dock's 
   const dialog = page.getByRole("dialog", { name: "Search slides" });
   const input = dialog.getByRole("combobox", { name: "Search slides" });
   const options = dialog.getByRole("option");
-  await page.goto("/gh-aw/cracktro/#3");
+  await page.goto("/gh-aw/cracktro/#actions-basics");
   await expect(dialog).toBeHidden();
 
   // the search button sits just left of the sound toggle
@@ -358,7 +362,7 @@ test("jumps to any slide from the dock's full-screen slide map", async ({ page }
   const dialog = page.getByRole("dialog", { name: "Slide map" });
   const tiles = dialog.getByRole("button", { name: /^Go to slide \d+:/ });
   const button = page.getByRole("button", { name: "Slide map", exact: true });
-  await page.goto("/gh-aw/cracktro/#3");
+  await page.goto("/gh-aw/cracktro/#actions-basics");
   await expect(dialog).toBeHidden();
   await expect(button).toHaveAttribute("aria-keyshortcuts", "G");
 
@@ -397,7 +401,7 @@ test("jumps to any slide from the dock's full-screen slide map", async ({ page }
 
 test("moves down to the start of the next band and up keeping the horizontal position", async ({ page }) => {
   const count = page.locator(CURRENT);
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   await page.keyboard.press("ArrowDown");
   await expect(count).toHaveAttribute("aria-label", at(2));
   await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText("Agentic Workflows");
@@ -420,7 +424,7 @@ test("moves down to the start of the next band and up keeping the horizontal pos
   await page.keyboard.press("ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(1));
   // up keeps the position, clamped to a shorter band's end; down always returns to a band's start
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Continuous Red Teaming")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Continuous Red Teaming")}`);
   await expect(count).toHaveAttribute("aria-label", at(slideNo("Continuous Red Teaming")));
   await page.keyboard.press("ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(SECURITY - 1));
@@ -431,7 +435,7 @@ test("moves down to the start of the next band and up keeping the horizontal pos
   await page.keyboard.press("PageDown");
   await expect(count).toHaveAttribute("aria-label", at(SECURITY));
   // Shift+Home returns to the first slide of the band
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Continuous Red Teaming")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Continuous Red Teaming")}`);
   await page.keyboard.press("Shift+Home");
   await expect(count).toHaveAttribute("aria-label", at(SECURITY));
 });
@@ -518,7 +522,7 @@ test("zooms around the pointer and clears zoom annotations when Escape exits zoo
 
 test("gives every navigation button a keyboard shortcut", async ({ page }) => {
   const count = page.locator(CURRENT);
-  await page.goto("/gh-aw/cracktro/#3");
+  await page.goto("/gh-aw/cracktro/#actions-basics");
   for (const name of ["First slide of the band", "Previous band", "Previous slide", "Next slide", "Next band", "Slide map", "Search slides (/)", "Toggle sound (M)"])
     await expect(page.getByRole("button", { name, exact: true })).toHaveAttribute("aria-keyshortcuts", /\S/);
   // every button (chrome, map tiles, header tiles, in-slide controls) has a title naming its shortcut
@@ -538,7 +542,7 @@ test("gives every navigation button a keyboard shortcut", async ({ page }) => {
   await page.keyboard.press("u");
   await expect(count).toHaveAttribute("aria-label", at(head));
   // P opens a slide's original prompt; Escape closes it
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Speech To Agent")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Speech To Agent")}`);
   await page.keyboard.press("p");
   await expect(page.getByRole("dialog", { name: "Original prompt" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -566,7 +570,7 @@ test("hangs CI reuse below workflow anatomy", async ({ page }) => {
 });
 
 test("keeps the CI reuse card text inside its cards", async ({ page }) => {
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Eight pieces carry over, only the sandbox is new")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Eight pieces carry over, only the sandbox is new")}`);
   await page.evaluate(() => document.fonts.ready);
   const overflowing = await page.locator(".cwa-card h3, .cwa-card code, .cwa-job, .cwa-steps").evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent));
   expect(overflowing).toEqual([]);
@@ -579,10 +583,10 @@ test("walks a pattern's column of examples with up/down and hints at it from the
   const first = slideNo("Repo Assist");
   const last = slideNo("Go Fan");
   const n = last - head;
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Speech To Agent")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Speech To Agent")}`);
   await expect(vnb).toBeHidden();
   // Right from an example of the previous column continues from its pattern to the next main-line slide
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Decide · Draft · Record")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Decide · Draft · Record")}`);
   await page.keyboard.press("Alt+ArrowRight");
   await expect(count).toHaveAttribute("aria-label", at(slideNo("Issues as intent")));
   await page.keyboard.press("Alt+ArrowRight");
@@ -619,7 +623,7 @@ test("walks a pattern's column of examples with up/down and hints at it from the
 
 test("swaps the slide dots for arrows on narrow screens", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 720 });
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   await expect(page.getByRole("button", { name: "Slide 1", exact: true })).toBeHidden();
   const prev = page.getByRole("button", { name: "Previous slide", exact: true });
   const next = page.getByRole("button", { name: "Next slide", exact: true });
@@ -645,7 +649,7 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
   const prevBand = page.getByRole("button", { name: "Previous band", exact: true });
   const nextBand = page.getByRole("button", { name: "Next band", exact: true });
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   await expect(prevBand).toBeDisabled();
   await expect(nextBand).toBeEnabled();
   await nextBand.click();
@@ -673,7 +677,7 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Next slide", exact: true })).toBeDisabled();
   await expect(prevBand).toBeEnabled();
   // keyboard activation of a focused button navigates exactly once
-  await page.goto("/gh-aw/cracktro/#3");
+  await page.goto("/gh-aw/cracktro/#actions-basics");
   await expect(count).toHaveAttribute("aria-label", at(3));
   await nextBand.focus();
   await page.keyboard.press("Enter");
@@ -698,7 +702,7 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
   expect(arrowBoxes[0].left).toBeGreaterThanOrEqual(0);
   expect(Math.min(...arrowBoxes.map(b => b.top))).toBeGreaterThanOrEqual(Math.max(...toolBoxes.map(b => b.bottom)));
   // kiosk and the column button extend that row to the left, inside the screen and clear of every dock control and each other
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Daily Improvers")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Daily Improvers")}`);
   await expect(page.locator(".cr-vnb")).toBeVisible();
   const raised = await page.evaluate(() =>
     [".cr-ksb", ".cr-vnb", ".cr-arrows button", ".cr-ntb", ".cr-smb", ".cr-fzb", ".cr-snd"]
@@ -719,7 +723,7 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
 test("animates the compact arrows into the right-aligned dock unless motion is reduced", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 600, height: 720 });
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   const arrows = page.locator(".cr-arrows");
   const transition = () =>
     arrows.evaluate(el => {
@@ -738,7 +742,7 @@ test.describe("compact navigation on touch screens", () => {
 
   test("navigates once per tap and cancels the touch defaults", async ({ page }) => {
     const count = page.locator(CURRENT);
-    await page.goto("/gh-aw/cracktro/#3");
+    await page.goto("/gh-aw/cracktro/#actions-basics");
     await expect(count).toHaveAttribute("aria-label", at(3));
     await page.getByRole("button", { name: "Next slide", exact: true }).tap();
     await expect(count).toHaveAttribute("aria-label", at(slideNo("Anatomy of a workflow")));
@@ -874,7 +878,7 @@ test.describe("compact navigation on touch screens", () => {
     const count = page.locator(CURRENT);
     const arrows = page.locator(".cr-arrows");
     const sound = page.locator(".cr-snd");
-    await page.goto("/gh-aw/cracktro/#3");
+    await page.goto("/gh-aw/cracktro/#actions-basics");
     await expect(count).toHaveAttribute("aria-label", at(3));
     await expect(arrows).toHaveCSS("opacity", "1");
     await expect(page.locator("body")).toHaveClass(/\bnav-idle\b/, { timeout: 5000 });
@@ -895,7 +899,7 @@ test.describe("compact navigation on touch screens", () => {
 });
 
 test("draws edge to edge on phones and keeps the wide-screen dock opaque", async ({ page }) => {
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute("content", /viewport-fit=cover/);
   await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute("content", "yes");
   await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute("content", "black-translucent");
@@ -930,7 +934,7 @@ test("gives button clicks subtle feedback without doubling navigation sounds", a
 });
 
 test("starts the slide-change whoosh silent instead of with a full-scale bass burst", async ({ page }) => {
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   // render one slide change offline: a GainNode passes at full gain until its first scheduled event,
   // so an oscillator started before its envelope used to blast an unshaped burst that clicks phone speakers
   const level = await page.evaluate(async () => {
@@ -1030,11 +1034,7 @@ test("ships local assets with the docs and links to the talk from the footer", a
 });
 
 test("generates the kiosk closed captions from slides.md, in deck order, as one inert script", () => {
-  const run = (source: string) => {
-    const scope: { CracktroCaptions?: { scripts: Record<string, string[]>; reading: CracktroDeck.ReadingIndex } } = {};
-    new Function("window", source)(scope);
-    return scope.CracktroCaptions!;
-  };
+  const run = (source: string) => readGeneratedAssignment<{ scripts: Record<string, string[]>; reading: CracktroDeck.ReadingIndex }>(source, "CracktroCaptions");
   const { scripts, reading } = run(renderCaptions(SLIDES));
   expect(Object.keys(scripts)).toEqual(SLIDES.map(slide => slide.id));
   for (const { id, heading, summary, captions } of SLIDES) {
@@ -1065,9 +1065,10 @@ test("opens the release's reading view with the authored slide summary", async (
 test("keeps the recorded voice track in sync with slides.md and voice.json", () => {
   const voiceSetup = "https://github.com/githubnext/cracktro/blob/v0.1.0/skills/cracktro/voice.md#setup-once-per-machine";
   const voicePython = '--python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"';
-  const scope: { CracktroVoice?: { config: string; slides: Record<string, [string, number]> } } = {};
-  new Function("window", readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"))(scope);
-  const voice = scope.CracktroVoice!;
+  const voice = readGeneratedAssignment<{ config: string; slides: Record<string, [string, number]> }>(
+    readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"),
+    "CracktroVoice"
+  );
   // Stale entries mean captions or voice.json changed; see the setup guide, then run:
   // node .github/scripts/prepare_cracktro.mjs --tool voice build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
   // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
@@ -1762,7 +1763,7 @@ test("publishes synthetic examples without profile assets or private source refe
     return route.abort();
   });
   await page.clock.install();
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Mine · Refine · Apply")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Mine · Refine · Apply")}`);
   await page.clock.runFor(15_000);
   for (const author of await page.locator(".mra-who").allTextContents()) {
     expect(author).toMatch(/^(?:linter miner|lintmonster|copilot) · /);
@@ -1802,7 +1803,7 @@ test("keeps role and avatar circles flat", async ({ page }) => {
 test("keeps every key on the host side of the nothing-to-steal (zero-secret agents) diagram", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Nothing to steal")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Nothing to steal")}`);
   await expect(page.locator(".slide.active h2")).toContainText("Nothing to steal");
   await expect(page.locator(".zs-vm-g .zs-key")).toHaveCount(0);
   await expect(page.locator(".zs-svg .zs-key")).toHaveCount(2);
@@ -1811,7 +1812,7 @@ test("keeps every key on the host side of the nothing-to-steal (zero-secret agen
 
 test("pulses glows by fading static layers instead of re-blurring shadows every frame", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Untrusted in, sandboxed run, only declared writes out")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Untrusted in, sandboxed run, only declared writes out")}`);
   // an infinite animation of box-shadow, text-shadow or a blur/drop-shadow filter re-rasterizes its glow on every frame
   const repainting = await page.evaluate(() => {
     const flat = (rules: CSSRule[]): CSSRule[] => rules.flatMap(r => ("cssRules" in r ? [r, ...flat([...(r as CSSGroupingRule).cssRules])] : [r]));
@@ -1834,7 +1835,7 @@ test("each slide's Evidence button opens its bundled excerpt with a code-view pe
   // "Show evidence" and taken in order, one per table row that no node of that slide carries.
   const placed = new Map<string, number>();
   for (const [heading, title, href, src] of EVIDENCE_PERMALINKS) {
-    await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
+    await page.goto(`/gh-aw/cracktro/#${slideId(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     const slide = page.locator(".slide.active");
     const node = slide.getByRole("button", { name: `Show evidence: ${title}`, exact: true }).first();
@@ -1867,7 +1868,7 @@ test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excer
   page.on("pageerror", error => errors.push(error.message));
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(1000);
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Patch to PR")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Patch to PR")}`);
   await expect(page.locator(".slide.active h2")).toHaveText("Patch to PR");
   await page.clock.runFor(1500);
   const diagram = page.locator(".slide.active svg[data-run]");
@@ -1927,7 +1928,7 @@ test.describe("agentic engineering slides", () => {
     page.on("pageerror", error => errors.push(error.message));
     await page.clock.install({ time: 0 });
     await page.clock.pauseAt(1000);
-    await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
+    await page.goto(`/gh-aw/cracktro/#${slideId(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     // Slide timelines derive state from elapsed time, so jumping ahead is equivalent to waiting.
     await page.clock.runFor(500);
@@ -2021,7 +2022,7 @@ test("places the enterprise tracing, access and event slides beside their neighb
     else await expect(slide.locator(".cr-xbadge")).toHaveCount(0);
   }
   // Arrow navigation reaches the slide after each new one.
-  await page.goto(`/gh-aw/cracktro/#${slideNo("One trace id follows a task across three repositories and a rerun")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("One trace id follows a task across three repositories and a rerun")}`);
   await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(slideNo("One trace id follows a task across three repositories and a rerun")));
   await page.keyboard.press("Alt+ArrowRight");
   await expect(page.locator(".slide.active h2")).toHaveText("Agentic jobs answer to the same rules as any other job");
@@ -2088,7 +2089,7 @@ test("keeps the frame loop running through the routed steps of the enterprise di
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   for (const heading of ["One trace id follows a task across three repositories and a rerun", "Outside events arrive verified, batched and untrusted"]) {
-    await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
+    await page.goto(`/gh-aw/cracktro/#${slideId(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     await expect(page.locator(".slide.active .xsv [data-s='7'].on").first()).toBeAttached({ timeout: 12_000 });
   }
@@ -2098,7 +2099,7 @@ test("keeps the frame loop running through the routed steps of the enterprise di
 test("steps the cost guardrails slide from execution controls to admission", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Cost guardrails")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Cost guardrails")}`);
   const slide = page.locator(".slide.active");
   await expect(slide.locator("h2")).toHaveText("Cost guardrails");
   await expect(slide.locator(".cg-node")).toHaveCount(5);
@@ -2119,7 +2120,7 @@ test("steps the cost guardrails slide from execution controls to admission", asy
 test("steps the budget steering slide from the 80% notice to a submitted pull request", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Budget steering")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Budget steering")}`);
   const slide = page.locator(".slide.active");
   await expect(slide.locator("h2")).toHaveText("Budget steering");
   await expect(slide.locator(".bst-lamp.on")).toHaveCount(0);
@@ -3303,6 +3304,7 @@ test.describe("reusable runtime", () => {
   });
 
   test("resume keeps a step reached on its own, its clock stopped while away", async ({ page }) => {
+    await page.clock.install();
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal&auto#goodbye&tour=ends");
     const shown = () => page.evaluate(() => (window as unknown as { shown: number }).shown);
     const seen = () => page.evaluate(() => (window as unknown as { seen: number[] }).seen.slice());
@@ -3317,7 +3319,7 @@ test.describe("reusable runtime", () => {
     expect(left).toBeLessThan(3);
 
     // away longer than the remaining steps take: the parked slide neither ticks nor re-enters
-    await page.waitForTimeout(2500);
+    await page.clock.runFor(2500);
     expect(await shown()).toBe(left);
     await page.locator(".cr-tourp-b").click();
     await expect(heading(page)).toHaveText("Goodbye");
@@ -3951,6 +3953,11 @@ test.describe("reusable runtime", () => {
     await expect(crosses).not.toHaveAttribute("d", "");
     await page.keyboard.press("ArrowLeft");
     await expect(crosses).toHaveAttribute("d", "");
+    await page.evaluate(() => {
+      const slide = CracktroDeck.deck()!.slides.find(slide => slide.id === "instrument-debug-repeat")!;
+      slide.enter!(-1);
+    });
+    await expect(crosses).not.toHaveAttribute("d", "");
   });
 
   test("skips PDF settling and releases both canvases when a context is unavailable", async ({ page }) => {

@@ -117,16 +117,17 @@ func FetchDefaultBranch(slug string) string {
 
 // GenerateMaintenanceWorkflowOptions configures a maintenance workflow generation run.
 type GenerateMaintenanceWorkflowOptions struct {
-	WorkflowDataList []*WorkflowData
-	WorkflowDir      string
-	Version          string
-	ActionMode       ActionMode
-	ActionTag        string
-	RepoConfig       *RepoConfig
-	RepoSlug         string
-	Resolver         SHAResolver
-	PinWarnings      map[string]bool
-	NoLogo           bool
+	WorkflowDataList  []*WorkflowData
+	WorkQueuePolicies WorkQueuePolicies
+	WorkflowDir       string
+	Version           string
+	ActionMode        ActionMode
+	ActionTag         string
+	RepoConfig        *RepoConfig
+	RepoSlug          string
+	Resolver          SHAResolver
+	PinWarnings       map[string]bool
+	NoLogo            bool
 }
 
 const defaultNoOpIssueExpirationHours = 24 * 30
@@ -161,7 +162,7 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 	resolver := opts.Resolver
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, version, actionTag, resolver)
 	githubScriptPin := getCachedActionPinFromResolver("actions/github-script", resolver)
-	workQueuePolicy := workQueueRepositoryPolicyJSON(workflowDataList)
+	workQueuePolicy := opts.WorkQueuePolicies.repositoryPolicyJSON()
 
 	// Respect explicit opt-out from aw.json: maintenance: false
 	if repoConfig != nil && repoConfig.MaintenanceDisabled {
