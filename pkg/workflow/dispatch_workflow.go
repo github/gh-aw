@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -19,6 +21,34 @@ type DispatchWorkflowConfig struct {
 	AllowedRepos         []string          `yaml:"allowed-repos,omitempty"`        // Allowlist for cross-repository dispatch targets
 	AllowedRefs          []string          `yaml:"allowed-refs,omitempty"`         // Allowlist of ref globs for per-call message.ref overrides
 	TargetRef            string            `yaml:"target-ref,omitempty"`           // Target ref for cross-repo dispatch; overrides the caller's GITHUB_REF
+}
+
+func (c *Compiler) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath string) {
+	outputs := data.SafeOutputs
+	if !data.Triggers.workflowRun || outputs == nil || !isSafeOutputHandlerEnabledAndUnstaged(outputs, "DispatchWorkflow") {
+		return
+	}
+
+	dispatch := outputs.DispatchWorkflow
+	token := resolveHandlerGitHubToken(dispatch.GitHubApp, "dispatch-workflow", dispatch.GitHubToken)
+	if token == "" {
+		if outputs.GitHubApp != nil || outputs.TokenBroker {
+			return
+		}
+		token = outputs.GitHubToken
+	}
+	if token != "" && !isGitHubActionsToken(strings.TrimSpace(token)) {
+		return
+	}
+
+	source := "safe-outputs.dispatch-workflow"
+	if data.Slices.WorkQueue.Enabled() {
+		source += " with tools.work-queue"
+	}
+	message := "When on.workflow_run triggers " + source + " with the default GITHUB_TOKEN, downstream workflow_run events may be suppressed. " +
+		"Configure safe-outputs.dispatch-workflow.github-app or set safe-outputs.dispatch-workflow.github-token to a personal access token with Actions: write."
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
+	c.IncrementWarningCount()
 }
 
 // parseDispatchWorkflowConfig handles dispatch-workflow configuration

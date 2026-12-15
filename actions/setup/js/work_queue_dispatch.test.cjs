@@ -430,6 +430,33 @@ describe("dispatcher controls", () => {
     expect(state.workCreators.get(child.work_id).role).toBe("worker");
   });
 
+  it("accepts an explicit idle tick without publishing or spending dispatch budget", async () => {
+    const { createWorkQueueTools } = require("./work_queue_mcp_server.cjs");
+    const idle = createWorkQueueTools({ role: "dispatcher" }, { intentPath }).find(tool => tool.name === "work_queue_idle");
+    expect(() => idle.handler({ pool: "default" })).toThrow();
+    idle.handler({});
+    const core = fakeCore();
+    const result = await main({ context: dispatcherContext, core, intentPath, maxDispatches: 2 });
+    expect(result).toMatchObject({ success: true, receipts: [], remaining_dispatches: 2 });
+    expect(core.setFailed).not.toHaveBeenCalled();
+  });
+
+  it("rejects an idle marker from a worker", async () => {
+    stage({ intent_id: "end", kind: "idle", parameters: {} });
+    const context = { ...dispatcherContext, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: "d1" }) } } };
+    const result = await main({ context, role: "worker", core: fakeCore(), intentPath });
+    expect(result.receipts).toEqual([{ status: "blocked", intent_id: "end", reason: "work_queue_intent_invalid" }]);
+  });
+
+  it("rejects malformed or mixed idle batches", async () => {
+    const idle = { intent_id: "end", kind: "idle", parameters: {} };
+    for (const batch of [[{ ...idle, parameters: { work_id: "x" } }], [idle, { intent_id: "submit", kind: "submit", parameters: { nodes: [{ payload: {} }] } }], [idle, {}]]) {
+      stage(...batch);
+      const result = await main({ context: dispatcherContext, core: fakeCore(), intentPath });
+      expect(result.success).toBe(false);
+    }
+  });
+
   it("fails a dispatcher that staged no control intents", async () => {
     const core = fakeCore();
     const result = await main({ githubClient: h.fakeQueueGitHub().githubClient, context: dispatcherContext, core, policy: policy(), intentPath });

@@ -94,7 +94,7 @@ afterEach(() => {
 describe("work queue MCP server", () => {
   it("registers tools by snapshot role", () => {
     expect(createWorkQueueTools(setup("observer").snapshot).map(tool => tool.name)).toEqual(["work_queue_read"]);
-    expect(createWorkQueueTools(setup("dispatcher").snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_submit", "work_queue_dispatch_next"]);
+    expect(createWorkQueueTools(setup("dispatcher").snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_idle"]);
     expect(createWorkQueueTools(setup("worker").snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_submit", "work_queue_claim_finish"]);
   });
 

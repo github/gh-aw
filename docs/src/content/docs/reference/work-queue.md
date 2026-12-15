@@ -70,6 +70,8 @@ tools:
 
 Dispatchers also declare the worker workflows in `safe-outputs.dispatch-workflow.workflows` and bound launches per run with `max`. The [deployment example](/gh-aw/patterns/workqueue-ops/#deploy-a-native-queue) combines these declarations. A dispatcher can use [repo-memory](/gh-aw/reference/repo-memory/) for planner state across runs. Memory updates and queue submissions are separate writes. Workers must use [Claim-scoped memory](#claim-scoped-memory) instead.
 
+If worker completion wakes the dispatcher through `on.workflow_run`, configure a GitHub App or set `safe-outputs.dispatch-workflow.github-token` to a personal access token with Actions write permission. The default `GITHUB_TOKEN` can suppress downstream `workflow_run` events. Use `${{ github.event.workflow_run.name }}` to distinguish the workflows that wake the dispatcher.
+
 A worker with `on.schedule` does not run its agent on scheduled runs. A compiler-owned `work_queue_schedule` job instead submits one Work item for the worker, after the workflow's activation checks (`skip-if-match`, `stop-after`, `if:`, `manual-approval` and `environment` protection) pass, and every other job is skipped. Re-running a scheduled run does not submit a second item once an earlier attempt submitted one. The Work goes to the `default` pool unless `tools.work-queue.schedule-pool` names another pool configured in `aw.json`. The pool dispatcher delivers the Work as a `workflow_dispatch` run, so a scheduled worker's `if:` cannot test `github.event_name` or `github.event.schedule`, and `jobs.work_queue_schedule` cannot be customized:
 
 ```yaml title="Scheduled worker"
@@ -86,7 +88,7 @@ tools:
 | Role | Agent tools |
 | --- | --- |
 | Observer | `work_queue_read` only. |
-| Dispatcher | `work_queue_read`, `work_queue_submit`, `work_queue_dispatch_next`. |
+| Dispatcher | `work_queue_read`, `work_queue_submit`, `work_queue_dispatch_next`, `work_queue_idle`. |
 | Worker | `work_queue_read`, `work_queue_submit` (unless `allow-submit: false`), `work_queue_claim_finish`. |
 
 Set `tools.work-queue.allow-submit: false` on a worker to hide `work_queue_submit` and reject worker `submit` intents during trusted processing. The default is `true`. For a leaf worker, also omit any separately configured `request-continuation` route that creates successor Work.
@@ -96,6 +98,7 @@ Set `tools.work-queue.allow-submit: false` on a worker to hide `work_queue_submi
 | `work_queue_read` | `work`, `pool`, `limit`, `offset`, `sort` | Read the activation snapshot: counts, open Dispatches, Work rows with `attempts` and readiness, and a non-authoritative prediction of the next Work. |
 | `work_queue_submit` | `nodes` (1–256), `claim_handle` | Stage Work nodes. Omitted `graph_id`/`node_key` default to the payload hash and `root`; a worker's children inherit its Work's graph, pool, priority, and profile. |
 | `work_queue_dispatch_next` | `pool`, `max_claims`, `max_dispatches` | Stage a request for the scheduler to claim and launch the pool's next eligible Work. It accepts no Work selector. |
+| `work_queue_idle` | `{}` | End an idle or terminal dispatcher tick without submitting Work or launching a worker. Call once, without other queue controls. |
 | `work_queue_claim_finish` | `claim_handle`, `outcome` | Stage `completed` (default) or `failed` for one Claim. |
 
 When listed in `<mcp-clis>`, invoke tools as `work-queue work_queue_read '{}'`. Staging writes an intent file; trusted steps after the agent publish it. These are agent tools, not `gh aw work-queue` operator subcommands.
@@ -414,6 +417,6 @@ The `safe_outputs` job exposes `work_queue_outcome` (`completed` when the Dispat
 }
 ```
 
-A launch with `state: "launch_failed"` carries a `reason` and returned its Work to the pool. The controls step fails only when a receipt is `blocked` or a dispatcher staged no intents.
+A launch with `state: "launch_failed"` carries a `reason` and returned its Work to the pool. The controls step fails when a receipt is `blocked` or a dispatcher stages neither a queue request nor `work_queue_idle`.
 
 The activation snapshot `/tmp/gh-aw/work-queue.snapshot.json` contains the ledger at activation and, for a worker, `worker.claims` with exactly one member carrying `handle`, `claim_id`, `work_id`, the Work payload as `work`, and predecessor `result_refs`. Claim audit files live under `/tmp/gh-aw/claims/<identity-hash>/` and contain executed operations and structured errors, not raw handler output. Writers redact configured secrets and built-in credential patterns; redaction does not anonymize repository names, IDs, URLs, or unknown secrets.

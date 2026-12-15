@@ -284,7 +284,7 @@ Trusted controls set the step output `work_queue_requests`:
  "remaining_dispatches":0,"summary":"…"}
 ```
 
-A receipt is `committed` or `blocked` (with `reason`). A launch is `started` or `launch_failed` (with `reason`). The controls step MUST fail when any receipt is `blocked` or a dispatcher staged no intents, and MUST NOT fail for `launch_failed`, because that Work is back in the pool.
+A receipt is `committed` or `blocked` (with `reason`). A launch is `started` or `launch_failed` (with `reason`). The controls step MUST fail when any receipt is `blocked` or a dispatcher staged no intents, and MUST NOT fail for `launch_failed`, because that Work is back in the pool. A dispatcher MAY explicitly end a tick with `work_queue_idle`. Its `idle` marker MUST have empty parameters, no Claim handle and no other intents or errors. It produces no receipts, ledger writes or launches.
 
 ## 12. Worker lifecycle
 

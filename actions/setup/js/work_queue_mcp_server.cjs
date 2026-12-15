@@ -274,7 +274,17 @@ function createWorkQueueSubmitTool(snapshot, options = {}) {
 function createWorkQueueTools(snapshot, options = {}) {
   /** @type {import("./mcp_server_core.cjs").Tool[]} */
   const tools = [createWorkQueueStateTool(snapshot)];
-  if (snapshot.role === "dispatcher") tools.push(createWorkQueueSubmitTool(snapshot, options), createWorkQueueDispatchTool(snapshot, options));
+  if (snapshot.role === "dispatcher") {
+    tools.push(createWorkQueueSubmitTool(snapshot, options), createWorkQueueDispatchTool(snapshot, options), {
+      name: "work_queue_idle",
+      description: "End an idle or terminal dispatcher tick without submitting or dispatching Work. Call once, only when no other queue controls were staged.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      handler: args => {
+        closed(args, [], [], "work_queue_idle");
+        return stageControlIntent(snapshot, "idle", {}, undefined, options);
+      },
+    });
+  }
   if (snapshot.role === "worker") {
     if (workerSubmitAllowed()) tools.push(createWorkQueueSubmitTool(snapshot, options));
     tools.push(createWorkQueueFinishTool(snapshot, options));

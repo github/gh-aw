@@ -14,7 +14,7 @@ const { OPERATIONS_PER_COMMIT, PREDECESSORS } = require("./work_queue_limits.cjs
 const INTENT_VERSION = 6;
 const MAX_INTENT_BYTES = 4 * 1024 * 1024;
 const MAX_INTENTS = 256;
-const INTENT_KINDS = ["submit", "dispatch_next"];
+const INTENT_KINDS = ["submit", "dispatch_next", "idle"];
 const FINISH_OUTCOMES = ["completed", "failed"];
 const FINISH_INTENT_FIELDS = wireFields("cli.WorkQueueFinishIntent");
 // Fields a staged Work node may carry; the trusted publisher fills the rest.
