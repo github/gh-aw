@@ -391,7 +391,7 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	c.applyAutoModelRouting(ctx)
 	c.applySizeAliasRouting(ctx.workflowData)
 	c.applyDynamicModelRouting(ctx)
-	if err := c.applyAdaptiveRouting(ctx); err != nil {
+	if err := c.validateAdaptiveRouting(ctx); err != nil {
 		return err
 	}
 	if err := c.validateConnectorInferenceConsumers(ctx.workflowData); err != nil {

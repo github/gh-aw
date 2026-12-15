@@ -62,7 +62,7 @@ func TestBuildPreActivationJobWithStopTime(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		Slices:      FeatureSlices{RunGating: rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"}},
+		Slices:      FeatureSlices{RunGating: rungating.Resolved{StopAfter: "2024-12-31T23:59:59Z"}},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 

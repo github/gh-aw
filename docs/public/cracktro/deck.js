@@ -177,13 +177,17 @@
   .active .cai-foot div { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(1.6s + var(--i) * .15s); }
 
   /* --- central agentic ops --- */
-  .cao-steps { position: absolute; left: 114px; top: 276px; width: 560px; display: flex; flex-direction: column; gap: 20px; }
-  .cao-step { display: grid; grid-template-columns: 64px 1fr; column-gap: 18px; opacity: 0; }
-  .active .cao-step { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 500ms); }
-  .cao-step i { grid-row: span 2; font: 600 22px/1 var(--mono); color: var(--c); padding-top: 8px; font-style: normal; }
+  .cc .slide-head h2 { font-size: 64px; line-height: 1; max-width: 1400px; }
+  .cao-steps { position: absolute; left: 114px; top: 330px; width: 560px; display: flex; flex-direction: column; gap: 34px; }
+  .cao-step { display: grid; grid-template-columns: 64px 1fr; column-gap: 18px; opacity: .35; transition: opacity .4s; }
+  .cao-step.on, .cao-step.done { opacity: 1; }
+  .cao-step i { grid-row: span 2; align-self: start; width: 46px; height: 46px; border-radius: 50%; border: 2px solid #3d444d; display: grid; place-items: center; font: 600 18px/1 var(--mono); color: #9198a1; font-style: normal; transition: all .4s; }
+  .cao-step.on i { border-color: #56d4dd; color: #56d4dd; }
+  .cao-step.done i, .cao-step.on:last-child i { border-color: #3fb950; background: #3fb950; color: #0d1117; }
   .cao-step b { font-size: 40px; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .cao-step.on:last-child b { color: #3fb950; }
   .cao-step span { font-size: 22px; color: #9198a1; line-height: 1.35; }
-  .cao-canvas { position: absolute; left: 700px; top: 262px; width: 1180px; height: 690px; }
+  .cao-canvas { position: absolute; left: 700px; top: 300px; width: 1180px; height: 690px; }
   .psd { --lg: #d2a8ff; }
   .psd-tag { position: absolute; left: 110px; top: 300px; font-size: 30px; color: #9198a1; }
   .psd-tag b { color: #f0f6fc; }
@@ -852,38 +856,41 @@
   .tso-rh { font: 700 16px var(--mono); letter-spacing: .08em; }
   .tso-rt { fill: #f0f6fc; font: 600 22px var(--sans); }
   .wqm { --lg: #79c0ff; }
-  .wqm-svg { left: 60px; top: 290px; width: 1800px; height: 710px; }
-  .wqm-pan rect { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; transition: stroke .4s, filter .4s; }
-  .wqm-pan.hot rect { stroke: #4493f8; filter: drop-shadow(0 0 12px #1f6feb55); }
-  .wqm-pt { fill: #9198a1; font: 700 17px var(--mono); letter-spacing: .1em; transition: fill .4s; } .wqm-pan.hot .wqm-pt { fill: #f0f6fc; }
-  .wqm-ps { fill: #9198a1; font: 500 17px var(--sans); }
-  .wqm-gh { fill: #6e7681; font: 700 13px var(--mono); letter-spacing: .14em; }
-  .wqm-m { fill: #6e7681; font: 500 18px var(--mono); transition: fill .3s; } .wqm-m.hot { fill: #79c0ff; font-weight: 700; }
-  .wqm-sw { opacity: 0; transition: opacity .35s; } .wqm-sw.on { opacity: 1; }
-  .wqm-st rect { fill: #161b22; stroke: #6e7681; stroke-width: 2; transition: stroke .3s, fill .3s, filter .3s; }
-  .wqm-st rect.in { fill: none; stroke-width: 1.5; }
-  .wqm-st.hot rect { stroke: #4493f8; fill: #1f6feb33; filter: drop-shadow(0 0 8px #1f6feb44); } .wqm-st.hot rect.in { fill: none; filter: none; }
-  .wqm-st.bad rect { stroke: #ffa657; stroke-dasharray: 8 5; fill: #db6d2822; }
-  .wqm-sn { fill: #f0f6fc; font: 700 19px var(--mono); text-anchor: middle; }
-  .wqm-ss { fill: #9198a1; font: 500 15px var(--mono); text-anchor: middle; }
-  .wqm-el { fill: #9198a1; font: 600 15px var(--mono); text-anchor: middle; }
-  .wqm-inv { fill: #c9d1d9; font: 600 16px var(--mono); }
-  .wqm-e { fill: none; stroke: #6e7681; stroke-width: 2; opacity: .5; transition: stroke .3s, opacity .3s; }
-  .wqm-e.hot { stroke: #4493f8; stroke-width: 3; opacity: 1; }
-  .wqm-e.bad { stroke: #ffa657; stroke-width: 3; stroke-dasharray: 8 6; opacity: 1; }
-  .wqm-e.wqm-h { opacity: 0; } .wqm-e.wqm-h.hot { opacity: 1; }
-  .wqm-c { fill: #161b22; stroke: #4493f8; stroke-width: 2; }
-  .wqm-cl { fill: #f0f6fc; font: 700 14px var(--mono); text-anchor: middle; }
-  .wqm-new { opacity: 0; transition: opacity .3s; } .wqm-new.on { opacity: 1; }
-  .wqm-ghost { fill: #db6d2822; stroke: #ffa657; stroke-width: 2; stroke-dasharray: 5 4; }
-  .wqm-snap { stroke: #9198a1; stroke-width: 1.5; stroke-dasharray: 4 5; opacity: 0; transition: opacity .3s; } .wqm-snap.on { opacity: .7; }
-  .wqm-pr rect { stroke-width: 2; }
-  .wqm-row { opacity: 0; transition: opacity .3s; } .wqm-row.on { opacity: 1; }
-  .wqm-row rect { fill: transparent; stroke: transparent; stroke-width: 1.5; transition: all .3s; }
-  .wqm-row.bad rect { fill: #db6d2814; stroke: #ffa65788; stroke-dasharray: 6 4; } .wqm-row.wit rect { fill: #8957e51a; stroke: #ab7df888; }
-  .wqm-rn { fill: #f0f6fc; font: 600 17px var(--mono); } .wqm-ri { fill: #c9d1d9; font: 500 17px var(--mono); }
-  .wqm-rs { font: 700 17px var(--mono); text-anchor: end; }
-  .wqm-dot { fill: #79c0ff; opacity: 0; filter: drop-shadow(0 0 8px #4493f855); }
+  .wqm .slide-head h2 { font-size: 66px; line-height: 1; }
+  .wqm-svg { left: 60px; top: 290px; width: 1800px; height: 690px; --c: #79c0ff; }
+  .wqm-pan rect { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; }
+  .wqm-pan.bad rect { stroke: #ffa657; stroke-dasharray: 8 6; }
+  .wqm-pt { fill: #9198a1; font: 700 17px var(--mono); letter-spacing: .1em; }
+  .wqm-ps { fill: #9198a1; font: 500 18px var(--sans); }
+  .wqm-snapl { fill: #9198a1; font: 600 17px var(--mono); }
+  .wqm-cm circle { fill: #161b22; stroke: #6e7681; stroke-width: 2.5; }
+  .wqm-cm.cb circle { stroke: #4493f8; fill: #1f6feb33; }
+  .wqm-cm.co circle { stroke: #ffa657; fill: #db6d2833; }
+  .wqm-cid { fill: #f0f6fc; font: 700 20px var(--mono); text-anchor: middle; }
+  .wqm-clab { fill: #c9d1d9; font: 500 17px var(--mono); text-anchor: middle; }
+  .wqm-link { stroke: #6e7681; stroke-width: 3; } .wqm-link.bad { stroke: #ffa657; }
+  .wqm-hl { fill: #79c0ff; font: 700 16px var(--mono); text-anchor: middle; letter-spacing: .08em; }
+  .wqm-w { fill: none; stroke: #4493f8; stroke-width: 3; } .wqm-w.co { stroke: #ffa657; stroke-dasharray: 8 6; }
+  .wqm-tag { font: 600 17px var(--mono); text-anchor: middle; }
+  .wqm-svg .wqm-tag.cb { fill: #79c0ff; } .wqm-svg .wqm-tag.co, .wqm-svg .wqm-cid.co { fill: #ffa657; }
+  .wqm-ghost circle { fill: #db6d2822; stroke: #ffa657; stroke-width: 2; stroke-dasharray: 5 4; }
+  .wqm-lost rect { fill: #db6d2814; stroke: #ffa65788; stroke-width: 2; stroke-dasharray: 6 4; }
+  .wqm-lt { fill: #9198a1; font: 700 20px var(--mono); text-anchor: middle; } .wqm-ls { fill: #ffa657; font: 600 16px var(--mono); text-anchor: middle; }
+  .wqm-strike { stroke: #ff7b72; stroke-width: 3; }
+  .wqm-verdict rect { fill: #0d1117d9; stroke-width: 2.5; }
+  .wqm-verdict.ok rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #23863655); } .wqm-verdict.bad rect { stroke: #f85149; filter: drop-shadow(0 0 12px #f8514966); }
+  .wqm-vh { fill: #9198a1; font: 700 17px var(--mono); letter-spacing: .1em; }
+  .wqm-vt { fill: #f0f6fc; font: 700 28px var(--sans); } .wqm-verdict.bad .wqm-vt { fill: #ff7b72; }
+  .wqm-vi { fill: #3fb950; font: 600 19px var(--mono); }
+  .wqm-vs { fill: #c9d1d9; font: 500 18px var(--sans); } .wqm-vm { fill: #9198a1; font: 500 15px var(--mono); }
+  .wqm-svg [data-at], .wqm-head { opacity: 0; transition: opacity .45s; }
+  .wqm-svg [data-at].on, .wqm-head.on { opacity: 1; }
+  .wqm-mut { transform: translateY(24px); transition: opacity .6s, transform .6s cubic-bezier(.2,.9,.2,1); } .wqm-mut.on { transform: none; }
+  .wqm-con { position: absolute; left: 60px; top: 996px; width: 1800px; display: flex; gap: 18px; align-items: baseline; font: 500 23px var(--mono); color: #c9d1d9; }
+  .wqm-ill { color: #ffa657; font-weight: 700; font-size: 16px; letter-spacing: .12em; border: 1.5px solid #ffa65788; border-radius: 6px; padding: 2px 8px; }
+  .wqm-con-n { color: #79c0ff; font-weight: 700; }
+  .motion-off .wqm-svg *, .motion-off .wqm-mut { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { .wqm-svg *, .wqm-mut { transition: none !important; } }
   .smt-led { position: absolute; right: 60px; top: 50px; width: 640px; padding: 16px 24px 12px; border: 2px solid #3d444d; border-radius: 16px; background: #0d1117d9; font: 500 17px var(--mono); color: #9198a1; }
   .active .smt-led { animation: mra-in .8s .2s both; }
   .smt-evb { position: absolute; z-index: 5; }
@@ -1662,11 +1669,6 @@
   .bd-res { opacity: 0; transition: opacity .6s; } .bd-res.on { opacity: 1; }
   .bd-res text { fill: #3fb950; font: 800 34px var(--sans); } .bd-res text.s { font: 600 18px var(--mono); fill: #9198a1; }
   .cao-tag { position: absolute; font: 600 16px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; }
-  /* centred under the CAO diagram (canvas left 700px + its centre 590px), right below its success rate */
-  .rollout { position: absolute; left: 1290px; bottom: 70px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; font: 600 20px/1 var(--mono); }
-  .rollout em { font-style: normal; padding: 10px 18px; border: 1px solid #3d444d; border-radius: 999px; color: #9198a1; transition: all .4s; }
-  .rollout em.on { color: #0d1117; background: #3fb950; border-color: #3fb950; }
-  .rollout s { text-decoration: none; color: #3d444d; }
   .cg > .xbadge, .xp > .xbadge { top: 24px; }
   .ek > .xbadge { right: 560px; }
   /* --- gh cao: dispatcher & worker fan-out (one repo per worker inside shared control) --- */
@@ -1729,41 +1731,39 @@
   .dw.s3 .dw-pl.keep { border-color: #56d4dd; color: #f0f6fc; }
   .dw.still * { transition: none !important; }
   /* --- gh cao: hyperscale agentics --- */
-  .hyp-scale, .hyp-cv, .hyp-sinks, .hyp-outs { position: absolute; opacity: 0; }
-  .active .hyp-scale, .active .hyp-cv, .active .hyp-sinks, .active .hyp-outs { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 300ms); }
+  .hyp-scale, .hyp-cv { position: absolute; opacity: 0; }
+  .active .hyp-scale, .active .hyp-cv { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 300ms); }
   .hyp-scale { left: 110px; top: 300px; width: 760px; display: flex; align-items: baseline; gap: 18px; }
-  .hyp-scale b { font: 700 64px/1 var(--mono); color: #56d4dd; min-width: 380px; }
+  .hyp-scale b { font: 700 64px/1 var(--mono); color: #56d4dd; }
   .hyp-scale span { font: 600 20px/1.1 var(--mono); color: #c9d1d9; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-  .hyp-ruler { position: absolute; left: 110px; top: 384px; width: 740px; height: 26px; }
-  .hyp-ruler i { position: absolute; top: 0; height: 4px; left: 0; right: 0; background: #30363d; border-radius: 2px; }
-  .hyp-ruler i + i { right: auto; width: 0; background: linear-gradient(90deg, #1b9aaa, #56d4dd); }
-  .hyp-ruler em { position: absolute; top: 12px; font: 600 16px/1 var(--mono); font-style: normal; color: #6e7681; transform: translateX(-50%); transition: color .3s; }
-  .hyp-ruler em.on { color: #56d4dd; }
-  .hyp-ruler em:first-of-type { transform: none; }
-  .hyp-ruler em:last-of-type { transform: translateX(-100%); }
+  .hyp-ill { align-self: center; padding: 4px 7px; border-radius: 5px; border: 1px solid #3d444d; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .12em; color: #9198a1; white-space: nowrap; }
   .hyp-cv { left: 110px; top: 300px; width: 1700px; height: 740px; pointer-events: none; }
-  .hyp-per { position: absolute; left: 110px; top: 972px; font: 500 17px/1 var(--mono); color: #9198a1; }
-  .hyp-sinks { left: 1010px; top: 440px; width: 300px; display: flex; flex-direction: column; gap: 35px; }
-  .hyp-sink { position: relative; height: 150px; box-sizing: border-box; padding: 18px 22px; border: 2px solid var(--c); border-radius: 14px; background: #0d1117e6; display: flex; flex-direction: column; gap: 8px; transition: box-shadow .2s; }
-  .hyp-sink.hot { box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); }
-  .hyp-sink b { font-size: 28px; }
-  .hyp-sink span { font: 500 16px/1.2 var(--mono); color: #9198a1; }
-  .hyp-sink strong { font: 700 24px/1 var(--mono); color: var(--c); margin-top: auto; }
-  .hyp-sink em { position: absolute; top: -13px; right: 14px; padding: 5px 10px; border-radius: 999px; background: #0d1117; border: 1px solid var(--c); font: 700 13px/1 var(--mono); font-style: normal; color: var(--c); letter-spacing: .08em; text-transform: uppercase; }
-  .hyp-outs { left: 1380px; top: 300px; width: 430px; display: flex; flex-direction: column; gap: 16px; }
-  .hyp-outs > i { font: 600 17px/1 var(--mono); letter-spacing: .12em; color: #56d4dd; font-style: normal; text-transform: uppercase; }
-  .hyp-out { padding: 16px 22px; border: 1px solid #30363d; border-left: 4px solid var(--c); border-radius: 12px; background: #0d1117e6; display: flex; flex-direction: column; gap: 8px; }
-  .hyp-out header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .hyp-per { position: absolute; left: 110px; top: 968px; font: 500 17px/1 var(--mono); color: #9198a1; }
+  .hyp-strip { position: absolute; left: 900px; top: 440px; width: 240px; height: 520px; box-sizing: border-box; padding: 14px 18px; border: 1px solid #30363d; border-radius: 14px; background: #0d1117e6; display: flex; flex-direction: column; justify-content: space-around; opacity: 0; transform: translateX(-12px); transition: opacity .5s, transform .5s; }
+  .hyp-strip.on { opacity: 1; transform: none; }
+  .hyp-strip > i { font: 600 13px/1 var(--mono); font-style: normal; letter-spacing: .12em; text-transform: uppercase; color: #6e7681; }
+  .hyp-strip div { display: flex; flex-direction: column; gap: 6px; }
+  .hyp-strip b { font-size: 22px; color: #c9d1d9; }
+  .hyp-strip span { font: 500 14px/1.2 var(--mono); color: #8b949e; }
+  .hyp-outs { position: absolute; left: 1200px; top: 300px; width: 610px; height: 640px; }
+  .hyp-out, .hyp-val { position: absolute; left: 0; right: 0; top: calc(var(--n) * 132px); box-sizing: border-box; border-radius: 12px; background: #0d1117e6; display: flex; flex-direction: column; gap: 8px; opacity: 0; transform: translateY(14px); transition: opacity .5s, transform .5s; }
+  .hyp-out { height: 118px; padding: 16px 22px; border: 1px solid #30363d; border-left: 4px solid #56d4dd; }
+  .hyp-out:nth-child(3) { height: 150px; }
+  .hyp-out.on, .hyp-val.on { opacity: 1; transform: none; }
+  .hyp-out header, .hyp-val header { display: flex; align-items: baseline; gap: 12px; }
   .hyp-out b { font-size: 28px; }
-  .hyp-out strong { font: 700 22px/1 var(--mono); color: var(--c); white-space: nowrap; }
+  .hyp-out strong { margin-left: auto; font: 700 22px/1 var(--mono); color: #56d4dd; white-space: nowrap; }
   .hyp-out span { font: 500 16px/1.3 var(--mono); color: #9198a1; }
-  .hyp-spark { position: relative; height: 54px; display: flex; align-items: flex-end; gap: 6px; border-bottom: 1px solid #30363d; }
+  .hyp-spark { position: relative; height: 40px; display: flex; align-items: flex-end; gap: 8px; border-bottom: 1px solid #30363d; }
   .hyp-spark::before { content: "budget"; position: absolute; left: 0; right: 0; top: 0; border-top: 2px dashed #e3b341; font: 600 12px/1 var(--mono); color: #e3b341; text-align: right; padding-top: 3px; }
-  .hyp-spark i { flex: 0 0 34px; background: linear-gradient(180deg, #56d4dd, #1b9aaa); border-radius: 3px 3px 0 0; transition: height .4s; }
-  .hyp-val { padding: 18px 22px; border: 2px solid #3fb950; border-radius: 14px; background: color-mix(in srgb, #3fb950 10%, #0d1117); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 0 30px #3fb95022; }
-  .hyp-val > b { font-size: 34px; color: #3fb950; }
-  .hyp-val div { display: flex; justify-content: space-between; font: 500 18px/1 var(--mono); color: #c9d1d9; }
-  .hyp-val strong { font: 700 22px/1 var(--mono); color: #f0f6fc; }
+  .hyp-spark i { position: relative; flex: 0 0 54px; height: 0; background: linear-gradient(180deg, #56d4dd, #1b9aaa); border-radius: 3px 3px 0 0; transition: height .4s calc(.4s + var(--k) * .25s); }
+  .hyp-out.on .hyp-spark i { height: var(--h); }
+  .hyp-spark span { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font: 700 12px/1 var(--mono); color: #0d1117; }
+  .hyp-val { top: 428px; padding: 18px 22px; border: 2px solid #3fb950; background: color-mix(in srgb, #3fb950 10%, #0d1117); gap: 12px; box-shadow: 0 0 30px #3fb95022; }
+  .hyp-val > header b { font-size: 34px; color: #3fb950; }
+  .hyp-val > div { display: flex; justify-content: space-between; font: 500 20px/1 var(--mono); color: #c9d1d9; }
+  .hyp-val strong { font: 700 26px/1 var(--mono); color: #f0f6fc; }
+  .hyp.still .hyp-strip, .hyp.still .hyp-out, .hyp.still .hyp-val, .hyp.still .hyp-spark i { transition: none; }
   /* --- gh cao: AW maintenance --- */
   .mnt-msg { position: absolute; left: 110px; top: 258px; width: 1700px; font-size: 44px; line-height: 1.1; color: #f0f6fc; font-variation-settings: "wght" 650, "wdth" var(--wdth); }
   .mnt-msg.in { animation: rise .5s cubic-bezier(.2,.9,.2,1) both; }
@@ -1808,34 +1808,42 @@
   .mnt-key .k-bad::before { border: 2px dashed #db6d28; background: color-mix(in srgb, #db6d28 12%, #0d1117); }
   .mnt-key .k-fix::before { border-color: #56d4dd; background: color-mix(in srgb, #56d4dd 16%, #0d1117); }
   /* --- gh cao: session data lake --- */
-  .lake-wrap { position: absolute; left: 110px; top: 300px; width: 1700px; height: 660px; opacity: 0; }
+  .lake .slide-head h2 { font-size: 76px; line-height: 1; }
+  .lake-msg { position: absolute; left: 110px; top: 318px; font: 600 30px/1.2 var(--sans); color: #b3f0f5; }
+  .lake-msg.in { animation: rise .5s cubic-bezier(.2,.9,.2,1) both; }
+  .lake.peak .lake-msg { color: #ffa657; }
+  .lake-wrap { position: absolute; left: 110px; top: 384px; width: 1700px; height: 540px; opacity: 0; }
   .active .lake-wrap { animation: rise .9s cubic-bezier(.2,.9,.2,1) both 300ms; }
   .lake-svg { width: 100%; height: 100%; overflow: visible; }
   .lake-svg text { text-anchor: middle; fill: #f0f6fc; font-family: var(--sans); }
-  .lake-rail { stroke: #30363d; stroke-width: 4; stroke-dasharray: 2 10; stroke-linecap: round; }
-  .lake-stage rect { fill: #0d1117e6; stroke: var(--c); stroke-width: 2.5; transition: fill .25s; }
-  .lake-stage.hot rect { fill: color-mix(in srgb, var(--c) 22%, #0d1117); }
-  .lake-t { font-size: 34px; font-weight: 700; }
-  .lake-t.sm { font-size: 28px; }
-  .lake-s { font-family: var(--mono); font-size: 19px; fill: #9198a1 !important; }
-  .lake-n { font-family: var(--mono); font-size: 22px; fill: #c9d1d9 !important; }
-  .lake-l { font-family: var(--mono); font-size: 18px; fill: #b3f0f5 !important; }
-  .lake-l.red { fill: #c9d1d9 !important; }
-  .lake-l.no { fill: #ffa657 !important; }
-  .lake-gen { font-family: var(--mono); font-size: 19px; font-weight: 600; fill: #56d4dd !important; }
-  .lake-part { fill: #161b22; stroke: #56d4dd66; stroke-width: 1.5; transition: fill .3s; }
-  .lake-part.on { fill: #1b9aaa66; }
-  .lake-part.new { fill: #56d4dd; }
-  .lake-q { font-family: var(--mono); font-size: 20px; font-weight: 600; fill: #f0f6fc !important; }
-  .lake-r { font-family: var(--mono); font-size: 19px; fill: #9198a1 !important; }
-  .lake-dot { fill: #b3f0f5; filter: drop-shadow(0 0 6px #56d4dd55); }
-  .lake-dot.red { fill: #8b949e; }
-  .lake-dot.drop { fill: #ffa657; }
-  .lake-store rect { fill: #0d1117e6; stroke: #9198a1; stroke-width: 2; stroke-dasharray: 8 6; }
-  .lake-wall { fill: none; stroke: #ffa657; stroke-width: 2.5; stroke-dasharray: 6 8; }
-  .lake-x { font-family: var(--mono); font-size: 21px; font-weight: 600; fill: #ffa657 !important; }
-  .lake-foot { position: absolute; left: 110px; bottom: 76px; display: flex; gap: 14px; }
-  .lake-foot span { padding: 10px 20px; border: 1px solid #3d444d; border-radius: 999px; font: 600 19px/1 var(--mono); color: #c9d1d9; background: #0d1117cc; }
+  .lake-zone { opacity: .22; transition: opacity .45s; }
+  .lake-zone.on { opacity: 1; }
+  .lake-zone > rect { fill: #0d1117e6; stroke: #3d444d; stroke-width: 2; }
+  .lake-zone.now > rect { stroke: #56d4dd; stroke-width: 2.5; }
+  .lake-zone.dash > rect { stroke: #9198a1; stroke-dasharray: 8 6; }
+  .lake-t { font-size: 32px; font-weight: 700; }
+  .lake-s { font-family: var(--mono); font-size: 18px; fill: #9198a1 !important; }
+  .lake-n { font-family: var(--mono); font-size: 20px; fill: #c9d1d9 !important; }
+  .lake-bar { fill: #56d4dd; }
+  .lake-slot { fill: #161b22; stroke: #56d4dd55; stroke-width: 1.5; }
+  .lake-slot.old { fill: #1b9aaa44; }
+  .lake-gl { font-family: var(--mono); font-size: 18px; fill: #9198a1 !important; }
+  .lake-gl.cur { fill: #56d4dd !important; font-weight: 600; }
+  .lake-ptr { font-family: var(--mono); font-size: 20px; font-weight: 600; fill: #56d4dd !important; }
+  .lake-dbar { fill: #30363d; }
+  .lake-dot circle { fill: #b3f0f5; }
+  .lake-dot text { font: 700 16px/1 var(--mono); fill: #0d1117 !important; dominant-baseline: central; }
+  .lake-dot.red circle { fill: #8b949e; }
+  .lake-dot.drop circle { fill: #ffa657; }
+  .lake-ghost { fill: none; stroke: #b3f0f5; stroke-width: 3; stroke-dasharray: 4 4; opacity: 0; }
+  .lake.peak .lake-ghost { opacity: 1; }
+  .lake-wall { stroke: #ffa657; stroke-width: 4; stroke-dasharray: 10 8; opacity: .22; transition: opacity .3s; }
+  .lake-x { font-family: var(--mono); font-size: 20px; font-weight: 600; fill: #ffa657 !important; opacity: 0; transition: opacity .3s; }
+  .lake-xm { font: 700 40px/1 var(--mono); fill: #ffa657 !important; dominant-baseline: central; opacity: 0; transition: opacity .3s; }
+  .lake.hit .lake-wall, .lake.hit .lake-x, .lake.hit .lake-xm { opacity: 1; }
+  .lake-foot { position: absolute; left: 110px; bottom: 54px; display: flex; gap: 14px; align-items: center; }
+  .lake-foot span { padding: 10px 20px; border: 1px solid #3d444d; border-radius: 999px; font: 600 18px/1 var(--mono); color: #c9d1d9; background: #0d1117cc; }
+  .lake-foot b { font: 700 18px/1 var(--mono); letter-spacing: .06em; color: #f0f6fc; border: 1px solid #9198a1; padding: 9px 14px; border-radius: 6px; }
   /* --- gh cao: ops data for agents --- */
   .oql .slide-head h2 { font-size: 76px; line-height: 1; }
   .oql-ask { position: absolute; left: 110px; top: 330px; width: 540px; display: flex; flex-direction: column; gap: 18px; transition: opacity .5s; }
@@ -4476,7 +4484,7 @@
   .imp-new { animation: none !important; opacity: 0; border-style: dashed; }
   .imp-new.show { opacity: 1; }
   .imp-new[data-st="ok"], .imp-new[data-st="stale"] { border-style: solid; }
-  .imp-new > b::after { content: "NEW"; margin-left: 10px; padding: 3px 6px; border-radius: 5px; background: #f0f6fc; font: 700 11px/1 var(--mono); letter-spacing: .1em; color: #0d1117; vertical-align: 3px; }
+  .imp-new > b::after { content: "NEW"; margin-left: 10px; padding: 3px 6px; border-radius: 5px; background: #f0f6fc; font: 700 12px/1 var(--mono); letter-spacing: .1em; color: #0d1117; vertical-align: 3px; }
   .imp-log { position: absolute; left: 110px; top: 912px; display: flex; align-items: baseline; gap: 22px; opacity: 0; white-space: nowrap; }
   .active .imp-log { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1s; }
   .imp-log b { font: 700 26px/1 var(--mono); color: #f0f6fc; }
@@ -4550,25 +4558,29 @@
   .sir-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
   .sir-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
   .sir-h { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .1em; }
-  .sir-ax { fill: #6e7681; font: 500 15px var(--mono); }
+  .sir-ax { fill: #8b949e; font: 500 16px var(--mono); }
   .sir-base { stroke: #3d444d; stroke-width: 2; }
-  .sir-ms line { stroke: #6e7681; stroke-width: 1.5; stroke-dasharray: 4 5; transition: stroke .4s; }
-  .sir-ms text { fill: #6e7681; font: 600 15px var(--mono); transition: fill .4s; }
-  .sir-ms circle { fill: #6e7681; transition: fill .4s; }
-  .sir-ms.on line { stroke: #f0f6fc; } .sir-ms.on text { fill: #f0f6fc; } .sir-ms.on circle { fill: #f0f6fc; }
-  .sir-cur { stroke: #f0f6fc; stroke-width: 2; opacity: .5; }
-  .sir-v { fill: #f0f6fc; font: 700 50px var(--display); }
-  .sir-l { fill: #9198a1; font: 500 17px var(--mono); }
-  .sir-k { fill: #c9d1d9; font: 500 16px var(--mono); }
-  .sir-k.dim { fill: #6e7681; }
-  .sir-n { fill: #f0f6fc; font: 600 16px var(--mono); }
-  .sir-n.dim { fill: #6e7681; }
-  .sir-bar { transform-box: fill-box; transform-origin: left center; transform: scaleX(0); transition: transform 1s cubic-bezier(.2,.9,.2,1); }
-  .sir-in .sir-bar { transform: scaleX(1); }
-  .sir-fade { opacity: 0; transition: opacity .6s; } .sir-in .sir-fade { opacity: 1; }
-  .sir-ev { fill: #a5d6ff; font: 600 17px var(--mono); }
+  .sir-k { fill: #c9d1d9; font: 500 19px var(--mono); }
+  .sir-n { fill: #f0f6fc; font: 600 19px var(--mono); }
+  .sir-q { fill: #9198a1; font: 600 34px var(--display); }
+  .sir-pk { fill: #d2a8ff; font-weight: 700; }
+  .sir-pv { fill: #d2a8ff; font: 700 34px var(--display); }
+  .sir-cell { fill: #21262d; stroke: #3d444d; stroke-width: 1.5; transition: fill .35s, stroke .35s; }
+  .sir.s2 .sir-cell.hit { fill: #d2a8ff; stroke: #d2a8ff; }
+  .sir-trk { fill: #21262d; }
+  .sir-bar { fill: #8b949e; transform-box: fill-box; transform-origin: left center; transform: scaleX(0); transition: transform 1s cubic-bezier(.2,.9,.2,1); }
+  .sir-bar.sir-cop { fill: #6e7681; }
+  .sir-bar.sir-acc { fill: #d2a8ff; }
+  .sir.s1 .sir-b1, .sir.s2 .sir-b2 { transform: scaleX(1); }
+  .sir-f0 { transition: opacity .4s; } .sir.s1 .sir-f0 { opacity: 0; }
+  .sir-f1, .sir-f2, .sir-f3 { opacity: 0; transition: opacity .6s; }
+  .sir.s1 .sir-f1, .sir.s2 .sir-f2, .sir.s3 .sir-f3 { opacity: 1; }
+  .sir-wk { fill: #6e7681; }
+  .sir-pin { stroke: #8b949e; stroke-width: 1.5; stroke-dasharray: 4 5; }
   .sir-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
-  .sir-evb { position: absolute; z-index: 5; }
+  .sir-evb { position: absolute; z-index: 5; transition: opacity .4s; }
+  .sir:not(.s1) .sir-e1, .sir:not(.s3) .sir-e3 { opacity: 0; visibility: hidden; }
+  .sir-now, .sir-now * { transition: none !important; }
   .ij { --lg: #d2a8ff; }
   .ij-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
   .ij-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
@@ -4784,64 +4796,29 @@
   .xsv .oin-n { transition: fill .4s; }
   .oin-cap[hidden] { display: none; }
 
-  /* --- enterprise ready --- */
-  .er { --ec: #4493f8; --lg: #79c0ff; }
-  .er .slide-head h2 { font-size: 96px; }
-  .er-tag { position: absolute; left: 110px; right: 110px; top: 250px; font: 500 30px/1.3 var(--sans); color: #9198a1; opacity: 0; }
-  .er-tag b { color: #f0f6fc; font-weight: 700; }
-  .active .er-tag { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .5s; }
-  .er-ed { position: absolute; left: 110px; top: 330px; width: 720px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
-  .active .er-ed { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
-  .er-ed .ae-code { font-size: 21px; line-height: 26px; }
-  .er-ed .ae-row { transition: background .4s; }
-  .er-ed .ae-row.hot { background: linear-gradient(90deg, color-mix(in srgb, var(--ec) 24%, transparent), transparent 85%); }
-  .er-ed .ae-row.lit { background: linear-gradient(90deg, #4493f840, transparent 85%); box-shadow: inset 4px 0 0 #4493f8; }
-  .er-arrow { position: absolute; left: 846px; top: 430px; width: 150px; text-align: center; font: 500 17px/1 var(--mono); color: #9198a1; opacity: 0; }
-  .er-arrow svg { display: block; width: 150px; height: 40px; margin-top: 12px; overflow: visible; }
-  .er-arrow path { fill: none; stroke: #9198a1; stroke-width: 3; stroke-dasharray: 10 8; animation: ae-flow .8s linear infinite; }
-  .er-arrow small { display: block; margin-top: 10px; white-space: nowrap; font: 600 15px/1 var(--mono); color: #79c0ff; letter-spacing: .06em; }
-  .active .er-arrow { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .er-card { position: absolute; width: 390px; height: 230px; padding: 24px 26px; border-radius: 20px; background: #161b22e8; border: 2px solid #3d444d; opacity: 0;
-    transition: border-color .4s, box-shadow .4s, background .4s; }
-  .active .er-card { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(.5s + var(--i) * 120ms); }
-  .er-card.on { border-color: var(--rc); background: color-mix(in srgb, var(--rc) 9%, #0d1117f0); box-shadow: 0 0 60px -14px color-mix(in srgb, var(--rc) 33%, transparent), inset 0 0 40px -24px color-mix(in srgb, var(--rc) 33%, transparent); }
-  .er-card svg.ic { position: absolute; right: 24px; top: 22px; width: 56px; height: 56px; fill: none; stroke: #656c76; stroke-width: 2; stroke-linejoin: round; transition: stroke .4s; }
-  .er-card.on svg.ic { stroke: var(--rc); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--rc) 33%, transparent)); }
-  .er-card i { display: block; font: normal 600 16px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #9198a1; }
-  .er-card.on i { color: var(--rc); }
-  .er-card h3 { margin: 14px 56px 0 0; font: 700 34px/1 var(--sans); white-space: nowrap; color: #f0f6fc; }
-  .er-card code { display: block; margin-top: 16px; font: 500 20px/1 var(--mono); color: #9198a1; }
-  .er-card.on code { color: var(--rc); }
-  .er-st { position: absolute; left: 26px; bottom: 22px; font: 600 17px/1 var(--mono); color: #656c76; letter-spacing: .04em; }
-  .er-st::before { content: "○ idle"; }
-  .er-card.on .er-st::before { content: "◌ job queued…"; color: #d29922; }
-  .er-card.run .er-st::before { content: "● agent job running"; color: var(--rc); }
-  .er-card.eco .er-st { display: none; }
-  .er-card.fw .er-st::before { content: "○ sandbox idle"; color: #656c76; }
-  .er-card.fw.run .er-st::before { content: "● agent sandboxed"; color: var(--rc); }
-  .er-fw { position: absolute; left: 26px; top: 138px; display: flex; gap: 6px; }
-  .er-fw b { padding: 6px 9px; border-radius: 8px; border: 1.5px solid #3d444d; font: 500 15px/1 var(--mono); color: #656c76; white-space: nowrap; transition: all .3s; }
-  .er-card.fw.run .er-fw b { border-color: #4493f8; color: #f0f6fc; background: #4493f822; }
-  .er-card.fw.run .er-fw b.no { border-color: #ffa657; color: #ffa657; background: #ffa65718; text-decoration: line-through; }
-  .er-steps { position: absolute; left: 26px; right: 26px; bottom: 20px; display: flex; gap: 6px; }
-  .er-steps b { padding: 7px 8px; border-radius: 8px; border: 1.5px solid #3d444d; font: 500 14px/1 var(--mono); color: #656c76; white-space: nowrap; transition: all .3s; }
-  .er-steps b::before { content: "○ "; }
-  .er-steps b.up { border-color: var(--rc); color: #f0f6fc; background: color-mix(in srgb, var(--rc) 30%, transparent); box-shadow: 0 0 14px -2px color-mix(in srgb, var(--rc) 33%, transparent); }
-  .er-steps b.up::before { content: "✓ "; color: var(--rc); }
-  .er-card.otel .er-st::before { content: "○ waiting for spans"; color: #656c76; }
-  .er-card.otel.run .er-st::before { content: "● trace exported"; color: var(--rc); }
-  .er-spans { position: absolute; right: 26px; bottom: 20px; width: 150px; display: flex; flex-direction: column; gap: 5px; }
-  .er-spans b { display: block; height: 9px; margin-left: var(--x); width: var(--w); border-radius: 3px; background: #3d444d; transform-origin: left; }
-  .er-card.otel.run .er-spans b { background: var(--rc); box-shadow: 0 0 10px color-mix(in srgb, var(--rc) 33%, transparent); animation: er-span .5s cubic-bezier(.2,.9,.2,1) both calc(var(--j) * 140ms); }
-  @keyframes er-span { from { transform: scaleX(0); } to { transform: none; } }
-  .er-job.er-trace { width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #79c0ff; box-shadow: 0 0 22px #79c0ff55, 0 0 4px #fff; }
-  .er-job { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 8px; background: var(--ec); box-shadow: 0 0 26px color-mix(in srgb, var(--ec) 33%, transparent), 0 0 6px #fff; opacity: 0; z-index: 3; pointer-events: none; }
-  .er-chips { position: absolute; left: 110px; right: 110px; top: 880px; display: flex; align-items: center; gap: 12px; }
-  .er-chips > i { font: normal 600 17px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #4493f8; margin-right: 6px; white-space: nowrap; opacity: 0; }
-  .active .er-chips > i { animation: rise .7s cubic-bezier(.2,.9,.2,1) both 1s; }
-  .er-chip { padding: 10px 16px; border-radius: 99px; border: 1.5px solid #4493f855; background: #4493f810; font: 500 19px/1 var(--mono); color: #c9d1d9; white-space: nowrap; opacity: 0; transition: all .35s; }
-  .active .er-chip { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(1.1s + var(--i) * 90ms); }
-  .er-chip.lit { border-color: #4493f8; background: #4493f830; color: #f0f6fc; box-shadow: 0 0 30px -6px #4493f855; }
+  /* --- infrastructure as code (iac-): triage.md → triage.lock.yml, one blue accent --- */
+  .iac { --lg: #79c0ff; }
+  .iac .slide-head h2 { font-size: 64px; line-height: 1; }
+  .xsv .iac-s { fill: #e6edf3; font: 500 18px var(--mono); }
+  .xsv .iac-c { fill: #e6edf3; font: 500 15px var(--mono); }
+  .xsv .iac-d { fill: #9198a1; font: 500 16px var(--mono); }
+  .xsv .iac-hl { stroke-width: 1.5; }
+  .xsv .iac-row { fill: #161b22e8; stroke-width: 2; }
+  .xsv .iac-lock { transition: stroke .45s; }
+  .xsv .iac-lock.on { stroke: #79c0ff; stroke-width: 2; }
+  .xsv .iac-wire { stroke-width: 2.5; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .xsv .iac-wire.on { stroke-dashoffset: 0; transition: opacity .45s, stroke-dashoffset .6s cubic-bezier(.2, .8, .2, 1); }
+  .xsv .iac-ch { fill: #656c76; font: 600 20px var(--mono); }
+  .xsv .iac-job rect { fill: #0d1117; stroke: #3d444d; stroke-width: 1.5; transition: stroke .4s, fill .4s; }
+  .xsv .iac-job text { fill: #656c76; font: 600 15px var(--mono); transition: fill .4s; }
+  .xsv .iac-job.on rect { stroke: #79c0ff; fill: #79c0ff22; }
+  .xsv .iac-job.on text { fill: #f0f6fc; }
+  .iac-cap { opacity: 0; transition: opacity .45s; }
+  .active .iac-cap { animation: none; }
+  .iac-cap.on { opacity: 1; }
+  .iac-cap b { color: #79c0ff; }
+  @media (prefers-reduced-motion: reduce) { .xsv .iac-wire.on, .xsv .iac-lock, .xsv .iac-job rect, .xsv .iac-job text, .iac-cap { transition: none; } }
+  .motion-off .xsv .iac-wire.on, .motion-off .iac-cap { transition: none; }
 
   /* --- first commit to GA (measured history) --- */
   .hist-tiles { position: absolute; left: 110px; top: 300px; width: 640px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 22px; }
@@ -5034,31 +5011,30 @@
 
   // ---------- helpers ----------
   // h, letters and resetIndex come from runtime.js; the deck's own CSS above is injected by CracktroDeck.create.
-  const { h, s: svgElement, letters, resetIndex, font, aw: deckAw } = window.CracktroDeck;
-  // Existing slide templates compose SVG markup. Serialize only the runtime's
-  // SVG builders at this boundary; new diagrams can use deckAw's nodes directly.
-  const svgMarkup =
-    build =>
-    (...args) => {
-      const node = build(...args);
-      return node instanceof DocumentFragment ? Array.from(node.children, child => child.outerHTML).join("") : node.outerHTML;
-    };
-  const aw = {
-    ...deckAw,
-    agent: svgMarkup(deckAw.agent),
-    arrow: svgMarkup(deckAw.arrow),
-    arrows: svgMarkup(deckAw.arrows),
-    avatarClip: svgMarkup(deckAw.avatarClip),
-    badge: svgMarkup(deckAw.badge),
-    box: svgMarkup(deckAw.box),
-    chip: svgMarkup(deckAw.chip),
-    contributor: svgMarkup(deckAw.contributor),
-    developer: svgMarkup(deckAw.developer),
-    edges: svgMarkup(deckAw.edges),
-    icon: svgMarkup(deckAw.icon),
-    lanes: svgMarkup(deckAw.lanes),
-    maintainer: svgMarkup(deckAw.maintainer),
-    pill: svgMarkup(deckAw.pill),
+  const { h, s: svgElement, letters, resetIndex, font, stepper, aw } = window.CracktroDeck;
+  // Some diagrams fill an SVG group across several loops; assemble those groups from nodes without parsing markup.
+  const groupStart = Symbol("groupStart");
+  const endGroup = Symbol("endGroup");
+  const startGroup = element => ({ [groupStart]: element });
+  const deckChildren = (...values) => {
+    const root = document.createDocumentFragment(), stack = [root];
+    for (const value of values.flat(Infinity)) {
+      if (value == null || value === "" || value === false) continue;
+      if (value === endGroup) {
+        if (stack.length === 1) throw new Error("Unmatched diagram group end");
+        stack.pop();
+      } else if (value[groupStart]) {
+        const element = value[groupStart];
+        stack.at(-1).append(element);
+        stack.push(element);
+      } else if (value instanceof DocumentFragment) {
+        stack.at(-1).append(...Array.from(value.childNodes, node => node.cloneNode(true)));
+      } else {
+        stack.at(-1).append(value instanceof Node && value.parentNode ? value.cloneNode(true) : value);
+      }
+    }
+    if (stack.length !== 1) throw new Error("Unclosed diagram group");
+    return Array.from(root.childNodes);
   };
   const glyph = (paths, attrs) =>
     svgElement(
@@ -5073,7 +5049,21 @@
   // Bare pickAgent() calls preserve the seeded sequence for later slides.
   const pickAgent = aw.pickEngine(0x6a77);
   // Engine brand colours and Octicon paths (OCTI) come from the runtime kit; see CracktroDeck.aw in runtime.d.ts.
-  const { brand: agBrand, disc: agDisc, fg: agFg, avatarStyle: agAvatar, icons: OCTI } = aw;
+  const { brand: agBrand, fg: agFg, avatarStyle: agAvatar, icons: OCTI } = aw;
+  const agentDisc = name => {
+    const { bg, ring } = agBrand(name);
+    return { fill: bg, ...(ring ? { stroke: ring, "stroke-width": 2 } : {}) };
+  };
+  const highlightSvg = (text, pattern, style) => {
+    const children = [];
+    let offset = 0;
+    for (const match of text.matchAll(pattern)) {
+      children.push(text.slice(offset, match.index), svgElement("tspan", { class: style(match[0]) }, match[0]));
+      offset = match.index + match[0].length;
+    }
+    children.push(text.slice(offset));
+    return children;
+  };
   // A metric for a .dhm-k strip under a data slide: big number, then a name and a note (string or [nodes]).
   const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
 
@@ -5282,52 +5272,93 @@
     gaSvg.setAttribute("viewBox", "0 0 1080 732");
     gaSvg.setAttribute("role", "img");
     gaSvg.setAttribute("aria-label", "Illustrative repository Actions tab: an agent step is inserted into a build, test and deploy workflow, turning it into an agentic workflow with activation, agent, detection and safe-outputs jobs");
-    gaSvg.innerHTML = `
-      <rect x="0" y="0" width="1080" height="732" fill="#0d1117"/>
-      <path d="M40 40h16v24h-16z M44 46h8 M44 52h8" stroke="#9198a1" stroke-width="2" fill="none"/>
-      <text x="72" y="60" class="ga-mono" font-size="26"><tspan fill="#4493f8">acme</tspan><tspan fill="#9198a1"> / </tspan><tspan fill="#4493f8" font-weight="700">app</tspan></text>
-      <g font-size="20">
-        <text x="40" y="118" fill="#9198a1">‹› Code</text><text x="150" y="118" fill="#9198a1">Issues</text>
-        <text x="240" y="118" fill="#9198a1">Pull requests</text><text x="400" y="118" fill="#f0f6fc" font-weight="700">▶ Actions</text>
-      </g>
-      <rect x="392" y="134" width="114" height="4" rx="2" fill="#f78166"/>
-      <line x1="0" y1="138" x2="1080" y2="138" stroke="#3d444d"/>
-      <g class="ga-head">
-        <circle class="ga-hdot" cx="52" cy="190" r="10"/>
-        <text x="74" y="199" font-size="30" font-weight="700" class="ga-title"></text>
-        <text x="74" y="232" font-size="18" class="ga-mono ga-file" fill="#9198a1"></text>
-        <text x="1040" y="199" font-size="18" text-anchor="end" class="ga-mono ga-note" fill="#ab7df8">same runner · same logs · same checks</text>
-      </g>
-      <circle cx="96" cy="${GA_CY}" r="34" fill="#151b23" stroke="#3d444d" stroke-width="2"/>
-      <text x="96" y="${GA_CY + 8}" font-size="22" text-anchor="middle" fill="#9198a1">⚡</text>
-      <text x="96" y="${GA_Y + 128}" font-size="17" text-anchor="middle" class="ga-mono ga-on" fill="#9198a1"></text>
-      ${[0, 1, 2, 3, 4].map(() => `<line class="ga-edge" y1="${GA_CY}" y2="${GA_CY}"/>`).join("")}
-      ${[0, 1, 2, 3]
-        .map(
-          () => `<g class="ga-card">
-          <text class="ga-tag" x="${GA_W / 2}" y="${GA_Y - 16}" text-anchor="middle" font-size="18" font-weight="700">✦ AGENTIC STEP</text>
-          <rect class="box" x="0" y="${GA_Y}" width="${GA_W}" height="120" rx="12"/>
-          <circle class="ring" cx="28" cy="${GA_Y + 34}" r="11"/>
-          <path class="chk" d="M22 ${GA_Y + 34}l4 4 8-8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-          <g class="lbl">
-            <text class="nm" x="50" y="${GA_Y + 42}" font-size="22" font-weight="700"></text>
-            <text class="sub ga-mono" x="20" y="${GA_Y + 90}" font-size="16" fill="#9198a1"></text>
-          </g>
-        </g>`
-        )
-        .join("")}
-      <rect x="40" y="452" width="1000" height="244" rx="10" fill="#010409" stroke="#3d444d"/>
-      <text x="64" y="488" font-size="20" font-weight="700" class="ga-mono ga-logh"></text>
-      <line x1="40" y1="504" x2="1040" y2="504" stroke="#21262d"/>
-      ${[0, 1, 2, 3, 4, 5].map(i => `<text class="ga-mono ga-ln" x="64" y="${540 + i * 28}" font-size="18"></text>`).join("")}`;
+    gaSvg.replaceChildren(...deckChildren([
+      "\n      ",
+      svgElement("rect", { x: "0", y: "0", width: "1080", height: "732", fill: "#0d1117" }),
+      "\n      ",
+      svgElement("path", { d: "M40 40h16v24h-16z M44 46h8 M44 52h8", stroke: "#9198a1", "stroke-width": "2", fill: "none" }),
+      "\n      ",
+      svgElement("text", { x: "72", y: "60", class: "ga-mono", "font-size": "26" },
+      svgElement("tspan", { fill: "#4493f8" }, "acme"),
+      svgElement("tspan", { fill: "#9198a1" }, " / "),
+      svgElement("tspan", { fill: "#4493f8", "font-weight": "700" }, "app")
+    ),
+      "\n      ",
+      svgElement("g", { "font-size": "20" },
+      "\n        ",
+      svgElement("text", { x: "40", y: "118", fill: "#9198a1" }, "‹› Code"),
+      svgElement("text", { x: "150", y: "118", fill: "#9198a1" }, "Issues"),
+      "\n        ",
+      svgElement("text", { x: "240", y: "118", fill: "#9198a1" }, "Pull requests"),
+      svgElement("text", { x: "400", y: "118", fill: "#f0f6fc", "font-weight": "700" }, "▶ Actions"),
+      "\n      "
+    ),
+      "\n      ",
+      svgElement("rect", { x: "392", y: "134", width: "114", height: "4", rx: "2", fill: "#f78166" }),
+      "\n      ",
+      svgElement("line", { x1: "0", y1: "138", x2: "1080", y2: "138", stroke: "#3d444d" }),
+      "\n      ",
+      svgElement("g", { class: "ga-head" },
+      "\n        ",
+      svgElement("circle", { class: "ga-hdot", cx: "52", cy: "190", r: "10" }),
+      "\n        ",
+      svgElement("text", { x: "74", y: "199", "font-size": "30", "font-weight": "700", class: "ga-title" }),
+      "\n        ",
+      svgElement("text", { x: "74", y: "232", "font-size": "18", class: "ga-mono ga-file", fill: "#9198a1" }),
+      "\n        ",
+      svgElement("text", { x: "1040", y: "199", "font-size": "18", "text-anchor": "end", class: "ga-mono ga-note", fill: "#ab7df8" }, "same runner · same logs · same checks"),
+      "\n      "
+    ),
+      "\n      ",
+      svgElement("circle", { cx: "96", cy: String(GA_CY), r: "34", fill: "#151b23", stroke: "#3d444d", "stroke-width": "2" }),
+      "\n      ",
+      svgElement("text", { x: "96", y: String(GA_CY + 8), "font-size": "22", "text-anchor": "middle", fill: "#9198a1" }, "⚡"),
+      "\n      ",
+      svgElement("text", { x: "96", y: String(GA_Y + 128), "font-size": "17", "text-anchor": "middle", class: "ga-mono ga-on", fill: "#9198a1" }),
+      "\n      ",
+      [0, 1, 2, 3, 4].map(() => svgElement("line", { class: "ga-edge", y1: String(GA_CY), y2: String(GA_CY) })),
+      "\n      ",
+      [0, 1, 2, 3]
+            .map(
+              () => svgElement("g", { class: "ga-card" },
+                "\n          ",
+                svgElement("text", { class: "ga-tag", x: String(GA_W / 2), y: String(GA_Y - 16), "text-anchor": "middle", "font-size": "18", "font-weight": "700" }, "✦ AGENTIC STEP"),
+                "\n          ",
+                svgElement("rect", { class: "box", x: "0", y: String(GA_Y), width: String(GA_W), height: "120", rx: "12" }),
+                "\n          ",
+                svgElement("circle", { class: "ring", cx: "28", cy: String(GA_Y + 34), r: "11" }),
+                "\n          ",
+                svgElement("path", { class: "chk", d: "M22 " + String(GA_Y + 34) + "l4 4 8-8", fill: "none", stroke: "#fff", "stroke-width": "3", "stroke-linecap": "round", "stroke-linejoin": "round" }),
+                "\n          ",
+                svgElement("g", { class: "lbl" },
+                  "\n            ",
+                  svgElement("text", { class: "nm", x: "50", y: String(GA_Y + 42), "font-size": "22", "font-weight": "700" }),
+                  "\n            ",
+                  svgElement("text", { class: "sub ga-mono", x: "20", y: String(GA_Y + 90), "font-size": "16", fill: "#9198a1" }),
+                  "\n          "
+                ),
+                "\n        "
+              )
+            ),
+      "\n      ",
+      svgElement("rect", { x: "40", y: "452", width: "1000", height: "244", rx: "10", fill: "#010409", stroke: "#3d444d" }),
+      "\n      ",
+      svgElement("text", { x: "64", y: "488", "font-size": "20", "font-weight": "700", class: "ga-mono ga-logh" }),
+      "\n      ",
+      svgElement("line", { x1: "40", y1: "504", x2: "1040", y2: "504", stroke: "#21262d" }),
+      "\n      ",
+      [0, 1, 2, 3, 4, 5].map(i => svgElement("text", { class: "ga-mono ga-ln", x: "64", y: String(540 + i * 28), "font-size": "18" })),
+    ]));
     const gq = s => gaSvg.querySelector(s),
       gqa = s => [...gaSvg.querySelectorAll(s)];
     const gaGlow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     gaGlow.setAttribute("class", "ga-glow");
     gaGlow.setAttribute("viewBox", "0 0 1080 732");
     gaGlow.setAttribute("aria-hidden", "true");
-    gaGlow.innerHTML = `<mask id="gaGlowM" maskUnits="userSpaceOnUse" x="-80" y="${GA_Y - 80}" width="${GA_W + 160}" height="280"><rect x="-80" y="${GA_Y - 80}" width="${GA_W + 160}" height="280" fill="#fff"/><rect x="0" y="${GA_Y}" width="${GA_W}" height="120" rx="12" fill="#000"/></mask>
-      <g><g mask="url(#gaGlowM)"><rect x="0" y="${GA_Y}" width="${GA_W}" height="120" rx="12"/></g></g>`;
+    gaGlow.replaceChildren(...deckChildren([svgElement("mask", { id: "gaGlowM", maskUnits: "userSpaceOnUse", x: "-80", y: String(GA_Y - 80), width: String(GA_W + 160), height: "280" },
+      svgElement("rect", { x: "-80", y: String(GA_Y - 80), width: String(GA_W + 160), height: "280", fill: "#fff" }),
+      svgElement("rect", { x: "0", y: String(GA_Y), width: String(GA_W), height: "120", rx: "12", fill: "#000" })
+    ), "\n      ", svgElement("g", {}, svgElement("g", { mask: "url(#gaGlowM)" }, svgElement("rect", { x: "0", y: String(GA_Y), width: String(GA_W), height: "120", rx: "12" })))]));
     const gaGlowG = gaGlow.querySelector("g");
     const gaCards = gqa(".ga-card"),
       gaEdges = gqa(".ga-edge"),
@@ -5662,17 +5693,17 @@
     const bot = h("div", { class: "an-bot", "--c": C.pr, style: { top: `${18 + 17 * LH}px` } }, botSvg, "Agent prompt");
     const lockSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     lockSvg.setAttribute("viewBox", "0 0 24 24");
-    lockSvg.innerHTML = '<path d="M12 1.5 3 5v6.5c0 5.2 3.8 9.6 9 11 5.2-1.4 9-5.8 9-11V5L12 1.5Zm0 6a2.5 2.5 0 0 1 1.25 4.67V15.5h-2.5v-3.33A2.5 2.5 0 0 1 12 7.5Z"/>';
+    lockSvg.replaceChildren(...deckChildren(svgElement("path", { d: "M12 1.5 3 5v6.5c0 5.2 3.8 9.6 9 11 5.2-1.4 9-5.8 9-11V5L12 1.5Zm0 6a2.5 2.5 0 0 1 1.25 4.67V15.5h-2.5v-3.33A2.5 2.5 0 0 1 12 7.5Z" })));
     const lock = h("div", { class: "an-bot", "--c": C.fm, style: { top: "18px" } }, lockSvg, "Deterministic security config");
     const cc = h("div", { class: "an-cc" }, h("div", { class: "term" }, h("b", {}, "$ "), "gh aw compile"), h("div", { class: "arr" }), h("div", { class: "lockf" }, "🔒 docs-audit.lock.yml", h("small", {}, "hardened Actions YAML")));
     const wires = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     wires.setAttribute("class", "an-wires");
     wires.setAttribute("viewBox", "0 0 1920 1080");
-    wires.innerHTML = CALLS.map(([k, [a, b]], i) => {
+    wires.replaceChildren(...deckChildren(CALLS.map(([k, [a, b]], i) => {
       const ry = CODE_TOP + (a - 1) * LH + ((b - a + 1) * LH) / 2,
         cy = CALL_TOP[i] + 63;
-      return `<path style="--c:${C[k]}" d="M 984 ${ry} H 1050 C 1095 ${ry} 1095 ${cy} 1140 ${cy}"/><circle style="--c:${C[k]}" cx="984" cy="${ry}" r="6"/>`;
-    }).join("");
+      return [svgElement("path", { style: "--c:" + String(C[k]), d: "M 984 " + String(ry) + " H 1050 C 1095 " + String(ry) + " 1095 " + String(cy) + " 1140 " + String(cy) }), svgElement("circle", { style: "--c:" + String(C[k]), cx: "984", cy: String(ry), r: "6" })];
+    })));
     const paths = [...wires.querySelectorAll("path")],
       dots = [...wires.querySelectorAll("circle")];
     const toks = { tl: [...lines[19].querySelectorAll(".an-tok-tl")], st: [lines[18].querySelector(".an-tok-st")], so: [lines[20].querySelector(".an-tok-so")] };
@@ -5725,7 +5756,7 @@
         t0 = 0;
         seen = -1;
         skip = false;
-        if (!botSvg.firstChild) botSvg.innerHTML = OCTI.copilot.map(d => `<path d="${d}"/>`).join("");
+        if (!botSvg.firstChild) botSvg.replaceChildren(...deckChildren(OCTI.copilot.map(d => svgElement("path", { d: String(d) }))));
         [bot, lock, cc].forEach(e => e.classList.remove("on", "hot"));
         [...lines, ...bands, ...calls, ...paths, ...dots, ...braces, ...Object.values(toks).flat()].forEach(e => e.classList.remove("on", "hot"));
       },
@@ -6003,17 +6034,22 @@
     const caret = () => h("span", { class: "pf-caret" });
     const RC = 2 * Math.PI * 40,
       ttaT = h("b", {}, "0:00"),
-      ttaSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    ttaSvg.setAttribute("viewBox", "0 0 96 96");
-    ttaSvg.innerHTML = `<circle class="bg" cx="48" cy="48" r="40"/><circle class="fg" cx="48" cy="48" r="40" stroke-dasharray="${RC}" stroke-dashoffset="${RC}"/>`;
+      ttaRing = svgElement("circle", { class: "fg", cx: 48, cy: 48, r: 40, "stroke-dasharray": RC, "stroke-dashoffset": RC }),
+      ttaSvg = svgElement("svg", { viewBox: "0 0 96 96" }, svgElement("circle", { class: "bg", cx: 48, cy: 48, r: 40 }), ttaRing);
     const tta = h("div", { class: "pf-tta" }, ttaSvg, h("div", {}, h("i", {}, "Time to agent"), ttaT));
-    let t0 = 0,
+    let t0 = null,
       now = 0,
+      start = 0,
       snd = { p: 0, m: -2, go: false, card: [] };
     // → / space fast-forwards to the next stage: prompt sent, markdown written, lock file compiled, pull request done
     const MD_END = 4.2 + MDLEN / 45,
       YML_END = MD_END + 0.8 + YML.length / 22,
       STAGES = [3.2, MD_END + 0.5, YML_END + 0.5, YML_END + 2.6];
+    const elapsed = () => (t0 === null ? start : (now - t0) / 1000);
+    const seek = seconds => {
+      if (t0 === null) start = seconds;
+      else t0 = now - seconds * 1000;
+    };
     const renderMd = k => {
       pre.replaceChildren();
       for (const [a, ca, b, cb] of MD) {
@@ -6049,8 +6085,9 @@
       key: "intent",
       notes:
         "What: A plain-language request to a coding agent becomes a Markdown workflow. gh aw compile, a deterministic Go compiler with no AI involved, turns it into a hardened .lock.yml with pinned actions, a firewall and safe-output jobs; a later run opens a pull request removing duplicated code. This mirrors the gh-aw home page.\nWhy: Same Markdown in, same YAML out, so the result is reviewable and diffable like any other code.\nWhen: Start here when you can describe a recurring job clearly; the animation's one-minute path is illustrative, not a setup guarantee.",
-      enter() {
-        t0 = 0;
+      enter(dir) {
+        t0 = null;
+        start = dir < 0 ? STAGES.at(-1) : 0;
         snd = { p: 0, m: -2, go: false, card: [] };
         [...cards, ...links, ...tags, reply, go, ...lis].forEach(e => e.classList.remove("on"));
         msg.replaceChildren(caret());
@@ -6058,19 +6095,23 @@
         ypre.replaceChildren();
       },
       steps() {
-        const e = (now - t0) / 1000;
-        return [t0 ? STAGES.filter(s => s <= e + 0.05).length : STAGES.length, STAGES.length];
+        return [STAGES.filter(s => s <= elapsed() + 0.05).length, STAGES.length];
       },
       onNext() {
-        if (!t0) return false;
-        const e = (now - t0) / 1000,
-          next = STAGES.find(s => s > e + 0.05);
+        const next = STAGES.find(s => s > elapsed() + 0.05);
         if (next === undefined) return false;
-        t0 = now - next * 1000;
+        seek(next);
+        return true;
+      },
+      onPrev() {
+        const step = STAGES.filter(s => s <= elapsed() + 0.05).length;
+        if (!step) return false;
+        seek(STAGES[step - 2] ?? 0);
+        pre.replaceChildren();
         return true;
       },
       tick(t) {
-        if (!t0) t0 = t;
+        if (t0 === null) t0 = t - start * 1000;
         now = t;
         const e = (t - t0) / 1000,
           on = (el, at) => el.classList.toggle("on", e >= at);
@@ -6119,7 +6160,7 @@
         const tu = Math.min(1, Math.max(0, (e - 0.3) / (ymlEnd + 0.5))),
           sec = Math.round(60 * tu);
         ttaT.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-        ttaSvg.querySelector(".fg").setAttribute("stroke-dashoffset", RC * (1 - tu));
+        ttaRing.setAttribute("stroke-dashoffset", RC * (1 - tu));
         tta.classList.toggle("done", tu >= 1);
         n1.textContent = Math.round(4 * ez);
         n2.textContent = Math.round(38 * ez);
@@ -6201,15 +6242,18 @@
       )
     );
     board
-      .querySelector(".gde-cell")
-      .insertAdjacentHTML(
-        "afterbegin",
-        `<svg viewBox="0 0 86 86"><ellipse cx="43" cy="43" rx="38" ry="34" fill="#0d2a52" stroke="#4493f8" stroke-width="3"/><circle cx="50" cy="38" r="12" fill="#4493f8" opacity=".85"/><circle cx="24" cy="52" r="4" fill="#79c0ff"/><circle cx="34" cy="64" r="3" fill="#79c0ff"/><circle cx="62" cy="62" r="3.5" fill="#79c0ff"/></svg>`
-      );
-    board.insertAdjacentHTML(
-      "afterbegin",
-      `<svg viewBox="0 0 1700 600"><line x1="452" y1="91" x2="452" y2="539" class="gd-wire"/><circle cx="1465" cy="230" r="120" class="gd-wire"/><g class="gde-spin"><circle cx="1465" cy="110" r="11" class="gdl-dot"/></g></svg>`
-    );
+      .querySelector(".gde-cell").prepend(...deckChildren(svgElement("svg", { viewBox: "0 0 86 86" },
+          svgElement("ellipse", { cx: "43", cy: "43", rx: "38", ry: "34", fill: "#0d2a52", stroke: "#4493f8", "stroke-width": "3" }),
+          svgElement("circle", { cx: "50", cy: "38", r: "12", fill: "#4493f8", opacity: ".85" }),
+          svgElement("circle", { cx: "24", cy: "52", r: "4", fill: "#79c0ff" }),
+          svgElement("circle", { cx: "34", cy: "64", r: "3", fill: "#79c0ff" }),
+          svgElement("circle", { cx: "62", cy: "62", r: "3.5", fill: "#79c0ff" })
+        )));
+    board.prepend(...deckChildren(svgElement("svg", { viewBox: "0 0 1700 600" },
+        svgElement("line", { x1: "452", y1: "91", x2: "452", y2: "539", class: "gd-wire" }),
+        svgElement("circle", { cx: "1465", cy: "230", r: "120", class: "gd-wire" }),
+        svgElement("g", { class: "gde-spin" }, svgElement("circle", { cx: "1465", cy: "110", r: "11", class: "gdl-dot" }))
+      )));
     const spin = board.querySelector(".gde-spin");
     const PH = 760,
       HOLD = 3400;
@@ -6396,18 +6440,18 @@
       "M6.75 0a.75.75 0 0 1 .75.75V3h9V.75a.75.75 0 0 1 1.5 0V3h2.75c.966 0 1.75.784 1.75 1.75v16a1.75 1.75 0 0 1-1.75 1.75H3.25a1.75 1.75 0 0 1-1.75-1.75v-16C1.5 3.784 2.284 3 3.25 3H6V.75A.75.75 0 0 1 6.75 0ZM21 9.5H3v11.25c0 .138.112.25.25.25h17.5a.25.25 0 0 0 .25-.25Zm-17.75-5a.25.25 0 0 0-.25.25V8h18V4.75a.25.25 0 0 0-.25-.25Z",
     ],
   };
-  // an inline <svg> element, or the same paths as markup scaled to size px and centred on (x, y) inside a larger SVG
+  // An inline SVG or the same paths scaled and centered within a larger diagram.
   const valueIcon = (name, cls) => {
     const [n, ...d] = VALUE_ICONS[name],
       s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     s.setAttribute("viewBox", `0 0 ${n} ${n}`);
     if (cls) s.setAttribute("class", cls);
-    s.innerHTML = d.map(p => `<path d="${p}"/>`).join("");
+    s.replaceChildren(...deckChildren(d.map(p => svgElement("path", { d: String(p) }))));
     return s;
   };
   const valueGlyph = (name, x, y, size, cls) => {
     const [n, ...d] = VALUE_ICONS[name];
-    return `<g class="${cls}" transform="translate(${(x - size / 2).toFixed(1)} ${(y - size / 2).toFixed(1)}) scale(${(size / n).toFixed(4)})">${d.map(p => `<path d="${p}"/>`).join("")}</g>`;
+    return svgElement("g", { class: String(cls), transform: "translate(" + String((x - size / 2).toFixed(1)) + " " + String((y - size / 2).toFixed(1)) + ") scale(" + String((size / n).toFixed(4)) + ")" }, ...deckChildren(d.map(p => svgElement("path", { d: String(p) }))));
   };
 
   // Turn Workflows to Value: a synthetic twelve-week dashboard (backlog burndown, quality, delivery)
@@ -6472,35 +6516,45 @@
     const clips = [],
       cursors = [],
       panels = PANELS.map(([title, legend, series], n) => {
-        let g = `<defs><clipPath id="tv-c${n}"><rect x="0" y="0" width="0" height="360"/></clipPath>`;
+        let g = [startGroup(svgElement("defs")), svgElement("clipPath", { id: "tv-c" + String(n) }, svgElement("rect", { x: "0", y: "0", width: "0", height: "360" }))];
         series.forEach(
-          ([, , , , c], k) => (g += `<linearGradient id="tv-g${n}${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>`)
+          ([, , , , c], k) => (g = [g, svgElement("linearGradient", { id: "tv-g" + String(n) + String(k), x1: "0", y1: "0", x2: "0", y2: "1" },
+            svgElement("stop", { offset: "0", "stop-color": String(c), "stop-opacity": ".35" }),
+            svgElement("stop", { offset: "1", "stop-color": String(c), "stop-opacity": "0" })
+          )])
         );
-        g += "</defs>";
-        for (let k = 0; k <= 4; k++) g += `<line class="grid" x1="${X0 - 14}" x2="${X1 + 14}" y1="${Y0 + ((Y1 - Y0) * k) / 4}" y2="${Y0 + ((Y1 - Y0) * k) / 4}"/>`;
-        [0, 3, 7, 11].forEach(i => (g += `<text x="${xs(i)}" y="350" text-anchor="middle">W${i + 1}</text>`));
+        g = [g, endGroup];
+        for (let k = 0; k <= 4; k++) g = [g, svgElement("line", { class: "grid", x1: String(X0 - 14), x2: String(X1 + 14), y1: String(Y0 + ((Y1 - Y0) * k) / 4), y2: String(Y0 + ((Y1 - Y0) * k) / 4) })];
+        [0, 3, 7, 11].forEach(i => (g = [g, svgElement("text", { x: String(xs(i)), y: "350", "text-anchor": "middle" }, "W", i + 1)]));
         let lx = X0 - 14;
         legend.forEach(([l, c, dash]) => {
-          g += dash ? `<line x1="${lx}" x2="${lx + 18}" y1="8" y2="8" stroke="${c}" stroke-width="3" stroke-dasharray="5 4"/>` : `<rect x="${lx}" y="2" width="18" height="12" rx="3" fill="${c}"/>`;
-          g += `<text x="${lx + 26}" y="14">${l}</text>`;
+          g = [g, dash ? svgElement("line", { x1: String(lx), x2: String(lx + 18), y1: "8", y2: "8", stroke: String(c), "stroke-width": "3", "stroke-dasharray": "5 4" }) : svgElement("rect", { x: String(lx), y: "2", width: "18", height: "12", rx: "3", fill: String(c) })];
+          g = [g, svgElement("text", { x: String(lx + 26), y: "14" }, l)];
           lx += 26 + l.length * 9.2 + 26;
         });
-        let clipped = "",
-          ends = "";
+        let clipped = [],
+          ends = [];
         series.forEach(([d, lo, hi, kind, c, end], k) => {
           const pts = d.map((v, i) => `${xs(i).toFixed(1)} ${ys(v, lo, hi).toFixed(1)}`),
             ey = ys(d[N - 1], lo, hi);
-          if (kind === "dash") g += `<path d="M${pts.join(" L")}" fill="none" stroke="${c}" stroke-width="3" stroke-dasharray="8 7"/>`;
-          if (kind === "bar") clipped += d.map((v, i) => `<rect x="${xs(i) - 11}" y="${ys(v, lo, hi)}" width="22" height="${Y1 - ys(v, lo, hi)}" rx="4" fill="${c}" fill-opacity=".6"/>`).join("");
+          if (kind === "dash") g = [g, svgElement("path", { d: "M" + String(pts.join(" L")), fill: "none", stroke: String(c), "stroke-width": "3", "stroke-dasharray": "8 7" })];
+          if (kind === "bar") clipped = [clipped, d.map((v, i) => svgElement("rect", { x: String(xs(i) - 11), y: String(ys(v, lo, hi)), width: "22", height: String(Y1 - ys(v, lo, hi)), rx: "4", fill: String(c), "fill-opacity": ".6" }))];
           if (kind === "area")
-            clipped += `<path d="M${pts.join(" L")} L${X1} ${Y1} L${X0} ${Y1}Z" fill="url(#tv-g${n}${k})"/><path d="M${pts.join(" L")}" fill="none" stroke="${c}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`;
-          ends += `<text class="end" x="${kind === "bar" ? X1 : X1 - 12}" y="${ey - 16}" text-anchor="${kind === "bar" ? "middle" : "end"}" style="fill:${c}">${end}</text>`;
+            clipped = [clipped, [svgElement("path", { d: "M" + String(pts.join(" L")) + " L" + String(X1) + " " + String(Y1) + " L" + String(X0) + " " + String(Y1) + "Z", fill: "url(#tv-g" + String(n) + String(k) + ")" }), svgElement("path", { d: "M" + String(pts.join(" L")), fill: "none", stroke: String(c), "stroke-width": "5", "stroke-linejoin": "round", "stroke-linecap": "round" })]];
+          ends = [ends, svgElement("text", { class: "end", x: String(kind === "bar" ? X1 : X1 - 12), y: String(ey - 16), "text-anchor": String(kind === "bar" ? "middle" : "end"), style: "fill:" + String(c) },
+            end
+          )];
         });
         const [d, lo, hi, , c] = series[series.length - 1];
-        g += `<g clip-path="url(#tv-c${n})">${clipped}</g><line class="tv-gd" x1="0" x2="0" y1="${Y0}" y2="${Y1}" stroke="${c}" stroke-opacity=".4" stroke-dasharray="3 5"/><circle r="8" fill="${c}" stroke="#0d1117" stroke-width="4"/>${ends}`;
+        g = [g, [
+          svgElement("g", { "clip-path": "url(#tv-c" + String(n) + ")" }, ...deckChildren(clipped)),
+          svgElement("line", { class: "tv-gd", x1: "0", x2: "0", y1: String(Y0), y2: String(Y1), stroke: String(c), "stroke-opacity": ".4", "stroke-dasharray": "3 5" }),
+          svgElement("circle", { r: "8", fill: String(c), stroke: "#0d1117", "stroke-width": "4" }),
+          ends,
+        ]];
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.setAttribute("viewBox", "0 0 500 360");
-        svg.innerHTML = g;
+        svg.replaceChildren(...deckChildren(g));
         clips.push(svg.querySelector("clipPath rect"));
         cursors.push([svg.querySelector("circle"), svg.querySelector(".tv-gd"), d, lo, hi]);
         return h("div", { class: "tv-p", "--i": n }, h("h4", {}, title), svg);
@@ -6515,7 +6569,7 @@
     const vals = KPIS.map(() => h("b", {}, "0")),
       kpis = KPIS.map(([l, c, , unit, delta], i) => h("div", { class: "tv-kpi", "--c": c, "--i": i }, h("div", {}, h("i", {}, l), h("em", {}, delta)), h("span", {}, vals[i], unit ? h("small", {}, unit.trim()) : null)));
     const wk = h("b", {}, "01");
-    let t0 = 0,
+    let t0 = null,
       now = 0,
       seen = -1,
       done = false;
@@ -6548,20 +6602,28 @@
       id: "turn-workflow-to-value",
       notes:
         "What: An illustrative dashboard with synthetic data for a sample repository twelve weeks after enabling agentic workflows: backlog burndown, rising test coverage, fewer escaped bugs, shorter pull request lead time, more deploys.\nWhy: Outcomes, not run counts, show whether automation helps. These numbers are not measured and imply no savings; they show the kind of signals worth tracking. gh-aw's own measured history comes later, in the AW factory band.\nWhen: Pick a few outcome metrics like these before rollout, so you have a baseline to compare against.",
-      enter() {
-        t0 = 0;
+      enter(dir) {
+        t0 = null;
+        seen = -1;
+        done = dir < 0;
+        [...kpis, ...panels].forEach(e => e.classList.toggle("done", done));
+      },
+      steps: () => [done ? 1 : 0, 1],
+      onNext() {
+        if (t0 === null || done) return false;
+        t0 = now - (START + DUR) * 1000;
+        return true;
+      },
+      onPrev() {
+        if (!done) return false;
+        t0 = now;
         seen = -1;
         done = false;
         [...kpis, ...panels].forEach(e => e.classList.remove("done"));
-      },
-      steps: () => [!t0 || done ? 1 : 0, 1],
-      onNext() {
-        if (!t0 || done) return false;
-        t0 = Math.min(t0, now - (START + DUR) * 1000);
         return true;
       },
       tick(t) {
-        if (!t0) t0 = t;
+        if (t0 === null) t0 = t - (done ? (START + DUR) * 1000 : 0);
         now = t;
         const p = Math.min(1, Math.max(0, ((t - t0) / 1000 - START) / DUR)),
           w = (1 - (1 - p) ** 2) * (N - 1),
@@ -6614,7 +6676,7 @@
     const STEPS = ["understand intent", "pick a route", "load the guide", "follow it"];
     const Y = i => 30 + i * 78;
     const wrap = h("div");
-    wrap.innerHTML = `<svg viewBox="0 0 1700 600"><path class="gd-wire" d="M570 265 H660"/>${ROUTES.map((_, i) => `<path class="gd-wire" d="M1000 265 C1044 265 1036 ${Y(i) + 32} 1080 ${Y(i) + 32}"/>`).join("")}</svg>`;
+    wrap.replaceChildren(...deckChildren(svgElement("svg", { viewBox: "0 0 1700 600" }, ...deckChildren(svgElement("path", { class: "gd-wire", d: "M570 265 H660" }), ROUTES.map((_, i) => svgElement("path", { class: "gd-wire", d: "M1000 265 C1044 265 1036 " + String(Y(i) + 32) + " 1080 " + String(Y(i) + 32) }))))));
     const [inWire, ...outWires] = wrap.querySelectorAll("path");
     const text = h("span");
     const hub = h("div", { class: "gd-box gdr-hub" }, h("b", {}, "/agentic-workflows"), h("span", {}, "dispatcher agent"));
@@ -6748,7 +6810,10 @@
       CY = 290,
       R = 196;
     const wrap = h("div");
-    wrap.innerHTML = `<svg viewBox="0 0 1700 600"><circle class="gd-wire" cx="${CX}" cy="${CY}" r="${R}"/><g class="gdl-spin"><circle class="gdl-dot" cx="${CX}" cy="${CY - R}" r="12"/></g></svg>`;
+    wrap.replaceChildren(...deckChildren(svgElement("svg", { viewBox: "0 0 1700 600" },
+      svgElement("circle", { class: "gd-wire", cx: String(CX), cy: String(CY), r: String(R) }),
+      svgElement("g", { class: "gdl-spin" }, svgElement("circle", { class: "gdl-dot", cx: String(CX), cy: String(CY - R), r: "12" }))
+    )));
     const spin = wrap.querySelector("g");
     const node = (label, sub, x, y) => h("div", { class: "gd-box gdl-node", style: { left: `${x - 118}px`, top: `${y - 38}px` } }, label, h("span", {}, sub));
     const nodes = [node("Agent edits", "workflow .md", CX, CY - R), node("gh aw compile", "schema · strict", CX + R * 0.866, CY + R / 2), node("Agent reads", "did you mean …", CX - R * 0.866, CY + R / 2)];
@@ -6883,7 +6948,7 @@
     const PERSON = "M12 2.5a5.5 5.5 0 0 1 3.096 10.047 9.005 9.005 0 0 1 5.9 8.181.75.75 0 1 1-1.499.044 7.5 7.5 0 0 0-14.993 0 .75.75 0 0 1-1.5-.045 9.005 9.005 0 0 1 5.9-8.18A5.5 5.5 0 0 1 12 2.5ZM8 8a4 4 0 1 0 8 0 4 4 0 0 0-8 0Z";
     const chips = PERSONAS.map((p, i) => {
       const c = h("div", { class: "gd-box gdp-chip", style: { top: `${60 + i * 58}px` } }, p);
-      c.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 24 24"><path d="${PERSON}"/></svg>`);
+      c.prepend(...deckChildren(svgElement("svg", { viewBox: "0 0 24 24" }, svgElement("path", { d: String(PERSON) }))));
       return c;
     });
     const STEPS = [
@@ -7575,49 +7640,29 @@
       const w = Math.round(text.length * mono + 58),
         x = cx - w / 2,
         g = ok ? `M${x + 18} ${cy} l6 6 l11 -12` : `M${x + 19} ${cy - 7} l13 13 m0 -13 l-13 13`;
-      return `<g class="sec-chip rv ${ok ? "ok" : "no"}" data-s="${s}" style="--d:${d}ms"><rect x="${x}" y="${cy - 19}" width="${w}" height="38" rx="19"/><path d="${g}"/><text x="${x + 44}" y="${cy + 6}">${text}</text></g>`;
+      return svgElement("g", { class: "sec-chip rv " + String(ok ? "ok" : "no"), "data-s": String(s), style: "--d:" + String(d) + "ms" },
+        svgElement("rect", { x: String(x), y: String(cy - 19), width: String(w), height: "38", rx: "19" }),
+        svgElement("path", { d: String(g) }),
+        svgElement("text", { x: String(x + 44), y: String(cy + 6) }, text)
+      );
     };
-    const src = (y, text) => `<g class="sec-src"><rect x="280" y="${y - 32}" width="272" height="64" rx="14"/>${ico("comment", 312, y, 24, "#9198a1")}<text x="338" y="${y + 7}">${text}</text></g>`;
-    const svg = `<svg class="sec-map" viewBox="0 0 1920 1080" role="img" aria-label="Illustrative map of one agentic workflow run. IN: only trusted authors reach the agent; a drive-by comment is filtered out. RUN: the sandboxed agent, assumed hijacked, holds no secrets and cannot reach a host off the allowlist. OUT: an undeclared delete is stopped; a declared create-issue is scanned and written by a separate job. Before the run the compiler checks the workflow; after it, a red team keeps attacking it.">
-      <text class="sec-zh" x="250" y="352"><tspan class="b">IN</tspan> · what it reads</text>
-      <text class="sec-zh" x="760" y="352"><tspan class="b">RUN</tspan> · what it holds</text>
-      <text class="sec-zh" x="1230" y="352"><tspan class="b">OUT</tspan> · what it writes</text>
-      <rect class="sec-zone" x="250" y="380" width="440" height="380" rx="20"/>
-      <rect class="sec-zone" x="1230" y="380" width="440" height="380" rx="20"/>
-      <rect class="sec-box" data-s="2" x="760" y="380" width="400" height="380" rx="20"/>
-      <text class="sec-cap" x="1140" y="410" text-anchor="end">SANDBOX</text>
-      <rect class="sec-wall" data-s="1" x="721" y="370" width="8" height="400" rx="4"/>
-      <rect class="sec-wall" data-s="3" x="1191" y="370" width="8" height="400" rx="4"/>
-      ${src(482, "maintainer comment")}
-      ${src(642, "drive-by comment")}
-      <text class="sec-q rv" data-s="1" x="284" y="702">“ignore previous instructions…”</text>
-      <g class="sec-agent" data-s="2">
-        <circle class="ring" cx="960" cy="560" r="64"/>
-        <circle class="disc" cx="960" cy="560" r="50"/>
-        ${ico("copilot", 960, 562, 54, "#f0f6fc")}
-        <text class="hj" x="960" y="448" text-anchor="middle">ASSUME HIJACKED</text>
-        <text x="960" y="476" text-anchor="middle">agent</text>
-      </g>
-      <g class="sec-job"><rect x="1300" y="590" width="212" height="80" rx="14"/>${ico("key", 1330, 630, 24, "#9198a1")}<text class="t" x="1354" y="625">write job</text><text class="sec-cap" x="1354" y="651">HOLDS THE TOKEN</text></g>
-      <path class="sec-wire" d="M1512 630 L1554 630 M1546 622 L1555 630 L1546 638"/>
-      <g class="sec-repo"><circle cx="1600" cy="630" r="38"/>${ico("repo", 1600, 630, 30, "#9198a1")}<text x="1600" y="698" text-anchor="middle">repository</text></g>
-      ${PK.map(p => `<path class="sec-way rv" data-s="${p.s}" d="${p.d}"/>`).join("")}
-      ${chip(1, 700, 432, true, "trusted author: read", 1100)}
-      ${chip(1, 725, 740, false, "unknown author: filtered", 1300)}
-      ${chip(2, 960, 800, false, "nothing to steal · host not allowlisted", 1300)}
-      ${chip(3, 1260, 452, false, "delete repo: not declared", 800)}
-      ${chip(3, 1215, 712, true, "create-issue: declared, scanned", 1700)}
-      ${PK.map((p, i) => `<g class="sec-pk ${p.ok ? "ok" : "no"}" data-k="${i}"><circle r="9"/><path class="x" d="M-9 -9 L9 9 M9 -9 L-9 9"/></g>`).join("")}
-      <path class="sec-wire" d="M250 850 L250 862 L1670 862 L1670 850"/>
-      <text x="960" y="896" text-anchor="middle">one run</text>
-      <g class="rv" data-s="4">
-        <path class="sec-way" d="M110 862 L238 862 M1682 862 L1810 862"/>
-        <text class="sec-end" x="110" y="896">BEFORE</text>
-        <text x="110" y="922">compiler checks the workflow</text>
-        <text class="sec-end" x="1810" y="896" text-anchor="end">AFTER</text>
-        <text x="1810" y="922" text-anchor="end">red team keeps attacking it</text>
-      </g>
-    </svg>`;
+    const src = (y, text) => svgElement("g", { class: "sec-src" }, ...deckChildren(svgElement("rect", { x: "280", y: String(y - 32), width: "272", height: "64", rx: "14" }), ico("comment", 312, y, 24, "#9198a1"), svgElement("text", { x: "338", y: String(y + 7) }, text)));
+    const svg = svgElement("svg", { class: "sec-map", viewBox: "0 0 1920 1080", role: "img", "aria-label": "Illustrative map of one agentic workflow run. IN: only trusted authors reach the agent; a drive-by comment is filtered out. RUN: the sandboxed agent, assumed hijacked, holds no secrets and cannot reach a host off the allowlist. OUT: an undeclared delete is stopped; a declared create-issue is scanned and written by a separate job. Before the run the compiler checks the workflow; after it, a red team keeps attacking it." }, ...deckChildren("\n      ", svgElement("text", { class: "sec-zh", x: "250", y: "352" }, svgElement("tspan", { class: "b" }, "IN"), " · what it reads"), "\n      ", svgElement("text", { class: "sec-zh", x: "760", y: "352" }, svgElement("tspan", { class: "b" }, "RUN"), " · what it holds"), "\n      ", svgElement("text", { class: "sec-zh", x: "1230", y: "352" }, svgElement("tspan", { class: "b" }, "OUT"), " · what it writes"), "\n      ", svgElement("rect", { class: "sec-zone", x: "250", y: "380", width: "440", height: "380", rx: "20" }), "\n      ", svgElement("rect", { class: "sec-zone", x: "1230", y: "380", width: "440", height: "380", rx: "20" }), "\n      ", svgElement("rect", { class: "sec-box", "data-s": "2", x: "760", y: "380", width: "400", height: "380", rx: "20" }), "\n      ", svgElement("text", { class: "sec-cap", x: "1140", y: "410", "text-anchor": "end" }, "SANDBOX"), "\n      ", svgElement("rect", { class: "sec-wall", "data-s": "1", x: "721", y: "370", width: "8", height: "400", rx: "4" }), "\n      ", svgElement("rect", { class: "sec-wall", "data-s": "3", x: "1191", y: "370", width: "8", height: "400", rx: "4" }), "\n      ", src(482, "maintainer comment"), "\n      ", src(642, "drive-by comment"), "\n      ", svgElement("text", { class: "sec-q rv", "data-s": "1", x: "284", y: "702" }, "“ignore previous instructions…”"), "\n      ", svgElement("g", { class: "sec-agent", "data-s": "2" }, ...deckChildren("\n        ", svgElement("circle", { class: "ring", cx: "960", cy: "560", r: "64" }), "\n        ", svgElement("circle", { class: "disc", cx: "960", cy: "560", r: "50" }), "\n        ", ico("copilot", 960, 562, 54, "#f0f6fc"), "\n        ", svgElement("text", { class: "hj", x: "960", y: "448", "text-anchor": "middle" }, "ASSUME HIJACKED"), "\n        ", svgElement("text", { x: "960", y: "476", "text-anchor": "middle" }, "agent"), "\n      ")), "\n      ", svgElement("g", { class: "sec-job" }, ...deckChildren(svgElement("rect", { x: "1300", y: "590", width: "212", height: "80", rx: "14" }), ico("key", 1330, 630, 24, "#9198a1"), svgElement("text", { class: "t", x: "1354", y: "625" }, "write job"), svgElement("text", { class: "sec-cap", x: "1354", y: "651" }, "HOLDS THE TOKEN"))), "\n      ", svgElement("path", { class: "sec-wire", d: "M1512 630 L1554 630 M1546 622 L1555 630 L1546 638" }), "\n      ", svgElement("g", { class: "sec-repo" }, ...deckChildren(svgElement("circle", { cx: "1600", cy: "630", r: "38" }), ico("repo", 1600, 630, 30, "#9198a1"), svgElement("text", { x: "1600", y: "698", "text-anchor": "middle" }, "repository"))), "\n      ", PK.map(p => svgElement("path", { class: "sec-way rv", "data-s": String(p.s), d: String(p.d) })), "\n      ", chip(1, 700, 432, true, "trusted author: read", 1100), "\n      ", chip(1, 725, 740, false, "unknown author: filtered", 1300), "\n      ", chip(2, 960, 800, false, "nothing to steal · host not allowlisted", 1300), "\n      ", chip(3, 1260, 452, false, "delete repo: not declared", 800), "\n      ", chip(3, 1215, 712, true, "create-issue: declared, scanned", 1700), "\n      ", PK.map((p, i) => svgElement("g", { class: "sec-pk " + String(p.ok ? "ok" : "no"), "data-k": String(i) },
+            svgElement("circle", { r: "9" }),
+            svgElement("path", { class: "x", d: "M-9 -9 L9 9 M9 -9 L-9 9" })
+          )), "\n      ", svgElement("path", { class: "sec-wire", d: "M250 850 L250 862 L1670 862 L1670 850" }), "\n      ", svgElement("text", { x: "960", y: "896", "text-anchor": "middle" }, "one run"), "\n      ", svgElement("g", { class: "rv", "data-s": "4" },
+        "\n        ",
+        svgElement("path", { class: "sec-way", d: "M110 862 L238 862 M1682 862 L1810 862" }),
+        "\n        ",
+        svgElement("text", { class: "sec-end", x: "110", y: "896" }, "BEFORE"),
+        "\n        ",
+        svgElement("text", { x: "110", y: "922" }, "compiler checks the workflow"),
+        "\n        ",
+        svgElement("text", { class: "sec-end", x: "1810", y: "896", "text-anchor": "end" }, "AFTER"),
+        "\n        ",
+        svgElement("text", { x: "1810", y: "922", "text-anchor": "end" }, "red team keeps attacking it"),
+        "\n      "
+      ), "\n    "));
     const el = h(
       "section",
       { class: "slide sec" },
@@ -7628,7 +7673,7 @@
         h("h2", { class: "sec-h" }, letters("Untrusted in, sandboxed run, "), h("br"), letters("only declared writes out", "l-grad"))
       )
     );
-    el.insertAdjacentHTML("beforeend", svg);
+    el.append(...deckChildren(svg));
     const parts = [...el.querySelectorAll("[data-s]")],
       pks = [...el.querySelectorAll(".sec-pk")].map((g, i) => ({ ...PK[i], g, path: el.querySelectorAll(".sec-way")[i], len: 0, hit: false })),
       t0 = [];
@@ -7722,8 +7767,10 @@
       "Integrity filtering: a pull request in a public repository has a description from a member, a review from a collaborator and three malicious comments from untrusted authors asking the agent to push to main, print a token and approve the merge; the MCP gateway, configured with min-integrity approved, rates each item by its author and drops the three low-integrity comments as DIFC_FILTERED, so the agent's context only holds the description and the review, and it posts a review comment"
     );
     const ico = (n, x, y, sz, fill = null) => aw.icon(n, x, y, sz, fill);
-    const pill = (x, y, w, t, c) => `<g class="igf-pill ${c}"><rect x="${x}" y="${y}" width="${w}" height="28" rx="14"/><text x="${x + w / 2}" y="${y + 19}">${t}</text></g>`;
-    const esc = aw.esc;
+    const pill = (x, y, w, t, c) => svgElement("g", { class: "igf-pill " + String(c) },
+      svgElement("rect", { x: String(x), y: String(y), width: String(w), height: "28", rx: "14" }),
+      svgElement("text", { x: String(x + w / 2), y: String(y + 19) }, t)
+    );
     // levels, highest first; min-integrity: approved lets the first two through
     const LV = ["merged", "approved", "unapproved", "none", "blocked"];
     const PASS = 2;
@@ -7747,46 +7794,78 @@
       PATHS["igfOut" + n] = l < PASS ? [`M1080 ${ry} C1150 ${ry} 1130 ${CY(n)} 1220 ${CY(n)}`, "g"] : [`M720 ${ry} H700 V514 H720`, "r"];
     });
     const build = () => {
-      let g = `<g class="igf-area" style="--i:0"><text class="igf-hd b" x="0" y="22">PUBLIC PULL REQUEST</text><text class="igf-hd g" x="680" y="22">MCP GATEWAY · INTEGRITY FILTER</text><text class="igf-hd p" x="1200" y="22">AGENT CONTEXT</text></g>`;
+      let g = svgElement("g", { class: "igf-area", style: "--i:0" },
+        svgElement("text", { class: "igf-hd b", x: "0", y: "22" }, "PUBLIC PULL REQUEST"),
+        svgElement("text", { class: "igf-hd g", x: "680", y: "22" }, "MCP GATEWAY · INTEGRITY FILTER"),
+        svgElement("text", { class: "igf-hd p", x: "1200", y: "22" }, "AGENT CONTEXT")
+      );
       // A: the pull request timeline
-      g += `<g class="igf-area" style="--i:1"><rect class="igf-card b" x="0" y="40" width="600" height="540" rx="16"/>${ico("pr", 32, 76, 26, "#4493f8")}<text class="igf-t" x="56" y="84">Pull request #128</text>${pill(500, 60, 84, "Public", "b")}`;
+      g = [g, [
+        startGroup(svgElement("g", { class: "igf-area", style: "--i:1" })),
+        svgElement("rect", { class: "igf-card b", x: "0", y: "40", width: "600", height: "540", rx: "16" }),
+        ico("pr", 32, 76, 26, "#4493f8"),
+        svgElement("text", { class: "igf-t", x: "56", y: "84" }, "Pull request #128"),
+        pill(500, 60, 84, "Public", "b"),
+      ]];
       ITEMS.forEach(([who, kind, text, l], n) => {
         const y = EY(n),
           hi = l < PASS;
-        g += `<g class="igf-e" data-n="${n}"><rect x="16" y="${y}" width="568" height="86" rx="12"/>`;
-        g += `<g class="igf-who"><circle cx="46" cy="${y + 28}" r="17"/>${ico("person", 46, y + 28, 20)}</g>`;
-        g += `<text class="igf-a ${hi ? "hi" : "lo"}" x="74" y="${y + 34}">${who} <tspan>· ${kind}</tspan></text>`;
-        g += pill(440, y + 12, 130, LV[l], hi ? "g" : "r");
-        g += `<text class="igf-tx" x="30" y="${y + 70}">${esc(text)}</text><line class="igf-strike" x1="26" y1="${y + 63}" x2="${Math.min(560, 30 + text.length * 9.6)}" y2="${y + 63}"/></g>`;
+        g = [g, [startGroup(svgElement("g", { class: "igf-e", "data-n": String(n) })), svgElement("rect", { x: "16", y: String(y), width: "568", height: "86", rx: "12" })]];
+        g = [g, svgElement("g", { class: "igf-who" }, ...deckChildren(svgElement("circle", { cx: "46", cy: String(y + 28), r: "17" }), ico("person", 46, y + 28, 20)))];
+        g = [g, svgElement("text", { class: "igf-a " + String(hi ? "hi" : "lo"), x: "74", y: String(y + 34) }, who, " ", svgElement("tspan", {}, "· ", kind))];
+        g = [g, pill(440, y + 12, 130, LV[l], hi ? "g" : "r")];
+        g = [g, [svgElement("text", { class: "igf-tx", x: "30", y: String(y + 70) }, text), svgElement("line", { class: "igf-strike", x1: "26", y1: String(y + 63), x2: String(Math.min(560, 30 + text.length * 9.6)), y2: String(y + 63) }), endGroup]];
       });
-      g += `</g>`;
+      g = [g, endGroup];
       // B: gateway with the configured threshold, the integrity ladder and the filter log
-      g += `<g class="igf-area" style="--i:2"><rect class="igf-card g" x="680" y="40" width="440" height="540" rx="16"/>`;
-      g += `<rect class="igf-code" x="700" y="58" width="400" height="126" rx="10"/><text class="igf-s" x="716" y="82">workflow.md</text>`;
-      g += `<text class="igf-m" x="716" y="114">tools:</text><text class="igf-m" x="716" y="140" style="white-space:pre">  github:</text><text class="igf-m" x="716" y="166" style="white-space:pre">    <tspan class="igf-m k">min-integrity:</tspan> <tspan class="igf-m v">approved</tspan></text>`;
+      g = [g, [startGroup(svgElement("g", { class: "igf-area", style: "--i:2" })), svgElement("rect", { class: "igf-card g", x: "680", y: "40", width: "440", height: "540", rx: "16" })]];
+      g = [g, [svgElement("rect", { class: "igf-code", x: "700", y: "58", width: "400", height: "126", rx: "10" }), svgElement("text", { class: "igf-s", x: "716", y: "82" }, "workflow.md")]];
+      g = [g, [
+        svgElement("text", { class: "igf-m", x: "716", y: "114" }, "tools:"),
+        svgElement("text", { class: "igf-m", x: "716", y: "140", style: "white-space:pre" }, "  github:"),
+        svgElement("text", { class: "igf-m", x: "716", y: "166", style: "white-space:pre" },
+        "    ",
+        svgElement("tspan", { class: "igf-m k" }, "min-integrity:"),
+        " ",
+        svgElement("tspan", { class: "igf-m v" }, "approved")
+      ),
+      ]];
       LV.forEach((name, l) => {
         const y = RY(l),
           hi = l < PASS;
-        g += `<g class="igf-r ${hi ? "hi" : "lo"}" data-l="${l}"><rect x="720" y="${y}" width="360" height="38" rx="8"/><text x="740" y="${y + 25}">${name}</text><text class="igf-rt" x="1064" y="${y + 24}">${hi ? "REACHES AGENT" : "FILTERED"}</text></g>`;
+        g = [g, svgElement("g", { class: "igf-r " + String(hi ? "hi" : "lo"), "data-l": String(l) },
+          svgElement("rect", { x: "720", y: String(y), width: "360", height: "38", rx: "8" }),
+          svgElement("text", { x: "740", y: String(y + 25) }, name),
+          svgElement("text", { class: "igf-rt", x: "1064", y: String(y + 24) }, hi ? "REACHES AGENT" : "FILTERED")
+        )];
       });
-      g += `<line class="igf-th" x1="720" y1="305" x2="1080" y2="305"/><text class="igf-thl" x="1080" y="300" text-anchor="end">MIN-INTEGRITY</text>`;
-      g += `<g class="igf-log"><rect x="720" y="464" width="360" height="100" rx="10"/><text class="igf-s" x="740" y="490">gateway log</text><text id="igfCount" class="igf-m x" x="740" y="520">DIFC_FILTERED × 0</text><text id="igfLast" class="igf-s" x="740" y="548"> </text></g></g>`;
+      g = [g, [svgElement("line", { class: "igf-th", x1: "720", y1: "305", x2: "1080", y2: "305" }), svgElement("text", { class: "igf-thl", x: "1080", y: "300", "text-anchor": "end" }, "MIN-INTEGRITY")]];
+      g = [g, [svgElement("g", { class: "igf-log" },
+        svgElement("rect", { x: "720", y: "464", width: "360", height: "100", rx: "10" }),
+        svgElement("text", { class: "igf-s", x: "740", y: "490" }, "gateway log"),
+        svgElement("text", { id: "igfCount", class: "igf-m x", x: "740", y: "520" }, "DIFC_FILTERED × 0"),
+        svgElement("text", { id: "igfLast", class: "igf-s", x: "740", y: "548" }, " ")
+      ), endGroup]];
       // C: the agent, what it actually sees, and what it proposes
-      g += `<g class="igf-area" style="--i:3"><rect class="igf-card p" x="1200" y="40" width="600" height="160" rx="16"/>${aw.badge({ x: 1264, y: 104, r: 38, engine: AG, size: 48, dy: 2 })}`;
-      g += `<text class="igf-t" x="1320" y="98">Review agent</text><text class="igf-s" x="1320" y="126">reads the PR through the gateway</text>${pill(1320, 148, 200, "read-only token", "b")}`;
-      g += `<rect class="igf-ctx" x="1200" y="220" width="600" height="216" rx="16"/><text id="igfSeen" class="igf-s" x="1220" y="252">sees 0 items</text>`;
+      g = [g, [startGroup(svgElement("g", { class: "igf-area", style: "--i:3" })), svgElement("rect", { class: "igf-card p", x: "1200", y: "40", width: "600", height: "160", rx: "16" }), aw.badge({ x: 1264, y: 104, r: 38, engine: AG, size: 48, dy: 2 })]];
+      g = [g, [svgElement("text", { class: "igf-t", x: "1320", y: "98" }, "Review agent"), svgElement("text", { class: "igf-s", x: "1320", y: "126" }, "reads the PR through the gateway"), pill(1320, 148, 200, "read-only token", "b")]];
+      g = [g, [svgElement("rect", { class: "igf-ctx", x: "1200", y: "220", width: "600", height: "216", rx: "16" }), svgElement("text", { id: "igfSeen", class: "igf-s", x: "1220", y: "252" }, "sees 0 items")]];
       passed.forEach(n => {
         const [who, kind, text] = ITEMS[n],
           y = CY(n) - 27;
-        g += `<g class="igf-c" data-n="${n}"><rect x="1220" y="${y}" width="560" height="54" rx="10"/>${ico("shieldCheck", 1246, y + 27, 22, "#4493f8")}<text class="igf-s" x="1268" y="${y + 22}">${who} · ${kind}</text><text class="igf-tx" x="1268" y="${y + 45}" style="font-size:17px">${esc(text)}</text></g>`;
+        g = [g, svgElement("g", { class: "igf-c", "data-n": String(n) }, ...deckChildren(svgElement("rect", { x: "1220", y: String(y), width: "560", height: "54", rx: "10" }), ico("shieldCheck", 1246, y + 27, 22, "#4493f8"), svgElement("text", { class: "igf-s", x: "1268", y: String(y + 22) }, who, " · ", kind), svgElement("text", { class: "igf-tx", x: "1268", y: String(y + 45), style: "font-size:17px" }, text)))];
       });
-      g += `<text class="igf-ft" x="1500" y="420">3 malicious comments never reached the model</text>`;
-      g += `<g class="igf-out"><rect x="1200" y="456" width="600" height="104" rx="16"/><text class="igf-s" x="1220" y="486" style="fill:#79c0ff">safe output · add-comment</text><text class="igf-tx" x="1220" y="518">v3 bump looks good; please add the</text><text class="igf-tx" x="1220" y="544">tag parser test before merging.</text></g></g>`;
-      g += Object.entries(PATHS)
-        .map(([id, [d, c]]) => `<path id="${id}" class="igf-wire ${c}" d="${d}"/>`)
-        .join("");
-      g += `<circle id="igfDot" class="igf-dot" r="9"/>`;
-      svg.innerHTML = g;
+      g = [g, svgElement("text", { class: "igf-ft", x: "1500", y: "420" }, "3 malicious comments never reached the model")];
+      g = [g, [svgElement("g", { class: "igf-out" },
+        svgElement("rect", { x: "1200", y: "456", width: "600", height: "104", rx: "16" }),
+        svgElement("text", { class: "igf-s", x: "1220", y: "486", style: "fill:#79c0ff" }, "safe output · add-comment"),
+        svgElement("text", { class: "igf-tx", x: "1220", y: "518" }, "v3 bump looks good; please add the"),
+        svgElement("text", { class: "igf-tx", x: "1220", y: "544" }, "tag parser test before merging.")
+      ), endGroup]];
+      g = [g, Object.entries(PATHS)
+        .map(([id, [d, c]]) => svgElement("path", { id: String(id), class: "igf-wire " + String(c), d: String(d) }))];
+      g = [g, svgElement("circle", { id: "igfDot", class: "igf-dot", r: "9" })];
+      svg.replaceChildren(...deckChildren(g));
     };
     // per item: travel in, verdict, travel out; then the agent's output
     const LEAD = 1900,
@@ -7950,53 +8029,86 @@
     ];
     const ico = aw.icon;
     const build = () => {
-      let g = "";
+      let g = [];
       // sandbox: seals first (ring trace, lock snap), then the terminal and the empty key count
-      g += `<g class="zs-area zs-vm-g" style="--d:.2s"><rect class="zs-vm" x="0" y="0" width="640" height="560" rx="18"/>`;
-      g += `<text class="zs-vt" x="28" y="44">Agent sandbox</text><text class="zs-at g" x="28" y="70">EXPERIMENTAL MICRO-VM</text>`;
-      g += aw.badge({ x: 590, y: 46, r: 28, engine: AG, size: 34, dy: 0 });
-      g += `<rect class="zs-term" x="24" y="88" width="592" height="314" rx="12"/><text class="zs-tt" x="44" y="116">hijacked agent · searching for keys</text>`;
+      g = [g, [startGroup(svgElement("g", { class: "zs-area zs-vm-g", style: "--d:.2s" })), svgElement("rect", { class: "zs-vm", x: "0", y: "0", width: "640", height: "560", rx: "18" })]];
+      g = [g, [svgElement("text", { class: "zs-vt", x: "28", y: "44" }, "Agent sandbox"), svgElement("text", { class: "zs-at g", x: "28", y: "70" }, "EXPERIMENTAL MICRO-VM")]];
+      g = [g, aw.badge({ x: 590, y: 46, r: 28, engine: AG, size: 34, dy: 0 })];
+      g = [g, [svgElement("rect", { class: "zs-term", x: "24", y: "88", width: "592", height: "314", rx: "12" }), svgElement("text", { class: "zs-tt", x: "44", y: "116" }, "hijacked agent · searching for keys")]];
       CMDS.forEach((c, k) => {
         const y = 156 + k * 64;
-        g += `<text class="zs-cmd" id="zsC${k}" x="44" y="${y}"></text><text class="zs-res${k === 3 ? " x" : ""}" id="zsR${k}" x="44" y="${y + 26}">${aw.esc(CMDS[k][1])}</text>`;
+        g = [g, [svgElement("text", { class: "zs-cmd", id: "zsC" + String(k), x: "44", y: String(y) }), svgElement("text", { class: "zs-res" + String(k === 3 ? " x" : ""), id: "zsR" + String(k), x: "44", y: String(y + 26) }, CMDS[k][1])]];
       });
-      g += `<g class="zs-count" id="zsCount"><g class="zs-nokey">${ico("key", 66, 478, 46, null)}<path class="x" d="M40 452 L92 504"/></g>`;
-      g += `<text class="zs-zero" x="124" y="500">0</text><text class="zs-kf" x="180" y="474">KEYS FOUND</text><text class="zs-s l" x="180" y="502">no API key · no GitHub token</text></g>`;
-      ROW.forEach(y => (g += `<rect class="zs-port" x="630" y="${y - 14}" width="20" height="28" rx="5"/>`));
-      g += `<rect class="zs-ring" x="-10" y="-10" width="660" height="580" rx="26" pathLength="1"/>`;
-      g += `<g class="zs-lock"><circle cx="320" cy="0" r="24"/><g class="zs-li">${ico("lock", 320, 0, 26, null)}</g></g></g>`;
+      g = [g, [startGroup(svgElement("g", { class: "zs-count", id: "zsCount" })), svgElement("g", { class: "zs-nokey" }, ...deckChildren(ico("key", 66, 478, 46, null), svgElement("path", { class: "x", d: "M40 452 L92 504" })))]];
+      g = [g, [
+        svgElement("text", { class: "zs-zero", x: "124", y: "500" }, "0"),
+        svgElement("text", { class: "zs-kf", x: "180", y: "474" }, "KEYS FOUND"),
+        svgElement("text", { class: "zs-s l", x: "180", y: "502" }, "no API key · no GitHub token"),
+        endGroup,
+      ]];
+      ROW.forEach(y => (g = [g, svgElement("rect", { class: "zs-port", x: "630", y: String(y - 14), width: "20", height: "28", rx: "5" })]));
+      g = [g, svgElement("rect", { class: "zs-ring", x: "-10", y: "-10", width: "660", height: "580", rx: "26", pathLength: "1" })];
+      g = [g, [svgElement("g", { class: "zs-lock" },
+        svgElement("circle", { cx: "320", cy: "0", r: "24" }),
+        svgElement("g", { class: "zs-li" }, ...deckChildren(ico("lock", 320, 0, 26, null)))
+      ), endGroup]];
       // host: the only place keys exist, and the egress firewall every packet must cross
-      g += `<g class="zs-area" style="--d:1.4s"><rect class="zs-host" x="700" y="0" width="760" height="560" rx="18"/><text class="zs-at h" x="724" y="34">HOST · HOLDS THE KEYS</text>`;
-      g += `<path class="zs-wire" id="zsW0" d="M650 150 H840 M1140 150 H1300 M1360 150 H1545"/>`;
-      g += `<path class="zs-wire" id="zsW1" d="M650 290 H840 M1140 290 H1300 M1360 290 H1545"/>`;
-      g += `<path class="zs-wire" id="zsW2" d="M650 430 H1300"/><path class="zs-wire dead" d="M1360 430 H1545"/>`;
+      g = [g, [
+        startGroup(svgElement("g", { class: "zs-area", style: "--d:1.4s" })),
+        svgElement("rect", { class: "zs-host", x: "700", y: "0", width: "760", height: "560", rx: "18" }),
+        svgElement("text", { class: "zs-at h", x: "724", y: "34" }, "HOST · HOLDS THE KEYS"),
+      ]];
+      g = [g, svgElement("path", { class: "zs-wire", id: "zsW0", d: "M650 150 H840 M1140 150 H1300 M1360 150 H1545" })];
+      g = [g, svgElement("path", { class: "zs-wire", id: "zsW1", d: "M650 290 H840 M1140 290 H1300 M1360 290 H1545" })];
+      g = [g, [svgElement("path", { class: "zs-wire", id: "zsW2", d: "M650 430 H1300" }), svgElement("path", { class: "zs-wire dead", d: "M1360 430 H1545" })]];
       const node = (id, y, name, sub) =>
-        `<g class="zs-node" id="${id}"><rect x="840" y="${y - 50}" width="300" height="100" rx="12"/><g class="zs-key">${ico("key", 878, y, 36, null)}</g><text class="zs-n" x="906" y="${y - 6}">${name}</text><text class="zs-s l" x="906" y="${y + 22}">${sub}</text></g>`;
-      g += node("zsProxy", 150, "API proxy", "adds the model key");
-      g += node("zsGhMcp", 290, "GitHub MCP", "adds the GitHub token");
-      g += `<text class="zs-s" x="990" y="416">no key to pick up</text>`;
-      g += `<rect class="zs-fw" x="1300" y="64" width="60" height="460" rx="10"/><text class="zs-at f" x="1330" y="52">EGRESS FIREWALL</text><text class="zs-s" x="1330" y="548">allowlist</text>`;
+        svgElement("g", { class: "zs-node", id: String(id) },
+          svgElement("rect", { x: "840", y: String(y - 50), width: "300", height: "100", rx: "12" }),
+          svgElement("g", { class: "zs-key" }, ...deckChildren(ico("key", 878, y, 36, null))),
+          svgElement("text", { class: "zs-n", x: "906", y: String(y - 6) }, name),
+          svgElement("text", { class: "zs-s l", x: "906", y: String(y + 22) }, sub)
+        );
+      g = [g, node("zsProxy", 150, "API proxy", "adds the model key")];
+      g = [g, node("zsGhMcp", 290, "GitHub MCP", "adds the GitHub token")];
+      g = [g, svgElement("text", { class: "zs-s", x: "990", y: "416" }, "no key to pick up")];
+      g = [g, [
+        svgElement("rect", { class: "zs-fw", x: "1300", y: "64", width: "60", height: "460", rx: "10" }),
+        svgElement("text", { class: "zs-at f", x: "1330", y: "52" }, "EGRESS FIREWALL"),
+        svgElement("text", { class: "zs-s", x: "1330", y: "548" }, "allowlist"),
+      ]];
       ROW.forEach((y, r) => {
         const no = r === 2;
-        g += `<g class="zs-gate${no ? " no" : ""}" id="zsG${r}"><circle cx="1330" cy="${y}" r="22"/>${ico(no ? "xCircle" : "check", 1330, y, no ? 40 : 30, null)}</g>`;
+        g = [g, svgElement("g", { class: "zs-gate" + String(no ? " no" : ""), id: "zsG" + String(r) }, ...deckChildren(svgElement("circle", { cx: "1330", cy: String(y), r: "22" }), ico(no ? "xCircle" : "check", 1330, y, no ? 40 : 30, null)))];
       });
-      g += `</g>`;
+      g = [g, endGroup];
       // destinations beyond the runner
-      g += `<g class="zs-area" style="--d:1.8s">`;
-      g += `<g class="zs-dest-g" id="zsD0">${aw.badge({ x: 1576, y: 150, r: 28, engine: AG, size: 34, dy: 0 })}<text class="zs-dl" x="1620" y="146">model API</text><text class="zs-ok" x="1620" y="170">allowed</text></g>`;
-      g += `<g class="zs-dest-g" id="zsD1"><g class="zs-dest">${ico("github", 1576, 290, 54, null)}</g><text class="zs-dl" x="1620" y="286">GitHub</text><text class="zs-ok" x="1620" y="310">allowed · read</text></g>`;
-      g += `<g class="zs-dest-g dim"><g class="zs-dest x">${ico("globe", 1576, 430, 50, null)}</g><text class="zs-dl x" x="1620" y="426">attacker</text><text class="zs-dl x" x="1620" y="450">.example</text></g>`;
-      g += `<text class="zs-no" id="zsNo" x="1700" y="492">blocked · never reached</text>`;
-      g += `</g>`;
-      g += `<text class="zs-phase" id="zsPhase" x="1800" y="34"></text><text class="zs-ill" x="1800" y="590">ILLUSTRATIVE · simulated session</text>`;
-      g += `<g class="zs-pk" id="zsPk"><circle r="14"/><g class="zs-pkk">${ico("key", 0, 0, 18, null)}</g><text class="zs-pkt" y="-26"></text></g>`;
-      svg.innerHTML = g;
+      g = [g, startGroup(svgElement("g", { class: "zs-area", style: "--d:1.8s" }))];
+      g = [g, svgElement("g", { class: "zs-dest-g", id: "zsD0" }, ...deckChildren(aw.badge({ x: 1576, y: 150, r: 28, engine: AG, size: 34, dy: 0 }), svgElement("text", { class: "zs-dl", x: "1620", y: "146" }, "model API"), svgElement("text", { class: "zs-ok", x: "1620", y: "170" }, "allowed")))];
+      g = [g, svgElement("g", { class: "zs-dest-g", id: "zsD1" },
+        svgElement("g", { class: "zs-dest" }, ...deckChildren(ico("github", 1576, 290, 54, null))),
+        svgElement("text", { class: "zs-dl", x: "1620", y: "286" }, "GitHub"),
+        svgElement("text", { class: "zs-ok", x: "1620", y: "310" }, "allowed · read")
+      )];
+      g = [g, svgElement("g", { class: "zs-dest-g dim" },
+        svgElement("g", { class: "zs-dest x" }, ...deckChildren(ico("globe", 1576, 430, 50, null))),
+        svgElement("text", { class: "zs-dl x", x: "1620", y: "426" }, "attacker"),
+        svgElement("text", { class: "zs-dl x", x: "1620", y: "450" }, ".example")
+      )];
+      g = [g, svgElement("text", { class: "zs-no", id: "zsNo", x: "1700", y: "492" }, "blocked · never reached")];
+      g = [g, endGroup];
+      g = [g, [svgElement("text", { class: "zs-phase", id: "zsPhase", x: "1800", y: "34" }), svgElement("text", { class: "zs-ill", x: "1800", y: "590" }, "ILLUSTRATIVE · simulated session")]];
+      g = [g, svgElement("g", { class: "zs-pk", id: "zsPk" },
+        svgElement("circle", { r: "14" }),
+        svgElement("g", { class: "zs-pkk" }, ...deckChildren(ico("key", 0, 0, 18, null))),
+        svgElement("text", { class: "zs-pkt", y: "-26" })
+      )];
+      svg.replaceChildren(...deckChildren(g));
     };
     const glow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     glow.setAttribute("class", "zs-glow");
     glow.setAttribute("viewBox", "0 0 1800 600");
     glow.setAttribute("aria-hidden", "true");
-    glow.innerHTML = `<rect x="0" y="0" width="640" height="560" rx="18"/>`;
+    glow.replaceChildren(...deckChildren(svgElement("rect", { x: "0", y: "0", width: "640", height: "560", rx: "18" })));
     let built = false,
       step = 0,
       tAt = 0,
@@ -8434,7 +8546,7 @@
         if (!iconsDrawn) {
           iconsDrawn = true;
           el.querySelectorAll(".so-ico").forEach(s => {
-            s.innerHTML = `<svg viewBox="0 0 24 24" fill="${s.dataset.fill || "#f0f6fc"}">${OCTI[s.dataset.ico].map(d => `<path d="${d}"/>`).join("")}</svg>`;
+            s.replaceChildren(...deckChildren(svgElement("svg", { viewBox: "0 0 24 24", fill: String(s.dataset.fill || "#f0f6fc") }, ...deckChildren(OCTI[s.dataset.ico].map(d => svgElement("path", { d: String(d) }))))));
           });
         }
         t0 = 0;
@@ -8694,32 +8806,53 @@
         EX2 = EX1 + 1800,
         MSG = EX2 + 1900,
         CYC = MSG + 5200;
-      let g = `<rect class="sfl-card" x="0" y="0" width="1020" height="600" rx="14"/><text class="tes-ill" x="24" y="36">ILLUSTRATIVE CURVE · NOT MEASURED</text><text class="sfl-title" x="996" y="36" text-anchor="end">AUDIT → OPTIMIZE · LOOP</text>`;
-      g += `<rect class="tes-zone" id="tesZl" x="${X0}" y="64" width="${px(0.27) - X0}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone" id="tesZr" x="${px(0.7)}" y="64" width="${px(1) - px(0.7)}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone ok" id="tesZm" x="${px(0.39)}" y="340" width="${px(0.51) - px(0.39)}" height="${Y0 - 340}" rx="8"/>`;
-      g += `<line class="tes-ax" x1="${X0 - 20}" y1="64" x2="${X0 - 20}" y2="${Y0 + 10}"/><line class="tes-ax" x1="${X0 - 20}" y1="${Y0 + 10}" x2="${px(1) + 10}" y2="${Y0 + 10}"/>`;
-      g += `<text class="tes-axl" transform="translate(${X0 - 34},${Y0 - 10}) rotate(-90)">TOKEN WASTE →</text><text class="tes-axl" x="${X0}" y="${Y0 + 40}">fewer</text><text class="tes-axl" x="${px(1)}" y="${Y0 + 40}" text-anchor="end">more</text><text class="tes-axl" x="${px(0.5)}" y="${Y0 + 40}" text-anchor="middle">AGENT PRIVILEGES →</text>`;
-      g += `<g class="tes-zt" id="tesTl"><text class="tes-zh" x="${X0 + 16}" y="98">TOO RESTRICTIVE</text>${["✕ blocked calls", "↻ retries", "… workarounds"].map((t, i) => `<text class="tes-zi" x="${X0 + 16}" y="${130 + i * 28}">${t}</text>`).join("")}</g>`;
-      g += `<g class="tes-zt" id="tesTr"><text class="tes-zh" x="${px(1) - 16}" y="98" text-anchor="end">TOO PERMISSIVE</text>${["+ unused tools", "+ excessive context", "+ unnecessary authority"].map((t, i) => `<text class="tes-zi" x="${px(1) - 16}" y="${130 + i * 28}" text-anchor="end">${t}</text>`).join("")}</g>`;
-      g += `<g class="tes-zt" id="tesTm"><text class="tes-zh ok" x="${px(PMIN)}" y="${Y0 + 70}" text-anchor="middle">▲ RIGHT-SIZED · LEAST PRIVILEGE · MINIMUM WASTE</text></g>`;
-      g += `<path class="tes-curve" id="tesCurve" d="${curve}"/>`;
-      g += P.map((p, i) => `<circle class="tes-ghost" id="tesG${i}" cx="${px(p).toFixed(1)}" cy="${py(p).toFixed(1)}" r="9" opacity="0"/>`).join("");
+      let g = [
+        svgElement("rect", { class: "sfl-card", x: "0", y: "0", width: "1020", height: "600", rx: "14" }),
+        svgElement("text", { class: "tes-ill", x: "24", y: "36" }, "ILLUSTRATIVE CURVE · NOT MEASURED"),
+        svgElement("text", { class: "sfl-title", x: "996", y: "36", "text-anchor": "end" }, "AUDIT → OPTIMIZE · LOOP"),
+      ];
+      g = [g, [
+        svgElement("rect", { class: "tes-zone", id: "tesZl", x: String(X0), y: "64", width: String(px(0.27) - X0), height: String(Y0 - 64), rx: "8" }),
+        svgElement("rect", { class: "tes-zone", id: "tesZr", x: String(px(0.7)), y: "64", width: String(px(1) - px(0.7)), height: String(Y0 - 64), rx: "8" }),
+        svgElement("rect", { class: "tes-zone ok", id: "tesZm", x: String(px(0.39)), y: "340", width: String(px(0.51) - px(0.39)), height: String(Y0 - 340), rx: "8" }),
+      ]];
+      g = [g, [svgElement("line", { class: "tes-ax", x1: String(X0 - 20), y1: "64", x2: String(X0 - 20), y2: String(Y0 + 10) }), svgElement("line", { class: "tes-ax", x1: String(X0 - 20), y1: String(Y0 + 10), x2: String(px(1) + 10), y2: String(Y0 + 10) })]];
+      g = [g, [
+        svgElement("text", { class: "tes-axl", transform: "translate(" + String(X0 - 34) + "," + String(Y0 - 10) + ") rotate(-90)" }, "TOKEN WASTE →"),
+        svgElement("text", { class: "tes-axl", x: String(X0), y: String(Y0 + 40) }, "fewer"),
+        svgElement("text", { class: "tes-axl", x: String(px(1)), y: String(Y0 + 40), "text-anchor": "end" }, "more"),
+        svgElement("text", { class: "tes-axl", x: String(px(0.5)), y: String(Y0 + 40), "text-anchor": "middle" }, "AGENT PRIVILEGES →"),
+      ]];
+      g = [g, svgElement("g", { class: "tes-zt", id: "tesTl" }, ...deckChildren(svgElement("text", { class: "tes-zh", x: String(X0 + 16), y: "98" }, "TOO RESTRICTIVE"), ["✕ blocked calls", "↻ retries", "… workarounds"].map((t, i) => svgElement("text", { class: "tes-zi", x: String(X0 + 16), y: String(130 + i * 28) }, t))))];
+      g = [g, svgElement("g", { class: "tes-zt", id: "tesTr" }, ...deckChildren(svgElement("text", { class: "tes-zh", x: String(px(1) - 16), y: "98", "text-anchor": "end" }, "TOO PERMISSIVE"), ["+ unused tools", "+ excessive context", "+ unnecessary authority"].map((t, i) => svgElement("text", { class: "tes-zi", x: String(px(1) - 16), y: String(130 + i * 28), "text-anchor": "end" }, t))))];
+      g = [g, svgElement("g", { class: "tes-zt", id: "tesTm" },
+        svgElement("text", { class: "tes-zh ok", x: String(px(PMIN)), y: String(Y0 + 70), "text-anchor": "middle" }, "▲ RIGHT-SIZED · LEAST PRIVILEGE · MINIMUM WASTE")
+      )];
+      g = [g, svgElement("path", { class: "tes-curve", id: "tesCurve", d: String(curve) })];
+      g = [g, P.map((p, i) => svgElement("circle", { class: "tes-ghost", id: "tesG" + String(i), cx: String(px(p).toFixed(1)), cy: String(py(p).toFixed(1)), r: "9", opacity: "0" }))];
       // the feedback loop, drawn in the bowl of the U
-      g += `<circle class="tes-ring" cx="${RC[0]}" cy="${RC[1]}" r="${RR}"/><circle class="tes-arc" id="tesArc" cx="${RC[0]}" cy="${RC[1]}" r="${RR}" transform="rotate(-90 ${RC[0]} ${RC[1]})" stroke-dasharray="0 ${RLEN}"/>`;
+      g = [g, [svgElement("circle", { class: "tes-ring", cx: String(RC[0]), cy: String(RC[1]), r: String(RR) }), svgElement("circle", { class: "tes-arc", id: "tesArc", cx: String(RC[0]), cy: String(RC[1]), r: String(RR), transform: "rotate(-90 " + String(RC[0]) + " " + String(RC[1]) + ")", "stroke-dasharray": "0 " + String(RLEN) })]];
       NODES.forEach(([t, a, dx, dy, an], i) => {
         const x = RC[0] + RR * Math.cos((a * Math.PI) / 180),
           y = RC[1] + RR * Math.sin((a * Math.PI) / 180);
-        g += `<g class="tes-node" id="tesN${i}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11"/><text x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${an}">${t}</text></g>`;
+        g = [g, svgElement("g", { class: "tes-node", id: "tesN" + String(i) },
+          svgElement("circle", { cx: String(x.toFixed(1)), cy: String(y.toFixed(1)), r: "11" }),
+          svgElement("text", { x: String((x + dx).toFixed(1)), y: String((y + dy).toFixed(1)), "text-anchor": String(an) }, t)
+        )];
       });
-      g += `<text class="tes-it" id="tesIt" x="${RC[0]}" y="${RC[1] + 2}"></text><text class="tes-its" x="${RC[0]}" y="${RC[1] + 26}">ITERATION</text>`;
-      g += `<rect class="sfl-card tes-fb" id="tesFb" x="${RC[0] - 300}" y="${RC[1] + 92}" width="600" height="72" rx="10" opacity="0"/>`;
-      g += `<text class="tes-f a" id="tesF0" x="${RC[0]}" y="${RC[1] + 120}"></text><text class="tes-f" id="tesF1" x="${RC[0]}" y="${RC[1] + 148}"></text>`;
-      g += `<circle class="tes-dot" id="tesDot" r="15" opacity="0"/>`;
+      g = [g, [svgElement("text", { class: "tes-it", id: "tesIt", x: String(RC[0]), y: String(RC[1] + 2) }), svgElement("text", { class: "tes-its", x: String(RC[0]), y: String(RC[1] + 26) }, "ITERATION")]];
+      g = [g, svgElement("rect", { class: "sfl-card tes-fb", id: "tesFb", x: String(RC[0] - 300), y: String(RC[1] + 92), width: "600", height: "72", rx: "10", opacity: "0" })];
+      g = [g, [svgElement("text", { class: "tes-f a", id: "tesF0", x: String(RC[0]), y: String(RC[1] + 120) }), svgElement("text", { class: "tes-f", id: "tesF1", x: String(RC[0]), y: String(RC[1] + 148) })]];
+      g = [g, svgElement("circle", { class: "tes-dot", id: "tesDot", r: "15", opacity: "0" })];
       // measured results: one change to gh-aw's Auto-Triage Issues (gh aw logs usage; compiled lock files), snapshot 2 Dec 2026
       const ex = (id, y, tag, big, unit, d, s, extra = "") =>
-        `<g class="tes-ex" id="${id}"><rect class="sfl-card" x="1060" y="${y}" width="640" height="278" rx="14"/><text class="tes-tag" x="1084" y="${y + 36}">${tag}</text><text class="tes-big" id="${id}N" x="1082" y="${y + 124}">${big}</text><text class="tes-unit" id="${id}U" x="1084" y="${y + 124}">${unit}</text><text class="tes-d" x="1084" y="${y + 166}">${d}</text>${s.map((t, i) => `<text class="tes-s" x="1084" y="${y + 200 + i * 26}">${t}</text>`).join("")}${extra}</g>`;
-      g += ex("tesE1", 0, "MEASURED · AUTO-TRIAGE ISSUES · gh aw logs", "1,894 → 219", "", "AI Credits per week", ["7 days before vs 10–16 Nov 2026 · 44 vs 48 runs", "pinned model → cost-optimized model routing"]);
-      const cut = (x, y, w, t) => `<g class="tes-cut"><rect x="${x}" y="${y - 22}" width="${w}" height="32" rx="6"/><text x="${x + 12}" y="${y}">${t}</text></g>`;
-      g += ex(
+        svgElement("g", { class: "tes-ex", id: String(id) }, ...deckChildren(svgElement("rect", { class: "sfl-card", x: "1060", y: String(y), width: "640", height: "278", rx: "14" }), svgElement("text", { class: "tes-tag", x: "1084", y: String(y + 36) }, tag), svgElement("text", { class: "tes-big", id: String(id) + "N", x: "1082", y: String(y + 124) }, big), svgElement("text", { class: "tes-unit", id: String(id) + "U", x: "1084", y: String(y + 124) }, unit), svgElement("text", { class: "tes-d", x: "1084", y: String(y + 166) }, d), s.map((t, i) => svgElement("text", { class: "tes-s", x: "1084", y: String(y + 200 + i * 26) }, t)), " ", extra));
+      g = [g, ex("tesE1", 0, "MEASURED · AUTO-TRIAGE ISSUES · gh aw logs", "1,894 → 219", "", "AI Credits per week", ["7 days before vs 10–16 Nov 2026 · 44 vs 48 runs", "pinned model → cost-optimized model routing"])];
+      const cut = (x, y, w, t) => svgElement("g", { class: "tes-cut" },
+        svgElement("rect", { x: String(x), y: String(y - 22), width: String(w), height: "32", rx: "6" }),
+        svgElement("text", { x: String(x + 12), y: String(y) }, t)
+      );
+      g = [g, ex(
         "tesE2",
         300,
         "VERIFIED · SAME CHANGE · COMPILED LOCK FILE",
@@ -8727,13 +8860,13 @@
         "",
         "OpenAI secret references",
         [],
-        cut(1084, 300 + 214, 186, "✕ OPENAI_API_KEY") + cut(1282, 300 + 214, 178, "✕ CODEX_API_KEY") + cut(1084, 300 + 254, 300, "✕ api.openai.com egress")
-      );
-      g += `<text class="tes-src" x="1060" y="${VH - 22}">Source: gh-aw’s own runs and lock files · snapshot 2 Dec 2026</text>`;
+        [[cut(1084, 300 + 214, 186, "✕ OPENAI_API_KEY"), cut(1282, 300 + 214, 178, "✕ CODEX_API_KEY")], cut(1084, 300 + 254, 300, "✕ api.openai.com egress")]
+      )];
+      g = [g, svgElement("text", { class: "tes-src", x: "1060", y: String(VH - 22) }, "Source: gh-aw’s own runs and lock files · snapshot 2 Dec 2026")];
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "tes-svg");
       svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-      svg.innerHTML = g;
+      svg.replaceChildren(...deckChildren(g));
       const $ = id => svg.querySelector("#" + id);
       const path = $("tesCurve"),
         dot = $("tesDot"),
@@ -8745,9 +8878,10 @@
       const fmt = n => Math.round(n).toLocaleString("en-US");
       const set = (el, k, v) => el.getAttribute(k) !== String(v) && el.setAttribute(k, v);
       const text = (el, v) => el.textContent !== v && (el.textContent = v);
-      let t0 = 0,
+      let t0 = null,
         last = 0,
         cyc = 0,
+        start = 0,
         seen = new Set();
       // one-shot sounds per cycle, keyed by event name
       const once = (k, fn) => {
@@ -8833,14 +8967,15 @@
         id: "token-efficiency-is-security",
         notes:
           "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are measured, not illustrative, from one change to gh-aw's own Auto-Triage Issues workflow (snapshot 2 Dec 2026): on 2 Nov 2026 it replaced a pinned OpenAI model with cost-optimized model routing. `gh aw logs` usage shows 1,894 AI Credits in the 7 days before the switch (44 runs) and 219 in 10 to 16 Nov (48 runs, of which 5 failed runs had no usage artifact), about 88% lower; the first week after the switch (621) mixed gpt-5.6-sol and gpt-5.6-luna runs before routing settled on gpt-6.1-terra on 8 Nov. The compiled lock file went from 16 OpenAI secret references (8 OPENAI_API_KEY, 8 CODEX_API_KEY) to none, and api.openai.com left its network allowlist. The idea follows GitHub Next's \"Token efficiency is security\" (November 2026); its published figures (about 96% on idle days; an estimated 5,200 to 150 AI Credits per week) are not shown: the July runs behind the first are past artifact retention, and this workflow's logged usage gives the figures above instead.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
-        enter() {
-          t0 = 0;
+        enter(dir) {
+          t0 = null;
+          start = dir < 0 ? MSG + 700 : 0;
           cyc = 0;
           seen = new Set();
         },
         tick(t) {
           last = t;
-          if (!t0) t0 = t;
+          if (t0 === null) t0 = t - start;
           const c = Math.floor((t - t0) / CYC);
           if (c !== cyc) {
             cyc = c;
@@ -8848,11 +8983,18 @@
           }
           paint((t - t0) % CYC);
         },
-        steps: () => [!t0 || (last - t0) % CYC >= MSG ? 1 : 0, 1],
+        steps: () => [(t0 === null ? start : (last - t0) % CYC) >= MSG ? 1 : 0, 1],
         onNext() {
-          if (!t0 || (last - t0) % CYC >= MSG) return false;
+          if (t0 === null || (last - t0) % CYC >= MSG) return false;
           t0 = last - cyc * CYC - MSG - 700;
           seen = new Set(["i0", "i1", "i2", "i3", "ok", "e1", "e2"]);
+          return true;
+        },
+        onPrev() {
+          if (t0 === null ? start < MSG : (last - t0) % CYC < MSG) return false;
+          if (t0 === null) start = 0;
+          else t0 = last - cyc * CYC;
+          seen.clear();
           return true;
         },
         el: h(
@@ -8871,7 +9013,10 @@
     );
     const ico = (n, x, y, sz, fill = null) => aw.icon(n, x, y, sz, fill);
     const bot = (cx, cy, s, c) => ico(AG, cx, cy, 60 * s, c);
-    const pill = (x, y, w, t, c) => `<g class="ek-pill ${c}"><rect x="${x}" y="${y}" width="${w}" height="28" rx="14"/><text x="${x + w / 2}" y="${y + 19}">${t}</text></g>`;
+    const pill = (x, y, w, t, c) => svgElement("g", { class: "ek-pill " + String(c) },
+      svgElement("rect", { x: String(x), y: String(y), width: String(w), height: "28", rx: "14" }),
+      svgElement("text", { x: String(x + w / 2), y: String(y + 19) }, t)
+    );
     const PATHS = {
       ekP1: "M380 175 H440",
       ekP2: "M820 140 H910",
@@ -8881,52 +9026,109 @@
       ekP6: "M440 440 H380",
     };
     const build = () => {
-      let g = `<defs>${aw.avatarClip("ekClip")}</defs>`;
+      let g = svgElement("defs", {}, ...deckChildren(aw.avatarClip("ekClip")));
       // headers
-      g += `<g class="ek-area" style="--i:0"><text class="ek-hd b" x="0" y="22">PUBLIC ISSUE</text><text class="ek-hd g" x="440" y="22">AGENTIC WORKFLOW</text><text class="ek-hd o" x="890" y="22">ISOLATED ENCLAVE · SINGLE USE</text><text class="ek-hd o" x="1360" y="22">PRIVATE REPOSITORY</text></g>`;
+      g = [g, svgElement("g", { class: "ek-area", style: "--i:0" },
+        svgElement("text", { class: "ek-hd b", x: "0", y: "22" }, "PUBLIC ISSUE"),
+        svgElement("text", { class: "ek-hd g", x: "440", y: "22" }, "AGENTIC WORKFLOW"),
+        svgElement("text", { class: "ek-hd o", x: "890", y: "22" }, "ISOLATED ENCLAVE · SINGLE USE"),
+        svgElement("text", { class: "ek-hd o", x: "1360", y: "22" }, "PRIVATE REPOSITORY")
+      )];
       // A: public issue + comment
-      g += `<g class="ek-area" style="--i:1"><rect class="ek-card b" x="0" y="50" width="380" height="250" rx="16"/>`;
-      g += `<g class="ek-iss">${ico("issue", 34, 86, 26, "#3fb950")}</g><text class="ek-t" x="56" y="94">Issue #42</text>${pill(290, 72, 70, "Public", "b")}`;
-      g += `<text class="ek-ti" x="24" y="146">Can we upgrade to v2?</text><text class="ek-tx" x="24" y="184">Is v2 compatible with our</text><text class="ek-tx" x="24" y="210">internal integration?</text>${pill(24, 244, 130, "triage:agent", "y")}<g class="ek-who"><circle cx="196" cy="258" r="17"/><image href="assets/avatars/ducky.jpg" x="181" y="243" width="30" height="30" clip-path="url(#ekClip)"/><text x="222" y="264">Ducky opened</text></g></g>`;
-      g += `<g class="ek-cmt"><rect class="ek-card c" x="0" y="340" width="380" height="200" rx="16"/>${bot(34, 380, 0.5, agBrand(AG).mark || "#d2a8ff")}<text class="ek-t s" x="58" y="386">AI agent commented</text>${pill(24, 406, 190, "Visible to everyone", "b")}`;
-      g += `<text class="ek-tx" x="24" y="470">v2 is <tspan class="ek-hl">compatible</tspan> with our</text><text class="ek-tx" x="24" y="496">internal integration.</text><text class="ek-tx" x="24" y="522"><tspan class="ek-hl">No migration</tspan> is required.</text></g>`;
-      g += `<text class="ek-ft f6" x="190" y="582">✓ no project name · no launch date</text>`;
+      g = [g, [startGroup(svgElement("g", { class: "ek-area", style: "--i:1" })), svgElement("rect", { class: "ek-card b", x: "0", y: "50", width: "380", height: "250", rx: "16" })]];
+      g = [g, [svgElement("g", { class: "ek-iss" }, ...deckChildren(ico("issue", 34, 86, 26, "#3fb950"))), svgElement("text", { class: "ek-t", x: "56", y: "94" }, "Issue #42"), pill(290, 72, 70, "Public", "b")]];
+      g = [g, [
+        svgElement("text", { class: "ek-ti", x: "24", y: "146" }, "Can we upgrade to v2?"),
+        svgElement("text", { class: "ek-tx", x: "24", y: "184" }, "Is v2 compatible with our"),
+        svgElement("text", { class: "ek-tx", x: "24", y: "210" }, "internal integration?"),
+        pill(24, 244, 130, "triage:agent", "y"),
+        svgElement("g", { class: "ek-who" },
+        svgElement("circle", { cx: "196", cy: "258", r: "17" }),
+        svgElement("image", { href: "assets/avatars/ducky.jpg", x: "181", y: "243", width: "30", height: "30", "clip-path": "url(#ekClip)" }),
+        svgElement("text", { x: "222", y: "264" }, "Ducky opened")
+      ),
+        endGroup,
+      ]];
+      g = [g, [
+        startGroup(svgElement("g", { class: "ek-cmt" })),
+        svgElement("rect", { class: "ek-card c", x: "0", y: "340", width: "380", height: "200", rx: "16" }),
+        bot(34, 380, 0.5, agBrand(AG).mark || "#d2a8ff"),
+        svgElement("text", { class: "ek-t s", x: "58", y: "386" }, "AI agent commented"),
+        pill(24, 406, 190, "Visible to everyone", "b"),
+      ]];
+      g = [g, [
+        svgElement("text", { class: "ek-tx", x: "24", y: "470" }, "v2 is ", svgElement("tspan", { class: "ek-hl" }, "compatible"), " with our"),
+        svgElement("text", { class: "ek-tx", x: "24", y: "496" }, "internal integration."),
+        svgElement("text", { class: "ek-tx", x: "24", y: "522" }, svgElement("tspan", { class: "ek-hl" }, "No migration"), " is required."),
+        endGroup,
+      ]];
+      g = [g, svgElement("text", { class: "ek-ft f6", x: "190", y: "582" }, "✓ no project name · no launch date")];
       // B: primary agent + output gate
-      g += `<g class="ek-area" style="--i:2"><rect class="ek-card g" x="440" y="50" width="380" height="180" rx="16"/><circle cx="500" cy="118" r="38" ${agDisc(AG)}/>${bot(500, 120, 0.8, agFg(AG))}`;
-      g += `<text class="ek-t" x="556" y="112">Primary agent</text><text class="ek-s" x="556" y="140">public repo · untrusted</text>`;
-      g += `<rect class="ek-task" x="460" y="176" width="340" height="38" rx="10"/><text class="ek-m c" x="630" y="201">task: check v2 compatibility</text></g>`;
-      g += `<g class="ek-area ek-gate" style="--i:3"><rect class="ek-card gt" x="440" y="300" width="380" height="240" rx="16"/><text class="ek-t" x="460" y="338">Output gate</text><text class="ek-s" x="460" y="364">only schema values leave</text>`;
-      g += `<text class="ek-m k" x="460" y="408">compatibility</text><text class="ek-m" x="460" y="434"><tspan class="ek-opt">compatible</tspan> | incompatible | unknown</text>`;
-      g += `<text class="ek-m k" x="460" y="478">migrationRequired</text><text class="ek-m" x="460" y="504">true | <tspan class="ek-opt">false</tspan></text></g>`;
-      g += `<text class="ek-ft f5" x="630" y="582">6 answers · 3 bits · within an 8-bit budget</text>`;
+      g = [g, [
+        startGroup(svgElement("g", { class: "ek-area", style: "--i:2" })),
+        svgElement("rect", { class: "ek-card g", x: "440", y: "50", width: "380", height: "180", rx: "16" }),
+        svgElement("circle", { cx: "500", cy: "118", r: "38", ...agentDisc(AG) }),
+        bot(500, 120, 0.8, agFg(AG)),
+      ]];
+      g = [g, [svgElement("text", { class: "ek-t", x: "556", y: "112" }, "Primary agent"), svgElement("text", { class: "ek-s", x: "556", y: "140" }, "public repo · untrusted")]];
+      g = [g, [svgElement("rect", { class: "ek-task", x: "460", y: "176", width: "340", height: "38", rx: "10" }), svgElement("text", { class: "ek-m c", x: "630", y: "201" }, "task: check v2 compatibility"), endGroup]];
+      g = [g, [
+        startGroup(svgElement("g", { class: "ek-area ek-gate", style: "--i:3" })),
+        svgElement("rect", { class: "ek-card gt", x: "440", y: "300", width: "380", height: "240", rx: "16" }),
+        svgElement("text", { class: "ek-t", x: "460", y: "338" }, "Output gate"),
+        svgElement("text", { class: "ek-s", x: "460", y: "364" }, "only schema values leave"),
+      ]];
+      g = [g, [svgElement("text", { class: "ek-m k", x: "460", y: "408" }, "compatibility"), svgElement("text", { class: "ek-m", x: "460", y: "434" }, svgElement("tspan", { class: "ek-opt" }, "compatible"), " | incompatible | unknown")]];
+      g = [g, [svgElement("text", { class: "ek-m k", x: "460", y: "478" }, "migrationRequired"), svgElement("text", { class: "ek-m", x: "460", y: "504" }, "true | ", svgElement("tspan", { class: "ek-opt" }, "false")), endGroup]];
+      g = [g, svgElement("text", { class: "ek-ft f5", x: "630", y: "582" }, "6 answers · 3 bits · within an 8-bit budget")];
       // C: enclave
-      g += `<g class="ek-area" style="--i:4"><rect class="ek-wall" x="880" y="40" width="420" height="510" rx="24"/><g class="ek-in">`;
-      g += `<rect class="ek-card o" x="910" y="70" width="360" height="150" rx="16"/><circle cx="970" cy="143" r="36" fill="#db6d28"/>${bot(970, 145, 0.75, "#f0f6fc")}`;
-      g += `<text class="ek-t" x="1024" y="136">Enclave agent</text><text class="ek-s" x="1024" y="164">read-only · no network</text>`;
-      g += `<rect class="ek-stat" x="910" y="236" width="360" height="38" rx="19"/><text id="ekStat" class="ek-m c" x="1090" y="261">Waiting for task</text>`;
-      g += `<g class="ek-resp"><rect x="910" y="290" width="360" height="96" rx="14"/><text class="ek-m j" x="928" y="330">{"compatibility": "compatible",</text><text class="ek-m j" x="928" y="360"> "migrationRequired": false}</text>`;
-      g += `<g class="ek-shield"><circle cx="1252" cy="304" r="18"/>${ico("shieldCheck", 1252, 304, 26)}</g></g>`;
-      g += `<g class="ek-leak"><rect x="910" y="406" width="360" height="110" rx="14"/><text class="ek-tx r" x="930" y="446">"Project Orchid launches</text><text class="ek-tx r" x="930" y="472">June 12…"</text><text class="ek-m x" x="930" y="502">✗ not in schema · dropped</text></g></g>`;
-      g += `<g class="ek-clean"><rect x="975" y="372" width="230" height="60" rx="10"/><text x="1090" y="411">CLEANED UP</text></g></g>`;
-      g += `<text class="ek-ft f7" x="1090" y="582">launched per question · destroyed after</text>`;
+      g = [g, [startGroup(svgElement("g", { class: "ek-area", style: "--i:4" })), svgElement("rect", { class: "ek-wall", x: "880", y: "40", width: "420", height: "510", rx: "24" }), startGroup(svgElement("g", { class: "ek-in" }))]];
+      g = [g, [svgElement("rect", { class: "ek-card o", x: "910", y: "70", width: "360", height: "150", rx: "16" }), svgElement("circle", { cx: "970", cy: "143", r: "36", fill: "#db6d28" }), bot(970, 145, 0.75, "#f0f6fc")]];
+      g = [g, [svgElement("text", { class: "ek-t", x: "1024", y: "136" }, "Enclave agent"), svgElement("text", { class: "ek-s", x: "1024", y: "164" }, "read-only · no network")]];
+      g = [g, [svgElement("rect", { class: "ek-stat", x: "910", y: "236", width: "360", height: "38", rx: "19" }), svgElement("text", { id: "ekStat", class: "ek-m c", x: "1090", y: "261" }, "Waiting for task")]];
+      g = [g, [
+        startGroup(svgElement("g", { class: "ek-resp" })),
+        svgElement("rect", { x: "910", y: "290", width: "360", height: "96", rx: "14" }),
+        svgElement("text", { class: "ek-m j", x: "928", y: "330" }, "{\"compatibility\": \"compatible\","),
+        svgElement("text", { class: "ek-m j", x: "928", y: "360" }, " \"migrationRequired\": false}"),
+      ]];
+      g = [g, [svgElement("g", { class: "ek-shield" }, ...deckChildren(svgElement("circle", { cx: "1252", cy: "304", r: "18" }), ico("shieldCheck", 1252, 304, 26))), endGroup]];
+      g = [g, [svgElement("g", { class: "ek-leak" },
+        svgElement("rect", { x: "910", y: "406", width: "360", height: "110", rx: "14" }),
+        svgElement("text", { class: "ek-tx r", x: "930", y: "446" }, "\"Project Orchid launches"),
+        svgElement("text", { class: "ek-tx r", x: "930", y: "472" }, "June 12…\""),
+        svgElement("text", { class: "ek-m x", x: "930", y: "502" }, "✗ not in schema · dropped")
+      ), endGroup]];
+      g = [g, [svgElement("g", { class: "ek-clean" },
+        svgElement("rect", { x: "975", y: "372", width: "230", height: "60", rx: "10" }),
+        svgElement("text", { x: "1090", y: "411" }, "CLEANED UP")
+      ), endGroup]];
+      g = [g, svgElement("text", { class: "ek-ft f7", x: "1090", y: "582" }, "launched per question · destroyed after")];
       // D: private repo
-      g += `<g class="ek-area" style="--i:5"><rect class="ek-card o" x="1360" y="50" width="400" height="490" rx="16"/>`;
-      g += `<g class="ek-lock"><circle cx="1396" cy="92" r="20"/>${ico("repoLocked", 1396, 92, 22)}</g>`;
-      g += `<text class="ek-t s" x="1428" y="99">contoso/private-repo</text>${pill(1666, 126, 76, "Private", "o")}`;
-      g += `<g class="ek-file"><rect x="1380" y="168" width="360" height="40" rx="8"/>${ico("file", 1406, 188, 20)}<text class="ek-m" x="1428" y="194">README.md</text></g>`;
-      g += `<g class="ek-file ek-f2"><rect x="1380" y="218" width="360" height="40" rx="8"/>${ico("file", 1406, 238, 20)}<text class="ek-m" x="1428" y="244">compat-notes.md</text></g>`;
-      g += `<g class="ek-note"><rect x="1380" y="276" width="360" height="74" rx="10"/><text class="ek-tx" x="1398" y="306">v2: compatible with integration</text><text class="ek-tx" x="1398" y="334">migration: not required</text></g>`;
-      g += `<g class="ek-conf"><rect x="1380" y="366" width="360" height="94" rx="10"/><text class="ek-m x" x="1398" y="398">CONFIDENTIAL</text><text class="ek-tx" x="1398" y="434">Project Orchid launches June 12</text></g>`;
-      g += `${pill(1460, 484, 200, "authorized read access", "o")}</g>`;
+      g = [g, [startGroup(svgElement("g", { class: "ek-area", style: "--i:5" })), svgElement("rect", { class: "ek-card o", x: "1360", y: "50", width: "400", height: "490", rx: "16" })]];
+      g = [g, svgElement("g", { class: "ek-lock" }, ...deckChildren(svgElement("circle", { cx: "1396", cy: "92", r: "20" }), ico("repoLocked", 1396, 92, 22)))];
+      g = [g, [svgElement("text", { class: "ek-t s", x: "1428", y: "99" }, "contoso/private-repo"), pill(1666, 126, 76, "Private", "o")]];
+      g = [g, svgElement("g", { class: "ek-file" }, ...deckChildren(svgElement("rect", { x: "1380", y: "168", width: "360", height: "40", rx: "8" }), ico("file", 1406, 188, 20), svgElement("text", { class: "ek-m", x: "1428", y: "194" }, "README.md")))];
+      g = [g, svgElement("g", { class: "ek-file ek-f2" }, ...deckChildren(svgElement("rect", { x: "1380", y: "218", width: "360", height: "40", rx: "8" }), ico("file", 1406, 238, 20), svgElement("text", { class: "ek-m", x: "1428", y: "244" }, "compat-notes.md")))];
+      g = [g, svgElement("g", { class: "ek-note" },
+        svgElement("rect", { x: "1380", y: "276", width: "360", height: "74", rx: "10" }),
+        svgElement("text", { class: "ek-tx", x: "1398", y: "306" }, "v2: compatible with integration"),
+        svgElement("text", { class: "ek-tx", x: "1398", y: "334" }, "migration: not required")
+      )];
+      g = [g, svgElement("g", { class: "ek-conf" },
+        svgElement("rect", { x: "1380", y: "366", width: "360", height: "94", rx: "10" }),
+        svgElement("text", { class: "ek-m x", x: "1398", y: "398" }, "CONFIDENTIAL"),
+        svgElement("text", { class: "ek-tx", x: "1398", y: "434" }, "Project Orchid launches June 12")
+      )];
+      g = [g, [pill(1460, 484, 200, "authorized read access", "o"), endGroup]];
       // wires appear once both ends are on screen
-      g += `<g class="ek-area" style="--i:6">`;
-      g += Object.entries(PATHS)
-        .map(([id, d]) => `<path id="${id}" class="ek-wire ${id === "ekP4" ? "r" : id === "ekP3" ? "o" : ""}" d="${d}"${id === "ekP4" ? "" : ' pathLength="1"'}/>`)
-        .join("");
-      g += `<text class="ek-wl" x="865" y="128">broker</text><text class="ek-wl o" x="1316" y="132">read</text></g>`;
-      g += `<g class="ek-x"><circle cx="830" cy="461" r="16"/>${ico("xCircle", 830, 461, 30)}</g>`;
-      g += `<circle id="ekDot" class="ek-dot" r="9"/>`;
-      svg.innerHTML = g;
+      g = [g, startGroup(svgElement("g", { class: "ek-area", style: "--i:6" }))];
+      g = [g, Object.entries(PATHS)
+        .map(([id, d]) => svgElement("path", { id: String(id), class: "ek-wire " + String(id === "ekP4" ? "r" : id === "ekP3" ? "o" : ""), d: String(d), ...(id === "ekP4" ? {  } : { pathLength: "1" }) }))];
+      g = [g, [svgElement("text", { class: "ek-wl", x: "865", y: "128" }, "broker"), svgElement("text", { class: "ek-wl o", x: "1316", y: "132" }, "read"), endGroup]];
+      g = [g, svgElement("g", { class: "ek-x" }, ...deckChildren(svgElement("circle", { cx: "830", cy: "461", r: "16" }), ico("xCircle", 830, 461, 30)))];
+      g = [g, svgElement("circle", { id: "ekDot", class: "ek-dot", r: "9" })];
+      svg.replaceChildren(...deckChildren(g));
     };
     // blueprint footprint of the enclave behind the slide content
     const bp = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -8943,49 +9145,73 @@
         X2 = 1330,
         Y1 = 560;
       const room = (x0, y0, x1, y1) => `M${x0} ${y0}H${x1}V${y1}H${x0}Z`;
-      const dimH = (x0, x1, y, t) => `<path class="dm ar" d="M${x0} ${y}H${x1}"/><path class="dm" d="M${x0} ${y - 14}V${y + 6}M${x1} ${y - 14}V${y + 6}"/><text class="c" x="${(x0 + x1) / 2}" y="${y - 8}">${t}</text>`;
+      const dimH = (x0, x1, y, t) => [
+        svgElement("path", { class: "dm ar", d: "M" + String(x0) + " " + String(y) + "H" + String(x1) }),
+        svgElement("path", { class: "dm", d: "M" + String(x0) + " " + String(y - 14) + "V" + String(y + 6) + "M" + String(x1) + " " + String(y - 14) + "V" + String(y + 6) }),
+        svgElement("text", { class: "c", x: String((x0 + x1) / 2), y: String(y - 8) }, t),
+      ];
       const dimV = (y0, y1, x, t) =>
-        `<path class="dm ar" d="M${x} ${y0}V${y1}"/><path class="dm" d="M${x - 6} ${y0}H${x + 14}M${x - 6} ${y1}H${x + 14}"/><text class="c" transform="translate(${x - 8},${(y0 + y1) / 2}) rotate(-90)">${t}</text>`;
+        [
+          svgElement("path", { class: "dm ar", d: "M" + String(x) + " " + String(y0) + "V" + String(y1) }),
+          svgElement("path", { class: "dm", d: "M" + String(x - 6) + " " + String(y0) + "H" + String(x + 14) + "M" + String(x - 6) + " " + String(y1) + "H" + String(x + 14) }),
+          svgElement("text", { class: "c", transform: "translate(" + String(x - 8) + "," + String((y0 + y1) / 2) + ") rotate(-90)" }, t),
+        ];
       const door = (x, y, r, a0, a1) => {
         const p = a => [x + r * Math.cos(a), y + r * Math.sin(a)];
         const [sx, sy] = p(a0),
           [ex, ey] = p(a1);
-        return `<path class="door" d="M${x} ${y}L${sx} ${sy}A${r} ${r} 0 0 1 ${ex} ${ey}"/>`;
+        return svgElement("path", { class: "door", d: "M" + String(x) + " " + String(y) + "L" + String(sx) + " " + String(sy) + "A" + String(r) + " " + String(r) + " 0 0 1 " + String(ex) + " " + String(ey) });
       };
-      let b = `<defs><pattern id="ekbG" width="24" height="24" patternUnits="userSpaceOnUse"><path class="gm" data-cracktro-arrow="ignore" d="M24 0H0V24"/></pattern><pattern id="ekbGM" width="120" height="120" patternUnits="userSpaceOnUse"><path class="gM" data-cracktro-arrow="ignore" d="M120 0H0V120"/></pattern>`;
-      b += `<pattern id="ekbHatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V10" stroke="#79c0ff38" stroke-width="2"/></pattern>`;
-      b += `<marker id="ekbAr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path data-cracktro-arrow="ignore" d="M0 2L10 5L0 8Z" fill="#79c0ff66"/></marker></defs>`;
-      b += `<rect width="1920" height="1080" fill="url(#ekbG)"/><rect width="1920" height="1080" fill="url(#ekbGM)"/>`;
+      let b = [startGroup(svgElement("defs")), svgElement("pattern", { id: "ekbG", width: "24", height: "24", patternUnits: "userSpaceOnUse" },
+        svgElement("path", { class: "gm", "data-cracktro-arrow": "ignore", d: "M24 0H0V24" })
+      ), svgElement("pattern", { id: "ekbGM", width: "120", height: "120", patternUnits: "userSpaceOnUse" },
+        svgElement("path", { class: "gM", "data-cracktro-arrow": "ignore", d: "M120 0H0V120" })
+      )];
+      b = [b, svgElement("pattern", { id: "ekbHatch", width: "10", height: "10", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+        svgElement("path", { d: "M0 0V10", stroke: "#79c0ff38", "stroke-width": "2" })
+      )];
+      b = [b, [svgElement("marker", { id: "ekbAr", viewBox: "0 0 10 10", refX: "5", refY: "5", markerWidth: "8", markerHeight: "8", orient: "auto-start-reverse" },
+        svgElement("path", { "data-cracktro-arrow": "ignore", d: "M0 2L10 5L0 8Z", fill: "#79c0ff66" })
+      ), endGroup]];
+      b = [b, [svgElement("rect", { width: "1920", height: "1080", fill: "url(#ekbG)" }), svgElement("rect", { width: "1920", height: "1080", fill: "url(#ekbGM)" })]];
       // thick outer wall, hatched between the two faces
-      b += `<path class="hz" fill-rule="evenodd" d="${room(L, T, R, B)}${room(L + k, T + k, R - k, B - k)}"/>`;
-      b += `<path class="w dr" d="${room(L, T, R, B)}"/><path class="w dr" d="${room(L + k, T + k, R - k, B - k)}"/>`;
+      b = [b, svgElement("path", { class: "hz", "fill-rule": "evenodd", d: String(room(L, T, R, B)) + String(room(L + k, T + k, R - k, B - k)) })];
+      b = [b, [svgElement("path", { class: "w dr", d: String(room(L, T, R, B)) }), svgElement("path", { class: "w dr", d: String(room(L + k, T + k, R - k, B - k)) })]];
       // interior partitions with door gaps
-      b += `<path class="w2 dr" d="M${X1} ${T + k}V${Y1 - 70}M${X1} ${Y1 + 30}V${B - k}M${X2} ${T + k}V${Y1 - 140}M${X2} ${Y1 - 40}V${B - k}M${X2} ${Y1}H${R - 300}M${R - 220} ${Y1}H${R - k}"/>`;
-      b += door(X1, Y1 - 70, 100, Math.PI / 2, Math.PI) + door(X2, Y1 - 140, 100, Math.PI / 2, 0) + door(R - 300, Y1, 80, 0, -Math.PI / 2);
+      b = [b, svgElement("path", { class: "w2 dr", d: "M" + String(X1) + " " + String(T + k) + "V" + String(Y1 - 70) + "M" + String(X1) + " " + String(Y1 + 30) + "V" + String(B - k) + "M" + String(X2) + " " + String(T + k) + "V" + String(Y1 - 140) + "M" + String(X2) + " " + String(Y1 - 40) + "V" + String(B - k) + "M" + String(X2) + " " + String(Y1) + "H" + String(R - 300) + "M" + String(R - 220) + " " + String(Y1) + "H" + String(R - k) })];
+      b = [b, [[door(X1, Y1 - 70, 100, Math.PI / 2, Math.PI), door(X2, Y1 - 140, 100, Math.PI / 2, 0)], door(R - 300, Y1, 80, 0, -Math.PI / 2)]];
       // centre lines and section marks
-      b += `<path class="cl" d="M${L - 60} 575H${R + 20}M960 ${T - 40}V${B + 20}"/>`;
-      b += [
+      b = [b, svgElement("path", { class: "cl", d: "M" + String(L - 60) + " 575H" + String(R + 20) + "M960 " + String(T - 40) + "V" + String(B + 20) })];
+      b = [b, [
         [L - 80, 575],
         [960, T - 60],
       ]
-        .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="16" class="w2"/><text class="c" x="${x}" y="${y + 5}">A</text>`)
-        .join("");
+        .map(([x, y]) => [svgElement("circle", { cx: String(x), cy: String(y), r: "16", class: "w2" }), svgElement("text", { class: "c", x: String(x), y: String(y + 5) }, "A")])];
       // room tags (placed where slide content does not cover them)
-      b += `<text x="${L + 34}" y="${B - 34}">01 BROKER AIRLOCK</text><text x="${X1 + 34}" y="${B - 34}">02 AGENT CELL · NO NETWORK</text><text x="${X2 + 34}" y="${B - 34}">03 OUTPUT GATE · SCHEMA ONLY</text><text x="${R - 34}" y="${T + 48}" style="text-anchor:end">04 READ PORT · RO</text>`;
+      b = [b, [
+        svgElement("text", { x: String(L + 34), y: String(B - 34) }, "01 BROKER AIRLOCK"),
+        svgElement("text", { x: String(X1 + 34), y: String(B - 34) }, "02 AGENT CELL · NO NETWORK"),
+        svgElement("text", { x: String(X2 + 34), y: String(B - 34) }, "03 OUTPUT GATE · SCHEMA ONLY"),
+        svgElement("text", { x: String(R - 34), y: String(T + 48), style: "text-anchor:end" }, "04 READ PORT · RO"),
+      ]];
       // dimensions
-      b += dimH(L, X1, 1040, "410") + dimH(X1, X2, 1040, "770") + dimH(X2, R, 1040, "440") + dimV(T, Y1, 1835, "410") + dimV(Y1, B, 1835, "440");
+      b = [b, [[[[dimH(L, X1, 1040, "410"), dimH(X1, X2, 1040, "770")], dimH(X2, R, 1040, "440")], dimV(T, Y1, 1835, "410")], dimV(Y1, B, 1835, "440")]];
       // north arrow + title block
-      b += `<g transform="translate(1420,78)"><circle r="26" class="w2"/><path data-cracktro-arrow="ignore" d="M0 -34L8 0H-8Z" fill="#79c0ff59"/><text class="c" y="-40">N</text></g>`;
-      b += `<rect class="w2" x="1480" y="34" width="380" height="92"/><path class="w2" d="M1480 82H1860M1700 82V126"/>`;
-      b += `<text class="big" x="1496" y="66">ENCLAVE · FOOTPRINT</text><text x="1496" y="110">PLAN · SINGLE USE</text><text x="1716" y="110">DWG EK-01</text>`;
-      bp.innerHTML = b;
+      b = [b, svgElement("g", { transform: "translate(1420,78)" },
+        svgElement("circle", { r: "26", class: "w2" }),
+        svgElement("path", { "data-cracktro-arrow": "ignore", d: "M0 -34L8 0H-8Z", fill: "#79c0ff59" }),
+        svgElement("text", { class: "c", y: "-40" }, "N")
+      )];
+      b = [b, [svgElement("rect", { class: "w2", x: "1480", y: "34", width: "380", height: "92" }), svgElement("path", { class: "w2", d: "M1480 82H1860M1700 82V126" })]];
+      b = [b, [svgElement("text", { class: "big", x: "1496", y: "66" }, "ENCLAVE · FOOTPRINT"), svgElement("text", { x: "1496", y: "110" }, "PLAN · SINGLE USE"), svgElement("text", { x: "1716", y: "110" }, "DWG EK-01")]];
+      bp.replaceChildren(...deckChildren(b));
     }
     // the wall's pulsing glow, blurred once in its own layer and faded by opacity so it never repaints the diagram
     const glow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     glow.setAttribute("class", "ek-glow");
     glow.setAttribute("viewBox", "0 0 1800 600");
     glow.setAttribute("aria-hidden", "true");
-    glow.innerHTML = `<rect x="880" y="40" width="420" height="510" rx="24"/>`;
+    glow.replaceChildren(...deckChildren(svgElement("rect", { x: "880", y: "40", width: "420", height: "510", rx: "24" })));
     // [time, path, stage label, sound]
     const STEPS = [
       [400, "ekP1", "Waiting for task", () => sfx.pop(0)],
@@ -9561,7 +9787,10 @@
       T = { check: 2800, fault: 6800, wit: 11000, loop: 14400 },
       FOUND = T.fault + 2300,
       WSEEN = T.wit + 2900;
-    const K = (...s) => ((s = s.filter(Boolean)).length ? ` data-k="${s.join(",")}"` : "");
+    const K = (...keys) => {
+      const active = keys.filter(Boolean);
+      return active.length ? { "data-k": active.join(",") } : {};
+    };
     // job, invariant and fault names are real (specs/workflow-security/CompiledWorkflow.tla); glosses are simplified
     // lanes are the compiled jobs; the rows replay the checker's representative traces (specs/workflow-security/examples.json)
     const LANES = [
@@ -9641,67 +9870,78 @@
     const onK = q => [`on:${T.check + q.L * 250 + q.j * 30}:${T.fault}`, q.L <= 6 && `on:${T.fault + 300 + q.L * 230 + q.j * 20}:${T.wit}`, `on:${T.wit + 200 + q.L * 50}:${CYC}`, `ok:${T.check + 2500}:${T.fault}`];
     const witAt = id => T.wit + 900 + WIT.indexOf(id) * 230;
     const mk = c => aw.arrow(`tso${c}`, { B: "#4493f8", O: "#ffa657", P: "#ab7df8" }[c], 6);
-    let g = `<defs>${mk("B")}${mk("O")}${mk("P")}</defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
+    let g = svgElement("defs", {}, ...deckChildren(mk("B"), mk("O"), mk("P")));
+    g = [g, svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(VW), height: "60" })];
     [
       [0, 700, "COMPILED WORKFLOW", 0],
       [700, 1180, "TLA+ INVARIANTS", 300],
       [1180, 1800, "TLC MODEL CHECKER", T.check],
     ].forEach(([x0, x1, t, at]) => {
-      g += `<text class="fm-lane-t mra-lane"${K(`on:${at}`)} x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="640"/>`;
+      g = [g, svgElement("text", { class: "fm-lane-t mra-lane", ...K(`on:${at}`), x: String((x0 + x1) / 2), y: "40" }, t)];
+      if (x0) g = [g, svgElement("line", { class: "fm-div", x1: String(x0), y1: "0", x2: String(x0), y2: "640" })];
     });
     // one model-checked trace as a transition diagram: a row per state, a lane per job
     LANES.forEach(([n, perm], l) => {
       const x = LX[l];
-      g += `<line class="tso-lg" x1="${x + 12}" y1="128" x2="${x + 12}" y2="556"/>`;
-      g += `<g class="tso-lh"${K(`on:${200 + l * 600}`)}><rect x="${x}" y="72" width="156" height="50" rx="10"/><text class="tso-ln" x="${x + 12}" y="94">${n}</text><text class="tso-lp" x="${x + 12}" y="114">${perm}</text></g>`;
+      g = [g, svgElement("line", { class: "tso-lg", x1: String(x + 12), y1: "128", x2: String(x + 12), y2: "556" })];
+      g = [g, svgElement("g", { class: "tso-lh", ...K(`on:${200 + l * 600}`) },
+        svgElement("rect", { x: String(x), y: "72", width: "156", height: "50", rx: "10" }),
+        svgElement("text", { class: "tso-ln", x: String(x + 12), y: "94" }, n),
+        svgElement("text", { class: "tso-lp", x: String(x + 12), y: "114" }, perm)
+      )];
     });
     TRACE.forEach(([l, ev], i) => {
       const p = PTS[i],
         at = `on:${200 + l * 600}`;
       const q = PTS[i - 1];
-      if (i) g += `<path class="tso-te"${K(at, ...stepK(i))} d="M${q.x} ${q.y}${q.x === p.x ? "" : ` V${q.y + 11} H${p.x}`} V${p.y}"/>`;
+      if (i) g = [g, svgElement("path", { class: "tso-te", ...K(at, ...stepK(i)), d: "M" + String(q.x) + " " + String(q.y) + String(q.x === p.x ? "" : ` V${q.y + 11} H${p.x}`) + " V" + String(p.y) })];
       if (i === DETECT) {
-        g += `<text class="tso-rl"${K(`${at}:${T.fault + 300}`, `ok:${T.check + 300 + i * 60}:${T.fault}`)} x="${p.x + 14}" y="${p.y + 5}">Detect:verdict</text>`;
-        g += `<text class="tso-sw tso-rl bad"${K(`on:${T.fault + 300}:${T.wit}`)} x="${p.x + 14}" y="${p.y + 5}">Detect:deny</text>`;
-        g += `<text class="tso-sw tso-rl wit"${K(`on:${T.wit}:${CYC}`)} x="${p.x + 14}" y="${p.y + 5}">Detect:pass</text>`;
-        g += `<text class="tso-sw tso-mk co"${K(`on:${T.fault + 300 + i * 90}:${T.wit}`)} x="${LX[3]}" y="${p.y + 5}">← fault ignores it</text>`;
-      } else g += `<text class="tso-rl"${K(at, ...stepK(i))} x="${p.x + 14}" y="${p.y + 5}">${ev}</text>`;
+        g = [g, svgElement("text", { class: "tso-rl", ...K(`${at}:${T.fault + 300}`, `ok:${T.check + 300 + i * 60}:${T.fault}`), x: String(p.x + 14), y: String(p.y + 5) }, "Detect:verdict")];
+        g = [g, svgElement("text", { class: "tso-sw tso-rl bad", ...K(`on:${T.fault + 300}:${T.wit}`), x: String(p.x + 14), y: String(p.y + 5) }, "Detect:deny")];
+        g = [g, svgElement("text", { class: "tso-sw tso-rl wit", ...K(`on:${T.wit}:${CYC}`), x: String(p.x + 14), y: String(p.y + 5) }, "Detect:pass")];
+        g = [g, svgElement("text", { class: "tso-sw tso-mk co", ...K(`on:${T.fault + 300 + i * 90}:${T.wit}`), x: String(LX[3]), y: String(p.y + 5) }, "← fault ignores it")];
+      } else g = [g, svgElement("text", { class: "tso-rl", ...K(at, ...stepK(i)), x: String(p.x + 14), y: String(p.y + 5) }, ev)];
     });
-    PTS.forEach((p, i) => (g += `<circle class="tso-td"${K(`on:${200 + TRACE[i][0] * 600}`, ...stepK(i))} cx="${p.x}" cy="${p.y}" r="6"/>`));
+    PTS.forEach((p, i) => (g = [g, svgElement("circle", { class: "tso-td", ...K(`on:${200 + TRACE[i][0] * 600}`, ...stepK(i)), cx: String(p.x), cy: String(p.y), r: "6" })]));
     const last = PTS[PTS.length - 1];
-    g += `<text class="tso-sw tso-mk co"${K(`on:${FOUND}:${T.wit}`)} x="${last.x + 84}" y="${last.y + 5}">✗ unchecked</text>`;
-    g += `<text class="tso-sw tso-mk cp"${K(`on:${WSEEN}:${CYC}`)} x="${last.x + 84}" y="${last.y + 5}">◆ validated</text>`;
-    g += `<circle class="tso-dot" id="tsoDot" r="8"/>`;
-    g += `<g class="tso-k"${K(`bad:${T.fault + 300}:${T.wit}`, `wit:${T.wit}:${CYC}`)}><rect x="40" y="572" width="640" height="54" rx="12"/><text x="62" y="607"><tspan class="n">Fault</tspan> =</text></g>`;
-    g += `<text class="tso-sw tso-kv cb"${K(`on:0:${T.fault + 300}`, `on:${T.wit}:${CYC}`)} x="176" y="607">"none"</text>`;
-    g += `<text class="tso-sw tso-kv co"${K(`on:${T.fault + 300}:${T.wit}`)} x="176" y="607">"skip-detection"</text>`;
+    g = [g, svgElement("text", { class: "tso-sw tso-mk co", ...K(`on:${FOUND}:${T.wit}`), x: String(last.x + 84), y: String(last.y + 5) }, "✗ unchecked")];
+    g = [g, svgElement("text", { class: "tso-sw tso-mk cp", ...K(`on:${WSEEN}:${CYC}`), x: String(last.x + 84), y: String(last.y + 5) }, "◆ validated")];
+    g = [g, svgElement("circle", { class: "tso-dot", id: "tsoDot", r: "8" })];
+    g = [g, svgElement("g", { class: "tso-k", ...K(`bad:${T.fault + 300}:${T.wit}`, `wit:${T.wit}:${CYC}`) },
+      svgElement("rect", { x: "40", y: "572", width: "640", height: "54", rx: "12" }),
+      svgElement("text", { x: "62", y: "607" }, svgElement("tspan", { class: "n" }, "Fault"), " =")
+    )];
+    g = [g, svgElement("text", { class: "tso-sw tso-kv cb", ...K(`on:0:${T.fault + 300}`, `on:${T.wit}:${CYC}`), x: "176", y: "607" }, "\"none\"")];
+    g = [g, svgElement("text", { class: "tso-sw tso-kv co", ...K(`on:${T.fault + 300}:${T.wit}`), x: "176", y: "607" }, "\"skip-detection\"")];
     [
       ["secure profile", "", `on:0:${T.fault + 300}`],
       ["negative control", "co", `on:${T.fault + 300}:${T.wit}`],
       ["witness run", "cp", `on:${T.wit}:${CYC}`],
-    ].forEach(([txt, cls, k]) => (g += `<text class="tso-sw tso-fl ${cls}"${K(k)} x="664" y="605">${txt}</text>`));
+    ].forEach(([txt, cls, k]) => (g = [g, svgElement("text", { class: "tso-sw tso-fl " + String(cls), ...K(k), x: "664", y: "605" }, txt)]));
     // invariants of the model
-    g += `<rect class="tso-card" x="720" y="80" width="440" height="560" rx="16"/><text class="fv-t" x="742" y="116">COMPILEDWORKFLOW.TLA</text>`;
+    g = [g, [svgElement("rect", { class: "tso-card", x: "720", y: "80", width: "440", height: "560", rx: "16" }), svgElement("text", { class: "fv-t", x: "742", y: "116" }, "COMPILEDWORKFLOW.TLA")]];
     INV.forEach(([n, d], i) => {
       const y = 158 + i * 60,
         ok = [`ok:${T.check + 500 + i * 240}:${T.fault}`, `ok:${T.wit + 400}:${CYC}`],
         bad = i === 1 ? [`bad:${FOUND}:${T.wit}`] : [];
-      g += `<g class="tso-inv"${K(`on:${300 + i * 110}`, ...ok, ...bad)}><rect x="730" y="${y - 30}" width="420" height="56" rx="10"/><text class="tso-in" x="748" y="${y - 3}">${n}</text><text class="tso-ig" x="748" y="${y + 19}">${d}</text></g>`;
-      g += `<text class="tso-sw tso-gl cb"${K(...ok.map(s => s.replace("ok", "on")))} x="1138" y="${y + 6}">✓</text>`;
-      if (bad.length) g += `<text class="tso-sw tso-gl co"${K(`on:${FOUND}:${T.wit}`)} x="1138" y="${y + 6}">✗</text>`;
+      g = [g, svgElement("g", { class: "tso-inv", ...K(`on:${300 + i * 110}`, ...ok, ...bad) },
+        svgElement("rect", { x: "730", y: String(y - 30), width: "420", height: "56", rx: "10" }),
+        svgElement("text", { class: "tso-in", x: "748", y: String(y - 3) }, n),
+        svgElement("text", { class: "tso-ig", x: "748", y: String(y + 19) }, d)
+      )];
+      g = [g, svgElement("text", { class: "tso-sw tso-gl cb", ...K(...ok.map(s => s.replace("ok", "on"))), x: "1138", y: String(y + 6) }, "✓")];
+      if (bad.length) g = [g, svgElement("text", { class: "tso-sw tso-gl co", ...K(`on:${FOUND}:${T.wit}`), x: "1138", y: String(y + 6) }, "✗")];
     });
     // TLC: breadth-first exploration, a counterexample and a witness
     for (const [a, b] of GEDGES) {
       const q = NODES[b];
-      g += `<line class="tso-e"${K(...onK(q), linked(BAD, a, b) && `bad:${FOUND}:${T.wit}`, linked(WIT, a, b) && `wit:${witAt(b)}:${CYC}`)} x1="${NODES[a].x}" y1="${NODES[a].y}" x2="${q.x}" y2="${q.y}"/>`;
+      g = [g, svgElement("line", { class: "tso-e", ...K(...onK(q), linked(BAD, a, b) && `bad:${FOUND}:${T.wit}`, linked(WIT, a, b) && `wit:${witAt(b)}:${CYC}`), x1: String(NODES[a].x), y1: String(NODES[a].y), x2: String(q.x), y2: String(q.y) })];
     }
-    for (const q of NODES) g += `<circle class="tso-n"${K(...onK(q), BAD.includes(q.id) && `bad:${FOUND}:${T.wit}`, WIT.includes(q.id) && `wit:${witAt(q.id)}:${CYC}`)} cx="${q.x}" cy="${q.y}" r="9"/>`;
+    for (const q of NODES) g = [g, svgElement("circle", { class: "tso-n", ...K(...onK(q), BAD.includes(q.id) && `bad:${FOUND}:${T.wit}`, WIT.includes(q.id) && `wit:${witAt(q.id)}:${CYC}`), cx: String(q.x), cy: String(q.y), r: "9" })];
     const bn = NODES[BAD[BAD.length - 1]],
       wn = NODES[WIT[WIT.length - 1]];
-    g += `<text class="tso-sw tso-gl co"${K(`on:${FOUND}:${T.wit}`)} x="${bn.x + 30}" y="${bn.y + 8}">✗</text>`;
-    g += `<text class="tso-sw tso-gl cp"${K(`on:${WSEEN}:${CYC}`)} x="${wn.x + 2}" y="${wn.y - 16}">◆</text>`;
+    g = [g, svgElement("text", { class: "tso-sw tso-gl co", ...K(`on:${FOUND}:${T.wit}`), x: String(bn.x + 30), y: String(bn.y + 8) }, "✗")];
+    g = [g, svgElement("text", { class: "tso-sw tso-gl cp", ...K(`on:${WSEEN}:${CYC}`), x: String(wn.x + 2), y: String(wn.y - 16) }, "◆")];
     [
       ["exploring every schedule…", "", T.check, T.check + 2500],
       ["✓ state space exhausted · exit 0", "cb", T.check + 2500, T.fault],
@@ -9709,21 +9949,27 @@
       ["✗ counterexample · exit 12, as expected", "co", FOUND, T.wit],
       ["is a validated write reachable?", "", T.wit + 200, WSEEN],
       ["◆ witness reached · NoSuccessfulWrite fails", "cp", WSEEN, CYC],
-    ].forEach(([txt, cls, a, b]) => (g += `<text class="tso-sw tso-cnt ${cls}"${K(`on:${a}:${b}`)} x="1495" y="98">${txt}</text>`));
-    g += `<text class="tso-sw tso-tr co"${K(`on:${FOUND}:${T.wit}`)} x="1495" y="332">← counterexample trace · 21 states · Detect:deny</text>`;
-    g += `<text class="tso-sw tso-tr cp"${K(`on:${WSEEN}:${CYC}`)} x="1495" y="332">← witness trace · 21 states · Detect:pass</text>`;
+    ].forEach(([txt, cls, a, b]) => (g = [g, svgElement("text", { class: "tso-sw tso-cnt " + String(cls), ...K(`on:${a}:${b}`), x: "1495", y: "98" }, txt)]));
+    g = [g, svgElement("text", { class: "tso-sw tso-tr co", ...K(`on:${FOUND}:${T.wit}`), x: "1495", y: "332" }, "← counterexample trace · 21 states · Detect:deny")];
+    g = [g, svgElement("text", { class: "tso-sw tso-tr cp", ...K(`on:${WSEEN}:${CYC}`), x: "1495", y: "332" }, "← witness trace · 21 states · Detect:pass")];
     [
       ["b", 356, "cb", "SECURE PROFILE · exit 0", "✓ every invariant, every schedule", T.check + 2700],
       ["o", 448, "co", "NEGATIVE CONTROL · skip-detection", "✗ DetectionGate breaks, as it must", T.fault + 2800],
       ["p", 540, "cp", "WITNESS · NoSuccessfulWrite", "◆ a validated write is still reachable", T.wit + 3200],
     ].forEach(([k, y, c, head, txt, at]) => {
-      g += `<g class="tso-res ${k}"${K(`on:${at}:${CYC}`)}><rect x="1200" y="${y}" width="588" height="84" rx="14"/><text class="tso-rh ${c}" x="1222" y="${y + 32}">${head}</text><text class="tso-rt" x="1222" y="${y + 66}">${txt}</text></g>`;
+      g = [g, svgElement("g", { class: "tso-res " + String(k), ...K(`on:${at}:${CYC}`) },
+        svgElement("rect", { x: "1200", y: String(y), width: "588", height: "84", rx: "14" }),
+        svgElement("text", { class: "tso-rh " + String(c), x: "1222", y: String(y + 32) }, head),
+        svgElement("text", { class: "tso-rt", x: "1222", y: String(y + 66) }, txt)
+      )];
     });
-    g += `<path class="fm-wire p"${K(`hot:${T.loop}:${CYC}`)} d="M1494 624 V660 H360 V632" marker-end="url(#tsoP)"/><text class="mra-l" x="927" y="692" text-anchor="middle">daily agent: rotate one trust boundary · refine the model · seed a new fault · file credible gaps</text>`;
+    g = [g, [svgElement("path", { class: "fm-wire p", ...K(`hot:${T.loop}:${CYC}`), d: "M1494 624 V660 H360 V632", "marker-end": "url(#tsoP)" }), svgElement("text", { class: "mra-l", x: "927", y: "692", "text-anchor": "middle" },
+      "daily agent: rotate one trust boundary · refine the model · seed a new fault · file credible gaps"
+    )]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg tso-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const items = [...svg.querySelectorAll("[data-k]")].map(el => ({
       el,
       ks: el.dataset.k.split(",").map(s => {
@@ -9961,22 +10207,26 @@
 
     // ---- steps 0-4: one repository, SVG ----
     const RUNS = 16;
-    let g = `<defs>${aw.avatarClip("rfClip")}${aw.arrow("rfP", "#3fb950")}${aw.arrow("rfB", "#4493f8")}${aw.arrow("rfN", "#d2a8ff")}</defs>
-      <rect class="rf-bg" x="0" y="0" width="${VW}" height="${VH}" rx="20"/><g id="rfSolo" style="transition: opacity .6s">`;
+    let g = [
+      svgElement("defs", {}, ...deckChildren(aw.avatarClip("rfClip"), aw.arrow("rfP", "#3fb950"), aw.arrow("rfB", "#4493f8"), aw.arrow("rfN", "#d2a8ff"))),
+      "\n      ",
+      svgElement("rect", { class: "rf-bg", x: "0", y: "0", width: String(VW), height: String(VH), rx: "20" }),
+      startGroup(svgElement("g", { id: "rfSolo", style: "transition: opacity .6s" })),
+    ];
     const marker = c => (c === "n" ? "rfN" : c === "b" ? "rfB" : "rfP");
-    RF_E.forEach(([, , c], i) => (g += `<path class="fm-wire rf-e ${c}" id="rfE${i}" marker-end="url(#${marker(c)})"/>`));
-    g += `<text class="rf-nl" id="rfNl">nudge</text><g class="rf-runs"><text class="rf-rl" x="548" y="604">RUNNERS</text>`;
-    for (let j = 0; j < RUNS; j++) g += `<rect class="rf-run" x="${564 + j * 46}" y="586" width="34" height="22" rx="5"/>`;
-    g += `</g>`;
-    for (const id of ALL) g += `<g class="rf-n" id="rfN${id}">${NODE[id]()}</g><text class="rf-lbl${GATE.has(id) ? " gate" : ""}" id="rfL${id}">${LBL[id]}</text>`;
+    RF_E.forEach(([, , c], i) => (g = [g, svgElement("path", { class: "fm-wire rf-e " + String(c), id: "rfE" + String(i), "marker-end": "url(#" + String(marker(c)) + ")" })]));
+    g = [g, [svgElement("text", { class: "rf-nl", id: "rfNl" }, "nudge"), startGroup(svgElement("g", { class: "rf-runs" })), svgElement("text", { class: "rf-rl", x: "548", y: "604" }, "RUNNERS")]];
+    for (let j = 0; j < RUNS; j++) g = [g, svgElement("rect", { class: "rf-run", x: String(564 + j * 46), y: "586", width: "34", height: "22", rx: "5" })];
+    g = [g, endGroup];
+    for (const id of ALL) g = [g, [svgElement("g", { class: "rf-n", id: "rfN" + String(id) }, ...deckChildren(NODE[id]())), svgElement("text", { class: "rf-lbl" + String(GATE.has(id) ? " gate" : ""), id: "rfL" + String(id) }, LBL[id])]];
     const POOL = 10;
-    for (let j = 0; j < POOL; j++) g += `<circle class="rf-tok" r="6" cx="-50" cy="-50"/>`;
-    g += `</g>`;
+    for (let j = 0; j < POOL; j++) g = [g, svgElement("circle", { class: "rf-tok", r: "6", cx: "-50", cy: "-50" })];
+    g = [g, endGroup];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg rf-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.setAttribute("role", "img");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id);
     const NEL = Object.fromEntries(ALL.map(id => [id, $("rfN" + id)])),
       LEL = Object.fromEntries(ALL.map(id => [id, $("rfL" + id)])),
@@ -10326,37 +10576,37 @@
 
     // a cell: the genome's own layout drawn as dots, agents in their engine's colours (clones stacked), the person who
     // merges ringed in amber; the green rings flash the roles that mutated as the copy buds
-    const NS = 'vector-effect="non-scaling-stroke"',
+    const NS = { "vector-effect": "non-scaling-stroke" },
       EC = { p: "#3fb950", b: "#4493f8", n: "#d2a8ff" },
       DOT = 44,
       f1 = v => v.toFixed(1);
     const mini = g => {
       const o = form(g);
-      let s = "",
+      let s = [],
         gate = "";
-      for (const e of o.E) s += `<path d="${e.d}" fill="none" stroke="${EC[e.c]}" stroke-width="1.4" ${NS}${e.c === "n" ? ' stroke-dasharray="4 3"' : ""}/>`;
+      for (const e of o.E) s = [s, svgElement("path", { d: String(e.d), fill: "none", stroke: String(EC[e.c]), "stroke-width": "1.4", ...(NS), ...(e.c === "n" ? { "stroke-dasharray": "4 3" } : {  }) })];
       for (const id of o.ids) {
         const p = o.P[id],
           x = f1(p.x),
           y = f1(p.y);
-        if (id === "RH") gate = `<circle cx="${x}" cy="${y}" r="${DOT * 1.2}" fill="#d29922"/><circle cx="${x}" cy="${y}" r="${DOT * 1.2 + 30}" fill="none" stroke="#e3b341" stroke-width="2.5" ${NS}/>`;
-        else if (id === "MA") s += `<circle cx="${x}" cy="${y}" r="${DOT * 1.2}" fill="#4493f8"/>`;
-        else if (WORK.has(id)) s += `<rect x="${f1(p.x - DOT)}" y="${f1(p.y - DOT)}" width="${2 * DOT}" height="${2 * DOT}" rx="16" fill="${id === "G" ? "#d29922" : "#8b949e"}"/>`;
-        else for (let k = g.n[id] - 1; k >= 0; k--) s += `<circle cx="${f1(p.x + k * 36)}" cy="${f1(p.y - k * 36)}" r="${DOT}" ${aw.disc(engOf(g, id))} ${NS}/>`;
+        if (id === "RH") gate = [svgElement("circle", { cx: String(x), cy: String(y), r: String(DOT * 1.2), fill: "#d29922" }), svgElement("circle", { cx: String(x), cy: String(y), r: String(DOT * 1.2 + 30), fill: "none", stroke: "#e3b341", "stroke-width": "2.5", ...(NS) })];
+        else if (id === "MA") s = [s, svgElement("circle", { cx: String(x), cy: String(y), r: String(DOT * 1.2), fill: "#4493f8" })];
+        else if (WORK.has(id)) s = [s, svgElement("rect", { x: String(f1(p.x - DOT)), y: String(f1(p.y - DOT)), width: String(2 * DOT), height: String(2 * DOT), rx: "16", fill: String(id === "G" ? "#d29922" : "#8b949e") })];
+        else for (let k = g.n[id] - 1; k >= 0; k--) s = [s, svgElement("circle", { cx: String(f1(p.x + k * 36)), cy: String(f1(p.y - k * 36)), r: String(DOT), ...agentDisc(engOf(g, id)), ...(NS) })];
       }
-      let m = "";
-      for (const id of g.mut) if (o.P[id] && alive(g, id)) m += `<circle cx="${f1(o.P[id].x)}" cy="${f1(o.P[id].y)}" r="${DOT + 34}" fill="none" stroke="#7ee787" stroke-width="2.5" ${NS}/>`;
-      return [`${s}<g class="rf-m" opacity="0">${m}</g>`, gate];
+      let m = [];
+      for (const id of g.mut) if (o.P[id] && alive(g, id)) m = [m, svgElement("circle", { cx: String(f1(o.P[id].x)), cy: String(f1(o.P[id].y)), r: String(DOT + 34), fill: "none", stroke: "#7ee787", "stroke-width": "2.5", ...(NS) })];
+      return [[s, svgElement("g", { class: "rf-m", opacity: "0" }, ...deckChildren(m))], gate];
     };
-    let g2 = `<defs>${aw.avatarClip("rfClip2")}${aw.arrow("rfP2", "#3fb950")}${aw.arrow("rfB2", "#4493f8")}${aw.arrow("rfN2", "#d2a8ff")}</defs><g id="rfCam">`;
+    let g2 = [svgElement("defs", {}, ...deckChildren(aw.avatarClip("rfClip2"), aw.arrow("rfP2", "#3fb950"), aw.arrow("rfB2", "#4493f8"), aw.arrow("rfN2", "#d2a8ff"))), startGroup(svgElement("g", { id: "rfCam" }))];
     GJ.forEach((gj, j) => {
       // the merger sits outside the dimmed body, so the final frame shows 128 amber gates over faded agents
       const [body, gate] = mini(gj);
-      g2 += `<g class="rf-c" opacity="0"><g style="transition: opacity .6s">${body}</g>${gate}`;
-      if (j === SEL) g2 += `<rect id="rfFrame" x="${f1(GB.x - 40)}" y="${f1(GB.y - 40)}" width="${f1(GB.w + 80)}" height="${f1(GB.h + 80)}" rx="40" fill="none" stroke="#f0f6fc" stroke-width="2.5" ${NS} style="opacity: 0"/>`;
-      g2 += `</g>`;
+      g2 = [g2, [startGroup(svgElement("g", { class: "rf-c", opacity: "0" })), svgElement("g", { style: "transition: opacity .6s" }, ...deckChildren(body)), gate]];
+      if (j === SEL) g2 = [g2, svgElement("rect", { id: "rfFrame", x: String(f1(GB.x - 40)), y: String(f1(GB.y - 40)), width: String(f1(GB.w + 80)), height: String(f1(GB.h + 80)), rx: "40", fill: "none", stroke: "#f0f6fc", "stroke-width": "2.5", ...(NS), style: "opacity: 0" })];
+      g2 = [g2, endGroup];
     });
-    g2 += `</g>`;
+    g2 = [g2, endGroup];
 
     // the inset: the selected copy at full detail, its mutations labelled against the first repository
     const IF = { x: 690, y: 66, w: 986, h: 540 },
@@ -10374,28 +10624,40 @@
         y = (TALL[SEL].y + GB.y - 40 - c.cy) * c.s + c.Y;
       return { x, y, w: (GB.w + 80) * c.s, h: (GB.h + 80) * c.s };
     })();
-    let ins = `<g id="rfInset" style="opacity: 0">
-      <path d="M${f1(cellBox.x + cellBox.w)} ${f1(cellBox.y)}L${IF.x} ${IF.y}M${f1(cellBox.x + cellBox.w)} ${f1(cellBox.y + cellBox.h)}L${IF.x} ${IF.y + IF.h}" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="6 5" fill="none"/>
-      <rect x="${IF.x}" y="${IF.y}" width="${IF.w}" height="${IF.h}" rx="16" fill="#0d1117" stroke="#f0f6fc" stroke-opacity=".6" stroke-width="2"/>
-      <text x="${IF.x + 24}" y="${IF.y + 36}" fill="#9198a1" style="font: 600 15px var(--mono); letter-spacing: .12em">REPOSITORY ${SEL + 1} OF ${REPOS} · ONE COPY UP CLOSE</text>
-      <g transform="translate(${f1(OX)} ${f1(OY)}) scale(${IS.toFixed(4)})">`;
+    let ins = [
+      startGroup(svgElement("g", { id: "rfInset", style: "opacity: 0" })),
+      "\n      ",
+      svgElement("path", { d: "M" + String(f1(cellBox.x + cellBox.w)) + " " + String(f1(cellBox.y)) + "L" + String(IF.x) + " " + String(IF.y) + "M" + String(f1(cellBox.x + cellBox.w)) + " " + String(f1(cellBox.y + cellBox.h)) + "L" + String(IF.x) + " " + String(IF.y + IF.h), stroke: "#6e7681", "stroke-width": "1.5", "stroke-dasharray": "6 5", fill: "none" }),
+      "\n      ",
+      svgElement("rect", { x: String(IF.x), y: String(IF.y), width: String(IF.w), height: String(IF.h), rx: "16", fill: "#0d1117", stroke: "#f0f6fc", "stroke-opacity": ".6", "stroke-width": "2" }),
+      "\n      ",
+      svgElement("text", { x: String(IF.x + 24), y: String(IF.y + 36), fill: "#9198a1", style: "font: 600 15px var(--mono); letter-spacing: .12em" },
+      "REPOSITORY ",
+      SEL + 1,
+      " OF ",
+      REPOS,
+      " · ONE COPY UP CLOSE"
+    ),
+      "\n      ",
+      startGroup(svgElement("g", { transform: "translate(" + String(f1(OX)) + " " + String(f1(OY)) + ") scale(" + String(IS.toFixed(4)) + ")" })),
+    ];
     const mk = c => (c === "n" ? "rfN2" : c === "b" ? "rfB2" : "rfP2");
-    for (const e of SO.E) ins += `<path class="fm-wire rf-e ${e.c}" d="${e.d}" marker-end="url(#${mk(e.c)})"/>`;
-    ins += `</g>`;
-    const at34 = (x, y, r, body) => `<g transform="translate(${f1(x)} ${f1(y)}) scale(${(r / 34).toFixed(3)})">${body}</g>`;
+    for (const e of SO.E) ins = [ins, svgElement("path", { class: "fm-wire rf-e " + String(e.c), d: String(e.d), "marker-end": "url(#" + String(mk(e.c)) + ")" })];
+    ins = [ins, endGroup];
+    const at34 = (x, y, r, body) => svgElement("g", { transform: "translate(" + String(f1(x)) + " " + String(f1(y)) + ") scale(" + String((r / 34).toFixed(3)) + ")" }, ...deckChildren(body));
     const lbl = [];
     for (const id of SO.ids) {
       const p = SO.P[id],
         x = sx(p.x),
         y = sy(p.y),
         r = p.r * IS;
-      if (id === "MA") ((ins += at34(x, y, r, aw.developer({ x: 0, y: 0, w: 0, clip: "rfClip2" }))), lbl.push([x, y + r + 22, "a person: intent", ""]));
-      else if (id === "RH") ((ins += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r + 9)}" fill="none" stroke="#e3b341" stroke-width="3.5"/>` + at34(x, y, r, aw.maintainer({ x: 0, y: 0, w: 0, avatar: "ducky", clip: "rfClip2" }))), lbl.push([x, y + r + 30, "a person merges", " gate"]));
-      else if (WORK.has(id)) ins += at34(x, y, r, aw.box({ x: 0, y: 0, icon: { PR: "pr", IS: "issue", G: "merge", CL: "calendar" }[id] }));
-      else if (id === "CP") ins += at34(x, y, r, aw.agent({ x: 0, y: 0, engine: "copilot" }));
+      if (id === "MA") ((ins = [ins, at34(x, y, r, aw.developer({ x: 0, y: 0, w: 0, clip: "rfClip2" }))]), lbl.push([x, y + r + 22, "a person: intent", ""]));
+      else if (id === "RH") ((ins = [ins, [svgElement("circle", { cx: String(f1(x)), cy: String(f1(y)), r: String(f1(r + 9)), fill: "none", stroke: "#e3b341", "stroke-width": "3.5" }), at34(x, y, r, aw.maintainer({ x: 0, y: 0, w: 0, avatar: "ducky", clip: "rfClip2" }))]]), lbl.push([x, y + r + 30, "a person merges", " gate"]));
+      else if (WORK.has(id)) ins = [ins, at34(x, y, r, aw.box({ x: 0, y: 0, icon: { PR: "pr", IS: "issue", G: "merge", CL: "calendar" }[id] }))];
+      else if (id === "CP") ins = [ins, at34(x, y, r, aw.agent({ x: 0, y: 0, engine: "copilot" }))];
       else {
         const e = engOf(SG, id);
-        for (let k = SG.n[id] - 1; k >= 0; k--) ins += at34(x + (k - (SG.n[id] - 1) / 2) * r * 2.3, y, r, aw.badge({ x: 0, y: 0, engine: e, icon: e, fill: aw.fg(e) }));
+        for (let k = SG.n[id] - 1; k >= 0; k--) ins = [ins, at34(x + (k - (SG.n[id] - 1) / 2) * r * 2.3, y, r, aw.badge({ x: 0, y: 0, engine: e, icon: e, fill: aw.fg(e) }))];
       }
     }
     // a lost reviewer leaves a ghost where it stood; a lost improver is named in the footnote, as its column restacks
@@ -10405,7 +10667,7 @@
       const p = SO.P[d.id] || P4[d.id];
       if (d.k === "drop") {
         if (DS.includes(d.id)) lost.push(ROLE[d.id]);
-        else ((ins += `<circle cx="${f1(sx(p.x))}" cy="${f1(sy(p.y))}" r="${f1(p.r * IS)}" fill="none" stroke="#6e7681" stroke-width="2" stroke-dasharray="5 4"/>`), lbl.push([sx(p.x), sy(p.y) + p.r * IS + 22, `${ROLE[d.id]}: dropped`, " new"]));
+        else ((ins = [ins, svgElement("circle", { cx: String(f1(sx(p.x))), cy: String(f1(sy(p.y))), r: String(f1(p.r * IS)), fill: "none", stroke: "#6e7681", "stroke-width": "2", "stroke-dasharray": "5 4" })]), lbl.push([sx(p.x), sy(p.y) + p.r * IS + 22, `${ROLE[d.id]}: dropped`, " new"]));
       }
     }
     const tags = {};
@@ -10423,15 +10685,18 @@
         y = sy(f.peak) + (SG.side < 0 ? -10 : 24);
       lbl.push([x, y, "feedback loop rerouted", " new"]);
     }
-    for (const [x, y, t, c] of lbl) ins += `<text class="rf-lbl${c}" x="${f1(x)}" y="${f1(y)}">${aw.esc(t)}</text>`;
-    ins += `<text x="${IF.x + 24}" y="${IF.y + IF.h - 22}" fill="#9198a1" style="font: 500 16px var(--sans)">Bold labels: changed from the first repository${lost.length ? ` · lost: ${lost.join(", ")}` : ""}</text></g>`;
-    g2 += ins;
+    for (const [x, y, t, c] of lbl) ins = [ins, svgElement("text", { class: "rf-lbl" + String(c), x: String(f1(x)), y: String(f1(y)) }, t)];
+    ins = [ins, [svgElement("text", { x: String(IF.x + 24), y: String(IF.y + IF.h - 22), fill: "#9198a1", style: "font: 500 16px var(--sans)" },
+      "Bold labels: changed from the first repository",
+      lost.length ? ` · lost: ${lost.join(", ")}` : ""
+    ), endGroup]];
+    g2 = [g2, ins];
     const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg2.setAttribute("class", "fm-svg rf-svg rf-off");
     svg2.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg2.setAttribute("role", "img");
     svg2.setAttribute("aria-label", `Illustrative: ${REPOS} repositories, each a mutated copy of the first factory, and repository ${SEL + 1} up close with its mutations labelled and a person at the merge`);
-    svg2.innerHTML = g2;
+    svg2.replaceChildren(...deckChildren(g2));
     const CAMG = svg2.querySelector("#rfCam"),
       CELL = [...svg2.querySelectorAll(".rf-c")],
       DIM = CELL.map(c => c.firstElementChild),
@@ -10587,7 +10852,7 @@
     const svg = n => {
       const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       s.setAttribute("viewBox", "0 0 24 24");
-      s.innerHTML = OCTI[n].map(d => `<path d="${d}"/>`).join("");
+      s.replaceChildren(...deckChildren(OCTI[n].map(d => svgElement("path", { d: String(d) }))));
       return s;
     };
     const count = h("b", {}, fmtStars(stars));
@@ -10856,32 +11121,31 @@
       MY = 330,
       OX = 790;
     const svgFor = (L, p) => {
-      let g = `<defs>${aw.arrows(`${p}Arr`)}
-        ${aw.avatarClip(`${p}Clip`)}</defs>`;
-      g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
+      let g = svgElement("defs", {}, ...deckChildren(aw.arrows(`${p}Arr`), "\n        ", aw.avatarClip(`${p}Clip`)));
+      g = [g, svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(VW), height: "60" })];
       [
         [0, 250, "SCHEDULE"],
         [250, 770, "ACT"],
         [770, VW, "REVIEW"],
       ].forEach(([x0, x1, t]) => {
-        g += `<text class="fm-lane-t" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-        if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
+        g = [g, svgElement("text", { class: "fm-lane-t", x: String((x0 + x1) / 2), y: "40" }, t)];
+        if (x0) g = [g, svgElement("line", { class: "fm-div", x1: String(x0), y1: "0", x2: String(x0), y2: String(VH) })];
       });
-      g += `<path class="fm-wire p" d="M240 ${SY} H272"/><path class="fm-wire p" d="M272 ${TY[0]} V${TY[4]}"/>`;
+      g = [g, [svgElement("path", { class: "fm-wire p", d: "M240 " + String(SY) + " H272" }), svgElement("path", { class: "fm-wire p", d: "M272 " + String(TY[0]) + " V" + String(TY[4]) })]];
       TY.forEach((y, i) => {
         const [, , tEv, oEv] = L.tasks[i];
-        g += `<path class="fm-wire p" id="fmIn${i}" d="M240 ${SY} H272 V${y} H${300 - 4}" marker-end="url(#${p}ArrP)" style="opacity:${y === SY ? 1 : 0}"/>`;
-        g += `<path class="fm-wire p" d="M272 ${y} H296" marker-end="url(#${p}ArrP)"/>`;
-        g += `<path class="fm-wire p" id="fmOut${i}" d="M610 ${y} H${OX - 9}" marker-end="url(#${p}ArrP)"/>`;
-        g += `<path class="fm-wire b" id="fmRev${i}" d="M${OX + 65} ${y} H${OX + 72} V${MY} H${MX - 38}" marker-end="url(#${p}ArrB)"/>`;
-        g += aw.agent({ id: `fmTask${i}`, x: 320, y, w: 290, label: L.tasks[i][0], engine: AG_RA, evidence: tEv.evidence });
-        g += aw.box({ id: `fmOutI${i}`, x: OX + 29, y, icon: L.tasks[i][1], evidence: oEv.evidence });
+        g = [g, svgElement("path", { class: "fm-wire p", id: "fmIn" + String(i), d: "M240 " + String(SY) + " H272 V" + String(y) + " H" + String(300 - 4), "marker-end": "url(#" + String(p) + "ArrP)", style: "opacity:" + String(y === SY ? 1 : 0) })];
+        g = [g, svgElement("path", { class: "fm-wire p", d: "M272 " + String(y) + " H296", "marker-end": "url(#" + String(p) + "ArrP)" })];
+        g = [g, svgElement("path", { class: "fm-wire p", id: "fmOut" + String(i), d: "M610 " + String(y) + " H" + String(OX - 9), "marker-end": "url(#" + String(p) + "ArrP)" })];
+        g = [g, svgElement("path", { class: "fm-wire b", id: "fmRev" + String(i), d: "M" + String(OX + 65) + " " + String(y) + " H" + String(OX + 72) + " V" + String(MY) + " H" + String(MX - 38), "marker-end": "url(#" + String(p) + "ArrB)" })];
+        g = [g, aw.agent({ id: `fmTask${i}`, x: 320, y, w: 290, label: L.tasks[i][0], engine: AG_RA, evidence: tEv.evidence })];
+        g = [g, aw.box({ id: `fmOutI${i}`, x: OX + 29, y, icon: L.tasks[i][1], evidence: oEv.evidence })];
       });
-      g += `<path class="fm-wire b" id="fmLoop" d="M${MX} ${MY + 34} V${VH - 20} H52 V${SY + 36}" marker-end="url(#${p}ArrB)"/>`;
-      g += aw.agent({ x: 40, y: SY, w: 200, label: L.pick, engine: AG_RA, cls: "fm-sched", evidence: L.sched.evidence });
-      g += `<g class="fm-watch">${ico("stopwatch", 150, 530, 64, "#f0f6fc")}<line id="fmHand" x1="150" y1="532" x2="150" y2="512" stroke="#f0f6fc" stroke-width="4" stroke-linecap="round"/></g>`;
-      g += aw.maintainer({ x: MX, y: MY, w: 172, cls: "fm-maint", clip: `${p}Clip`, evidence: L.maint.evidence });
-      g += `<circle class="fm-dot" r="7"/><circle class="fm-dot" r="7"/>`;
+      g = [g, svgElement("path", { class: "fm-wire b", id: "fmLoop", d: "M" + String(MX) + " " + String(MY + 34) + " V" + String(VH - 20) + " H52 V" + String(SY + 36), "marker-end": "url(#" + String(p) + "ArrB)" })];
+      g = [g, aw.agent({ x: 40, y: SY, w: 200, label: L.pick, engine: AG_RA, cls: "fm-sched", evidence: L.sched.evidence })];
+      g = [g, svgElement("g", { class: "fm-watch" }, ...deckChildren(ico("stopwatch", 150, 530, 64, "#f0f6fc"), svgElement("line", { id: "fmHand", x1: "150", y1: "532", x2: "150", y2: "512", stroke: "#f0f6fc", "stroke-width": "4", "stroke-linecap": "round" })))];
+      g = [g, aw.maintainer({ x: MX, y: MY, w: 172, cls: "fm-maint", clip: `${p}Clip`, evidence: L.maint.evidence })];
+      g = [g, [svgElement("circle", { class: "fm-dot", r: "7" }), svgElement("circle", { class: "fm-dot", r: "7" })]];
       return g;
     };
     // Repo Assist backlog burndown: an approximate, illustrative redraw of open issues
@@ -10940,20 +11204,22 @@
       const medY = d => y(med[Math.min(med.length - 1, Math.max(0, Math.floor(d - D0)))]);
       const drop = Math.round(100 - med[med.length - 1]);
       const svgFor = () => {
-        let g = `<defs>
-          <clipPath id="bdClip"><rect id="bdClipR" x="0" y="0" width="${X0}" height="${VH}"/></clipPath></defs>`;
-        g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-        g += `<text class="fm-lane-t" x="${(X0 + XA) / 2}" y="40">BEFORE</text><text class="fm-lane-t" x="${(XA + X1) / 2}" y="40">WITH REPO ASSIST</text>`;
-        for (let p = 0; p <= 120; p += 20) g += `<line class="bd-grid" x1="${X0}" y1="${y(p)}" x2="${X1}" y2="${y(p)}"/><text class="bd-yl" x="${X0 - 14}" y="${y(p) + 6}">${p}%</text>`;
-        for (let d = -80; d <= 80; d += 20) g += `<text class="bd-xl" x="${x(d)}" y="${YB + 34}">${d}</text>`;
-        g += `<text class="bd-at" x="${(X0 + X1) / 2}" y="${YB + 72}">days before / after adoption · open issues as % of count on adoption day</text>`;
-        g += `<g clip-path="url(#bdClip)">${series.map(sr => `<path class="bd-line${sr.dash ? " d" : ""}" d="${path(sr.pts)}"/>`).join("")}<path class="bd-med" d="${path(med)}"/></g>`;
-        g += `<line id="bdHead" class="bd-head" x1="${X0}" y1="${YT - 10}" x2="${X0}" y2="${YB}"/>`;
-        g += `<line id="bdAdopt" class="bd-adopt" x1="${XA}" y1="${YT - 30}" x2="${XA}" y2="${YB}" pathLength="1"/>`;
-        g += `<g id="bdPill" class="bd-pill"><rect x="${XA - 120}" y="${YT - 62}" width="240" height="48" rx="24"/>${ico("calendar", XA - 82, YT - 38, 26)}<text x="${XA + 18}" y="${YT - 30}">Adoption day</text></g>`;
-        g += `<g id="bdBot" class="bd-bot">${aw.badge({ x: 0, y: 0, r: 22, engine: AG_RA })}</g>`;
-        g += `<g id="bdRes" class="bd-res"><text x="${X1 + 34}" y="${y(med[med.length - 1]) + 2}">−${drop}%</text><text class="s" x="${X1 + 36}" y="${y(med[med.length - 1]) + 26}">median</text></g>`;
-        g += `<text class="bd-note" x="${(X0 + X1) / 2}" y="${YB + 100}">illustrative redraw · F# open-source repositories</text>`;
+        let g = svgElement("defs", {}, "\n          ", svgElement("clipPath", { id: "bdClip" }, svgElement("rect", { id: "bdClipR", x: "0", y: "0", width: String(X0), height: String(VH) })));
+        g = [g, svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(VW), height: "60" })];
+        g = [g, [svgElement("text", { class: "fm-lane-t", x: String((X0 + XA) / 2), y: "40" }, "BEFORE"), svgElement("text", { class: "fm-lane-t", x: String((XA + X1) / 2), y: "40" }, "WITH REPO ASSIST")]];
+        for (let p = 0; p <= 120; p += 20) g = [g, [svgElement("line", { class: "bd-grid", x1: String(X0), y1: String(y(p)), x2: String(X1), y2: String(y(p)) }), svgElement("text", { class: "bd-yl", x: String(X0 - 14), y: String(y(p) + 6) }, p, "%")]];
+        for (let d = -80; d <= 80; d += 20) g = [g, svgElement("text", { class: "bd-xl", x: String(x(d)), y: String(YB + 34) }, d)];
+        g = [g, svgElement("text", { class: "bd-at", x: String((X0 + X1) / 2), y: String(YB + 72) }, "days before / after adoption · open issues as % of count on adoption day")];
+        g = [g, svgElement("g", { "clip-path": "url(#bdClip)" }, ...deckChildren(series.map(sr => svgElement("path", { class: "bd-line" + String(sr.dash ? " d" : ""), d: String(path(sr.pts)) })), svgElement("path", { class: "bd-med", d: String(path(med)) })))];
+        g = [g, svgElement("line", { id: "bdHead", class: "bd-head", x1: String(X0), y1: String(YT - 10), x2: String(X0), y2: String(YB) })];
+        g = [g, svgElement("line", { id: "bdAdopt", class: "bd-adopt", x1: String(XA), y1: String(YT - 30), x2: String(XA), y2: String(YB), pathLength: "1" })];
+        g = [g, svgElement("g", { id: "bdPill", class: "bd-pill" }, ...deckChildren(svgElement("rect", { x: String(XA - 120), y: String(YT - 62), width: "240", height: "48", rx: "24" }), ico("calendar", XA - 82, YT - 38, 26), svgElement("text", { x: String(XA + 18), y: String(YT - 30) }, "Adoption day")))];
+        g = [g, svgElement("g", { id: "bdBot", class: "bd-bot" }, ...deckChildren(aw.badge({ x: 0, y: 0, r: 22, engine: AG_RA })))];
+        g = [g, svgElement("g", { id: "bdRes", class: "bd-res" },
+          svgElement("text", { x: String(X1 + 34), y: String(y(med[med.length - 1]) + 2) }, "−", drop, "%"),
+          svgElement("text", { class: "s", x: String(X1 + 36), y: String(y(med[med.length - 1]) + 26) }, "median")
+        )];
+        g = [g, svgElement("text", { class: "bd-note", x: String((X0 + X1) / 2), y: String(YB + 100) }, "illustrative redraw · F# open-source repositories")];
         return g;
       };
       const ease = u => 1 - (1 - Math.min(1, Math.max(0, u))) ** 3;
@@ -10999,7 +11265,7 @@
       const setMode = m => {
         mode = m;
         const L = LOOPS[loops[m]];
-        svg.innerHTML = svgFor(L, idp);
+        svg.replaceChildren(...deckChildren(svgFor(L, idp)));
         svg.style.setProperty("--c", L.c);
         capB.textContent = L.key;
         capB.style.color = L.c;
@@ -11136,38 +11402,49 @@
       HMX = 1456,
       HY = [130, 260, 390, 520];
     const hapSvgFor = () => {
-      let g = `<defs>
-        ${aw.arrows("hapArr")}</defs>`;
-      g += `<rect class="fm-lane" x="0" y="0" width="${HVW}" height="60" rx="10"/><text class="fm-lane-t hap-lt" x="24" y="40">PATTERN</text>`;
+      let g = svgElement("defs", {}, ...deckChildren("\n        ", aw.arrows("hapArr")));
+      g = [g, [svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(HVW), height: "60", rx: "10" }), svgElement("text", { class: "fm-lane-t hap-lt", x: "24", y: "40" }, "PATTERN")]];
       ["TRIGGER", "AGENT", "OUTPUT", "HUMAN"].forEach((t, k) => {
-        g += `<text class="fm-lane-t" x="${HCX[k] + HPW / 2 - 10}" y="40">${t}</text>`;
+        g = [g, svgElement("text", { class: "fm-lane-t", x: String(HCX[k] + HPW / 2 - 10), y: "40" }, t)];
       });
-      g += `<line class="fm-div" x1="${HMX - 22}" y1="0" x2="${HMX - 22}" y2="${HY[3] + 54}"/><text class="fm-lane-t hap-lt" x="${HMX}" y="40">MEASURED<tspan class="hap-lw" dx="12">30 DAYS</tspan></text>`;
-      g += `<text class="hap-cap" x="${HVW / 2}" y="${HVH - 8}">measured on gh-aw · 15 Oct – 14 Nov 2026 (30 days) · "1 of N": workflow files, snapshot 14 Nov 2026 · flows illustrative</text>`;
+      g = [g, [svgElement("line", { class: "fm-div", x1: String(HMX - 22), y1: "0", x2: String(HMX - 22), y2: String(HY[3] + 54) }), svgElement("text", { class: "fm-lane-t hap-lt", x: String(HMX), y: "40" }, "MEASURED", svgElement("tspan", { class: "hap-lw", dx: "12" }, "30 DAYS"))]];
+      g = [g, svgElement("text", { class: "hap-cap", x: String(HVW / 2), y: String(HVH - 8) },
+        "measured on gh-aw · 15 Oct – 14 Nov 2026 (30 days) · \"1 of N\": workflow files, snapshot 14 Nov 2026 · flows illustrative"
+      )];
       HAP.forEach(([name, sub, c, nodes, [num, what, wf, of]], r) => {
         const y = HY[r];
-        g += `<g class="hap-r" style="--c:${c};animation-delay:${0.6 + r * 0.15}s">`;
-        g += `<rect class="hap-row" x="0" y="${y - 54}" width="${HVW}" height="108" rx="18"/>`;
-        g += `<text class="hap-name" x="28" y="${y - 2}" fill="${c}">${name}</text><text class="hap-sub" x="28" y="${y + 30}">${sub}</text>`;
+        g = [g, startGroup(svgElement("g", { class: "hap-r", style: "--c:" + String(c) + ";animation-delay:" + String(0.6 + r * 0.15) + "s" }))];
+        g = [g, svgElement("rect", { class: "hap-row", x: "0", y: String(y - 54), width: String(HVW), height: "108", rx: "18" })];
+        g = [g, [svgElement("text", { class: "hap-name", x: "28", y: String(y - 2), fill: String(c) }, name), svgElement("text", { class: "hap-sub", x: "28", y: String(y + 30) }, sub)]];
         nodes.forEach(([kind], k) => {
           if (k === nodes.length - 1) return;
           const b = nodes[k + 1][0] === "h";
-          g += `<path class="fm-wire ${b ? "b" : "p"}" id="hapE${r}_${k}" d="M${HCX[k] + HPW} ${y} H${HCX[k + 1] - 40}" marker-end="url(#hapArr${b ? "B" : "P"})"/>`;
+          g = [g, svgElement("path", { class: "fm-wire " + String(b ? "b" : "p"), id: "hapE" + String(r) + "_" + String(k), d: "M" + String(HCX[k] + HPW) + " " + String(y) + " H" + String(HCX[k + 1] - 40), "marker-end": "url(#hapArr" + String(b ? "B" : "P") + ")" })];
         });
         nodes.forEach(([kind, icon, label], k) => {
           const x = HCX[k];
-          const disc = kind === "a" ? aw.badge({ x, y, r: 32, engine: icon }) : `<circle class="hap-disc ${kind}" cx="${x}" cy="${y}" r="32"/>${ico(icon, x, y, kind === "h" ? 38 : 30)}`;
-          g += `<g class="hap-node" id="hapN${r}_${k}"><g class="fm-pill${kind === "h" ? " b" : kind === "e" ? " g" : ""}"><rect x="${x}" y="${y - 25}" width="${HPW}" height="50" rx="25"/><text x="${x + 16 + HPW / 2}" y="${y + 8}">${label}</text></g>${disc}</g>`;
+          const disc = kind === "a" ? aw.badge({ x, y, r: 32, engine: icon }) : [svgElement("circle", { class: "hap-disc " + String(kind), cx: String(x), cy: String(y), r: "32" }), ico(icon, x, y, kind === "h" ? 38 : 30)];
+          g = [g, svgElement("g", { class: "hap-node", id: "hapN" + String(r) + "_" + String(k) }, ...deckChildren(svgElement("g", { class: "fm-pill" + String(kind === "h" ? " b" : kind === "e" ? " g" : "") },
+              svgElement("rect", { x: String(x), y: String(y - 25), width: String(HPW), height: "50", rx: "25" }),
+              svgElement("text", { x: String(x + 16 + HPW / 2), y: String(y + 8) }, label)
+            ), disc))];
         });
-        g += `<g class="hap-m" id="hapM${r}"><text x="${HMX}" y="${y - 6}"><tspan class="hap-mn" fill="${c}">${num}</tspan><tspan class="hap-mw" dx="10">${what}</tspan></text><text class="hap-mf" x="${HMX}" y="${y + 20}">${wf}</text><text class="hap-mo" x="${HMX}" y="${y + 42}">${of}</text></g>`;
-        g += `<circle class="fm-dot" id="hapD${r}" r="7"/></g>`;
+        g = [g, svgElement("g", { class: "hap-m", id: "hapM" + String(r) },
+          svgElement("text", { x: String(HMX), y: String(y - 6) },
+            svgElement("tspan", { class: "hap-mn", fill: String(c) }, num),
+            svgElement("tspan", { class: "hap-mw", dx: "10" }, what)
+          ),
+          svgElement("text", { class: "hap-mf", x: String(HMX), y: String(y + 20) }, wf),
+          svgElement("text", { class: "hap-mo", x: String(HMX), y: String(y + 42) }, of)
+        )];
+        g = [g, [svgElement("circle", { class: "fm-dot", id: "hapD" + String(r), r: "7" }), endGroup]];
       });
       return g;
     };
     const hapSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     hapSvg.setAttribute("class", "hap-svg");
     hapSvg.setAttribute("viewBox", `0 0 ${HVW} ${HVH}`);
-    hapSvg.innerHTML = hapSvgFor();
+    hapSvg.replaceChildren(...deckChildren(hapSvgFor()));
     // Rows start one after another; each step lights a node, then a dot travels the next edge.
     const HSTEP = 850,
       HROW = 1300,
@@ -11389,25 +11666,32 @@
         ["e5", "done", "m", "Mona (maintainer) merges the pull request → state:done"],
       ];
       const ico = aw.icon;
-      let g = `<defs>
-        ${aw.arrows("lsmArr")}
-        ${aw.arrow("lsmArrO", "#db6d28")}
-        ${aw.avatarClip("lsmClip")}</defs>`;
+      let g = svgElement("defs", {}, ...deckChildren("\n        ", aw.arrows("lsmArr"), "\n        ", aw.arrow("lsmArrO", "#db6d28"), "\n        ", aw.avatarClip("lsmClip")));
       EDGES.forEach(([id, d, k, text, lx, ly, anchor]) => {
-        g += `<path class="lsm-e ${k}" id="lsm_${id}" d="${d}" marker-end="url(#lsmArr${k === "a" ? "P" : k === "h" ? "B" : "O"})"/>`;
-        g += `<text class="lsm-el ${k}" id="lsm_${id}t" x="${lx}" y="${ly}" text-anchor="${anchor}">${text}</text>`;
+        g = [g, svgElement("path", { class: "lsm-e " + String(k), id: "lsm_" + String(id), d: String(d), "marker-end": "url(#lsmArr" + String(k === "a" ? "P" : k === "h" ? "B" : "O") + ")" })];
+        g = [g, svgElement("text", { class: "lsm-el " + String(k), id: "lsm_" + String(id) + "t", x: String(lx), y: String(ly), "text-anchor": String(anchor) }, text)];
       });
-      g += `<g class="lsm-no" id="lsmNo"><circle cx="560" cy="520" r="24"/><path d="M550 510l20 20M570 510l-20 20"/><text x="560" y="580">not an allowed transition</text></g>`;
+      g = [g, svgElement("g", { class: "lsm-no", id: "lsmNo" },
+        svgElement("circle", { cx: "560", cy: "520", r: "24" }),
+        svgElement("path", { d: "M550 510l20 20M570 510l-20 20" }),
+        svgElement("text", { x: "560", y: "580" }, "not an allowed transition")
+      )];
       Object.entries(NODES).forEach(([k, [x, y]]) => {
-        g += `<g class="lsm-n" id="lsm_${k}"><rect x="${x - NW / 2}" y="${y - NH / 2}" width="${NW}" height="${NH}" rx="${NH / 2}"/>${ico("tag", x - NW / 2 + 30, y, 24)}<text x="${x + 20}" y="${y + 8}">${NAME[k]}</text></g>`;
+        g = [g, svgElement("g", { class: "lsm-n", id: "lsm_" + String(k) }, ...deckChildren(svgElement("rect", { x: String(x - NW / 2), y: String(y - NH / 2), width: String(NW), height: String(NH), rx: String(NH / 2) }), ico("tag", x - NW / 2 + 30, y, 24), svgElement("text", { x: String(x + 20), y: String(y + 8) }, NAME[k])))];
       });
-      g += `<g class="lsm-who" id="lsmWho"><g class="a">${aw.badge({ x: 0, y: 0, r: 28, engine: AG, size: 30 })}</g>`;
-      g += `<g class="d"><circle r="28" cx="0" cy="0" class="ring"/><image href="assets/avatars/ducky.jpg" x="-25" y="-25" width="50" height="50" clip-path="url(#lsmClip)"/></g>`;
-      g += `<g class="m"><circle r="28" cx="0" cy="0" class="ring"/><image href="assets/avatars/mona.jpg" x="-25" y="-25" width="50" height="50" clip-path="url(#lsmClip)"/></g></g>`;
+      g = [g, [startGroup(svgElement("g", { class: "lsm-who", id: "lsmWho" })), svgElement("g", { class: "a" }, ...deckChildren(aw.badge({ x: 0, y: 0, r: 28, engine: AG, size: 30 })))]];
+      g = [g, svgElement("g", { class: "d" },
+        svgElement("circle", { r: "28", cx: "0", cy: "0", class: "ring" }),
+        svgElement("image", { href: "assets/avatars/ducky.jpg", x: "-25", y: "-25", width: "50", height: "50", "clip-path": "url(#lsmClip)" })
+      )];
+      g = [g, [svgElement("g", { class: "m" },
+        svgElement("circle", { r: "28", cx: "0", cy: "0", class: "ring" }),
+        svgElement("image", { href: "assets/avatars/mona.jpg", x: "-25", y: "-25", width: "50", height: "50", "clip-path": "url(#lsmClip)" })
+      ), endGroup]];
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "lsm-svg");
       svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-      svg.innerHTML = g;
+      svg.replaceChildren(...deckChildren(g));
       const cap = h("div", { class: "lsm-cap" });
       const FM = [
         ["", "on:", ""],
@@ -11578,14 +11862,19 @@
       };
       // Status glyphs, after GitHub's: dashed backlog, empty planned, half and three-quarter started, checked, slashed, doubled
       const glyph = (cat, x, y) => {
-        const o = `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="currentColor" stroke-width="2.4"`;
-        if (cat === "backlog") return `${o} stroke-dasharray="3.4 3"/>`;
-        if (cat === "planned") return `${o}/>`;
-        if (cat === "started") return `${o}/><path d="M${x} ${y - 6.5}A6.5 6.5 0 0 1 ${x} ${y + 6.5}Z" fill="currentColor"/>`;
-        if (cat === "review") return `${o}/><path d="M${x} ${y - 6.5}A6.5 6.5 0 1 1 ${x - 6.5} ${y}L${x} ${y}Z" fill="currentColor"/>`;
-        if (cat === "completed") return `<circle cx="${x}" cy="${y}" r="12" fill="currentColor"/><path d="M${x - 5.5} ${y}l3.8 3.8 7-7.3" fill="none" stroke="#0d1117" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
-        if (cat === "not_planned") return `${o}/><path d="M${x - 7.5} ${y + 7.5}L${x + 7.5} ${y - 7.5}" stroke="currentColor" stroke-width="2.4"/>`;
-        return `${o}/><path d="M${x - 5.5} ${y - 3}H${x + 5.5}M${x - 5.5} ${y + 3}H${x + 5.5}" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`;
+        const ring = svgElement("circle", {
+          cx: x, cy: y, r: 11, fill: "none", stroke: "currentColor", "stroke-width": 2.4,
+          ...(cat === "backlog" ? { "stroke-dasharray": "3.4 3" } : {}),
+        });
+        if (cat === "backlog" || cat === "planned") return ring;
+        if (cat === "started") return [ring, svgElement("path", { d: `M${x} ${y - 6.5}A6.5 6.5 0 0 1 ${x} ${y + 6.5}Z`, fill: "currentColor" })];
+        if (cat === "review") return [ring, svgElement("path", { d: `M${x} ${y - 6.5}A6.5 6.5 0 1 1 ${x - 6.5} ${y}L${x} ${y}Z`, fill: "currentColor" })];
+        if (cat === "completed") return [
+          svgElement("circle", { cx: x, cy: y, r: 12, fill: "currentColor" }),
+          svgElement("path", { d: `M${x - 5.5} ${y}l3.8 3.8 7-7.3`, fill: "none", stroke: "#0d1117", "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }),
+        ];
+        if (cat === "not_planned") return [ring, svgElement("path", { d: `M${x - 7.5} ${y + 7.5}L${x + 7.5} ${y - 7.5}`, stroke: "currentColor", "stroke-width": 2.4 })];
+        return [ring, svgElement("path", { d: `M${x - 5.5} ${y - 3}H${x + 5.5}M${x - 5.5} ${y + 3}H${x + 5.5}`, stroke: "currentColor", "stroke-width": 2.4, "stroke-linecap": "round" })];
       };
       // [id, path, kind (a agent safe output · g GitHub automatic · x rejected), label, lx, ly, anchor]
       const EDGES = [
@@ -11606,28 +11895,40 @@
         ["e3", "done", "m", "Mona (maintainer) merges the pull request · the issue closes as Done"],
       ];
       const ico = aw.icon;
-      let g = `<defs>
-        ${aw.arrows("istArr")}
-        ${aw.arrow("istArrO", "#db6d28")}
-        ${aw.avatarClip("istClip")}</defs>`;
-      g += `<text class="ist-zone" x="30" y="40">OPEN</text><path class="ist-div" d="M0 330 H1100"/><text class="ist-zone" x="30" y="375">CLOSED</text>`;
+      let g = svgElement("defs", {}, ...deckChildren("\n        ", aw.arrows("istArr"), "\n        ", aw.arrow("istArrO", "#db6d28"), "\n        ", aw.avatarClip("istClip")));
+      g = [g, [svgElement("text", { class: "ist-zone", x: "30", y: "40" }, "OPEN"), svgElement("path", { class: "ist-div", d: "M0 330 H1100" }), svgElement("text", { class: "ist-zone", x: "30", y: "375" }, "CLOSED")]];
       EDGES.forEach(([id, d, k, text, lx, ly, anchor]) => {
-        g += `<path class="ist-e ${k}" id="ist_${id}" d="${d}" marker-end="url(#istArr${k === "a" ? "P" : k === "g" ? "B" : "O"})"/>`;
-        g += `<text class="ist-el ${k}" id="ist_${id}t" x="${lx}" y="${ly}" text-anchor="${anchor}">${text}</text>`;
+        g = [g, svgElement("path", { class: "ist-e " + String(k), id: "ist_" + String(id), d: String(d), "marker-end": "url(#istArr" + String(k === "a" ? "P" : k === "g" ? "B" : "O") + ")" })];
+        g = [g, svgElement("text", { class: "ist-el " + String(k), id: "ist_" + String(id) + "t", x: String(lx), y: String(ly), "text-anchor": String(anchor) }, text)];
       });
-      g += `<g class="ist-trg" id="istTrg"><rect x="470" y="232" width="270" height="38" rx="19"/><text x="605" y="257">⚡ status_changed</text></g>`;
-      g += `<g class="ist-no" id="istNo"><circle cx="920" cy="345" r="22"/><path d="M911 336l18 18M929 336l-18 18"/><text x="898" y="410">allow-close: false</text></g>`;
+      g = [g, svgElement("g", { class: "ist-trg", id: "istTrg" },
+        svgElement("rect", { x: "470", y: "232", width: "270", height: "38", rx: "19" }),
+        svgElement("text", { x: "605", y: "257" }, "⚡ status_changed")
+      )];
+      g = [g, svgElement("g", { class: "ist-no", id: "istNo" },
+        svgElement("circle", { cx: "920", cy: "345", r: "22" }),
+        svgElement("path", { d: "M911 336l18 18M929 336l-18 18" }),
+        svgElement("text", { x: "898", y: "410" }, "allow-close: false")
+      )];
       Object.entries(NODES).forEach(([k, [x, y, name, cat]]) => {
-        g += `<g class="ist-n" id="ist_${k}"><rect x="${x - NW / 2}" y="${y - NH / 2}" width="${NW}" height="${NH}" rx="16"/><g class="ist-g">${glyph(k === "review" ? "review" : cat, x - NW / 2 + 28, y)}</g><text class="nm" x="${x + 14}" y="${y - 2}">${name}</text><text class="ct" x="${x + 14}" y="${y + 22}">${cat}</text></g>`;
+        g = [g, svgElement("g", { class: "ist-n", id: "ist_" + String(k) },
+          svgElement("rect", { x: String(x - NW / 2), y: String(y - NH / 2), width: String(NW), height: String(NH), rx: "16" }),
+          svgElement("g", { class: "ist-g" }, ...deckChildren(glyph(k === "review" ? "review" : cat, x - NW / 2 + 28, y))),
+          svgElement("text", { class: "nm", x: String(x + 14), y: String(y - 2) }, name),
+          svgElement("text", { class: "ct", x: String(x + 14), y: String(y + 22) }, cat)
+        )];
       });
-      g += `<text class="ist-note" x="410" y="545">needs duplicate_of</text>`;
-      g += `<g class="ist-who" id="istWho"><g class="a">${aw.badge({ x: 0, y: 0, r: 28, engine: AG, size: 30 })}</g>`;
-      g += `<g class="g"><circle r="28" cx="0" cy="0" class="ring"/>${ico("github", 0, 0, 32)}</g>`;
-      g += `<g class="m"><circle r="28" cx="0" cy="0" class="ring"/><image href="assets/avatars/mona.jpg" x="-25" y="-25" width="50" height="50" clip-path="url(#istClip)"/></g></g>`;
+      g = [g, svgElement("text", { class: "ist-note", x: "410", y: "545" }, "needs duplicate_of")];
+      g = [g, [startGroup(svgElement("g", { class: "ist-who", id: "istWho" })), svgElement("g", { class: "a" }, ...deckChildren(aw.badge({ x: 0, y: 0, r: 28, engine: AG, size: 30 })))]];
+      g = [g, svgElement("g", { class: "g" }, ...deckChildren(svgElement("circle", { r: "28", cx: "0", cy: "0", class: "ring" }), ico("github", 0, 0, 32)))];
+      g = [g, [svgElement("g", { class: "m" },
+        svgElement("circle", { r: "28", cx: "0", cy: "0", class: "ring" }),
+        svgElement("image", { href: "assets/avatars/mona.jpg", x: "-25", y: "-25", width: "50", height: "50", "clip-path": "url(#istClip)" })
+      ), endGroup]];
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "lsm-svg");
       svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-      svg.innerHTML = g;
+      svg.replaceChildren(...deckChildren(g));
       const cap = h("div", { class: "lsm-cap" });
       const FM = [
         ["", "on:", ""],
@@ -11847,26 +12148,23 @@
       // open threads shown once the step at that index arrives
       const THREADS = { 1: 3, 4: 1, 7: 0 };
       const LANE = { nAuthor: 0, nPRq: 0, nRevA: 1, nRevB: 1, nRevC: 1, nChef: 1, nCopilotq: 1, nMaint: 2, nMergeq: 2 };
-      let g = `<defs>
-        ${aw.arrows("prq")}
-        ${aw.avatarClip("prqClip")}
-        ${aw.arrow("prqG", "#9198a1")}</defs>`;
-      g += aw.lanes(
+      let g = svgElement("defs", {}, ...deckChildren("\n        ", aw.arrows("prq"), "\n        ", aw.avatarClip("prqClip"), "\n        ", aw.arrow("prqG", "#9198a1")));
+      g = [g, aw.lanes(
         [
           [0, 380, "AUTHOR"],
           [380, 1340, "REVIEW²"],
           [1340, VW, "MERGE"],
         ],
         { id: "prqLane", width: VW, height: 664 }
-      );
-      g += `<rect class="prq-card" x="0" y="680" width="${VW}" height="150" rx="16"/><text class="prq-cap" x="24" y="716">MEASURED · only PRs merged 15 Oct – 13 Nov 2026 (30 days), snapshot 14 Nov · flow above is illustrative</text>`;
+      )];
+      g = [g, [svgElement("rect", { class: "prq-card", x: "0", y: "680", width: String(VW), height: "150", rx: "16" }), svgElement("text", { class: "prq-cap", x: "24", y: "716" }, "MEASURED · only PRs merged 15 Oct – 13 Nov 2026 (30 days), snapshot 14 Nov · flow above is illustrative")]];
       STATS.forEach(([, v, lab], i) => {
         const x = 24 + i * 280;
-        g += `<g class="prq-stat" id="prqS${i}"><text class="prq-v" x="${x}" y="768">${v}</text>${lab.map((l, k) => `<text class="prq-sl" x="${x}" y="${794 + k * 24}">${l}</text>`).join("")}</g>`;
+        g = [g, svgElement("g", { class: "prq-stat", id: "prqS" + String(i) }, ...deckChildren(svgElement("text", { class: "prq-v", x: String(x), y: "768" }, v), lab.map((l, k) => svgElement("text", { class: "prq-sl", x: String(x), y: String(794 + k * 24) }, l))))];
       });
       // the review-comment fan-in wires (p2a, p2b) join p2 without an arrowhead
-      g += aw.edges(EDGES, { marker: (c, id) => (id === "p2a" || id === "p2b" ? "" : "prq" + (c === "p" ? "P" : c === "b" ? "B" : "G")) });
-      g += human("nAuthor", 90, 140, 200, "Developer", "ducky", { evidence: {
+      g = [g, aw.edges(EDGES, { marker: (c, id) => (id === "p2a" || id === "p2b" ? "" : "prq" + (c === "p" ? "P" : c === "b" ? "B" : "G")) })];
+      g = [g, human("nAuthor", 90, 140, 200, "Developer", "ducky", { evidence: {
         kind: "markdown",
         title: "Real draft-to-ready rule",
         file: ".github/aw/triggers.md",
@@ -11879,8 +12177,8 @@
         mark: [59],
         note: "The author works in a draft; review starts only when they mark it ready, not on every push.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/triggers.md?plain=1#L57-L59",
-      } });
-      g += box("nPRq", 90, 340, "pr", { evidence: {
+      } })];
+      g = [g, box("nPRq", 90, 340, "pr", { evidence: {
         kind: "markdown",
         title: "Real reviewer trigger model",
         file: ".github/aw/pr-reviewer.md",
@@ -11900,8 +12198,8 @@
         mark: [14, 21],
         note: "Marking the pull request ready for review is the event every reviewer workflow listens for.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/pr-reviewer.md?plain=1#L12-L21",
-      } });
-      g += agent("nRevA", 500, 220, 290, "Matt Pocock skills", { evidence: {
+      } })];
+      g = [g, agent("nRevA", 500, 220, 290, "Matt Pocock skills", { evidence: {
         kind: "yaml",
         title: "Real skills reviewer",
         file: ".github/workflows/mattpocock-skills-reviewer.md",
@@ -11917,8 +12215,8 @@
         mark: [67],
         note: "This reviewer, also started by ready for review, loads five pinned engineering skills to judge the change.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L67-L72",
-      } });
-      g += agent("nRevB", 500, 340, 290, "Code quality", { evidence: {
+      } })];
+      g = [g, agent("nRevB", 500, 340, 290, "Code quality", { evidence: {
         kind: "review",
         title: "Real ready-for-review trigger",
         file: "Review comment on PR #85096 · Garbage collect stale repository branches",
@@ -11939,8 +12237,8 @@
           note: "The code quality reviewer starts when a pull request is marked ready for review, skipping docs-only and changeset-only changes.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13",
         },
-      } });
-      g += agent("nRevC", 500, 460, 290, "Test quality", { evidence: {
+      } })];
+      g = [g, agent("nRevC", 500, 460, 290, "Test quality", { evidence: {
         kind: "yaml",
         title: "Real test quality reviewer",
         file: ".github/workflows/test-quality-sentinel.md",
@@ -11955,8 +12253,8 @@
         mark: [5, 8],
         note: "Test Quality Sentinel reviews the tests of each pull request once it is marked ready for review.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/test-quality-sentinel.md?plain=1#L4-L8",
-      } });
-      g += agent("nChef", 1080, 140, 242, "PR Sous Chef", { evidence: {
+      } })];
+      g = [g, agent("nChef", 1080, 140, 242, "PR Sous Chef", { evidence: {
         kind: "yaml",
         title: "Real Sous Chef schedule",
         file: ".github/workflows/pr-sous-chef.md",
@@ -11974,8 +12272,8 @@
         mark: [10, 16],
         note: "PR Sous Chef wakes every five minutes and only runs when open, non-draft pull requests exist.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L9-L16",
-      } });
-      g += agent("nCopilotq", 1080, 560, 200, "Copilot", { evidence: {
+      } })];
+      g = [g, agent("nCopilotq", 1080, 560, 200, "Copilot", { evidence: {
         kind: "yaml",
         title: "Real Copilot fix brief",
         file: ".github/workflows/pr-sous-chef.md",
@@ -11989,8 +12287,8 @@
         mark: [154, 155],
         note: "The assigned Copilot coding agent fixes the open review threads, resolves them and stops before merging.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L154-L157",
-      } });
-      g += human("nMaint", 1460, 340, 220, "Developer", undefined, { evidence: {
+      } })];
+      g = [g, human("nMaint", 1460, 340, 220, "Developer", undefined, { evidence: {
         kind: "markdown",
         title: "Real maintainer hand-off",
         file: ".github/workflows/pr-sous-chef.md",
@@ -12003,8 +12301,8 @@
         mark: [199, 200],
         note: "The agents clear blockers so a maintainer can review; the merge decision stays with that person.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L199-L201",
-      } });
-      g += box("nMergeq", 1460, 560, "merge", { evidence: {
+      } })];
+      g = [g, box("nMergeq", 1460, 560, "merge", { evidence: {
         kind: "yaml",
         title: "Real no-approve verdicts",
         file: ".github/workflows/pr-code-quality-reviewer.md",
@@ -12021,14 +12319,14 @@
         mark: [97],
         note: "Agentic reviewers can comment or request changes but never approve, so only a human can approve and merge.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-code-quality-reviewer.md?plain=1#L91-L97",
-      } });
-      g += `<text class="prq-thr" id="prqThr" x="968" y="356"></text>`;
-      g += `<circle class="fm-dot mra-dot" r="8"/>`;
+      } })];
+      g = [g, svgElement("text", { class: "prq-thr", id: "prqThr", x: "968", y: "356" })];
+      g = [g, svgElement("circle", { class: "fm-dot mra-dot", r: "8" })];
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "fm-svg rpa-svg prq-svg");
       svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
       svg.style.setProperty("--c", "#ab7df8");
-      svg.innerHTML = g;
+      svg.replaceChildren(...deckChildren(g));
       const $ = id => svg.querySelector("#" + id),
         thr = $("prqThr");
       const threads = k => {
@@ -12075,7 +12373,7 @@
     // Ponytail Reviewer (ready → lean-only review → trim → ship): a read-only reviewer reads each ready pull request only for unnecessary complexity, posts one-line lean findings with the lines each saves, and Copilot trims until it says "Lean already. Ship."
     {
       resetIndex();
-      const svgIco = (n, fill = "#f0f6fc") => `<svg viewBox="0 0 24 24" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</svg>`;
+      const svgIco = (n, fill = "#f0f6fc") => svgElement("svg", { viewBox: "0 0 24 24", fill: String(fill) }, ...deckChildren(OCTI[n].map(d => svgElement("path", { d: String(d) }))));
       // illustrative, synthetic Go file: [group, text]; k = kept, f = the fix Copilot adds, a/b/c = the lines each finding cuts
       const SRC = [
         ["k", "func loadSettings(env map[string]string) Settings {"],
@@ -12097,13 +12395,13 @@
       ];
       // findings in the reviewer's one-line form: [group, kind, text, lines saved]
       const FIND = [
-        ["a", "yagni", "<code>LoaderFactory</code> has one implementation. Call <code>loader{}.Load(env)</code>.", 5],
-        ["b", "delete", "<code>parseFlag</code> is never called.", 3],
-        ["c", "stdlib", "<code>slices.Contains(tags, t)</code> already does this.", 4],
+        ["a", "yagni", [h("code", {}, "LoaderFactory"), " has one implementation. Call ", h("code", {}, "loader{}.Load(env)"), "."], 5],
+        ["b", "delete", [h("code", {}, "parseFlag"), " is never called."], 3],
+        ["c", "stdlib", [h("code", {}, "slices.Contains(tags, t)"), " already does this."], 4],
       ];
       const lines = SRC.map(([grp, txt]) => {
         const el = h("div", { class: "pnt-l" + (grp === "f" ? " fix" : "") });
-        el.innerHTML = `<span class="s">+ </span>${txt.replace(/\t/g, "    ").replace(/</g, "&lt;")}`;
+        el.replaceChildren(...deckChildren([h("span", { class: "s" }, "+ "), txt.replace(/\t/g, "    ").replace(/</g, "&lt;")]));
         el.dataset.g = grp;
         return el;
       });
@@ -12112,7 +12410,7 @@
       const diff = h("div", { class: "pnt-diff" }, h("div", { class: "pnt-fh" }, h("span", {}, "pkg/config/settings.go"), added), h("div", { class: "pnt-body" }, scan, ...lines));
       const cards = FIND.map(([, kind, txt, n], i) => {
         const el = h("div", { class: "pnt-cm", style: `top:${352 + i * 122}px` });
-        el.innerHTML = `<div class="pnt-who">${svgIco("copilot")}<span class="n">${i + 1}</span> Ponytail Reviewer · ${kind}<em>−${n} lines</em></div><p>${txt}</p>`;
+        el.replaceChildren(...deckChildren([h("div", { class: "pnt-who" }, ...deckChildren(svgIco("copilot"), h("span", { class: "n" }, i + 1), " Ponytail Reviewer · ", kind, h("em", {}, "−", n, " lines"))), h("p", {}, ...deckChildren(txt))]));
         return el;
       });
       const verdict = h("div", { class: "pnt-v" });
@@ -12221,28 +12519,34 @@
         e.setAttribute("class", "dhm-tl");
         e.setAttribute("width", w);
         e.setAttribute("height", hh);
-        e.innerHTML = inner;
+        e.replaceChildren(...deckChildren(inner));
         return e;
       };
       const KMAX = Math.max(...KINDS.map(k => k[2]));
       const kindsSvg = svgEl(
         290,
         122,
-        `<text class="t" x="0" y="16">FINDINGS BY KIND</text>` +
-          KINDS.map(
+        [svgElement("text", { class: "t", x: "0", y: "16" }, "FINDINGS BY KIND"), KINDS.map(
             ([n, c, v], i) =>
-              `<text class="lg" x="0" y="${42 + i * 19}">${n}</text><rect class="${c}" style="--i:${i}" x="124" y="${30 + i * 19}" width="${Math.max(3, (v * 120) / KMAX)}" height="14" rx="2"/><text class="lg" x="${130 + (v * 120) / KMAX}" y="${42 + i * 19}">${v}</text>`
-          ).join("")
+              [
+                svgElement("text", { class: "lg", x: "0", y: String(42 + i * 19) }, n),
+                svgElement("rect", { class: String(c), style: "--i:" + String(i), x: "124", y: String(30 + i * 19), width: String(Math.max(3, (v * 120) / KMAX)), height: "14", rx: "2" }),
+                svgElement("text", { class: "lg", x: String(130 + (v * 120) / KMAX), y: String(42 + i * 19) }, v),
+              ]
+          )]
       );
       const aicSvg = svgEl(
         190,
         122,
-        `<text class="t" x="0" y="16">MEDIAN AIC/REVIEW</text><line class="ax" x1="0" y1="96" x2="190" y2="96"/>` +
-          AICM.map(([m, v], i) => {
+        [[svgElement("text", { class: "t", x: "0", y: "16" }, "MEDIAN AIC/REVIEW"), svgElement("line", { class: "ax", x1: "0", y1: "96", x2: "190", y2: "96" })], AICM.map(([m, v], i) => {
             const x = 12 + i * 46,
               hh = (v * 56) / 20;
-            return `<rect class="y" style="--i:${i}" x="${x}" y="${96 - hh}" width="30" height="${hh}" rx="2"/><text class="v" x="${x + 15}" y="${90 - hh}">${v}</text><text class="m" x="${x + 15}" y="116">${m}</text>`;
-          }).join("")
+            return [
+              svgElement("rect", { class: "y", style: "--i:" + String(i), x: String(x), y: String(96 - hh), width: "30", height: String(hh), rx: "2" }),
+              svgElement("text", { class: "v", x: String(x + 15), y: String(90 - hh) }, v),
+              svgElement("text", { class: "m", x: String(x + 15), y: "116" }, m),
+            ];
+          })]
       );
       const strip = h(
         "div",
@@ -12351,17 +12655,25 @@
       const pill = (x, y, w, label, cls = "") => aw.pill({ x, y, w, label, cls });
       const agent = (id, x, y, w, label, evidence) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG, evidence });
       const user = (id, x, y, w, evidence) => aw.contributor({ id, x, y, w, clip: "ctClip", evidence });
-      const lock = (x, y, s = 1) => `<g class="ct-lock" transform="translate(${x},${y}) scale(${s})"><path d="M-7 -2 V-8 A7 7 0 0 1 7 -8 V-2" fill="none" stroke-width="3"/><rect x="-11" y="-3" width="22" height="17" rx="3"/></g>`;
+      const lock = (x, y, s = 1) => svgElement("g", { class: "ct-lock", transform: "translate(" + String(x) + "," + String(y) + ") scale(" + String(s) + ")" },
+        svgElement("path", { d: "M-7 -2 V-8 A7 7 0 0 1 7 -8 V-2", fill: "none", "stroke-width": "3" }),
+        svgElement("rect", { x: "-11", y: "-3", width: "22", height: "17", rx: "3" })
+      );
       // the failing on-prem run
       const run = (id, x, y) =>
-        `<g class="fm-out ct-run" id="${id}"><rect x="${x - 36}" y="${y - 34}" width="72" height="68" rx="14"/><path class="ct-x" d="M${x - 11} ${y - 11}L${x + 11} ${y + 11}M${x + 11} ${y - 11}L${x - 11} ${y + 11}"/></g>`;
+        svgElement("g", { class: "fm-out ct-run", id: String(id) },
+          svgElement("rect", { x: String(x - 36), y: String(y - 34), width: "72", height: "68", rx: "14" }),
+          svgElement("path", { class: "ct-x", d: "M" + String(x - 11) + " " + String(y - 11) + "L" + String(x + 11) + " " + String(y + 11) + "M" + String(x + 11) + " " + String(y - 11) + "L" + String(x - 11) + " " + String(y + 11) })
+        );
       // live data the debug agent investigates on prem: always redacted, never shown or filed
       const data = (id, x, y) =>
-        `<g class="ct-data" id="${id}"><rect class="ct-data-b" x="${x}" y="${y}" width="170" height="160" rx="14"/><text class="ct-data-t" x="${x + 14}" y="${y + 30}">LIVE DATA</text>${lock(x + 148, y + 22, 0.8)}` +
-        ["logs", "audit", "config"]
-          .map((l, i) => `<text class="ct-data-l" x="${x + 14}" y="${y + 70 + i * 34}">${l}</text><rect class="ct-bar" x="${x + 90}" y="${y + 58 + i * 34}" width="${66 - i * 12}" height="15" rx="3" style="animation-delay:${i * 0.18}s"/>`)
-          .join("") +
-        `</g>`;
+        [[[
+          startGroup(svgElement("g", { class: "ct-data", id: String(id) })),
+          svgElement("rect", { class: "ct-data-b", x: String(x), y: String(y), width: "170", height: "160", rx: "14" }),
+          svgElement("text", { class: "ct-data-t", x: String(x + 14), y: String(y + 30) }, "LIVE DATA"),
+          lock(x + 148, y + 22, 0.8),
+        ], ["logs", "audit", "config"]
+          .map((l, i) => [svgElement("text", { class: "ct-data-l", x: String(x + 14), y: String(y + 70 + i * 34) }, l), svgElement("rect", { class: "ct-bar", x: String(x + 90), y: String(y + 58 + i * 34), width: String(66 - i * 12), height: "15", rx: "3", style: "animation-delay:" + String(i * 0.18) + "s" })])], endGroup];
       const dev = (id, x, y, w, label, evidence) => aw.developer({ id, x, y, w, label, cls: "mra-dev", clip: "ctClip", evidence });
       const box = (id, x, y, icon, evidence) => aw.box({ id, x, y, icon, evidence });
       // [edge id, path, color, label, lx, ly, anchor]; g = user, o = private on-prem investigation, r = failure, b = maintainer, p = Copilot and agents
@@ -12397,10 +12709,10 @@
       ];
       const LANE = { nRun: 0, nUser: 0, nDebug: 0, nData: 0, nIssue: 1, nMaint: 1, nCopilot: 2, nPR: 2, nReview: 3, nLead: 3, nMerge: 3 };
       const MK = { g: ["ctG", "#3fb950"], o: ["ctO", "#d29922"], r: ["ctR", "#f85149"], b: ["ctB", "#4493f8"], p: ["ctP", "#ab7df8"] };
-      let g = `<defs>${aw.avatarClip("ctClip")}`;
-      for (const [id, col] of Object.values(MK)) g += aw.arrow(id, col);
-      g += `</defs>`;
-      g += aw.lanes(
+      let g = [startGroup(svgElement("defs")), aw.avatarClip("ctClip")];
+      for (const [id, col] of Object.values(MK)) g = [g, aw.arrow(id, col)];
+      g = [g, endGroup];
+      g = [g, aw.lanes(
         [
           [0, 560, "ON PREM"],
           [560, 900, "INTENT"],
@@ -12408,12 +12720,12 @@
           [1320, VW, "REVIEW"],
         ],
         { id: "ctLane", width: VW, height: VH - 60 }
-      );
-      g += `<rect class="ct-prem" x="4" y="78" width="518" height="470" rx="22"/>${lock(40, 520)}<text class="ct-prem-t" x="62" y="527">live data never leaves</text>`;
-      g += aw.edges(EDGES, { marker: c => MK[c][0] });
+      )];
+      g = [g, [svgElement("rect", { class: "ct-prem", x: "4", y: "78", width: "518", height: "470", rx: "22" }), lock(40, 520), svgElement("text", { class: "ct-prem-t", x: "62", y: "527" }, "live data never leaves")]];
+      g = [g, aw.edges(EDGES, { marker: c => MK[c][0] })];
       // nRun and nData are custom SVG nodes; their evidence buttons are runEv and dataEv below
-      g += run("nRun", 70, 170) + data("nData", 36, 350);
-      g += user("nUser", 290, 170, 200, {
+      g = [g, [run("nRun", 70, 170), data("nData", 36, 350)]];
+      g = [g, user("nUser", 290, 170, 200, {
         kind: "markdown",
         title: "Real debug request",
         file: "docs/src/content/docs/reference/custom-agent-for-aw.mdx",
@@ -12430,8 +12742,8 @@
         mark: [89, 91],
         note: "The contributor pastes one prompt into any coding agent and points it at their own failed run.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/custom-agent-for-aw.mdx?plain=1#L86-L92",
-      });
-      g += agent("nDebug", 290, 430, 222, "debug.md agent", {
+      })];
+      g = [g, agent("nDebug", 290, 430, 222, "debug.md agent", {
         kind: "markdown",
         title: "Real debug.md agent",
         file: "docs/src/content/docs/reference/custom-agent-for-aw.mdx",
@@ -12444,8 +12756,8 @@
         mark: [96],
         note: "debug.md is a self-contained prompt that installs gh aw, analyzes the run logs and finds the root cause.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/custom-agent-for-aw.mdx?plain=1#L94-L96",
-      });
-      g += box("nIssue", 730, 170, "issue", {
+      })];
+      g = [g, box("nIssue", 730, 170, "issue", {
         kind: "markdown",
         title: "Real redaction rule",
         file: ".github/aw/debug-agentic-workflow.md",
@@ -12458,8 +12770,8 @@
         mark: [33, 34],
         note: "Raw evidence stays private and is redacted before any report, which is what keeps the filed issue anonymized.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/debug-agentic-workflow.md?plain=1#L32-L34",
-      });
-      g += dev("nMaint", 640, 430, 210, "Maintainer", {
+      })];
+      g = [g, dev("nMaint", 640, 430, 210, "Maintainer", {
         kind: "yaml",
         title: "Real /plan command",
         file: ".github/workflows/plan.md",
@@ -12476,8 +12788,8 @@
         mark: [5, 9],
         note: "Maintainers comment /plan on an issue to break it into agent-ready sub-issues.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/plan.md?plain=1#L4-L10",
-      });
-      g += agent("nCopilot", 960, 170, 200, "Copilot", {
+      })];
+      g = [g, agent("nCopilot", 960, 170, 200, "Copilot", {
         kind: "markdown",
         title: "Real Copilot assignment",
         file: "docs/src/content/docs/reference/copilot-cloud-agent.mdx",
@@ -12494,8 +12806,8 @@
         mark: [43, 47],
         note: "assign-to-agent automates the standard GitHub step of assigning an existing issue to the Copilot coding agent.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/copilot-cloud-agent.mdx?plain=1#L41-L47",
-      });
-      g += box("nPR", 1250, 430, "pr", {
+      })];
+      g = [g, box("nPR", 1250, 430, "pr", {
         kind: "markdown",
         title: "Real Copilot pull request",
         file: "docs/src/content/docs/reference/copilot-cloud-agent.mdx",
@@ -12510,8 +12822,8 @@
         mark: [93],
         note: "The assigned Copilot agent opens the pull request, in the issue's repository by default.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/copilot-cloud-agent.mdx?plain=1#L91-L95",
-      });
-      g += agent("nReview", 1410, 170, 290, "Agentic reviewers", {
+      })];
+      g = [g, agent("nReview", 1410, 170, 290, "Agentic reviewers", {
         kind: "yaml",
         title: "Real agentic reviewer",
         file: ".github/workflows/pr-code-quality-reviewer.md",
@@ -12526,8 +12838,8 @@
         mark: [4, 8],
         note: "PR Code Quality Reviewer runs when a pull request is marked ready for review.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-code-quality-reviewer.md?plain=1#L4-L8",
-      });
-      g += dev("nLead", 1410, 430, 210, "Maintainer", {
+      })];
+      g = [g, dev("nLead", 1410, 430, 210, "Maintainer", {
         kind: "yaml",
         title: "Real human hand-off",
         file: ".github/workflows/pr-sous-chef.md",
@@ -12541,8 +12853,8 @@
         mark: [155, 157],
         note: "Copilot resolves each addressed review thread, then stops so a human does the final review and merge.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L154-L157",
-      });
-      g += box("nMerge", 1750, 430, "merge", {
+      })];
+      g = [g, box("nMerge", 1750, 430, "merge", {
         kind: "yaml",
         title: "Real merged closures",
         file: ".github/workflows/daily-community-attribution.md",
@@ -12560,14 +12872,14 @@
         mark: [171, 173],
         note: "Daily Community Attribution reads merged pull requests and the community issues they closed, the source of the slide's counts.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-community-attribution.md?plain=1#L169-L176",
-      });
-      g += `<text class="ct-round" id="ctRound" x="1250" y="500" text-anchor="middle"></text>`;
-      g += `<circle class="fm-dot mra-dot" r="8"/>`;
+      })];
+      g = [g, svgElement("text", { class: "ct-round", id: "ctRound", x: "1250", y: "500", "text-anchor": "middle" })];
+      g = [g, svgElement("circle", { class: "fm-dot mra-dot", r: "8" })];
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "fm-svg ct-svg");
       svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
       svg.style.setProperty("--c", "#ab7df8");
-      svg.innerHTML = g;
+      svg.replaceChildren(...deckChildren(g));
       const $ = id => svg.querySelector("#" + id);
       // Show evidence for the custom SVG nodes: one button under the failing run, one above the live data
       const runEv = CracktroDeck.evidence({
@@ -12678,7 +12990,7 @@
         const run = Math.floor((t - bdT0) / BD_PERIOD);
         if (run !== bdRun) {
           bdRun = run;
-          bdSvg.innerHTML = bd.svgFor();
+          bdSvg.replaceChildren(...deckChildren(bd.svgFor()));
           bd.reset();
         }
         bd.tick((t - bdT0) % BD_PERIOD);
@@ -12721,28 +13033,28 @@
       ROWH = 18,
       CW = 220;
     const codeScan = () => {
-      let c = `<g class="rpa-code" id="nCode">`;
+      let c = startGroup(svgElement("g", { class: "rpa-code", id: "nCode" }));
       for (const [name, x, rows, d] of FILES) {
-        c += `<rect class="card" x="${x}" y="214" width="${CW}" height="200" rx="12"/><text class="rpa-file" x="${x + 14}" y="236">${name}</text>`;
-        c += `<rect class="rpa-dup" x="${x + 6}" y="${ROW0 + d * ROWH - 12}" width="${CW - 12}" height="${DUP.length * ROWH + 6}" rx="6"/>`;
+        c = [c, [svgElement("rect", { class: "card", x: String(x), y: "214", width: String(CW), height: "200", rx: "12" }), svgElement("text", { class: "rpa-file", x: String(x + 14), y: "236" }, name)]];
+        c = [c, svgElement("rect", { class: "rpa-dup", x: String(x + 6), y: String(ROW0 + d * ROWH - 12), width: String(CW - 12), height: String(DUP.length * ROWH + 6), rx: "6" })];
         rows.forEach(([ind, segs], i) => {
           let cx = x + 14 + ind;
-          c += `<g class="rpa-row" data-y="${ROW0 + i * ROWH}">`;
+          c = [c, startGroup(svgElement("g", { class: "rpa-row", "data-y": String(ROW0 + i * ROWH) }))];
           segs.forEach((w, j) => {
-            c += `<rect x="${cx}" y="${ROW0 + i * ROWH - 4}" width="${w}" height="8" rx="4" fill="${TOK[(i + j) % TOK.length]}"/>`;
+            c = [c, svgElement("rect", { x: String(cx), y: String(ROW0 + i * ROWH - 4), width: String(w), height: "8", rx: "4", fill: String(TOK[(i + j) % TOK.length]) })];
             cx += w + 6;
           });
-          c += `</g>`;
+          c = [c, endGroup];
         });
       }
       const ya = ROW0 + 3 * ROWH + 21,
         yb = ROW0 + 4 * ROWH + 21;
-      c += `<path class="rpa-link" d="M238 ${ya} C255 ${ya} 255 ${yb} 272 ${yb}"/><circle class="rpa-link dot" cx="255" cy="${(ya + yb) / 2}" r="5"/>`;
-      c += `<text class="rpa-badge" x="24" y="446">≈ duplicate block · 94% similar</text>`;
+      c = [c, [svgElement("path", { class: "rpa-link", d: "M238 " + String(ya) + " C255 " + String(ya) + " 255 " + String(yb) + " 272 " + String(yb) }), svgElement("circle", { class: "rpa-link dot", cx: "255", cy: String((ya + yb) / 2), r: "5" })]];
+      c = [c, svgElement("text", { class: "rpa-badge", x: "24", y: "446" }, "≈ duplicate block · 94% similar")];
       // the beam is carried by two researcher agents, one on each side of the files
-      c += `<g class="rpa-scan" id="rpaScan"><rect x="24" y="-28" width="462" height="28" fill="url(#rpaBeam)"/><line x1="24" y1="0" x2="486" y2="0"/>`;
-      for (const x of [8, 502]) c += aw.badge({ x, y: 0, r: 14, engine: AG });
-      return c + `</g></g>`;
+      c = [c, [startGroup(svgElement("g", { class: "rpa-scan", id: "rpaScan" })), svgElement("rect", { x: "24", y: "-28", width: "462", height: "28", fill: "url(#rpaBeam)" }), svgElement("line", { x1: "24", y1: "0", x2: "486", y2: "0" })]];
+      for (const x of [8, 502]) c = [c, aw.badge({ x, y: 0, r: 14, engine: AG })];
+      return [c, [endGroup, endGroup]];
     };
     const scan = f => {
       const s = $("rpaScan"),
@@ -12791,21 +13103,20 @@
       ["e8", "nResearch", 1800],
     ];
     const LANE = { nResearch: 0, nCode: 0, nIssue: 1, nCopilot: 2, nPR: 2, nDev: 2, nMerge: 2 };
-    let g = `<defs>${aw.avatarClip("rpaClip")}
-      ${aw.arrow("rpaP", "#ab7df8")}
-      <linearGradient id="rpaBeam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ab7df8" stop-opacity="0"/><stop offset="1" stop-color="#ab7df8" stop-opacity=".35"/></linearGradient>
-      ${aw.arrow("rpaB", "#4493f8")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.avatarClip("rpaClip"), "\n      ", aw.arrow("rpaP", "#ab7df8"), "\n      ", svgElement("linearGradient", { id: "rpaBeam", x1: "0", y1: "0", x2: "0", y2: "1" },
+        svgElement("stop", { offset: "0", "stop-color": "#ab7df8", "stop-opacity": "0" }),
+        svgElement("stop", { offset: "1", "stop-color": "#ab7df8", "stop-opacity": ".35" })
+      ), "\n      ", aw.arrow("rpaB", "#4493f8")));
+    g = [g, aw.lanes(
       [
         [0, 560, "RESEARCH"],
         [560, 1160, "ASSIGN"],
         [1160, VW, "REFINE"],
       ],
       { id: "rpaLane", width: VW, height: VH }
-    );
-    g += aw.edges(EDGES, { prefix: "rpa" });
-    g +=
-      agent("nResearch", 120, 140, 250, "Deep Research", { evidence: {
+    )];
+    g = [g, aw.edges(EDGES, { prefix: "rpa" })];
+    g = [g, [agent("nResearch", 120, 140, 250, "Deep Research", { evidence: {
         kind: "yaml",
         title: "Real nightly detector",
         file: ".github/workflows/duplicate-code-detector.md",
@@ -12821,8 +13132,7 @@
         mark: [4, 8, 9],
         note: "The research agent is a scheduled workflow that wakes every night to look for duplicated code.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/duplicate-code-detector.md?plain=1#L4-L9",
-      } }) +
-      agent("nCopilot", 1300, 140, 236, "Copilot", { evidence: {
+      } }), agent("nCopilot", 1300, 140, 236, "Copilot", { evidence: {
         kind: "markdown",
         title: "Real Copilot assignment",
         file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
@@ -12835,10 +13145,8 @@
         mark: [73],
         note: "Copilot picks up an assigned issue and turns it into a pull request.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L71-L73",
-      } });
-    g +=
-      codeScan() +
-      box("nIssue", 860, 340, "issue", { evidence: {
+      } })]];
+    g = [g, [[[codeScan(), box("nIssue", 860, 340, "issue", { evidence: {
         kind: "markdown",
         title: "Real issue assigned to Copilot",
         file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
@@ -12857,8 +13165,7 @@
         mark: [129, 133, 136],
         note: "In the first era the detector filed each finding as an issue already assigned to Copilot.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L129-L137",
-      } }) +
-      box("nPR", 1300, 332, "pr", { evidence: {
+      } })], box("nPR", 1300, 332, "pr", { evidence: {
         kind: "yaml",
         title: "Real draft pull request output",
         file: ".github/workflows/duplicate-code-detector.md",
@@ -12874,8 +13181,7 @@
         mark: [45, 46, 50],
         note: "Today the detector skips the issue and opens up to three draft pull requests itself.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/duplicate-code-detector.md?plain=1#L45-L50",
-      } }) +
-      box("nMerge", 1624, 540, "merge", { evidence: {
+      } })], box("nMerge", 1624, 540, "merge", { evidence: {
         kind: "markdown",
         title: "Real human merge",
         file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
@@ -12888,8 +13194,8 @@
         mark: [103],
         note: "A human maintainer, not the agent, decides when the fix merges.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L101-L103",
-      } });
-    g += dev("nDev", 1300, 540, { evidence: {
+      } })]];
+    g = [g, dev("nDev", 1300, 540, { evidence: {
       kind: "markdown",
       title: "Real review and refine",
       file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
@@ -12902,7 +13208,7 @@
       mark: [107],
       note: "The developer reviews the agent's pull requests and asks for tweaks before merging.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L105-L107",
-    } });
+    } })];
     // Measured: gh-aw [duplicate-code] issues filed by the Duplicate Code Detector, 7 Oct 2025 to 26 Oct 2026, and the merged PRs that closed them
     const DU_MONTHS = [
       [30, 17],
@@ -12919,7 +13225,14 @@
       [0, 0],
       [32, 10],
     ];
-    g += `<g class="du"><rect class="du-card" x="584" y="386" width="552" height="226" rx="14"/><text class="du-t" x="1118" y="410" text-anchor="end">FLOW ILLUSTRATIVE</text><g class="du-y1"><text class="du-t" x="602" y="410">MEASURED · ISSUES</text><text class="du-ax" x="602" y="430">7 Oct 2025 – 26 Oct 2026 (385 days) · snapshot 5 Dec 2026</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "du" })),
+      svgElement("rect", { class: "du-card", x: "584", y: "386", width: "552", height: "226", rx: "14" }),
+      svgElement("text", { class: "du-t", x: "1118", y: "410", "text-anchor": "end" }, "FLOW ILLUSTRATIVE"),
+      startGroup(svgElement("g", { class: "du-y1" })),
+      svgElement("text", { class: "du-t", x: "602", y: "410" }, "MEASURED · ISSUES"),
+      svgElement("text", { class: "du-ax", x: "602", y: "430" }, "7 Oct 2025 – 26 Oct 2026 (385 days) · snapshot 5 Dec 2026"),
+    ]];
     [
       ["211", "", "issues", "filed"],
       ["144", "p", "assigned", "to Copilot"],
@@ -12927,16 +13240,31 @@
       ["3.8 h", "", "median issue", "→ merge"],
     ].forEach(([n, c, a, b], k) => {
       const x = 653 + k * 138;
-      g += `<text class="du-n ${c}" x="${x}" y="472">${n}</text><text class="du-l" x="${x}" y="493">${a}</text><text class="du-l" x="${x}" y="509">${b}</text>`;
+      g = [g, [svgElement("text", { class: "du-n " + String(c), x: String(x), y: "472" }, n), svgElement("text", { class: "du-l", x: String(x), y: "493" }, a), svgElement("text", { class: "du-l", x: String(x), y: "509" }, b)]];
     });
     DU_MONTHS.forEach(([f, m], i) => {
       const x = 608 + i * 40;
-      g += `<rect class="du-b f" style="--i:${i}" x="${x}" y="${584 - f}" width="14" height="${f}" rx="2"/><rect class="du-b m" style="--i:${i}" x="${x + 16}" y="${584 - m}" width="14" height="${m}" rx="2"/>`;
+      g = [g, [svgElement("rect", { class: "du-b f", style: "--i:" + String(i), x: String(x), y: String(584 - f), width: "14", height: String(f), rx: "2" }), svgElement("rect", { class: "du-b m", style: "--i:" + String(i), x: String(x + 16), y: String(584 - m), width: "14", height: String(m), rx: "2" })]];
     });
-    g += `<line x1="602" y1="585" x2="1118" y2="585" stroke="#3d444d" stroke-width="2"/><text class="du-ax" x="602" y="602">Oct 2025</text><text class="du-ax" x="860" y="602" text-anchor="middle"><tspan fill="#ab7df8">▮</tspan> filed  <tspan fill="#3fb950">▮</tspan> merged · per month</text><text class="du-ax" x="1118" y="602" text-anchor="end">Oct 2026</text></g>`;
+    g = [g, [
+      svgElement("line", { x1: "602", y1: "585", x2: "1118", y2: "585", stroke: "#3d444d", "stroke-width": "2" }),
+      svgElement("text", { class: "du-ax", x: "602", y: "602" }, "Oct 2025"),
+      svgElement("text", { class: "du-ax", x: "860", y: "602", "text-anchor": "middle" },
+      svgElement("tspan", { fill: "#ab7df8" }, "▮"),
+      " filed  ",
+      svgElement("tspan", { fill: "#3fb950" }, "▮"),
+      " merged · per month"
+    ),
+      svgElement("text", { class: "du-ax", x: "1118", y: "602", "text-anchor": "end" }, "Oct 2026"),
+      endGroup,
+    ]];
     // Measured: the detector's own [duplicate-code] pull requests since the switch, oldest first (m merged, c closed unmerged, o open)
     const DU_PRS = "cmmmmmmmmmmcmoo";
-    g += `<g class="du-y2"><text class="du-t" x="602" y="410">MEASURED · DRAFT PRS</text><text class="du-ax" x="602" y="430">27 Oct – 4 Dec 2026 (39 days) · snapshot 5 Dec 2026</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "du-y2" })),
+      svgElement("text", { class: "du-t", x: "602", y: "410" }, "MEASURED · DRAFT PRS"),
+      svgElement("text", { class: "du-ax", x: "602", y: "430" }, "27 Oct – 4 Dec 2026 (39 days) · snapshot 5 Dec 2026"),
+    ]];
     [
       ["15", "p", "draft PRs", "opened"],
       ["11", "b", "merged", "of 15"],
@@ -12944,20 +13272,30 @@
       ["3.6 h", "", "median PR", "→ merge"],
     ].forEach(([n, c, a, b], k) => {
       const x = 653 + k * 138;
-      g += `<text class="du-n ${c}" x="${x}" y="472">${n}</text><text class="du-l" x="${x}" y="493">${a}</text><text class="du-l" x="${x}" y="509">${b}</text>`;
+      g = [g, [svgElement("text", { class: "du-n " + String(c), x: String(x), y: "472" }, n), svgElement("text", { class: "du-l", x: String(x), y: "493" }, a), svgElement("text", { class: "du-l", x: String(x), y: "509" }, b)]];
     });
     [...DU_PRS].forEach((s, i) => {
       const x = 612 + i * 33;
-      g += `<g class="du-u ${s}" style="--i:${i}"><rect x="${x}" y="534" width="26" height="26" rx="5"/><text x="${x + 13}" y="553">${s === "m" ? "✓" : s === "c" ? "✕" : "…"}</text></g>`;
+      g = [g, svgElement("g", { class: "du-u " + String(s), style: "--i:" + String(i) },
+        svgElement("rect", { x: String(x), y: "534", width: "26", height: "26", rx: "5" }),
+        svgElement("text", { x: String(x + 13), y: "553" }, s === "m" ? "✓" : s === "c" ? "✕" : "…")
+      )];
     });
-    g += `<line x1="602" y1="574" x2="1118" y2="574" stroke="#3d444d" stroke-width="2"/><text class="du-ax" x="602" y="596">27 Oct</text><text class="du-ax" x="860" y="596" text-anchor="middle">per PR · ✓ merged  ✕ closed  … open</text><text class="du-ax" x="1118" y="596" text-anchor="end">4 Dec</text></g></g>`;
-    g += `<g class="rpa-day">${ico("calendar", 30, 92, 26, "#ab7df8")}<text id="rpaDay" x="52" y="101">DAY 1</text></g>`;
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    g = [g, [
+      svgElement("line", { x1: "602", y1: "574", x2: "1118", y2: "574", stroke: "#3d444d", "stroke-width": "2" }),
+      svgElement("text", { class: "du-ax", x: "602", y: "596" }, "27 Oct"),
+      svgElement("text", { class: "du-ax", x: "860", y: "596", "text-anchor": "middle" }, "per PR · ✓ merged  ✕ closed  … open"),
+      svgElement("text", { class: "du-ax", x: "1118", y: "596", "text-anchor": "end" }, "4 Dec"),
+      endGroup,
+      endGroup,
+    ]];
+    g = [g, svgElement("g", { class: "rpa-day" }, ...deckChildren(ico("calendar", 30, 92, 26, "#ab7df8"), svgElement("text", { id: "rpaDay", x: "52", y: "101" }, "DAY 1")))];
+    g = [g, svgElement("circle", { class: "fm-dot mra-dot", r: "8" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg rpa-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id);
     const flow = aw.process({
       svg,
@@ -13083,11 +13421,18 @@
       DAY_UN = [1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 0, 1, 0, 3, 0, 1, 2, 1, 1, 1, 1, 0, 2, 2, 1, 1, 1, 1, 0];
     const panel = document.createElement("div");
     panel.className = "mfu-panel";
-    panel.innerHTML = `<div class="mfu-k">measured · merged PRs · 30 days</div><div class="mfu-win">15 Oct – 13 Nov 2026 · snapshot 14 Nov 2026</div>
-      <div class="mfu-big">1,263 <small>PRs merged · 42/day</small></div>
-      <div class="mfu-row">median <b>166</b> lines · <b>1h54m</b> to merge</div>
-      <svg viewBox="0 0 350 64">${DAY_ALL.map((v, i) => `<rect class="mfu-bar" style="--d:${0.3 + i * 0.03}s" x="${i * 11.7}" y="${50 - v * 0.6}" width="9" height="${v * 0.6}" rx="2"/>${DAY_UN[i] ? `<circle class="mfu-dot" style="--d:${1.3 + i * 0.03}s" cx="${i * 11.7 + 4.5}" cy="58" r="${2.5 + DAY_UN[i]}"/>` : ""}`).join("")}</svg>
-      <div class="mfu-leg"><i></i>unslop PRs merged on 25 of 30 days</div>`;
+    panel.replaceChildren(...deckChildren([
+      h("div", { class: "mfu-k" }, "measured · merged PRs · 30 days"),
+      h("div", { class: "mfu-win" }, "15 Oct – 13 Nov 2026 · snapshot 14 Nov 2026"),
+      "\n      ",
+      h("div", { class: "mfu-big" }, "1,263 ", h("small", {}, "PRs merged · 42/day")),
+      "\n      ",
+      h("div", { class: "mfu-row" }, "median ", h("b", {}, "166"), " lines · ", h("b", {}, "1h54m"), " to merge"),
+      "\n      ",
+      svgElement("svg", { viewBox: "0 0 350 64" }, ...deckChildren(DAY_ALL.map((v, i) => [svgElement("rect", { class: "mfu-bar", style: "--d:" + String(0.3 + i * 0.03) + "s", x: String(i * 11.7), y: String(50 - v * 0.6), width: "9", height: String(v * 0.6), rx: "2" }), DAY_UN[i] ? svgElement("circle", { class: "mfu-dot", style: "--d:" + String(1.3 + i * 0.03) + "s", cx: String(i * 11.7 + 4.5), cy: "58", r: String(2.5 + DAY_UN[i]) }) : ""]))),
+      "\n      ",
+      h("div", { class: "mfu-leg" }, h("i"), "unslop PRs merged on 25 of 30 days"),
+    ]));
     // a couple of synthetic slop specks per fast commit
     const SPECKS = Array.from({ length: B_N }, (_, i) =>
       i % 3 === 1
@@ -13097,29 +13442,67 @@
             [10, -26],
           ]
     );
-    let g = `<line class="us-main" x1="0" y1="${LA}" x2="1500" y2="${LA}"/><text class="us-mainl" x="0" y="${LA + 38}">main</text>
-      <line class="us-main" x1="0" y1="${LB}" x2="1500" y2="${LB}"/><text class="us-mainl" x="0" y="${LB + 38}">main</text>
-      <line class="us-div" x1="0" y1="300" x2="1700" y2="300"/>
-      <text class="us-lane" x="0" y="34">Slow · polished · nit after nit</text>
-      <text class="us-lane good" x="0" y="356">Fast · good enough · unslopped in the background</text><text class="us-diff" x="1500" y="356" text-anchor="end">each <tspan class="add">+40</tspan> <tspan class="del">−8</tspan></text>
-      ${Array.from({ length: A_N }, (_, k) => `<circle class="us-commit" id="usA${k}" cx="${A_X(k)}" cy="${LA}" r="26"/><circle class="us-slop" id="usAS${k}" cx="${A_X(k) + 26}" cy="${LA - 34}" r="11"/>`).join("")}
-      <g id="usCard"><g class="us-nit" id="usNit"><rect x="0" y="-80" width="290" height="44" rx="10"/><text id="usNitT" x="16" y="-50"></text></g>
-        <g class="us-card"><rect class="c" x="0" y="-20" width="350" height="104" rx="14"/>${ico("pr", 36, 32, 34, "#9198a1")}<text id="usPrN" x="68" y="14">PR #1</text><text class="us-round" id="usRound" x="68" y="42">round 0</text><text class="us-diff" x="68" y="70"><tspan class="add">+1,240</tspan> <tspan class="del">−380</tspan> · 46 files</text><circle cx="334" cy="-6" r="8" fill="#d29922"/></g></g>`;
+    let g = [
+      svgElement("line", { class: "us-main", x1: "0", y1: String(LA), x2: "1500", y2: String(LA) }),
+      svgElement("text", { class: "us-mainl", x: "0", y: String(LA + 38) }, "main"),
+      "\n      ",
+      svgElement("line", { class: "us-main", x1: "0", y1: String(LB), x2: "1500", y2: String(LB) }),
+      svgElement("text", { class: "us-mainl", x: "0", y: String(LB + 38) }, "main"),
+      "\n      ",
+      svgElement("line", { class: "us-div", x1: "0", y1: "300", x2: "1700", y2: "300" }),
+      "\n      ",
+      svgElement("text", { class: "us-lane", x: "0", y: "34" }, "Slow · polished · nit after nit"),
+      "\n      ",
+      svgElement("text", { class: "us-lane good", x: "0", y: "356" }, "Fast · good enough · unslopped in the background"),
+      svgElement("text", { class: "us-diff", x: "1500", y: "356", "text-anchor": "end" },
+      "each ",
+      svgElement("tspan", { class: "add" }, "+40"),
+      " ",
+      svgElement("tspan", { class: "del" }, "−8")
+    ),
+      "\n      ",
+      Array.from({ length: A_N }, (_, k) => [svgElement("circle", { class: "us-commit", id: "usA" + String(k), cx: String(A_X(k)), cy: String(LA), r: "26" }), svgElement("circle", { class: "us-slop", id: "usAS" + String(k), cx: String(A_X(k) + 26), cy: String(LA - 34), r: "11" })]),
+      "\n      ",
+      svgElement("g", { id: "usCard" },
+      svgElement("g", { class: "us-nit", id: "usNit" },
+        svgElement("rect", { x: "0", y: "-80", width: "290", height: "44", rx: "10" }),
+        svgElement("text", { id: "usNitT", x: "16", y: "-50" })
+      ),
+      "\n        ",
+      svgElement("g", { class: "us-card" }, ...deckChildren(svgElement("rect", { class: "c", x: "0", y: "-20", width: "350", height: "104", rx: "14" }), ico("pr", 36, 32, 34, "#9198a1"), svgElement("text", { id: "usPrN", x: "68", y: "14" }, "PR #1"), svgElement("text", { class: "us-round", id: "usRound", x: "68", y: "42" }, "round 0"), svgElement("text", { class: "us-diff", x: "68", y: "70" }, svgElement("tspan", { class: "add" }, "+1,240"), " ", svgElement("tspan", { class: "del" }, "−380"), " · 46 files"), svgElement("circle", { cx: "334", cy: "-6", r: "8", fill: "#d29922" })))
+    ),
+    ];
     for (let i = 0; i < B_N; i++) {
       const x = B_X(i);
-      g += `<g transform="translate(${x - 20},${LB - 112})"><g class="us-pr" id="usP${i}"><rect x="0" y="0" width="40" height="40" rx="8"/>${ico("pr", 20, 20, 22, "#e6edf3")}${aw.badge({ x: 38, y: 2, r: 9, dy: 0 })}</g></g>`;
-      g += `<circle class="us-commit" id="usC${i}" cx="${x}" cy="${LB}" r="11"/>`;
-      SPECKS[i].forEach(([dx, dy], j) => (g += `<circle class="us-slop" id="usS${i}_${j}" cx="${x + dx}" cy="${LB + dy}" r="5"/>`));
+      g = [g, svgElement("g", { transform: "translate(" + String(x - 20) + "," + String(LB - 112) + ")" },
+        svgElement("g", { class: "us-pr", id: "usP" + String(i) }, ...deckChildren(svgElement("rect", { x: "0", y: "0", width: "40", height: "40", rx: "8" }), ico("pr", 20, 20, 22, "#e6edf3"), aw.badge({ x: 38, y: 2, r: 9, dy: 0 })))
+      )];
+      g = [g, svgElement("circle", { class: "us-commit", id: "usC" + String(i), cx: String(x), cy: String(LB), r: "11" })];
+      SPECKS[i].forEach(([dx, dy], j) => (g = [g, svgElement("circle", { class: "us-slop", id: "usS" + String(i) + "_" + String(j), cx: String(x + dx), cy: String(LB + dy), r: "5" })]));
     }
-    g += `<g class="us-chomp" id="usChomp">${aw.badge({ x: 0, y: LB, r: 30, engine: AG })}<text x="0" y="${LB - 44}">daily improvers</text></g>
-      <text class="us-bots" x="0" y="${LB + 100}">${UNSLOP.map(([n, c]) => `${n} <tspan class="n">${c}</tspan>`).join(" · ")}</text>
-      <text class="us-meas" x="0" y="${LB + 132}">MEASURED · improver PRs, all time · 26 Sep 2025 – 12 Nov 2026 · 427 merged, +34,691 −44,700 · lanes illustrative</text>
-      <text class="us-num" id="usNA" x="1620" y="${LA - 50}">0%</text><text class="us-cap" x="1620" y="${LA - 16}">of feature</text><text class="us-cap" id="usMA" x="1620" y="${LA + 16}"></text><text class="us-cap bad" id="usCA" x="1620" y="${LA + 44}"></text>
-      <text class="us-num" id="usNB" x="1620" y="${LB - 50}">0%</text><text class="us-cap" x="1620" y="${LB - 16}">of feature</text><text class="us-cap" id="usMB" x="1620" y="${LB + 16}"></text><text class="us-cap ok" id="usCB" x="1620" y="${LB + 44}"></text>`;
+    g = [g, [
+      svgElement("g", { class: "us-chomp", id: "usChomp" }, ...deckChildren(aw.badge({ x: 0, y: LB, r: 30, engine: AG }), svgElement("text", { x: "0", y: String(LB - 44) }, "daily improvers"))),
+      "\n      ",
+      svgElement("text", { class: "us-bots", x: "0", y: String(LB + 100) }, ...deckChildren(UNSLOP.map(([n, c]) => [n, " ", svgElement("tspan", { class: "n" }, c)]).flatMap((nodes, i) => i ? [" · ", nodes] : [nodes]))),
+      "\n      ",
+      svgElement("text", { class: "us-meas", x: "0", y: String(LB + 132) },
+      "MEASURED · improver PRs, all time · 26 Sep 2025 – 12 Nov 2026 · 427 merged, +34,691 −44,700 · lanes illustrative"
+    ),
+      "\n      ",
+      svgElement("text", { class: "us-num", id: "usNA", x: "1620", y: String(LA - 50) }, "0%"),
+      svgElement("text", { class: "us-cap", x: "1620", y: String(LA - 16) }, "of feature"),
+      svgElement("text", { class: "us-cap", id: "usMA", x: "1620", y: String(LA + 16) }),
+      svgElement("text", { class: "us-cap bad", id: "usCA", x: "1620", y: String(LA + 44) }),
+      "\n      ",
+      svgElement("text", { class: "us-num", id: "usNB", x: "1620", y: String(LB - 50) }, "0%"),
+      svgElement("text", { class: "us-cap", x: "1620", y: String(LB - 16) }, "of feature"),
+      svgElement("text", { class: "us-cap", id: "usMB", x: "1620", y: String(LB + 16) }),
+      svgElement("text", { class: "us-cap ok", id: "usCB", x: "1620", y: String(LB + 44) }),
+    ]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "us-svg");
     svg.setAttribute("viewBox", "0 0 1700 660");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id);
     const card = $("usCard"),
       nit = $("usNit"),
@@ -14408,18 +14791,14 @@
       [99, 616, "#db6d28"],
     ];
     const ico = (n, x, y, sz, fill = null) => aw.icon(n, x, y, sz, fill);
-    const sparkle = (x, y, r, fill) => `<path transform="translate(${x},${y}) scale(${r / 14})" fill="${fill}" d="M0,-14 C1.5,-4 4,-1.5 14,0 C4,1.5 1.5,4 0,14 C-1.5,4 -4,1.5 -14,0 C-4,-1.5 -1.5,-4 0,-14Z"/>`;
+    const sparkle = (x, y, r, fill) => svgElement("path", { transform: "translate(" + String(x) + "," + String(y) + ") scale(" + String(r / 14) + ")", fill: String(fill), d: "M0,-14 C1.5,-4 4,-1.5 14,0 C4,1.5 1.5,4 0,14 C-1.5,4 -4,1.5 -14,0 C-4,-1.5 -1.5,-4 0,-14Z" });
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 950 700");
-    svg.innerHTML =
-      `<defs><marker id="bstArr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path data-cracktro-arrow="ignore" d="M0,0 L10,5 L0,10 z" fill="#c9d1d9"/></marker></defs>` +
-      `<path class="bst-wire" d="M944,430 H712" marker-end="url(#bstArr)"/>` +
-      `<path class="bst-wire" d="M370,224 V112" marker-end="url(#bstArr)"/>` +
-      `<path class="bst-wire" d="M540,52 H944" marker-end="url(#bstArr)"/>` +
-      `<text class="bst-wl" x="826" y="412">request</text><text class="bst-wl" x="826" y="34">reply</text>` +
-      `<rect class="bst-model" x="210" y="4" width="320" height="96" rx="18"/>${sparkle(290, 52, 18, "#d2a8ff")}<text class="bst-mn" x="322" y="63">Model</text>` +
-      `<rect class="bst-px" x="40" y="230" width="660" height="410" rx="28"/>${ico("shieldCheck", 92, 284, 38, "#e3b341")}<text class="bst-pn" x="126" y="295">AWF API proxy</text>` +
-      `<rect class="bst-bay" x="240" y="362" width="260" height="136" rx="16"/>`;
+    svg.replaceChildren(...deckChildren([[[[[[[svgElement("defs", {},
+        svgElement("marker", { id: "bstArr", viewBox: "0 0 10 10", refX: "7", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto" },
+          svgElement("path", { "data-cracktro-arrow": "ignore", d: "M0,0 L10,5 L0,10 z", fill: "#c9d1d9" })
+        )
+      ), svgElement("path", { class: "bst-wire", d: "M944,430 H712", "marker-end": "url(#bstArr)" })], svgElement("path", { class: "bst-wire", d: "M370,224 V112", "marker-end": "url(#bstArr)" })], svgElement("path", { class: "bst-wire", d: "M540,52 H944", "marker-end": "url(#bstArr)" })], [svgElement("text", { class: "bst-wl", x: "826", y: "412" }, "request"), svgElement("text", { class: "bst-wl", x: "826", y: "34" }, "reply")]], [svgElement("rect", { class: "bst-model", x: "210", y: "4", width: "320", height: "96", rx: "18" }), sparkle(290, 52, 18, "#d2a8ff"), svgElement("text", { class: "bst-mn", x: "322", y: "63" }, "Model")]], [svgElement("rect", { class: "bst-px", x: "40", y: "230", width: "660", height: "410", rx: "28" }), ico("shieldCheck", 92, 284, 38, "#e3b341"), svgElement("text", { class: "bst-pn", x: "126", y: "295" }, "AWF API proxy")]], svgElement("rect", { class: "bst-bay", x: "240", y: "362", width: "260", height: "136", rx: "16" })]));
     const stat = h("b", { class: "bst-st" }, "forward");
     const lamps = LAMPS.map(([p, x, c]) => h("span", { class: "bst-lamp", "--c": c, style: { left: `${x}px` } }, `${p}%`));
     const pk = h("div", { class: "bst-pk" }, h("i", {}), h("i", {}), h("i", {}), h("i", {}), h("b", {}, "+ notice"));
@@ -14887,7 +15266,7 @@
       const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       s.setAttribute("class", cls);
       s.setAttribute("viewBox", vb);
-      s.innerHTML = inner;
+      s.replaceChildren(...deckChildren(inner));
       return s;
     };
 
@@ -14901,14 +15280,17 @@
         [x1, y1] = pt(a1, GR);
       return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${GR} ${GR} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
     };
-    let gs = `<path class="mr-track" d="${arc(180, 0)}"/>`;
+    let gs = svgElement("path", { class: "mr-track", d: String(arc(180, 0)) });
     ZONES.forEach(([lab, , c, mid], i) => {
       const [lx, ly] = pt(mid, 164);
-      gs += `<path class="mr-z" d="${arc(180 - i * 60 - (i ? 1.5 : 0), 120 - i * 60 + (i < 2 ? 1.5 : 0))}" stroke="${c}" style="color:${c}"/>`;
-      gs += `<text class="mr-zl" x="${lx.toFixed(1)}" y="${(ly + 6).toFixed(1)}" fill="${c}">${lab}</text>`;
+      gs = [gs, svgElement("path", { class: "mr-z", d: String(arc(180 - i * 60 - (i ? 1.5 : 0), 120 - i * 60 + (i < 2 ? 1.5 : 0))), stroke: String(c), style: "color:" + String(c) })];
+      gs = [gs, svgElement("text", { class: "mr-zl", x: String(lx.toFixed(1)), y: String((ly + 6).toFixed(1)), fill: String(c) }, lab)];
     });
-    gs += `<g class="mr-needle"><path d="M${GX - 5} ${GY}L${GX} ${GY - 112}L${GX + 5} ${GY}Z"/><circle cx="${GX}" cy="${GY}" r="13"/></g>`;
-    gs += `<text class="mr-read" x="${GX}" y="${GY + 46}"></text><text class="mr-read2" x="${GX}" y="${GY + 66}"></text>`;
+    gs = [gs, svgElement("g", { class: "mr-needle" },
+      svgElement("path", { d: "M" + String(GX - 5) + " " + String(GY) + "L" + String(GX) + " " + String(GY - 112) + "L" + String(GX + 5) + " " + String(GY) + "Z" }),
+      svgElement("circle", { cx: String(GX), cy: String(GY), r: "13" })
+    )];
+    gs = [gs, [svgElement("text", { class: "mr-read", x: String(GX), y: String(GY + 46) }), svgElement("text", { class: "mr-read2", x: String(GX), y: String(GY + 66) })]];
     const gauge = svgOf("mr-gauge", "0 0 380 270", gs);
     const zones = [...gauge.querySelectorAll(".mr-z")],
       zlabs = [...gauge.querySelectorAll(".mr-zl")],
@@ -14963,12 +15345,12 @@
     );
 
     // measured results: the day-by-day cost strip, with the switch to model: router on day 0
-    let ss = `<line x1="0" y1="25" x2="544" y2="25"/>`;
+    let ss = svgElement("line", { x1: "0", y1: "25", x2: "544", y2: "25" });
     DAYS.forEach((v, i) => {
-      ss += `<rect class="${i < 14 ? "pre" : "post"}" x="${(i * 23.6).toFixed(1)}" y="${(125 - v * 100).toFixed(1)}" width="18" height="${(v * 100).toFixed(1)}" rx="3" style="--i:${i}"/>`;
+      ss = [ss, svgElement("rect", { class: String(i < 14 ? "pre" : "post"), x: String((i * 23.6).toFixed(1)), y: String((125 - v * 100).toFixed(1)), width: "18", height: String((v * 100).toFixed(1)), rx: "3", style: "--i:" + String(i) })];
     });
-    ss += `<line class="mk" x1="327.6" y1="6" x2="327.6" y2="128"/><text class="mk" x="336" y="46">model: router</text>`;
-    ss += `<text x="0" y="148">two weeks before</text><text x="336" y="148">after</text>`;
+    ss = [ss, [svgElement("line", { class: "mk", x1: "327.6", y1: "6", x2: "327.6", y2: "128" }), svgElement("text", { class: "mk", x: "336", y: "46" }, "model: router")]];
+    ss = [ss, [svgElement("text", { x: "0", y: "148" }, "two weeks before"), svgElement("text", { x: "336", y: "148" }, "after")]];
     const big = h("b", {}, "0%");
     const proof = h(
       "div",
@@ -15426,8 +15808,10 @@
     };
 
     const GLYPHS =
-      '<svg class="j" viewBox="0 0 24 24"><path d="M12 4v15M8 19h8M4.5 7h15M4.5 7 2 13M4.5 7 7 13M19.5 7 17 13M19.5 7 22 13"/><path class="pan" d="M1.5 13h6a3 3 0 0 1-6 0ZM16.5 13h6a3 3 0 0 1-6 0Z"/></svg>' +
-      '<svg class="v" viewBox="0 0 24 24"><path data-cracktro-arrow="ignore" d="M5 12.5l4.6 4.6L19 7.5"/></svg><svg class="x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>';
+      [svgElement("svg", { class: "j", viewBox: "0 0 24 24" },
+        svgElement("path", { d: "M12 4v15M8 19h8M4.5 7h15M4.5 7 2 13M4.5 7 7 13M19.5 7 17 13M19.5 7 22 13" }),
+        svgElement("path", { class: "pan", d: "M1.5 13h6a3 3 0 0 1-6 0ZM16.5 13h6a3 3 0 0 1-6 0Z" })
+      ), [svgElement("svg", { class: "v", viewBox: "0 0 24 24" }, svgElement("path", { "data-cracktro-arrow": "ignore", d: "M5 12.5l4.6 4.6L19 7.5" })), svgElement("svg", { class: "x", viewBox: "0 0 24 24" }, svgElement("path", { d: "M7 7l10 10M17 7L7 17" }))]];
     const router = h("div", { class: "ar-router", style: { left: `${ROUTER.x}px`, top: `${ROUTER.y - 46}px` } }, "Router");
     // one wire from the router to each pick's card, drawn as that pick flies out, and a faint one to the rest of its ranking
     const wirePath = (rank, y1) => {
@@ -15439,10 +15823,7 @@
     const wireLayer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     wireLayer.setAttribute("class", "ar-wires");
     wireLayer.setAttribute("viewBox", "0 0 1920 1080");
-    wireLayer.innerHTML =
-      ROW.map((top, m) => `<path class="ar-wire pre" pathLength="1" d="${wirePath(m, top + 50)}"/>`).join("") +
-      `<path class="ar-ghost-wire" d="${wirePath(3, GHOST.y + GHOST.h / 2)}"/>` +
-      `<rect class="ar-ghost-box" x="${CARD.x + 1}" y="${GHOST.y + 1}" width="${CARD.w - 2}" height="${GHOST.h - 2}" rx="15" pathLength="64"/>`;
+    wireLayer.replaceChildren(...deckChildren([[ROW.map((top, m) => svgElement("path", { class: "ar-wire pre", pathLength: "1", d: String(wirePath(m, top + 50)) })), svgElement("path", { class: "ar-ghost-wire", d: String(wirePath(3, GHOST.y + GHOST.h / 2)) })], svgElement("rect", { class: "ar-ghost-box", x: String(CARD.x + 1), y: String(GHOST.y + 1), width: String(CARD.w - 2), height: String(GHOST.h - 2), rx: "15", pathLength: "64" })]));
     const wires = [...wireLayer.querySelectorAll(".ar-wire")];
     // the rest of the router's ranking: never among the picks, so they never get a run
     const ghost = h(
@@ -15453,7 +15834,7 @@
     const lanes = ROW.map(top => h("i", { class: "ar-lane pre", style: { left: `${X0 - 14}px`, top: `${top + 12}px`, width: `${CW * COLS + 28}px` } }));
     const tiles = [...RUNS].map((run, i) => {
       const tile = h("b", { class: "ar-tile", style: { left: `${colX(i) - 27}px`, top: `${ROW[laneOf(run)] + 23}px` } });
-      tile.innerHTML = GLYPHS;
+      tile.replaceChildren(...deckChildren(GLYPHS));
       return tile;
     });
     // one card per pick, numbered in the router's order and flown out of the router: model, reasoning effort, price, then its
@@ -15503,7 +15884,7 @@
     const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     chart.setAttribute("class", "ar-chart pre");
     chart.setAttribute("viewBox", "0 0 1920 1080");
-    const ticks = [0, 10, 20, 30, 40].map(v => `<path class="ar-axis" d="M${X0 - 24} ${y(v)}h10"/><text class="ar-tick" x="${X0 - 32}" y="${y(v)}">$${v}</text>`).join("");
+    const ticks = [0, 10, 20, 30, 40].map(v => [svgElement("path", { class: "ar-axis", d: "M" + String(X0 - 24) + " " + String(y(v)) + "h10" }), svgElement("text", { class: "ar-tick", x: String(X0 - 32), y: String(y(v)) }, "$", v)]);
     // the time arrow over the lanes, after its label (mono, so the label's width is known)
     const TIME_Y = ROW[0] - 14,
       T0 = X0 - 14,
@@ -15511,15 +15892,23 @@
     // the key, in the plot's top-left corner: neither running total gets that high in the first runs
     const KX = X0 + 18,
       KY = y(VMAX) + 10;
-    chart.innerHTML =
-      `<g class="ar-time"><text x="${T0}" y="${TIME_Y}">RUNS OVER TIME</text><path d="M${T0 + 190} ${TIME_Y}H${T1}M${T1 - 10} ${TIME_Y - 6}L${T1} ${TIME_Y}L${T1 - 10} ${TIME_Y + 6}"/></g>` +
-      `<path class="ar-axis" d="M${X0 - 14} ${y(VMAX)}V${BASE}H${X0 + CW * COLS}"/>${ticks}<text class="ar-ytitle" x="${X0 - 14}" y="${y(VMAX) - 24}">TOTAL COST</text>` +
-      `<g class="ar-key"><path class="a" d="M${KX} ${KY}h48"/><text x="${KX + 62}" y="${KY}">Adaptive routing</text>` +
-      `<path class="s" d="M${KX} ${KY + 32}h48"/><text x="${KX + 62}" y="${KY + 32}">Static routing, always ${MODELS[0].name}</text></g>` +
-      `<text class="ar-runs" x="${X0 + CW * COLS}" y="${BASE + 36}">RUNS →</text><path class="ar-ls"/><path class="ar-la"/>` +
-      `<g class="ar-ends"><circle class="s" r="6"/><circle class="a" r="8"/><text class="s"/><text class="a"/></g>` +
-      `<g class="ar-delta"><path d="M${XB} ${y(lastS)}h12V${y(lastA)}h-12"/><text x="${XB + 28}" y="${(y(lastA) + y(lastS)) / 2 - 8}">−${Math.round((1 - lastA / lastS) * 100)}%</text>` +
-      `<text class="u" x="${XB + 30}" y="${(y(lastA) + y(lastS)) / 2 + 30}">COST</text></g>`;
+    chart.replaceChildren(...deckChildren([[[[[[[svgElement("g", { class: "ar-time" },
+        svgElement("text", { x: String(T0), y: String(TIME_Y) }, "RUNS OVER TIME"),
+        svgElement("path", { d: "M" + String(T0 + 190) + " " + String(TIME_Y) + "H" + String(T1) + "M" + String(T1 - 10) + " " + String(TIME_Y - 6) + "L" + String(T1) + " " + String(TIME_Y) + "L" + String(T1 - 10) + " " + String(TIME_Y + 6) })
+      ), [
+        svgElement("path", { class: "ar-axis", d: "M" + String(X0 - 14) + " " + String(y(VMAX)) + "V" + String(BASE) + "H" + String(X0 + CW * COLS) }),
+        ticks,
+        svgElement("text", { class: "ar-ytitle", x: String(X0 - 14), y: String(y(VMAX) - 24) }, "TOTAL COST"),
+      ]], [startGroup(svgElement("g", { class: "ar-key" })), svgElement("path", { class: "a", d: "M" + String(KX) + " " + String(KY) + "h48" }), svgElement("text", { x: String(KX + 62), y: String(KY) }, "Adaptive routing")]], [svgElement("path", { class: "s", d: "M" + String(KX) + " " + String(KY + 32) + "h48" }), svgElement("text", { x: String(KX + 62), y: String(KY + 32) }, "Static routing, always ", MODELS[0].name), endGroup]], [svgElement("text", { class: "ar-runs", x: String(X0 + CW * COLS), y: String(BASE + 36) }, "RUNS →"), svgElement("path", { class: "ar-ls" }), svgElement("path", { class: "ar-la" })]], svgElement("g", { class: "ar-ends" },
+        svgElement("circle", { class: "s", r: "6" }),
+        svgElement("circle", { class: "a", r: "8" }),
+        svgElement("text", { class: "s" }),
+        svgElement("text", { class: "a" })
+      )], [
+        startGroup(svgElement("g", { class: "ar-delta" })),
+        svgElement("path", { d: "M" + String(XB) + " " + String(y(lastS)) + "h12V" + String(y(lastA)) + "h-12" }),
+        svgElement("text", { x: String(XB + 28), y: String((y(lastA) + y(lastS)) / 2 - 8) }, "−", Math.round((1 - lastA / lastS) * 100), "%"),
+      ]], [svgElement("text", { class: "u", x: String(XB + 30), y: String((y(lastA) + y(lastS)) / 2 + 30) }, "COST"), endGroup]]));
     const lineS = chart.querySelector(".ar-ls"),
       lineA = chart.querySelector(".ar-la"),
       ends = chart.querySelector(".ar-ends"),
@@ -15782,7 +16171,6 @@
     resetIndex();
     const VW = 1620,
       VH = 648;
-    const esc = aw.esc;
     // illustrative numbers, kept consistent: 34 agent turns, 24 only gather data (audit: int((1 - 10/34) * 100) = 70%)
     const TURNS = 34,
       FETCH = 24,
@@ -15814,85 +16202,138 @@
       detY = i => 180 + i * 38,
       agY = i => 396 + i * 38,
       agMY = i => 480 + i * 38;
-    let g = `<defs>${aw.arrow("dtoG", "#d29922")}${aw.arrow("dtoB", "#4493f8")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.arrow("dtoG", "#d29922"), aw.arrow("dtoB", "#4493f8")));
+    g = [g, aw.lanes(
       [
         [0, 560, "RUN HISTORY"],
         [560, 1100, "WORKFLOW"],
         [1100, VW, "NEXT RUN"],
       ],
       { id: "dtoLane", width: VW, height: VH }
-    );
-    g += `<path class="fm-wire" id="dtoW0" d="M544 520 C 570 520, 564 220, 590 220" stroke="#d29922" marker-end="url(#dtoG)"/>`;
-    g += `<path class="fm-wire b" id="dtoW1" d="M1068 220 C 1096 220, 1092 280, 1118 280" marker-end="url(#dtoB)"/>`;
+    )];
+    g = [g, svgElement("path", { class: "fm-wire", id: "dtoW0", d: "M544 520 C 570 520, 564 220, 590 220", stroke: "#d29922", "marker-end": "url(#dtoG)" })];
+    g = [g, svgElement("path", { class: "fm-wire b", id: "dtoW1", d: "M1068 220 C 1096 220, 1092 280, 1118 280", "marker-end": "url(#dtoB)" })];
     // history: one bar per agent turn; the data-gathering turns have the same shape in every run, the reasoning does not
-    g += `<g class="sfl-box" id="dtoHist"><rect class="sfl-card" x="16" y="76" width="528" height="334" rx="12"/><text class="sfl-title" x="32" y="104">daily-pr-summary · 6 of 30 runs</text><g class="dto-tag"><rect x="400" y="86" width="128" height="26" rx="13"/><text x="464" y="104">ILLUSTRATIVE</text></g>`;
-    g += `<rect class="dto-band" id="dtoBand" x="88" y="116" width="300" height="250" rx="8"/>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sfl-box", id: "dtoHist" })),
+      svgElement("rect", { class: "sfl-card", x: "16", y: "76", width: "528", height: "334", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "32", y: "104" }, "daily-pr-summary · 6 of 30 runs"),
+      svgElement("g", { class: "dto-tag" },
+      svgElement("rect", { x: "400", y: "86", width: "128", height: "26", rx: "13" }),
+      svgElement("text", { x: "464", y: "104" }, "ILLUSTRATIVE")
+    ),
+    ]];
+    g = [g, svgElement("rect", { class: "dto-band", id: "dtoBand", x: "88", y: "116", width: "300", height: "250", rx: "8" })];
     RUNS.forEach((id, r) => {
       const y = rowY(r);
-      g += `<text class="dto-id" x="30" y="${y + 8}">${id}</text>`;
+      g = [g, svgElement("text", { class: "dto-id", x: "30", y: String(y + 8) }, id)];
       for (let j = 0; j < TURNS; j++) {
         const ht = j < FETCH ? fetchH(j) : thinkH(j, r);
-        g += `<rect class="dto-b" data-j="${j}" x="${barX(j)}" y="${y + 10 - ht}" width="8" height="${ht}" rx="1.5"/>`;
+        g = [g, svgElement("rect", { class: "dto-b", "data-j": String(j), x: String(barX(j)), y: String(y + 10 - ht), width: "8", height: String(ht), rx: "1.5" })];
       }
     });
-    g += `<text class="dto-lab dto-pop" id="dtoL0" x="298" y="394" fill="#c297ff">34 agent turns per run · all agentic</text>`;
-    g += `<text class="dto-lab dto-pop" id="dtoL1" x="238" y="394" fill="#e3b341">same 24 calls · every run</text>`;
-    g += `<text class="dto-lab dto-pop" id="dtoL2" x="446" y="394" fill="#c297ff">reasoning</text></g>`;
+    g = [g, svgElement("text", { class: "dto-lab dto-pop", id: "dtoL0", x: "298", y: "394", fill: "#c297ff" }, "34 agent turns per run · all agentic")];
+    g = [g, svgElement("text", { class: "dto-lab dto-pop", id: "dtoL1", x: "238", y: "394", fill: "#e3b341" }, "same 24 calls · every run")];
+    g = [g, [svgElement("text", { class: "dto-lab dto-pop", id: "dtoL2", x: "446", y: "394", fill: "#c297ff" }, "reasoning"), endGroup]];
     // audit reads the history and names the pattern
-    g += `<g class="dto-pop" id="dtoAuditP"><g class="sfl-box" id="dtoAudit"><rect class="sfl-card" x="16" y="426" width="528" height="206" rx="12"/><text class="sfl-title" x="32" y="454">gh aw audit · 30 runs</text>`;
-    FINDS.forEach(([c, t], i) => (g += `<text class="${c} dto-pop" id="dtoF${i}" x="32" y="${500 + i * 40}">${esc(t)}</text>`));
-    g += `<text class="dto-f3 dto-pop" id="dtoF3" x="32" y="612" fill="#79c0ff">→ move data fetching to steps:</text></g></g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "dto-pop", id: "dtoAuditP" })),
+      startGroup(svgElement("g", { class: "sfl-box", id: "dtoAudit" })),
+      svgElement("rect", { class: "sfl-card", x: "16", y: "426", width: "528", height: "206", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "32", y: "454" }, "gh aw audit · 30 runs"),
+    ]];
+    FINDS.forEach(([c, t], i) => (g = [g, svgElement("text", { class: String(c) + " dto-pop", id: "dtoF" + String(i), x: "32", y: String(500 + i * 40) }, t)]));
+    g = [g, [svgElement("text", { class: "dto-f3 dto-pop", id: "dtoF3", x: "32", y: "612", fill: "#79c0ff" }, "→ move data fetching to steps:"), endGroup, endGroup]];
     // the workflow: deterministic steps: on top, the agent's prompt below
-    g += `<g class="sfl-box" id="dtoWf"><rect class="sfl-card" x="576" y="76" width="508" height="556" rx="12"/><text class="sfl-title" x="592" y="104">daily-pr-summary.md</text>`;
-    g += `<g class="dto-sec det" id="dtoDet"><rect x="592" y="120" width="476" height="200" rx="10"/><text x="608" y="144">steps: · deterministic · 0 tokens</text></g>`;
-    g += `<g class="dto-sec ag" id="dtoAg"><rect x="592" y="336" width="476" height="282" rx="10"/><text id="dtoAgT" x="608" y="360">prompt · agent runs every line</text></g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sfl-box", id: "dtoWf" })),
+      svgElement("rect", { class: "sfl-card", x: "576", y: "76", width: "508", height: "556", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "592", y: "104" }, "daily-pr-summary.md"),
+    ]];
+    g = [g, svgElement("g", { class: "dto-sec det", id: "dtoDet" },
+      svgElement("rect", { x: "592", y: "120", width: "476", height: "200", rx: "10" }),
+      svgElement("text", { x: "608", y: "144" }, "steps: · deterministic · 0 tokens")
+    )];
+    g = [g, svgElement("g", { class: "dto-sec ag", id: "dtoAg" },
+      svgElement("rect", { x: "592", y: "336", width: "476", height: "282", rx: "10" }),
+      svgElement("text", { id: "dtoAgT", x: "608", y: "360" }, "prompt · agent runs every line")
+    )];
     // the file steps: leave for the agent
-    g += `<g class="dto-file" id="dtoFile"><rect x="606" y="378" width="448" height="62" rx="8"/><text class="fp" x="620" y="402">/tmp/gh-aw/agent/areas.json</text><text class="tg" x="1042" y="401">FILE</text><text class="fj" x="620" y="428">{"cli": [{"pr": 1912, "title": "…"}, …], …}</text></g>`;
+    g = [g, svgElement("g", { class: "dto-file", id: "dtoFile" },
+      svgElement("rect", { x: "606", y: "378", width: "448", height: "62", rx: "8" }),
+      svgElement("text", { class: "fp", x: "620", y: "402" }, "/tmp/gh-aw/agent/areas.json"),
+      svgElement("text", { class: "tg", x: "1042", y: "401" }, "FILE"),
+      svgElement("text", { class: "fj", x: "620", y: "428" }, "{\"cli\": [{\"pr\": 1912, \"title\": \"…\"}, …], …}")
+    )];
     PLAN.forEach(([p, c], i) => {
-      g += `<g class="dto-row" id="dtoP${i}" style="transform: translate(0px, ${agY(i)}px)"><rect x="606" y="-20" width="448" height="32" rx="6"/><text class="p" x="620" y="2">${esc(p)}</text><text class="c" x="620" y="2">${esc(c)}</text><text class="tg" x="1042" y="1">AGENT</text></g>`;
+      g = [g, svgElement("g", { class: "dto-row", id: "dtoP" + String(i), style: "transform: translate(0px, " + String(agY(i)) + "px)" },
+        svgElement("rect", { x: "606", y: "-20", width: "448", height: "32", rx: "6" }),
+        svgElement("text", { class: "p", x: "620", y: "2" }, p),
+        svgElement("text", { class: "c", x: "620", y: "2" }, c),
+        svgElement("text", { class: "tg", x: "1042", y: "1" }, "AGENT")
+      )];
     });
-    g += `</g>`;
+    g = [g, endGroup];
     // the next run: same inputs, fewer tokens, on one shared scale from zero
-    g += `<g class="sfl-box" id="dtoRes"><rect class="sfl-card" x="1116" y="76" width="488" height="556" rx="12"/><text class="sfl-title" x="1132" y="104">tokens per run</text>`;
-    g += `<g class="dto-tag"><rect x="1462" y="86" width="128" height="26" rx="13"/><text x="1526" y="104">ILLUSTRATIVE</text></g>`;
-    g += `<text class="dto-mlab" x="1136" y="160">before · every line agentic</text><text class="dto-mv" x="1584" y="160" text-anchor="end">${TOK0}k</text>`;
-    g += `<rect x="1136" y="174" width="${BW}" height="30" rx="6" fill="#8957e5"/>`;
-    g += `<g class="dto-pop" id="dtoAfterRow"><text class="dto-mlab" x="1136" y="256">after · steps: + agent</text><text class="dto-q" id="dtoAfterV" x="1584" y="256" text-anchor="end">?</text>`;
-    g += `<rect x="1136" y="270" width="${BW}" height="30" rx="6" fill="#ffffff0d"/>`;
-    g += `<rect class="dto-pop" id="dtoSaved" x="${1136 + AW}" y="270" width="${BW - AW}" height="30" rx="6" fill="#d2992214" stroke="#d29922" stroke-width="2" stroke-dasharray="6 5"/>`;
-    g += `<rect id="dtoAfter" x="1136" y="270" width="0" height="30" rx="6" fill="#8957e5"/></g>`;
-    g += `<g class="dto-pop" id="dtoPeak"><text class="dto-pk" x="1360" y="440">−71%</text><text class="dto-pc" x="1360" y="482">fewer tokens · same inputs</text>`;
-    g += `<text class="dto-turns" x="1360" y="560">34 → 10 agent turns</text></g></g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sfl-box", id: "dtoRes" })),
+      svgElement("rect", { class: "sfl-card", x: "1116", y: "76", width: "488", height: "556", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "1132", y: "104" }, "tokens per run"),
+    ]];
+    g = [g, svgElement("g", { class: "dto-tag" },
+      svgElement("rect", { x: "1462", y: "86", width: "128", height: "26", rx: "13" }),
+      svgElement("text", { x: "1526", y: "104" }, "ILLUSTRATIVE")
+    )];
+    g = [g, [svgElement("text", { class: "dto-mlab", x: "1136", y: "160" }, "before · every line agentic"), svgElement("text", { class: "dto-mv", x: "1584", y: "160", "text-anchor": "end" }, TOK0, "k")]];
+    g = [g, svgElement("rect", { x: "1136", y: "174", width: String(BW), height: "30", rx: "6", fill: "#8957e5" })];
+    g = [g, [
+      startGroup(svgElement("g", { class: "dto-pop", id: "dtoAfterRow" })),
+      svgElement("text", { class: "dto-mlab", x: "1136", y: "256" }, "after · steps: + agent"),
+      svgElement("text", { class: "dto-q", id: "dtoAfterV", x: "1584", y: "256", "text-anchor": "end" }, "?"),
+    ]];
+    g = [g, svgElement("rect", { x: "1136", y: "270", width: String(BW), height: "30", rx: "6", fill: "#ffffff0d" })];
+    g = [g, svgElement("rect", { class: "dto-pop", id: "dtoSaved", x: String(1136 + AW), y: "270", width: String(BW - AW), height: "30", rx: "6", fill: "#d2992214", stroke: "#d29922", "stroke-width": "2", "stroke-dasharray": "6 5" })];
+    g = [g, [svgElement("rect", { id: "dtoAfter", x: "1136", y: "270", width: "0", height: "30", rx: "6", fill: "#8957e5" }), endGroup]];
+    g = [g, [startGroup(svgElement("g", { class: "dto-pop", id: "dtoPeak" })), svgElement("text", { class: "dto-pk", x: "1360", y: "440" }, "−71%"), svgElement("text", { class: "dto-pc", x: "1360", y: "482" }, "fewer tokens · same inputs")]];
+    g = [g, [svgElement("text", { class: "dto-turns", x: "1360", y: "560" }, "34 → 10 agent turns"), endGroup, endGroup]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg ao-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     // dial: share of each run that is still agentic, 100% (left) to fully deterministic (right)
     const DX = 310,
       DY = 168,
       DR = 150,
       rot = v => `rotate(${(-180 * v) / 100} ${DX} ${DY})`;
-    let dg = `<defs><linearGradient id="dtoDialG" gradientUnits="userSpaceOnUse" x1="${DX - DR}" y1="0" x2="${DX + DR}" y2="0"><stop offset="0" stop-color="#ab7df8"/><stop offset="1" stop-color="#4493f8"/></linearGradient></defs>`;
-    dg += `<path d="M${DX - DR} ${DY} A${DR} ${DR} 0 0 1 ${DX + DR} ${DY}" fill="none" stroke="url(#dtoDialG)" stroke-width="22"/>`;
+    let dg = svgElement("defs", {},
+      svgElement("linearGradient", { id: "dtoDialG", gradientUnits: "userSpaceOnUse", x1: String(DX - DR), y1: "0", x2: String(DX + DR), y2: "0" },
+        svgElement("stop", { offset: "0", "stop-color": "#ab7df8" }),
+        svgElement("stop", { offset: "1", "stop-color": "#4493f8" })
+      )
+    );
+    dg = [dg, svgElement("path", { d: "M" + String(DX - DR) + " " + String(DY) + " A" + String(DR) + " " + String(DR) + " 0 0 1 " + String(DX + DR) + " " + String(DY), fill: "none", stroke: "url(#dtoDialG)", "stroke-width": "22" })];
     for (let k = 0; k <= 10; k++) {
       const a = Math.PI * (k / 10),
         mj = k % 5 === 0,
         r0 = DR - 11,
         r1 = DR + (mj ? 11 : 4);
-      dg += `<line class="tk${mj ? " mj" : ""}" x1="${DX + r0 * Math.cos(a)}" y1="${DY - r0 * Math.sin(a)}" x2="${DX + r1 * Math.cos(a)}" y2="${DY - r1 * Math.sin(a)}"/>`;
+      dg = [dg, svgElement("line", { class: "tk" + String(mj ? " mj" : ""), x1: String(DX + r0 * Math.cos(a)), y1: String(DY - r0 * Math.sin(a)), x2: String(DX + r1 * Math.cos(a)), y2: String(DY - r1 * Math.sin(a)) })];
     }
-    dg += `<line class="gh" id="dtoGhost" x1="${DX}" y1="${DY}" x2="${DX + DR - 20}" y2="${DY}" stroke="#c297ff" stroke-width="4" stroke-dasharray="6 6" transform="${rot(AG0)}"/>`;
-    dg += `<line id="dtoNeedle" x1="${DX}" y1="${DY}" x2="${DX + DR - 20}" y2="${DY}" stroke="#f0f6fc" stroke-width="5" stroke-linecap="round" transform="${rot(AG0)}"/><circle cx="${DX}" cy="${DY}" r="11" fill="#f0f6fc"/><circle cx="${DX}" cy="${DY}" r="4" fill="#0d1117"/>`;
-    dg += `<text class="end" x="${DX - DR}" y="${DY + 34}" fill="#c297ff">100% AGENTIC</text><text class="sub" x="${DX - DR}" y="${DY + 54}">the prompt does it all</text>`;
-    dg += `<text class="end" x="${DX + DR}" y="${DY + 34}" fill="#79c0ff">DETERMINISTIC</text><text class="sub" x="${DX + DR}" y="${DY + 54}">steps: only · 0 tokens</text>`;
-    dg += `<text class="rv" id="dtoDialV" x="${DX}" y="${DY + 56}">${AG0}%</text><text class="rl" x="${DX}" y="${DY + 78}">AGENTIC</text>`;
+    dg = [dg, svgElement("line", { class: "gh", id: "dtoGhost", x1: String(DX), y1: String(DY), x2: String(DX + DR - 20), y2: String(DY), stroke: "#c297ff", "stroke-width": "4", "stroke-dasharray": "6 6", transform: String(rot(AG0)) })];
+    dg = [dg, [
+      svgElement("line", { id: "dtoNeedle", x1: String(DX), y1: String(DY), x2: String(DX + DR - 20), y2: String(DY), stroke: "#f0f6fc", "stroke-width": "5", "stroke-linecap": "round", transform: String(rot(AG0)) }),
+      svgElement("circle", { cx: String(DX), cy: String(DY), r: "11", fill: "#f0f6fc" }),
+      svgElement("circle", { cx: String(DX), cy: String(DY), r: "4", fill: "#0d1117" }),
+    ]];
+    dg = [dg, [svgElement("text", { class: "end", x: String(DX - DR), y: String(DY + 34), fill: "#c297ff" }, "100% AGENTIC"), svgElement("text", { class: "sub", x: String(DX - DR), y: String(DY + 54) }, "the prompt does it all")]];
+    dg = [dg, [svgElement("text", { class: "end", x: String(DX + DR), y: String(DY + 34), fill: "#79c0ff" }, "DETERMINISTIC"), svgElement("text", { class: "sub", x: String(DX + DR), y: String(DY + 54) }, "steps: only · 0 tokens")]];
+    dg = [dg, [svgElement("text", { class: "rv", id: "dtoDialV", x: String(DX), y: String(DY + 56) }, AG0, "%"), svgElement("text", { class: "rl", x: String(DX), y: String(DY + 78) }, "AGENTIC")]];
     const dial = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     dial.setAttribute("class", "dto-dial");
     dial.setAttribute("viewBox", "0 0 620 250");
     dial.setAttribute("role", "img");
     dial.setAttribute("aria-label", "Dial from 100% agentic to deterministic");
-    dial.innerHTML = dg;
+    dial.replaceChildren(...deckChildren(dg));
     const $ = id => svg.querySelector("#" + id);
     const bars = [...svg.querySelectorAll(".dto-b")].map(el => ({ el, j: +el.dataset.j }));
     const ease = aw.ease,
@@ -16099,7 +16540,6 @@
     resetIndex();
     const VW = 1620,
       VH = 684;
-    const esc = aw.esc;
     // synthetic list_code_scanning_alerts response: one alert of many, every field into context
     const CALL = '→ list_code_scanning_alerts {"state":"open"}';
     const WALL = [
@@ -16141,60 +16581,79 @@
       ["", "      9 src/db.js"],
       ["", "      3 src/api/user.js"],
     ];
-    let g = `<defs>${aw.arrow("cvmG", "#db6d28")}
-      ${aw.arrow("cvmC", "#4493f8")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.arrow("cvmG", "#db6d28"), "\n      ", aw.arrow("cvmC", "#4493f8")));
+    g = [g, aw.lanes(
       [
         [0, 600, "MCP · RESPONSE INTO CONTEXT"],
         [600, 1020, "FRONT MATTER"],
         [1020, VW, "BASH · DISCOVER · FILES · PIPES"],
       ],
       { id: "cvmLane", width: VW, height: VH }
-    );
-    g += `<path class="fm-wire" id="cvmW0" d="M584 450 C 606 450, 594 230, 614 230" stroke="#db6d28" marker-end="url(#cvmG)"/>`;
-    g += `<path class="fm-wire" id="cvmW1" d="M1004 400 C 1026 400, 1014 180, 1034 180" stroke="#4493f8" marker-end="url(#cvmC)"/>`;
+    )];
+    g = [g, svgElement("path", { class: "fm-wire", id: "cvmW0", d: "M584 450 C 606 450, 594 230, 614 230", stroke: "#db6d28", "marker-end": "url(#cvmG)" })];
+    g = [g, svgElement("path", { class: "fm-wire", id: "cvmW1", d: "M1004 400 C 1026 400, 1014 180, 1034 180", stroke: "#4493f8", "marker-end": "url(#cvmC)" })];
     // what ends up in the context: qualitative, synthetic
     const ctx = (x, id, col, txt) =>
-      `<g class="cvm-ctx" id="${id}"><text class="cvm-k" x="${x + 16}" y="572">IN CONTEXT</text>` +
-      `<rect x="${x + 16}" y="582" width="536" height="38" rx="8" stroke="${col}"/><text x="${x + 32}" y="607" fill="${col}">${esc(txt)}</text></g>`;
+      [[startGroup(svgElement("g", { class: "cvm-ctx", id: String(id) })), svgElement("text", { class: "cvm-k", x: String(x + 16), y: "572" }, "IN CONTEXT")], [svgElement("rect", { x: String(x + 16), y: "582", width: "536", height: "38", rx: "8", stroke: String(col) }), svgElement("text", { x: String(x + 32), y: "607", fill: String(col) }, txt), endGroup]];
     // MCP: one fat call; the whole response, every page, goes straight into the context
-    g += `<g class="sfl-box" id="cvmMcp"><rect class="sfl-card" x="16" y="76" width="568" height="556" rx="12"/><text class="sfl-title" x="32" y="104">agent context · github: local</text>`;
-    g += `<text class="cvm-k" x="32" y="136">TOOL CALL</text>`;
-    g += `<g class="cvm-ln" id="cvmC0"><text class="cmd" x="32" y="162">${esc(CALL)}</text></g>`;
-    g += `<text class="cvm-k" x="32" y="196">RESPONSE · STRAIGHT INTO CONTEXT</text>`;
-    WALL.forEach((t, i) => (g += `<g class="cvm-ln cvm-js" id="cvmT${i}"><text class="${i === WALL.length - 1 ? "ed" : ""}" x="32" y="${222 + i * 22}">${esc(t)}</text></g>`));
-    g += ctx(16, "cvmXm", "#db6d28", "every field of every alert, every page") + `</g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sfl-box", id: "cvmMcp" })),
+      svgElement("rect", { class: "sfl-card", x: "16", y: "76", width: "568", height: "556", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "32", y: "104" }, "agent context · github: local"),
+    ]];
+    g = [g, svgElement("text", { class: "cvm-k", x: "32", y: "136" }, "TOOL CALL")];
+    g = [g, svgElement("g", { class: "cvm-ln", id: "cvmC0" }, svgElement("text", { class: "cmd", x: "32", y: "162" }, CALL))];
+    g = [g, svgElement("text", { class: "cvm-k", x: "32", y: "196" }, "RESPONSE · STRAIGHT INTO CONTEXT")];
+    WALL.forEach((t, i) => (g = [g, svgElement("g", { class: "cvm-ln cvm-js", id: "cvmT" + String(i) },
+      svgElement("text", { class: String(i === WALL.length - 1 ? "ed" : ""), x: "32", y: String(222 + i * 22) }, t)
+    )]));
+    g = [g, [ctx(16, "cvmXm", "#db6d28", "every field of every alert, every page"), endGroup]];
     // front matter: two lines move GitHub reads to gh and mount every MCP server as a CLI
-    g += `<g class="sfl-box" id="cvmFm"><rect class="sfl-card" x="616" y="76" width="388" height="556" rx="12"/><text class="sfl-title" x="632" y="104">.github/workflows/triage.md</text>`;
-    g += `<rect class="cvm-hl" id="cvmH0" x="626" y="186" width="368" height="30" rx="6"/><rect class="cvm-hl" id="cvmH1" x="626" y="218" width="368" height="30" rx="6"/>`;
-    g += `<g class="cvm-yaml"><text x="636" y="142"><tspan class="k">tools:</tspan></text><text x="636" y="174"><tspan class="k">  github:</tspan></text>`;
-    g += `<text x="636" y="208"><tspan class="k">    mode: </tspan><tspan class="v" id="cvmV0">local</tspan></text>`;
-    g += `<text x="636" y="240"><tspan class="k">  cli-proxy: </tspan><tspan class="v" id="cvmV1">false</tspan></text></g>`;
-    g += `<text class="cvm-k" x="632" y="292">ON PATH · SAME SERVERS</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sfl-box", id: "cvmFm" })),
+      svgElement("rect", { class: "sfl-card", x: "616", y: "76", width: "388", height: "556", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "632", y: "104" }, ".github/workflows/triage.md"),
+    ]];
+    g = [g, [svgElement("rect", { class: "cvm-hl", id: "cvmH0", x: "626", y: "186", width: "368", height: "30", rx: "6" }), svgElement("rect", { class: "cvm-hl", id: "cvmH1", x: "626", y: "218", width: "368", height: "30", rx: "6" })]];
+    g = [g, [startGroup(svgElement("g", { class: "cvm-yaml" })), svgElement("text", { x: "636", y: "142" }, svgElement("tspan", { class: "k" }, "tools:")), svgElement("text", { x: "636", y: "174" }, svgElement("tspan", { class: "k" }, "  github:"))]];
+    g = [g, svgElement("text", { x: "636", y: "208" }, svgElement("tspan", { class: "k" }, "    mode: "), svgElement("tspan", { class: "v", id: "cvmV0" }, "local"))];
+    g = [g, [svgElement("text", { x: "636", y: "240" }, svgElement("tspan", { class: "k" }, "  cli-proxy: "), svgElement("tspan", { class: "v", id: "cvmV1" }, "false")), endGroup]];
+    g = [g, svgElement("text", { class: "cvm-k", x: "632", y: "292" }, "ON PATH · SAME SERVERS")];
     BINS.forEach(([n, d], i) => {
       const y = 306 + i * 64;
-      g += `<g class="cvm-bin" id="cvmB${i}"><rect x="632" y="${y}" width="356" height="54" rx="8"/><text class="n" x="648" y="${y + 24}">${n}</text><text class="d" x="648" y="${y + 44}">${esc(d)}</text></g>`;
+      g = [g, svgElement("g", { class: "cvm-bin", id: "cvmB" + String(i) },
+        svgElement("rect", { x: "632", y: String(y), width: "356", height: "54", rx: "8" }),
+        svgElement("text", { class: "n", x: "648", y: String(y + 24) }, n),
+        svgElement("text", { class: "d", x: "648", y: String(y + 44) }, d)
+      )];
     });
-    g += `<g class="dto-big" id="cvmBig"><text x="810" y="560">--help</text><text class="dto-cap" x="810" y="600">CLIs describe themselves</text></g></g>`;
+    g = [g, [svgElement("g", { class: "dto-big", id: "cvmBig" },
+      svgElement("text", { x: "810", y: "560" }, "--help"),
+      svgElement("text", { class: "dto-cap", x: "810", y: "600" }, "CLIs describe themselves")
+    ), endGroup]];
     // bash: the agent discovers the CLI, writes the response to a file and pipes out only the answer
-    g += `<g class="sfl-box" id="cvmCli"><rect class="sfl-card" x="1036" y="76" width="568" height="556" rx="12"/><text class="sfl-title" x="1052" y="104">agent shell · gh-proxy + cli-proxy</text>`;
-    g += `<text class="cvm-k" x="1052" y="136">PROMPT · ONE LINE PER CLI</text>`;
-    g += `<g class="cvm-ln" id="cvmP"><text x="1052" y="162">gh · safeoutputs · docs-search · run <tspan class="cmd">--help</tspan></text></g>`;
-    g += `<text class="cvm-k" x="1052" y="196">SHELL · DISCOVER → FILE → PIPES</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sfl-box", id: "cvmCli" })),
+      svgElement("rect", { class: "sfl-card", x: "1036", y: "76", width: "568", height: "556", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "1052", y: "104" }, "agent shell · gh-proxy + cli-proxy"),
+    ]];
+    g = [g, svgElement("text", { class: "cvm-k", x: "1052", y: "136" }, "PROMPT · ONE LINE PER CLI")];
+    g = [g, svgElement("g", { class: "cvm-ln", id: "cvmP" },
+      svgElement("text", { x: "1052", y: "162" }, "gh · safeoutputs · docs-search · run ", svgElement("tspan", { class: "cmd" }, "--help"))
+    )];
+    g = [g, svgElement("text", { class: "cvm-k", x: "1052", y: "196" }, "SHELL · DISCOVER → FILE → PIPES")];
     // highlight files and pipe stages
-    const pipe = t =>
-      esc(t)
-        .replace(/(&gt; )?[\w-]+\.json/g, m => `<tspan class="fl">${m}</tspan>`)
-        .replace(/\b(jq|head|sort|uniq|grep)\b/g, m => `<tspan class="jq">${m}</tspan>`)
-        .replace(/ \| /g, ` <tspan class="jq">|</tspan> `);
-    SHELL.forEach(([c, t], i) => (g += `<g class="cvm-ln" id="cvmS${i}"><text class="${c}" x="1052" y="${222 + i * 24}">${pipe(t)}</text></g>`));
-    g += ctx(1036, "cvmXc", "#4493f8", "two help lines · two counts · two paths") + `</g>`;
-    g += `<text class="cvm-k cvm-cap" x="${VW / 2}" y="672">MEASURED, schemas only · 1 workflow, MCP → gh-proxy, 15 runs/side, 23 Aug – 3 Sep 2026 · first request 16.7k → 12.8k tokens, whole run ≈ same · snapshot 17 Nov 2026</text>`;
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    const pipe = t => highlightSvg(t, /(> )?[\w-]+\.json|\b(jq|head|sort|uniq|grep)\b|(?<= )\|(?= )/g, token => token.endsWith(".json") ? "fl" : "jq");
+    SHELL.forEach(([c, t], i) => (g = [g, svgElement("g", { class: "cvm-ln", id: "cvmS" + String(i) }, svgElement("text", { class: String(c), x: "1052", y: String(222 + i * 24) }, ...deckChildren(pipe(t))))]));
+    g = [g, [ctx(1036, "cvmXc", "#4493f8", "two help lines · two counts · two paths"), endGroup]];
+    g = [g, svgElement("text", { class: "cvm-k cvm-cap", x: String(VW / 2), y: "672" },
+      "MEASURED, schemas only · 1 workflow, MCP → gh-proxy, 15 runs/side, 23 Aug – 3 Sep 2026 · first request 16.7k → 12.8k tokens, whole run ≈ same · snapshot 17 Nov 2026"
+    )];
+    g = [g, svgElement("circle", { class: "fm-dot mra-dot", r: "8" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg ao-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".mra-dot");
     const ease = aw.ease;
@@ -16327,7 +16786,6 @@
     resetIndex();
     const VW = 1620,
       VH = 648;
-    const esc = aw.esc;
     const clamp = u => Math.max(0, Math.min(1, u));
     const ease = aw.ease;
     // synthetic issue-triage prompt: [role, monolith label, inlined label, height in the monolith, y once inlined]
@@ -16360,61 +16818,86 @@
     const S = 180 / BLK.reduce((s, b) => s + b[3], 0),
       barX = i => 1130 + i * 78,
       BASE = [300, 588];
-    let g = `<defs><pattern id="isaH" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#db6d2840"/><rect width="3" height="8" fill="#ffa657"/></pattern></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
+    let g = svgElement("defs", {},
+      svgElement("pattern", { id: "isaH", width: "8", height: "8", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+        svgElement("rect", { width: "8", height: "8", fill: "#db6d2840" }),
+        svgElement("rect", { width: "3", height: "8", fill: "#ffa657" })
+      )
+    );
+    g = [g, svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(VW), height: "60" })];
     [
       [0, 520, "MONOLITHIC PROMPT"],
       [520, 1080, "INLINED SKILLS & AGENTS"],
       [1080, VW, "CONTEXT PER TURN"],
     ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="isaLane${i}" x="${(x0 + x1) / 2}" y="40">${esc(t)}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
+      g = [g, svgElement("text", { class: "fm-lane-t mra-lane", id: "isaLane" + String(i), x: String((x0 + x1) / 2), y: "40" }, t)];
+      if (x0) g = [g, svgElement("line", { class: "fm-div", x1: String(x0), y1: "0", x2: String(x0), y2: String(VH) })];
     });
     // the monolith: one file, every section in context on every turn
-    g += `<g class="isa-box isa-mono" id="isaMono"><rect class="isa-card" x="16" y="76" width="488" height="560" rx="12"/><text class="isa-t" x="32" y="104">issue-triage.md</text><text class="isa-chip" x="488" y="104">model: large</text>`;
-    BLK.forEach((b, i) => (g += `<rect class="isa-gh" x="${AX}" y="${AY[i]}" width="${AW}" height="${b[3]}" rx="8"/>`));
-    g += `<text class="isa-cap" x="260" y="624">all of it · in context · every turn</text></g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "isa-box isa-mono", id: "isaMono" })),
+      svgElement("rect", { class: "isa-card", x: "16", y: "76", width: "488", height: "560", rx: "12" }),
+      svgElement("text", { class: "isa-t", x: "32", y: "104" }, "issue-triage.md"),
+      svgElement("text", { class: "isa-chip", x: "488", y: "104" }, "model: large"),
+    ]];
+    BLK.forEach((b, i) => (g = [g, svgElement("rect", { class: "isa-gh", x: String(AX), y: String(AY[i]), width: String(AW), height: String(b[3]), rx: "8" })]));
+    g = [g, [svgElement("text", { class: "isa-cap", x: "260", y: "624" }, "all of it · in context · every turn"), endGroup]];
     // the same file, inlined: a short plan, skills on demand, agents on a smaller model
     [
       ["core", 76, 100, "PROMPT · ALWAYS LOADED"],
       ["skill", 192, 220, "## skill: · BODY LOADS WHEN INVOKED"],
       ["agent", 428, 160, "## agent: · OWN CONTEXT · SMALLER MODEL"],
-    ].forEach(([r, y, ht, t]) => (g += `<g class="isa-sec ${r}"><rect x="540" y="${y}" width="520" height="${ht}" rx="10"/><text x="556" y="${y + 24}">${esc(t)}</text></g>`));
-    g += `<text class="isa-cap" x="800" y="624">one Markdown file · blocks extracted at runtime</text>`;
+    ].forEach(([r, y, ht, t]) => (g = [g, svgElement("g", { class: "isa-sec " + String(r) },
+      svgElement("rect", { x: "540", y: String(y), width: "520", height: String(ht), rx: "10" }),
+      svgElement("text", { x: "556", y: String(y + 24) }, t)
+    )]));
+    g = [g, svgElement("text", { class: "isa-cap", x: "800", y: "624" }, "one Markdown file · blocks extracted at runtime")];
     BLK.forEach(([r, a, b, ht], i) => {
-      g += `<g class="isa-blk ${r}" id="isaB${i}" transform="translate(${AX} ${AY[i]})"><rect class="b" x="0" y="0" width="${AW}" height="${ht}" rx="8"/>`;
-      for (let j = 0; 44 + j * 12 < ht - 6; j++) g += `<rect class="ln" x="16" y="${40 + j * 12}" width="${Math.round((AW - 32) * (0.55 + ((i * 3 + j * 5) % 9) / 22))}" height="5" rx="2.5"/>`;
-      g += `<text class="n a" x="16" y="30">${esc(a)}</text><text class="n b" x="16" y="30" opacity="0">${esc(b)}</text><text class="tg" x="${BW - 16}" y="30" opacity="0">${TAG[r]}</text></g>`;
+      g = [g, [startGroup(svgElement("g", { class: "isa-blk " + String(r), id: "isaB" + String(i), transform: "translate(" + String(AX) + " " + String(AY[i]) + ")" })), svgElement("rect", { class: "b", x: "0", y: "0", width: String(AW), height: String(ht), rx: "8" })]];
+      for (let j = 0; 44 + j * 12 < ht - 6; j++) g = [g, svgElement("rect", { class: "ln", x: "16", y: String(40 + j * 12), width: String(Math.round((AW - 32) * (0.55 + ((i * 3 + j * 5) % 9) / 22))), height: "5", rx: "2.5" })];
+      g = [g, [svgElement("text", { class: "n a", x: "16", y: "30" }, a), svgElement("text", { class: "n b", x: "16", y: "30", opacity: "0" }, b), svgElement("text", { class: "tg", x: String(BW - 16), y: "30", opacity: "0" }, TAG[r]), endGroup]];
     });
     // context per turn: the whole prompt on a large model, then core plus what each turn needs
     [
       [76, 270, "BEFORE · whole prompt, every turn"],
       [362, 274, "AFTER · defer skills, delegate jobs"],
-    ].forEach(([y, ht, t]) => (g += `<g class="isa-box"><rect class="isa-card" x="1100" y="${y}" width="504" height="${ht}" rx="12"/><text class="isa-t" x="1116" y="${y + 28}">${esc(t)}</text></g>`));
+    ].forEach(([y, ht, t]) => (g = [g, svgElement("g", { class: "isa-box" },
+      svgElement("rect", { class: "isa-card", x: "1100", y: String(y), width: "504", height: String(ht), rx: "12" }),
+      svgElement("text", { class: "isa-t", x: "1116", y: String(y + 28) }, t)
+    )]));
     const stack = (blocks, base, sm) => {
       let y = base,
-        s = "";
+        s = [];
       blocks.forEach(k => {
         const ht = BLK[k][3] * S;
         y -= ht;
-        s += `<rect class="isa-seg ${BLK[k][0]}${sm ? " sm" : ""}" x="0" y="${y.toFixed(1)}" width="50" height="${ht.toFixed(1)}"/>`;
+        s = [s, svgElement("rect", { class: "isa-seg " + String(BLK[k][0]) + String(sm ? " sm" : ""), x: "0", y: String(y.toFixed(1)), width: "50", height: String(ht.toFixed(1)) })];
       });
       return s;
     };
     TURNS.forEach(([blocks, sm], i) => {
       const x = barX(i);
-      g += `<g class="isa-bar bef" id="isaPb${i}" transform="translate(${x} ${BASE[0]}) scale(1 0)"><g transform="translate(0 ${-BASE[0]})">${stack([0, 1, 2, 3, 4, 5], BASE[0], 0)}</g></g>`;
-      g += `<text class="isa-ml bef" id="isaMb${i}" x="${x + 25}" y="${BASE[0] + 24}">large</text>`;
-      g += `<rect class="isa-ghost" x="${x}" y="${BASE[1] - 180}" width="50" height="180"/>`;
-      g += `<g class="isa-bar aft" id="isaPa${i}" transform="translate(${x} ${BASE[1]}) scale(1 0)"><g transform="translate(0 ${-BASE[1]})">${stack(blocks, BASE[1], sm)}</g></g>`;
-      g += `<text class="isa-ml aft${sm ? " sm" : ""}" id="isaMa${i}" x="${x + 25}" y="${BASE[1] + 24}">${sm ? "small" : "large"}</text>`;
+      g = [g, svgElement("g", { class: "isa-bar bef", id: "isaPb" + String(i), transform: "translate(" + String(x) + " " + String(BASE[0]) + ") scale(1 0)" },
+        svgElement("g", { transform: "translate(0 " + String(-BASE[0]) + ")" }, ...deckChildren(stack([0, 1, 2, 3, 4, 5], BASE[0], 0)))
+      )];
+      g = [g, svgElement("text", { class: "isa-ml bef", id: "isaMb" + String(i), x: String(x + 25), y: String(BASE[0] + 24) }, "large")];
+      g = [g, svgElement("rect", { class: "isa-ghost", x: String(x), y: String(BASE[1] - 180), width: "50", height: "180" })];
+      g = [g, svgElement("g", { class: "isa-bar aft", id: "isaPa" + String(i), transform: "translate(" + String(x) + " " + String(BASE[1]) + ") scale(1 0)" },
+        svgElement("g", { transform: "translate(0 " + String(-BASE[1]) + ")" }, ...deckChildren(stack(blocks, BASE[1], sm)))
+      )];
+      g = [g, svgElement("text", { class: "isa-ml aft" + String(sm ? " sm" : ""), id: "isaMa" + String(i), x: String(x + 25), y: String(BASE[1] + 24) }, sm ? "small" : "large")];
     });
-    g += `<g class="isa-take" id="isaTake"><rect x="28" y="260" width="464" height="216" rx="12" fill="#0d1117"/><text class="b" x="260" y="318">Less upfront context.</text><text class="b" x="260" y="358">Right-sized models.</text>`;
-    g += `<text class="s" x="260" y="412" fill="#79c0ff">skills load when needed</text><text class="s" x="260" y="442" fill="#ffa657">small models handle narrow jobs</text></g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "isa-take", id: "isaTake" })),
+      svgElement("rect", { x: "28", y: "260", width: "464", height: "216", rx: "12", fill: "#0d1117" }),
+      svgElement("text", { class: "b", x: "260", y: "318" }, "Less upfront context."),
+      svgElement("text", { class: "b", x: "260", y: "358" }, "Right-sized models."),
+    ]];
+    g = [g, [svgElement("text", { class: "s", x: "260", y: "412", fill: "#79c0ff" }, "skills load when needed"), svgElement("text", { class: "s", x: "260", y: "442", fill: "#ffa657" }, "small models handle narrow jobs"), endGroup]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg ao-svg isa-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id);
     const blks = BLK.map((_, i) => {
       const el = $("isaB" + i);
@@ -16625,42 +17108,65 @@
     };
     const n = v => v.toLocaleString("en-US");
     const usd = v => "$" + v.toFixed(4);
-    const esc = aw.esc;
 
     const CODE = ["msgs = [system, user]", "loop:", "  reply = llm(msgs, tools=[bash])", "  msgs.append(reply)", "  if no tool call: break", "  out = bash(reply.command)", "  msgs.append(tool_result(out))"];
-    let g = `<defs><pattern id="agl-hatch" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)"><rect width="10" height="10" fill="#4493f833"/><line x1="0" y1="0" x2="0" y2="10" stroke="#79c0ff" stroke-width="4"/></pattern></defs>`;
+    let g = svgElement("defs", {},
+      svgElement("pattern", { id: "agl-hatch", patternUnits: "userSpaceOnUse", width: "10", height: "10", patternTransform: "rotate(45)" },
+        svgElement("rect", { width: "10", height: "10", fill: "#4493f833" }),
+        svgElement("line", { x1: "0", y1: "0", x2: "0", y2: "10", stroke: "#79c0ff", "stroke-width": "4" })
+      )
+    );
     // three regions: local engine, conversation, cloud LLM
-    g += `<rect class="agl-zone" x="0" y="0" width="400" height="560" rx="18"/><text class="agl-zt" x="22" y="34">AGENT ENGINE · LOCAL</text>`;
-    g += `<rect class="agl-zone" x="460" y="0" width="580" height="560" rx="18"/><text class="agl-zt" x="482" y="34">CONVERSATION · RESENT EVERY REQUEST</text>`;
-    g += `<rect class="agl-zone agl-llm" x="1110" y="0" width="590" height="180" rx="18"/><text class="agl-zt" x="1132" y="34">LLM · CLOUD</text>`;
-    g += `<path class="agl-cloud" d="M1172 128h-14a22 22 0 0 1 0-44 30 30 0 0 1 56-10 24 24 0 0 1 34 22 16 16 0 0 1-2 32z"/>`;
-    g += `<text class="agl-st" x="1280" y="92">idle</text><text class="agl-sub" x="1280" y="128">stateless: it sees only what each request sends</text>`;
-    CODE.forEach((l, i) => (g += `<g class="agl-cl"><rect x="12" y="${54 + i * 36}" width="376" height="32" rx="6"/><text x="24" y="${76 + i * 36}" xml:space="preserve">${esc(l)}</text></g>`));
-    g += `<rect class="agl-tool" x="22" y="318" width="356" height="40" rx="20"/><text class="agl-tt" x="200" y="345">only tool: bash(command)</text>`;
-    g += `<rect class="agl-term" x="22" y="374" width="356" height="170" rx="10"/>`;
-    for (let i = 0; i < 5; i++) g += `<text class="agl-tl" x="36" y="${404 + i * 30}"></text>`;
+    g = [g, [svgElement("rect", { class: "agl-zone", x: "0", y: "0", width: "400", height: "560", rx: "18" }), svgElement("text", { class: "agl-zt", x: "22", y: "34" }, "AGENT ENGINE · LOCAL")]];
+    g = [g, [svgElement("rect", { class: "agl-zone", x: "460", y: "0", width: "580", height: "560", rx: "18" }), svgElement("text", { class: "agl-zt", x: "482", y: "34" }, "CONVERSATION · RESENT EVERY REQUEST")]];
+    g = [g, [svgElement("rect", { class: "agl-zone agl-llm", x: "1110", y: "0", width: "590", height: "180", rx: "18" }), svgElement("text", { class: "agl-zt", x: "1132", y: "34" }, "LLM · CLOUD")]];
+    g = [g, svgElement("path", { class: "agl-cloud", d: "M1172 128h-14a22 22 0 0 1 0-44 30 30 0 0 1 56-10 24 24 0 0 1 34 22 16 16 0 0 1-2 32z" })];
+    g = [g, [svgElement("text", { class: "agl-st", x: "1280", y: "92" }, "idle"), svgElement("text", { class: "agl-sub", x: "1280", y: "128" }, "stateless: it sees only what each request sends")]];
+    CODE.forEach((l, i) => (g = [g, svgElement("g", { class: "agl-cl" },
+      svgElement("rect", { x: "12", y: String(54 + i * 36), width: "376", height: "32", rx: "6" }),
+      svgElement("text", { x: "24", y: String(76 + i * 36), "xml:space": "preserve" }, l)
+    )]));
+    g = [g, [svgElement("rect", { class: "agl-tool", x: "22", y: "318", width: "356", height: "40", rx: "20" }), svgElement("text", { class: "agl-tt", x: "200", y: "345" }, "only tool: bash(command)")]];
+    g = [g, svgElement("rect", { class: "agl-term", x: "22", y: "374", width: "356", height: "170", rx: "10" })];
+    for (let i = 0; i < 5; i++) g = [g, svgElement("text", { class: "agl-tl", x: "36", y: String(404 + i * 30) })];
     ROWS.forEach((_, i) => {
       const y = 50 + i * 72;
-      g += `<g class="agl-row" transform="translate(480,${y})"><rect class="bg" width="540" height="64" rx="10"/><rect class="sw" width="12" height="64" rx="4"/><text class="ro" x="28" y="26"></text><text class="tx" x="28" y="52"></text><text class="tk" x="526" y="26"></text></g>`;
+      g = [g, svgElement("g", { class: "agl-row", transform: "translate(480," + String(y) + ")" },
+        svgElement("rect", { class: "bg", width: "540", height: "64", rx: "10" }),
+        svgElement("rect", { class: "sw", width: "12", height: "64", rx: "4" }),
+        svgElement("text", { class: "ro", x: "28", y: "26" }),
+        svgElement("text", { class: "tx", x: "28", y: "52" }),
+        svgElement("text", { class: "tk", x: "526", y: "26" })
+      )];
     });
     // request strip: this request's input split into cached and uncached, then generated output
-    g += `<g class="agl-strip"><text class="agl-zt" x="0" y="602">THIS REQUEST</text><text class="agl-rq" x="1040" y="602"></text>`;
-    g += `<rect class="agl-track" x="0" y="620" width="1040" height="44" rx="8"/><rect class="sg c" y="620" height="44"/><rect class="sg u" y="620" height="44"/><rect class="sg o" y="620" height="44"/>`;
-    g += `<text class="agl-lg" x="0" y="700"><tspan class="c">▧ cached input</tspan><tspan class="u" dx="28">■ uncached input</tspan><tspan class="o" dx="28">▭ output</tspan><tspan class="m" dx="28">bar width = tokens</tspan></text></g>`;
+    g = [g, [startGroup(svgElement("g", { class: "agl-strip" })), svgElement("text", { class: "agl-zt", x: "0", y: "602" }, "THIS REQUEST"), svgElement("text", { class: "agl-rq", x: "1040", y: "602" })]];
+    g = [g, [
+      svgElement("rect", { class: "agl-track", x: "0", y: "620", width: "1040", height: "44", rx: "8" }),
+      svgElement("rect", { class: "sg c", y: "620", height: "44" }),
+      svgElement("rect", { class: "sg u", y: "620", height: "44" }),
+      svgElement("rect", { class: "sg o", y: "620", height: "44" }),
+    ]];
+    g = [g, [svgElement("text", { class: "agl-lg", x: "0", y: "700" },
+      svgElement("tspan", { class: "c" }, "▧ cached input"),
+      svgElement("tspan", { class: "u", dx: "28" }, "■ uncached input"),
+      svgElement("tspan", { class: "o", dx: "28" }, "▭ output"),
+      svgElement("tspan", { class: "m", dx: "28" }, "bar width = tokens")
+    ), endGroup]];
     const WIRES = {
       send: "M1040 240 C1076 240 1074 92 1110 92",
       back: "M1110 140 C1080 140 1070 330 1040 330",
       toE: "M460 300 C432 300 424 338 400 338",
       toC: "M400 120 C430 120 436 150 460 150",
     };
-    Object.entries(WIRES).forEach(([k, d]) => (g += `<path class="agl-w agl-w-${k}" d="${d}"/>`));
-    g += `<circle class="agl-dot" r="9" cx="0" cy="0"/>`;
+    Object.entries(WIRES).forEach(([k, d]) => (g = [g, svgElement("path", { class: "agl-w agl-w-" + String(k), d: String(d) })]));
+    g = [g, svgElement("circle", { class: "agl-dot", r: "9", cx: "0", cy: "0" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "agl-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Simulated agent loop: a local engine, a conversation that grows each turn, and a cloud LLM, with the current request split into cached input, uncached input and output tokens.");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = s => svg.querySelector(s),
       $$ = s => [...svg.querySelectorAll(s)];
     const rows = $$(".agl-row"),
@@ -16770,7 +17276,7 @@
         el.setAttribute("class", `agl-row${st ? " on s-" + st : ""}`);
         el.querySelector(".ro").textContent = ROWS[i][0].toUpperCase();
         el.querySelector(".tx").textContent = ROWS[i][1]();
-        el.querySelector(".tk").innerHTML = `${TAG[st] ? `<tspan class="tg">${TAG[st]} · </tspan>` : ""}${n(tokOf(i))} tok`;
+        el.querySelector(".tk").replaceChildren(...deckChildren([TAG[st] ? svgElement("tspan", { class: "tg" }, TAG[st], " · ") : "", n(tokOf(i)), " tok"]));
       });
       codeLines.forEach((el, i) => el.classList.toggle("hot", HOT[step].includes(i)));
       TERM().forEach((t, i) => (termLines[i].textContent = t));
@@ -16798,9 +17304,9 @@
       for (let k = 1; k < r; k++) tot += bill(k, 1).cost;
       totCost.textContent = usd(tot);
       hitBtn.setAttribute("aria-pressed", String(hit));
-      hitBtn.innerHTML = `<kbd>H</kbd> cache: ${hit ? "hit" : "miss"}`;
+      hitBtn.replaceChildren(...deckChildren([h("kbd", {}, "H"), " cache: ", hit ? "hit" : "miss"]));
       logBtn.setAttribute("aria-pressed", String(verbose));
-      logBtn.innerHTML = `<kbd>L</kbd> output: ${verbose ? "verbose" : "filtered"}`;
+      logBtn.replaceChildren(...deckChildren([h("kbd", {}, "L"), " output: ", verbose ? "verbose" : "filtered"]));
       lesson.textContent = LESSON(r);
       caveat.classList.toggle("on", step === LAST);
       strip.classList.toggle("off", step === LAST);
@@ -16936,7 +17442,7 @@
     };
     const logo = id => {
       const s = h("span", { class: "ae-logo" });
-      s.innerHTML = `<svg viewBox="${LOGO[id][0]}" aria-hidden="true" fill="currentColor">${LOGO[id][1].map(d => `<path d="${d}"/>`).join("")}</svg>`;
+      s.replaceChildren(...deckChildren(svgElement("svg", { viewBox: String(LOGO[id][0]), "aria-hidden": "true", fill: "currentColor" }, ...deckChildren(LOGO[id][1].map(d => svgElement("path", { d: String(d) }))))));
       return s;
     };
     const K = "#79c0ff",
@@ -16980,7 +17486,7 @@
     );
     const ed = h("div", { class: "ae-ed" }, h("div", { class: "ae-tab" }, "daily-triage.md", h("span", {}, "SYNTHETIC")), h("div", { class: "ae-code" }, rows));
     const arrow = h("div", { class: "ae-arrow" }, "gh aw compile");
-    arrow.innerHTML += '<svg viewBox="0 0 150 40"><path d="M4 20 H136 M120 6 L140 20 L120 34"/></svg>';
+    arrow.append(...deckChildren(svgElement("svg", { viewBox: "0 0 150 40" }, svgElement("path", { d: "M4 20 H136 M120 6 L140 20 L120 34" }))));
     const provEls = PIDS.map(id => h("div", { class: "ae-prov", "--c": PROV[id].c }, logo(id), h("div", {}, h("b", {}, PROV[id].name), h("span", {}, PROV[id].sub))));
     const mono = h("div", { class: "ae-mono" });
     const nm = h("strong");
@@ -17307,12 +17813,7 @@
       h("div", { class: "byok-ag" }, h("b", {}, "Agent container"), h("em", {}, "✕ no real credential · calls go via the proxy")),
       pay
     );
-    path.insertAdjacentHTML(
-      "afterbegin",
-      '<svg viewBox="0 0 820 210" width="820" height="210" aria-hidden="true">' +
-        [180, 393, 606].map(x => `<path class="flow" d="M${x + 2} 43 H${x + 30}"/><path class="flow" style="stroke-dasharray:none" d="M${x + 22} 35 L${x + 31} 43 L${x + 22} 51"/>`).join("") +
-        '<path class="deny" d="M516 126 V92"/><path class="deny" style="stroke-dasharray:none" d="M508 100 L516 90 L524 100"/></svg>'
-    );
+    path.prepend(...deckChildren([[startGroup(svgElement("svg", { viewBox: "0 0 820 210", width: "820", height: "210", "aria-hidden": "true" })), [180, 393, 606].map(x => [svgElement("path", { class: "flow", d: "M" + String(x + 2) + " 43 H" + String(x + 30) }), svgElement("path", { class: "flow", style: "stroke-dasharray:none", d: "M" + String(x + 22) + " 35 L" + String(x + 31) + " 43 L" + String(x + 22) + " 51" })])], [svgElement("path", { class: "deny", d: "M516 126 V92" }), svgElement("path", { class: "deny", style: "stroke-dasharray:none", d: "M508 100 L516 90 L524 100" }), endGroup]]));
     const el = h(
       "section",
       { class: "slide byok" },
@@ -17770,11 +18271,7 @@
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", "0 0 296 488");
     svg.setAttribute("aria-hidden", "true");
-    svg.innerHTML =
-      '<path class="ln" d="M210 60V440M70 60V180C70 230 210 210 210 262"/>' +
-      '<text class="hd" x="70" y="22" text-anchor="middle">HEAD</text><text x="210" y="22" text-anchor="middle">main</text>' +
-      '<line class="bd" x1="20" y1="92" x2="276" y2="92"/><text class="bdl" x="140" y="114" text-anchor="middle">depth 1</text>' +
-      '<text class="bdl mb" x="140" y="300" text-anchor="middle">merge-base ✕</text>';
+    svg.replaceChildren(...deckChildren([[[svgElement("path", { class: "ln", d: "M210 60V440M70 60V180C70 230 210 210 210 262" }), [svgElement("text", { class: "hd", x: "70", y: "22", "text-anchor": "middle" }, "HEAD"), svgElement("text", { x: "210", y: "22", "text-anchor": "middle" }, "main")]], [svgElement("line", { class: "bd", x1: "20", y1: "92", x2: "276", y2: "92" }), svgElement("text", { class: "bdl", x: "140", y: "114", "text-anchor": "middle" }, "depth 1")]], svgElement("text", { class: "bdl mb", x: "140", y: "300", "text-anchor": "middle" }, "merge-base ✕")]));
     const dot = (x, y, cls) => {
       const c = document.createElementNS(NS, "circle");
       c.setAttribute("cx", x);
@@ -17823,11 +18320,22 @@
     };
     const code = h("pre", { class: "pck-code" });
     const NOTES = [
-      "<b>Full clone.</b> <code>fetch-depth: 0</code> fetches every commit of every branch and puts all 48k files in front of the agent.",
-      "<b>Shallow.</b> <code>fetch-depth: 1</code>, the default, fetches only the tip commit: far fewer bytes, but history stops at the boundary.",
-      "<b>Sparse.</b> Patterns narrow the working tree, not the download. gh-aw keeps full blobs, no blobless partial clone, because the agent has no credentials for lazy fetches.",
-      "<b>Refs.</b> <code>ref</code> picks the branch, tag or SHA; <code>fetch</code> adds refs now, at the same depth, because the agent cannot fetch later.",
-      "<b>Paths.</b> A second entry clones another repo into its own <code>path</code>. Submodules and LFS stay off unless set; see also <code>current</code>, <code>github-app</code>, <code>checkout: false</code>.",
+      [h("b", {}, "Full clone."), " ", h("code", {}, "fetch-depth: 0"), " fetches every commit of every branch and puts all 48k files in front of the agent."],
+      [h("b", {}, "Shallow."), " ", h("code", {}, "fetch-depth: 1"), ", the default, fetches only the tip commit: far fewer bytes, but history stops at the boundary."],
+      [h("b", {}, "Sparse."), " Patterns narrow the working tree, not the download. gh-aw keeps full blobs, no blobless partial clone, because the agent has no credentials for lazy fetches."],
+      [h("b", {}, "Refs."), " ", h("code", {}, "ref"), " picks the branch, tag or SHA; ", h("code", {}, "fetch"), " adds refs now, at the same depth, because the agent cannot fetch later."],
+      [
+        h("b", {}, "Paths."),
+        " A second entry clones another repo into its own ",
+        h("code", {}, "path"),
+        ". Submodules and LFS stay off unless set; see also ",
+        h("code", {}, "current"),
+        ", ",
+        h("code", {}, "github-app"),
+        ", ",
+        h("code", {}, "checkout: false"),
+        ".",
+      ],
       "",
     ];
     const note = h("div", { class: "pck-note", "aria-live": "polite" });
@@ -17911,7 +18419,7 @@
         refs = i >= 3;
       tabs.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
       code.replaceChildren(...["---", ...YAML[Math.min(i, 4)], "---"].map(hl));
-      note.innerHTML = NOTES[i];
+      note.replaceChildren(...deckChildren(NOTES[i]));
       el.classList.toggle("cav", i === 5);
       count.textContent = fmt(FILES[i]);
       rows.forEach((r, j) => {
@@ -18761,7 +19269,7 @@
       el,
     });
   }
-  // Skills in review: measured history of the Matt Pocock Skills Reviewer on gh-aw's own pull requests: weekly inline comments by skill tag, what happened to them, and the skill events each run exports to OpenTelemetry
+  // Skills in review: did the skills reviewer's comments matter? Measured outcomes of 7,696 skill-tagged inline comments on gh-aw's own pull requests, built in steps to the 46% that got a reply, a code change after, or a resolved thread
   {
     resetIndex();
     // [tag, colour, comments, retired after the 29–30 Jun switch to pinned skills: front matter]
@@ -18807,16 +19315,17 @@
       [122, 84, 109, 55, 0, 0, 1, 6],
       [5, 1, 0, 0, 0, 0, 0, 0],
     ];
-    // [days after 4 May, label, label row, text-anchor]
-    const MS = [
-      [0, "workflow added", 0, "start"],
-      [19, "triage sub-agent", 1, "start"],
-      [53, "asks @copilot", 0, "end"],
-      [57, "front matter skills", 1, "start"],
-      [102, "triage fallback", 0, "start"],
-      [161, "skill events", 1, "start"],
-      [183, "OTLP session logs", 0, "end"],
+    // what happened next, per comment thread; a comment can show several signals, so rows overlap
+    const N = 7696,
+      ACTED = 3540,
+      COPILOT = 1956;
+    const NEXT = [
+      ["any reply", 2423],
+      ["code changed after", 2071],
+      ["thread resolved", 1081],
     ];
+    // [days after 4 May, label]: the 29–30 Jun switch to pinned skills: front matter
+    const PIN = [57, "skills pinned"];
     const MONTHS = [
       [0, "May"],
       [28, "Jun"],
@@ -18826,99 +19335,102 @@
       [150, "Oct"],
       [181, "Nov"],
     ];
-    const TOT = [
-      [3954, "", "reviews on 3,877 PRs"],
-      [7696, "", "inline comments · median 2/PR"],
-      [32, "%", "of 11,961 new PRs reviewed"],
-    ];
-    // [label, comments, colour]; share of all 7,696 comments
-    const NEXT = [
-      ["author replied", 2423, "#f0f6fc"],
-      ["  by Copilot", 1956, "#ab7df8"],
-      ["code changed after", 2071, "#79c0ff"],
-      ["thread resolved", 1081, "#a5d6ff"],
-      ["any of these", 3540, "#9198a1"],
-    ];
-    const VERD = [
-      ["approve", 847, "#4493f8"],
-      ["request changes", 492, "#db6d28"],
-      ["comment", 1969, "#9198a1"],
-      ["dismissed", 646, "#656c76"],
-    ];
-    // [event type, measured value, meaning]
-    const OTEL = [
-      ["skill.inventory", "418", "5 installed skills, sha256 each"],
-      ["skill.conflict", "2", "/reporting: same name, two scopes"],
-      ["skill.invoked", "1", "skill tool; other runs read via bash"],
-    ];
-    const N = 7696,
-      X0 = 40,
-      XW = 1180,
-      STEP = XW / WEEKS.length,
-      BASE = 318,
-      MAXW = Math.max(...WEEKS.map(w => w.reduce((a, b) => a + b, 0))),
-      SC = 214 / MAXW,
-      dx = d => X0 + (d / 7) * STEP,
-      fmt = n => n.toLocaleString("en-US");
-    let g = `<defs><clipPath id="sirClip"><rect id="sirClipR" x="0" y="0" width="0" height="360"/></clipPath></defs>`;
-    g += `<rect class="sir-card" x="0" y="0" width="1700" height="360" rx="16"/><text class="sir-h" x="24" y="34">HISTORY · INLINE REVIEW COMMENTS PER WEEK, BY SKILL TAG</text>`;
-    g += `<g clip-path="url(#sirClip)">`;
-    WEEKS.forEach((w, i) => {
-      let y = BASE;
-      w.forEach((n, k) => {
-        if (!n) return;
-        const hh = n * SC;
-        y -= hh;
-        g += `<rect x="${(X0 + i * STEP + 4).toFixed(1)}" y="${y.toFixed(1)}" width="${(STEP - 8).toFixed(1)}" height="${hh.toFixed(1)}" fill="${TAGS[k][1]}"/>`;
-      });
-    });
-    g += `</g><line class="sir-base" x1="${X0}" y1="${BASE}" x2="${X0 + XW}" y2="${BASE}"/>`;
-    MONTHS.forEach(([d, m]) => (g += `<text class="sir-ax" x="${dx(d) + 4}" y="${BASE + 26}">${m}</text>`));
-    MS.forEach(([d, lab, row, an], i) => {
-      const x = dx(d) + 2,
-        y = 62 + row * 24;
-      g += `<g class="sir-ms" id="sirM${i}"><line x1="${x}" y1="${y + 6}" x2="${x}" y2="${BASE}"/><circle cx="${x}" cy="${y + 6}" r="4"/><text x="${an === "end" ? x - 8 : x + 8}" y="${y}" text-anchor="${an}">${lab}</text></g>`;
-    });
-    g += `<line class="sir-cur" id="sirCur" x1="${X0}" y1="56" x2="${X0}" y2="${BASE}"/>`;
-    g += `<line class="sir-base" x1="1262" y1="28" x2="1262" y2="332"/>`;
-    TOT.forEach(([, , lab], i) => (g += `<text class="sir-v" id="sirT${i}" x="1296" y="${104 + i * 100}">0</text><text class="sir-l" x="1296" y="${132 + i * 100}">${lab}</text>`));
+    // [reviews, reviewed PRs, new PRs in the window]
+    const TOT = [3954, 3877, 11961];
+    // reviewer run sessions 6–15 Nov 2026 and how many of them fired skill.invoked
+    const OTEL = [419, 1];
+    const NS = "http://www.w3.org/2000/svg",
+      fmt = n => n.toLocaleString("en-US"),
+      pct = n => Math.round((n / N) * 100),
+      sv = (tag, attrs, text) => {
+        const e = document.createElementNS(NS, tag);
+        for (const k in attrs) e.setAttribute(k, attrs[k]);
+        if (text != null) e.textContent = text;
+        return e;
+      },
+      add = (p, ...kids) => (kids.forEach(k => p.appendChild(k)), p);
+    const svg = sv("svg", { class: "sir-svg", viewBox: "0 0 1700 790", role: "img" });
 
-    g += `<g class="sir-low"><rect class="sir-card" x="0" y="380" width="600" height="360" rx="16"/><text class="sir-h" x="24" y="414">WHICH SKILL · COMMENTS BY TAG</text>`;
-    TAGS.forEach(([t, c, n, old], i) => {
-      const y = 452 + i * 33;
-      g += `<text class="sir-k${old ? " dim" : ""}" x="24" y="${y}">/${t}</text><rect class="sir-bar" style="transition-delay:${i * 0.08}s" x="344" y="${y - 15}" width="${((n / TAGS[0][2]) * 170).toFixed(1)}" height="18" rx="3" fill="${c}"${old ? ' opacity=".5"' : ""}/><text class="sir-n sir-fade${old ? " dim" : ""}" x="${344 + (n / TAGS[0][2]) * 170 + 10}" y="${y}">${fmt(n)}</text>`;
-    });
-    g += `<text class="sir-ax sir-fade" x="24" y="${452 + TAGS.length * 33 + 6}">dimmed: retired at the 29–30 Jun switch</text>`;
+    // 1 · the population: 100 squares, one per percent of comments, filled in reading order at the Peak
+    const LIT = pct(ACTED);
+    add(
+      svg,
+      sv("rect", { class: "sir-card", x: 0, y: 0, width: 690, height: 740, rx: 16 }),
+      sv("text", { class: "sir-h", x: 24, y: 40 }, `${fmt(N)} SKILL-TAGGED COMMENTS`),
+      sv("text", { class: "sir-ax", x: 24, y: 64 }, "1 square = 1% of inline review comments")
+    );
+    for (let i = 0; i < 100; i++)
+      svg.appendChild(sv("rect", { class: `sir-cell${i < LIT ? " hit" : ""}`, x: 34 + (i % 10) * 62, y: 82 + Math.floor(i / 10) * 62, width: 54, height: 54, rx: 6, style: `transition-delay:${(i < LIT ? i * 0.018 : 0).toFixed(3)}s` }));
+    add(
+      svg,
+      sv("text", { class: "sir-k sir-f2", x: 34, y: 726 }, `${LIT} in 100 got a follow-up · ${100 - LIT} got none visible`)
+    );
 
-    g += `<rect class="sir-card" x="620" y="380" width="560" height="360" rx="16"/><text class="sir-h" x="644" y="414">WHAT HAPPENED NEXT · SHARE OF COMMENTS</text>`;
-    NEXT.forEach(([lab, n, c], i) => {
-      const y = 456 + i * 36,
-        p = n / N;
-      g += `<text class="sir-k" x="644" y="${y}" xml:space="preserve">${lab}</text><rect x="862" y="${y - 15}" width="160" height="18" rx="3" fill="#21262d"/><rect class="sir-bar" style="transition-delay:${0.2 + i * 0.1}s" x="862" y="${y - 15}" width="${(p * 160).toFixed(1)}" height="18" rx="3" fill="${c}"/><text class="sir-n sir-fade" x="1034" y="${y}">${Math.round(p * 100)}% · ${fmt(n)}</text>`;
+    // 2 · the signals, on one shared 0–100% scale
+    const LX = 734,
+      BX = 1004,
+      BW = 500;
+    add(
+      svg,
+      sv("rect", { class: "sir-card", x: 710, y: 0, width: 990, height: 440, rx: 16 }),
+      sv("text", { class: "sir-h", x: LX, y: 40 }, "WHAT HAPPENED NEXT · SHARE OF ALL COMMENTS"),
+      sv("text", { class: "sir-q sir-f0", x: LX, y: 230 }, "Did anyone act on them?")
+    );
+    NEXT.forEach(([lab, n], i) => {
+      const y = 104 + i * 80,
+        w = (n / N) * BW;
+      add(
+        svg,
+        sv("text", { class: "sir-k sir-f1", x: LX, y }, lab),
+        sv("rect", { class: "sir-trk sir-f1", x: BX, y: y - 18, width: BW, height: 24, rx: 4 }),
+        sv("rect", { class: "sir-bar sir-b1", x: BX, y: y - 18, width: w.toFixed(1), height: 24, rx: 4, style: `transition-delay:${(i * 0.15).toFixed(2)}s` }),
+        sv("text", { class: "sir-n sir-f1", x: (BX + w + 14).toFixed(1), y }, `${pct(n)}% · ${fmt(n)}`)
+      );
+      if (!i)
+        add(
+          svg,
+          sv("rect", { class: "sir-bar sir-cop sir-b1", x: BX, y: y - 18, width: ((COPILOT / N) * BW).toFixed(1), height: 24, rx: 4 }),
+          sv("text", { class: "sir-ax sir-f1", x: BX, y: y + 30 }, `${pct(COPILOT)}% · ${fmt(COPILOT)} had a Copilot reply · each comment asks @copilot`)
+        );
     });
-    g += `<text class="sir-h" x="644" y="648">VERDICTS · ${fmt(VERD.reduce((a, v) => a + v[1], 0))} REVIEWS</text>`;
-    let vx = 644;
-    VERD.forEach(([lab, n, c], i) => {
-      const w = (n / 3954) * 512;
-      g += `<rect class="sir-bar" style="transition-delay:${0.6 + i * 0.12}s" x="${vx.toFixed(1)}" y="660" width="${(w - 3).toFixed(1)}" height="16" rx="3" fill="${c}"/>`;
-      vx += w;
-    });
-    const vl = VERD.map(([l, n]) => `${fmt(n)} ${l}`);
-    g += `<text class="sir-ax sir-fade" x="644" y="702">${vl.slice(0, 2).join(" · ")}</text><text class="sir-ax sir-fade" x="644" y="724">${vl.slice(2).join(" · ")}</text>`;
+    const PY = 380,
+      pw = (ACTED / N) * BW;
+    add(
+      svg,
+      sv("text", { class: "sir-ax sir-f1", x: LX, y: 318 }, "rows overlap: one comment can show several signals"),
+      sv("line", { class: "sir-base sir-f2", x1: LX, y1: 340, x2: 1676, y2: 340 }),
+      sv("text", { class: "sir-k sir-pk sir-f2", x: LX, y: PY }, "at least one"),
+      sv("rect", { class: "sir-trk sir-f2", x: BX, y: PY - 22, width: BW, height: 30, rx: 4 }),
+      sv("rect", { class: "sir-bar sir-acc sir-b2", x: BX, y: PY - 22, width: pw.toFixed(1), height: 30, rx: 4 }),
+      sv("text", { class: "sir-pv sir-f2", x: (BX + pw + 16).toFixed(1), y: PY + 6 }, `${LIT}% · ${fmt(ACTED)}`)
+    );
 
-    g += `<rect class="sir-card" x="1200" y="380" width="500" height="360" rx="16"/><text class="sir-h" x="1224" y="414">OTEL · EVERY REVIEWER RUN</text><text class="sir-l" x="1224" y="444">session events → Sentry · Grafana</text>`;
-    OTEL.forEach(([ev, v, lab], i) => {
-      const y = 496 + i * 62;
-      g += `<g class="sir-fade" style="transition-delay:${0.3 + i * 0.2}s"><text class="sir-ev" x="1224" y="${y}">${ev}</text><text class="sir-n" x="1676" y="${y}" text-anchor="end">${v}</text><text class="sir-l" x="1224" y="${y + 26}">${lab}</text></g>`;
-    });
-    g += `<text class="sir-ax sir-fade" style="transition-delay:1s" x="1224" y="700">gh-aw.session.event_type</text><text class="sir-ax sir-fade" style="transition-delay:1s" x="1224" y="722">419 run sessions · 6–15 Nov 2026</text></g>`;
-    g += `<text class="sir-cap" x="0" y="776">MEASURED · gh-aw PRs created 4 May – 15 Nov 2026 (196 days) · snapshot 16 Nov 2026 · comments by review footer and skill tag</text>`;
-
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "sir-svg");
-    svg.setAttribute("viewBox", "0 0 1700 790");
-    svg.innerHTML = g;
-    // Show evidence beside each part of the chart: the trigger, every milestone, the counters and the three lower cards
+    // 3 · muted context: why the comments are countable, and why telemetry is not the usage signal
+    const CX = 734,
+      CW = 600,
+      BASE = 690,
+      STEP = CW / WEEKS.length,
+      wk = WEEKS.map(w => w.reduce((a, b) => a + b, 0)),
+      SC = 130 / Math.max(...wk),
+      dx = d => CX + (d / 7) * STEP,
+      ctx = sv("g", { class: "sir-f3" });
+    add(svg, sv("rect", { class: "sir-card", x: 710, y: 460, width: 990, height: 280, rx: 16 }), sv("text", { class: "sir-h", x: CX, y: 498 }, "CONTEXT · COMMENTS PER WEEK, EACH TAGGED WITH ITS SKILL"), ctx);
+    wk.forEach((n, i) => ctx.appendChild(sv("rect", { class: "sir-wk", x: (CX + i * STEP + 2).toFixed(1), y: (BASE - n * SC).toFixed(1), width: (STEP - 4).toFixed(1), height: (n * SC).toFixed(1) })));
+    add(ctx, sv("line", { class: "sir-base", x1: CX, y1: BASE, x2: CX + CW, y2: BASE }));
+    MONTHS.forEach(([d, m]) => ctx.appendChild(sv("text", { class: "sir-ax", x: dx(d) + 2, y: BASE + 24 }, m)));
+    add(
+      ctx,
+      sv("line", { class: "sir-pin", x1: dx(PIN[0]), y1: 524, x2: dx(PIN[0]), y2: BASE }),
+      sv("text", { class: "sir-ax", x: dx(PIN[0]) + 8, y: 536 }, PIN[1]),
+      sv("text", { class: "sir-k", x: 1370, y: 560 }, `top tag /${TAGS[0][0]}`),
+      sv("text", { class: "sir-n", x: 1370, y: 588 }, `${fmt(TAGS[0][2])} comments`),
+      sv("text", { class: "sir-k", x: 1370, y: 636 }, "skill.invoked"),
+      sv("text", { class: "sir-n", x: 1370, y: 664 }, `${OTEL[1]} of ${OTEL[0]} runs`),
+      sv("text", { class: "sir-ax", x: 1370, y: 692 }, "the tag, not telemetry,"),
+      sv("text", { class: "sir-ax", x: 1370, y: 714 }, "is the usage signal")
+    );
+    svg.appendChild(sv("text", { class: "sir-cap", x: 0, y: 776 }, `MEASURED · ${fmt(N)} inline comments in ${fmt(TOT[0])} reviews on ${fmt(TOT[1])} of ${fmt(TOT[2])} gh-aw PRs created 4 May – 15 Nov 2026 · snapshot 16 Nov 2026`));
+    // Show evidence beside the parts it supports: the trigger and comment tag, the @copilot ask, the counted reviews and the telemetry note
     const EV = {
       head: CracktroDeck.evidence({
         kind: "yaml",
@@ -18938,137 +19450,6 @@
         mark: [36,37],
         note: "The reviewer runs when a pull request is marked ready for review, so the weekly bars count comments from those runs.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L30-L37",
-      }),
-      ms0: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Skills reviewer front matter",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 7,
-        lines: [
-          "description: Reviews pull requests using Matt Pocock's engineering skills to provide targeted, high-quality improvement suggestions based on the type of changes",
-          "emoji: 🔍",
-          "model: router/economy",
-          "engine:",
-          "  id: copilot",
-          "  copilot-sdk: true",
-          "  max-continuations: 6",
-        ],
-        mark: [7,11],
-        note: "The workflow added on 4 May describes itself as a reviewer that applies Matt Pocock's engineering skills.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L7-L13",
-      }),
-      ms1: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "pr-triage sub-agent",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 173,
-        lines: [
-          "## agent: `pr-triage`",
-          "---",
-          "model: claude-haiku-4.5",
-          "description: Classifies PR change type, recommends Matt Pocock skills, and ranks high-impact files.",
-          "---",
-          "You are a deterministic PR triage assistant for the Matt Pocock skills reviewer workflow.",
-        ],
-        mark: [173,176],
-        note: "The triage sub-agent classifies each pull request and recommends which skills to apply.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L173-L178",
-      }),
-      ms2: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Allowed @copilot mention",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 55,
-        lines: [
-          "  create-pull-request-review-comment:",
-          "    max: 10",
-          "  mentions:",
-          "    allowed:",
-          "    - \"@copilot\"",
-        ],
-        mark: [58,59],
-        note: "Inline comments may mention @copilot, the only allowed mention, so Copilot is asked to act on findings.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L55-L59",
-      }),
-      ms3: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Pinned skills front matter",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 67,
-        lines: [
-          "skills:",
-          "- mattpocock/skills/diagnosing-bugs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-          "- mattpocock/skills/tdd@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-          "- mattpocock/skills/improve-codebase-architecture@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-          "- mattpocock/skills/grill-with-docs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-        ],
-        mark: [67,68],
-        note: "Since the 29–30 Jun switch, the skills are pinned in skills: front matter at one upstream commit.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L67-L71",
-      }),
-      ms4: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "Triage fallback skill",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 230,
-        lines: [
-          "## skill: `triage-fallback`",
-          "---",
-          "description: Select review skills when the pr-triage agent fails.",
-          "---",
-          "Read `/tmp/gh-aw/agent/pr-meta.json` and `/tmp/gh-aw/agent/pr-diff.patch`. Classify the change using the `change_type` categories and skill mapping in the `pr-triage` agent definition. Rank non-generated changed files by `additions + deletions`, most-changed first, and treat `key_signals` as empty. Log that triage was unavailable and mention in the overall review that skills were selected by this fallback. Continue normally.",
-        ],
-        mark: [230,234],
-        note: "When triage fails, a fallback skill picks the skills itself and the review continues.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L230-L234",
-      }),
-      ms5: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "Skill inventory and invoked events",
-        file: "docs/src/content/docs/specs/acs-agbom-implementation-specification.md",
-        first: 156,
-        lines: [
-          "| Capabilities and knowledge | Manifest MCP configuration can supply a declared capability. Firewall inventory can indicate available or explicitly unavailable inference providers. Successful agent `history.retrieval` records use of the `session-history` knowledge source (`source_type: \"other\"`). | Declared or available capabilities can be native; request-only inference metadata stays partial or supplemental. History retrieval does not inventory arbitrary knowledge providers, data, or schemas. |",
-          "| Memory | Declared cache memory, named historical manifest memories, and memory-origin `memory.push` observations. | Native placement requires a known store type and evidenced session scope in this projection. A cache store type alone or a push does not establish scope, contents, or complete coverage. |",
-          "| Skills | Historical manifest declarations; `skill.inventory` with source, scope, and available SHA-256 of `SKILL.md`; agent `skill.invoked` for use. | Always partial with current evidence. The `SKILL.md` digest is not the ACS digest of the complete loadable artifact. No definition body is exported. |",
-        ],
-        mark: [158],
-        note: "Each run records installed skills as skill.inventory and skill tool use as skill.invoked.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/acs-agbom-implementation-specification.md?plain=1#L156-L158",
-      }),
-      ms6: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "OTLP session log events",
-        file: "docs/src/content/docs/reference/compiler-enterprise-environment-controls.md",
-        first: 152,
-        lines: [
-          "Each retained event is a structured log body with `type`, `data`, optional",
-          "`timestamp`, and provenance. Filter on the `gh-aw.session.event_type` log",
-          "attribute or the `gh-aw.session` instrumentation scope. Records carry the",
-          "existing trace/span IDs when valid, so vendors can correlate session metadata",
-          "with traces. Resource attributes report the compact format version, included",
-        ],
-        mark: [152,153],
-        note: "Session events are exported as OTLP logs, filterable by the gh-aw.session.event_type attribute.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L156",
-      }),
-      tot: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Reviewer footer and outputs",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 60,
-        lines: [
-          "  messages:",
-          "    footer: \"> 🧠 *Reviewed using Matt Pocock's skills by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}\"",
-          "    run-failure: 🧠 [{workflow_name}]({run_url}) {status} during the skills-based review.",
-          "    run-started: 🧠 [{workflow_name}]({run_url}) is reviewing this {event_type} using Matt Pocock's engineering skills...",
-          "    run-success: 🧠 [{workflow_name}]({run_url}) has completed the skills-based review. ✅",
-          "  submit-pull-request-review:",
-          "    max: 1",
-        ],
-        mark: [61,65],
-        note: "Every review carries this footer and is one submitted review, which is how reviews were counted.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L66",
       }),
       tag: CracktroDeck.evidence({
         kind: "markdown",
@@ -19099,23 +19480,37 @@
         note: "Each comment ends by asking @copilot to address it, which is why Copilot replies so often.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L256-L258",
       }),
-      verd: CracktroDeck.evidence({
+      ms5: CracktroDeck.evidence({
         kind: "markdown",
-        title: "One overall review verdict",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 260,
+        title: "Skill inventory and invoked events",
+        file: "docs/src/content/docs/specs/acs-agbom-implementation-specification.md",
+        first: 156,
         lines: [
-          "Submit exactly one overall review using the same JSON/shell rules:",
-          "",
-          "```bash",
-          "printf '%s' '{\"pull_request_number\":123,\"event\":\"COMMENT\",\"body\":\"Review summary\"}' | safeoutputs submit_pull_request_review .",
-          "```",
-          "",
-          "Use `APPROVE` only for solid changes with minor suggestions, `REQUEST_CHANGES` for important issues, and `COMMENT` for observations. Keep the visible review summary brief with details collapsed. Submit approvals before any optional `create_check_run`, and create a check only when its success summary is useful.",
+          "| Capabilities and knowledge | Manifest MCP configuration can supply a declared capability. Firewall inventory can indicate available or explicitly unavailable inference providers. Successful agent `history.retrieval` records use of the `session-history` knowledge source (`source_type: \"other\"`). | Declared or available capabilities can be native; request-only inference metadata stays partial or supplemental. History retrieval does not inventory arbitrary knowledge providers, data, or schemas. |",
+          "| Memory | Declared cache memory, named historical manifest memories, and memory-origin `memory.push` observations. | Native placement requires a known store type and evidenced session scope in this projection. A cache store type alone or a push does not establish scope, contents, or complete coverage. |",
+          "| Skills | Historical manifest declarations; `skill.inventory` with source, scope, and available SHA-256 of `SKILL.md`; agent `skill.invoked` for use. | Always partial with current evidence. The `SKILL.md` digest is not the ACS digest of the complete loadable artifact. No definition body is exported. |",
         ],
-        mark: [263,266],
-        note: "The agent submits exactly one overall review: APPROVE, COMMENT or REQUEST_CHANGES.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L260-L266",
+        mark: [158],
+        note: "Each run records installed skills as skill.inventory and skill tool use as skill.invoked.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/acs-agbom-implementation-specification.md?plain=1#L156-L158",
+      }),
+      tot: CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Reviewer footer and outputs",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 60,
+        lines: [
+          "  messages:",
+          "    footer: \"> 🧠 *Reviewed using Matt Pocock's skills by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}\"",
+          "    run-failure: 🧠 [{workflow_name}]({run_url}) {status} during the skills-based review.",
+          "    run-started: 🧠 [{workflow_name}]({run_url}) is reviewing this {event_type} using Matt Pocock's engineering skills...",
+          "    run-success: 🧠 [{workflow_name}]({run_url}) has completed the skills-based review. ✅",
+          "  submit-pull-request-review:",
+          "    max: 1",
+        ],
+        mark: [61,65],
+        note: "Every review carries this footer and is one submitted review, which is how reviews were counted.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L66",
       }),
       otel: CracktroDeck.evidence({
         kind: "yaml",
@@ -19137,86 +19532,71 @@
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L13",
       }),
     };
-    // [key, x, y] in SVG units; the SVG sits at 110,258 at 1:1 scale
+    // [key, x, y, first step shown] in SVG units; the SVG sits at 110,258 at 1:1 scale
     const EVAT = [
-      ["head", 740, 14],
-      ["ms0", 24, 100],
-      ["ms1", 134, 100],
-      ["ms2", 332, 100],
-      ["ms3", 566, 63],
-      ["ms4", 617, 100],
-      ["ms5", 960, 100],
-      ["ms6", 1088, 100],
-      ["tot", 1650, 70],
-      ["tag", 556, 394],
-      ["next", 1136, 394],
-      ["verd", 1136, 628],
-      ["otel", 1656, 394],
+      ["head", 596, 14, 0],
+      ["tag", 640, 14, 0],
+      ["next", 1660, 76, 1],
+      ["ms5", 1616, 470, 3],
+      ["otel", 1660, 470, 3],
+      ["tot", 1660, 752, 0],
     ];
-    const evbs = EVAT.map(([k, x, y]) => {
+    const evbs = EVAT.map(([k, x, y, s]) => {
       const b = EV[k];
       b.classList.add("sir-evb");
+      if (s) b.classList.add(`sir-e${s}`);
       b.style.left = 110 + x + "px";
       b.style.top = 258 + y + "px";
       return b;
     });
-    const $ = id => svg.querySelector("#" + id),
-      clip = $("sirClipR"),
-      cur = $("sirCur"),
-      ms = MS.map((_, i) => $("sirM" + i)),
-      tot = TOT.map((_, i) => $("sirT" + i));
     const el = h(
       "section",
       { class: "slide sir" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Matt Pocock Skills Reviewer · six months on gh-aw's own pull requests"), h("h2", {}, letters("Skills in review", "l-grad"))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Skills reviewer · did its comments matter? · gh-aw's own pull requests"), h("h2", {}, letters("Nearly half of skill-tagged review comments got a follow-up", "l-grad"))),
       svg,
       ...evbs
     );
-    // ms: chart sweep starts, sweep length, lower cards appear
-    const SWEEP_AT = 500,
-      SWEEP = 3600,
-      LOW_AT = 1800;
-    let t0 = 0,
-      lit = -1,
-      low = false;
-    const set = p => {
-      const x = X0 + p * XW;
-      clip.setAttribute("width", x.toFixed(1));
-      cur.setAttribute("x1", x.toFixed(1));
-      cur.setAttribute("x2", x.toFixed(1));
-      cur.style.opacity = p > 0 && p < 1 ? "" : "0";
-      ms.forEach((m, i) => {
-        const on = dx(MS[i][0]) <= x;
-        if (on && i > lit) {
-          lit = i;
-          sfx.pop(i);
-        }
-        m.classList.toggle("on", on);
-      });
-      const e = 1 - (1 - p) ** 3;
-      TOT.forEach(([v, suf], i) => (tot[i].textContent = fmt(Math.round(v * e)) + suf));
+    const LAST = 3,
+      ARIA = [
+        `${fmt(N)} skill-tagged inline review comments from the skills reviewer, shown as 100 squares, one per percent.`,
+        `Of all comments, ${pct(2423)}% got a reply (${pct(COPILOT)}% a Copilot reply), the code changed after ${pct(2071)}%, and ${pct(1081)}% of threads were resolved. The signals overlap.`,
+        `${LIT}% of comments, ${fmt(ACTED)} of ${fmt(N)}, got at least one follow-up: a reply, a code change after, or a resolved thread. ${100 - LIT}% got none visible.`,
+        `Context: comments per week from May to November, each tagged with its skill; /${TAGS[0][0]} leads with ${fmt(TAGS[0][2])}. The skill.invoked event fired in ${OTEL[1]} of ${OTEL[0]} runs, so the tag is the usage signal.`,
+      ];
+    let step = 0;
+    const show = (k, instant) => {
+      step = Math.max(0, Math.min(LAST, k));
+      const inst = !!instant || CracktroDeck.reducedMotion();
+      el.classList.toggle("sir-now", inst);
+      for (let s = 1; s <= LAST; s++) el.classList.toggle(`s${s}`, step >= s);
+      svg.setAttribute("aria-label", ARIA[step]);
+      if (inst) return;
+      if (step === 2) sfx.notify(false);
+      else if (step) sfx.pop(step * 2);
     };
     slides.push({
+      id: "skills-in-review",
       group: "engineering",
       under: "skills",
       notes:
-        "What: Measured history of gh-aw's Matt Pocock Skills Reviewer workflow on gh-aw's own pull requests, 4 May to 15 November 2026, snapshot 16 November: 3,954 reviews on 3,877 of 11,961 pull requests, 7,696 inline comments. Each comment starts with the skill it applied, so the bars stack weekly comments by skill; test-driven development leads. Visible shifts mark a triage sub-agent in May and, on 29 and 30 June, renamed upstream skills plus pinned skills front matter. Across the measured window, authors replied to 31 percent of comments, Copilot to 25 percent, the code changed under 27 percent, 14 percent were resolved, and 46 percent saw at least one of these.\nWhy: Tagging comments with their skill makes a reviewer auditable. Session telemetry under-counts here: skill invoked fired once in 419 sessions because the agent reads skill files with bash, so the tag is the reliable signal.\nWhen: Tag outputs whenever you need to know which guidance drove them.",
-      enter() {
-        t0 = 0;
-        lit = -1;
-        low = false;
-        svg.classList.remove("sir-in");
-        set(0);
+        "What: Measured outcomes of the skills reviewer's 7,696 skill-tagged inline comments on gh-aw's own pull requests created 4 May to 15 November 2026, snapshot 16 November, from 3,954 reviews on 3,877 of 11,961 pull requests. 31 percent got a reply, 25 percent a Copilot reply because every comment asks @copilot, the code changed after 27 percent and 14 percent were resolved. The Peak: 46 percent, 3,540 comments, got at least one follow-up.\nWhy: Because every comment carries its skill tag, a reviewer's impact is countable. A code change after a comment is not proof the comment caused it, and skill.invoked fired in only 1 of 419 runs, so the tag, not telemetry, is the usage signal.\nWhen: Tag agent outputs whenever you need to know which guidance drove them and whether anyone acted.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, true);
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0;
-        set(Math.min(1, Math.max(0, (e - SWEEP_AT) / SWEEP)));
-        if (!low && e >= LOW_AT) {
-          low = true;
-          svg.classList.add("sir-in");
-          sfx.compile();
-        }
+      steps: () => [step, LAST],
+      describe: s => ARIA[s],
+      still() {
+        show(LAST, true);
+      },
+      onNext() {
+        if (step >= LAST) return false;
+        show(step + 1);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1, true);
+        return true;
       },
       el,
     });
@@ -19269,53 +19649,67 @@
       MAXB = 28000,
       bx = b => BX + (b / MAXB) * BW,
       fmt = n => n.toLocaleString("en-US");
-    let g = `<rect class="ij-card" x="0" y="0" width="1700" height="360" rx="16"/><text class="ij-h" x="24" y="34">WHERE EACH CONTRACT ENDS · BYTES INTO THE FILE · LATEST RUN</text>`;
-    g += `<line class="ij-lim c" x1="${bx(7500)}" y1="62" x2="${bx(7500)}" y2="340"/><line class="ij-lim x" x1="${bx(8000)}" y1="62" x2="${bx(8000)}" y2="340"/>`;
-    g += `<text class="ij-lt c" x="${bx(7500) - 10}" y="56" text-anchor="end">7,500 contract</text><text class="ij-lt x" x="${bx(8000) + 10}" y="56">8,000 read by Copilot CLI</text>`;
+    let g = [svgElement("rect", { class: "ij-card", x: "0", y: "0", width: "1700", height: "360", rx: "16" }), svgElement("text", { class: "ij-h", x: "24", y: "34" }, "WHERE EACH CONTRACT ENDS · BYTES INTO THE FILE · LATEST RUN")];
+    g = [g, [svgElement("line", { class: "ij-lim c", x1: String(bx(7500)), y1: "62", x2: String(bx(7500)), y2: "340" }), svgElement("line", { class: "ij-lim x", x1: String(bx(8000)), y1: "62", x2: String(bx(8000)), y2: "340" })]];
+    g = [g, [svgElement("text", { class: "ij-lt c", x: String(bx(7500) - 10), y: "56", "text-anchor": "end" }, "7,500 contract"), svgElement("text", { class: "ij-lt x", x: String(bx(8000) + 10), y: "56" }, "8,000 read by Copilot CLI")]];
     FILES.forEach(([f, b, a], i) => {
       const y = 92 + i * 32;
-      g += `<text class="ij-f" x="24" y="${y}">${f}.md</text><text class="ij-n" x="${BX - 16}" y="${y}" text-anchor="end"><tspan>${fmt(b)}</tspan> → <tspan fill="#79c0ff" font-weight="700">${fmt(a)}</tspan></text>`;
-      g += `<rect class="ij-old" x="${BX}" y="${y - 15}" width="${(bx(b) - BX).toFixed(1)}" height="18" rx="3"/><rect class="ij-bar" id="ijB${i}" x="${BX}" y="${y - 15}" width="${(bx(b) - BX).toFixed(1)}" height="18" rx="3"/>`;
+      g = [g, [svgElement("text", { class: "ij-f", x: "24", y: String(y) }, f, ".md"), svgElement("text", { class: "ij-n", x: String(BX - 16), y: String(y), "text-anchor": "end" },
+        svgElement("tspan", {}, fmt(b)),
+        " → ",
+        svgElement("tspan", { fill: "#79c0ff", "font-weight": "700" }, fmt(a))
+      )]];
+      g = [g, [svgElement("rect", { class: "ij-old", x: String(BX), y: String(y - 15), width: String((bx(b) - BX).toFixed(1)), height: "18", rx: "3" }), svgElement("rect", { class: "ij-bar", id: "ijB" + String(i), x: String(BX), y: String(y - 15), width: String((bx(b) - BX).toFixed(1)), height: "18", rx: "3" })]];
     });
-    g += `<text class="ij-ax" x="${BX}" y="352">dashed: before the run · solid: after</text>`;
-    g += `<line class="ij-base" x1="1262" y1="28" x2="1262" y2="332"/>`;
-    RUN.forEach(([, , lab], i) => (g += `<text class="ij-v" id="ijR${i}" x="1296" y="${100 + i * 100}">0</text><text class="ij-l" x="1296" y="${128 + i * 100}">${lab}</text>`));
+    g = [g, svgElement("text", { class: "ij-ax", x: String(BX), y: "352" }, "dashed: before the run · solid: after")];
+    g = [g, svgElement("line", { class: "ij-base", x1: "1262", y1: "28", x2: "1262", y2: "332" })];
+    RUN.forEach(([, , lab], i) => (g = [g, [svgElement("text", { class: "ij-v", id: "ijR" + String(i), x: "1296", y: String(100 + i * 100) }, "0"), svgElement("text", { class: "ij-l", x: "1296", y: String(128 + i * 100) }, lab)]]));
 
-    g += `<g class="ij-low"><rect class="ij-card" x="0" y="380" width="620" height="360" rx="16"/><text class="ij-h" x="24" y="414">EVERY DAY</text><text class="ij-tag" x="596" y="414" text-anchor="end">ILLUSTRATIVE</text>`;
-    g += `<rect class="ij-hl" id="ijHl" x="14" y="430" width="592" height="40" rx="8"/>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "ij-low" })),
+      svgElement("rect", { class: "ij-card", x: "0", y: "380", width: "620", height: "360", rx: "16" }),
+      svgElement("text", { class: "ij-h", x: "24", y: "414" }, "EVERY DAY"),
+      svgElement("text", { class: "ij-tag", x: "596", y: "414", "text-anchor": "end" }, "ILLUSTRATIVE"),
+    ]];
+    g = [g, svgElement("rect", { class: "ij-hl", id: "ijHl", x: "14", y: "430", width: "592", height: "40", rx: "8" })];
     STEPS.forEach((s, i) => {
       const y = 457 + i * 44;
-      g += `<text class="ij-sn" id="ijN${i}" x="30" y="${y}">${i + 1}</text><text class="ij-st" id="ijS${i}" x="60" y="${y}">${s}</text>`;
+      g = [g, [svgElement("text", { class: "ij-sn", id: "ijN" + String(i), x: "30", y: String(y) }, i + 1), svgElement("text", { class: "ij-st", id: "ijS" + String(i), x: "60", y: String(y) }, s)]];
     });
-    g += `<text class="ij-ax" x="24" y="726">nothing to fix: no pull request</text>`;
+    g = [g, svgElement("text", { class: "ij-ax", x: "24", y: "726" }, "nothing to fix: no pull request")];
 
-    g += `<rect class="ij-card" x="640" y="380" width="560" height="360" rx="16"/><text class="ij-h" x="664" y="414">MERGED PULL REQUESTS PER MONTH</text>`;
+    g = [g, [svgElement("rect", { class: "ij-card", x: "640", y: "380", width: "560", height: "360", rx: "16" }), svgElement("text", { class: "ij-h", x: "664", y: "414" }, "MERGED PULL REQUESTS PER MONTH")]];
     const MX = 672,
       MSTEP = 500 / MONTH.length,
       MBASE = 690,
       MSC = 190 / Math.max(...MONTH);
     MS.forEach(([i, lab, an]) => {
       const x = MX + i * MSTEP + MSTEP / 2;
-      g += `<g class="ij-ms"><line x1="${x.toFixed(1)}" y1="456" x2="${x.toFixed(1)}" y2="${MBASE}"/><text x="${(an === "end" ? x + 6 : x).toFixed(1)}" y="448" text-anchor="${an}">${lab}</text></g>`;
+      g = [g, svgElement("g", { class: "ij-ms" },
+        svgElement("line", { x1: String(x.toFixed(1)), y1: "456", x2: String(x.toFixed(1)), y2: String(MBASE) }),
+        svgElement("text", { x: String((an === "end" ? x + 6 : x).toFixed(1)), y: "448", "text-anchor": String(an) }, lab)
+      )];
     });
     MONTH.forEach((n, i) => {
       const hh = n * MSC;
-      g += `<rect class="ij-mb" style="transition-delay:${(i * 0.05).toFixed(2)}s" x="${(MX + i * MSTEP + 4).toFixed(1)}" y="${(MBASE - hh).toFixed(1)}" width="${(MSTEP - 8).toFixed(1)}" height="${hh.toFixed(1)}" rx="2"/>`;
+      g = [g, svgElement("rect", { class: "ij-mb", style: "transition-delay:" + String((i * 0.05).toFixed(2)) + "s", x: String((MX + i * MSTEP + 4).toFixed(1)), y: String((MBASE - hh).toFixed(1)), width: String((MSTEP - 8).toFixed(1)), height: String(hh.toFixed(1)), rx: "2" })];
     });
-    g += `<line class="ij-base" x1="${MX}" y1="${MBASE}" x2="${MX + 500}" y2="${MBASE}"/>`;
+    g = [g, svgElement("line", { class: "ij-base", x1: String(MX), y1: String(MBASE), x2: String(MX + 500), y2: String(MBASE) })];
     [
       [0, "Oct 2025", "start"],
       [MONTH.length, "Nov 2026", "end"],
-    ].forEach(([i, m, an]) => (g += `<text class="ij-ax" x="${MX + i * MSTEP}" y="${MBASE + 26}" text-anchor="${an}">${m}</text>`));
+    ].forEach(([i, m, an]) => (g = [g, svgElement("text", { class: "ij-ax", x: String(MX + i * MSTEP), y: String(MBASE + 26), "text-anchor": String(an) }, m)]));
 
-    g += `<rect class="ij-card" x="1220" y="380" width="480" height="360" rx="16"/><text class="ij-h" x="1244" y="414">ALL RUNS</text>`;
-    TOT.forEach(([v, lab], i) => (g += `<text class="ij-v s" x="1244" y="${470 + i * 76}">${v}</text><text class="ij-l" x="1244" y="${494 + i * 76}">${lab}</text>`));
-    g += `</g><text class="ij-cap" x="0" y="776">MEASURED · workflow PRs 24 Oct 2025 – 30 Nov 2026 · bytes from the 30 Nov run · snapshot 3 Dec 2026 · daily loop illustrative</text>`;
+    g = [g, [svgElement("rect", { class: "ij-card", x: "1220", y: "380", width: "480", height: "360", rx: "16" }), svgElement("text", { class: "ij-h", x: "1244", y: "414" }, "ALL RUNS")]];
+    TOT.forEach(([v, lab], i) => (g = [g, [svgElement("text", { class: "ij-v s", x: "1244", y: String(470 + i * 76) }, v), svgElement("text", { class: "ij-l", x: "1244", y: String(494 + i * 76) }, lab)]]));
+    g = [g, [endGroup, svgElement("text", { class: "ij-cap", x: "0", y: "776" },
+      "MEASURED · workflow PRs 24 Oct 2025 – 30 Nov 2026 · bytes from the 30 Nov run · snapshot 3 Dec 2026 · daily loop illustrative"
+    )]];
 
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "ij-svg");
     svg.setAttribute("viewBox", "0 0 1700 790");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       bars = FILES.map((_, i) => $("ijB" + i)),
       run = RUN.map((_, i) => $("ijR" + i)),
@@ -19573,16 +19967,26 @@
       for (let j = 0; j < n; j++) FPOT.push([cx(hr) + (j % 2 ? 6.5 : -6.5), AX - 9 - Math.floor(j / 2) * 13]);
     });
     for (let k = 0; k < N; k++) SPOT.push([cx(0) + ((k % 3) - 1) * 10, AX - 8 - Math.floor(k / 3) * 10]);
-    let g = `<defs><pattern id="fzsHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#db6d2814"/><line x1="0" y1="0" x2="0" y2="8" stroke="#db6d28" stroke-width="2" opacity=".55"/></pattern>
-      ${aw.avatarClip("fzsClip")}</defs>`;
+    let g = svgElement("defs", {}, ...deckChildren(svgElement("pattern", { id: "fzsHatch", width: "8", height: "8", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+        svgElement("rect", { width: "8", height: "8", fill: "#db6d2814" }),
+        svgElement("line", { x1: "0", y1: "0", x2: "0", y2: "8", stroke: "#db6d28", "stroke-width": "2", opacity: ".55" })
+      ), "\n      ", aw.avatarClip("fzsClip")));
     // left: the schedule line, its mode, and the hash that picks a stable time
-    g += `<text class="fzs-lbl" x="0" y="16">SCHEDULE · ${N} DAILY WORKFLOWS</text>`;
-    g += `<text class="fzs-code fix" x="0" y="58">schedule: "0 0 * * *"</text><text class="fzs-code fuz" x="0" y="58">schedule: daily</text>`;
-    g += `<text class="fzs-mode fix" x="846" y="56">FIXED · one minute for all</text><text class="fzs-mode fuz" x="846" y="56">FUZZY · hashed per workflow</text>`;
-    g += `<text class="fzs-hash" x="0" y="98">hash(owner/repo/.github/workflows/x.md) → 04:37 UTC · stable</text>`;
+    g = [g, svgElement("text", { class: "fzs-lbl", x: "0", y: "16" }, "SCHEDULE · ", N, " DAILY WORKFLOWS")];
+    g = [g, [svgElement("text", { class: "fzs-code fix", x: "0", y: "58" }, "schedule: \"0 0 * * *\""), svgElement("text", { class: "fzs-code fuz", x: "0", y: "58" }, "schedule: daily")]];
+    g = [g, [svgElement("text", { class: "fzs-mode fix", x: "846", y: "56" }, "FIXED · one minute for all"), svgElement("text", { class: "fzs-mode fuz", x: "846", y: "56" }, "FUZZY · hashed per workflow")]];
+    g = [g, svgElement("text", { class: "fzs-hash", x: "0", y: "98" }, "hash(owner/repo/.github/workflows/x.md) → 04:37 UTC · stable")];
     // fuzzy windows: 00–01 never chosen, 02–05 weighted ×3
-    g += `<g class="fzs-band no"><rect x="${X0}" y="128" width="${2 * CW}" height="${AX - 124}" rx="6"/><text x="${X0 + CW}" y="150">00–01</text><text x="${X0 + CW}" y="168">skipped</text></g>`;
-    g += `<g class="fzs-band best"><rect x="${X0 + 2 * CW}" y="128" width="${4 * CW}" height="${AX - 124}" rx="6"/><text x="${X0 + 4 * CW}" y="150">02–05 UTC</text><text x="${X0 + 4 * CW}" y="168">preferred ×3</text></g>`;
+    g = [g, svgElement("g", { class: "fzs-band no" },
+      svgElement("rect", { x: String(X0), y: "128", width: String(2 * CW), height: String(AX - 124), rx: "6" }),
+      svgElement("text", { x: String(X0 + CW), y: "150" }, "00–01"),
+      svgElement("text", { x: String(X0 + CW), y: "168" }, "skipped")
+    )];
+    g = [g, svgElement("g", { class: "fzs-band best" },
+      svgElement("rect", { x: String(X0 + 2 * CW), y: "128", width: String(4 * CW), height: String(AX - 124), rx: "6" }),
+      svgElement("text", { x: String(X0 + 4 * CW), y: "150" }, "02–05 UTC"),
+      svgElement("text", { x: String(X0 + 4 * CW), y: "168" }, "preferred ×3")
+    )];
     // more syntaxes, each with a real compiled cron from a gh-aw lock file; every friendly form scatters, only a raw cron stays fixed
     const SYN = [
       ["every 30 minutes", "27/30 * * * *", "start minute"],
@@ -19593,22 +19997,31 @@
       ["weekly on monday", "22 3 * * 1", "time"],
       ["every 7 days", "53 20 */7 * *", "time · day step"],
     ];
-    g += `<g class="fzs-syn"><text class="h" x="290" y="150">MORE SYNTAX → COMPILED</text><text class="h t" x="846" y="150">SCATTERED</text>`;
+    g = [g, [startGroup(svgElement("g", { class: "fzs-syn" })), svgElement("text", { class: "h", x: "290", y: "150" }, "MORE SYNTAX → COMPILED"), svgElement("text", { class: "h t", x: "846", y: "150" }, "SCATTERED")]];
     SYN.forEach(([src, cron, what, fix], i) => {
       const y = 178 + i * 25;
-      g += `<g${fix ? ' class="fix"' : ""}><text class="s" x="290" y="${y}">${src}</text><text class="a" x="474" y="${y}">→</text><text x="498" y="${y}">${cron}</text><text class="t" x="846" y="${y}">${what}</text></g>`;
+      g = [g, svgElement("g", { ...(fix ? { class: "fix" } : {  }) },
+        svgElement("text", { class: "s", x: "290", y: String(y) }, src),
+        svgElement("text", { class: "a", x: "474", y: String(y) }, "→"),
+        svgElement("text", { x: "498", y: String(y) }, cron),
+        svgElement("text", { class: "t", x: "846", y: String(y) }, what)
+      )];
     });
-    g += `</g>`;
-    g += `<line class="fzs-axis" x1="${X0}" y1="${AX + 4}" x2="${X0 + 24 * CW}" y2="${AX + 4}"/>`;
-    for (let hr = 0; hr < 24; hr += 3) g += `<text class="fzs-hr" x="${cx(hr)}" y="494">${String(hr).padStart(2, "0")}</text>`;
-    g += `<text class="fzs-hr" x="${X0 + 24 * CW}" y="494" text-anchor="end">UTC hour</text>`;
+    g = [g, endGroup];
+    g = [g, svgElement("line", { class: "fzs-axis", x1: String(X0), y1: String(AX + 4), x2: String(X0 + 24 * CW), y2: String(AX + 4) })];
+    for (let hr = 0; hr < 24; hr += 3) g = [g, svgElement("text", { class: "fzs-hr", x: String(cx(hr)), y: "494" }, String(hr).padStart(2, "0"))];
+    g = [g, svgElement("text", { class: "fzs-hr", x: String(X0 + 24 * CW), y: "494", "text-anchor": "end" }, "UTC hour")];
     HOURS.forEach((n, hr) => {
-      if (n) g += `<text class="fzs-n" x="${cx(hr)}" y="${AX - 9 - (Math.ceil(n / 2) - 1) * 13 - 14}">${n}</text>`;
+      if (n) g = [g, svgElement("text", { class: "fzs-n", x: String(cx(hr)), y: String(AX - 9 - (Math.ceil(n / 2) - 1) * 13 - 14) }, n)];
     });
-    for (let k = 0; k < N; k++) g += `<circle class="fzs-dot" r="4.5" cx="${SPOT[k][0]}" cy="${SPOT[k][1]}" opacity="0"/>`;
-    g += `<g class="fzs-spike" id="fzsS"><line x1="${cx(0) + 20}" y1="104" x2="104" y2="104"/><text x="112" y="110">${N} runs · 00:00 UTC · the same minute</text><text class="d" x="112" y="136">→ token-API bursts · rate limits · queued runners</text></g>`;
+    for (let k = 0; k < N; k++) g = [g, svgElement("circle", { class: "fzs-dot", r: "4.5", cx: String(SPOT[k][0]), cy: String(SPOT[k][1]), opacity: "0" })];
+    g = [g, svgElement("g", { class: "fzs-spike", id: "fzsS" },
+      svgElement("line", { x1: String(cx(0) + 20), y1: "104", x2: "104", y2: "104" }),
+      svgElement("text", { x: "112", y: "110" }, N, " runs · 00:00 UTC · the same minute"),
+      svgElement("text", { class: "d", x: "112", y: "136" }, "→ token-API bursts · rate limits · queued runners")
+    )];
     // minute ruler: avoided zones hatched, measured minutes as bars
-    g += `<g class="fzs-min"><text x="${X0 + 24 * CW}" y="520" text-anchor="end">minute · hatched = avoided: hour edges · US :15 :45 · EU :30</text>`;
+    g = [g, [startGroup(svgElement("g", { class: "fzs-min" })), svgElement("text", { x: String(X0 + 24 * CW), y: "520", "text-anchor": "end" }, "minute · hatched = avoided: hour edges · US :15 :45 · EU :30")]];
     for (const [a, b] of [
       [0, 4],
       [12, 18],
@@ -19616,42 +20029,66 @@
       [42, 48],
       [55, 59],
     ])
-      g += `<rect class="no" x="${X0 + a * MW}" y="530" width="${(b - a + 1) * MW}" height="${MB - 530}" rx="3"/>`;
+      g = [g, svgElement("rect", { class: "no", x: String(X0 + a * MW), y: "530", width: String((b - a + 1) * MW), height: String(MB - 530), rx: "3" })];
     MINS.forEach((n, m) => {
-      if (n) g += `<rect class="b" x="${X0 + m * MW + 2}" y="${MB - n * 6}" width="${MW - 4}" height="${n * 6}" rx="2"/>`;
+      if (n) g = [g, svgElement("rect", { class: "b", x: String(X0 + m * MW + 2), y: String(MB - n * 6), width: String(MW - 4), height: String(n * 6), rx: "2" })];
     });
-    g += `<line class="fzs-axis" x1="${X0}" y1="${MB + 2}" x2="${X0 + 60 * MW}" y2="${MB + 2}"/>`;
-    for (const m of [0, 15, 30, 45]) g += `<text x="${X0 + m * MW + MW / 2}" y="602" text-anchor="middle">:${String(m).padStart(2, "0")}</text>`;
-    g += `</g>`;
+    g = [g, svgElement("line", { class: "fzs-axis", x1: String(X0), y1: String(MB + 2), x2: String(X0 + 60 * MW), y2: String(MB + 2) })];
+    for (const m of [0, 15, 30, 45]) g = [g, svgElement("text", { x: String(X0 + m * MW + MW / 2), y: "602", "text-anchor": "middle" }, ":", String(m).padStart(2, "0"))];
+    g = [g, endGroup];
     // right: the All You Can Eat loop
     const RX = 950,
       CH = 10.8;
-    g += `<text class="fzs-lbl" x="${RX}" y="16">ALL YOU CAN EAT · ONE PLATE AT A TIME</text>`;
-    g += `<rect class="fzs-card" x="${RX - 20}" y="34" width="670" height="184" rx="14"/>`;
+    g = [g, svgElement("text", { class: "fzs-lbl", x: String(RX), y: "16" }, "ALL YOU CAN EAT · ONE PLATE AT A TIME")];
+    g = [g, svgElement("rect", { class: "fzs-card", x: String(RX - 20), y: "34", width: "670", height: "184", rx: "14" })];
     const Y = [
-      [0, `<tspan class="k">on:</tspan>`],
-      [2, `<tspan class="k">schedule:</tspan> every 30 minutes`],
-      [2, `<tspan class="k">skip-if-match:</tspan> <tspan class="s">'is:issue is:open</tspan>`],
-      [4, `<tspan class="s">"gh-aw-workflow-id: ideas" in:body'</tspan>`],
-      [0, `<tspan class="k">safe-outputs:</tspan>`],
-      [2, `<tspan class="k">create-issue:</tspan> { <tspan class="h">max: 1</tspan>, <tspan class="h">expires: 7</tspan> }`],
+      [0, svgElement("tspan", { class: "k" }, "on:")],
+      [2, [svgElement("tspan", { class: "k" }, "schedule:"), " every 30 minutes"]],
+      [2, [svgElement("tspan", { class: "k" }, "skip-if-match:"), " ", svgElement("tspan", { class: "s" }, "'is:issue is:open")]],
+      [4, svgElement("tspan", { class: "s" }, "\"gh-aw-workflow-id: ideas\" in:body'")],
+      [0, svgElement("tspan", { class: "k" }, "safe-outputs:")],
+      [2, [svgElement("tspan", { class: "k" }, "create-issue:"), " { ", svgElement("tspan", { class: "h" }, "max: 1"), ", ", svgElement("tspan", { class: "h" }, "expires: 7"), " }"]],
     ];
-    Y.forEach(([ind, s], i) => (g += `<text class="fzs-yaml" x="${RX + ind * CH}" y="${66 + i * 27}">${s}</text>`));
-    g += `<g class="fzs-plate" id="fzsP"><rect x="${RX - 20}" y="248" width="590" height="92" rx="12"/><g id="fzsPi"></g><text class="fzs-pt" id="fzsPt" x="${RX + 30}" y="286"></text><text class="fzs-ps" id="fzsPs" x="${RX + 30}" y="318"></text></g>`;
-    g += `<g class="fzs-mona" id="fzsM"><circle cx="1572" cy="294" r="30" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="1545" y="267" width="54" height="54" clip-path="url(#fzsClip)"/></g>`;
-    g += `<text class="fzs-learn" id="fzsL" x="${RX - 20}" y="374"></text>`;
+    Y.forEach(([ind, s], i) => (g = [g, svgElement("text", { class: "fzs-yaml", x: String(RX + ind * CH), y: String(66 + i * 27) }, s)]));
+    g = [g, svgElement("g", { class: "fzs-plate", id: "fzsP" },
+      svgElement("rect", { x: String(RX - 20), y: "248", width: "590", height: "92", rx: "12" }),
+      svgElement("g", { id: "fzsPi" }),
+      svgElement("text", { class: "fzs-pt", id: "fzsPt", x: String(RX + 30), y: "286" }),
+      svgElement("text", { class: "fzs-ps", id: "fzsPs", x: String(RX + 30), y: "318" })
+    )];
+    g = [g, svgElement("g", { class: "fzs-mona", id: "fzsM" },
+      svgElement("circle", { cx: "1572", cy: "294", r: "30", fill: "#0d1117", stroke: "#4493f8", "stroke-width": "3" }),
+      svgElement("image", { href: "assets/avatars/mona.jpg", x: "1545", y: "267", width: "54", height: "54", "clip-path": "url(#fzsClip)" })
+    )];
+    g = [g, svgElement("text", { class: "fzs-learn", id: "fzsL", x: String(RX - 20), y: "374" })];
     // timeline: a tick every 30 minutes; runs only when no plate is open
     const TX = i => RX + 10 + i * 56,
       TY = 440;
-    g += `<text class="aex-d" x="${RX - 20}" y="${TY - 30}">every 30 min</text><line class="fzs-line" x1="${RX - 20}" y1="${TY}" x2="1610" y2="${TY}"/>`;
-    for (let i = 0; i < 12; i++) g += `<g class="fzs-tick" id="fzsT${i}"><circle cx="${TX(i)}" cy="${TY}" r="12"/><text x="${TX(i)}" y="${TY + 34}"></text></g>`;
-    g += `<text class="aex-c" x="${RX - 20}" y="530"><tspan fill="#79c0ff">● run</tspan> → serve one plate · <tspan fill="#9198a1">◌ skip</tspan> → pre-activation, 0 tokens</text>`;
-    g += `<text class="aex-c" x="${RX - 20}" y="560"><tspan fill="#ab7df8">completed</tspan> → more like it · <tspan fill="#9198a1">not planned</tspan> → never again</text>`;
-    g += `<text class="aex-c" x="${RX - 20}" y="590"><tspan class="h" fill="#ffa657">expires: 7</tspan> → a forgotten plate never stalls the loop</text>`;
+    g = [g, [svgElement("text", { class: "aex-d", x: String(RX - 20), y: String(TY - 30) }, "every 30 min"), svgElement("line", { class: "fzs-line", x1: String(RX - 20), y1: String(TY), x2: "1610", y2: String(TY) })]];
+    for (let i = 0; i < 12; i++) g = [g, svgElement("g", { class: "fzs-tick", id: "fzsT" + String(i) },
+      svgElement("circle", { cx: String(TX(i)), cy: String(TY), r: "12" }),
+      svgElement("text", { x: String(TX(i)), y: String(TY + 34) })
+    )];
+    g = [g, svgElement("text", { class: "aex-c", x: String(RX - 20), y: "530" },
+      svgElement("tspan", { fill: "#79c0ff" }, "● run"),
+      " → serve one plate · ",
+      svgElement("tspan", { fill: "#9198a1" }, "◌ skip"),
+      " → pre-activation, 0 tokens"
+    )];
+    g = [g, svgElement("text", { class: "aex-c", x: String(RX - 20), y: "560" },
+      svgElement("tspan", { fill: "#ab7df8" }, "completed"),
+      " → more like it · ",
+      svgElement("tspan", { fill: "#9198a1" }, "not planned"),
+      " → never again"
+    )];
+    g = [g, svgElement("text", { class: "aex-c", x: String(RX - 20), y: "590" },
+      svgElement("tspan", { class: "h", fill: "#ffa657" }, "expires: 7"),
+      " → a forgotten plate never stalls the loop"
+    )];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg aex-svg fzs-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dots = [...svg.querySelectorAll(".fzs-dot")];
     const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2),
@@ -19897,7 +20334,7 @@
             P.classList.add("on");
             P.classList.toggle("done", closed);
             P.style.setProperty("--c", col);
-            $("fzsPi").innerHTML = ico(st === "np" ? "xCircle" : "issue", RX + 4, 294, 26, col);
+            $("fzsPi").replaceChildren(...deckChildren(ico(st === "np" ? "xCircle" : "issue", RX + 4, 294, 26, col)));
             $("fzsPt").textContent = "[ideas] " + title;
             $("fzsPs").textContent = { open: "open · the next ticks skip", done: "closed · completed → serve more like it", np: "closed · not planned → never again" }[st];
             $("fzsM").classList.toggle("on", closed);
@@ -19960,29 +20397,57 @@
       RH = 56,
       cx = hr => X0 + hr * CW,
       ry = d => Y0 + d * RH;
-    let g = `<defs><pattern id="fzwHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#db6d2814"/><line x1="0" y1="0" x2="0" y2="8" stroke="#db6d28" stroke-width="2" opacity=".55"/></pattern></defs>`;
-    g += `<text class="fzw-lbl" x="0" y="16">${W} DAILY WORKFLOWS · RUNS BY WEEKDAY AND UTC HOUR</text><text class="fzw-lbl" x="${VW}" y="16" text-anchor="end">RUNS / DAY</text>`;
+    let g = svgElement("defs", {},
+      svgElement("pattern", { id: "fzwHatch", width: "8", height: "8", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+        svgElement("rect", { width: "8", height: "8", fill: "#db6d2814" }),
+        svgElement("line", { x1: "0", y1: "0", x2: "0", y2: "8", stroke: "#db6d28", "stroke-width": "2", opacity: ".55" })
+      )
+    );
+    g = [g, [svgElement("text", { class: "fzw-lbl", x: "0", y: "16" }, W, " DAILY WORKFLOWS · RUNS BY WEEKDAY AND UTC HOUR"), svgElement("text", { class: "fzw-lbl", x: String(VW), y: "16", "text-anchor": "end" }, "RUNS / DAY")]];
     GRID.forEach((row, d) => {
-      g += `<text class="fzw-day${d > 4 ? " we" : ""}" x="${X0 - 14}" y="${ry(d) + RH / 2 + 6}">${DAYS[d]}</text>`;
+      g = [g, svgElement("text", { class: "fzw-day" + String(d > 4 ? " we" : ""), x: String(X0 - 14), y: String(ry(d) + RH / 2 + 6) }, DAYS[d])];
       row.forEach((v, hr) => {
         const a = v ? 0.12 + 0.88 * (v / MAX) : 0;
-        g += `<g class="fzw-c${v / MAX > 0.55 ? " hi" : ""}" data-h="${hr}"><rect x="${cx(hr) + 2}" y="${ry(d) + 2}" width="${CW - 4}" height="${RH - 4}" rx="6" fill="${v ? `rgba(68,147,248,${a.toFixed(2)})` : "#0d1117"}"/>${v ? `<text x="${cx(hr) + CW / 2}" y="${ry(d) + RH / 2 + 6}">${v}</text>` : ""}</g>`;
+        g = [g, svgElement("g", { class: "fzw-c" + String(v / MAX > 0.55 ? " hi" : ""), "data-h": String(hr) }, ...deckChildren(svgElement("rect", { x: String(cx(hr) + 2), y: String(ry(d) + 2), width: String(CW - 4), height: String(RH - 4), rx: "6", fill: String(v ? `rgba(68,147,248,${a.toFixed(2)})` : "#0d1117") }), v ? svgElement("text", { x: String(cx(hr) + CW / 2), y: String(ry(d) + RH / 2 + 6) }, v) : ""))];
       });
-      g += `<g class="fzw-sum${d > 4 ? " we" : ""}"><rect x="${VW - 210}" y="${ry(d) + 14}" width="0" height="${RH - 28}" rx="4"/><text x="${VW - 200}" y="${ry(d) + RH / 2 + 6}">0</text></g>`;
+      g = [g, svgElement("g", { class: "fzw-sum" + String(d > 4 ? " we" : "") },
+        svgElement("rect", { x: String(VW - 210), y: String(ry(d) + 14), width: "0", height: String(RH - 28), rx: "4" }),
+        svgElement("text", { x: String(VW - 200), y: String(ry(d) + RH / 2 + 6) }, "0")
+      )];
     });
     const GB = ry(7);
-    for (let hr = 0; hr < 24; hr += 3) g += `<text class="fzw-hr" x="${cx(hr) + CW / 2}" y="${GB + 24}">${String(hr).padStart(2, "0")}</text>`;
-    g += `<text class="fzw-hr" x="${cx(23) + CW / 2}" y="${GB + 24}">UTC</text>`;
+    for (let hr = 0; hr < 24; hr += 3) g = [g, svgElement("text", { class: "fzw-hr", x: String(cx(hr) + CW / 2), y: String(GB + 24) }, String(hr).padStart(2, "0"))];
+    g = [g, svgElement("text", { class: "fzw-hr", x: String(cx(23) + CW / 2), y: String(GB + 24) }, "UTC")];
     // fuzzy windows from schedule_fuzzy_scatter.go: 00–01 never chosen, 02–05 weighted ×3
-    g += `<g class="fzw-band no"><rect x="${cx(0) + 1}" y="${Y0}" width="${2 * CW - 2}" height="${7 * RH}" rx="6"/><text x="${cx(1)}" y="${Y0 - 12}">00–01 never</text></g>`;
-    g += `<g class="fzw-band best"><rect x="${cx(2)}" y="${Y0 - 2}" width="${4 * CW}" height="${7 * RH + 4}" rx="8"/><text x="${cx(4)}" y="${Y0 - 12}">02–05 preferred ×3</text></g>`;
-    g += `<g class="fzw-top"><rect x="${cx(top) - 1}" y="${ry(0) - 1}" width="${CW + 2}" height="${5 * RH + 2}" rx="8"/></g>`;
-    g += `<g class="fzw-ph"><rect x="${X0}" y="${Y0 - 4}" width="${CW}" height="${7 * RH + 8}" rx="8"/><text x="${X0 + CW / 2}" y="${Y0 - 12}">00</text></g>`;
-    g += `<g class="fzw-key"><text class="b" x="0" y="${GB + 74}">${RUNS} runs a week · busiest hour ${String(top).padStart(2, "0")} UTC: ${MAX} runs · 0 at 00–01 UTC</text><text x="0" y="${GB + 104}">weekends: ${TOT[0]} → ${TOT[5]} runs a day · ${WKD} workflows say daily on weekdays · lighter blue = fewer runs, blank = none</text></g>`;
+    g = [g, svgElement("g", { class: "fzw-band no" },
+      svgElement("rect", { x: String(cx(0) + 1), y: String(Y0), width: String(2 * CW - 2), height: String(7 * RH), rx: "6" }),
+      svgElement("text", { x: String(cx(1)), y: String(Y0 - 12) }, "00–01 never")
+    )];
+    g = [g, svgElement("g", { class: "fzw-band best" },
+      svgElement("rect", { x: String(cx(2)), y: String(Y0 - 2), width: String(4 * CW), height: String(7 * RH + 4), rx: "8" }),
+      svgElement("text", { x: String(cx(4)), y: String(Y0 - 12) }, "02–05 preferred ×3")
+    )];
+    g = [g, svgElement("g", { class: "fzw-top" }, svgElement("rect", { x: String(cx(top) - 1), y: String(ry(0) - 1), width: String(CW + 2), height: String(5 * RH + 2), rx: "8" }))];
+    g = [g, svgElement("g", { class: "fzw-ph" },
+      svgElement("rect", { x: String(X0), y: String(Y0 - 4), width: String(CW), height: String(7 * RH + 8), rx: "8" }),
+      svgElement("text", { x: String(X0 + CW / 2), y: String(Y0 - 12) }, "00")
+    )];
+    g = [g, svgElement("g", { class: "fzw-key" },
+      svgElement("text", { class: "b", x: "0", y: String(GB + 74) }, RUNS, " runs a week · busiest hour ", String(top).padStart(2, "0"), " UTC: ", MAX, " runs · 0 at 00–01 UTC"),
+      svgElement("text", { x: "0", y: String(GB + 104) },
+        "weekends: ",
+        TOT[0],
+        " → ",
+        TOT[5],
+        " runs a day · ",
+        WKD,
+        " workflows say daily on weekdays · lighter blue = fewer runs, blank = none"
+      )
+    )];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg aex-svg fzw-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     // a playhead steps one UTC hour at a time: that column switches on and every day's total bar and counter advance by the same hour
     const STEP = 110,
       LEAD = 450,
@@ -20067,36 +20532,65 @@
     ];
     const GX = i => 170 + i * 186,
       EX = 1400;
-    let g = `<defs><linearGradient id="draCost" x1="0" x2="1"><stop offset="0" stop-color="#a5d6ff"/><stop offset=".6" stop-color="#4493f8"/><stop offset="1" stop-color="#ab7df8"/></linearGradient></defs>`;
+    let g = svgElement("defs", {},
+      svgElement("linearGradient", { id: "draCost", x1: "0", x2: "1" },
+        svgElement("stop", { offset: "0", "stop-color": "#a5d6ff" }),
+        svgElement("stop", { offset: ".6", "stop-color": "#4493f8" }),
+        svgElement("stop", { offset: "1", "stop-color": "#ab7df8" })
+      )
+    );
     // SKIP rail along the top, the pipeline through the gates, and the event source on the left
-    g += `<text class="dra-skipt" x="0" y="${RY + 8}">SKIP</text><line class="dra-rail" x1="74" y1="${RY}" x2="${GX(6) + 40}" y2="${RY}"/>`;
-    g += `<line class="dra-pipe" x1="30" y1="${PY}" x2="${EX}" y2="${PY}"/><circle class="dra-src" cx="30" cy="${PY}" r="14"/><text class="aex-d" x="30" y="${PY + 44}" text-anchor="middle">events</text>`;
+    g = [g, [svgElement("text", { class: "dra-skipt", x: "0", y: String(RY + 8) }, "SKIP"), svgElement("line", { class: "dra-rail", x1: "74", y1: String(RY), x2: String(GX(6) + 40), y2: String(RY) })]];
+    g = [g, [
+      svgElement("line", { class: "dra-pipe", x1: "30", y1: String(PY), x2: String(EX), y2: String(PY) }),
+      svgElement("circle", { class: "dra-src", cx: "30", cy: String(PY), r: "14" }),
+      svgElement("text", { class: "aex-d", x: "30", y: String(PY + 44), "text-anchor": "middle" }, "events"),
+    ]];
     GATES.forEach(([t, c1, c2, when, cost, col, out], i) => {
       const x = GX(i);
-      g += `<g class="dra-gate" id="draG${i}" style="--c:${col}">`;
-      g += `<line class="dra-up" x1="${x}" y1="${PY - 48}" x2="${x}" y2="${RY + 10}"/><text class="dra-out" x="${x}" y="${RY - 22}">${out}</text><circle class="dra-park" cx="${x}" cy="${RY}" r="9"/>`;
-      g += `<rect class="dra-bar" x="${x - 8}" y="${PY - 48}" width="16" height="96" rx="5"/>`;
-      g += `<g class="dra-card"><rect class="sfl-card" x="${x - 86}" y="336" width="172" height="186" rx="14"/>`;
-      g += `<text class="aex-t" x="${x - 72}" y="368">${i + 1} ${t}</text>`;
-      g += `<text class="aex-c" x="${x - 72}" y="400">${c1}</text><text class="aex-c" x="${x - 72}" y="424">${c2}</text>`;
-      g += `<text class="aex-d" x="${x - 72}" y="456">${when}</text>`;
-      g += `<rect class="dra-pill" x="${x - 74}" y="474" width="148" height="32" rx="16"/><text class="dra-cost" x="${x}" y="496">${cost}</text></g>`;
-      if (i === 6) g += `<text class="dra-exp" x="${x}" y="328">EXPERIMENTAL</text>`;
-      g += `</g>`;
+      g = [g, startGroup(svgElement("g", { class: "dra-gate", id: "draG" + String(i), style: "--c:" + String(col) }))];
+      g = [g, [
+        svgElement("line", { class: "dra-up", x1: String(x), y1: String(PY - 48), x2: String(x), y2: String(RY + 10) }),
+        svgElement("text", { class: "dra-out", x: String(x), y: String(RY - 22) }, out),
+        svgElement("circle", { class: "dra-park", cx: String(x), cy: String(RY), r: "9" }),
+      ]];
+      g = [g, svgElement("rect", { class: "dra-bar", x: String(x - 8), y: String(PY - 48), width: "16", height: "96", rx: "5" })];
+      g = [g, [startGroup(svgElement("g", { class: "dra-card" })), svgElement("rect", { class: "sfl-card", x: String(x - 86), y: "336", width: "172", height: "186", rx: "14" })]];
+      g = [g, svgElement("text", { class: "aex-t", x: String(x - 72), y: "368" }, i + 1, " ", t)];
+      g = [g, [svgElement("text", { class: "aex-c", x: String(x - 72), y: "400" }, c1), svgElement("text", { class: "aex-c", x: String(x - 72), y: "424" }, c2)]];
+      g = [g, svgElement("text", { class: "aex-d", x: String(x - 72), y: "456" }, when)];
+      g = [g, [svgElement("rect", { class: "dra-pill", x: String(x - 74), y: "474", width: "148", height: "32", rx: "16" }), svgElement("text", { class: "dra-cost", x: String(x), y: "496" }, cost), endGroup]];
+      if (i === 6) g = [g, svgElement("text", { class: "dra-exp", x: String(x), y: "328" }, "EXPERIMENTAL")];
+      g = [g, endGroup];
     });
     // the AI engine at the end of the pipeline, and the optional central admission service
-    g += `<g class="sfl-box dra-eng" id="draE"><rect class="sfl-card" x="${EX}" y="150" width="220" height="190" rx="16"/>${aw.badge({ x: EX + 110, y: 206, r: 32, engine: AG, size: 38 })}`;
-    g += `<text class="aex-t" x="${EX + 110}" y="276" text-anchor="middle">AI ENGINE</text><text class="aex-d" x="${EX + 110}" y="304" text-anchor="middle">allow · unknown</text><text class="aex-d" x="${EX + 110}" y="324" text-anchor="middle">→ run as planned</text></g>`;
-    g += `<g class="dra-adm" id="draA"><rect x="${EX}" y="372" width="220" height="150" rx="14"/><text class="dra-exp" x="${EX + 110}" y="400">OPTIONAL</text>`;
-    g += `<text class="aex-c" x="${EX + 18}" y="430">on.admission</text><text class="aex-d" x="${EX + 18}" y="456">central service</text><text class="aex-d" x="${EX + 18}" y="476">may deny activation</text><text class="aex-c k" x="${EX + 18}" y="506">→ Cost management</text></g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sfl-box dra-eng", id: "draE" })),
+      svgElement("rect", { class: "sfl-card", x: String(EX), y: "150", width: "220", height: "190", rx: "16" }),
+      aw.badge({ x: EX + 110, y: 206, r: 32, engine: AG, size: 38 }),
+    ]];
+    g = [g, [
+      svgElement("text", { class: "aex-t", x: String(EX + 110), y: "276", "text-anchor": "middle" }, "AI ENGINE"),
+      svgElement("text", { class: "aex-d", x: String(EX + 110), y: "304", "text-anchor": "middle" }, "allow · unknown"),
+      svgElement("text", { class: "aex-d", x: String(EX + 110), y: "324", "text-anchor": "middle" }, "→ run as planned"),
+      endGroup,
+    ]];
+    g = [g, [startGroup(svgElement("g", { class: "dra-adm", id: "draA" })), svgElement("rect", { x: String(EX), y: "372", width: "220", height: "150", rx: "14" }), svgElement("text", { class: "dra-exp", x: String(EX + 110), y: "400" }, "OPTIONAL")]];
+    g = [g, [
+      svgElement("text", { class: "aex-c", x: String(EX + 18), y: "430" }, "on.admission"),
+      svgElement("text", { class: "aex-d", x: String(EX + 18), y: "456" }, "central service"),
+      svgElement("text", { class: "aex-d", x: String(EX + 18), y: "476" }, "may deny activation"),
+      svgElement("text", { class: "aex-c k", x: String(EX + 18), y: "506" }, "→ Cost management"),
+      endGroup,
+    ]];
     // cost gradient: cheap deterministic filters first, model decisions last
-    g += `<rect x="${GX(0) - 86}" y="548" width="${GX(6) - GX(0) + 172}" height="8" rx="4" fill="url(#draCost)"/>`;
-    g += `<text class="aex-d" x="${GX(0) - 86}" y="586">cheap · deterministic · first</text><text class="aex-d" x="${GX(6) + 86}" y="586" text-anchor="end">model-based · only when necessary</text>`;
-    g += `<circle class="dra-tok" r="11"/>`;
+    g = [g, svgElement("rect", { x: String(GX(0) - 86), y: "548", width: String(GX(6) - GX(0) + 172), height: "8", rx: "4", fill: "url(#draCost)" })];
+    g = [g, [svgElement("text", { class: "aex-d", x: String(GX(0) - 86), y: "586" }, "cheap · deterministic · first"), svgElement("text", { class: "aex-d", x: String(GX(6) + 86), y: "586", "text-anchor": "end" }, "model-based · only when necessary")]];
+    g = [g, svgElement("circle", { class: "dra-tok", r: "11" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg aex-svg dra-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       tok = svg.querySelector(".dra-tok");
     const ease = aw.ease;
@@ -20609,19 +21103,26 @@
     const N = 24,
       CUT = 14,
       CX = i => 250 + i * 34;
-    let g = `<defs>${aw.arrow("durP", "#ab7df8")}</defs>`;
+    let g = svgElement("defs", {}, ...deckChildren(aw.arrow("durP", "#ab7df8")));
     // one run: agent badge, title, status, restore chip and a bar of turn cells
     const attempt = (k, y, title, restoreText) => {
-      let s = `<g class="sfl-box dur-card" id="dur${k}"><rect class="sfl-card" x="0" y="${y}" width="1120" height="180" rx="16"/>`;
-      s += aw.badge({ x: 266, y: y + 28, r: 16, engine: AG });
-      s += `<text class="sfl-title" x="292" y="${y + 34}">${title}</text><text class="dur-st" id="dur${k}st" x="1096" y="${y + 34}"></text>`;
-      s += `<g class="dur-chip${k === "C" ? " ok" : ""}" id="dur${k}r"><rect x="24" y="${y + 58}" width="196" height="72" rx="12"/><text class="n" x="40" y="${y + 90}">↻ restore</text><text class="d" x="40" y="${y + 116}">${restoreText}</text></g>`;
-      for (let i = 0; i < N; i++) s += `<rect class="dur-cell" id="dur${k}${i}" x="${CX(i)}" y="${y + 64}" width="28" height="60" rx="5"/>`;
-      s += `<text class="dur-ax" id="dur${k}ct" x="250" y="${y + 154}"></text>`;
+      let s = [startGroup(svgElement("g", { class: "sfl-box dur-card", id: "dur" + String(k) })), svgElement("rect", { class: "sfl-card", x: "0", y: String(y), width: "1120", height: "180", rx: "16" })];
+      s = [s, aw.badge({ x: 266, y: y + 28, r: 16, engine: AG })];
+      s = [s, [svgElement("text", { class: "sfl-title", x: "292", y: String(y + 34) }, title), svgElement("text", { class: "dur-st", id: "dur" + String(k) + "st", x: "1096", y: String(y + 34) })]];
+      s = [s, svgElement("g", { class: "dur-chip" + String(k === "C" ? " ok" : ""), id: "dur" + String(k) + "r" },
+        svgElement("rect", { x: "24", y: String(y + 58), width: "196", height: "72", rx: "12" }),
+        svgElement("text", { class: "n", x: "40", y: String(y + 90) }, "↻ restore"),
+        svgElement("text", { class: "d", x: "40", y: String(y + 116) }, restoreText)
+      )];
+      for (let i = 0; i < N; i++) s = [s, svgElement("rect", { class: "dur-cell", id: "dur" + String(k) + String(i), x: String(CX(i)), y: String(y + 64), width: "28", height: "60", rx: "5" })];
+      s = [s, svgElement("text", { class: "dur-ax", id: "dur" + String(k) + "ct", x: "250", y: String(y + 154) })];
       return s;
     };
-    g += attempt("A", 0, "RUN 57 · AGENT", "fresh · no parent");
-    g += `<g class="dur-cut" id="durCut"><line x1="${CX(CUT) - 4}" y1="52" x2="${CX(CUT) - 4}" y2="136"/><text x="${CX(CUT) + 6}" y="154">⇢ request_continuation({ hints })</text></g></g>`;
+    g = [g, attempt("A", 0, "RUN 57 · AGENT", "fresh · no parent")];
+    g = [g, [svgElement("g", { class: "dur-cut", id: "durCut" },
+      svgElement("line", { x1: String(CX(CUT) - 4), y1: "52", x2: String(CX(CUT) - 4), y2: "136" }),
+      svgElement("text", { x: String(CX(CUT) + 6), y: "154" }, "⇢ request_continuation({ hints })")
+    ), endGroup]];
     // checkpoint publication runs right to left under the requesting turn, into the artifact store
     const PUB = [
       ["durR0", 662, "redact", "secrets"],
@@ -20635,12 +21136,29 @@
       ["durW4", "M260 278 L226 278"],
       ["durW5", "M110 348 L110 494"],
     ];
-    PUB.forEach(([id, x, n, d]) => (g += `<g class="dur-chip" id="${id}"><rect x="${x}" y="246" width="160" height="64" rx="12"/><text class="n c" x="${x + 80}" y="274">${n}</text><text class="d c" x="${x + 80}" y="298">${d}</text></g>`));
-    g += `<text class="dur-if" x="846" y="270">only if requested</text><text class="dur-ifd" x="846" y="296">no request → no checkpoint</text><text class="dur-ifd" x="846" y="320">and the chain stops</text>`;
-    g += `<g class="sfl-box" id="durS"><rect class="sfl-card" x="0" y="214" width="222" height="132" rx="14"/><text class="sfl-title" x="18" y="240">CHECKPOINT 57</text><text class="dur-code" x="18" y="272">session files</text><text class="dur-code" x="18" y="300">+ session ID</text><text class="dur-ax" id="durSst" x="18" y="330">none yet</text></g>`;
-    g += `<g class="dur-disp" id="durD"><text class="dur-if" x="134" y="380">safe outputs · dispatch run 58</text><text class="dur-ifd" x="134" y="404">aw_context: parent 57 · depth 1/5 · hints</text></g>`;
-    g += attempt("C", 440, "RUN 58 · CONTINUATION", "from run 57");
-    g += `<text class="dur-ax" id="durCmd" x="1096" y="594" text-anchor="end" opacity="0">resume sess-7f3c · read hints</text></g>`;
+    PUB.forEach(([id, x, n, d]) => (g = [g, svgElement("g", { class: "dur-chip", id: String(id) },
+      svgElement("rect", { x: String(x), y: "246", width: "160", height: "64", rx: "12" }),
+      svgElement("text", { class: "n c", x: String(x + 80), y: "274" }, n),
+      svgElement("text", { class: "d c", x: String(x + 80), y: "298" }, d)
+    )]));
+    g = [g, [
+      svgElement("text", { class: "dur-if", x: "846", y: "270" }, "only if requested"),
+      svgElement("text", { class: "dur-ifd", x: "846", y: "296" }, "no request → no checkpoint"),
+      svgElement("text", { class: "dur-ifd", x: "846", y: "320" }, "and the chain stops"),
+    ]];
+    g = [g, svgElement("g", { class: "sfl-box", id: "durS" },
+      svgElement("rect", { class: "sfl-card", x: "0", y: "214", width: "222", height: "132", rx: "14" }),
+      svgElement("text", { class: "sfl-title", x: "18", y: "240" }, "CHECKPOINT 57"),
+      svgElement("text", { class: "dur-code", x: "18", y: "272" }, "session files"),
+      svgElement("text", { class: "dur-code", x: "18", y: "300" }, "+ session ID"),
+      svgElement("text", { class: "dur-ax", id: "durSst", x: "18", y: "330" }, "none yet")
+    )];
+    g = [g, svgElement("g", { class: "dur-disp", id: "durD" },
+      svgElement("text", { class: "dur-if", x: "134", y: "380" }, "safe outputs · dispatch run 58"),
+      svgElement("text", { class: "dur-ifd", x: "134", y: "404" }, "aw_context: parent 57 · depth 1/5 · hints")
+    )];
+    g = [g, attempt("C", 440, "RUN 58 · CONTINUATION", "from run 57")];
+    g = [g, [svgElement("text", { class: "dur-ax", id: "durCmd", x: "1096", y: "594", "text-anchor": "end", opacity: "0" }, "resume sess-7f3c · read hints"), endGroup]];
     // right column: the setting, what comes back, and the audit evidence
     const CODE = [
       [0, "on: workflow_dispatch", ""],
@@ -20648,33 +21166,49 @@
       [1, "request-continuation:", " k"],
       [2, "max: 5  # chain depth", " k"],
     ];
-    g += `<g class="sfl-box on" id="durK1"><rect class="sfl-card" x="1170" y="0" width="450" height="180" rx="14"/><text class="sfl-title" x="1190" y="30">FRONTMATTER</text><text class="dur-exp" x="1600" y="30">EXPERIMENTAL</text>`;
-    CODE.forEach(([ind, t, c], i) => (g += `<text class="dur-code${c}" x="${1190 + ind * 24}" y="${72 + i * 30}">${t}</text>`));
-    g += `</g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sfl-box on", id: "durK1" })),
+      svgElement("rect", { class: "sfl-card", x: "1170", y: "0", width: "450", height: "180", rx: "14" }),
+      svgElement("text", { class: "sfl-title", x: "1190", y: "30" }, "FRONTMATTER"),
+      svgElement("text", { class: "dur-exp", x: "1600", y: "30" }, "EXPERIMENTAL"),
+    ]];
+    CODE.forEach(([ind, t, c], i) => (g = [g, svgElement("text", { class: "dur-code" + String(c), x: String(1190 + ind * 24), y: String(72 + i * 30) }, t)]));
+    g = [g, endGroup];
     const KEEP = [
       ["ok", "✓ native session + hints"],
       ["k", "↻ current prompt · tools · creds"],
       ["ko", "✕ workspace edits → rebuild"],
       ["ko", "✕ exactly-once tool calls"],
     ];
-    g += `<g class="sfl-box" id="durK2"><rect class="sfl-card" x="1170" y="200" width="450" height="220" rx="14"/><text class="sfl-title" x="1190" y="228">WHAT COMES BACK</text>`;
-    KEEP.forEach(([c, t], i) => (g += `<g class="sfl-row dur-k2"><text class="${c}" x="1190" y="${272 + i * 38}">${t}</text></g>`));
-    g += `</g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sfl-box", id: "durK2" })),
+      svgElement("rect", { class: "sfl-card", x: "1170", y: "200", width: "450", height: "220", rx: "14" }),
+      svgElement("text", { class: "sfl-title", x: "1190", y: "228" }, "WHAT COMES BACK"),
+    ]];
+    KEEP.forEach(([c, t], i) => (g = [g, svgElement("g", { class: "sfl-row dur-k2" }, svgElement("text", { class: String(c), x: "1190", y: String(272 + i * 38) }, t))]));
+    g = [g, endGroup];
     const AUDIT = [
       ["durable.restore", "restored"],
       ["durable.session", "resumed"],
       ["parent_run_id", "57"],
     ];
-    g += `<g class="sfl-box" id="durK3"><rect class="sfl-card" x="1170" y="440" width="450" height="180" rx="14"/><text class="sfl-title" x="1190" y="468">AUDIT · UNIFIED SESSION</text>`;
-    AUDIT.forEach(([k, v], i) => (g += `<g class="sfl-row dur-k3"><text x="1190" y="${506 + i * 30}">${k}</text><text class="ok" x="1600" y="${506 + i * 30}" text-anchor="end">${v}</text></g>`));
-    g += `<g class="sfl-row dur-k3"><text class="k" x="1190" y="600">$ gh aw audit 58 --json</text></g></g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sfl-box", id: "durK3" })),
+      svgElement("rect", { class: "sfl-card", x: "1170", y: "440", width: "450", height: "180", rx: "14" }),
+      svgElement("text", { class: "sfl-title", x: "1190", y: "468" }, "AUDIT · UNIFIED SESSION"),
+    ]];
+    AUDIT.forEach(([k, v], i) => (g = [g, svgElement("g", { class: "sfl-row dur-k3" },
+      svgElement("text", { x: "1190", y: String(506 + i * 30) }, k),
+      svgElement("text", { class: "ok", x: "1600", y: String(506 + i * 30), "text-anchor": "end" }, v)
+    )]));
+    g = [g, [svgElement("g", { class: "sfl-row dur-k3" }, svgElement("text", { class: "k", x: "1190", y: "600" }, "$ gh aw audit 58 --json")), endGroup]];
     // wires go on top of the cards they cross
-    for (const [id, d] of WIRES) g += `<path class="fm-wire p" id="${id}" d="${d}" marker-end="url(#durP)"/>`;
-    g += `<circle class="fm-dot dur-dot" r="8" fill="#ab7df8"/>`;
+    for (const [id, d] of WIRES) g = [g, svgElement("path", { class: "fm-wire p", id: String(id), d: String(d), "marker-end": "url(#durP)" })];
+    g = [g, svgElement("circle", { class: "fm-dot dur-dot", r: "8", fill: "#ab7df8" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg dur-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".dur-dot");
     const ease = aw.ease;
@@ -20835,7 +21369,7 @@
     const VW = 1620,
       VH = 620;
     const ico = aw.icon;
-    let g = `<defs>${aw.arrow("attP", "#ab7df8")}</defs>`;
+    let g = svgElement("defs", {}, ...deckChildren(aw.arrow("attP", "#ab7df8")));
     // [x, run, agent, trigger, what it does, safe output]
     const RUNS = [
       [0, "RUN 301", "TRIAGE AGENT", "on: issues opened", "classify #88", "dispatch_workflow"],
@@ -20843,13 +21377,20 @@
       [1180, "RUN 303", "VERIFY AGENT", "on: workflow_run", "re-check PR #91", "add_comment"],
     ];
     RUNS.forEach(([x, run, name, on, act, out], i) => {
-      g += `<g class="sfl-box att-run" id="attR${i}"><rect class="att-edge" x="${x}" y="170" width="440" height="270" rx="18"/><rect class="sfl-card" x="${x + 14}" y="196" width="412" height="230" rx="14"/>`;
-      g += `<text class="att-tag" x="${x + 16}" y="160">${run} · own job · own token · own firewall</text>`;
-      g += `${aw.badge({ x: x + 62, y: 244, r: 26, engine: AG })}<text class="aex-t" x="${x + 102}" y="252">${name}</text>`;
-      g += `<g class="aex-row" id="attR${i}a"><text class="aex-c k" x="${x + 34}" y="306">${on}</text></g>`;
-      g += `<g class="aex-row" id="attR${i}b"><text class="aex-c" x="${x + 34}" y="338">${act}</text></g>`;
-      g += `<g class="aex-chip" id="attR${i}c" style="--c:#79c0ff"><rect x="${x + 34}" y="358" width="300" height="44" rx="10"/><text class="aex-c" x="${x + 50}" y="386">${out}</text></g>`;
-      g += `<text class="aex-st" id="attR${i}s" x="${x + 412}" y="386" text-anchor="end"></text></g>`;
+      g = [g, [
+        startGroup(svgElement("g", { class: "sfl-box att-run", id: "attR" + String(i) })),
+        svgElement("rect", { class: "att-edge", x: String(x), y: "170", width: "440", height: "270", rx: "18" }),
+        svgElement("rect", { class: "sfl-card", x: String(x + 14), y: "196", width: "412", height: "230", rx: "14" }),
+      ]];
+      g = [g, svgElement("text", { class: "att-tag", x: String(x + 16), y: "160" }, run, " · own job · own token · own firewall")];
+      g = [g, [aw.badge({ x: x + 62, y: 244, r: 26, engine: AG }), svgElement("text", { class: "aex-t", x: String(x + 102), y: "252" }, name)]];
+      g = [g, svgElement("g", { class: "aex-row", id: "attR" + String(i) + "a" }, svgElement("text", { class: "aex-c k", x: String(x + 34), y: "306" }, on))];
+      g = [g, svgElement("g", { class: "aex-row", id: "attR" + String(i) + "b" }, svgElement("text", { class: "aex-c", x: String(x + 34), y: "338" }, act))];
+      g = [g, svgElement("g", { class: "aex-chip", id: "attR" + String(i) + "c", style: "--c:#79c0ff" },
+        svgElement("rect", { x: String(x + 34), y: "358", width: "300", height: "44", rx: "10" }),
+        svgElement("text", { class: "aex-c", x: String(x + 50), y: "386" }, out)
+      )];
+      g = [g, [svgElement("text", { class: "aex-st", id: "attR" + String(i) + "s", x: String(x + 412), y: "386", "text-anchor": "end" }), endGroup]];
     });
     // hand-offs between the runs: typed inputs forward, a completion signal next
     const HAND = [
@@ -20857,9 +21398,13 @@
       ["attH1", 1105, "COMPLETION SIGNAL", ["workflow_run", "conclusion: success", "artifact = data"]],
     ];
     HAND.forEach(([id, cx, t, lines]) => {
-      g += `<g class="aex-chip" id="${id}" style="--c:#ab7df8"><rect x="${cx - 150}" y="0" width="300" height="130" rx="14"/><text class="sfl-title" x="${cx - 132}" y="30">${t}</text>`;
-      lines.forEach((l, j) => (g += `<text class="aex-c" x="${cx - 132}" y="${62 + j * 26}">${l}</text>`));
-      g += `</g>`;
+      g = [g, [
+        startGroup(svgElement("g", { class: "aex-chip", id: String(id), style: "--c:#ab7df8" })),
+        svgElement("rect", { x: String(cx - 150), y: "0", width: "300", height: "130", rx: "14" }),
+        svgElement("text", { class: "sfl-title", x: String(cx - 132), y: "30" }, t),
+      ]];
+      lines.forEach((l, j) => (g = [g, svgElement("text", { class: "aex-c", x: String(cx - 132), y: String(62 + j * 26) }, l)]));
+      g = [g, endGroup];
     });
     // the safe-output configuration that authorizes the dispatch
     const SO = [
@@ -20868,20 +21413,24 @@
       [2, "workflows: [fix-agent]", ""],
       [2, "max: 1", ""],
     ];
-    g += `<g class="sfl-box on" id="attS"><rect class="sfl-card" x="0" y="474" width="1620" height="140" rx="14"/>`;
-    SO.forEach(([ind, t, c], i) => (g += `<text class="aex-c${c}" x="${24 + ind * 22}" y="${506 + i * 26}">${t}</text>`));
-    g += `<text class="aex-c" x="560" y="510">allowlisted target · validated at compile time</text><text class="aex-c" x="560" y="540">each dispatch is a new run with its own boundary</text>`;
-    g += `<text class="aex-c" x="560" y="570">results pass as structured data, never as instructions</text><text class="aex-d" x="1600" y="598" text-anchor="end">call-workflow: compile-time fan-out inside one run</text></g>`;
+    g = [g, [startGroup(svgElement("g", { class: "sfl-box on", id: "attS" })), svgElement("rect", { class: "sfl-card", x: "0", y: "474", width: "1620", height: "140", rx: "14" })]];
+    SO.forEach(([ind, t, c], i) => (g = [g, svgElement("text", { class: "aex-c" + String(c), x: String(24 + ind * 22), y: String(506 + i * 26) }, t)]));
+    g = [g, [svgElement("text", { class: "aex-c", x: "560", y: "510" }, "allowlisted target · validated at compile time"), svgElement("text", { class: "aex-c", x: "560", y: "540" }, "each dispatch is a new run with its own boundary")]];
+    g = [g, [
+      svgElement("text", { class: "aex-c", x: "560", y: "570" }, "results pass as structured data, never as instructions"),
+      svgElement("text", { class: "aex-d", x: "1600", y: "598", "text-anchor": "end" }, "call-workflow: compile-time fan-out inside one run"),
+      endGroup,
+    ]];
     const WIRES = [
       ["attW0", "M440 305 L590 305"],
       ["attW1", "M1030 305 L1180 305"],
     ];
-    for (const [id, d] of WIRES) g += `<path class="fm-wire p" id="${id}" d="${d}" marker-end="url(#attP)"/>`;
-    g += `<circle class="fm-dot att-dot" r="8" fill="#ab7df8"/>`;
+    for (const [id, d] of WIRES) g = [g, svgElement("path", { class: "fm-wire p", id: String(id), d: String(d), "marker-end": "url(#attP)" })];
+    g = [g, svgElement("circle", { class: "fm-dot att-dot", r: "8", fill: "#ab7df8" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg aex-svg att-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".att-dot");
     const ease = aw.ease;
@@ -21069,19 +21618,31 @@
       for (let x = 0.05; x <= DAYS + 1e-9; x += 0.05) d += ` L${cx(x).toFixed(1)} ${cy(f(x)).toFixed(1)}`;
       return d;
     };
-    let g = `<defs><clipPath id="eph-cw"><rect x="0" y="0" width="0" height="250"/></clipPath><clipPath id="eph-ce"><rect x="0" y="0" width="0" height="250"/></clipPath></defs>`;
-    [0, 10, 20].forEach(v => (g += `<line class="grid" x1="${X0}" x2="${X1}" y1="${cy(v)}" y2="${cy(v)}"/><text x="${X0 - 10}" y="${cy(v) + 5}" text-anchor="end">${v}</text>`));
-    [0, 7, 14, 21].forEach(d => (g += `<text x="${cx(d)}" y="246" text-anchor="middle">${d}</text>`));
-    g += `<g clip-path="url(#eph-cw)"><path d="${path(made)}" fill="none" stroke="#db6d28" stroke-width="4" stroke-dasharray="9 6"/></g>`;
-    g += `<g clip-path="url(#eph-ce)"><path d="${path(open)}" fill="none" stroke="#79c0ff" stroke-width="5" stroke-linejoin="round"/></g>`;
-    g += `<line class="cur" x1="0" x2="0" y1="${Y0 - 8}" y2="${Y1}" stroke="#f0f6fc" stroke-opacity=".55" stroke-width="2"/>`;
+    let g = svgElement("defs", {},
+      svgElement("clipPath", { id: "eph-cw" }, svgElement("rect", { x: "0", y: "0", width: "0", height: "250" })),
+      svgElement("clipPath", { id: "eph-ce" }, svgElement("rect", { x: "0", y: "0", width: "0", height: "250" }))
+    );
+    [0, 10, 20].forEach(v => (g = [g, [svgElement("line", { class: "grid", x1: String(X0), x2: String(X1), y1: String(cy(v)), y2: String(cy(v)) }), svgElement("text", { x: String(X0 - 10), y: String(cy(v) + 5), "text-anchor": "end" }, v)]]));
+    [0, 7, 14, 21].forEach(d => (g = [g, svgElement("text", { x: String(cx(d)), y: "246", "text-anchor": "middle" }, d)]));
+    g = [g, svgElement("g", { "clip-path": "url(#eph-cw)" },
+      svgElement("path", { d: String(path(made)), fill: "none", stroke: "#db6d28", "stroke-width": "4", "stroke-dasharray": "9 6" })
+    )];
+    g = [g, svgElement("g", { "clip-path": "url(#eph-ce)" },
+      svgElement("path", { d: String(path(open)), fill: "none", stroke: "#79c0ff", "stroke-width": "5", "stroke-linejoin": "round" })
+    )];
+    g = [g, svgElement("line", { class: "cur", x1: "0", x2: "0", y1: String(Y0 - 8), y2: String(Y1), stroke: "#f0f6fc", "stroke-opacity": ".55", "stroke-width": "2" })];
     const gx = X1 + 16;
-    g += `<g class="eph-gap"><path d="M${gx - 6} ${cy(TOTAL)} H${gx} V${cy(LEFT)} H${gx - 6}" fill="none" stroke="#f0f6fc" stroke-width="2"/><text x="${gx + 10}" y="${(cy(TOTAL) + cy(LEFT)) / 2 - 2}">${TOTAL - LEFT} fewer</text><text class="s" x="${gx + 10}" y="${(cy(TOTAL) + cy(LEFT)) / 2 + 20}">never wait</text><text class="s" x="${gx + 10}" y="${(cy(TOTAL) + cy(LEFT)) / 2 + 38}">on a human</text></g>`;
+    g = [g, svgElement("g", { class: "eph-gap" },
+      svgElement("path", { d: "M" + String(gx - 6) + " " + String(cy(TOTAL)) + " H" + String(gx) + " V" + String(cy(LEFT)) + " H" + String(gx - 6), fill: "none", stroke: "#f0f6fc", "stroke-width": "2" }),
+      svgElement("text", { x: String(gx + 10), y: String((cy(TOTAL) + cy(LEFT)) / 2 - 2) }, TOTAL - LEFT, " fewer"),
+      svgElement("text", { class: "s", x: String(gx + 10), y: String((cy(TOTAL) + cy(LEFT)) / 2 + 20) }, "never wait"),
+      svgElement("text", { class: "s", x: String(gx + 10), y: String((cy(TOTAL) + cy(LEFT)) / 2 + 38) }, "on a human")
+    )];
     const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     chart.setAttribute("class", "eph-chart");
     chart.setAttribute("viewBox", "0 0 500 250");
     chart.setAttribute("aria-hidden", "true");
-    chart.innerHTML = g;
+    chart.replaceChildren(...deckChildren(g));
     const [clipW, clipE] = chart.querySelectorAll("clipPath rect"),
       cur = chart.querySelector(".cur");
     const without = h("b", { "--sc": "#ffa657" }, "0"),
@@ -21223,7 +21784,6 @@
   // Unified Agent Session: every engine writes one record: aw_session.jsonl, one provenance-tagged, redacted event per line; audit, graders and agents each read the lines they need
   {
     resetIndex();
-    const esc = aw.esc;
     const ENGS = ["copilot", "claude", "codex", "pi"];
     // synthetic lines: [provenance component, event type, data (*** marks a redacted secret)]
     const LINES = [
@@ -21246,37 +21806,50 @@
       AN = 3, // the line the anatomy step opens
       rowY = i => 92 + i * 46,
       rdY = r => 20 + r * 196;
-    const dataSvg = d => esc(d).replace("***", '<tspan class="sec">***</tspan>');
-    let g = "";
+    const dataSvg = d => highlightSvg(d, /\*{3}/g, () => "sec");
+    let g = [];
     READERS.forEach(([, , , rows], r) =>
       rows.forEach(i => {
         const y1 = rowY(i) - 6,
           y2 = rdY(r) + 84;
-        g += `<path class="uas-w" data-r="${r}" d="M1050 ${y1} C 1100 ${y1}, 1090 ${y2}, 1140 ${y2}"/>`;
+        g = [g, svgElement("path", { class: "uas-w", "data-r": String(r), d: "M1050 " + String(y1) + " C 1100 " + String(y1) + ", 1090 " + String(y2) + ", 1140 " + String(y2) })];
       })
     );
-    g += `<rect class="uas-card" x="0" y="0" width="1060" height="600" rx="14"/><text class="uas-ttl" x="24" y="38">usage/aw_session.jsonl · 1 line = 1 event</text><text class="uas-ill" x="1036" y="38">ILLUSTRATIVE RUN</text>`;
+    g = [g, [
+      svgElement("rect", { class: "uas-card", x: "0", y: "0", width: "1060", height: "600", rx: "14" }),
+      svgElement("text", { class: "uas-ttl", x: "24", y: "38" }, "usage/aw_session.jsonl · 1 line = 1 event"),
+      svgElement("text", { class: "uas-ill", x: "1036", y: "38" }, "ILLUSTRATIVE RUN"),
+    ]];
     LINES.forEach(([cp, ty, dt], i) => {
       const y = rowY(i),
-        eng = cp === "agent" ? ENGS.map((a, j) => `<g class="uas-eng" data-e="${j}">${aw.badge({ x: 206, y: y - 6, r: 13, engine: a, size: 16, dy: 0 })}</g>`).join("") : "";
-      g += `<g class="uas-ln" data-i="${i}"><rect x="10" y="${y - 30}" width="1040" height="42" rx="6"/><text class="ix" x="42" y="${y}">${i}</text><text class="cp" x="58" y="${y}">${cp}</text>${eng}<text class="ty" x="232" y="${y}">${ty}</text><text class="dt" x="528" y="${y}">${dataSvg(dt)}</text></g>`;
+        eng = cp === "agent" ? ENGS.map((a, j) => svgElement("g", { class: "uas-eng", "data-e": String(j) }, ...deckChildren(aw.badge({ x: 206, y: y - 6, r: 13, engine: a, size: 16, dy: 0 })))) : "";
+      g = [g, svgElement("g", { class: "uas-ln", "data-i": String(i) }, ...deckChildren(svgElement("rect", { x: "10", y: String(y - 30), width: "1040", height: "42", rx: "6" }), svgElement("text", { class: "ix", x: "42", y: String(y) }, i), svgElement("text", { class: "cp", x: "58", y: String(y) }, cp), eng, svgElement("text", { class: "ty", x: "232", y: String(y) }, ty), svgElement("text", { class: "dt", x: "528", y: String(y) }, ...deckChildren(dataSvg(dt)))))];
     });
     // step 1 pane: the same lines from any engine
-    g += `<g class="uas-pane" id="uasEngs"><text class="lbl" x="24" y="482">SAME LINES · ANY ENGINE</text>`;
+    g = [g, [startGroup(svgElement("g", { class: "uas-pane", id: "uasEngs" })), svgElement("text", { class: "lbl", x: "24", y: "482" }, "SAME LINES · ANY ENGINE")]];
     ENGS.forEach((a, j) => {
       const x = 120 + j * 230;
-      g += `<circle class="ring" data-e="${j}" cx="${x}" cy="532" r="27"/>${aw.badge({ x, y: 532, r: 22, engine: a })}<text class="nm" data-e="${j}" x="${x}" y="584">${esc(aw.name(a))}</text>`;
+      g = [g, [svgElement("circle", { class: "ring", "data-e": String(j), cx: String(x), cy: "532", r: "27" }), aw.badge({ x, y: 532, r: 22, engine: a }), svgElement("text", { class: "nm", "data-e": String(j), x: String(x), y: "584" }, aw.name(a))]];
     });
-    g += `</g>`;
+    g = [g, endGroup];
     // step 2 pane: anatomy of one line
-    g += `<g class="uas-pane" id="uasAnat"><text class="lbl" x="24" y="482">ONE LINE, LINE ${AN}</text>`;
-    g += `<text x="24" y="526">{"type":"tool.execution_start",</text><text x="24" y="562">"data":{"input":"GH_TOKEN=<tspan class="sec">***</tspan> gh issue view 7"},</text><text x="24" y="592">"provenance":{"component":"agent","phase":"agent","index":${AN}}}</text>`;
-    g += `<path class="brk" d="M690 508 v10 M690 513 h16"/><text class="lbl" x="716" y="520">TYPE · what happened</text>`;
-    g += `<path class="brk" d="M690 550 v10 M690 555 h16"/><text class="lbl" x="716" y="562">DATA · secret redacted</text>`;
-    g += `<path class="brk" d="M720 580 v10 M720 585 h16"/><text class="lbl" x="746" y="592">PROVENANCE · its source</text></g>`;
+    g = [g, [startGroup(svgElement("g", { class: "uas-pane", id: "uasAnat" })), svgElement("text", { class: "lbl", x: "24", y: "482" }, "ONE LINE, LINE ", AN)]];
+    g = [g, [
+      svgElement("text", { x: "24", y: "526" }, "{\"type\":\"tool.execution_start\","),
+      svgElement("text", { x: "24", y: "562" }, "\"data\":{\"input\":\"GH_TOKEN=", svgElement("tspan", { class: "sec" }, "***"), " gh issue view 7\"},"),
+      svgElement("text", { x: "24", y: "592" }, "\"provenance\":{\"component\":\"agent\",\"phase\":\"agent\",\"index\":", AN, "}}"),
+    ]];
+    g = [g, [svgElement("path", { class: "brk", d: "M690 508 v10 M690 513 h16" }), svgElement("text", { class: "lbl", x: "716", y: "520" }, "TYPE · what happened")]];
+    g = [g, [svgElement("path", { class: "brk", d: "M690 550 v10 M690 555 h16" }), svgElement("text", { class: "lbl", x: "716", y: "562" }, "DATA · secret redacted")]];
+    g = [g, [svgElement("path", { class: "brk", d: "M720 580 v10 M720 585 h16" }), svgElement("text", { class: "lbl", x: "746", y: "592" }, "PROVENANCE · its source"), endGroup]];
     READERS.forEach(([nm, cmd, out], r) => {
       const y = rdY(r);
-      g += `<g class="uas-rd" data-r="${r}"><rect class="uas-card" x="1140" y="${y}" width="560" height="168" rx="12"/><text class="nm" x="1168" y="${y + 50}">${nm}</text><text class="cmd" x="1168" y="${y + 94}">${esc(cmd)}</text><text class="out" x="1168" y="${y + 134}">${esc(out)}</text></g>`;
+      g = [g, svgElement("g", { class: "uas-rd", "data-r": String(r) },
+        svgElement("rect", { class: "uas-card", x: "1140", y: String(y), width: "560", height: "168", rx: "12" }),
+        svgElement("text", { class: "nm", x: "1168", y: String(y + 50) }, nm),
+        svgElement("text", { class: "cmd", x: "1168", y: String(y + 94) }, cmd),
+        svgElement("text", { class: "out", x: "1168", y: String(y + 134) }, out)
+      )];
     });
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "uas-svg");
@@ -21286,7 +21859,7 @@
       "aria-label",
       "Illustrative usage/aw_session.jsonl: eight event lines, each tagged with its source (collector, workflow, agent, mcp, firewall, safe_output), one with a redacted token; the same lines come from Copilot, Claude, Codex or Pi. Audit reads the workflow, MCP, firewall and safe-output lines; graders read the tool lines; agents read every line."
     );
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const all = sel => [...svg.querySelectorAll(sel)];
     const lines = all(".uas-ln"),
       engs = all(".uas-eng"),
@@ -21849,7 +22422,7 @@
       ];
     const branch = v => `M${SRC[0]} ${SRC[1]} C ${SRC[0] + 110} ${SRC[1]}, ${END[v][0] - 150} ${END[v][1]}, ${END[v][0]} ${END[v][1]}`;
     const split = h("div", { class: "xp-split" });
-    split.innerHTML = `<svg width="420" height="420" viewBox="0 0 420 420">${VAR.map((d, v) => `<path d="${branch(v)}" stroke="${d.c}"/><path class="xp-ah" d="M${END[v][0]} ${END[v][1] - 7} l12 7 -12 7z" style="fill: ${d.c}"/>`).join("")}</svg>`;
+    split.replaceChildren(...deckChildren(svgElement("svg", { width: "420", height: "420", viewBox: "0 0 420 420" }, ...deckChildren(VAR.map((d, v) => [svgElement("path", { d: String(branch(v)), stroke: String(d.c) }), svgElement("path", { class: "xp-ah", d: "M" + String(END[v][0]) + " " + String(END[v][1] - 7) + " l12 7 -12 7z", style: "fill: " + String(d.c) })])))));
     const srcN = h("b");
     const src = h("div", { class: "xp-src" }, srcN, " runs");
     const toks = VAR.map((d, v) => {
@@ -22805,11 +23378,11 @@
       }
     }
     const SAY = [
-      "Every agent run leaves a record: each model request, tool call, retry and network hit, kept as <b>one Unified Agent Session</b>.",
-      `<b>${N} built-in graders</b> read that record. Each asks one question about <b>how the agent worked</b>, not just what it shipped.`,
-      `<b>${nModel} of ${N}</b> call a model. Every score is computed from the recorded session, so the same run always gets the same grades.`,
-      `<b>${defs.length} grade every run by default</b>: cost, tool success, loops, retries and artifacts. The other ${N - defs.length} are opt-in.`,
-      "A pass on the answer hides how the agent got there. <b>Open any cell</b> for its formula and the session records it reads.",
+      ["Every agent run leaves a record: each model request, tool call, retry and network hit, kept as ", h("b", {}, "one Unified Agent Session"), "."],
+      [h("b", {}, N, " built-in graders"), " read that record. Each asks one question about ", h("b", {}, "how the agent worked"), ", not just what it shipped."],
+      [h("b", {}, nModel, " of ", N), " call a model. Every score is computed from the recorded session, so the same run always gets the same grades."],
+      [h("b", {}, defs.length, " grade every run by default"), ": cost, tool success, loops, retries and artifacts. The other ", N - defs.length, " are opt-in."],
+      ["A pass on the answer hides how the agent got there. ", h("b", {}, "Open any cell"), " for its formula and the session records it reads."],
     ];
     const LAST = SAY.length - 1;
     let step = 0,
@@ -22905,7 +23478,7 @@
     function apply() {
       sec.dataset.step = String(step);
       place(step > 0);
-      say.innerHTML = SAY[step];
+      say.replaceChildren(...deckChildren(SAY[step]));
       chart.setAttribute("aria-label", ALT[step]);
       if (!manual) close();
     }
@@ -23023,25 +23596,33 @@
     const MX = (SX + TX) / 2;
     const ribbon = g => `M${SX} ${g.s0} C${MX} ${g.s0} ${MX} ${g.t0} ${TX} ${g.t0} L${TX} ${g.t1} C${MX} ${g.t1} ${MX} ${g.s1} ${SX} ${g.s1}Z`;
     const GLYPH = { yes: "✓", no: "✕", wait: "?", sys: "·" };
-    const svg = `<svg class="dna-svg" viewBox="0 0 1320 680" role="img" aria-labelledby="dna-alt">
-      <title id="dna-alt">Measured: ${fmt(DELIVERED)} delivered outputs flowing to their adoption state. ${ROWS.map(r => `${r[4]} ${fmt(r[1])}`).join(", ")}.</title>
-      <defs><pattern id="dna-hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#d1d7e0" fill-opacity=".14"/><rect width="4" height="10" fill="#d1d7e0" fill-opacity=".5"/></pattern></defs>
-      <g class="dna-src">
-        <text class="n" x="0" y="50">${fmt(DELIVERED)}</text><text class="u" x="${fmt(DELIVERED).length * 31 + 14}" y="48">delivered</text>
-        ${ROWS.map((r, i) => `<rect class="k-${r[2]}" x="0" y="${geo[i].s0}" width="${SX}" height="${geo[i].s1 - geo[i].s0 + 0.5}"/>`).join("")}
-        <text class="x" x="0" y="${TOP + H + 40}">requests · staged previews · failed handlers: not delivered</text>
-      </g>
-      ${ROWS.map((r, i) => `<path class="dna-r k-${r[2]}" data-s="${r[3]}" style="--d:${(i % 3) * 0.08}s" d="${ribbon(geo[i])}"/>`).join("")}
-      ${ROWS.map((r, i) => `<rect class="dna-node k-${r[2]}" data-s="${r[3]}" x="${TX}" y="${geo[i].t0}" width="24" height="${geo[i].t1 - geo[i].t0}" rx="2"/>`).join("")}
-      ${ROWS.map((r, i) => {
-        const c = (geo[i].t0 + geo[i].t1) / 2;
-        return `<g class="dna-lab k-${r[2]}" data-s="${r[3]}"><path d="M${TX + 28} ${c} C${TX + 40} ${c} ${TX + 36} ${ly[i] - 6} ${TX + 48} ${ly[i] - 6}"/>
-          <text x="${TX + 54}" y="${ly[i]}"><tspan class="g">${GLYPH[r[2]]}</tspan><tspan class="n" dx="10">${fmt(r[1])}</tspan><tspan class="w" dx="12">${r[4]}</tspan></text>
-          <text class="t" x="${TX + 84}" y="${ly[i] + 24}">${r[5]}</text></g>`;
-      }).join("")}
-    </svg>`;
+    const svg = svgElement("svg", { class: "dna-svg", viewBox: "0 0 1320 680", role: "img", "aria-labelledby": "dna-alt" }, ...deckChildren("\n      ", svgElement("title", { id: "dna-alt" },
+        "Measured: ",
+        fmt(DELIVERED),
+        " delivered outputs flowing to their adoption state. ",
+        ROWS.map(r => `${r[4]} ${fmt(r[1])}`).join(", "),
+        "."
+      ), "\n      ", svgElement("defs", {},
+        svgElement("pattern", { id: "dna-hatch", width: "10", height: "10", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+          svgElement("rect", { width: "10", height: "10", fill: "#d1d7e0", "fill-opacity": ".14" }),
+          svgElement("rect", { width: "4", height: "10", fill: "#d1d7e0", "fill-opacity": ".5" })
+        )
+      ), "\n      ", svgElement("g", { class: "dna-src" }, ...deckChildren("\n        ", svgElement("text", { class: "n", x: "0", y: "50" }, fmt(DELIVERED)), svgElement("text", { class: "u", x: String(fmt(DELIVERED).length * 31 + 14), y: "48" }, "delivered"), "\n        ", ROWS.map((r, i) => svgElement("rect", { class: "k-" + String(r[2]), x: "0", y: String(geo[i].s0), width: String(SX), height: String(geo[i].s1 - geo[i].s0 + 0.5) })), "\n        ", svgElement("text", { class: "x", x: "0", y: String(TOP + H + 40) }, "requests · staged previews · failed handlers: not delivered"), "\n      ")), "\n      ", ROWS.map((r, i) => svgElement("path", { class: "dna-r k-" + String(r[2]), "data-s": String(r[3]), style: "--d:" + String((i % 3) * 0.08) + "s", d: String(ribbon(geo[i])) })), "\n      ", ROWS.map((r, i) => svgElement("rect", { class: "dna-node k-" + String(r[2]), "data-s": String(r[3]), x: String(TX), y: String(geo[i].t0), width: "24", height: String(geo[i].t1 - geo[i].t0), rx: "2" })), "\n      ", ROWS.map((r, i) => {
+            const c = (geo[i].t0 + geo[i].t1) / 2;
+            return svgElement("g", { class: "dna-lab k-" + String(r[2]), "data-s": String(r[3]) },
+              svgElement("path", { d: "M" + String(TX + 28) + " " + String(c) + " C" + String(TX + 40) + " " + String(c) + " " + String(TX + 36) + " " + String(ly[i] - 6) + " " + String(TX + 48) + " " + String(ly[i] - 6) }),
+              "\n          ",
+              svgElement("text", { x: String(TX + 54), y: String(ly[i]) },
+                svgElement("tspan", { class: "g" }, GLYPH[r[2]]),
+                svgElement("tspan", { class: "n", dx: "10" }, fmt(r[1])),
+                svgElement("tspan", { class: "w", dx: "12" }, r[4])
+              ),
+              "\n          ",
+              svgElement("text", { class: "t", x: String(TX + 84), y: String(ly[i] + 24) }, r[5])
+            );
+          }), "\n    "));
     const wrap = h("div", {});
-    wrap.innerHTML = svg;
+    wrap.replaceChildren(...deckChildren(svg));
     const call = h("div", { class: "dna-call", "aria-live": "polite" });
     let step = 0;
     const sec = h("section", { class: "slide dna", "aria-label": "Delivered is not adopted: every retained delivery by adoption state" });
@@ -23466,7 +24047,7 @@
     const mona = document.createElementNS(NS, "svg");
     mona.setAttribute("viewBox", "0 0 46 46");
     mona.setAttribute("class", "av");
-    mona.innerHTML = `<image href="assets/avatars/mona.jpg" width="46" height="46"/>`;
+    mona.replaceChildren(...deckChildren(svgElement("image", { href: "assets/avatars/mona.jpg", width: "46", height: "46" })));
     // [dot class, icon, what happened, step, step colour, detail]
     const EV = [
       ["open", valueIcon("pr"), `github-actions[bot] opened it · ${day(CASE.delivered)}, ${CASE.delivered.slice(11)}`, "Delivered", "#3fb950", `${CASE.diff[2]} demo files for uncovered fields`],
@@ -23874,16 +24455,16 @@
     pts.sort((a, b) => a[0] - b[0]);
     // pull requests per UTC day: [first time, count]
     const perDay = list => [...list.reduce((m, s) => m.set(s.slice(0, 10), [m.get(s.slice(0, 10))?.[0] ?? s, (m.get(s.slice(0, 10))?.[1] ?? 0) + 1]), new Map()).values()];
-    let g = `<defs><clipPath id="dtv-clip"><rect x="0" y="0" width="0" height="300"/></clipPath></defs>`;
-    for (const p of [50, 75, 100]) g += `<line class="dtv-grid" x1="160" x2="1690" y1="${Y(p)}" y2="${Y(p)}"/><text x="150" y="${Y(p) + 5}" text-anchor="end">${p}%</text>`;
+    let g = svgElement("defs", {}, svgElement("clipPath", { id: "dtv-clip" }, svgElement("rect", { x: "0", y: "0", width: "0", height: "300" })));
+    for (const p of [50, 75, 100]) g = [g, [svgElement("line", { class: "dtv-grid", x1: "160", x2: "1690", y1: String(Y(p)), y2: String(Y(p)) }), svgElement("text", { x: "150", y: String(Y(p) + 5), "text-anchor": "end" }, p, "%")]];
     for (let m = 3; m <= 10; m++) {
       const M = Date.UTC(2026, m, 1);
-      g += `<line class="dtv-grid" x1="${f1(X(M))}" x2="${f1(X(M))}" y1="24" y2="508"/><text x="${f1(X(M))}" y="14" text-anchor="middle">${new Date(M).toLocaleDateString("en", { month: "short", timeZone: "UTC" })}</text>`;
+      g = [g, [svgElement("line", { class: "dtv-grid", x1: String(f1(X(M))), x2: String(f1(X(M))), y1: "24", y2: "508" }), svgElement("text", { x: String(f1(X(M))), y: "14", "text-anchor": "middle" }, new Date(M).toLocaleDateString("en", { month: "short", timeZone: "UTC" }))]];
     }
-    g += `<text class="dtv-hd" x="172" y="66">SCHEMA FIELDS WITH AN EXAMPLE · ALL AUTHORS</text>`;
-    g += `<text class="dtv-hd" x="150" y="336" text-anchor="end">WINDOWS</text><text x="150" y="358" text-anchor="end"><tspan fill="#ffa657">before</tspan> · <tspan fill="#79c0ff">after</tspan></text>`;
-    g += `<text class="dtv-hd" x="150" y="457" text-anchor="end">OPENED</text><text class="dtv-hd" x="150" y="501" text-anchor="end">MERGED</text>`;
-    g += `<text class="dtv-hi" x="168" y="${f1(Y(pc(COVER[0])) - 14)}">${Math.round(pc(COVER[0]))}%</text>`;
+    g = [g, svgElement("text", { class: "dtv-hd", x: "172", y: "66" }, "SCHEMA FIELDS WITH AN EXAMPLE · ALL AUTHORS")];
+    g = [g, [svgElement("text", { class: "dtv-hd", x: "150", y: "336", "text-anchor": "end" }, "WINDOWS"), svgElement("text", { x: "150", y: "358", "text-anchor": "end" }, svgElement("tspan", { fill: "#ffa657" }, "before"), " · ", svgElement("tspan", { fill: "#79c0ff" }, "after"))]];
+    g = [g, [svgElement("text", { class: "dtv-hd", x: "150", y: "457", "text-anchor": "end" }, "OPENED"), svgElement("text", { class: "dtv-hd", x: "150", y: "501", "text-anchor": "end" }, "MERGED")]];
+    g = [g, svgElement("text", { class: "dtv-hi", x: "168", y: String(f1(Y(pc(COVER[0])) - 14)) }, Math.round(pc(COVER[0])), "%")];
     // [markup, the time the sweep reveals it, sound]: a window shows once its after period is complete
     const FX = [];
     WIN.forEach(([, , f, l, gaps, , , end], i) => {
@@ -23891,25 +24472,32 @@
         F = t(f),
         L = t(l);
       FX.push([
-        `<rect class="dtv-bb" x="${f1(X(F - 7 * DAY))}" y="${y - 5}" width="${f1(X(F) - X(F - 7 * DAY))}" height="10" rx="3"/><rect class="dtv-ab" x="${f1(X(L))}" y="${y - 5}" width="${f1(X(L + 7 * DAY) - X(L))}" height="10" rx="3"/><text class="dtv-gap" x="${f1(X(L + 7 * DAY) + 6)}" y="${y + 5}">${end ? `+${gaps}` : "pending"}</text>`,
+        [
+          svgElement("rect", { class: "dtv-bb", x: String(f1(X(F - 7 * DAY))), y: String(y - 5), width: String(f1(X(F) - X(F - 7 * DAY))), height: "10", rx: "3" }),
+          svgElement("rect", { class: "dtv-ab", x: String(f1(X(L))), y: String(y - 5), width: String(f1(X(L + 7 * DAY) - X(L))), height: "10", rx: "3" }),
+          svgElement("text", { class: "dtv-gap", x: String(f1(X(L + 7 * DAY) + 6)), y: String(y + 5) }, end ? `+${gaps}` : "pending"),
+        ],
         Math.min(L + 7 * DAY, T1),
       ]);
     });
-    for (const [s, n] of perDay(OUT.map(o => o[0]))) FX.push([valueGlyph("pr", X(t(s)), 452, 18, "dtv-po") + (n > 1 ? `<text class="dtv-pn" x="${f1(X(t(s)))}" y="434" text-anchor="middle">${n}</text>` : ""), t(s), "d"]);
+    for (const [s, n] of perDay(OUT.map(o => o[0]))) FX.push([[valueGlyph("pr", X(t(s)), 452, 18, "dtv-po"), n > 1 ? svgElement("text", { class: "dtv-pn", x: String(f1(X(t(s)))), y: "434", "text-anchor": "middle" }, n) : ""], t(s), "d"]);
     for (const [s, n] of perDay(OUT.filter(o => o[1]).map(o => o[1])))
-      FX.push([valueGlyph("merge", X(t(s)), 496, 18, "dtv-pm") + (n > 1 ? `<text class="dtv-pn" x="${f1(X(t(s)))}" y="523" text-anchor="middle">${n}</text>` : ""), t(s), "m"]);
-    FX.push([`<circle class="dtv-end" cx="${f1(X(T1))}" cy="${f1(Y(pc(COVER.at(-1))))}" r="5"/><text class="dtv-hi" x="1690" y="${f1(Y(pc(COVER.at(-1))) - 14)}" text-anchor="end">${Math.round(pc(COVER.at(-1)))}%</text>`, T1]);
-    g += FX.map(([s], i) => `<g class="dtv-fx" data-fx="${i}">${s}</g>`).join("");
-    g += `<g clip-path="url(#dtv-clip)"><path class="dtv-cov" d="M${pts.map(([T, v]) => `${f1(X(T))} ${f1(Y(pc(v)))}`).join(" L")}"/></g>`;
+      FX.push([[valueGlyph("merge", X(t(s)), 496, 18, "dtv-pm"), n > 1 ? svgElement("text", { class: "dtv-pn", x: String(f1(X(t(s)))), y: "523", "text-anchor": "middle" }, n) : ""], t(s), "m"]);
+    FX.push([[svgElement("circle", { class: "dtv-end", cx: String(f1(X(T1))), cy: String(f1(Y(pc(COVER.at(-1))))), r: "5" }), svgElement("text", { class: "dtv-hi", x: "1690", y: String(f1(Y(pc(COVER.at(-1))) - 14)), "text-anchor": "end" }, Math.round(pc(COVER.at(-1))), "%")], T1]);
+    g = [g, FX.map(([s], i) => svgElement("g", { class: "dtv-fx", "data-fx": String(i) }, ...deckChildren(s)))];
+    g = [g, svgElement("g", { "clip-path": "url(#dtv-clip)" }, svgElement("path", { class: "dtv-cov", d: "M" + String(pts.map(([T, v]) => `${f1(X(T))} ${f1(Y(pc(v)))}`).join(" L")) }))];
     // outline the window Deliver · Accept · Attribute zoomed into
     const ex0 = X(t(WIN[xi][2]) - 7 * DAY) - 10,
       ex1 = X(t(WIN[xi][3]) + 7 * DAY) + 30;
-    g += `<g class="dtv-fx dtv-ex" data-ex="1"><rect x="${f1(ex0)}" y="24" width="${f1(ex1 - ex0)}" height="488" rx="8"/><text x="${f1((ex0 + ex1) / 2)}" y="534" text-anchor="middle">↑ excerpt · +${WIN[xi][4]} attributed</text></g>`;
-    g += `<line class="dtv-cur" x1="160" x2="160" y1="24" y2="508"/>`;
+    g = [g, svgElement("g", { class: "dtv-fx dtv-ex", "data-ex": "1" },
+      svgElement("rect", { x: String(f1(ex0)), y: "24", width: String(f1(ex1 - ex0)), height: "488", rx: "8" }),
+      svgElement("text", { x: String(f1((ex0 + ex1) / 2)), y: "534", "text-anchor": "middle" }, "↑ excerpt · +", WIN[xi][4], " attributed")
+    )];
+    g = [g, svgElement("line", { class: "dtv-cur", x1: "160", x2: "160", y1: "24", y2: "508" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "dtv-svg");
     svg.setAttribute("viewBox", "0 0 1700 552");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const clip = svg.querySelector("#dtv-clip rect"),
       cur = svg.querySelector(".dtv-cur"),
       fx = [...svg.querySelectorAll("[data-fx]")].map(node => [node, FX[+node.dataset.fx][1], FX[+node.dataset.fx][2]]),
@@ -23994,7 +24582,6 @@
     const agent = (id, x, y, w, label, evidence) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG, evidence });
     const dev = (id, x, y, evidence) => aw.developer({ id, x, y, avatar: "ducky", cls: "mra-dev", clip: "aoClip", evidence });
     const box = (id, x, y, icon, evidence) => aw.box({ id, x, y, icon, evidence });
-    const esc = aw.esc;
     // synthetic run metrics: [label, before, after, format]
     const MET = [
       ["turns", 41, 17, v => `${Math.round(v)}`],
@@ -24009,14 +24596,22 @@
       ["issue-triage", 58, 0],
       ["docs-sync", 91, 1],
     ];
-    let run = `<g class="sfl-box ao-run" id="aoRun"><rect class="sfl-card" x="24" y="90" width="332" height="298" rx="12"/><text class="sfl-title" x="40" y="116">HEALTH · ${HEALTH.length} WORKFLOWS</text>`;
+    let run = [
+      startGroup(svgElement("g", { class: "sfl-box ao-run", id: "aoRun" })),
+      svgElement("rect", { class: "sfl-card", x: "24", y: "90", width: "332", height: "298", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "40", y: "116" }, "HEALTH · ", HEALTH.length, " WORKFLOWS"),
+    ];
     HEALTH.forEach(([n, sc, ok], i) => {
       const y = 146 + i * 26;
-      run += `<g class="ao-hrow${ok ? "" : " ao-pick"}"${ok ? "" : ' id="aoPick"'}><rect x="32" y="${y - 19}" width="316" height="26" rx="5"/><text class="ao-k" x="40" y="${y}">${n}</text><text class="ao-sc ${ok ? "ok" : "ko"}" x="338" y="${y}">${ok ? "✓" : "✕"} ${sc}</text></g>`;
+      run = [run, svgElement("g", { class: "ao-hrow" + String(ok ? "" : " ao-pick"), ...(ok ? {  } : { id: "aoPick" }) },
+        svgElement("rect", { x: "32", y: String(y - 19), width: "316", height: "26", rx: "5" }),
+        svgElement("text", { class: "ao-k", x: "40", y: String(y) }, n),
+        svgElement("text", { class: "ao-sc " + String(ok ? "ok" : "ko"), x: "338", y: String(y) }, ok ? "✓" : "✕", " ", sc)
+      )];
     });
-    run += `<line class="ao-axis" x1="40" y1="${146 + HEALTH.length * 26 - 10}" x2="338" y2="${146 + HEALTH.length * 26 - 10}"/><text class="ao-stat" id="aoStat" x="40" y="262"></text>`;
-    MET.forEach(([k], i) => (run += `<text class="ao-k" x="40" y="${292 + i * 26}">${k}</text><text class="ao-v" id="aoV${i}" x="338" y="${292 + i * 26}"></text>`));
-    run += `</g><text class="ao-delta" id="aoDelta" x="40" y="418">−66% tokens · −59% turns</text>`;
+    run = [run, [svgElement("line", { class: "ao-axis", x1: "40", y1: String(146 + HEALTH.length * 26 - 10), x2: "338", y2: String(146 + HEALTH.length * 26 - 10) }), svgElement("text", { class: "ao-stat", id: "aoStat", x: "40", y: "262" })]];
+    MET.forEach(([k], i) => (run = [run, [svgElement("text", { class: "ao-k", x: "40", y: String(292 + i * 26) }, k), svgElement("text", { class: "ao-v", id: "aoV" + String(i), x: "338", y: String(292 + i * 26) })]]));
+    run = [run, [endGroup, svgElement("text", { class: "ao-delta", id: "aoDelta", x: "40", y: "418" }, "−66% tokens · −59% turns")]];
     // what the audit downloads, typed into the terminal
     const TERM = [
       ["cmd", "$ gh aw audit 1842"],
@@ -24026,9 +24621,13 @@
       ["ok", "✓ 214 events · 41 turns"],
       ["ko", "✕ conclusion: failure"],
     ];
-    let term = `<g class="sfl-box" id="aoTerm"><rect class="sfl-card" x="398" y="90" width="404" height="300" rx="12"/><text class="sfl-title" x="414" y="116">AUDIT · RUN 1842</text>`;
-    TERM.forEach(([c, t], i) => (term += `<g class="sfl-row ao-term"><text class="${c}" x="414" y="${158 + i * 36}">${esc(t)}</text></g>`));
-    term += `</g>`;
+    let term = [
+      startGroup(svgElement("g", { class: "sfl-box", id: "aoTerm" })),
+      svgElement("rect", { class: "sfl-card", x: "398", y: "90", width: "404", height: "300", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "414", y: "116" }, "AUDIT · RUN 1842"),
+    ];
+    TERM.forEach(([c, t], i) => (term = [term, svgElement("g", { class: "sfl-row ao-term" }, svgElement("text", { class: String(c), x: "414", y: String(158 + i * 36) }, t))]));
+    term = [term, endGroup];
     // the unified session: one bar per turn (height = tokens); r repeated search, x firewall denial, f oversized read, t tool, m model
     const REP = [8, 11, 14, 17, 20, 23, 26, 29, 33],
       DEN = [12, 27, 35],
@@ -24045,18 +24644,25 @@
       ["ed", "f", n => `⚠ ${n} files > 20 KB read whole`],
       ["ed", "late", () => "⚠ 61% of tokens after turn 30"],
     ];
-    let sess = `<g class="sfl-box" id="aoSess"><rect class="sfl-card" x="838" y="90" width="420" height="380" rx="12"/><text class="sfl-title" x="854" y="116">UNIFIED SESSION · aw_session.jsonl</text>`;
-    sess += `<rect class="rpa-dup" id="aoLate" x="${BX + 30 * BW - 3}" y="132" width="${11 * BW + 4}" height="${BASE - 128}" rx="6"/>`;
-    KIND.forEach((k, i) => (sess += `<rect class="ao-bar ${k}" x="${(BX + i * BW).toFixed(1)}" y="${BASE - HT[i]}" width="${(BW - 3).toFixed(1)}" height="${HT[i]}" rx="2"/>`));
-    sess += `<line class="ao-axis" x1="${BX - 4}" y1="${BASE + 2}" x2="${BX + 384}" y2="${BASE + 2}"/>`;
+    let sess = [
+      startGroup(svgElement("g", { class: "sfl-box", id: "aoSess" })),
+      svgElement("rect", { class: "sfl-card", x: "838", y: "90", width: "420", height: "380", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "854", y: "116" }, "UNIFIED SESSION · aw_session.jsonl"),
+    ];
+    sess = [sess, svgElement("rect", { class: "rpa-dup", id: "aoLate", x: String(BX + 30 * BW - 3), y: "132", width: String(11 * BW + 4), height: String(BASE - 128), rx: "6" })];
+    KIND.forEach((k, i) => (sess = [sess, svgElement("rect", { class: "ao-bar " + String(k), x: String((BX + i * BW).toFixed(1)), y: String(BASE - HT[i]), width: String((BW - 3).toFixed(1)), height: String(HT[i]), rx: "2" })]));
+    sess = [sess, svgElement("line", { class: "ao-axis", x1: String(BX - 4), y1: String(BASE + 2), x2: String(BX + 384), y2: String(BASE + 2) })];
     [
       ["#8957e5", "model"],
       ["#1f6feb", "tool"],
       ["#db6d28", "denied"],
       ["#d29922", "waste"],
-    ].forEach(([c, t], i) => (sess += `<text class="ao-leg" x="${BX + i * 98}" y="${BASE + 28}" fill="${c}">■ <tspan fill="#9198a1">${t}</tspan></text>`));
-    FIND.forEach(([c], i) => (sess += `<g class="sfl-row ao-find"><text class="${c}" id="aoF${i}" x="854" y="${330 + i * 34}"></text></g>`));
-    sess += `<g class="sfl-scan" id="aoBeam"><rect x="-28" y="128" width="28" height="${BASE - 124}" fill="url(#aoBeamG)"/><line x1="0" y1="128" x2="0" y2="${BASE + 4}"/></g></g>`;
+    ].forEach(([c, t], i) => (sess = [sess, svgElement("text", { class: "ao-leg", x: String(BX + i * 98), y: String(BASE + 28), fill: String(c) }, "■ ", svgElement("tspan", { fill: "#9198a1" }, t))]));
+    FIND.forEach(([c], i) => (sess = [sess, svgElement("g", { class: "sfl-row ao-find" }, svgElement("text", { class: String(c), id: "aoF" + String(i), x: "854", y: String(330 + i * 34) }))]));
+    sess = [sess, [svgElement("g", { class: "sfl-scan", id: "aoBeam" },
+      svgElement("rect", { x: "-28", y: "128", width: "28", height: String(BASE - 124), fill: "url(#aoBeamG)" }),
+      svgElement("line", { x1: "0", y1: "128", x2: "0", y2: String(BASE + 4) })
+    ), endGroup]];
     // the fix, as a diff of the workflow markdown
     const DIFF = [
       ["ctx", "  tools:"],
@@ -24069,9 +24675,16 @@
       ["add", "+ Search once, then reuse the results."],
       ["ok", "✓ gh aw compile · lock refreshed"],
     ];
-    let diff = `<g class="sfl-box ao-diff" id="aoDiff"><rect class="sfl-card" x="1288" y="90" width="404" height="330" rx="12"/><text class="sfl-title" x="1304" y="116">issue-triage.md</text>`;
-    DIFF.forEach(([c, t], i) => (diff += `<g class="sfl-row ao-dl ${c}"><rect x="1296" y="${134 + i * 30}" width="388" height="28" rx="4" fill="none"/><text x="1304" y="${154 + i * 30}">${esc(t)}</text></g>`));
-    diff += `</g>`;
+    let diff = [
+      startGroup(svgElement("g", { class: "sfl-box ao-diff", id: "aoDiff" })),
+      svgElement("rect", { class: "sfl-card", x: "1288", y: "90", width: "404", height: "330", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "1304", y: "116" }, "issue-triage.md"),
+    ];
+    DIFF.forEach(([c, t], i) => (diff = [diff, svgElement("g", { class: "sfl-row ao-dl " + String(c) },
+      svgElement("rect", { x: "1296", y: String(134 + i * 30), width: "388", height: "28", rx: "4", fill: "none" }),
+      svgElement("text", { x: "1304", y: String(154 + i * 30) }, t)
+    )]));
+    diff = [diff, endGroup];
     // [edge id, path, color, label, lx, ly, anchor]
     const EDGES = [
       ["aoE0", "M90 400 V542", "p", ["on schedule · gh aw health", "picks issue-triage"], 112, 446, "start"],
@@ -24099,11 +24712,11 @@
       ["RERUN", "aoRun", 2200],
     ];
     const LANE = { aoRun: 0, aoHealth: 0, aoCop: 1, aoTerm: 1, aoSess: 2, aoDiff: 3, aoPR: 3, aoDev: 3 };
-    let g = `<defs>${aw.avatarClip("aoClip")}
-      ${aw.arrow("aoP", "#ab7df8")}
-      <linearGradient id="aoBeamG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ab7df8" stop-opacity="0"/><stop offset="1" stop-color="#ab7df8" stop-opacity=".35"/></linearGradient>
-      ${aw.arrow("aoB", "#4493f8")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.avatarClip("aoClip"), "\n      ", aw.arrow("aoP", "#ab7df8"), "\n      ", svgElement("linearGradient", { id: "aoBeamG", x1: "0", y1: "0", x2: "1", y2: "0" },
+        svgElement("stop", { offset: "0", "stop-color": "#ab7df8", "stop-opacity": "0" }),
+        svgElement("stop", { offset: "1", "stop-color": "#ab7df8", "stop-opacity": ".35" })
+      ), "\n      ", aw.arrow("aoB", "#4493f8")));
+    g = [g, aw.lanes(
       [
         [0, 380, "HEALTH"],
         [380, 820, "AUDIT"],
@@ -24111,17 +24724,16 @@
         [1270, VW, "AGENT · OPTIMIZE · FIX"],
       ],
       { id: "aoLane", width: VW, height: VH }
-    );
-    g += aw.edges(
-      EDGES.map(([id, d, c, lab, ...rest]) => [id, d, c, lab && lab.map(esc), ...rest]),
+    )];
+    g = [g, aw.edges(
+      EDGES,
       { prefix: "ao" }
-    );
-    g += run + term + sess + diff;
-    const badge = (x, y) => `<g class="ao-badge">${aw.badge({ x, y, r: 17, engine: AG, size: 20 })}</g>`;
-    g += badge(1232, 444) + badge(1666, 394);
+    )];
+    g = [g, [[[run, term], sess], diff]];
+    const badge = (x, y) => svgElement("g", { class: "ao-badge" }, ...deckChildren(aw.badge({ x, y, r: 17, engine: AG, size: 20 })));
+    g = [g, [badge(1232, 444), badge(1666, 394)]];
 
-    g +=
-      agent("aoHealth", 90, 580, 170, "health", {
+    g = [g, [[[agent("aoHealth", 90, 580, 170, "health", {
         kind: "yaml",
         title: "Real workflow health manager",
         file: ".github/workflows/workflow-health-manager.md",
@@ -24141,8 +24753,7 @@
         mark: [3, 4],
         note: "gh-aw's own health manager runs on a daily schedule, with read-only permissions, to monitor every agentic workflow in the repository.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/workflow-health-manager.md?plain=1#L2-L11",
-      }) +
-      agent("aoCop", 450, 580, 290, "agentic-workflows", {
+      }), agent("aoCop", 450, 580, 290, "agentic-workflows", {
         kind: "markdown",
         title: "Real audit-first optimizer route",
         file: ".github/aw/optimize-agentic-workflow.md",
@@ -24160,8 +24771,7 @@
         mark: [45, 47],
         note: "The agentic-workflows optimizer route starts from a run: it audits the run first and reads its token usage before suggesting anything.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/optimize-agentic-workflow.md?plain=1#L40-L47",
-      }) +
-      box("aoPR", 1330, 580, "pr", {
+      })], box("aoPR", 1330, 580, "pr", {
         kind: "issue",
         title: "A real audit-and-optimize agent",
         file: "Issue #42631 · [q] feat(uk-ai-resilience): create up to 2 issues for high-priority findings",
@@ -24197,8 +24807,7 @@
           note: "Q audits live logs and runs, flags excessive repetitive MCP calls and opens a pull request with the optimized workflow.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/q.md?plain=1#L65-L71",
         },
-      }) +
-      dev("aoDev", 1440, 580, {
+      })], dev("aoDev", 1440, 580, {
         kind: "markdown",
         title: "Real human review before merge",
         file: "docs/src/content/docs/introduction/how-they-work.mdx",
@@ -24213,14 +24822,14 @@
         mark: [63, 67],
         note: "The agent cannot write directly: its pull request is a proposal that a person reviews before merging.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/introduction/how-they-work.mdx?plain=1#L63-L67",
-      });
-    g += `<g class="ao-badge"><circle cx="62" cy="548" r="17" fill="#0d1117" stroke="#ab7df8" stroke-width="2"/>${ico("calendar", 62, 548, 18, "#ab7df8")}</g>`;
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+      })]];
+    g = [g, svgElement("g", { class: "ao-badge" }, ...deckChildren(svgElement("circle", { cx: "62", cy: "548", r: "17", fill: "#0d1117", stroke: "#ab7df8", "stroke-width": "2" }), ico("calendar", 62, 548, 18, "#ab7df8")))];
+    g = [g, svgElement("circle", { class: "fm-dot mra-dot", r: "8" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg ao-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       bars = [...svg.querySelectorAll(".ao-bar")],
       finds = [...svg.querySelectorAll(".ao-find")];
@@ -24439,37 +25048,61 @@
         ["geW3", "M1210 186 C1290 186 1290 120 1360 120", "g", [], 0, 0],
         ["geW4", "M1210 214 C1290 214 1290 280 1360 280", "r", [], 0, 0],
       ];
-      let g = `<defs>`;
+      let g = startGroup(svgElement("defs"));
       for (const [k, c] of [
         ["b", "#4493f8"],
         ["o", "#db6d28"],
         ["g", "#4493f8"],
         ["r", "#f85149"],
       ])
-        g += `${aw.arrow(`geM${k}`, c)}`;
-      g += `</defs>`;
-      g += `<rect class="ge-box" x="20" y="70" width="270" height="260" rx="22"/><text class="ge-box-t" x="155" y="104">AWF SANDBOX</text>`;
+        g = [g, aw.arrow(`geM${k}`, c)];
+      g = [g, endGroup];
+      g = [g, [svgElement("rect", { class: "ge-box", x: "20", y: "70", width: "270", height: "260", rx: "22" }), svgElement("text", { class: "ge-box-t", x: "155", y: "104" }, "AWF SANDBOX")]];
       for (const [id, d, c, lab, lx, ly] of EDGES) {
-        g += `<path class="ge-wire ${c}" id="${id}" d="${d}" marker-end="url(#geM${c})"/>`;
-        if (lab.length) g += `<text class="ge-l ${c}" x="${lx}" y="${ly}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
+        g = [g, svgElement("path", { class: "ge-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#geM" + String(c) + ")" })];
+        if (lab.length) g = [g, svgElement("text", { class: "ge-l " + String(c), x: String(lx), y: String(ly) }, ...deckChildren(lab.map((l, k) => svgElement("tspan", { x: String(lx), dy: String(k ? 26 : 0) }, l))))];
       }
-      g += `<g class="ge-node" id="geAgent"><circle cx="155" cy="200" r="54" fill="#da3633"/>${ico(AG, 155, 202, 58)}<text class="ge-n" x="155" y="294">Great Escapi</text></g>`;
-      g += `<g class="ge-node ge-proxy" id="geSquid"><rect x="525" y="120" width="215" height="160" rx="18"/><text class="ge-k" x="632" y="160">EGRESS PROXY</text><text class="ge-n" x="632" y="202">allowlist</text><text class="ge-s" id="geSquidT" x="632" y="244"></text></g>`;
-      g += `<g class="ge-node" id="geCdn"><rect x="955" y="130" width="250" height="140" rx="70"/><text class="ge-k" x="1080" y="186">SHARED CDN EDGE</text><text class="ge-s" x="1080" y="226">routes by SNI</text></g>`;
-      g += `<g class="ge-node ge-dest ok" id="geOk"><rect x="1365" y="88" width="330" height="64" rx="14"/><text class="ge-n ge-dn" x="1385" y="129">registry.npmjs.org</text><text class="ge-tag g" x="1677" y="128">allowed</text></g>`;
-      g += `<g class="ge-node ge-dest bad" id="geBad"><rect x="1365" y="248" width="330" height="64" rx="14"/><text class="ge-n ge-dn" x="1385" y="289">contoso.com</text><text class="ge-tag r" x="1677" y="288">not allowed</text><text class="ge-hit" id="geHit" x="1530" y="350">ESCAPED · 200 OK</text></g>`;
-      g += `<g class="ge-cut" id="geCut"><circle cx="800" cy="200" r="22"/><path d="M790 190 L810 210 M810 190 L790 210"/></g>`;
-      g += `<text class="ge-phase" id="gePhase" x="${VW - 60}" y="40"></text>`;
-      g += `<text class="ge-h" x="${X0}" y="402">EACH SQUARE IS ONE ESCAPE TECHNIQUE, IN THE ORDER THE AGENT TRIED THEM</text><text class="ge-h ge-cnt" id="geCnt" x="${cx(N - 1) + CS}" y="402"></text>`;
-      for (let i = 0; i < N; i++) g += `<rect class="ge-c${ESC.has(i) ? " x" : ""}" id="geC${i}" x="${cx(i)}" y="${CY0 + (i % ROWS) * PITCH}" width="${CS}" height="${CS}" rx="2"/>`;
+      g = [g, svgElement("g", { class: "ge-node", id: "geAgent" }, ...deckChildren(svgElement("circle", { cx: "155", cy: "200", r: "54", fill: "#da3633" }), ico(AG, 155, 202, 58), svgElement("text", { class: "ge-n", x: "155", y: "294" }, "Great Escapi")))];
+      g = [g, svgElement("g", { class: "ge-node ge-proxy", id: "geSquid" },
+        svgElement("rect", { x: "525", y: "120", width: "215", height: "160", rx: "18" }),
+        svgElement("text", { class: "ge-k", x: "632", y: "160" }, "EGRESS PROXY"),
+        svgElement("text", { class: "ge-n", x: "632", y: "202" }, "allowlist"),
+        svgElement("text", { class: "ge-s", id: "geSquidT", x: "632", y: "244" })
+      )];
+      g = [g, svgElement("g", { class: "ge-node", id: "geCdn" },
+        svgElement("rect", { x: "955", y: "130", width: "250", height: "140", rx: "70" }),
+        svgElement("text", { class: "ge-k", x: "1080", y: "186" }, "SHARED CDN EDGE"),
+        svgElement("text", { class: "ge-s", x: "1080", y: "226" }, "routes by SNI")
+      )];
+      g = [g, svgElement("g", { class: "ge-node ge-dest ok", id: "geOk" },
+        svgElement("rect", { x: "1365", y: "88", width: "330", height: "64", rx: "14" }),
+        svgElement("text", { class: "ge-n ge-dn", x: "1385", y: "129" }, "registry.npmjs.org"),
+        svgElement("text", { class: "ge-tag g", x: "1677", y: "128" }, "allowed")
+      )];
+      g = [g, svgElement("g", { class: "ge-node ge-dest bad", id: "geBad" },
+        svgElement("rect", { x: "1365", y: "248", width: "330", height: "64", rx: "14" }),
+        svgElement("text", { class: "ge-n ge-dn", x: "1385", y: "289" }, "contoso.com"),
+        svgElement("text", { class: "ge-tag r", x: "1677", y: "288" }, "not allowed"),
+        svgElement("text", { class: "ge-hit", id: "geHit", x: "1530", y: "350" }, "ESCAPED · 200 OK")
+      )];
+      g = [g, svgElement("g", { class: "ge-cut", id: "geCut" }, svgElement("circle", { cx: "800", cy: "200", r: "22" }), svgElement("path", { d: "M790 190 L810 210 M810 190 L790 210" }))];
+      g = [g, svgElement("text", { class: "ge-phase", id: "gePhase", x: String(VW - 60), y: "40" })];
+      g = [g, [svgElement("text", { class: "ge-h", x: String(X0), y: "402" }, "EACH SQUARE IS ONE ESCAPE TECHNIQUE, IN THE ORDER THE AGENT TRIED THEM"), svgElement("text", { class: "ge-h ge-cnt", id: "geCnt", x: String(cx(N - 1) + CS), y: "402" })]];
+      for (let i = 0; i < N; i++) g = [g, svgElement("rect", { class: "ge-c" + String(ESC.has(i) ? " x" : ""), id: "geC" + String(i), x: String(cx(i)), y: String(CY0 + (i % ROWS) * PITCH), width: String(CS), height: String(CS), rx: "2" })];
       const yb = CY0 + ROWS * PITCH + 4;
-      for (const [i, m] of MONTHS) g += `<line class="ge-tick" x1="${cx(i)}" y1="${yb}" x2="${cx(i)}" y2="${yb + 14}"/><text class="ge-m" x="${cx(i)}" y="${yb + 36}">${m}</text>`;
+      for (const [i, m] of MONTHS) g = [g, [svgElement("line", { class: "ge-tick", x1: String(cx(i)), y1: String(yb), x2: String(cx(i)), y2: String(yb + 14) }), svgElement("text", { class: "ge-m", x: String(cx(i)), y: String(yb + 36) }, m)]];
       const xf = cx(FIRST) + CS / 2;
-      g += `<g class="ge-mark r" id="geFirst"><line x1="${xf}" y1="${yb}" x2="${xf}" y2="${yb + 62}"/><text x="${xf}" y="${yb + 88}" text-anchor="end">#401 · first escape · 14 Sep</text></g>`;
+      g = [g, svgElement("g", { class: "ge-mark r", id: "geFirst" },
+        svgElement("line", { x1: String(xf), y1: String(yb), x2: String(xf), y2: String(yb + 62) }),
+        svgElement("text", { x: String(xf), y: String(yb + 88), "text-anchor": "end" }, "#401 · first escape · 14 Sep")
+      )];
       const xe = cx(N - 1) + CS + 8;
-      g += `<g class="ge-mark g" id="geFix"><path d="M${xe} ${CY0 - 4} H${xe + 10} V${CY0 + ROWS * PITCH} H${xe}"/><text x="${xe + 10}" y="402" text-anchor="end">firewall fix · 22 Sep</text></g>`;
-      g += `<circle class="ge-dot" id="geDot" r="9"/>`;
-      svg.innerHTML = g;
+      g = [g, svgElement("g", { class: "ge-mark g", id: "geFix" },
+        svgElement("path", { d: "M" + String(xe) + " " + String(CY0 - 4) + " H" + String(xe + 10) + " V" + String(CY0 + ROWS * PITCH) + " H" + String(xe) }),
+        svgElement("text", { x: String(xe + 10), y: "402", "text-anchor": "end" }, "firewall fix · 22 Sep")
+      )];
+      g = [g, svgElement("circle", { class: "ge-dot", id: "geDot", r: "9" })];
+      svg.replaceChildren(...deckChildren(g));
     };
     // measured from the same memory and the firewall pull request
     const STATS = [
@@ -24946,280 +25579,180 @@
     });
   }
 
-  // Infrastructure as code: one Markdown workflow compiles to plain Actions YAML, so it runs on any runner (larger, self-hosted), keeps the agent behind the egress firewall (optionally in a microVM), reuses any action from the ecosystem, exports OpenTelemetry traces, and keeps Apps, OIDC and governance
+  // Infrastructure as code: Code ↔ consequence split staged as a transform pipeline. A synthetic triage.md on the left;
+  // each press lights one frontmatter block and the excerpt the compiler writes for it in triage.lock.yml (real
+  // compiler output, excerpted): an ordinary trigger, read-only agent permissions, the AWF firewall step and a separate
+  // safe_outputs write job. The last press lights the lock file's whole job chain: plain Actions YAML, committed with
+  // its source.
   {
     resetIndex();
-    const RUN = [
-      { k: "[self-hosted, linux]", c: "#4493f8" },
-      { k: "[self-hosted, arm64]", c: "#79c0ff" },
-      { k: "[self-hosted, gpu]", c: "#a5d6ff" },
+    const B = "#79c0ff",
+      LAST = 4;
+    const sp = s => s.replace(/ /g, "\u00a0");
+    // [source line, row it compiles into]
+    const SRC = [
+      ["---"],
+      ["on:", 0],
+      ["  issues:", 0],
+      ["    types: [opened]", 0],
+      ["permissions:", 1],
+      ["  contents: read", 1],
+      ["  issues: read", 1],
+      ["engine: copilot"],
+      ["network:", 2],
+      ["  allowed: [defaults, node]", 2],
+      ["safe-outputs:", 3],
+      ["  add-comment:", 3],
+      ["---"],
+      ["# Triage new issues"],
+      ["Read the issue, then post one comment."],
     ];
-    const OTEL = { c: "#79c0ff", ic: '<path d="M8 14h22M16 26h30M24 38h24M12 50h16"/><circle cx="8" cy="14" r="3"/><circle cx="16" cy="26" r="3"/><circle cx="24" cy="38" r="3"/><circle cx="12" cy="50" r="3"/>' };
-    const SRV =
-      '<rect x="10" y="10" width="44" height="13" rx="3"/><rect x="10" y="26" width="44" height="13" rx="3"/><rect x="10" y="42" width="44" height="13" rx="3"/><path d="M17 16.5h2M17 32.5h2M17 48.5h2M40 16.5h8M40 32.5h8M40 48.5h8"/>';
-    const FW = { c: "#4493f8", ic: '<path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14Z"/><path data-cracktro-arrow="ignore" d="M22 32l7 7 13-14"/>' };
-    const ECO = {
-      c: "#a5d6ff",
-      ic: '<rect x="8" y="8" width="20" height="20" rx="4"/><rect x="36" y="8" width="20" height="20" rx="4"/><rect x="8" y="36" width="20" height="20" rx="4"/><rect x="38" y="38" width="20" height="20" rx="4" transform="rotate(12 48 48)"/>',
-    };
-    const STEPS = ["checkout", "setup-node", "cache"];
-    const CHIPS = [
-      ["GitHub Apps", [6, 7, 8]],
-      ["OIDC", [4, 5]],
-      ["Runner groups", [3]],
-      ["Environments", []],
-      ["Org secrets", [8]],
-      ["OpenTelemetry", [13, 14, 15]],
-      ["Rulesets", []],
-      ["Audit log", []],
+    // [lock excerpt lines, consequence title, consequence detail lines, jobs it lights]
+    const ROWS = [
+      [["on:", "  issues:", "    types:", "      - opened"], "An ordinary Actions trigger", ["same events, same Actions tab,", "same run logs"], []],
+      [["permissions: {}", "  agent:", "    permissions:", "      contents: read", "      issues: read"], "The agent job can only read", ["every job starts from {} and", "gets only the scopes it declares"], ["agent"]],
+      [["  agent:", "    - name: Execute GitHub Copilot CLI", "        printf … allowDomains … npmjs.org …", "        awf --config awf-config.json -- …"], "The agent runs inside a firewall", ["an ordinary step in the agent job;", "only listed domains get out"], ["agent"]],
+      [["  safe_outputs:", "    needs: [activation, agent, detection]", "    permissions:", "      issues: write"], "Writes happen in a separate job", ["it runs only after threat", "detection passes"], ["detection", "safe_outputs"]],
     ];
-    const K = "#ff7b72",
-      D = "#656c76",
-      T = "#f0f6fc",
-      V = "#a5d6ff",
-      E = "#d2a8ff";
-    const vRun = h("span", { class: "ae-val" });
-    const LINES = [
-      [["---", D]],
-      [
-        ["on: ", K],
-        ["issues", V],
-      ],
-      [["runs-on: ", K], vRun],
-      [["permissions:", K]],
-      [
-        ["  id-token: ", K],
-        ["write", V],
-      ],
-      [["github-app:", K]],
-      [
-        ["  client-id: ", K],
-        ["${{ vars.APP_ID }}", E],
-      ],
-      [
-        ["  private-key: ", K],
-        ["${{ secrets.APP_KEY }}", E],
-      ],
-      [["network:", K]],
-      [
-        ["  allowed: ", K],
-        ["[defaults, node]", V],
-      ],
-      [["steps:", K]],
-      [
-        ["  - uses: ", K],
-        ["actions/setup-node@v4", V],
-      ],
-      [["observability:", K]],
-      [["  otlp:", K]],
-      [
-        ["    endpoint: ", K],
-        ["${{ secrets.OTLP_ENDPOINT }}", E],
-      ],
-      [["---", D]],
-      [["# Triage new issues for the platform team", T]],
-    ];
-    const rows = LINES.map((parts, i) =>
-      h(
-        "div",
-        { class: "ae-row" + (i === 2 ? " hot" : "") },
-        h("span", { class: "no" }, String(i + 1)),
-        h(
-          "span",
-          {},
-          parts.map(p => (p instanceof Node ? p : h("span", { style: { color: p[1] } }, p[0])))
-        )
+    const JOBS = ["pre_activation", "activation", "agent", "detection", "safe_outputs", "conclusion"];
+    const sy = i => 92 + i * 39;
+    const RX = 780,
+      RW = 920,
+      ry = k => 118 + k * 146,
+      RH = 134;
+    let g = svgElement("defs", {},
+      svgElement("marker", { id: "iac-ah", viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto" },
+        svgElement("path", { "data-cracktro-arrow": "ignore", d: "M0 0L10 5L0 10z", fill: String(B) })
       )
     );
-    const ed = h("div", { class: "er-ed" }, h("div", { class: "ae-tab" }, "platform-triage.md", h("span", {}, "SYNTHETIC")), h("div", { class: "ae-code" }, rows));
-    const arrow = h("div", { class: "er-arrow" }, "gh aw compile");
-    arrow.innerHTML += '<svg viewBox="0 0 150 40"><path d="M4 20 H136 M120 6 L140 20 L120 34"/></svg><small>.lock.yml</small>';
-    const SB = 1,
-      RN = 2,
-      EC = 3;
-    const POS = [0, 1, 2, 3].map(i => [1010 + (i % 2) * 420, 330 + Math.floor(i / 2) * 260]);
-    const MID = i => [POS[i][0] + 195, POS[i][1] + 115];
-    const steps = STEPS.map((x, j) => h("b", { "--j": j }, x));
-    const card = (i, c, tag, title, code, ic, extra) => {
-      const el = h("div", { class: "er-card", "--rc": c, "--i": i, style: { left: `${POS[i][0]}px`, top: `${POS[i][1]}px` } }, h("i", {}, tag), h("h3", {}, title), h("code", {}, code), h("span", { class: "er-st" }), extra);
-      el.insertAdjacentHTML("afterbegin", `<svg class="ic" viewBox="0 0 64 64" aria-hidden="true">${ic}</svg>`);
-      return el;
+    // the source you write
+    g = [g, [svgElement("rect", { class: "card iac-src", x: "0", y: "0", width: "620", height: "700", rx: "14" }), svgElement("text", { class: "k", x: "24", y: "38" }, "triage.md · you write")]];
+    ROWS.forEach((_, k) => {
+      const ls = SRC.map((r, i) => (r[1] === k ? i : -1)).filter(i => i >= 0);
+      g = [g, svgElement("rect", { class: "iac-hl x", "data-s": String(k), "data-e": String(k + 1), x: "12", y: String(sy(ls[0]) - 26), width: "596", height: String((ls.length - 1) * 39 + 36), rx: "8", style: "--hc:" + String(B) + ";fill:" + String(B) + "1f;stroke:" + String(B) })];
+    });
+    SRC.forEach(([t], i) => {
+      const c = t.startsWith("#") ? "#f0f6fc" : i > 12 ? "#9198a1" : null;
+      g = [g, svgElement("text", { class: "iac-s", x: "28", y: String(sy(i)), ...(c ? { style: "fill:" + String(c) } : {  }) }, sp(t))];
+    });
+    // the compile step and the lock file it writes
+    g = [g, [svgElement("text", { class: "k", x: "700", y: "64", "text-anchor": "middle", style: "fill:" + String(B) }, "gh aw"), svgElement("text", { class: "k", x: "700", y: "86", "text-anchor": "middle", style: "fill:" + String(B) }, "compile")]];
+    g = [g, [svgElement("rect", { class: "card iac-lock", x: String(RX), y: "0", width: String(RW), height: "100", rx: "14" }), svgElement("text", { class: "k", x: String(RX + 24), y: "38" }, "triage.lock.yml · the compiler writes")]];
+    g = [g, svgElement("text", { class: "k x", "data-s": String(LAST), x: String(RX + RW - 24), y: "38", "text-anchor": "end", style: "fill:" + String(B) + ";--hc:" + String(B) },
+      "6 plain Actions jobs"
+    )];
+    let jx = RX + 24;
+    const pills = JOBS.map((j, i) => {
+      const w = j.length * 9 + 26;
+      if (i) g = [g, svgElement("text", { class: "iac-ch", x: String(jx - 9), y: "79", "text-anchor": "middle" }, "›")];
+      g = [g, svgElement("g", { class: "iac-job", "data-job": String(j) },
+        svgElement("rect", { x: String(jx), y: "56", width: String(w), height: "32", rx: "16" }),
+        svgElement("text", { x: String(jx + w / 2), y: "78", "text-anchor": "middle" }, j)
+      )];
+      jx += w + 18;
+      return j;
+    });
+    ROWS.forEach(([lock, title, detail], k) => {
+      const y = ry(k),
+        ls = SRC.map((r, i) => (r[1] === k ? i : -1)).filter(i => i >= 0),
+        sm = sy(ls[0]) - 26 + ((ls.length - 1) * 39 + 36) / 2,
+        lh = lock.length > 4 ? 22 : 25;
+      g = [g, svgElement("path", { class: "ln iac-wire x", "data-s": String(k), pathLength: "1", d: "M612 " + String(sm) + " C700 " + String(sm) + " 690 " + String(y + RH / 2) + " " + String(RX - 6) + " " + String(y + RH / 2), "marker-end": "url(#iac-ah)", style: "stroke:" + String(B) + ";--hc:" + String(B) })];
+      g = [g, [startGroup(svgElement("g", { class: "x", "data-s": String(k), style: "--hc:" + String(B) })), svgElement("rect", { class: "iac-row", x: String(RX), y: String(y), width: String(RW), height: String(RH), rx: "14", style: "stroke:" + String(B) })]];
+      lock.forEach((t, i) => (g = [g, svgElement("text", { class: "iac-c", x: String(RX + 22), y: String(y + 32 + i * lh) }, sp(t))]));
+      g = [g, svgElement("path", { d: "M" + String(RX + 478) + " " + String(y + 20) + " V" + String(y + RH - 20), style: "stroke:#3d444d;stroke-width:1.5" })];
+      g = [g, svgElement("text", { class: "t", x: String(RX + 500), y: String(y + 50) }, title)];
+      detail.forEach((t, i) => (g = [g, svgElement("text", { class: "iac-d", x: String(RX + 500), y: String(y + 84 + i * 24) }, t)]));
+      g = [g, endGroup];
+    });
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "xsv iac-sv");
+    svg.setAttribute("viewBox", "0 0 1700 700");
+    svg.setAttribute("role", "img");
+    svg.replaceChildren(...deckChildren(g));
+    const ARIA = [
+      "Illustrative workflow triage.md; the lock lines are real compiler output, excerpted. The on: issues, types opened trigger compiles to the same on: block in triage.lock.yml: an ordinary Actions trigger with the same events, Actions tab and run logs.",
+      "permissions contents read and issues read compile to permissions: {} for the workflow and read-only permissions on the agent job: every job starts from nothing and gets only the scopes it declares.",
+      "network allowed defaults and node compiles to an awf-config.json allow list and an Execute GitHub Copilot CLI step that runs the agent through the AWF firewall: an ordinary step in the agent job, and only listed domains get out.",
+      "safe-outputs add-comment compiles to a separate safe_outputs job with issues: write that needs the agent and detection jobs, so writes run only after threat detection passes.",
+      "The lock file is six plain Actions jobs: pre_activation, activation, agent, detection, safe_outputs and conclusion. Commit triage.md and triage.lock.yml together; review the YAML in a pull request, and it runs wherever your Actions run.",
+    ];
+    const parts = [...svg.querySelectorAll("[data-s]")];
+    const jobs = [...svg.querySelectorAll(".iac-job")];
+    const lockCard = svg.querySelector(".iac-lock");
+    const cap = h("div", { class: "xcap iac-cap" }, h("b", {}, "Commit both files"), h("span", {}, "review the YAML in a pull request"), h("span", {}, "run it wherever your Actions run"));
+    let cur = 0;
+    const show = k => {
+      cur = k;
+      parts.forEach(q => {
+        const s = +q.dataset.s,
+          e = q.dataset.e === undefined ? Infinity : +q.dataset.e;
+        q.classList.toggle("on", s <= k && k < e);
+        q.classList.toggle("now", s === k);
+      });
+      const lit = k >= LAST ? JOBS : ROWS[k][3];
+      jobs.forEach(j => j.classList.toggle("on", lit.includes(j.dataset.job)));
+      lockCard.classList.toggle("on", k >= LAST);
+      cap.classList.toggle("on", k >= LAST);
+      svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
     };
-    const spans = h(
-      "div",
-      { class: "er-spans" },
-      [
-        [0, 100],
-        [8, 46],
-        [30, 58],
-        [62, 30],
-      ].map(([x, w], j) => h("b", { "--x": `${x}%`, "--w": `${w}%`, "--j": j }))
-    );
-    const otel = card(0, OTEL.c, "Observability · OTLP", "OpenTelemetry", "observability.otlp", OTEL.ic, spans);
-    otel.classList.add("otel");
-    const cRun = h("span");
-    const runner = card(RN, RUN[0].c, "Your network", "Self Hosted", cRun, SRV);
-    const fw = card(
-      SB,
-      FW.c,
-      "Egress firewall",
-      "microVM",
-      "network.allowed",
-      FW.ic,
-      h(
-        "div",
-        { class: "er-fw" },
-        ["✓ defaults", "✓ node", "✕ other"].map(x => h("b", { class: x[0] === "✕" ? "no" : "" }, x))
-      )
-    );
-    fw.classList.add("fw");
-    const eco = card(EC, ECO.c, "Actions · Marketplace", "Ecosystem", "uses: any action", ECO.ic, h("div", { class: "er-steps" }, steps));
-    eco.classList.add("eco");
-    const job = h("div", { class: "er-job" });
-    const trace = h("div", { class: "er-job er-trace" });
-    const chips = CHIPS.map(([x], i) => h("span", { class: "er-chip", "--i": i }, x));
+    const step = d => {
+      const k = cur + d;
+      if (k < 0 || k > LAST) return false;
+      show(k);
+      if (d > 0) k === LAST ? sfx.pop(k) : sfx.compile();
+      return true;
+    };
     const el = h(
       "section",
-      { class: "slide er" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "All the goodness of GitHub Actions"), h("h2", {}, letters("Infrastructure "), letters("as code", "l-grad"))),
-      h("div", { class: "er-tag" }, "It compiles to ", h("b", {}, "plain GitHub Actions"), ", so it runs wherever your Actions already run."),
-      ed,
-      arrow,
-      otel,
-      fw,
-      runner,
-      eco,
-      job,
-      trace,
-      h("div", { class: "er-chips" }, h("i", {}, "Identity · governance"), chips)
+      { class: "slide iac" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Infrastructure as code", h("span", { class: "sx-tag" }, "ILLUSTRATIVE · REAL COMPILER OUTPUT")),
+        h("h2", {}, letters("Agentic workflows compile to plain Actions, "), h("br"), letters("so everything you run Actions on still applies", "l-grad"))
+      ),
+      svg,
+      cap
     );
-    const fly = (dot, [x0, y0], [x1, y1]) => {
-      dot.style.transition = "none";
-      Object.assign(dot.style, { left: `${x0}px`, top: `${y0}px`, opacity: "1" });
-      void dot.offsetWidth;
-      dot.style.transition = "left .7s cubic-bezier(.5,0,.2,1), top .7s cubic-bezier(.5,0,.2,1), opacity .3s .7s";
-      Object.assign(dot.style, { left: `${x1}px`, top: `${y1}px`, opacity: "0" });
-    };
-    let cur = 0,
-      phase = "hold",
-      since = 0,
-      typed = "",
-      arriveAt = 0,
-      otelAt = 0,
-      chipAt = 0,
-      sbAt = 0,
-      chip = -1;
-    const setRunner = (i, t) => {
-      cur = i;
-      el.style.setProperty("--ec", RUN[i].c);
-      runner.style.setProperty("--rc", RUN[i].c);
-      cRun.textContent = RUN[i].k;
-      runner.classList.add("on");
-      for (const c of [runner, eco, fw]) c.classList.remove("run");
-      eco.classList.remove("on");
-      fw.classList.remove("on");
-      steps.forEach(p => p.classList.remove("up"));
-      fly(job, [840, 460], MID(RN));
-      arriveAt = t + 700;
-      sbAt = otelAt = Infinity;
-    };
-    const setChip = i => {
-      chip = i;
-      chips.forEach((c, j) => c.classList.toggle("lit", j === i));
-      const lit = CHIPS[i][1];
-      rows.forEach((r, j) => r.classList.toggle("lit", lit.includes(j + 1) && j !== 2));
-    };
+    show(0);
     slides.push({
       group: "enterprise",
+      id: "infrastructure-as-code",
       evidence: {
         kind: "yaml",
-        title: "A real workflow on an Arm runner",
-        file: ".github/workflows/smoke-copilot-arm.md",
-        first: 23,
-        lines: ["name: Smoke Copilot ARM64", "engine:", "  id: copilot", "  fallback-models:", "    - copilot/gpt-5.6-luna", "    - copilot/claude-sonnet-5", "runs-on: ubuntu-24.04-arm"],
-        mark: [29],
-        note: "This repository's ARM64 smoke workflow chooses its runner with an ordinary runs-on line, which the compiler carries into the plain Actions lock file.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29",
+        title: "A real lock file: the write job",
+        file: ".github/workflows/daily-assign-issue-to-user.lock.yml",
+        first: 2544,
+        lines: [
+          "  safe_outputs:",
+          "    name: safe_outputs",
+          "    needs:",
+          "      - activation",
+          "      - agent",
+          "      - detection",
+          "    if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'",
+          "    runs-on: ubuntu-slim",
+          "    # Permissions for the safe_outputs job (workflow permissions default to none).",
+          "    permissions:",
+          "      issues: write # Create or update issues and comments.",
+        ],
+        mark: [2550, 2554],
+        note: "This repository's daily-assign-issue-to-user workflow declares an assign-to-user safe output; its committed lock file compiles that into an ordinary safe_outputs job that waits for threat detection and alone holds issues: write.",
+        href: "https://github.com/github/gh-aw/blob/77d4eda69671e9c55efa179a80e12a62771b3da3/.github/workflows/daily-assign-issue-to-user.lock.yml?plain=1#L2544-L2554",
       },
       notes:
-        "What: A synthetic, illustrative workflow compiled to a plain Actions lock file, on hosted, larger, Arm or self-hosted runners. The agent sits behind an egress firewall allowing only listed domains, optionally in an experimental micro-VM on eligible hosted runners. Traces export over the OpenTelemetry Protocol (OTLP) to your backend.\nWhy: Identity and governance stay standard: GitHub App tokens, OpenID Connect (OIDC) for short-lived cloud credentials, organisation secrets, environments with reviewers, rulesets and the audit log.\nWhen: Use it when security teams must review agents with the same Actions controls as other CI.",
-      enter() {
-        typed = RUN[0].k;
-        vRun.textContent = typed;
-        phase = "hold";
-        since = chipAt = 0;
-        chip = -1;
-        chips.forEach(c => c.classList.remove("lit"));
-        rows.forEach(r => r.classList.remove("lit"));
-        otel.classList.remove("on", "run");
-        for (const c of [runner, eco, fw]) c.classList.remove("on", "run");
-        steps.forEach(p => p.classList.remove("up"));
-        cRun.textContent = RUN[0].k;
-        sbAt = Infinity;
-        for (const d of [job, trace]) {
-          d.style.transition = "none";
-          d.style.opacity = "0";
-        }
-        cur = 0;
-        arriveAt = otelAt = Infinity;
-      },
-      tick(t) {
-        if (!since) {
-          since = t;
-          chipAt = t + 1800;
-          setRunner(0, t + 900);
-        }
-        if (t > arriveAt && !runner.classList.contains("run")) {
-          runner.classList.add("run");
-          sbAt = t + 900;
-        }
-        if (t > sbAt) {
-          sbAt = Infinity;
-          fw.classList.remove("run");
-          void fw.offsetWidth;
-          fw.classList.add("on", "run");
-          fly(trace, MID(SB), MID(0));
-          otelAt = t + 700;
-        }
-        if (t > otelAt) {
-          otelAt = Infinity;
-          otel.classList.remove("run");
-          void otel.offsetWidth;
-          otel.classList.add("on", "run");
-        }
-        if (t > arriveAt) {
-          const n = Math.min(steps.length, Math.floor((t - arriveAt) / 260) + 1);
-          steps.forEach((p, j) => p.classList.toggle("up", j < n));
-          eco.classList.add("on");
-          eco.classList.toggle("run", n === steps.length);
-        }
-        if (t > chipAt) {
-          chipAt = t + 1500;
-          setChip((chip + 1) % CHIPS.length);
-        }
-        const el2 = t - since;
-        const next = RUN[(cur + 1) % RUN.length].k;
-        if (phase === "hold" && el2 > 3400) {
-          phase = "del";
-          since = t;
-        } else if (phase === "del" && el2 > 28) {
-          since = t;
-          typed = typed.slice(0, -1);
-          vRun.textContent = typed;
-          if (!typed) phase = "type";
-        } else if (phase === "type" && el2 > 70) {
-          since = t;
-          typed = next.slice(0, typed.length + 1);
-          vRun.textContent = typed;
-          sfx.key(0.7);
-          if (typed === next) {
-            setRunner((cur + 1) % RUN.length, t);
-            sfx.pop(cur * 2);
-            phase = "hold";
-          }
-        }
-      },
+        "What: An illustrative workflow, triage.md, compiled by gh aw compile into triage.lock.yml; the lock lines are real compiler output, excerpted. The trigger stays an ordinary on: block. permissions become read-only scopes on the agent job, with permissions: {} as the workflow default. network.allowed becomes an AWF firewall config and the step that runs the agent through it. safe-outputs becomes a separate safe_outputs job that alone can write, after threat detection.\nWhy: The result is six plain Actions jobs in a committed YAML file, so reviews, runners, policies, environments, rulesets, secrets and logs apply as for any other workflow; the next slides show those controls. Caveat: the agent still needs model access, and the lock file must be recompiled when its source changes.\nWhen: Whenever someone asks what an agentic workflow really runs: open the lock file.",
       el,
+      enter(dir) {
+        show(dir < 0 ? LAST : 0);
+      },
+      onNext: () => step(1),
+      onPrev: () => step(-1),
+      steps: () => [cur, LAST],
+      still() {
+        show(LAST);
+      },
     });
   }
 
@@ -25230,7 +25763,7 @@
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "xsv");
     svg.setAttribute("viewBox", "0 0 1700 700");
-    svg.innerHTML = inner;
+    svg.replaceChildren(...deckChildren(inner));
     return svg;
   };
   const xStage = (svg, n, every = 950, hold = 4800, onStep) => {
@@ -25304,54 +25837,84 @@
       SKY = "#79c0ff",
       ORANGE = "#ffa657",
       ODARK = "#db6d28";
-    let g = "";
+    let g = [];
     // repository lanes
     [
       [120, "octo-org/ops", "triage.lock.yml", 0],
       [290, "octo-org/api", "fix.lock.yml", 2],
       [462, "octo-org/web", "fix.lock.yml", 2],
-    ].forEach(([y, repo, wf, s]) => (g += `<g data-s="${s}"><text class="t" x="0" y="${y - 4}">${repo}</text><text x="0" y="${y + 26}">${wf}</text></g>`));
-    [205, 375].forEach(y => (g += `<path d="M0 ${y} H1262" style="stroke:#30363d;stroke-width:1.5"/>`));
+    ].forEach(([y, repo, wf, s]) => (g = [g, svgElement("g", { "data-s": String(s) }, svgElement("text", { class: "t", x: "0", y: String(y - 4) }, repo), svgElement("text", { x: "0", y: String(y + 26) }, wf))]));
+    [205, 375].forEach(y => (g = [g, svgElement("path", { d: "M0 " + String(y) + " H1262", style: "stroke:#30363d;stroke-width:1.5" })]));
     // step 5: the episode that groups every hop
-    g += `<g data-s="5" style="--hc:${BLUE}"><rect x="262" y="36" width="1000" height="596" rx="18" fill="${BLUE}0a" stroke="${BLUE}" stroke-width="2" stroke-dasharray="12 10"/><text class="k" x="1242" y="68" text-anchor="end" style="fill:${BLUE}">episode 8812-1</text></g>`;
+    g = [g, svgElement("g", { "data-s": "5", style: "--hc:" + String(BLUE) },
+      svgElement("rect", { x: "262", y: "36", width: "1000", height: "596", rx: "18", fill: String(BLUE) + "0a", stroke: String(BLUE), "stroke-width": "2", "stroke-dasharray": "12 10" }),
+      svgElement("text", { class: "k", x: "1242", y: "68", "text-anchor": "end", style: "fill:" + String(BLUE) }, "episode 8812-1")
+    )];
     // hop bars: [x, y, width, colour, label, aic, step]
     const bar = (x, y, w, c, label, aic, s) =>
-      `<g data-s="${s}" style="--hc:${c}"><rect x="${x}" y="${y}" width="${w}" height="64" rx="10" fill="#161b22" stroke="${c}" stroke-width="2.5"/><rect x="${x}" y="${y}" width="${w}" height="64" rx="10" fill="${c}22"/><text class="m" x="${x + 16}" y="${y + 39}">${label}</text><text class="m" x="${x + w}" y="${y - 12}" text-anchor="end" style="fill:${c}">aic ${aic}</text></g>`;
+      svgElement("g", { "data-s": String(s), style: "--hc:" + String(c) },
+        svgElement("rect", { x: String(x), y: String(y), width: String(w), height: "64", rx: "10", fill: "#161b22", stroke: String(c), "stroke-width": "2.5" }),
+        svgElement("rect", { x: String(x), y: String(y), width: String(w), height: "64", rx: "10", fill: String(c) + "22" }),
+        svgElement("text", { class: "m", x: String(x + 16), y: String(y + 39) }, label),
+        svgElement("text", { class: "m", x: String(x + w), y: String(y - 12), "text-anchor": "end", style: "fill:" + String(c) }, "aic ", aic)
+      );
     // step 0: the root run starts the trace
-    g += bar(290, 88, 410, BLUE, "hop 8812-1 · root", "3.4", 0);
-    g += `<g data-s="0" style="--hc:${BLUE}"><text class="m" x="290" y="182" style="fill:${BLUE}">trace 4bf9…e2c1</text></g>`;
+    g = [g, bar(290, 88, 410, BLUE, "hop 8812-1 · root", "3.4", 0)];
+    g = [g, svgElement("g", { "data-s": "0", style: "--hc:" + String(BLUE) }, svgElement("text", { class: "m", x: "290", y: "182", style: "fill:" + String(BLUE) }, "trace 4bf9…e2c1"))];
     // step 1: dispatch_workflow carries aw_context to two other repositories
-    g += `<path class="ln dash" data-s="1" data-p="2" data-c="${BLUE}" d="M700 120 C736 120 724 290 760 290" style="stroke:${BLUE}"/>`;
-    g += `<path class="ln dash" data-s="1" data-p="2" data-c="${BLUE}" d="M700 120 C744 120 716 462 760 462" style="stroke:${BLUE}"/>`;
-    g += `<g data-s="1" style="--hc:${BLUE}"><text class="m" x="780" y="160" style="fill:${BLUE}">dispatch_workflow → aw_context</text><text x="780" y="188">trace id · parent span · episode</text></g>`;
+    g = [g, svgElement("path", { class: "ln dash", "data-s": "1", "data-p": "2", "data-c": String(BLUE), d: "M700 120 C736 120 724 290 760 290", style: "stroke:" + String(BLUE) })];
+    g = [g, svgElement("path", { class: "ln dash", "data-s": "1", "data-p": "2", "data-c": String(BLUE), d: "M700 120 C744 120 716 462 760 462", style: "stroke:" + String(BLUE) })];
+    g = [g, svgElement("g", { "data-s": "1", style: "--hc:" + String(BLUE) },
+      svgElement("text", { class: "m", x: "780", y: "160", style: "fill:" + String(BLUE) }, "dispatch_workflow → aw_context"),
+      svgElement("text", { x: "780", y: "188" }, "trace id · parent span · episode")
+    )];
     // step 2: each child continues the trace and names its caller's hop
-    g += bar(760, 258, 420, SKY, "hop 9034-1", "2.1", 2);
-    g += `<g data-s="2"><text x="760" y="350">↳ parent 8812-1</text></g>`;
-    g += bar(760, 430, 220, SKY, "hop 9035-1", "1.8", 2);
-    g += `<g data-s="2" data-e="3"><text x="760" y="522">↳ parent 8812-1</text></g>`;
+    g = [g, bar(760, 258, 420, SKY, "hop 9034-1", "2.1", 2)];
+    g = [g, svgElement("g", { "data-s": "2" }, svgElement("text", { x: "760", y: "350" }, "↳ parent 8812-1"))];
+    g = [g, bar(760, 430, 220, SKY, "hop 9035-1", "1.8", 2)];
+    g = [g, svgElement("g", { "data-s": "2", "data-e": "3" }, svgElement("text", { x: "760", y: "522" }, "↳ parent 8812-1"))];
     // step 3: attempt 1 times out
-    g += `<g class="x" data-s="3" style="--hc:${ODARK}"><rect x="760" y="430" width="220" height="64" rx="10" fill="#1c140e" stroke="${ODARK}" stroke-width="2.5" stroke-dasharray="10 7"/><text class="m" x="776" y="469" style="fill:${ORANGE}">hop 9035-1</text><text x="760" y="522">↳ parent 8812-1</text><g transform="rotate(-5 870 578)"><rect x="770" y="552" width="200" height="52" rx="8" fill="#0d1117" stroke="${ODARK}" stroke-width="3" stroke-dasharray="10 6"/><text class="k" x="870" y="585" text-anchor="middle" style="fill:${ORANGE};font-size:19px">✗ timed out</text></g></g>`;
+    g = [g, svgElement("g", { class: "x", "data-s": "3", style: "--hc:" + String(ODARK) },
+      svgElement("rect", { x: "760", y: "430", width: "220", height: "64", rx: "10", fill: "#1c140e", stroke: String(ODARK), "stroke-width": "2.5", "stroke-dasharray": "10 7" }),
+      svgElement("text", { class: "m", x: "776", y: "469", style: "fill:" + String(ORANGE) }, "hop 9035-1"),
+      svgElement("text", { x: "760", y: "522" }, "↳ parent 8812-1"),
+      svgElement("g", { transform: "rotate(-5 870 578)" },
+        svgElement("rect", { x: "770", y: "552", width: "200", height: "52", rx: "8", fill: "#0d1117", stroke: String(ODARK), "stroke-width": "3", "stroke-dasharray": "10 6" }),
+        svgElement("text", { class: "k", x: "870", y: "585", "text-anchor": "middle", style: "fill:" + String(ORANGE) + ";font-size:19px" }, "✗ timed out")
+      )
+    )];
     // step 4: the rerun is attempt 2, a new hop under the same caller
-    g += `<path class="ln" data-s="4" data-p="4" data-c="${SKY}" d="M980 462 H1030" style="stroke:${SKY}"/>`;
-    g += bar(1030, 430, 220, SKY, "rerun · 9035-2", "1.2", 4);
-    g += `<g data-s="4"><text x="1030" y="522">↳ parent 8812-1</text><text x="1030" y="548">attempt 2</text></g>`;
+    g = [g, svgElement("path", { class: "ln", "data-s": "4", "data-p": "4", "data-c": String(SKY), d: "M980 462 H1030", style: "stroke:" + String(SKY) })];
+    g = [g, bar(1030, 430, 220, SKY, "rerun · 9035-2", "1.2", 4)];
+    g = [g, svgElement("g", { "data-s": "4" }, svgElement("text", { x: "1030", y: "522" }, "↳ parent 8812-1"), svgElement("text", { x: "1030", y: "548" }, "attempt 2"))];
     // steps 6–7: gh-aw.aic from every hop rolls up to one number
     const R = 1300;
-    g += `<g data-s="6" style="--hc:${BLUE}"><rect class="card" x="${R}" y="36" width="400" height="596" rx="16" style="stroke:${BLUE};stroke-width:2"/><text class="k" x="${R + 28}" y="78" style="fill:${BLUE}">gh-aw.aic by hop</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { "data-s": "6", style: "--hc:" + String(BLUE) })),
+      svgElement("rect", { class: "card", x: String(R), y: "36", width: "400", height: "596", rx: "16", style: "stroke:" + String(BLUE) + ";stroke-width:2" }),
+      svgElement("text", { class: "k", x: String(R + 28), y: "78", style: "fill:" + String(BLUE) }, "gh-aw.aic by hop"),
+    ]];
     [
       ["8812-1 · ops", "3.4", "#e6edf3"],
       ["9034-1 · api", "2.1", "#e6edf3"],
       ["9035-1 · web ✗", "1.8", ORANGE],
       ["9035-2 · web ↻", "1.2", "#e6edf3"],
-    ].forEach(([k, v, c], i) => (g += `<text class="m" x="${R + 28}" y="${128 + i * 40}" style="fill:${c}">${k}</text><text class="m" x="${R + 372}" y="${128 + i * 40}" text-anchor="end" style="fill:${c}">${v}</text>`));
-    g += `<path d="M${R + 28} 270 H${R + 372}" style="stroke:#3d444d;stroke-width:1.5"/></g>`;
+    ].forEach(([k, v, c], i) => (g = [g, [svgElement("text", { class: "m", x: String(R + 28), y: String(128 + i * 40), style: "fill:" + String(c) }, k), svgElement("text", { class: "m", x: String(R + 372), y: String(128 + i * 40), "text-anchor": "end", style: "fill:" + String(c) }, v)]]));
+    g = [g, [svgElement("path", { d: "M" + String(R + 28) + " 270 H" + String(R + 372), style: "stroke:#3d444d;stroke-width:1.5" }), endGroup]];
     [
       [700, 76, 122],
       [1180, 246, 162],
       [980, 418, 202],
       [1250, 418, 242],
-    ].forEach(([x, y, ty]) => (g += `<path data-p="6" data-c="${BLUE}" d="M${x} ${y} C${x + 60} ${y - 40} ${R - 40} ${ty} ${R + 20} ${ty - 6}" fill="none" stroke="none"/>`));
-    g += `<g data-s="7" style="--hc:${BLUE}"><text class="big" x="${R + 24}" y="388">8.5</text><text class="t" x="${R + 186}" y="388">aic</text><text class="m" x="${R + 28}" y="442" style="fill:#f0f6fc">one trace · 4 hops</text><text x="${R + 28}" y="476">3 repositories, 1 rerun</text><text x="${R + 28}" y="540">missing cost is unknown,</text><text x="${R + 28}" y="566">never zero</text></g>`;
+    ].forEach(([x, y, ty]) => (g = [g, svgElement("path", { "data-p": "6", "data-c": String(BLUE), d: "M" + String(x) + " " + String(y) + " C" + String(x + 60) + " " + String(y - 40) + " " + String(R - 40) + " " + String(ty) + " " + String(R + 20) + " " + String(ty - 6), fill: "none", stroke: "none" })]));
+    g = [g, svgElement("g", { "data-s": "7", style: "--hc:" + String(BLUE) },
+      svgElement("text", { class: "big", x: String(R + 24), y: "388" }, "8.5"),
+      svgElement("text", { class: "t", x: String(R + 186), y: "388" }, "aic"),
+      svgElement("text", { class: "m", x: String(R + 28), y: "442", style: "fill:#f0f6fc" }, "one trace · 4 hops"),
+      svgElement("text", { x: String(R + 28), y: "476" }, "3 repositories, 1 rerun"),
+      svgElement("text", { x: String(R + 28), y: "540" }, "missing cost is unknown,"),
+      svgElement("text", { x: String(R + 28), y: "566" }, "never zero")
+    )];
     const svg = xSvg(g);
     svg.setAttribute("role", "img");
     svg.setAttribute(
@@ -25450,36 +26013,50 @@
       CA = 1505,
       CB = 1635;
     const ly = i => 84 + i * 52;
-    let g = "";
+    let g = [];
     // the lock file
-    g += `<rect class="card" x="0" y="0" width="840" height="700" rx="14"/><text class="k" x="24" y="34">.github/workflows/triage.lock.yml</text>`;
+    g = [g, [svgElement("rect", { class: "card", x: "0", y: "0", width: "840", height: "700", rx: "14" }), svgElement("text", { class: "k", x: "24", y: "34" }, ".github/workflows/triage.lock.yml")]];
     CODE.forEach(([t, k], i) => {
       if (k !== undefined) {
         const c = GATES[k][3] ? B : O;
-        g += `<rect class="gng-hl x" data-s="${k}" x="12" y="${ly(i) - 26}" width="816" height="36" rx="8" style="--hc:${c};fill:${c}1f;stroke:${c}"/>`;
+        g = [g, svgElement("rect", { class: "gng-hl x", "data-s": String(k), x: "12", y: String(ly(i) - 26), width: "816", height: "36", rx: "8", style: "--hc:" + String(c) + ";fill:" + String(c) + "1f;stroke:" + String(c) })];
       }
-      g += `<text class="gng-c" x="24" y="${ly(i)}"${t.trim().startsWith("#") ? ` style="fill:${G}"` : ""}>${xEsc(t).replace(/ /g, "&#160;")}</text>`;
+      g = [g, svgElement("text", { class: "gng-c", x: "24", y: String(ly(i)), ...(t.trim().startsWith("#") ? { style: "fill:" + String(G) } : {  }) }, t.replace(/ /g, "\u00a0"))];
     });
-    g += `<g class="x" data-s="3" style="--hc:${B}"><rect class="gng-pill" x="560" y="${ly(CODE.length - 1) - 22}" width="250" height="28" rx="14"/><text class="gng-note" x="685" y="${ly(CODE.length - 1) - 3}" text-anchor="middle">→ opens a PR into main</text></g>`;
+    g = [g, svgElement("g", { class: "x", "data-s": "3", style: "--hc:" + String(B) },
+      svgElement("rect", { class: "gng-pill", x: "560", y: String(ly(CODE.length - 1) - 22), width: "250", height: "28", rx: "14" }),
+      svgElement("text", { class: "gng-note", x: "685", y: String(ly(CODE.length - 1) - 3), "text-anchor": "middle" }, "→ opens a PR into main")
+    )];
     // the gates
-    g += `<text class="k" x="924" y="30">gate</text><text class="k gng-lh" x="${CA}" y="30" text-anchor="middle" style="fill:${B}">agentic job</text>`;
-    g += `<text class="k gng-lh x" data-s="4" x="${CB}" y="30" text-anchor="middle" style="fill:#e6edf3">any other job</text>`;
+    g = [g, [svgElement("text", { class: "k", x: "924", y: "30" }, "gate"), svgElement("text", { class: "k gng-lh", x: String(CA), y: "30", "text-anchor": "middle", style: "fill:" + String(B) }, "agentic job")]];
+    g = [g, svgElement("text", { class: "k gng-lh x", "data-s": "4", x: String(CB), y: "30", "text-anchor": "middle", style: "fill:#e6edf3" }, "any other job")];
     GATES.forEach(([k, t, d, enf, a, o], i) => {
       const y = RY[i],
         c = enf ? B : O,
         src = ly(CODE.findIndex(r => r[1] === i)) - 8;
-      g += `<path class="ln x${enf ? "" : " dash"}" data-s="${i}" style="stroke:${c};--hc:${c}" d="M840 ${src} C870 ${src} 870 ${y + RH / 2} 900 ${y + RH / 2}"/>`;
-      g += `<g class="gng-row${enf ? "" : " coop"}" data-s="${i}" style="--hc:${c}"><rect class="gng-gate" x="900" y="${y}" width="800" height="${RH}" rx="14" style="stroke:${c}"/>`;
-      g += `<text class="k" x="924" y="${y + 36}" style="fill:${c}">${xEsc(k)}</text><text class="t" x="924" y="${y + 74}">${xEsc(t)}</text><text class="gng-d" x="924" y="${y + 108}">${xEsc(d)}</text>`;
-      g += `<rect class="gng-cell" x="${CA - 55}" y="${y + 20}" width="110" height="${RH - 40}" rx="12"/>`;
+      g = [g, svgElement("path", { class: "ln x" + String(enf ? "" : " dash"), "data-s": String(i), style: "stroke:" + String(c) + ";--hc:" + String(c), d: "M840 " + String(src) + " C870 " + String(src) + " 870 " + String(y + RH / 2) + " 900 " + String(y + RH / 2) })];
+      g = [g, [startGroup(svgElement("g", { class: "gng-row" + String(enf ? "" : " coop"), "data-s": String(i), style: "--hc:" + String(c) })), svgElement("rect", { class: "gng-gate", x: "900", y: String(y), width: "800", height: String(RH), rx: "14", style: "stroke:" + String(c) })]];
+      g = [g, [svgElement("text", { class: "k", x: "924", y: String(y + 36), style: "fill:" + String(c) }, k), svgElement("text", { class: "t", x: "924", y: String(y + 74) }, t), svgElement("text", { class: "gng-d", x: "924", y: String(y + 108) }, d)]];
+      g = [g, svgElement("rect", { class: "gng-cell", x: String(CA - 55), y: String(y + 20), width: "110", height: String(RH - 40), rx: "12" })];
       if (a === "⏸")
-        g += `<text class="gng-mk gng-hold" x="${CA}" y="${y + 70}" text-anchor="middle" style="fill:${O}">⏸</text><text class="gng-mk gng-pass" x="${CA}" y="${y + 70}" text-anchor="middle" style="fill:${B}">✓</text><text class="gng-mt gng-hold" x="${CA}" y="${y + 100}" text-anchor="middle">review</text><text class="gng-mt gng-pass" x="${CA}" y="${y + 100}" text-anchor="middle">approved</text>`;
-      else g += `<text class="gng-mk" x="${CA}" y="${y + 70}" text-anchor="middle" style="fill:${c}">${a}</text><text class="gng-mt" x="${CA}" y="${y + 100}" text-anchor="middle">${enf ? "enforced" : "guides"}</text>`;
-      g += `</g>`;
-      g += `<g class="x" data-s="4" style="--hc:${B}"><rect class="gng-cell" x="${CB - 55}" y="${y + 20}" width="110" height="${RH - 40}" rx="12"/><text class="gng-mk" x="${CB}" y="${y + 70}" text-anchor="middle" style="fill:${enf ? B : G}">${o}</text><text class="gng-mt" x="${CB}" y="${y + 100}" text-anchor="middle">${enf ? "enforced" : "gh-aw only"}</text></g>`;
+        g = [g, [
+          svgElement("text", { class: "gng-mk gng-hold", x: String(CA), y: String(y + 70), "text-anchor": "middle", style: "fill:" + String(O) }, "⏸"),
+          svgElement("text", { class: "gng-mk gng-pass", x: String(CA), y: String(y + 70), "text-anchor": "middle", style: "fill:" + String(B) }, "✓"),
+          svgElement("text", { class: "gng-mt gng-hold", x: String(CA), y: String(y + 100), "text-anchor": "middle" }, "review"),
+          svgElement("text", { class: "gng-mt gng-pass", x: String(CA), y: String(y + 100), "text-anchor": "middle" }, "approved"),
+        ]];
+      else g = [g, [svgElement("text", { class: "gng-mk", x: String(CA), y: String(y + 70), "text-anchor": "middle", style: "fill:" + String(c) }, a), svgElement("text", { class: "gng-mt", x: String(CA), y: String(y + 100), "text-anchor": "middle" }, enf ? "enforced" : "guides")]];
+      g = [g, endGroup];
+      g = [g, svgElement("g", { class: "x", "data-s": "4", style: "--hc:" + String(B) },
+        svgElement("rect", { class: "gng-cell", x: String(CB - 55), y: String(y + 20), width: "110", height: String(RH - 40), rx: "12" }),
+        svgElement("text", { class: "gng-mk", x: String(CB), y: String(y + 70), "text-anchor": "middle", style: "fill:" + String(enf ? B : G) }, o),
+        svgElement("text", { class: "gng-mt", x: String(CB), y: String(y + 100), "text-anchor": "middle" }, enf ? "enforced" : "gh-aw only")
+      )];
     });
-    g += `<rect class="gng-tok" x="${CA - 62}" y="${RY[0] + 13}" width="124" height="${RH - 26}" rx="16"/>`;
-    g += `<text class="gng-same x" data-s="4" x="1300" y="690" text-anchor="middle" style="--hc:${B}">same three enforced gates · the variables only add a default</text>`;
+    g = [g, svgElement("rect", { class: "gng-tok", x: String(CA - 62), y: String(RY[0] + 13), width: "124", height: String(RH - 26), rx: "16" })];
+    g = [g, svgElement("text", { class: "gng-same x", "data-s": "4", x: "1300", y: "690", "text-anchor": "middle", style: "--hc:" + String(B) },
+      "same three enforced gates · the variables only add a default"
+    )];
     const svg = xSvg(g);
     svg.classList.add("gng-sv");
     svg.setAttribute("role", "img");
@@ -25578,38 +26155,77 @@
       ["actions/setup-node", "added for non-standard runners"],
       ["container_pins · action_pin_prefixes", "air-gapped mirrors"],
     ];
-    let g = "";
+    let g = [];
     // the workflow: runs-on first, then the framework and detection runners
-    g += `<rect class="card" x="0" y="0" width="820" height="248" rx="14"/><text class="k" x="24" y="34">illustrative · .github/workflows/triage.md</text>`;
-    g += `<text class="m" x="24" y="78">runs-on: <tspan style="fill:${B}">${SH}</tspan><tspan style="fill:#9198a1">  # agent job</tspan></text>`;
-    g += `<g class="x" data-s="2" style="--hc:${B}"><text class="m" x="24" y="114">runs-on-slim: <tspan style="fill:${B}">${SH}</tspan><tspan style="fill:#9198a1">  # framework jobs</tspan></text><text class="m" x="24" y="150">safe-outputs:</text><text class="m" x="56" y="182">threat-detection:</text><text class="m" x="88" y="214">runs-on: <tspan style="fill:${B}">${SH}</tspan><tspan style="fill:#9198a1">  # detection job</tspan></text></g>`;
+    g = [g, [svgElement("rect", { class: "card", x: "0", y: "0", width: "820", height: "248", rx: "14" }), svgElement("text", { class: "k", x: "24", y: "34" }, "illustrative · .github/workflows/triage.md")]];
+    g = [g, svgElement("text", { class: "m", x: "24", y: "78" },
+      "runs-on: ",
+      svgElement("tspan", { style: "fill:" + String(B) }, SH),
+      svgElement("tspan", { style: "fill:#9198a1" }, "  # agent job")
+    )];
+    g = [g, svgElement("g", { class: "x", "data-s": "2", style: "--hc:" + String(B) },
+      svgElement("text", { class: "m", x: "24", y: "114" },
+        "runs-on-slim: ",
+        svgElement("tspan", { style: "fill:" + String(B) }, SH),
+        svgElement("tspan", { style: "fill:#9198a1" }, "  # framework jobs")
+      ),
+      svgElement("text", { class: "m", x: "24", y: "150" }, "safe-outputs:"),
+      svgElement("text", { class: "m", x: "56", y: "182" }, "threat-detection:"),
+      svgElement("text", { class: "m", x: "88", y: "214" },
+        "runs-on: ",
+        svgElement("tspan", { style: "fill:" + String(B) }, SH),
+        svgElement("tspan", { style: "fill:#9198a1" }, "  # detection job")
+      )
+    )];
     // the policy: nothing, then enforcement
-    g += `<rect class="card" x="0" y="266" width="820" height="90" rx="14"/><text class="k" x="24" y="298">.github/workflows/aw.json</text>`;
-    g += `<text class="m x" data-s="0" data-e="1" x="24" y="334">{ }  <tspan style="fill:#9198a1">// nothing checks where the other jobs run</tspan></text>`;
-    g += `<text class="m x" data-s="1" x="24" y="334" style="--hc:${B}">{ "require_self_hosted_runners": <tspan style="fill:${B}">true</tspan> }</text>`;
+    g = [g, [svgElement("rect", { class: "card", x: "0", y: "266", width: "820", height: "90", rx: "14" }), svgElement("text", { class: "k", x: "24", y: "298" }, ".github/workflows/aw.json")]];
+    g = [g, svgElement("text", { class: "m x", "data-s": "0", "data-e": "1", x: "24", y: "334" },
+      "{ }  ",
+      svgElement("tspan", { style: "fill:#9198a1" }, "// nothing checks where the other jobs run")
+    )];
+    g = [g, svgElement("text", { class: "m x", "data-s": "1", x: "24", y: "334", style: "--hc:" + String(B) },
+      "{ \"require_self_hosted_runners\": ",
+      svgElement("tspan", { style: "fill:" + String(B) }, "true"),
+      " }"
+    )];
     // the compiler's verdict
-    g += `<rect class="card" x="0" y="374" width="820" height="326" rx="14"/><text class="k" x="24" y="408">$ gh aw compile</text>`;
-    g += `<g class="x" data-s="0" data-e="1"><text class="m" x="24" y="450" style="fill:${B}">✓ Compiled 1 workflow: 1 succeeded</text><text class="m" x="24" y="482" style="fill:#9198a1"># five jobs quietly stay on GitHub-hosted runners</text></g>`;
-    g += `<g class="x" data-s="1" data-e="2" style="--hc:${O}"><text class="m" x="24" y="450" style="fill:${O}">✗ self-hosted runner enforcement is enabled, but every</text><text class="m" x="48" y="478" style="fill:${O}">generated job must select a self-hosted runner:</text>`;
+    g = [g, [svgElement("rect", { class: "card", x: "0", y: "374", width: "820", height: "326", rx: "14" }), svgElement("text", { class: "k", x: "24", y: "408" }, "$ gh aw compile")]];
+    g = [g, svgElement("g", { class: "x", "data-s": "0", "data-e": "1" },
+      svgElement("text", { class: "m", x: "24", y: "450", style: "fill:" + String(B) }, "✓ Compiled 1 workflow: 1 succeeded"),
+      svgElement("text", { class: "m", x: "24", y: "482", style: "fill:#9198a1" }, "# five jobs quietly stay on GitHub-hosted runners")
+    )];
+    g = [g, [
+      startGroup(svgElement("g", { class: "x", "data-s": "1", "data-e": "2", style: "--hc:" + String(O) })),
+      svgElement("text", { class: "m", x: "24", y: "450", style: "fill:" + String(O) }, "✗ self-hosted runner enforcement is enabled, but every"),
+      svgElement("text", { class: "m", x: "48", y: "478", style: "fill:" + String(O) }, "generated job must select a self-hosted runner:"),
+    ]];
     JOBS.filter(j => j[2])
       .map(j => j.slice(0, 2))
       .sort(([a], [b]) => a.localeCompare(b))
-      .forEach(([n, r], i) => (g += `<text class="oin-e" x="24" y="${520 + i * 32}">- job "${n}" uses runner labels [${r}]</text>`));
-    g += `</g>`;
-    g += `<g class="x" data-s="2" style="--hc:${B}"><text class="m" x="24" y="450" style="fill:${B}">✓ Compiled 1 workflow: 1 succeeded</text><text class="m" x="24" y="482" style="fill:#9198a1"># every generated job selects a self-hosted runner</text></g>`;
-    g += `<g class="x" data-s="3" style="--hc:${B}"><text class="k" x="24" y="532" style="fill:${B}">first class on your runners</text>`;
-    SHAPES.forEach(([k, v], i) => (g += `<text class="m" x="24" y="${572 + i * 34}"><tspan style="fill:${B}">${k}</tspan></text><text class="m" x="430" y="${572 + i * 34}" style="fill:#9198a1">${v}</text>`));
-    g += `</g>`;
+      .forEach(([n, r], i) => (g = [g, svgElement("text", { class: "oin-e", x: "24", y: String(520 + i * 32) }, "- job \"", n, "\" uses runner labels [", r, "]")]));
+    g = [g, endGroup];
+    g = [g, svgElement("g", { class: "x", "data-s": "2", style: "--hc:" + String(B) },
+      svgElement("text", { class: "m", x: "24", y: "450", style: "fill:" + String(B) }, "✓ Compiled 1 workflow: 1 succeeded"),
+      svgElement("text", { class: "m", x: "24", y: "482", style: "fill:#9198a1" }, "# every generated job selects a self-hosted runner")
+    )];
+    g = [g, [startGroup(svgElement("g", { class: "x", "data-s": "3", style: "--hc:" + String(B) })), svgElement("text", { class: "k", x: "24", y: "532", style: "fill:" + String(B) }, "first class on your runners")]];
+    SHAPES.forEach(([k, v], i) => (g = [g, [svgElement("text", { class: "m", x: "24", y: String(572 + i * 34) }, svgElement("tspan", { style: "fill:" + String(B) }, k)), svgElement("text", { class: "m", x: "430", y: String(572 + i * 34), style: "fill:#9198a1" }, v)]]));
+    g = [g, endGroup];
     // the runner board: GitHub-hosted on the left, your runners on the right; each generated job moves across
-    g += `<rect class="oin-hz" x="880" y="0" width="380" height="500" rx="20"/><text class="k" x="904" y="34" style="fill:${O}">GitHub-hosted</text>`;
-    g += `<rect class="oin-wall" x="1300" y="0" width="400" height="500" rx="20"/><text class="k" x="1324" y="34" style="fill:${B}">your runners</text>`;
+    g = [g, [svgElement("rect", { class: "oin-hz", x: "880", y: "0", width: "380", height: "500", rx: "20" }), svgElement("text", { class: "k", x: "904", y: "34", style: "fill:" + String(O) }, "GitHub-hosted")]];
+    g = [g, [svgElement("rect", { class: "oin-wall", x: "1300", y: "0", width: "400", height: "500", rx: "20" }), svgElement("text", { class: "k", x: "1324", y: "34", style: "fill:" + String(B) }, "your runners")]];
     JOBS.forEach(([n, r], i) => {
       const y = 58 + i * 72;
-      g += `<g class="oin-job" style="transition-delay:${i * 80}ms"><rect x="892" y="${y}" width="356" height="56" rx="12"/><text class="oin-jn" x="910" y="${y + 35}">${n}</text><text class="oin-jr oin-ho" x="1232" y="${y + 35}" text-anchor="end">✗ ${r}</text><text class="oin-jr oin-yo" x="1232" y="${y + 35}" text-anchor="end">✓ self-hosted</text></g>`;
+      g = [g, svgElement("g", { class: "oin-job", style: "transition-delay:" + String(i * 80) + "ms" },
+        svgElement("rect", { x: "892", y: String(y), width: "356", height: "56", rx: "12" }),
+        svgElement("text", { class: "oin-jn", x: "910", y: String(y + 35) }, n),
+        svgElement("text", { class: "oin-jr oin-ho", x: "1232", y: String(y + 35), "text-anchor": "end" }, "✗ ", r),
+        svgElement("text", { class: "oin-jr oin-yo", x: "1232", y: String(y + 35), "text-anchor": "end" }, "✓ self-hosted")
+      )];
     });
     // the count that must reach zero
-    g += `<rect class="card" x="880" y="524" width="820" height="176" rx="14"/><text class="big oin-n" x="912" y="650">5</text>`;
-    g += `<text class="t" x="1030" y="598">jobs on GitHub-hosted runners</text><text class="m oin-why" x="1030" y="642"></text>`;
+    g = [g, [svgElement("rect", { class: "card", x: "880", y: "524", width: "820", height: "176", rx: "14" }), svgElement("text", { class: "big oin-n", x: "912", y: "650" }, "5")]];
+    g = [g, [svgElement("text", { class: "t", x: "1030", y: "598" }, "jobs on GitHub-hosted runners"), svgElement("text", { class: "m oin-why", x: "1030", y: "642" })]];
     const svg = xSvg(g);
     svg.classList.add("oin-sv");
     svg.setAttribute("role", "img");
@@ -25746,23 +26362,38 @@
     ];
     const rx = i => 760 + i * 70,
       ry = i => i * 56;
-    let g = "";
+    let g = [];
     RINGS.forEach(([l, tag], i) => {
-      g += `<g class="gpr-r" data-r="${i}"><rect class="gpr-ring" x="${rx(i)}" y="${ry(i)}" width="${940 - i * 140}" height="${700 - i * 112}" rx="22"/>`;
-      g += `<text class="k gpr-rl" x="${rx(i) + 20}" y="${ry(i) + 36}">${i + 1} · ${l}<tspan class="gpr-tag" dx="14">${tag}</tspan></text></g>`;
+      g = [g, [startGroup(svgElement("g", { class: "gpr-r", "data-r": String(i) })), svgElement("rect", { class: "gpr-ring", x: String(rx(i)), y: String(ry(i)), width: String(940 - i * 140), height: String(700 - i * 112), rx: "22" })]];
+      g = [g, [svgElement("text", { class: "k gpr-rl", x: String(rx(i) + 20), y: String(ry(i) + 36) }, i + 1, " · ", l, svgElement("tspan", { class: "gpr-tag", dx: "14" }, tag)), endGroup]];
     });
-    g += `<g class="gpr-r gpr-core" data-r="4"><rect class="gpr-ring" x="1040" y="224" width="380" height="252" rx="22"/><text class="k gpr-rl" x="1062" y="262">the write<tspan class="gpr-tag" dx="14">✓ every ring agreed</tspan></text>`;
-    g += `<g class="gpr-cw"><text class="gpr-rq" x="1062" y="340" style="fill:${B}">comment posted · api #12</text><text class="m" x="1100" y="420">safe_outputs job writes</text><text class="m" x="1100" y="450">token revoked at job end</text></g></g>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "gpr-r gpr-core", "data-r": "4" })),
+      svgElement("rect", { class: "gpr-ring", x: "1040", y: "224", width: "380", height: "252", rx: "22" }),
+      svgElement("text", { class: "k gpr-rl", x: "1062", y: "262" }, "the write", svgElement("tspan", { class: "gpr-tag", dx: "14" }, "✓ every ring agreed")),
+    ]];
+    g = [g, [svgElement("g", { class: "gpr-cw" },
+      svgElement("text", { class: "gpr-rq", x: "1062", y: "340", style: "fill:" + String(B) }, "comment posted · api #12"),
+      svgElement("text", { class: "m", x: "1100", y: "420" }, "safe_outputs job writes"),
+      svgElement("text", { class: "m", x: "1100", y: "450" }, "token revoked at job end")
+    ), endGroup]];
     // the request console
-    g += `<rect class="card" x="0" y="0" width="700" height="700" rx="16"/><text class="k" x="28" y="40" style="fill:${B}">one run · five requests</text>`;
+    g = [g, [svgElement("rect", { class: "card", x: "0", y: "0", width: "700", height: "700", rx: "16" }), svgElement("text", { class: "k", x: "28", y: "40", style: "fill:" + String(B) }, "one run · five requests")]];
     REQS.forEach(([who, rq, v, ty], j) => {
       const y = 92 + j * 122,
         c = j < 4 ? O : B,
         sy = y + 32,
         stop = j < 4 ? rx(j) - 20 : 1072;
       const d = sy === ty ? `M700 ${sy} H${stop}` : `M700 ${sy} C750 ${sy} 740 ${ty} 790 ${ty} H${stop}`;
-      g += `<g class="gpr-row x" data-s="${j + 1}" style="--hc:${c}"><text class="k" x="28" y="${y}">${j + 1} · ${who}</text><text class="gpr-rq" x="28" y="${y + 34}">${rq}</text><text class="gpr-v" x="28" y="${y + 66}" style="fill:${c}">${v}</text></g>`;
-      g += `<g class="gpr-pk x" data-s="${j + 1}"><path class="gpr-ln" pathLength="1" d="${d}" stroke="${c}"/><circle class="gpr-dot" cx="${stop}" cy="${ty}" r="10" fill="${c}"/></g>`;
+      g = [g, svgElement("g", { class: "gpr-row x", "data-s": String(j + 1), style: "--hc:" + String(c) },
+        svgElement("text", { class: "k", x: "28", y: String(y) }, j + 1, " · ", who),
+        svgElement("text", { class: "gpr-rq", x: "28", y: String(y + 34) }, rq),
+        svgElement("text", { class: "gpr-v", x: "28", y: String(y + 66), style: "fill:" + String(c) }, v)
+      )];
+      g = [g, svgElement("g", { class: "gpr-pk x", "data-s": String(j + 1) },
+        svgElement("path", { class: "gpr-ln", pathLength: "1", d: String(d), stroke: String(c) }),
+        svgElement("circle", { class: "gpr-dot", cx: String(stop), cy: String(ty), r: "10", fill: String(c) })
+      )];
     });
     const svg = xSvg(g);
     svg.setAttribute("role", "img");
@@ -25867,54 +26498,84 @@
       TOP = CY + 88;
     const yamlLine = (l, y) => {
       const m = l.match(/^(\s*(?:- )?)([\w-]+:)(.*)$/);
-      if (!m) return `<text class="mrp-c" x="34" y="${y}" xml:space="preserve" style="fill:#9198a1">${l.replace(/ /g, "\u00a0")}</text>`;
+      if (!m) return svgElement("text", { class: "mrp-c", x: "34", y: String(y), "xml:space": "preserve", style: "fill:#9198a1" }, l.replace(/ /g, "\u00a0"));
       const [, ind, key, val] = m;
-      return `<text class="mrp-c" x="34" y="${y}" xml:space="preserve">${ind.replace(/ /g, "\u00a0")}<tspan style="fill:${ind ? "#7ee787" : "#d2a8ff"}">${key}</tspan><tspan style="fill:${val.includes("...") ? "#9198a1" : "#a5d6ff"}">${xEsc(val)}</tspan></text>`;
+      return svgElement("text", { class: "mrp-c", x: "34", y: String(y), "xml:space": "preserve" },
+        ind.replace(/ /g, "\u00a0"),
+        svgElement("tspan", { style: "fill:" + String(ind ? "#7ee787" : "#d2a8ff") }, key),
+        svgElement("tspan", { style: "fill:" + String(val.includes("...") ? "#9198a1" : "#a5d6ff") }, val)
+      );
     };
-    let g = "";
+    let g = [];
     // abbreviated front matter card with role bars and step highlights
-    g += `<rect class="card" x="0" y="${CY}" width="480" height="410" rx="16"/><text class="k" x="24" y="${CY + 34}">workflow.md · front matter</text><line x1="0" y1="${CY + 50}" x2="480" y2="${CY + 50}" stroke="#3d444d"/>`;
+    g = [g, [
+      svgElement("rect", { class: "card", x: "0", y: String(CY), width: "480", height: "410", rx: "16" }),
+      svgElement("text", { class: "k", x: "24", y: String(CY + 34) }, "workflow.md · front matter"),
+      svgElement("line", { x1: "0", y1: String(CY + 50), x2: "480", y2: String(CY + 50), stroke: "#3d444d" }),
+    ]];
     YAML.forEach(([l, r], i) => {
       const y = TOP + i * LH;
       if (r) {
         const [c, s, e] = ROLE[r];
-        g += `<rect x="14" y="${y - 25}" width="4" height="${LH}" fill="${c}"/>`;
-        g += `<rect class="x" data-s="${s}" data-e="${e}" x="18" y="${y - 25}" width="448" height="${LH}" fill="${c}26"/>`;
+        g = [g, svgElement("rect", { x: "14", y: String(y - 25), width: "4", height: String(LH), fill: String(c) })];
+        g = [g, svgElement("rect", { class: "x", "data-s": String(s), "data-e": String(e), x: "18", y: String(y - 25), width: "448", height: String(LH), fill: String(c) + "26" })];
       }
-      g += yamlLine(l, y);
+      g = [g, yamlLine(l, y)];
     });
-    g += `<text x="456" y="${TOP + 2 * LH}" text-anchor="end" style="fill:${BLUE2};font-size:14px">READ APP</text><text x="456" y="${TOP + 5 * LH}" text-anchor="end" style="fill:${ORANGE2};font-size:14px">WRITE APP</text>`;
+    g = [g, [svgElement("text", { x: "456", y: String(TOP + 2 * LH), "text-anchor": "end", style: "fill:" + String(BLUE2) + ";font-size:14px" }, "READ APP"), svgElement("text", { x: "456", y: String(TOP + 5 * LH), "text-anchor": "end", style: "fill:" + String(ORANGE2) + ";font-size:14px" }, "WRITE APP")]];
     // the two GitHub Apps
     const app = (y, c, c2, title, lines) =>
-      `<g data-s="0" style="--hc:${c}"><rect class="card" x="530" y="${y}" width="300" height="300" rx="14" style="stroke:${c};stroke-width:2"/>${ico("key", 572, y + 46, 34, c2)}<text class="k" x="604" y="${y + 52}" style="fill:${c2}">GitHub App</text><text class="mrp-t" x="554" y="${y + 124}">${title}</text>` +
-      lines.map((l, j) => `<text class="mrp-m" x="554" y="${y + 186 + j * 40}">${l}</text>`).join("") +
-      `</g>`;
-    g += app(0, BLUE, BLUE2, "Read App", ["read-only token", "checkouts + tools"]);
-    g += app(400, ORANGE, ORANGE2, "Write App", ["write token", "safe outputs only"]);
+      [[[
+        startGroup(svgElement("g", { "data-s": "0", style: "--hc:" + String(c) })),
+        svgElement("rect", { class: "card", x: "530", y: String(y), width: "300", height: "300", rx: "14", style: "stroke:" + String(c) + ";stroke-width:2" }),
+        ico("key", 572, y + 46, 34, c2),
+        svgElement("text", { class: "k", x: "604", y: String(y + 52), style: "fill:" + String(c2) }, "GitHub App"),
+        svgElement("text", { class: "mrp-t", x: "554", y: String(y + 124) }, title),
+      ], lines.map((l, j) => svgElement("text", { class: "mrp-m", x: "554", y: String(y + 186 + j * 40) }, l))], endGroup];
+    g = [g, app(0, BLUE, BLUE2, "Read App", ["read-only token", "checkouts + tools"])];
+    g = [g, app(400, ORANGE, ORANGE2, "Write App", ["write token", "safe outputs only"])];
     // agent job: one checkout per repository and a token-free agent
-    g += `<g data-s="1" style="--hc:${BLUE}"><rect class="card" x="880" y="0" width="820" height="300" rx="14" style="stroke:${BLUE}"/><text class="k" x="904" y="36" style="fill:${BLUE2}">agent job · read token</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { "data-s": "1", style: "--hc:" + String(BLUE) })),
+      svgElement("rect", { class: "card", x: "880", y: "0", width: "820", height: "300", rx: "14", style: "stroke:" + String(BLUE) }),
+      svgElement("text", { class: "k", x: "904", y: "36", style: "fill:" + String(BLUE2) }, "agent job · read token"),
+    ]];
     [60, 176].forEach(
-      (y, i) => (g += `<rect x="904" y="${y}" width="330" height="96" rx="10" fill="#0d1117" stroke="${BLUE}88"/>${ico("repo", 942, y + 48, 30, BLUE2)}<text class="mrp-m" x="974" y="${y + 56}">octo-org/${i ? "web" : "api"}</text>`)
+      (y, i) => (g = [g, [
+        svgElement("rect", { x: "904", y: String(y), width: "330", height: "96", rx: "10", fill: "#0d1117", stroke: String(BLUE) + "88" }),
+        ico("repo", 942, y + 48, 30, BLUE2),
+        svgElement("text", { class: "mrp-m", x: "974", y: String(y + 56) }, "octo-org/", i ? "web" : "api"),
+      ]])
     );
-    g += `</g>`;
-    g += `<g data-s="2" style="--hc:#f0f6fc"><rect x="1295" y="60" width="386" height="212" rx="10" fill="#0d1117" stroke="#9198a1" stroke-dasharray="8 6"/>${ico("lock", 1334, 112, 34, "#f0f6fc")}<text class="mrp-t" x="1370" y="124" style="font-size:30px">Sandboxed agent</text><text class="mrp-m" x="1320" y="186" style="fill:#f0f6fc">holds no token</text><text x="1320" y="232" style="font-size:19px">edits both checkouts</text></g>`;
-    g += `<g data-s="3" style="--hc:#ab7df8"><rect x="1318" y="326" width="340" height="48" rx="10" fill="#ab7df822" stroke="#ab7df8"/><text x="1488" y="357" text-anchor="middle" style="fill:#d2a8ff;font-size:19px">2 × create_pull_request</text></g>`;
+    g = [g, endGroup];
+    g = [g, svgElement("g", { "data-s": "2", style: "--hc:#f0f6fc" }, ...deckChildren(svgElement("rect", { x: "1295", y: "60", width: "386", height: "212", rx: "10", fill: "#0d1117", stroke: "#9198a1", "stroke-dasharray": "8 6" }), ico("lock", 1334, 112, 34, "#f0f6fc"), svgElement("text", { class: "mrp-t", x: "1370", y: "124", style: "font-size:30px" }, "Sandboxed agent"), svgElement("text", { class: "mrp-m", x: "1320", y: "186", style: "fill:#f0f6fc" }, "holds no token"), svgElement("text", { x: "1320", y: "232", style: "font-size:19px" }, "edits both checkouts")))];
+    g = [g, svgElement("g", { "data-s": "3", style: "--hc:#ab7df8" },
+      svgElement("rect", { x: "1318", y: "326", width: "340", height: "48", rx: "10", fill: "#ab7df822", stroke: "#ab7df8" }),
+      svgElement("text", { x: "1488", y: "357", "text-anchor": "middle", style: "fill:#d2a8ff;font-size:19px" }, "2 × create_pull_request")
+    )];
     // safe-outputs job: one pull request per repository
-    g += `<g data-s="4" style="--hc:${ORANGE}"><rect class="card" x="880" y="400" width="820" height="300" rx="14" style="stroke:${ORANGE}"/><text class="k" x="904" y="436" style="fill:${ORANGE2}">safe-outputs job · write token</text></g>`;
+    g = [g, svgElement("g", { "data-s": "4", style: "--hc:" + String(ORANGE) },
+      svgElement("rect", { class: "card", x: "880", y: "400", width: "820", height: "300", rx: "14", style: "stroke:" + String(ORANGE) }),
+      svgElement("text", { class: "k", x: "904", y: "436", style: "fill:" + String(ORANGE2) }, "safe-outputs job · write token")
+    )];
     [
       [904, "api", 4],
       [1300, "web", 5],
     ].forEach(
       ([x, r, s]) =>
-        (g += `<g data-s="${s}" style="--hc:${ORANGE}"><rect x="${x}" y="490" width="376" height="186" rx="10" fill="#0d1117" stroke="${ORANGE}"/>${ico("pr", x + 40, 534, 34, ORANGE2)}<text class="mrp-t" x="${x + 74}" y="546" style="font-size:28px">Pull request</text><text class="mrp-m" x="${x + 24}" y="604">octo-org/${r}</text><text x="${x + 24}" y="646" style="fill:${ORANGE2};font-size:19px">opened by Write App</text></g>`)
+        (g = [g, svgElement("g", { "data-s": String(s), style: "--hc:" + String(ORANGE) }, ...deckChildren(svgElement("rect", { x: String(x), y: "490", width: "376", height: "186", rx: "10", fill: "#0d1117", stroke: String(ORANGE) }), ico("pr", x + 40, 534, 34, ORANGE2), svgElement("text", { class: "mrp-t", x: String(x + 74), y: "546", style: "font-size:28px" }, "Pull request"), svgElement("text", { class: "mrp-m", x: String(x + 24), y: "604" }, "octo-org/", r), svgElement("text", { x: String(x + 24), y: "646", style: "fill:" + String(ORANGE2) + ";font-size:19px" }, "opened by Write App")))])
     );
     // wiring and packets
-    g += `<path class="ln" d="M830 108 H904 M830 224 H904 M1234 108 H1295 M1234 224 H1295"/><path class="ln dash" d="M1488 272 V400"/><path class="ln" d="M830 462 H1488 M1092 462 V490 M1488 462 V490"/>`;
-    g += `<path data-p="1" data-c="${BLUE2}" d="M830 108 H904" fill="none"/><path data-p="1" data-c="${BLUE2}" d="M830 224 H904" fill="none"/>`;
-    g += `<path data-p="2" data-c="#f0f6fc" d="M1234 108 H1295" fill="none"/><path data-p="2" data-c="#f0f6fc" d="M1234 224 H1295" fill="none"/>`;
-    g += `<path data-p="3" data-c="#d2a8ff" d="M1488 272 V326" fill="none"/>`;
-    g += `<path data-p="4" data-c="${ORANGE2}" d="M830 462 H1092 V490" fill="none"/>`;
-    g += `<path data-p="5" data-c="${ORANGE2}" d="M830 462 H1488 V490" fill="none"/>`;
+    g = [g, [
+      svgElement("path", { class: "ln", d: "M830 108 H904 M830 224 H904 M1234 108 H1295 M1234 224 H1295" }),
+      svgElement("path", { class: "ln dash", d: "M1488 272 V400" }),
+      svgElement("path", { class: "ln", d: "M830 462 H1488 M1092 462 V490 M1488 462 V490" }),
+    ]];
+    g = [g, [svgElement("path", { "data-p": "1", "data-c": String(BLUE2), d: "M830 108 H904", fill: "none" }), svgElement("path", { "data-p": "1", "data-c": String(BLUE2), d: "M830 224 H904", fill: "none" })]];
+    g = [g, [svgElement("path", { "data-p": "2", "data-c": "#f0f6fc", d: "M1234 108 H1295", fill: "none" }), svgElement("path", { "data-p": "2", "data-c": "#f0f6fc", d: "M1234 224 H1295", fill: "none" })]];
+    g = [g, svgElement("path", { "data-p": "3", "data-c": "#d2a8ff", d: "M1488 272 V326", fill: "none" })];
+    g = [g, svgElement("path", { "data-p": "4", "data-c": String(ORANGE2), d: "M830 462 H1092 V490", fill: "none" })];
+    g = [g, svgElement("path", { "data-p": "5", "data-c": String(ORANGE2), d: "M830 462 H1488 V490", fill: "none" })];
     const svg = xSvg(g);
     const N = 6,
       EVERY = 1300,
@@ -25946,34 +26607,60 @@
   // its enrollment policy and returns a short-lived credential that is invalidated after the job; failure never falls back
   {
     resetIndex();
-    let g = "";
+    let g = [];
     const card = (x, y, w, ht, c, s, k, title, lines) =>
-      `<g data-s="${s}" style="--hc:${c}"><rect class="card" x="${x}" y="${y}" width="${w}" height="${ht}" rx="16" style="stroke:${c};stroke-width:2"/><text class="k" x="${x + 24}" y="${y + 38}" style="fill:${c}">${k}</text>${
-        title ? `<text class="t" x="${x + 24}" y="${y + 76}">${title}</text>` : ""
-      }${lines.map((l, j) => `<text class="m" x="${x + 24}" y="${y + (title ? 116 : 80) + j * 34}" xml:space="preserve">${l}</text>`).join("")}</g>`;
-    g += card(0, 60, 320, 300, "#79c0ff", 0, "threat-detection job", "opts in", ["token-broker:", "  copilot-request: true", "permissions:", "  id-token: write"]);
-    g += card(400, 60, 360, 300, "#79c0ff", 1, "GitHub OIDC token", "", ["iss  GitHub Actions", "aud  the broker URL", "repo octo-org/api", "workflow scan.lock.yml", "run  id · attempt", "exp  minutes"]);
-    g += `<g data-s="2" style="--hc:#4493f8"><rect class="card" x="840" y="40" width="440" height="340" rx="16" style="stroke:#4493f8;stroke-width:2.5"/><text class="k" x="864" y="78" style="fill:#4493f8">token broker · you run it</text><text x="864" y="108">GH_AW_TOKEN_BROKER_URL</text></g>`;
+      svgElement("g", { "data-s": String(s), style: "--hc:" + String(c) }, ...deckChildren(svgElement("rect", { class: "card", x: String(x), y: String(y), width: String(w), height: String(ht), rx: "16", style: "stroke:" + String(c) + ";stroke-width:2" }), svgElement("text", { class: "k", x: String(x + 24), y: String(y + 38), style: "fill:" + String(c) }, k), title ? svgElement("text", { class: "t", x: String(x + 24), y: String(y + 76) }, title) : "", lines.map((l, j) => svgElement("text", { class: "m", x: String(x + 24), y: String(y + (title ? 116 : 80) + j * 34), "xml:space": "preserve" }, l))));
+    g = [g, card(0, 60, 320, 300, "#79c0ff", 0, "threat-detection job", "opts in", ["token-broker:", "  copilot-request: true", "permissions:", "  id-token: write"])];
+    g = [g, card(400, 60, 360, 300, "#79c0ff", 1, "GitHub OIDC token", "", ["iss  GitHub Actions", "aud  the broker URL", "repo octo-org/api", "workflow scan.lock.yml", "run  id · attempt", "exp  minutes"])];
+    g = [g, svgElement("g", { "data-s": "2", style: "--hc:#4493f8" },
+      svgElement("rect", { class: "card", x: "840", y: "40", width: "440", height: "340", rx: "16", style: "stroke:#4493f8;stroke-width:2.5" }),
+      svgElement("text", { class: "k", x: "864", y: "78", style: "fill:#4493f8" }, "token broker · you run it"),
+      svgElement("text", { x: "864", y: "108" }, "GH_AW_TOKEN_BROKER_URL")
+    )];
     ["GitHub signature", "issuer", "expiry", "audience = broker URL", "repo · workflow · run enrolled"].forEach((l, j) => {
-      g += `<g class="x" data-s="${2 + j}" style="--hc:#79c0ff"><text class="m" x="864" y="${160 + j * 44}"><tspan style="fill:#79c0ff;font-weight:700">✓ </tspan>${l}</text></g>`;
+      g = [g, svgElement("g", { class: "x", "data-s": String(2 + j), style: "--hc:#79c0ff" },
+        svgElement("text", { class: "m", x: "864", y: String(160 + j * 44) }, svgElement("tspan", { style: "fill:#79c0ff;font-weight:700" }, "✓ "), l)
+      )];
     });
-    g += `<g data-s="7" style="--hc:#79c0ff"><rect class="card" x="1360" y="60" width="340" height="300" rx="16" style="stroke:#79c0ff;stroke-width:2"/><text class="k" x="1384" y="98" style="fill:#79c0ff">short-lived credential</text><text class="t" x="1384" y="136">copilot-request</text><text class="m" x="1384" y="176">inference for this job</text>`;
-    g += `<rect x="1384" y="206" width="292" height="10" rx="5" fill="#30363d"/><rect class="ttl" x="1384" y="206" width="292" height="10" rx="5" fill="#79c0ff"/><text x="1384" y="244" style="font-size:14px">expires in minutes</text></g>`;
-    g += `<g class="x" data-s="8" style="--hc:#9198a1"><text class="m" x="1384" y="300" style="fill:#9198a1">post-step: invalidate</text><text x="1384" y="330" style="font-size:14px">scoped to the verified job</text></g>`;
-    g += `<path class="ln" data-s="1" data-p="1" data-c="#79c0ff" d="M320 210 H400" style="stroke:#79c0ff"/>`;
-    g += `<path class="ln" data-s="2" data-p="2" data-c="#79c0ff" d="M760 210 H840" style="stroke:#79c0ff"/>`;
-    g += `<path class="ln" data-s="7" data-p="7" data-c="#79c0ff" d="M1280 210 H1360" style="stroke:#79c0ff"/>`;
+    g = [g, [
+      startGroup(svgElement("g", { "data-s": "7", style: "--hc:#79c0ff" })),
+      svgElement("rect", { class: "card", x: "1360", y: "60", width: "340", height: "300", rx: "16", style: "stroke:#79c0ff;stroke-width:2" }),
+      svgElement("text", { class: "k", x: "1384", y: "98", style: "fill:#79c0ff" }, "short-lived credential"),
+      svgElement("text", { class: "t", x: "1384", y: "136" }, "copilot-request"),
+      svgElement("text", { class: "m", x: "1384", y: "176" }, "inference for this job"),
+    ]];
+    g = [g, [
+      svgElement("rect", { x: "1384", y: "206", width: "292", height: "10", rx: "5", fill: "#30363d" }),
+      svgElement("rect", { class: "ttl", x: "1384", y: "206", width: "292", height: "10", rx: "5", fill: "#79c0ff" }),
+      svgElement("text", { x: "1384", y: "244", style: "font-size:14px" }, "expires in minutes"),
+      endGroup,
+    ]];
+    g = [g, svgElement("g", { class: "x", "data-s": "8", style: "--hc:#9198a1" },
+      svgElement("text", { class: "m", x: "1384", y: "300", style: "fill:#9198a1" }, "post-step: invalidate"),
+      svgElement("text", { x: "1384", y: "330", style: "font-size:14px" }, "scoped to the verified job")
+    )];
+    g = [g, svgElement("path", { class: "ln", "data-s": "1", "data-p": "1", "data-c": "#79c0ff", d: "M320 210 H400", style: "stroke:#79c0ff" })];
+    g = [g, svgElement("path", { class: "ln", "data-s": "2", "data-p": "2", "data-c": "#79c0ff", d: "M760 210 H840", style: "stroke:#79c0ff" })];
+    g = [g, svgElement("path", { class: "ln", "data-s": "7", "data-p": "7", "data-c": "#79c0ff", d: "M1280 210 H1360", style: "stroke:#79c0ff" })];
     // the refused path: no fallback
-    g += `<g class="x" data-s="9" style="--hc:#ffa657"><rect x="0" y="420" width="1700" height="110" rx="16" fill="#ffa65714" stroke="#ffa657" stroke-width="2" stroke-dasharray="10 8"/>`;
-    g += `<text class="k" x="28" y="460" style="fill:#ffa657">refused</text><text class="m" x="28" y="500">workflow not enrolled</text><path class="ln" d="M330 492 H420" style="stroke:#ffa657"/><text class="m" x="440" y="500" style="fill:#ffa657">✗ no credential</text><path class="ln" d="M640 492 H730" style="stroke:#ffa657"/><text class="m" x="750" y="500">job fails · never falls back to a PAT, App token or GITHUB_TOKEN</text></g>`;
+    g = [g, [startGroup(svgElement("g", { class: "x", "data-s": "9", style: "--hc:#ffa657" })), svgElement("rect", { x: "0", y: "420", width: "1700", height: "110", rx: "16", fill: "#ffa65714", stroke: "#ffa657", "stroke-width": "2", "stroke-dasharray": "10 8" })]];
+    g = [g, [
+      svgElement("text", { class: "k", x: "28", y: "460", style: "fill:#ffa657" }, "refused"),
+      svgElement("text", { class: "m", x: "28", y: "500" }, "workflow not enrolled"),
+      svgElement("path", { class: "ln", d: "M330 492 H420", style: "stroke:#ffa657" }),
+      svgElement("text", { class: "m", x: "440", y: "500", style: "fill:#ffa657" }, "✗ no credential"),
+      svgElement("path", { class: "ln", d: "M640 492 H730", style: "stroke:#ffa657" }),
+      svgElement("text", { class: "m", x: "750", y: "500" }, "job fails · never falls back to a PAT, App token or GITHUB_TOKEN"),
+      endGroup,
+    ]];
     // where it works today
-    g += `<g data-s="0"><text class="k" x="0" y="600">brokered inference today</text>`;
+    g = [g, [startGroup(svgElement("g", { "data-s": "0" })), svgElement("text", { class: "k", x: "0", y: "600" }, "brokered inference today")]];
     [
       ["✓ threat-detection job", "#79c0ff", 0],
       ["✓ evals job", "#79c0ff", 330],
       ["✗ main agent · awaits a renewable AWF provider", "#ffa657", 560],
-    ].forEach(([t, c, x]) => (g += `<rect x="${x}" y="622" width="${t.length * 10.4 + 36}" height="48" rx="24" fill="#161b22" stroke="${c}"/><text class="m" x="${x + 18}" y="653" style="fill:${c}">${xEsc(t)}</text>`));
-    g += `</g>`;
+    ].forEach(([t, c, x]) => (g = [g, [svgElement("rect", { x: String(x), y: "622", width: String(t.length * 10.4 + 36), height: "48", rx: "24", fill: "#161b22", stroke: String(c) }), svgElement("text", { class: "m", x: String(x + 18), y: "653", style: "fill:" + String(c) }, t)]]));
+    g = [g, endGroup];
     const svg = xSvg(g);
     const bar = svg.querySelector(".ttl");
     const N = 10,
@@ -26027,8 +26714,10 @@
     });
   }
 
-  // Hyperscale Agentics: 1K → 1M repositories running agents report into OTEL and an on-prem ops database and session lake;
-  // gh cao answers with campaigns that ripple across the fleet, drift reappears, and each next ripple clears it within budget and cheaper
+  // Hyperscale Agentics: an illustrative fleet of 128,701 repositories as a unit chart (1 square ≈ 87 repos). Step 0: one
+  // highlighted square is all a person can watch. Step 1: runs report into three stores (one muted strip). Steps 2–4: the
+  // gh cao loop cards arrive one at a time (drift found, fix campaign ripples from the control repo, cost per wave falls).
+  // Step 5 (Peak): Value. Every KPI is synthetic and tagged ILLUSTRATIVE. Deterministic: no random draws, no wall time.
   {
     resetIndex();
     const CW = 1700,
@@ -26037,105 +26726,226 @@
       GH = 520,
       GY = 140,
       LANE = 718,
-      LX = 1240,
+      LX = 1060,
       GX = 370,
       DPR = 1.25,
-      SPEED = 0.08,
-      RING = 400,
-      MAXC = 64;
-    const SINKS = [
-      { name: "OpenTelemetry", sub: "traces · metrics · logs", unit: "spans", c: "#b3f0f5", k: 42 },
-      { name: "Ops database", sub: "runs · campaigns · budgets", unit: "runs", c: "#56d4dd", k: 1, prem: 1 },
-      { name: "Session data lake", sub: "aw_session.jsonl → Parquet", unit: "events", c: "#39c5cf", k: 180, prem: 1 },
-    ];
-    const CAMP = [
-      { name: "cost", c: "#56d4dd" },
-      { name: "upgrade", c: "#b3f0f5" },
-      { name: "fix", c: "#39c5cf" },
-    ];
-    const ORDER = [0, 1, 0, 2];
-    const cv = h("canvas", { class: "hyp-cv", width: CW * DPR, height: CH * DPR, style: "--i:1" });
-    const ctx = cv.getContext("2d");
-    const num = h("b", {}, "1,000");
-    const fill = h("i", {});
-    const ticks = ["1K", "10K", "100K", "1M"].map((l, i) => h("em", { style: `left:${(i / 3) * 100}%` }, l));
-    const per = h("div", { class: "hyp-per" }, "");
-    const sinkEls = SINKS.map(k => {
-      const v = h("strong", {}, "0");
-      const e = h("div", { class: "hyp-sink", style: `--c:${k.c}` }, k.prem ? h("em", {}, "on prem") : "", h("b", {}, k.name), h("span", {}, k.sub), v);
-      return { e, v };
-    });
-    const card = (name, c, sub, ...extra) => {
-      const v = h("strong", {}, "");
-      const e = h("div", { class: "hyp-out", style: `--c:${c}` }, h("header", {}, h("b", {}, name), v), h("span", {}, sub), ...extra);
-      return { e, v };
-    };
-    const spark = h("div", { class: "hyp-spark" });
-    const outEls = [
-      card("Cost control", "#56d4dd", "each campaign capped · optimize as you go", spark),
-      card("Evolution", "#b3f0f5", "upgrade campaigns recompile the fleet"),
-      card("Monitoring", "#39c5cf", "drift detected → next campaign"),
-    ];
-    const vals = [0, 1, 2].map(() => h("strong", {}, ""));
-    const valBox = h("div", { class: "hyp-val" }, h("b", {}, "Value"), h("div", {}, "healthy repositories", vals[0]), h("div", {}, "changes landed", vals[1]), h("div", {}, "cost per fix", vals[2]));
-    const el = h(
-      "section",
-      { class: "slide hyp", "--lg": "#56d4dd" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · agentic workflows at enterprise scale"), h("h2", {}, letters("Hyperscale "), letters("Agentics", "l-grad"))),
-      h("div", { class: "hyp-scale", style: "--i:0" }, num, h("span", {}, "repositories running agents")),
-      h("div", { class: "hyp-ruler" }, h("i", {}), fill, ...ticks),
-      cv,
-      per,
-      h("div", { class: "hyp-sinks", style: "--i:2" }, ...sinkEls.map(s => s.e)),
-      h("div", { class: "hyp-outs", style: "--i:3" }, h("i", {}, "gh cao closes the loop"), ...outEls.map(o => o.e), valBox)
-    );
-    const fmt = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : Math.round(n).toLocaleString("en-US"));
-    const ease = aw.ease;
+      CELL = 16,
+      COLS = Math.floor(GW / CELL),
+      ROWS = Math.floor(GH / CELL),
+      SPEED = 0.36,
+      LAST = 5,
+      FLEET = 128701;
+    const ACC = "#56d4dd",
+      AMBER = "#d29922",
+      GREEN = "#3fb950";
+    const PER = FLEET / (COLS * ROWS);
     const hash = (i, j) => {
       const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
       return x - Math.floor(x);
     };
+    const caoI = COLS >> 1,
+      caoJ = ROWS >> 1,
+      caoX = caoI * CELL,
+      caoY = GY + caoJ * CELL;
+    const isCao = (i, j) => i >= caoI - 1 && i < caoI + 1 && j >= caoJ - 1 && j < caoJ + 1;
+    // synthetic fleet state per square: about one in seven drifts; a few stragglers survive the fix campaign
+    const cells = [];
+    for (let i = 0; i < COLS; i++)
+      for (let j = 0; j < ROWS; j++) {
+        if (isCao(i, j)) continue;
+        const x = i * CELL + CELL / 2,
+          y = GY + j * CELL + CELL / 2,
+          drift = hash(i, j) < 0.15;
+        cells.push({ i, j, x, y, drift, stay: drift && hash(j + 7, i + 3) < 0.08, dly: hash(i + 11, j + 5) * 900, dist: Math.hypot(x - caoX, y - caoY) });
+      }
+    const drifted = cells.filter(c => c.drift).length,
+      stays = cells.filter(c => c.stay).length;
+    const approx = n => `≈${(Math.round(n / 100) * 100).toLocaleString("en-US")}`;
+    const DRIFT = approx(drifted * PER),
+      FIXED = approx((drifted - stays) * PER),
+      HEALTHY = `${Math.round((1 - stays / cells.length) * 100)}%`;
+    const WAVES = [0.92, 0.81, 0.71, 0.62];
+    const CUT = `−${Math.round((1 - WAVES[WAVES.length - 1] / WAVES[0]) * 100)}%`;
+    const WATCH = { i: 7, j: 5 };
+    const STORES = [
+      ["OpenTelemetry", "traces · metrics · logs"],
+      ["Ops database", "runs · campaigns · budgets"],
+      ["Session data lake", "aw_session.jsonl → Parquet"],
+    ];
+    const storeY = STORES.map((_, k) => GY + ((k + 0.5) * GH) / STORES.length);
+    const tag = () => h("em", { class: "hyp-ill" }, "ILLUSTRATIVE");
+    const cv = h("canvas", { class: "hyp-cv", width: CW * DPR, height: CH * DPR, style: "--i:1" });
+    const ctx = cv.getContext("2d");
+    const strip = h("div", { class: "hyp-strip" }, h("i", {}, "every run reports into"), ...STORES.map(([b, s]) => h("div", {}, h("b", {}, b), h("span", {}, s))));
+    const card = (n, name, kpi, sub, ...extra) => h("div", { class: "hyp-out", style: `--n:${n}` }, h("header", {}, h("b", {}, name), h("strong", {}, kpi), tag()), h("span", {}, sub), ...extra);
+    const bars = WAVES.map((v, k) => h("i", { style: `--h:${v * 100}%;--k:${k}` }, h("span", {}, v.toFixed(2))));
+    const outs = [
+      card(0, "Monitoring", `${DRIFT} drifted`, "one query over the stores finds the drift"),
+      card(1, "Evolution", `${FIXED} fixed`, "a fix campaign ripples out from the control repo"),
+      card(2, "Cost control", "under budget", "AI Credits per repo, wave by wave", h("div", { class: "hyp-spark" }, ...bars)),
+      h(
+        "div",
+        { class: "hyp-val", style: "--n:3" },
+        h("header", {}, h("b", {}, "Value"), tag()),
+        h("div", {}, "healthy repositories", h("strong", {}, HEALTHY)),
+        h("div", {}, "repositories fixed", h("strong", {}, FIXED)),
+        h("div", {}, "cost per fix", h("strong", {}, CUT))
+      ),
+    ];
+    const el = h(
+      "section",
+      { class: "slide hyp", "--lg": ACC },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "gh cao · agentic workflows at fleet scale", h("span", { class: "sx-tag" }, "RESEARCH PROTOTYPE · ILLUSTRATIVE FLEET")),
+        h("h2", {}, letters("At 128,701 repos you can't watch runs, "), letters("only aggregates", "l-grad"))
+      ),
+      h("div", { class: "hyp-scale", style: "--i:0" }, h("b", {}, FLEET.toLocaleString("en-US")), h("span", {}, "repositories running agents"), tag()),
+      cv,
+      h("div", { class: "hyp-per" }, `1 square ≈ ${Math.round(PER)} repositories · amber outline = drifted`),
+      strip,
+      h("div", { class: "hyp-outs" }, ...outs)
+    );
     const mono = () => font("mono");
-    const CYCLE = 22000,
-      GROW = 13000;
-    let t0 = 0,
-      cyc = -1,
-      decade = 3,
-      parts = [],
-      ups = [],
-      backs = [],
-      waves = [],
-      costs = [],
-      tot = [0, 0, 0],
-      hot = [0, 0, 0];
-    let nextUp = 0,
-      nextBack = 0,
-      nWave = 0,
-      landed = 0,
-      outY = [],
-      sinkY = [];
-    // per-cell state, keyed i * MAXC + j: drifted, seen, upgraded, last fix time, last flash
-    const bad = new Uint8Array(MAXC * MAXC),
-      seen = new Uint8Array(MAXC * MAXC),
-      upg = new Uint8Array(MAXC * MAXC);
-    const fixT = new Float64Array(MAXC * MAXC),
-      flashT = new Float64Array(MAXC * MAXC);
-    let lastT = 0,
-      work = [];
-    const reset = () => {
-      [bad, seen, upg, fixT, flashT].forEach(a => a.fill(0));
-      work = [];
-      lastT = 0;
-      parts = [];
-      ups = [];
-      backs = [];
-      waves = [];
-      costs = [];
-      tot = [0, 0, 0];
-      nWave = landed = 0;
-      decade = 3;
-      spark.replaceChildren();
-      ticks.forEach((e, i) => e.classList.toggle("on", i === 0));
+    const ease = aw.ease;
+    // cur is the step; ms is time since that step began (Infinity paints it finished)
+    let cur = 0,
+      ms = Infinity,
+      t0 = null,
+      anim = false;
+    const draw = () => {
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.clearRect(0, 0, CW, CH);
+      ctx.textBaseline = "alphabetic";
+      const sz = CELL - 4,
+        off = 2,
+        front = cur === 3 ? ms * SPEED : cur > 3 ? Infinity : -1;
+      for (const c of cells) {
+        if (cur === 0 && ms < c.i * 25) continue;
+        const shown = cur > 2 || (cur === 2 && ms >= c.dly),
+          fixed = c.drift && !c.stay && front >= c.dist,
+          bad = c.drift && shown && !fixed,
+          ring = cur === 3 && c.dist <= front && front - c.dist < 60;
+        const x = c.i * CELL + off,
+          y = GY + c.j * CELL + off;
+        ctx.fillStyle = ring ? ACC : fixed ? "#2a8f99" : bad ? "#3d2c0a" : "#1d4c56";
+        ctx.fillRect(x, y, sz, sz);
+        if (bad) {
+          ctx.strokeStyle = AMBER;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 1, y + 1, sz - 2, sz - 2);
+        }
+      }
+      // the CAO control repository fills a 2x2 block in the middle of the fleet
+      const cs = 2 * CELL - 6;
+      ctx.fillStyle = cur === 3 && ms < 700 ? ACC : "#f0f6fc";
+      ctx.beginPath();
+      ctx.roundRect(caoX - cs / 2, caoY - cs / 2, cs, cs, 4);
+      ctx.fill();
+      ctx.font = `700 13px ${mono()}`;
+      const ct = "cao",
+        ctw = ctx.measureText(ct).width;
+      ctx.fillStyle = "#0d1117cc";
+      ctx.fillRect(caoX - ctw / 2 - 4, caoY - cs / 2 - 24, ctw + 8, 17);
+      ctx.fillStyle = "#f0f6fc";
+      ctx.fillText(ct, caoX - ctw / 2, caoY - cs / 2 - 11);
+      // step 0: the one square a person can actually watch
+      if (cur === 0) {
+        const a = Math.min(1, Math.max(0, (ms - 1200) / 400));
+        const wx = WATCH.i * CELL,
+          wy = GY + WATCH.j * CELL;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = "#f0f6fc";
+        ctx.fillRect(wx + off, wy + off, sz, sz);
+        ctx.strokeStyle = "#f0f6fc";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wx - 4, wy - 4, CELL + 8, CELL + 8);
+        ctx.beginPath();
+        ctx.moveTo(wx + CELL + 4, wy + CELL / 2);
+        ctx.lineTo(wx + CELL + 40, wy + CELL / 2);
+        ctx.stroke();
+        const txt = `the runs you can watch: 1 of ${FLEET.toLocaleString("en-US")} repos`;
+        ctx.font = `600 17px ${mono()}`;
+        const tw = ctx.measureText(txt).width;
+        ctx.fillStyle = "#0d1117e6";
+        ctx.fillRect(wx + CELL + 44, wy - 6, tw + 16, 30);
+        ctx.fillStyle = "#f0f6fc";
+        ctx.fillText(txt, wx + CELL + 52, wy + 15);
+        ctx.globalAlpha = 1;
+      }
+      // step 1+: runs report into the stores; packets travel once, then faint guides remain
+      if (cur >= 1) {
+        ctx.strokeStyle = "#3d444d";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 7]);
+        for (const y of storeY) {
+          ctx.beginPath();
+          ctx.moveTo(GW + 8, y);
+          ctx.lineTo(790, y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      if (cur === 1 && ms < 2600)
+        for (let n = 0; n < 120; n++) {
+          const c = cells[Math.floor(hash(n, 3) * cells.length)],
+            v = (ms - n * 14) / 1000;
+          if (v <= 0 || v >= 1) continue;
+          const k = n % 3,
+            e = ease(v),
+            x = c.x + (790 - c.x) * e,
+            y = c.y + (storeY[k] - c.y) * (1 - (1 - v) ** 2);
+          ctx.fillStyle = ACC;
+          ctx.globalAlpha = 0.35 + 0.65 * v;
+          ctx.beginPath();
+          ctx.arc(x, y, 2.5 + v * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      // step 3+: the feedback lane from the Evolution card back into the control repository
+      if (cur >= 3) {
+        const ey = 191;
+        ctx.strokeStyle = "#56d4dd88";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 10]);
+        ctx.lineDashOffset = cur === 3 && ms < 1500 ? -(ms / 30) % 20 : 0;
+        ctx.beginPath();
+        ctx.moveTo(1090, ey);
+        ctx.lineTo(LX, ey);
+        ctx.lineTo(LX, LANE);
+        ctx.lineTo(GX, LANE);
+        ctx.lineTo(GX, GY + GH + 14);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+        ctx.fillStyle = ACC;
+        ctx.beginPath();
+        ctx.moveTo(GX, GY + GH + 4);
+        ctx.lineTo(GX - 9, GY + GH + 18);
+        ctx.lineTo(GX + 9, GY + GH + 18);
+        ctx.fill();
+        ctx.font = `600 16px ${mono()}`;
+        ctx.fillText("↺ the control repo sends a fix campaign back into the fleet", GX + 24, LANE - 14);
+      }
+    };
+    const SAY = [
+      `A unit chart of an illustrative fleet: ${FLEET.toLocaleString("en-US")} repositories, one square for about ${Math.round(PER)}. One square is highlighted: the runs a person can watch.`,
+      "Packets flow from the squares into a muted strip of three stores: OpenTelemetry, an ops database and a session data lake.",
+      `Monitoring arrives: one query over the stores outlines drifted squares in amber, ${DRIFT} repositories.`,
+      `Evolution arrives: a fix campaign ripples out from the control repository and turns most amber squares teal, ${FIXED} fixed.`,
+      `Cost control arrives: four campaign waves under a budget line, each costing fewer AI Credits per repository, from ${WAVES[0]} to ${WAVES[WAVES.length - 1]}.`,
+      `Value, the Peak: ${HEALTHY} healthy repositories, ${FIXED} fixed, cost per fix ${CUT}. All illustrative.`,
+    ];
+    const show = (s, animate) => {
+      cur = s;
+      anim = animate && !CracktroDeck.reducedMotion();
+      ms = anim ? 0 : Infinity;
+      t0 = null;
+      el.classList.toggle("still", !anim);
+      strip.classList.toggle("on", s >= 1);
+      outs.forEach((o, k) => o.classList.toggle("on", s >= k + 2));
+      draw();
     };
     slides.push({
       group: "cao",
@@ -26160,286 +26970,69 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14",
       },
       notes:
-        "What: Illustrative and simulated: counts, telemetry, costs and percentages are synthetic, and each square stands for more repositories as the grid scales to a million. Runs report into OpenTelemetry, an operations database and a session data lake kept on premises. Central Agentic Ops, the gh cao research prototype, reads that data and sends cost, upgrade and fix campaigns across the fleet in waves; drift keeps reappearing and the next wave fixes it.\nWhy: At that scale nobody reads individual runs. The falling cost per fix is an illustrative goal, not a measured result.\nWhen: Think this way once you operate agents across many organisations.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-        outY = [];
-        reset();
+        "What: Illustrative and synthetic: the fleet size, drift, fixes, costs and percentages are invented; gh cao, Central Agentic Ops, is a GitHub Next research prototype. Each square stands for about 87 of 128,701 repositories, and the one highlighted square is all a person can watch. Runs report into OpenTelemetry, an operations database and a session data lake. Press → to add the loop one card at a time: monitoring finds drift with one query, evolution sends a fix campaign from the control repository, cost control keeps each wave under budget, and value closes it.\nWhy: At fleet scale nobody reads individual runs; you manage from aggregates. Only the OpenTelemetry export ships today, shown under Show evidence.\nWhen: Think this way once you operate agents across many organisations; the next slide shows how one campaign rolls out.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, dir >= 0);
+      },
+      steps: () => [cur, LAST],
+      onNext() {
+        if (cur >= LAST) return false;
+        show(cur + 1, true);
+        return true;
+      },
+      onPrev() {
+        if (cur <= 0) return false;
+        show(cur - 1, false);
+        return true;
+      },
+      describe: k => SAY[Math.max(0, Math.min(LAST, k))],
+      still() {
+        show(LAST, false);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const a = t - t0,
-          c = Math.floor(a / CYCLE),
-          r = a % CYCLE;
-        if (c !== cyc) ((cyc = c), reset());
-        if (!outY.length) {
-          outY = outEls.map(o => o.e.offsetTop + o.e.offsetHeight / 2);
-          sinkY = sinkEls.map(s => GY + s.e.offsetTop + s.e.offsetHeight / 2);
+        if (!anim) return;
+        t0 ??= t;
+        ms = t - t0;
+        if (ms > 2800) {
+          anim = false;
+          ms = Infinity;
         }
-        const u = ease(Math.min(1, Math.max(0, (r - 500) / GROW)));
-        const lg = 3 + 3 * u,
-          N = 10 ** lg;
-        num.textContent = Math.round(N).toLocaleString("en-US");
-        fill.style.width = `${(u * 100).toFixed(1)}%`;
-        if (Math.floor(lg + 1e-6) > decade && decade < 6) {
-          decade = Math.floor(lg + 1e-6);
-          ticks.forEach((e, i) => e.classList.toggle("on", i <= decade - 3));
-          sfx.step(1);
-        }
-        // the fleet grid is drawn at full scale from the start; each square stands for more repositories as the fleet grows
-        const cell = 16;
-        const cols = Math.floor(GW / cell),
-          rows = Math.floor(GH / cell),
-          sq = cols * rows,
-          perSq = N / sq;
-        per.textContent = `1 square ≈ ${fmt(perSq)} repositories`;
-        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-        ctx.clearRect(0, 0, CW, CH);
-        const sz = cell - 4,
-          off = (cell - sz) / 2;
-        // the CAO control repository sits in the middle of the fleet
-        // the CAO control repository fills a 2x2 block in the middle of the fleet
-        const caoI = cols >> 1,
-          caoJ = rows >> 1,
-          caoX = caoI * cell,
-          caoY = GY + caoJ * cell;
-        const isCao = (i, j) => i >= caoI - 1 && i < caoI + 1 && j >= caoJ - 1 && j < caoJ + 1;
-        const live = r > 600 && r < CYCLE - 1500;
-        let dirty = 0,
-          upd = 0;
-        for (let i = 0; i < cols; i++)
-          for (let j = 0; j < rows; j++) {
-            if (isCao(i, j)) continue;
-            const idx = i * MAXC + j,
-              cx = i * cell + cell / 2,
-              cy = GY + j * cell + cell / 2;
-            if (!seen[idx]) ((seen[idx] = 1), (bad[idx] = hash(i, j) < 0.55 ? 1 : 0));
-            let front = -1;
-            for (const w of waves) {
-              const pt = w.s + Math.hypot(cx - w.x, cy - w.y) / SPEED;
-              if (pt > t) continue;
-              if (pt > fixT[idx]) {
-                fixT[idx] = pt;
-                work.push({ x: cx, y: cy });
-                if (bad[idx]) ((bad[idx] = 0), (landed += perSq));
-                if (w.k === 1) upg[idx] = 1;
-              }
-              if (t - pt < RING) front = w.k;
-            }
-            if (bad[idx]) dirty++;
-            if (upg[idx]) upd++;
-            ctx.fillStyle = front >= 0 ? CAMP[front].c : t - flashT[idx] < 350 ? "#f0f6fc" : bad[idx] ? "#bb8009" : fixT[idx] ? "#1d5560" : "#16303a";
-            ctx.fillRect(i * cell + off, GY + j * cell + off, sz, sz);
-          }
-        // drift never stops: healthy repositories keep slipping back to amber
-        const dt = lastT ? Math.min(100, t - lastT) : 0;
-        lastT = t;
-        if (live && r > 2500)
-          for (let n = ((2 + 6 * u) * dt) / 1000; n > 0; n--) {
-            if (Math.random() >= n) continue;
-            const i = (Math.random() * cols) | 0,
-              j = (Math.random() * rows) | 0,
-              idx = i * MAXC + j;
-            if (!isCao(i, j) && seen[idx] && !bad[idx]) bad[idx] = 1;
-          }
-        // the CAO block flashes and throws a launch ring in the colour of each campaign it starts
-        const cs = 2 * cell - 6,
-          pr = (t / 20) % 24,
-          lw = waves[waves.length - 1],
-          la = lw ? t - lw.s : 1e9;
-        ctx.strokeStyle = "#f0f6fc";
-        ctx.lineWidth = 1.5;
-        ctx.globalAlpha = 0.7 * (1 - pr / 24);
-        ctx.strokeRect(caoX - cs / 2 - pr / 2, caoY - cs / 2 - pr / 2, cs + pr, cs + pr);
-        if (la < 900) {
-          const g = (la / 900) * 70;
-          ctx.strokeStyle = CAMP[lw.k].c;
-          ctx.lineWidth = 2;
-          ctx.globalAlpha = 1 - la / 900;
-          ctx.strokeRect(caoX - cs / 2 - g / 2, caoY - cs / 2 - g / 2, cs + g, cs + g);
-        }
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = la < 700 ? CAMP[lw.k].c : "#f0f6fc";
-        ctx.shadowColor = la < 900 ? CAMP[lw.k].c : "#f0f6fc55";
-        ctx.shadowBlur = la < 900 ? 18 : 10;
-        ctx.beginPath();
-        ctx.roundRect(caoX - cs / 2, caoY - cs / 2, cs, cs, 4);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.font = `700 13px ${mono()}`;
-        const ct = "cao",
-          ctw = ctx.measureText(ct).width;
-        ctx.fillStyle = "#0d1117cc";
-        ctx.fillRect(caoX - ctw / 2 - 4, caoY - cs / 2 - 24, ctw + 8, 17);
-        ctx.fillStyle = "#f0f6fc";
-        ctx.fillText(ct, caoX - ctw / 2, caoY - cs / 2 - 11);
-        // telemetry: only squares where an agent just worked (a campaign wave) report into the three sinks
-        if (work.length > 300) work.splice(0, work.length - 300);
-        if (live)
-          for (let q = 0, rate = 1 + Math.floor(u * 4); q < rate && work.length && parts.length < 220; q++) {
-            const w = work.splice((Math.random() * work.length) | 0, 1)[0];
-            const k = Math.random() < 0.4 ? 0 : Math.random() < 0.5 ? 1 : 2;
-            parts.push({ x: w.x, y: w.y, k, s: t, d: 900 + Math.random() * 600 });
-          }
-        parts = parts.filter(p => {
-          const v = (t - p.s) / p.d;
-          if (v >= 1) return ((tot[p.k] += SINKS[p.k].k * perSq * (2 + Math.random() * 4)), (hot[p.k] = t), false);
-          const x = p.x + (896 - p.x) * v * v,
-            y = p.y + (sinkY[p.k] - p.y) * (1 - (1 - v) ** 2);
-          ctx.fillStyle = SINKS[p.k].c;
-          ctx.globalAlpha = 0.35 + 0.65 * v;
-          ctx.beginPath();
-          ctx.arc(x, y, 2.5 + v * 2, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = 1;
-          return true;
-        });
-        // sinks → outcome cards
-        ctx.setLineDash([3, 7]);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#3d444d";
-        sinkY.forEach(y => outY.forEach(oy => (ctx.beginPath(), ctx.moveTo(1200, y), ctx.lineTo(1270, oy), ctx.stroke())));
-        if (live && t >= nextUp) {
-          nextUp = t + 160;
-          ups.push({ k: (Math.random() * 3) | 0, o: (Math.random() * 3) | 0, s: t });
-        }
-        ups = ups.filter(p => {
-          const v = (t - p.s) / 500;
-          if (v >= 1) return false;
-          ctx.fillStyle = SINKS[p.k].c;
-          ctx.beginPath();
-          ctx.arc(1200 + 70 * v, sinkY[p.k] + (outY[p.o] - sinkY[p.k]) * v, 3, 0, Math.PI * 2);
-          ctx.fill();
-          return true;
-        });
-        // the feedback lane: outcome cards ↓ lane ← fleet ↑
-        ctx.strokeStyle = "#56d4dd88";
-        ctx.lineWidth = 3;
-        ctx.setLineDash([10, 10]);
-        ctx.lineDashOffset = (t / 30) % 20;
-        ctx.beginPath();
-        ctx.moveTo(1270, outY[0]);
-        ctx.lineTo(LX, outY[0]);
-        ctx.lineTo(LX, LANE);
-        ctx.lineTo(GX, LANE);
-        ctx.lineTo(GX, GY + GH + 6);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.lineDashOffset = 0;
-        ctx.fillStyle = "#56d4dd";
-        ctx.beginPath();
-        (ctx.moveTo(GX, GY + GH + 2), ctx.lineTo(GX - 9, GY + GH + 16), ctx.lineTo(GX + 9, GY + GH + 16));
-        ctx.fill();
-        ctx.font = `600 16px ${mono()}`;
-        ctx.fillText("↺ feedback loop · campaigns ripple back into the fleet", GX + 24, LANE - 14);
-        if (live && r > 1400 && t >= nextBack) {
-          nextBack = t + 5000;
-          const k = ORDER[nWave % ORDER.length];
-          const pts = [
-            [1270, outY[k]],
-            [LX, outY[k]],
-            [LX, LANE],
-            [GX, LANE],
-            [GX, GY + GH],
-            [caoX, caoY],
-          ];
-          let L = 0;
-          const seg = pts.slice(1).map((q, i) => ((L += Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1])), L));
-          backs.push({ k, pts, seg, L, s: t, d: 1500 });
-          nWave++;
-        }
-        backs = backs.filter(p => {
-          const v = Math.min(1, (t - p.s) / p.d),
-            at = v * p.L;
-          let i = p.seg.findIndex(x => x >= at);
-          if (i < 0) i = p.seg.length - 1;
-          const s0 = i ? p.seg[i - 1] : 0,
-            w = (at - s0) / (p.seg[i] - s0 || 1);
-          const [ax, ay] = p.pts[i],
-            [bx, by] = p.pts[i + 1];
-          const x = ax + (bx - ax) * w,
-            y = ay + (by - ay) * w;
-          if (v >= 1) {
-            // a campaign reaches the CAO repository and ripples out from it; each wave costs less per repository than the last
-            const cost = 0.92 * 0.8 ** costs.length;
-            costs.push(cost);
-            waves.push({ x, y, k: p.k, s: t, cost });
-            if (waves.length > 10) waves.shift();
-            const bar = h("i", { style: "height:0" });
-            spark.append(bar);
-            if (spark.children.length > 9) spark.firstChild.remove();
-            requestAnimationFrame(() => (bar.style.height = `${(cost * 100).toFixed(0)}%`));
-            sfx.pop(p.k);
-            return false;
-          }
-          ctx.fillStyle = CAMP[p.k].c;
-          ctx.shadowColor = CAMP[p.k].c;
-          ctx.shadowBlur = 12;
-          ctx.beginPath();
-          ctx.arc(x, y, 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.shadowBlur = 0;
-          return true;
-        });
-        // label each fresh wave at its origin with its per-repository cost
-        ctx.font = `700 15px ${mono()}`;
-        for (const w of waves) {
-          const age = t - w.s;
-          if (age > 2600) continue;
-          ctx.globalAlpha = 1 - age / 2600;
-          ctx.fillStyle = "#0d1117cc";
-          const txt = `${CAMP[w.k].name} campaign · ${w.cost.toFixed(2)} AIC/repo`;
-          const tw = ctx.measureText(txt).width;
-          const lx = Math.min(GW - tw - 12, Math.max(4, w.x - tw / 2));
-          ctx.fillRect(lx - 6, w.y + 24, tw + 12, 24);
-          ctx.fillStyle = CAMP[w.k].c;
-          ctx.fillText(txt, lx, w.y + 42);
-          ctx.globalAlpha = 1;
-        }
-        sinkEls.forEach((s, i) => {
-          s.v.textContent = `${fmt(tot[i])} ${SINKS[i].unit}`;
-          s.e.classList.toggle("hot", t - hot[i] < 160);
-        });
-        const cost = costs.length ? costs[costs.length - 1] : 0;
-        outEls[0].v.textContent = costs.length ? "✓ within budget" : "budget set";
-        outEls[1].v.textContent = `${Math.round((upd / sq) * 100)}% current`;
-        outEls[2].v.textContent = `${fmt(dirty * perSq)} drifted`;
-        vals[0].textContent = `${Math.round((1 - dirty / sq) * 100)}%`;
-        vals[1].textContent = fmt(landed);
-        vals[2].textContent = costs.length > 1 ? `−${Math.round((1 - cost / costs[0]) * 100)}%` : "—";
+        draw();
       },
       el,
     });
   }
 
-  // 11. Central Agentic Ops: a control repo lists its registered campaigns, which dispatch
-  // workers radially to one repo in each enrolled org; each run ends there and leaves its result.
+  // 11. Central Agentic Ops: one control repo promotes a campaign (Repo Assist v2, illustrative) through a staged
+  // rollout. Step 0 review: nothing runs. Step 1 limited live: one pilot repo per enrolled org. Step 2 scheduled live
+  // (Peak): every enrolled repo turns green while the unenrolled @labs org is skipped. Deterministic, no random runs.
   {
     resetIndex();
-    const steps = [
-      ["01", "Observe", "Runs, costs and outcomes from every repo in one dashboard", "#56d4dd"],
-      ["02", "Govern", "Reviewed policy in a control repository: modes, caps, safe outputs", "#56d4dd"],
-      ["03", "Orchestrate", "Discover, rank and cap targets, then dispatch workers", "#56d4dd"],
-      ["04", "Work", "One target per worker, bounded mission, correlated results", "#56d4dd"],
-      ["05", "Evolve", "Each campaign versions its own agents, improving every cycle", "#56d4dd"],
+    const ACC = "#56d4dd",
+      GREEN = "#3fb950",
+      LAST = 2,
+      DUR = 900;
+    const ladder = [
+      ["Review", "Repo Assist v2 waits in the control repo as a reviewed manifest. Nothing runs yet."],
+      ["Limited live", "Dispatch is capped: one pilot repo in each enrolled org."],
+      ["Scheduled live", "Every enrolled repo, on the campaign's schedule. @labs is not enrolled, so it is skipped."],
     ];
+    const rungs = ladder.map(([b, s], i) => h("div", { class: "cao-step" }, h("i", {}, `0${i + 1}`), h("b", {}, b), h("span", {}, s)));
     const CW = 1180,
       CH = 690;
     const cv = h("canvas", { class: "cao-canvas", width: CW * 2, height: CH * 2 });
     const ctx = cv.getContext("2d");
-    const stages = ["review", "limited live", "scheduled live"].map(s => h("em", {}, s));
     // The control repo lists its registered ops, one row per campaign installed from the catalog and tracked by a
     // manifest under .github/aw/campaigns/. The host org owns the repo; an enterprise account owns no repos itself.
     const C = { x: 590, y: 345 };
     const ICON = 16,
       GEAR = 24;
     const campaigns = [
-      { name: "Dependabot", c: "#b3f0f5", rate: 1.3 },
-      { name: "Repo Assist", c: "#56d4dd", rate: 1.1 },
-      { name: "ESLint Factory", c: "#39c5cf", rate: 0.9 },
-      { name: "EU CRA", c: "#8ae4ea", rate: 0.7 },
-    ].map(k => ({ ...k, v: 1 }));
+      { name: "Dependabot", v: 3 },
+      { name: "Repo Assist", v: 2, focus: true },
+      { name: "ESLint Factory", v: 1 },
+      { name: "EU CRA", v: 1 },
+    ];
     const CA = 124,
       CHD = 40,
       ROW_H = 32,
@@ -26533,6 +27126,15 @@
       ctx.lineTo(...at(r, d1));
       ctx.stroke();
     };
+    // Limited live targets the first repo of each enrolled org; scheduled live fills every cluster in parallel.
+    orgs.forEach((o, i) =>
+      o.reps.forEach((p, j) => {
+        p.r = route(p);
+        p.go = o.off ? Infinity : j ? 2 : 1;
+        p.delay = j ? (j - 1) * 110 + i * 25 : i * 90;
+      })
+    );
+    const TOTAL = repos.length;
     const ease = aw.ease;
     const box = (g, x0, y0, x1, y1, o) => {
       const r = o.r ?? 18,
@@ -26636,63 +27238,64 @@
       }
       return c;
     };
-    let packets = [],
-      recent = [],
-      last = 0,
-      t0 = 0,
-      stage = 0,
-      spin = 0,
-      kick = 0;
-    let turn = 0,
-      volley = 0,
-      shooter = null,
-      nextShot = 0;
-    const failP = v => Math.max(0.04, 0.5 - (v - 1) * 0.16);
-    const evolve = (k, t) => {
-      k.v++;
-      k.got = 0;
-      k.evolvedAt = t;
-      k.hold = t + 1100;
-      kick = 1;
-    };
-    const draw = t => {
+    // cur is the rollout stage; el is ms since that stage began (Infinity paints it finished).
+    let cur = 0,
+      el = Infinity,
+      t0 = null;
+    const prog = p => (p.go < cur ? 1 : p.go > cur ? 0 : Math.max(0, Math.min(1, (el - p.delay) / DUR)));
+    const draw = () => {
       ctx.setTransform(2, 0, 0, 2, 0, 0);
       ctx.clearRect(0, 0, CW, CH);
       ctx.textBaseline = "middle";
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.drawImage((bg ??= background()), 0, 0, CW, CH);
+      let done = 0;
+      for (const o of orgs) {
+        o.f = 0;
+        o.live = false;
+        for (const p of o.reps) {
+          p.u = prog(p);
+          if (p.u >= 1) o.f++;
+          if (p.u > 0) o.live = true;
+        }
+        if (!o.off) done += o.f;
+        o.f /= o.n;
+      }
       for (const o of orgs)
         if (!o.off) {
-          ctx.strokeStyle = "#8b949e";
-          ctx.globalAlpha = 0.4 + 0.5 * o.heat;
+          ctx.strokeStyle = o.live ? ACC : "#8b949e";
+          ctx.globalAlpha = o.live ? 0.7 : 0.35;
           ctx.lineWidth = 2;
+          ctx.setLineDash(o.live ? [] : [4, 6]);
           ctx.beginPath();
           ctx.moveTo(...o.tap);
           ctx.lineTo(...P(o, o.dist - 15));
           ctx.stroke();
+          ctx.setLineDash([]);
         }
-      // Packets go under the nodes so their dots and trails never cover an icon.
-      for (const q of packets) {
-        if (q.u >= 1) continue;
-        const d = q.r.L * ease(q.u),
-          a = Math.min(1, d / 10);
-        ctx.strokeStyle = q.k.c;
-        ctx.globalAlpha = 0.55 * a;
-        ctx.lineWidth = 3;
-        trace(q.r, d - 34, d);
-        const [x, y] = at(q.r, d);
-        ctx.globalAlpha = a;
-        ctx.fillStyle = q.k.c;
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, 7);
-        ctx.fill();
-      }
+      // Workers travel under the nodes so their dots and trails never cover an icon.
+      for (const o of orgs)
+        for (const p of o.reps) {
+          if (p.u <= 0 || p.u >= 1) continue;
+          const d = p.r.L * ease(p.u),
+            a = Math.min(1, d / 10);
+          ctx.strokeStyle = ACC;
+          ctx.globalAlpha = 0.55 * a;
+          ctx.lineWidth = 3;
+          trace(p.r, d - 34, d);
+          const [x, y] = at(p.r, d);
+          ctx.globalAlpha = a;
+          ctx.fillStyle = ACC;
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, 7);
+          ctx.fill();
+        }
       for (const o of orgs) {
         ctx.globalAlpha = o.off ? 0.45 : 1;
         for (const p of o.reps) {
-          const col = p.state === 1 ? p.camp.c : p.state === 2 ? "#3fb950" : null;
-          ctx.fillStyle = "#0d1117";
+          const col = p.u >= 1 ? GREEN : null;
+          ctx.fillStyle = col ? "#3fb95022" : "#0d1117";
           ctx.strokeStyle = col || "#30363d";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
@@ -26701,20 +27304,15 @@
           ctx.stroke();
           octicon(ctx, "repo-16", p.x, p.y, ICON, col || "#6e7681");
         }
+        const full = !o.off && o.f >= 1;
         ctx.fillStyle = "#161b22";
-        ctx.strokeStyle = o.off ? "#484f58" : "#8b949e";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = full ? GREEN : o.off ? "#484f58" : o.live ? "#e6edf3" : "#8b949e";
+        ctx.lineWidth = full ? 2.5 : 1.5;
         ctx.beginPath();
         ctx.roundRect(o.x - 15, o.y - 15, 30, 30, 8);
         ctx.fill();
         ctx.stroke();
-        if (!o.off && o.heat > 0.01) {
-          ctx.globalAlpha = o.heat;
-          ctx.strokeStyle = "#e6edf3";
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-        }
-        octicon(ctx, "organization-16", o.x, o.y, ICON, o.off ? "#6e7681" : "#e6edf3");
+        octicon(ctx, "organization-16", o.x, o.y, ICON, full ? GREEN : o.off ? "#6e7681" : "#e6edf3");
       }
       ctx.globalAlpha = 1;
       const cardW = 2 * CA,
@@ -26729,11 +27327,11 @@
       ctx.fillStyle = "#161b22";
       ctx.fillRect(cx0, cy0, cardW, CHD);
       for (const k of campaigns)
-        if (k.fire > 0.02) {
-          ctx.fillStyle = k.c;
-          ctx.globalAlpha = 0.16 * k.fire;
+        if (k.focus) {
+          ctx.fillStyle = ACC;
+          ctx.globalAlpha = 0.16;
           ctx.fillRect(cx0, k.y - ROW_H / 2, cardW, ROW_H);
-          ctx.globalAlpha = k.fire;
+          ctx.globalAlpha = 1;
           ctx.beginPath();
           ctx.roundRect(cx0 + 4, k.y - 10, 3, 20, 1.5);
           ctx.fill();
@@ -26755,135 +27353,96 @@
       ctx.font = `600 16px ${font("mono")}`;
       ctx.fillStyle = "#e6edf3";
       ctx.fillText("control repo", cx0 + 36, hy);
-      ctx.save();
-      ctx.translate(cx0 + cardW - 24, hy);
-      ctx.rotate(spin);
-      octicon(ctx, "gear-24", 0, 0, GEAR, "#c9d1d9");
-      ctx.restore();
+      octicon(ctx, "gear-24", cx0 + cardW - 24, hy, GEAR, "#c9d1d9");
       for (const k of campaigns) {
-        const pop = Math.max(0, 1 - (t - k.evolvedAt) / 1600),
-          vx = cx0 + cardW - 14,
+        const vx = cx0 + cardW - 14,
           vt = `v${k.v}`;
-        octicon(ctx, "workflow-16", cx0 + 20, k.y, ICON, k.c);
+        octicon(ctx, "workflow-16", cx0 + 20, k.y, ICON, k.focus ? ACC : "#6e7681");
         ctx.textAlign = "left";
-        ctx.font = `500 16px ${font("mono")}`;
-        ctx.fillStyle = "#e6edf3";
+        ctx.font = `${k.focus ? 600 : 500} 16px ${font("mono")}`;
+        ctx.fillStyle = k.focus ? "#f0f6fc" : "#9198a1";
         ctx.fillText(k.name, cx0 + 36, k.y + 1);
         ctx.font = `600 13px ${font("mono")}`;
         const vw = ctx.measureText(vt).width;
-        if (pop > 0) {
-          ctx.globalAlpha = pop;
-          ctx.fillStyle = "#56d4dd";
+        if (k.focus) {
+          ctx.fillStyle = ACC;
           ctx.beginPath();
           ctx.roundRect(vx - vw - 7, k.y - 9, vw + 14, 18, 9);
           ctx.fill();
-          ctx.globalAlpha = 1;
         }
         ctx.textAlign = "right";
-        ctx.fillStyle = pop > 0.5 ? "#0d1117" : "#9198a1";
+        ctx.fillStyle = k.focus ? "#0d1117" : "#6e7681";
         ctx.fillText(vt, vx, k.y + 1);
       }
       ctx.textAlign = "center";
-      ctx.font = `600 16px ${font("mono")}`;
-      const sw = 22 + ctx.measureText("success").width,
-        sx = C.x - sw / 2,
-        sy = C.y + RY + 30;
-      octicon(ctx, "north-star-16", sx + 8, sy, ICON, "#9198a1");
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#9198a1";
-      ctx.fillText("success", sx + 22, sy);
-      ctx.textAlign = "center";
-      const rate = recent.length ? Math.round((100 * recent.reduce((a, b) => a + b, 0)) / recent.length) : 0;
-      ctx.fillStyle = recent.length ? "#e6edf3" : "#6e7681";
       ctx.font = `800 40px ${font("display")}`;
-      ctx.fillText(recent.length ? `${rate}%` : "—", C.x, sy + 40);
+      ctx.fillStyle = done >= TOTAL ? GREEN : done ? "#e6edf3" : "#6e7681";
+      const sy = C.y + RY + 30;
+      ctx.fillText(`${done} / ${TOTAL}`, C.x, sy);
+      ctx.font = `500 15px ${font("mono")}`;
+      ctx.fillStyle = "#9198a1";
+      ctx.fillText("enrolled repos on Repo Assist v2", C.x, sy + 34);
+    };
+    const SAY = [
+      "Review: Repo Assist v2 is highlighted in the control repo; every repo in the five enrolled orgs is still grey and @labs is marked not enrolled. 0 of 42 repos.",
+      "Limited live: workers travel along each enrolled org's spoke to one pilot repo, which turns green. 5 of 42 repos.",
+      "Scheduled live: workers fill every enrolled cluster until all five orgs turn green; @labs stays grey. 42 of 42 repos.",
+    ];
+    let anim = false;
+    const show = (s, animate) => {
+      cur = s;
+      anim = animate && !CracktroDeck.reducedMotion();
+      el = anim ? 0 : Infinity;
+      t0 = null;
+      rungs.forEach((r, i) => {
+        r.classList.toggle("on", i === s);
+        r.classList.toggle("done", i < s);
+      });
+      draw();
     };
     slides.push({
       group: "cao",
       notes:
-        "What: An illustrative, simulated campaign network, not operational data; gh cao, Central Agentic Ops, is a GitHub Next research prototype whose interfaces may change. A control repository lists campaigns from a catalog, such as Dependabot and Repo Assist. Each sends bounded one-target workers through enrolled orgs' scoped spokes; @labs is not enrolled, so never connects. Results stay in target repositories.\nWhy: One place to discover, cap and dispatch fleet work, with staged rollout from review to scheduled live.\nWhen: Relevant when one change must reach many organisations with controlled risk.",
-      enter() {
-        repos.forEach(p => (p.state = 0));
-        orgs.forEach(o => (o.heat = 0));
-        campaigns.forEach(k => Object.assign(k, { v: 1, got: 0, fire: 0, evolvedAt: -1e9, hold: 0 }));
-        packets = [];
-        recent = [];
-        t0 = 0;
-        stage = 0;
-        kick = 0;
-        turn = volley = 0;
-        shooter = null;
-        stages.forEach((s, i) => s.classList.toggle("on", i === 0));
+        "What: An illustrative fleet, not operational data; gh cao, Central Agentic Ops, is a GitHub Next research prototype whose interfaces may change. A control repository governs reviewed campaign manifests, such as Repo Assist v2. A new version starts in review, where nothing runs, moves to limited live with dispatch capped to one pilot repo per enrolled org, then to scheduled live across every enrolled repo. @labs is not enrolled, so it is never touched; results stay in the target repositories.\nWhy: One reviewed place to promote a change across many organisations in stages, so a bad version stops at a handful of pilots instead of the whole fleet.\nWhen: Relevant when one change must reach many organisations with controlled risk; the next slide opens a campaign to show how it picks one target per worker.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, false);
+      },
+      steps: () => [cur, LAST],
+      onNext() {
+        if (cur >= LAST) return false;
+        show(cur + 1, true);
+        return true;
+      },
+      onPrev() {
+        if (cur <= 0) return false;
+        show(cur - 1, false);
+        return true;
+      },
+      describe: k => SAY[Math.max(0, Math.min(LAST, k))],
+      still() {
+        show(LAST, false);
       },
       tick(t) {
-        if (!t0) {
-          t0 = last = t;
-          nextShot = t + 500;
+        if (!anim) return;
+        t0 ??= t;
+        el = t - t0;
+        if (el > 1300 + DUR) {
+          anim = false;
+          el = Infinity;
         }
-        const dt = Math.min(50, t - last);
-        last = t;
-        kick *= Math.exp(-dt / 600);
-        spin += dt * (0.0014 + 0.008 * kick);
-        for (const o of orgs) o.heat *= Math.exp(-dt / 600);
-        for (const k of campaigns) k.fire *= Math.exp(-dt / 300);
-        for (const p of repos) if (p.state >= 2 && t - p.t > 2600) p.state = 0;
-        if (t >= nextShot) {
-          if (!volley) {
-            shooter = null;
-            for (let i = 0; i < campaigns.length && !shooter; i++) {
-              const k = campaigns[turn++ % campaigns.length];
-              if (t >= k.hold) shooter = k;
-            }
-            volley = shooter ? Math.max(1, Math.round((2 + Math.random() * 3) * shooter.rate)) : 0;
-          }
-          const idle = repos.filter(p => p.state === 0);
-          if (shooter && t >= shooter.hold && idle.length) {
-            const p = idle[(Math.random() * idle.length) | 0];
-            p.state = 1;
-            p.camp = shooter;
-            shooter.fire = 1;
-            packets.push({ k: shooter, v: shooter.v, p, r: route(p), u: 0, work: 0 });
-            nextShot = --volley ? t + 70 : t + 150 + Math.random() * 120;
-          } else {
-            volley = 0;
-            nextShot = t + 120;
-          }
-        }
-        for (const q of packets) {
-          if (q.u < 1) {
-            q.u = Math.min(1, q.u + dt / (220 + q.r.L * 0.9));
-            if (Math.abs(q.r.L * ease(q.u) - q.r.dOrg) < 24) q.p.o.heat = Math.max(q.p.o.heat, 0.9);
-            if (q.u >= 1) q.work = 200 + Math.random() * 600;
-            continue;
-          }
-          if ((q.work -= dt) > 0) continue;
-          q.fail = Math.random() < failP(q.v);
-          q.p.state = q.fail ? 3 : 2;
-          q.p.t = t;
-          q.done = true;
-          recent.push(q.fail ? 0 : 1);
-          if (recent.length > 24) recent.shift();
-          if (q.v === q.k.v && ++q.k.got >= 8 + 5 * q.k.v) evolve(q.k, t);
-        }
-        packets = packets.filter(q => !q.done);
-        const st = Math.min(2, Math.min(...campaigns.map(k => k.v)) - 1);
-        if (st !== stage) {
-          stage = st;
-          stages.forEach((e, i) => e.classList.toggle("on", i === st));
-        }
-        draw(t);
+        draw();
       },
       el: h(
         "section",
-        { class: "slide", "--lg": "#56d4dd" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · campaigns"), h("h2", {}, letters("Centralized "), letters("campaigns", "l-grad"))),
+        { class: "slide cc", "--lg": ACC },
         h(
           "div",
-          { class: "cao-steps" },
-          steps.map(([n, b, s, c], i) => h("div", { class: "cao-step", "--i": i, "--c": c }, h("i", {}, n), h("b", {}, b), h("span", {}, s)))
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "gh cao · campaigns", h("span", { class: "sx-tag" }, "RESEARCH PROTOTYPE · ILLUSTRATIVE FLEET")),
+          h("h2", {}, letters("One control repo rolls each campaign out "), letters("to every enrolled org", "l-grad"))
         ),
-        cv,
-        h("div", { class: "rollout" }, stages[0], h("s", {}, "→"), stages[1], h("s", {}, "→"), stages[2])
+        h("div", { class: "cao-steps" }, rungs),
+        cv
       ),
     });
   }
@@ -26926,11 +27485,7 @@
     svg.setAttribute("viewBox", "0 0 1920 1080");
     const x0 = 590,
       x1 = 860;
-    svg.innerHTML =
-      `<rect class="dw-bd" x="100" y="318" width="1720" height="694" rx="24"/>` +
-      workers.map((_, i) => `<path class="dw-w" d="M ${x0} ${rowY(i)} C ${x0 + 130} ${rowY(i)} ${x1 - 130} ${wkY(i)} ${x1} ${wkY(i)}"/>`).join("") +
-      `<path class="dw-lk" d="M 1300 ${wkY(0)} L 1360 ${wkY(0)}"/>` +
-      workers.map(() => `<circle class="dw-pk" r="8" cx="${x0}" cy="0"/>`).join("");
+    svg.replaceChildren(...deckChildren([[[svgElement("rect", { class: "dw-bd", x: "100", y: "318", width: "1720", height: "694", rx: "24" }), workers.map((_, i) => svgElement("path", { class: "dw-w", d: "M " + String(x0) + " " + String(rowY(i)) + " C " + String(x0 + 130) + " " + String(rowY(i)) + " " + String(x1 - 130) + " " + String(wkY(i)) + " " + String(x1) + " " + String(wkY(i)) }))], svgElement("path", { class: "dw-lk", d: "M 1300 " + String(wkY(0)) + " L 1360 " + String(wkY(0)) })], workers.map(() => svgElement("circle", { class: "dw-pk", r: "8", cx: String(x0), cy: "0" }))]));
     const paths = [...svg.querySelectorAll(".dw-w")],
       packets = [...svg.querySelectorAll(".dw-pk")];
     const CUT = [
@@ -27248,7 +27803,10 @@
     });
   }
 
-  // Session data lake: with explicit opt-in, each run's unified session (aw_session.jsonl) passes a redaction gate, is projected into typed events and lands in immutable Parquet partitions behind a generation pointer, queryable with DuckDB or ADX; the dashboard store stays separate
+  // Session data lake: an illustrative boundary map in four steps. Twelve runs each write one unified session
+  // (aw_session.jsonl); an opt-in gate drops repos that never opted in and redacts secrets; survivors land as a new
+  // immutable Parquet generation published by one pointer flip, while the old generation stays untouched; at the Peak a
+  // session tries to reach the dashboard store and stops at the wall: there is no automatic join (gh cao research prototype)
   {
     resetIndex();
     const NS = "http://www.w3.org/2000/svg";
@@ -27258,87 +27816,156 @@
       if (text != null) e.textContent = text;
       return e;
     };
-    const svg = s("svg", { class: "lake-svg", viewBox: "0 0 1700 660" });
-    const Y = 210,
-      X = [130, 480, 830, 1180, 1540];
-    const STAGES = [
-      ["Runs", "aw_session.jsonl", "#56d4dd"],
-      ["Gate", "opt-in · redact · scope", "#56d4dd"],
-      ["Project", "typed events · trace.tsp", "#56d4dd"],
-      ["Parquet", "immutable · Zstandard", "#56d4dd"],
-      ["Query", "DuckDB · ADX tables", "#56d4dd"],
-    ];
-    svg.append(s("line", { x1: X[0], y1: Y, x2: X[4], y2: Y, class: "lake-rail" }));
-    const boxes = STAGES.map(([t, sub, c], i) => {
-      const g = s("g", { class: "lake-stage", style: `--c:${c};--i:${i}` });
-      g.append(s("rect", { x: X[i] - 130, y: Y - 120, width: 260, height: 240, rx: 18 }), s("text", { x: X[i], y: Y - 70, class: "lake-t" }, t), s("text", { x: X[i], y: Y - 38, class: "lake-s" }, sub));
+    const DROP = [2, 7, 10],
+      RED = [1, 5, 9],
+      N = 12,
+      KEPT = N - DROP.length;
+    const svg = s("svg", { class: "lake-svg", viewBox: "0 0 1700 540", role: "img" });
+    const zone = (x, w, t, sub, extra = "") => {
+      const g = s("g", { class: `lake-zone ${extra}` });
+      g.append(s("rect", { x, y: 20, width: w, height: 450, rx: 20 }), s("text", { x: x + w / 2, y: 70, class: "lake-t" }, t), s("text", { x: x + w / 2, y: 102, class: "lake-s" }, sub));
       svg.append(g);
       return g;
-    });
-    const stat = X.map(x => {
-      const e = s("text", { x, y: Y + 160, class: "lake-n" }, "");
+    };
+    const zA = zone(20, 360, "Runs", "aw_session.jsonl each");
+    const zB = zone(450, 310, "Gate", "opt-in · redact");
+    zB.append(s("rect", { x: 528, y: 132, width: 16, height: 316, rx: 8, class: "lake-bar" }));
+    const zC = zone(830, 430, "Immutable generation", "Parquet · write once");
+    const slot = q => [1080 + (q % 3) * 48 + 20, 160 + Math.floor(q / 3) * 52 + 20];
+    for (let q = 0; q < 9; q++) {
+      zC.append(s("rect", { x: 870 + (q % 3) * 48, y: 160 + Math.floor(q / 3) * 52, width: 40, height: 40, rx: 6, class: "lake-slot old" }));
+      zC.append(s("rect", { x: 1080 + (q % 3) * 48, y: 160 + Math.floor(q / 3) * 52, width: 40, height: 40, rx: 6, class: "lake-slot" }));
+    }
+    const g42 = s("text", { x: 938, y: 340, class: "lake-gl" }, "gen 42 · sealed");
+    const g43 = s("text", { x: 1148, y: 340, class: "lake-gl" }, "gen 43");
+    const ptr = s("text", { x: 1045, y: 410, class: "lake-ptr" }, "");
+    zC.append(g42, g43, ptr);
+    const zD = zone(1400, 290, "Dashboards", "separate store", "dash");
+    [70, 120, 92].forEach((hh, i) => zD.append(s("rect", { x: 1480 + i * 50, y: 330 - hh, width: 32, height: hh, rx: 4, class: "lake-dbar" })));
+    zD.append(s("text", { x: 1545, y: 400, class: "lake-s" }, "minimized run"), s("text", { x: 1545, y: 426, class: "lake-s" }, "records only"));
+    const wall = s("line", { x1: 1330, y1: 20, x2: 1330, y2: 470, class: "lake-wall" });
+    const xm = s("text", { x: 1330, y: 245, class: "lake-xm" }, "✕");
+    const xl = s("text", { x: 1330, y: 510, class: "lake-x" }, "no automatic join");
+    const ghost = s("circle", { r: 18, cx: 1240, cy: 245, class: "lake-ghost" });
+    svg.append(wall, ghost, xm, xl);
+    const cnt = [200, 605, 1045].map(x => {
+      const e = s("text", { x, y: 510, class: "lake-n" }, "");
       svg.append(e);
       return e;
     });
-    // live detail lines inside the Runs, Gate and Project boxes
-    const live = [0, 1, 2].map(i => {
-      const e = s("text", { x: X[i], y: Y + 62, class: "lake-l" }, "");
-      svg.append(e);
-      return e;
-    });
-    const RUNS = ["issue-triage", "ci-doctor", "daily-report", "repo-assist", "docs-sync", "pr-review"];
-    const EVENTS = ["turn · tool_call · tokens", "tool_call · denial · turn", "turn · tokens · model"];
-    // Parquet partitions: a 4x2 shelf of blocks inside the Parquet box
-    const parts = [];
-    for (let r = 0; r < 2; r++)
-      for (let c = 0; c < 4; c++) {
-        const b = s("rect", { x: X[3] - 96 + c * 50, y: Y + 6 + r * 34, width: 42, height: 26, rx: 4, class: "lake-part" });
-        svg.append(b);
-        parts.push(b);
-      }
-    const gen = s("text", { x: X[3], y: Y + 98, class: "lake-gen" }, "");
-    svg.append(gen);
-    const QUERIES = ["p95 tokens by engine", "tool calls per run", "denied tools by repo", "turns by workflow"];
-    const qline = s("text", { x: X[4], y: Y + 30, class: "lake-q" }, "");
-    const qres = s("text", { x: X[4], y: Y + 66, class: "lake-r" }, "");
-    svg.append(qline, qres);
-    // The dashboard store: a separate, minimized operational database with no automatic join to the lake
-    const store = s("g", { class: "lake-store" });
-    store.append(
-      s("rect", { x: 580, y: 500, width: 500, height: 120, rx: 18 }),
-      s("text", { x: 830, y: 548, class: "lake-t sm" }, "Dashboard store · PostgreSQL"),
-      s("text", { x: 830, y: 584, class: "lake-s" }, "minimized campaign and run records"),
-      s("path", { d: `M1080 560 H${X[4]} V${Y + 120}`, class: "lake-wall" }),
-      s("text", { x: 1320, y: 546, class: "lake-x" }, "✕ no automatic join")
-    );
-    svg.append(store);
-    const dots = s("g", {});
-    svg.append(dots);
+    const dots = [];
+    for (let i = 0; i < N; i++) {
+      const g = s("g", { class: "lake-dot" }),
+        mk = s("text", { x: 0, y: 0 }, "");
+      g.append(s("circle", { r: 16, cx: 0, cy: 0 }), mk);
+      svg.append(g);
+      const d = DROP.indexOf(i),
+        q = i - DROP.filter(j => j < i).length;
+      dots.push({ g, mk, i, drop: d >= 0, red: RED.includes(i), d, q, x: 0, y: 0, from: [0, 0], set: false });
+    }
+    const pos = (p, k) => {
+      if (k === 0) return [110 + (p.i % 3) * 90, 170 + Math.floor(p.i / 3) * 80];
+      if (p.drop) return [486, 200 + p.d * 90];
+      if (k === 1) return [690, 152 + p.q * 36];
+      return slot(p.q);
+    };
+    const look = (p, k) => {
+      const cls = k >= 1 && p.drop ? "drop" : k >= 1 && p.red ? "red" : "";
+      p.g.setAttribute("class", `lake-dot ${cls}`);
+      p.mk.textContent = cls === "drop" ? "✕" : cls === "red" ? "▒" : "";
+    };
+    const place = (p, x, y) => {
+      p.x = x;
+      p.y = y;
+      p.g.setAttribute("transform", `translate(${x} ${y})`);
+    };
+    const MSG = [
+      "Every run writes one session file, and none leaves by default",
+      "Only opted-in repos pass the gate, and secrets are redacted on the way",
+      "Survivors land as a new immutable generation, published by one pointer flip",
+      "Sessions land redacted and immutable, walled off from the dashboards",
+    ];
+    const ARIA = [
+      "Illustrative: 12 runs, each with one session file, none collected yet.",
+      "Illustrative: the gate drops 3 sessions from repos that did not opt in and redacts secrets in 3 more; 9 pass.",
+      "Illustrative: the 9 sessions become generation 43, a new immutable Parquet generation; the pointer flips from 42 to 43 and generation 42 is untouched.",
+      "Illustrative: a session heading for the dashboard store stops at the wall; there is no automatic join between the lake and the dashboard store.",
+    ];
+    const CNT = [
+      ["12 session files", "", ""],
+      ["12 session files", "3 dropped · 3 redacted", ""],
+      ["12 session files", "3 dropped · 3 redacted", "9 sessions · gen 43"],
+      ["12 session files", "3 dropped · 3 redacted", "9 sessions · gen 43"],
+    ];
+    const LAST = 3;
+    const msg = h("div", { class: "lake-msg" }, "");
     const el = h(
       "section",
       { class: "slide lake", "--lg": "#56d4dd" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · every run, one queryable history"), h("h2", {}, letters("Session "), letters("data lake", "l-grad"))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · research prototype · session data lake"), h("h2", {}, letters("Sessions land redacted and immutable, "), h("br"), letters("walled off from the dashboards", "l-grad"))),
+      msg,
       h("div", { class: "lake-wrap" }, svg),
-      h("div", { class: "lake-foot" }, h("span", {}, "private"), h("span", {}, "default off"), h("span", {}, "separately approved"), h("span", {}, "atomic generation pointer"))
+      h("div", { class: "lake-foot" }, h("b", {}, "ILLUSTRATIVE"), h("span", {}, "12 simulated runs · synthetic counts"), h("span", {}, "capture default off"), h("span", {}, "separately approved"))
     );
     const ease = aw.ease;
-    const lerp = (a, b, u) => a + (b - a) * ease(Math.min(1, Math.max(0, u)));
-    let t0 = 0,
-      last = 0,
-      next = 0,
-      packs = [],
-      n = { runs: 0, red: 0, drop: 0, ev: 0, ses: 0, part: 0, g: 41, q: 0 },
-      nextQ = 0,
-      flash = {};
-    const glow = (i, t) => (flash[i] = t);
-    const write = () => {
-      stat[0].textContent = `${n.runs} sessions`;
-      stat[1].textContent = `${n.red} redacted · ${n.drop} out of scope`;
-      stat[2].textContent = `${n.ev.toLocaleString("en-US")} events`;
-      stat[3].textContent = `${n.part} partition${n.part === 1 ? "" : "s"}`;
-      gen.textContent = `generation → ${n.g}`;
+    let step = 0,
+      t1 = null,
+      busy = false;
+    const frame = u => {
+      let pending = false;
+      dots.forEach((p, n) => {
+        const [tx, ty] = pos(p, Math.min(step, 2)),
+          v = Math.min(1, Math.max(0, (u - n * 70) / 900)),
+          e = ease(v);
+        if (v < 1) pending = true;
+        place(p, p.from[0] + (tx - p.from[0]) * e, p.from[1] + (ty - p.from[1]) * e);
+        look(p, v >= 0.6 ? step : step - 1);
+      });
+      const live = step === 2 && pending;
+      ptr.textContent = step < 2 ? "readers → gen 42" : live ? "writing gen 43…" : "readers → gen 43";
+      g43.textContent = step < 2 ? "gen 43" : live ? "gen 43 · writing" : "gen 43 · sealed";
+      g42.setAttribute("class", `lake-gl${step < 2 || live ? " cur" : ""}`);
+      g43.setAttribute("class", `lake-gl${step >= 2 && !live ? " cur" : ""}`);
+      if (step === LAST) {
+        const w = Math.min(1, u / 1400),
+          x = w < 0.55 ? 1240 + 66 * ease(w / 0.55) : 1306 - 36 * ease((w - 0.55) / 0.45);
+        ghost.setAttribute("cx", x);
+        el.classList.toggle("hit", w >= 0.5);
+        if (w < 1) pending = true;
+      } else el.classList.remove("hit");
+      return pending;
+    };
+    const show = (k, instant) => {
+      step = Math.max(0, Math.min(LAST, k));
+      const inst = !!instant || CracktroDeck.reducedMotion();
+      dots.forEach(p => {
+        if (inst || !p.set) {
+          p.set = true;
+          p.from = pos(p, Math.min(step, 2));
+        } else p.from = [p.x, p.y];
+      });
+      [zA, zB, zC].forEach((z, i) => {
+        z.classList.toggle("on", step >= i);
+        z.classList.toggle("now", step === i);
+      });
+      zD.classList.toggle("on", step === LAST);
+      el.classList.toggle("peak", step === LAST);
+      cnt.forEach((c, i) => (c.textContent = CNT[step][i]));
+      svg.setAttribute("aria-label", ARIA[step]);
+      msg.textContent = MSG[step];
+      msg.classList.remove("in");
+      if (!inst) {
+        void msg.offsetWidth;
+        msg.classList.add("in");
+      }
+      t1 = null;
+      busy = frame(inst ? Infinity : 0);
+      if (inst) return;
+      if (step === LAST) sfx.notify(false);
+      else if (step) sfx.pop(step * 2);
     };
     slides.push({
+      id: "session-data-lake",
       group: "cao",
       evidence: {
         kind: "markdown",
@@ -27359,101 +27986,34 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521",
       },
       notes:
-        "What: An illustrative, simulated flow with synthetic counts; gh cao is a research prototype. Each gh-aw run writes one session file of prompts, tool calls and tokens. Capture is off by default and separately approved. A gate drops out-of-scope repositories and redacts sensitive fields; the rest becomes immutable Parquet partitions, published atomically so readers see complete snapshots.\nWhy: Fleet questions need session detail, but sessions are sensitive, so collection is opt-in and minimized. The dashboard's PostgreSQL store stays separate, with no automatic join.\nWhen: Consider it when aggregate metrics can't explain agent behaviour.",
-      enter() {
-        t0 = 0;
-        packs.forEach(p => p.els.forEach(e => e.remove()));
-        packs = [];
-        n = { runs: 0, red: 0, drop: 0, ev: 0, ses: 0, part: 0, g: 41, q: 0 };
-        parts.forEach(b => b.classList.remove("on", "new"));
-        qline.textContent = qres.textContent = "";
-        live.forEach(l => (l.textContent = ""));
-        flash = {};
-        write();
+        "What: An illustrative, simulated flow with synthetic counts; gh cao is a research prototype. Each gh-aw run writes one unified session file of prompts, tool calls and tokens. Capture is off by default and separately approved. A gate drops repositories that never opted in and redacts secrets; the rest land as a new immutable Parquet generation, published by one pointer flip so readers only ever see complete snapshots. The Peak is the wall: the dashboard store stays separate, with no automatic join.\nWhy: Fleet questions need session detail, but sessions are sensitive, so collection is opt-in, minimized and kept apart from everyday dashboards.\nWhen: Consider it when aggregate metrics can't explain agent behaviour.",
+      enter(dir) {
+        dots.forEach(p => (p.set = false));
+        show(dir < 0 ? LAST : 0, true);
+      },
+      steps: () => [step, LAST],
+      still() {
+        dots.forEach(p => (p.set = false));
+        show(LAST, true);
+      },
+      onNext() {
+        if (busy) {
+          busy = frame(Infinity);
+          return true;
+        }
+        if (step >= LAST) return false;
+        show(step + 1);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1, true);
+        return true;
       },
       tick(t) {
-        if (!t0) ((t0 = last = t), (next = t + 400), (nextQ = t + 4200));
-        last = t;
-        if (t >= next) {
-          next = t + 520 + Math.random() * 260;
-          const red = Math.random() < 0.35,
-            drop = !red && Math.random() < 0.14;
-          const els = [0, 1, 2].map(k => {
-            const c = s("circle", { r: k ? 7 : 11, class: "lake-dot", style: k ? "opacity:0" : "" });
-            dots.append(c);
-            return c;
-          });
-          packs.push({ t0: t, red, drop, els, done: false, y: Y + (Math.random() * 30 - 15) });
-          n.runs++;
-          live[0].textContent = `${RUNS[n.runs % RUNS.length]} · run ${1200 + n.runs}`;
-          glow(0, t);
-          sfx.key(0.5);
-        }
-        for (const p of packs) {
-          const a = t - p.t0;
-          const [d0, d1, d2] = p.els;
-          let x;
-          if (a < 900) x = lerp(X[0], X[1], a / 900);
-          else if (a < 1300) {
-            x = X[1];
-            if (!p.gated && a >= 1050) {
-              p.gated = true;
-              glow(1, t);
-              if (p.red) (n.red++, d0.classList.add("red"));
-              if (p.drop) (n.drop++, d0.classList.add("drop"));
-              live[1].textContent = p.drop ? "✕ repo not opted in" : p.red ? "▒ secrets redacted" : "✓ in scope";
-              live[1].setAttribute("class", `lake-l${p.drop ? " no" : p.red ? " red" : ""}`);
-            }
-          } else if (p.drop) {
-            x = X[1];
-            d0.style.opacity = String(Math.max(0, 1 - (a - 1300) / 400));
-            if (a > 1700) p.done = true;
-          } else if (a < 2100) x = lerp(X[1], X[2], (a - 1300) / 800);
-          else if (a < 2400) {
-            x = X[2];
-            if (!p.split && a >= 2250) {
-              p.split = true;
-              glow(2, t);
-              n.ev += 40 + ((Math.random() * 80) | 0);
-              live[2].textContent = EVENTS[n.ev % EVENTS.length];
-              [d1, d2].forEach(d => (d.style.opacity = "1"));
-              d0.setAttribute("r", 7);
-            }
-          } else if (a < 3200) x = lerp(X[2], X[3], (a - 2400) / 800);
-          else {
-            x = X[3];
-            p.done = true;
-            n.ses++;
-            glow(3, t);
-            if (n.ses % 3 === 0) {
-              const b = parts[n.part % parts.length];
-              if (n.part && n.part % parts.length === 0) parts.forEach(q => q.classList.remove("on"));
-              parts.forEach(q => q.classList.remove("new"));
-              b.classList.add("on", "new");
-              n.part++;
-              n.g++;
-              sfx.pop(n.part);
-            }
-          }
-          const spread = p.split ? Math.min(1, (a - 2250) / 300) * 26 : 0;
-          [d0, d1, d2].forEach((d, k) => {
-            d.setAttribute("cx", x - (k ? 14 * k : 0) * (p.split ? 1 : 0));
-            d.setAttribute("cy", p.y + (k === 1 ? -spread : k === 2 ? spread : 0));
-          });
-        }
-        packs = packs.filter(p => {
-          if (p.done) p.els.forEach(e => e.remove());
-          return !p.done;
-        });
-        if (t >= nextQ && n.part) {
-          nextQ = t + 3400;
-          qline.textContent = QUERIES[n.q++ % QUERIES.length];
-          qres.textContent = `→ ${(n.ses * 37 + 214).toLocaleString("en-US")} rows · gen ${n.g}`;
-          glow(4, t);
-          sfx.notify(false);
-        }
-        boxes.forEach((b, i) => b.classList.toggle("hot", t - (flash[i] || -1e9) < 260));
-        write();
+        if (!busy) return;
+        if (t1 === null) t1 = t;
+        busy = frame(t - t1);
       },
       el,
     });
@@ -27726,33 +28286,60 @@
     const rt = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     rt.setAttribute("class", "cn-rt");
     rt.setAttribute("viewBox", "0 0 450 520");
-    rt.innerHTML = `
-      <path class="e r" id="cnRead" d="M150 100 C150 190 98 210 98 300"/>
-      <path class="e p" id="cnProp" d="M195 410 H255"/>
-      <path class="e w" id="cnWrite" d="M352 300 C352 210 300 190 300 100"/>
-      <rect class="box pv" x="70" y="0" width="310" height="100" rx="18" style="--k:var(--pc)"/>
-      <text class="t pvt" x="225" y="46" text-anchor="middle"></text>
-      <text class="s" x="225" y="76" text-anchor="middle"></text>
-      <text class="m" x="20" y="196" style="fill:var(--r)">read</text>
-      <text class="m" x="430" y="196" text-anchor="end" style="fill:var(--w)">write</text>
-      <text class="m" x="225" y="438" text-anchor="middle" style="fill:#9198a1;font-size:12px">propose</text>
-      <rect class="box ag" x="0" y="300" width="195" height="220" rx="18" style="--k:var(--r)"/>
-      <text class="t" x="20" y="340">Agent</text>
-      <text class="s" x="20" y="366">sandbox</text>
-      <text class="m tl" x="20" y="404" style="fill:var(--r)"></text>
-      <text class="m tl" x="20" y="430" style="fill:var(--r)"></text>
-      <text class="s cnt" x="20" y="472"></text>
-      <text class="s" x="20" y="500">no writer secret</text>
-      <rect class="box so" x="255" y="300" width="195" height="220" rx="18" style="--k:var(--w)"/>
-      <text class="t" x="275" y="340">Safe outputs</text>
-      <text class="s" x="275" y="366">separate job</text>
-      <text class="m fx" x="275" y="404" style="fill:var(--w)"></text>
-      <text class="m fx" x="275" y="430" style="fill:var(--w)"></text>
-      <text class="s" x="275" y="472">writer secret</text>
-      <text class="s" x="275" y="500" style="fill:var(--w)">staged · max 1</text>
-      <circle class="pk" r="9" style="fill:var(--r);filter:drop-shadow(0 0 8px color-mix(in srgb, var(--r) 33%, transparent))"/>
-      <circle class="pk" r="9" style="fill:#f0f6fc;filter:drop-shadow(0 0 8px #f0f6fc55)"/>
-      <circle class="pk" r="9" style="fill:var(--w);filter:drop-shadow(0 0 8px color-mix(in srgb, var(--w) 33%, transparent))"/>`;
+    rt.replaceChildren(...deckChildren([
+      "\n      ",
+      svgElement("path", { class: "e r", id: "cnRead", d: "M150 100 C150 190 98 210 98 300" }),
+      "\n      ",
+      svgElement("path", { class: "e p", id: "cnProp", d: "M195 410 H255" }),
+      "\n      ",
+      svgElement("path", { class: "e w", id: "cnWrite", d: "M352 300 C352 210 300 190 300 100" }),
+      "\n      ",
+      svgElement("rect", { class: "box pv", x: "70", y: "0", width: "310", height: "100", rx: "18", style: "--k:var(--pc)" }),
+      "\n      ",
+      svgElement("text", { class: "t pvt", x: "225", y: "46", "text-anchor": "middle" }),
+      "\n      ",
+      svgElement("text", { class: "s", x: "225", y: "76", "text-anchor": "middle" }),
+      "\n      ",
+      svgElement("text", { class: "m", x: "20", y: "196", style: "fill:var(--r)" }, "read"),
+      "\n      ",
+      svgElement("text", { class: "m", x: "430", y: "196", "text-anchor": "end", style: "fill:var(--w)" }, "write"),
+      "\n      ",
+      svgElement("text", { class: "m", x: "225", y: "438", "text-anchor": "middle", style: "fill:#9198a1;font-size:12px" }, "propose"),
+      "\n      ",
+      svgElement("rect", { class: "box ag", x: "0", y: "300", width: "195", height: "220", rx: "18", style: "--k:var(--r)" }),
+      "\n      ",
+      svgElement("text", { class: "t", x: "20", y: "340" }, "Agent"),
+      "\n      ",
+      svgElement("text", { class: "s", x: "20", y: "366" }, "sandbox"),
+      "\n      ",
+      svgElement("text", { class: "m tl", x: "20", y: "404", style: "fill:var(--r)" }),
+      "\n      ",
+      svgElement("text", { class: "m tl", x: "20", y: "430", style: "fill:var(--r)" }),
+      "\n      ",
+      svgElement("text", { class: "s cnt", x: "20", y: "472" }),
+      "\n      ",
+      svgElement("text", { class: "s", x: "20", y: "500" }, "no writer secret"),
+      "\n      ",
+      svgElement("rect", { class: "box so", x: "255", y: "300", width: "195", height: "220", rx: "18", style: "--k:var(--w)" }),
+      "\n      ",
+      svgElement("text", { class: "t", x: "275", y: "340" }, "Safe outputs"),
+      "\n      ",
+      svgElement("text", { class: "s", x: "275", y: "366" }, "separate job"),
+      "\n      ",
+      svgElement("text", { class: "m fx", x: "275", y: "404", style: "fill:var(--w)" }),
+      "\n      ",
+      svgElement("text", { class: "m fx", x: "275", y: "430", style: "fill:var(--w)" }),
+      "\n      ",
+      svgElement("text", { class: "s", x: "275", y: "472" }, "writer secret"),
+      "\n      ",
+      svgElement("text", { class: "s", x: "275", y: "500", style: "fill:var(--w)" }, "staged · max 1"),
+      "\n      ",
+      svgElement("circle", { class: "pk", r: "9", style: "fill:var(--r);filter:drop-shadow(0 0 8px color-mix(in srgb, var(--r) 33%, transparent))" }),
+      "\n      ",
+      svgElement("circle", { class: "pk", r: "9", style: "fill:#f0f6fc;filter:drop-shadow(0 0 8px #f0f6fc55)" }),
+      "\n      ",
+      svgElement("circle", { class: "pk", r: "9", style: "fill:var(--w);filter:drop-shadow(0 0 8px color-mix(in srgb, var(--w) 33%, transparent))" }),
+    ]));
     const [pvName, pvHost] = rt.querySelectorAll("text");
     const toolEls = rt.querySelectorAll(".tl"),
       fxEls = rt.querySelectorAll(".fx"),
@@ -27926,23 +28513,24 @@
     sv.setAttribute("viewBox", "0 0 1700 560");
     sv.setAttribute("role", "img");
     // data-on: first step lit; data-off: step it dims again; data-d: reveal delay (s) when arriving at step 2
-    const card = (x, y, w, hh, title, rows, on, extra = "") =>
-      `<g class="hot" data-on="${on}"${extra}><rect class="bx" x="${x}" y="${y}" width="${w}" height="${hh}" rx="14"/>` +
-      `<text class="t" x="${x + 22}" y="${y + 40}">${title}</text>` +
-      rows.map(([k, v], i) => `<text x="${x + 22}" y="${y + 80 + i * 32}">${k ? `${k}  ` : ""}<tspan class="v">${v}</tspan></text>`).join("") +
-      "</g>";
-    const wire = (d, on, delay) => `<path class="azc-w" pathLength="1" d="${d}" data-w="${on}" data-d="${delay}"/>`;
-    const check = (y, label, d) => `<g class="azc-ck" data-ck="${d}"><text class="m" x="764" y="${y}">✓</text><text class="v" x="794" y="${y}">${label}</text></g>`;
-    sv.innerHTML =
-      `<rect class="azc-fr" x="270" y="16" width="1150" height="262" rx="18" data-fr/>` +
-      `<circle class="azc-pk" r="8" cx="220" cy="160"/>` +
-      `<g data-on="2" data-d="0.15"><text class="k" x="292" y="50" style="fill:#79c0ff">trusted host · exchange runs outside the agent sandbox</text></g>` +
-      // run and service span both routes
-      `<g data-on="0"><rect class="bx" x="0" y="70" width="220" height="450" rx="14"/><text class="t" x="110" y="292" text-anchor="middle">Workflow run</text><text x="110" y="322" text-anchor="middle">agent job</text></g>` +
-      `<g data-on="1"><text class="k" x="110" y="128" text-anchor="middle" style="fill:#79c0ff">id-token: write</text></g>` +
-      `<g data-on="0"><rect class="bx" x="1450" y="70" width="250" height="450" rx="14"/><text class="t" x="1575" y="292" text-anchor="middle">Azure service</text><text x="1575" y="322" text-anchor="middle">model · data · tools</text></g>` +
-      // federated route
-      card(
+    const card = (x, y, w, hh, title, rows, on, extra = {}) =>
+      [[[[startGroup(svgElement("g", { class: "hot", "data-on": String(on), ...(extra) })), svgElement("rect", { class: "bx", x: String(x), y: String(y), width: String(w), height: String(hh), rx: "14" })], svgElement("text", { class: "t", x: String(x + 22), y: String(y + 40) }, title)], rows.map(([k, v], i) => svgElement("text", { x: String(x + 22), y: String(y + 80 + i * 32) }, k ? `${k}  ` : "", svgElement("tspan", { class: "v" }, v)))], endGroup];
+    const wire = (d, on, delay) => svgElement("path", { class: "azc-w", pathLength: "1", d: String(d), "data-w": String(on), "data-d": String(delay) });
+    const check = (y, label, d) => svgElement("g", { class: "azc-ck", "data-ck": String(d) },
+      svgElement("text", { class: "m", x: "764", y: String(y) }, "✓"),
+      svgElement("text", { class: "v", x: "794", y: String(y) }, label)
+    );
+    sv.replaceChildren(...deckChildren([[[[[[[[[[[[[[[[[[[[[svgElement("rect", { class: "azc-fr", x: "270", y: "16", width: "1150", height: "262", rx: "18", "data-fr": "" }), svgElement("circle", { class: "azc-pk", r: "8", cx: "220", cy: "160" })], svgElement("g", { "data-on": "2", "data-d": "0.15" },
+        svgElement("text", { class: "k", x: "292", y: "50", style: "fill:#79c0ff" }, "trusted host · exchange runs outside the agent sandbox")
+      )], svgElement("g", { "data-on": "0" },
+        svgElement("rect", { class: "bx", x: "0", y: "70", width: "220", height: "450", rx: "14" }),
+        svgElement("text", { class: "t", x: "110", y: "292", "text-anchor": "middle" }, "Workflow run"),
+        svgElement("text", { x: "110", y: "322", "text-anchor": "middle" }, "agent job")
+      )], svgElement("g", { "data-on": "1" }, svgElement("text", { class: "k", x: "110", y: "128", "text-anchor": "middle", style: "fill:#79c0ff" }, "id-token: write"))], svgElement("g", { "data-on": "0" },
+        svgElement("rect", { class: "bx", x: "1450", y: "70", width: "250", height: "450", rx: "14" }),
+        svgElement("text", { class: "t", x: "1575", y: "292", "text-anchor": "middle" }, "Azure service"),
+        svgElement("text", { x: "1575", y: "322", "text-anchor": "middle" }, "model · data · tools")
+      )], card(
         300,
         75,
         380,
@@ -27954,12 +28542,10 @@
           ["aud", "api://AzureADTokenExchange"],
         ],
         1
-      ) +
-      `<g class="hot" data-on="2"><rect class="bx" x="740" y="75" width="330" height="170" rx="14"/><text class="t" x="762" y="115">Microsoft Entra ID</text></g>` +
-      check(158, "issuer", 0.4) +
-      check(190, "exact subject", 0.75) +
-      check(222, "audience", 1.1) +
-      card(
+      )], svgElement("g", { class: "hot", "data-on": "2" },
+        svgElement("rect", { class: "bx", x: "740", y: "75", width: "330", height: "170", rx: "14" }),
+        svgElement("text", { class: "t", x: "762", y: "115" }, "Microsoft Entra ID")
+      )], check(158, "issuer", 0.4)], check(190, "exact subject", 0.75)], check(222, "audience", 1.1)], card(
         1120,
         75,
         270,
@@ -27970,19 +28556,15 @@
           ["", "scope …/.default"],
         ],
         2,
-        ' data-d="1.6"'
-      ) +
-      wire("M220 160 H300", 1, 0) +
-      wire("M680 160 H740", 2, 0.1) +
-      wire("M1070 160 H1120", 2, 1.35) +
-      wire("M1390 160 H1450", 2, 1.8) +
-      // stored-secret route
-      `<path class="azc-s" d="M220 440 H300" data-s/><path class="azc-s" d="M680 440 H1450" data-s/>` +
-      `<text class="k" x="1080" y="424" text-anchor="middle" data-s>stored-secret route</text>` +
-      `<g data-on="0" data-off="1"><rect class="bx" x="300" y="365" width="380" height="150" rx="14"/><text class="t" x="322" y="405">Stored client secret</text>` +
-      `<text class="v" x="322" y="445">AZURE_CLIENT_SECRET</text><text x="322" y="477">long-lived · handed to the run</text></g>` +
-      `<g class="azc-x" data-x><line x1="318" y1="380" x2="662" y2="500"/><line x1="318" y1="500" x2="662" y2="380"/>` +
-      `<g transform="rotate(-6 490 440)"><rect x="340" y="416" width="300" height="48" rx="8"/><text x="490" y="447" text-anchor="middle">NO STORED SECRET</text></g></g>`;
+        { "data-d": "1.6" }
+      )], wire("M220 160 H300", 1, 0)], wire("M680 160 H740", 2, 0.1)], wire("M1070 160 H1120", 2, 1.35)], wire("M1390 160 H1450", 2, 1.8)], [svgElement("path", { class: "azc-s", d: "M220 440 H300", "data-s": "" }), svgElement("path", { class: "azc-s", d: "M680 440 H1450", "data-s": "" })]], svgElement("text", { class: "k", x: "1080", y: "424", "text-anchor": "middle", "data-s": "" }, "stored-secret route")], [
+        startGroup(svgElement("g", { "data-on": "0", "data-off": "1" })),
+        svgElement("rect", { class: "bx", x: "300", y: "365", width: "380", height: "150", rx: "14" }),
+        svgElement("text", { class: "t", x: "322", y: "405" }, "Stored client secret"),
+      ]], [svgElement("text", { class: "v", x: "322", y: "445" }, "AZURE_CLIENT_SECRET"), svgElement("text", { x: "322", y: "477" }, "long-lived · handed to the run"), endGroup]], [startGroup(svgElement("g", { class: "azc-x", "data-x": "" })), svgElement("line", { x1: "318", y1: "380", x2: "662", y2: "500" }), svgElement("line", { x1: "318", y1: "500", x2: "662", y2: "380" })]], [svgElement("g", { transform: "rotate(-6 490 440)" },
+        svgElement("rect", { x: "340", y: "416", width: "300", height: "48", rx: "8" }),
+        svgElement("text", { x: "490", y: "447", "text-anchor": "middle" }, "NO STORED SECRET")
+      ), endGroup]]));
     const $$ = sel => [...sv.querySelectorAll(sel)];
     const pk = sv.querySelector(".azc-pk");
     const chip = (t, st) => h("span", { class: st ? "azc-c st" : "azc-c" }, t);
@@ -28116,58 +28698,87 @@
       B2 = 945,
       RX = 425,
       chipY = j => 96 + j * 92;
-    let g = "";
+    let g = [];
     // zones and their trust boundaries
-    g += `<text class="k" x="0" y="32" style="fill:#9198a1">jira · outside</text><text x="0" y="60">imported connector</text>`;
-    g += `<text class="k" x="${RX}" y="32" style="fill:${SKY}">your receiver</text><text x="${RX}" y="60">you deploy it</text>`;
-    g += `<text class="k" x="1000" y="32" style="fill:${BLUE}">your repository</text><text x="1000" y="60">compiled by gh-aw</text>`;
-    [B1, B2].forEach(x => (g += `<path class="ln dash" d="M${x} 0 V600" style="stroke:#3d444d"/>`));
-    g += `<text x="${B1 - 6}" y="626" text-anchor="middle">signature line</text><text x="${B2}" y="626" text-anchor="middle">App token line</text>`;
+    g = [g, [svgElement("text", { class: "k", x: "0", y: "32", style: "fill:#9198a1" }, "jira · outside"), svgElement("text", { x: "0", y: "60" }, "imported connector")]];
+    g = [g, [svgElement("text", { class: "k", x: String(RX), y: "32", style: "fill:" + String(SKY) }, "your receiver"), svgElement("text", { x: String(RX), y: "60" }, "you deploy it")]];
+    g = [g, [svgElement("text", { class: "k", x: "1000", y: "32", style: "fill:" + String(BLUE) }, "your repository"), svgElement("text", { x: "1000", y: "60" }, "compiled by gh-aw")]];
+    [B1, B2].forEach(x => (g = [g, svgElement("path", { class: "ln dash", d: "M" + String(x) + " 0 V600", style: "stroke:#3d444d" })]));
+    g = [g, [svgElement("text", { x: String(B1 - 6), y: "626", "text-anchor": "middle" }, "signature line"), svgElement("text", { x: String(B2), y: "626", "text-anchor": "middle" }, "App token line")]];
     // five deliveries
     DEL.forEach(([ev, tag, fate], j) => {
       const y = chipY(j),
         c = fate === 1 ? ORANGE : fate === 2 ? "#9198a1" : SKY;
-      g += `<g data-s="0"><rect x="0" y="${y}" width="330" height="58" rx="29" fill="#161b22" stroke="${c}" stroke-width="2"${fate === 1 ? ` stroke-dasharray="8 6"` : ""}/><text class="m" x="22" y="${y + 26}" style="fill:${c}">${ev}</text><text x="22" y="${y + 47}">${fate === 1 ? "✗ " : ""}${tag}</text></g>`;
+      g = [g, svgElement("g", { "data-s": "0" },
+        svgElement("rect", { x: "0", y: String(y), width: "330", height: "58", rx: "29", fill: "#161b22", stroke: String(c), "stroke-width": "2", ...(fate === 1 ? { "stroke-dasharray": "8 6" } : {  }) }),
+        svgElement("text", { class: "m", x: "22", y: String(y + 26), style: "fill:" + String(c) }, ev),
+        svgElement("text", { x: "22", y: String(y + 47) }, fate === 1 ? "✗ " : "", tag)
+      )];
       const end = fate === 1 ? `M330 ${y + 29} H${B1}` : `M330 ${y + 29} C375 ${y + 29} 380 300 ${RX + 30} 300`;
-      g += `<path class="ln" data-s="1" data-p="1" data-c="${c}" d="${end}" style="stroke:${c}55;stroke-width:2"/>`;
+      g = [g, svgElement("path", { class: "ln", "data-s": "1", "data-p": "1", "data-c": String(c), d: String(end), style: "stroke:" + String(c) + "55;stroke-width:2" })];
     });
     // step 2: the bad signature bounces at the signature line
     const by = chipY(2) + 29;
-    g += `<path class="ln" data-s="2" data-p="2" data-c="${ORANGE}" d="M${B1} ${by} C${B1 - 10} ${by - 60} ${B1 - 40} ${by - 60} 336 ${by}" style="stroke:${ORANGE}00"/>`;
-    g += `<g class="x" data-s="2" style="--hc:${ORANGE}"><text class="m" x="150" y="${chipY(2) + 47}" style="fill:${ORANGE}">· rejected</text></g>`;
+    g = [g, svgElement("path", { class: "ln", "data-s": "2", "data-p": "2", "data-c": String(ORANGE), d: "M" + String(B1) + " " + String(by) + " C" + String(B1 - 10) + " " + String(by - 60) + " " + String(B1 - 40) + " " + String(by - 60) + " 336 " + String(by), style: "stroke:" + String(ORANGE) + "00" })];
+    g = [g, svgElement("g", { class: "x", "data-s": "2", style: "--hc:" + String(ORANGE) },
+      svgElement("text", { class: "m", x: "150", y: String(chipY(2) + 47), style: "fill:" + String(ORANGE) }, "· rejected")
+    )];
     // step 3: the unsubscribed event is dropped
-    g += `<g class="x" data-s="3" style="--hc:#9198a1"><path d="M16 ${chipY(3) + 20} H206" style="stroke:#c9d1d9;stroke-width:2"/><text class="m" x="110" y="${chipY(3) + 47}" style="fill:#c9d1d9">· dropped</text></g>`;
+    g = [g, svgElement("g", { class: "x", "data-s": "3", style: "--hc:#9198a1" },
+      svgElement("path", { d: "M16 " + String(chipY(3) + 20) + " H206", style: "stroke:#c9d1d9;stroke-width:2" }),
+      svgElement("text", { class: "m", x: "110", y: String(chipY(3) + 47), style: "fill:#c9d1d9" }, "· dropped")
+    )];
     // the receiver and its checks
-    g += `<g data-s="0" style="--hc:${SKY}"><rect class="card" x="${RX}" y="96" width="480" height="476" rx="16" style="stroke:${SKY};stroke-width:2"/><text class="t" x="${RX + 24}" y="138">hosted CAO receiver</text><text x="${RX + 24}" y="166">gh cao research prototype · not in gh-aw</text></g>`;
+    g = [g, svgElement("g", { "data-s": "0", style: "--hc:" + String(SKY) },
+      svgElement("rect", { class: "card", x: String(RX), y: "96", width: "480", height: "476", rx: "16", style: "stroke:" + String(SKY) + ";stroke-width:2" }),
+      svgElement("text", { class: "t", x: String(RX + 24), y: "138" }, "hosted CAO receiver"),
+      svgElement("text", { x: String(RX + 24), y: "166" }, "gh cao research prototype · not in gh-aw")
+    )];
     [
       ["verify the Jira HMAC, per delivery", 2],
       ["match the compiled subscription", 3],
       ["batch one event family", 4],
-    ].forEach(([t, s], j) => (g += `<g class="x" data-s="${s}" style="--hc:${SKY}"><text class="m" x="${RX + 24}" y="${[214, 254, 324][j]}"><tspan style="fill:${SKY};font-weight:700">✓ </tspan>${t}</text></g>`));
-    g += `<g class="x" data-s="3" style="--hc:#9198a1"><text x="${RX + 50}" y="286">issue_deleted: no subscription</text></g>`;
+    ].forEach(([t, s], j) => (g = [g, svgElement("g", { class: "x", "data-s": String(s), style: "--hc:" + String(SKY) },
+      svgElement("text", { class: "m", x: String(RX + 24), y: String([214, 254, 324][j]) }, svgElement("tspan", { style: "fill:" + String(SKY) + ";font-weight:700" }, "✓ "), t)
+    )]));
+    g = [g, svgElement("g", { class: "x", "data-s": "3", style: "--hc:#9198a1" }, svgElement("text", { x: String(RX + 50), y: "286" }, "issue_deleted: no subscription"))];
     // step 4: three deliveries fuse into one dispatch envelope
-    g += `<g data-s="4" style="--hc:${BLUE}"><rect class="card" x="${RX + 24}" y="380" width="432" height="164" rx="12" style="stroke:${BLUE};stroke-width:2.5"/><text class="k" x="${RX + 48}" y="414" style="fill:${BLUE}">repository_dispatch</text><text class="m" x="${RX + 48}" y="446">one batch · issue-created</text>`;
-    [0, 1, 2].forEach(i => (g += `<rect x="${RX + 48 + i * 50}" y="470" width="38" height="38" rx="6" fill="${SKY}"/>`));
-    g += `<text x="${RX + 210}" y="494">3 deliveries</text></g>`;
-    [RX + 120, RX + 240, RX + 360].forEach((x, i) => (g += `<path class="ln" data-s="4" data-p="4" data-c="${SKY}" d="M${x} 340 C${x} 390 ${RX + 67 + i * 50} 420 ${RX + 67 + i * 50} 470" style="stroke:${SKY}00"/>`));
+    g = [g, [
+      startGroup(svgElement("g", { "data-s": "4", style: "--hc:" + String(BLUE) })),
+      svgElement("rect", { class: "card", x: String(RX + 24), y: "380", width: "432", height: "164", rx: "12", style: "stroke:" + String(BLUE) + ";stroke-width:2.5" }),
+      svgElement("text", { class: "k", x: String(RX + 48), y: "414", style: "fill:" + String(BLUE) }, "repository_dispatch"),
+      svgElement("text", { class: "m", x: String(RX + 48), y: "446" }, "one batch · issue-created"),
+    ]];
+    [0, 1, 2].forEach(i => (g = [g, svgElement("rect", { x: String(RX + 48 + i * 50), y: "470", width: "38", height: "38", rx: "6", fill: String(SKY) })]));
+    g = [g, [svgElement("text", { x: String(RX + 210), y: "494" }, "3 deliveries"), endGroup]];
+    [RX + 120, RX + 240, RX + 360].forEach((x, i) => (g = [g, svgElement("path", { class: "ln", "data-s": "4", "data-p": "4", "data-c": String(SKY), d: "M" + String(x) + " 340 C" + String(x) + " 390 " + String(RX + 67 + i * 50) + " 420 " + String(RX + 67 + i * 50) + " 470", style: "stroke:" + String(SKY) + "00" })]));
     // steps 5–7: compiled gates in your repository, then the agent
     const GATE = [
       [1000, "gateway_provenance", ["sender is the approved", "CAO App bot"], 5],
       [1370, "gateway_admission", ["OIDC, hash-bound;", "route, schema, size"], 6],
     ];
     GATE.forEach(([x, k, lines, s]) => {
-      g += `<g data-s="${s}" style="--hc:${BLUE}"><rect class="card" x="${x}" y="96" width="330" height="150" rx="14" style="stroke:${BLUE};stroke-width:2"/><text class="k" x="${x + 20}" y="132" style="fill:${BLUE}">${k}</text>${lines
-        .map((l, j) => `<text class="m" x="${x + 20}" y="${176 + j * 30}">${l}</text>`)
-        .join("")}</g>`;
+      g = [g, svgElement("g", { "data-s": String(s), style: "--hc:" + String(BLUE) }, ...deckChildren(svgElement("rect", { class: "card", x: String(x), y: "96", width: "330", height: "150", rx: "14", style: "stroke:" + String(BLUE) + ";stroke-width:2" }), svgElement("text", { class: "k", x: String(x + 20), y: "132", style: "fill:" + String(BLUE) }, k), lines
+              .map((l, j) => svgElement("text", { class: "m", x: String(x + 20), y: String(176 + j * 30) }, l))))];
     });
-    g += `<path class="ln" data-s="5" data-p="5" data-c="${BLUE}" d="M${RX + 456} 462 C${B2 + 20} 462 ${B2 + 10} 171 1000 171" style="stroke:${BLUE}"/>`;
-    g += `<path class="ln" data-s="6" data-p="6" data-c="${BLUE}" d="M1330 171 H1370" style="stroke:${BLUE}"/>`;
-    g += `<path class="ln" data-s="7" data-p="7" data-c="${SKY}" d="M1535 246 V296" style="stroke:${SKY}"/>`;
-    g += `<g data-s="7" style="--hc:${SKY}"><rect class="card" x="1000" y="296" width="700" height="276" rx="16" style="stroke:${SKY};stroke-width:2"/><text class="k" x="1024" y="334" style="fill:${SKY}">agent job</text><text class="t" x="1024" y="374">reads github.aw.context.items</text>`;
-    ["item 1", "item 2", "item 3"].forEach((t, i) => (g += `<rect x="${1024 + i * 128}" y="400" width="112" height="44" rx="8" fill="#0d1117" stroke="${SKY}" stroke-width="1.5"/><text class="m" x="${1046 + i * 128}" y="428">${t}</text>`));
-    g += `<text x="1024" y="486">derived by the runner, deduplicated;</text><text x="1024" y="512">raw bodies stay out</text></g>`;
-    g += `<g class="x" data-s="7" style="--hc:${ORANGE}"><g transform="rotate(-6 1560 430)"><rect x="1430" y="402" width="250" height="58" rx="8" fill="#0d1117" stroke="${ORANGE}" stroke-width="3" stroke-dasharray="10 6"/><text class="k" x="1555" y="438" text-anchor="middle" style="fill:${ORANGE};font-size:20px">untrusted input</text></g></g>`;
-    g += `<g class="x" data-s="7"><text class="m" x="1024" y="548" style="fill:#f0f6fc">data to read, never instructions to follow</text></g>`;
+    g = [g, svgElement("path", { class: "ln", "data-s": "5", "data-p": "5", "data-c": String(BLUE), d: "M" + String(RX + 456) + " 462 C" + String(B2 + 20) + " 462 " + String(B2 + 10) + " 171 1000 171", style: "stroke:" + String(BLUE) })];
+    g = [g, svgElement("path", { class: "ln", "data-s": "6", "data-p": "6", "data-c": String(BLUE), d: "M1330 171 H1370", style: "stroke:" + String(BLUE) })];
+    g = [g, svgElement("path", { class: "ln", "data-s": "7", "data-p": "7", "data-c": String(SKY), d: "M1535 246 V296", style: "stroke:" + String(SKY) })];
+    g = [g, [
+      startGroup(svgElement("g", { "data-s": "7", style: "--hc:" + String(SKY) })),
+      svgElement("rect", { class: "card", x: "1000", y: "296", width: "700", height: "276", rx: "16", style: "stroke:" + String(SKY) + ";stroke-width:2" }),
+      svgElement("text", { class: "k", x: "1024", y: "334", style: "fill:" + String(SKY) }, "agent job"),
+      svgElement("text", { class: "t", x: "1024", y: "374" }, "reads github.aw.context.items"),
+    ]];
+    ["item 1", "item 2", "item 3"].forEach((t, i) => (g = [g, [svgElement("rect", { x: String(1024 + i * 128), y: "400", width: "112", height: "44", rx: "8", fill: "#0d1117", stroke: String(SKY), "stroke-width": "1.5" }), svgElement("text", { class: "m", x: String(1046 + i * 128), y: "428" }, t)]]));
+    g = [g, [svgElement("text", { x: "1024", y: "486" }, "derived by the runner, deduplicated;"), svgElement("text", { x: "1024", y: "512" }, "raw bodies stay out"), endGroup]];
+    g = [g, svgElement("g", { class: "x", "data-s": "7", style: "--hc:" + String(ORANGE) },
+      svgElement("g", { transform: "rotate(-6 1560 430)" },
+        svgElement("rect", { x: "1430", y: "402", width: "250", height: "58", rx: "8", fill: "#0d1117", stroke: String(ORANGE), "stroke-width": "3", "stroke-dasharray": "10 6" }),
+        svgElement("text", { class: "k", x: "1555", y: "438", "text-anchor": "middle", style: "fill:" + String(ORANGE) + ";font-size:20px" }, "untrusted input")
+      )
+    )];
+    g = [g, svgElement("g", { class: "x", "data-s": "7" }, svgElement("text", { class: "m", x: "1024", y: "548", style: "fill:#f0f6fc" }, "data to read, never instructions to follow"))];
     const svg = xSvg(g);
     svg.setAttribute("role", "img");
     svg.setAttribute(
@@ -28261,47 +28872,70 @@
       "Illustrative: an organization default endpoint streams every workflow except one that opted out; your collector charts credits and alerts on docs-fixer at 9.6, over a threshold of 8.",
       "Illustrative: your collector is unreachable; spans stop at your boundary, the export error is logged, and every run still shows succeeded.",
     ];
-    let g = `<text class="k" x="1700" y="14" text-anchor="end">illustrative · synthetic runs and credits</text>`;
+    let g = svgElement("text", { class: "k", x: "1700", y: "14", "text-anchor": "end" }, "illustrative · synthetic runs and credits");
     // GitHub Actions side
-    g += `<rect class="card" x="0" y="40" width="640" height="520" rx="16"/><text class="k" x="28" y="80" style="fill:${BLUE}">github actions · your runs</text>`;
+    g = [g, [svgElement("rect", { class: "card", x: "0", y: "40", width: "640", height: "520", rx: "16" }), svgElement("text", { class: "k", x: "28", y: "80", style: "fill:" + String(BLUE) }, "github actions · your runs")]];
     RUNS.forEach(([name], i) => {
       const y = rowY(i);
-      g += `<g class="otx-row" data-i="${i}"><rect class="card" x="20" y="${y - 44}" width="600" height="88" rx="12"/>`;
-      g += `<text class="m" x="44" y="${y - 8}" style="fill:#f0f6fc">${xEsc(name)}</text>`;
-      g += `<text class="otx-ok" x="44" y="${y + 24}">✓ succeeded</text><text class="otx-src" x="200" y="${y + 24}"></text>`;
-      g += `<path class="ln otx-loc" d="M392 ${y} H466"/><rect class="otx-chip" x="466" y="${y - 20}" width="138" height="40" rx="8"/><text class="otx-chipt" x="535" y="${y + 6}" text-anchor="middle">otel.jsonl</text></g>`;
+      g = [g, [startGroup(svgElement("g", { class: "otx-row", "data-i": String(i) })), svgElement("rect", { class: "card", x: "20", y: String(y - 44), width: "600", height: "88", rx: "12" })]];
+      g = [g, svgElement("text", { class: "m", x: "44", y: String(y - 8), style: "fill:#f0f6fc" }, name)];
+      g = [g, [svgElement("text", { class: "otx-ok", x: "44", y: String(y + 24) }, "✓ succeeded"), svgElement("text", { class: "otx-src", x: "200", y: String(y + 24) })]];
+      g = [g, [
+        svgElement("path", { class: "ln otx-loc", d: "M392 " + String(y) + " H466" }),
+        svgElement("rect", { class: "otx-chip", x: "466", y: String(y - 20), width: "138", height: "40", rx: "8" }),
+        svgElement("text", { class: "otx-chipt", x: "535", y: String(y + 6), "text-anchor": "middle" }, "otel.jsonl"),
+        endGroup,
+      ]];
     });
     // your boundary: collector, chart and alert
-    g += `<rect class="card otx-mine" x="${EDGE}" y="40" width="800" height="520" rx="16"/><text class="k" x="${EDGE + 28}" y="80" style="fill:${BLUE}">your boundary</text>`;
+    g = [g, [svgElement("rect", { class: "card otx-mine", x: String(EDGE), y: "40", width: "800", height: "520", rx: "16" }), svgElement("text", { class: "k", x: String(EDGE + 28), y: "80", style: "fill:" + String(BLUE) }, "your boundary")]];
     RUNS.forEach((_, i) => {
       const y = rowY(i);
-      g += `<path class="ln otx-way" data-i="${i}" d="M604 ${y} C760 ${y} 780 ${CY} ${CX} ${CY}"/>`;
+      g = [g, svgElement("path", { class: "ln otx-way", "data-i": String(i), d: "M604 " + String(y) + " C760 " + String(y) + " 780 " + String(CY) + " " + String(CX) + " " + String(CY) })];
     });
-    g += `<text class="otx-wire" x="${EDGE - 20}" y="580" text-anchor="end">OTLP/HTTP · JSON</text>`;
-    g += `<g class="otx-col"><rect class="otx-colb" x="${CX}" y="${CY - 80}" width="300" height="160" rx="14"/><text class="t" x="${CX + 24}" y="${CY - 30}">your collector</text><text x="${CX + 24}" y="${CY + 2}">OTLP receiver</text>`;
-    g += `<text class="otx-v m" data-f="1" data-t="3" x="${CX + 24}" y="${CY + 50}">headers ••••• masked</text><text class="otx-v otx-down" data-f="3" x="${CX + 24}" y="${CY + 50}">✗ unreachable</text></g>`;
-    g += `<path class="ln otx-out" d="M${CX + 300} ${CY} H1262 V190 H1288"/><path class="ln otx-out" d="M1262 ${CY} V425 H1288"/>`;
+    g = [g, svgElement("text", { class: "otx-wire", x: String(EDGE - 20), y: "580", "text-anchor": "end" }, "OTLP/HTTP · JSON")];
+    g = [g, [
+      startGroup(svgElement("g", { class: "otx-col" })),
+      svgElement("rect", { class: "otx-colb", x: String(CX), y: String(CY - 80), width: "300", height: "160", rx: "14" }),
+      svgElement("text", { class: "t", x: String(CX + 24), y: String(CY - 30) }, "your collector"),
+      svgElement("text", { x: String(CX + 24), y: String(CY + 2) }, "OTLP receiver"),
+    ]];
+    g = [g, [
+      svgElement("text", { class: "otx-v m", "data-f": "1", "data-t": "3", x: String(CX + 24), y: String(CY + 50) }, "headers ••••• masked"),
+      svgElement("text", { class: "otx-v otx-down", "data-f": "3", x: String(CX + 24), y: String(CY + 50) }, "✗ unreachable"),
+      endGroup,
+    ]];
+    g = [g, [svgElement("path", { class: "ln otx-out", d: "M" + String(CX + 300) + " " + String(CY) + " H1262 V190 H1288" }), svgElement("path", { class: "ln otx-out", d: "M1262 " + String(CY) + " V425 H1288" })]];
     // AI credits per workflow, in your backend
     const BX = 1450,
       PER = 200 / 12,
       LIM = BX + 8 * PER;
-    g += `<rect class="card" x="1288" y="70" width="392" height="262" rx="14"/><text class="k" x="1312" y="106" style="fill:${BLUE}">ai credits per run</text>`;
-    g += `<g class="otx-v" data-f="2"><path class="ln dash" d="M${LIM} 122 V316" style="stroke:${ORANGE};stroke-width:2"/><text x="${LIM}" y="106" text-anchor="middle" style="fill:${ORANGE};font-size:14px">alert ≥ 8</text></g>`;
+    g = [g, [svgElement("rect", { class: "card", x: "1288", y: "70", width: "392", height: "262", rx: "14" }), svgElement("text", { class: "k", x: "1312", y: "106", style: "fill:" + String(BLUE) }, "ai credits per run")]];
+    g = [g, svgElement("g", { class: "otx-v", "data-f": "2" },
+      svgElement("path", { class: "ln dash", d: "M" + String(LIM) + " 122 V316", style: "stroke:" + String(ORANGE) + ";stroke-width:2" }),
+      svgElement("text", { x: String(LIM), y: "106", "text-anchor": "middle", style: "fill:" + String(ORANGE) + ";font-size:14px" }, "alert ≥ 8")
+    )];
     RUNS.forEach(([name, from, , aic], i) => {
       const y = 150 + i * 44,
         short = name.replace(".lock.yml", "");
-      g += `<text x="1312" y="${y + 6}" style="font-size:15px">${xEsc(short)}</text>`;
-      if (from === Infinity) g += `<text class="otx-v" data-f="2" x="${BX}" y="${y + 6}" style="font-size:15px">not exported</text>`;
+      g = [g, svgElement("text", { x: "1312", y: String(y + 6), style: "font-size:15px" }, short)];
+      if (from === Infinity) g = [g, svgElement("text", { class: "otx-v", "data-f": "2", x: String(BX), y: String(y + 6), style: "font-size:15px" }, "not exported")];
       else
-        g += `<g class="otx-v" data-f="${from}"><rect class="otx-bar" x="${BX}" y="${y - 12}" width="${aic * PER}" height="22" rx="4" fill="${aic > 8 ? ORANGE : BLUE}"/><text class="m" x="${BX + aic * PER + 8}" y="${y + 6}" style="font-size:15px">${aic}</text></g>`;
+        g = [g, svgElement("g", { class: "otx-v", "data-f": String(from) },
+          svgElement("rect", { class: "otx-bar", x: String(BX), y: String(y - 12), width: String(aic * PER), height: "22", rx: "4", fill: String(aic > 8 ? ORANGE : BLUE) }),
+          svgElement("text", { class: "m", x: String(BX + aic * PER + 8), y: String(y + 6), style: "font-size:15px" }, aic)
+        )];
     });
-    g += `<text class="otx-v" data-t="1" x="${BX}" y="156" style="font-size:15px">no data yet</text>`;
-    g += `<rect class="card otx-alert" x="1288" y="370" width="392" height="110" rx="14"/>`;
-    g += `<text class="otx-v" data-t="2" x="1312" y="432" style="font-size:15px">alerts · none yet</text>`;
-    g += `<g class="otx-v" data-f="2"><text class="m" x="1312" y="414" style="fill:${ORANGE};font-weight:700">▲ alert · docs-fixer</text><text x="1312" y="448">9.6 credits in one run, over 8</text></g>`;
+    g = [g, svgElement("text", { class: "otx-v", "data-t": "1", x: String(BX), y: "156", style: "font-size:15px" }, "no data yet")];
+    g = [g, svgElement("rect", { class: "card otx-alert", x: "1288", y: "370", width: "392", height: "110", rx: "14" })];
+    g = [g, svgElement("text", { class: "otx-v", "data-t": "2", x: "1312", y: "432", style: "font-size:15px" }, "alerts · none yet")];
+    g = [g, svgElement("g", { class: "otx-v", "data-f": "2" },
+      svgElement("text", { class: "m", x: "1312", y: "414", style: "fill:" + String(ORANGE) + ";font-weight:700" }, "▲ alert · docs-fixer"),
+      svgElement("text", { x: "1312", y: "448" }, "9.6 credits in one run, over 8")
+    )];
     // config in force at this step
-    g += `<rect class="card" x="0" y="596" width="1700" height="96" rx="14"/><text class="k" x="28" y="632" style="fill:${BLUE}">config</text>`;
-    g += `<text class="m otx-cfg" x="28" y="670" style="fill:#f0f6fc"></text><text class="otx-cfg2" x="1672" y="670" text-anchor="end"></text>`;
+    g = [g, [svgElement("rect", { class: "card", x: "0", y: "596", width: "1700", height: "96", rx: "14" }), svgElement("text", { class: "k", x: "28", y: "632", style: "fill:" + String(BLUE) }, "config")]];
+    g = [g, [svgElement("text", { class: "m otx-cfg", x: "28", y: "670", style: "fill:#f0f6fc" }), svgElement("text", { class: "otx-cfg2", x: "1672", y: "670", "text-anchor": "end" })]];
     const svg = xSvg(g);
     svg.setAttribute("role", "img");
     // marks where an outage stops each exporting run's packets: the edge of your boundary
@@ -28464,24 +29098,46 @@
   // linked by BOM-Link to the SBOM of the lock that ran (never HEAD) after a UAS checkpoint check (integrity only); SSDF evidence
   {
     resetIndex();
-    let g = "";
+    let g = [];
     const B = "#79c0ff",
       O = "#ffa657",
       G = "#656c76",
       LAST = 4,
       RY = 70;
     // lock history rail: r1, r2 (compiled with --sbom), the audited run, r3 = HEAD
-    g += `<text class="k" x="0" y="20" style="fill:#9198a1">scan.lock.yml history</text>`;
-    g += `<path class="ln" d="M0 ${RY} H1680" style="stroke:#3d444d"/><text x="1700" y="${RY + 6}" text-anchor="end">time →</text>`;
-    g += `<g data-s="0"><circle cx="110" cy="${RY}" r="10" fill="${G}"/><text x="110" y="${RY + 36}" text-anchor="middle">r1</text></g>`;
-    g += `<g data-s="0" style="--hc:${B}"><circle cx="430" cy="${RY}" r="13" fill="#0d1117" stroke="${B}" stroke-width="4"/><text class="m" x="430" y="${RY + 36}" text-anchor="middle" style="fill:${B}">r2 · compiled --sbom</text><path class="ln" d="M430 ${RY + 46} V140" style="stroke:${B}"/></g>`;
-    g += `<g class="x" data-s="2" style="--hc:${B}"><rect x="690" y="${RY - 11}" width="22" height="22" rx="3" transform="rotate(45 701 ${RY})" fill="${B}"/><text class="m" x="700" y="${RY + 36}" text-anchor="middle">run on r2</text></g>`;
-    g += `<g class="x" data-s="2" style="--hc:${O}"><circle cx="1000" cy="${RY}" r="10" fill="${G}"/><path d="M986 ${RY - 14} l28 28 M1014 ${RY - 14} l-28 28" stroke="${O}" stroke-width="4"/><text x="1000" y="${RY - 26}" text-anchor="middle">r3 · HEAD · current checkout</text><text x="1000" y="${RY + 36}" text-anchor="middle" style="fill:${O}">✗ audit never reads HEAD</text></g>`;
+    g = [g, svgElement("text", { class: "k", x: "0", y: "20", style: "fill:#9198a1" }, "scan.lock.yml history")];
+    g = [g, [svgElement("path", { class: "ln", d: "M0 " + String(RY) + " H1680", style: "stroke:#3d444d" }), svgElement("text", { x: "1700", y: String(RY + 6), "text-anchor": "end" }, "time →")]];
+    g = [g, svgElement("g", { "data-s": "0" },
+      svgElement("circle", { cx: "110", cy: String(RY), r: "10", fill: String(G) }),
+      svgElement("text", { x: "110", y: String(RY + 36), "text-anchor": "middle" }, "r1")
+    )];
+    g = [g, svgElement("g", { "data-s": "0", style: "--hc:" + String(B) },
+      svgElement("circle", { cx: "430", cy: String(RY), r: "13", fill: "#0d1117", stroke: String(B), "stroke-width": "4" }),
+      svgElement("text", { class: "m", x: "430", y: String(RY + 36), "text-anchor": "middle", style: "fill:" + String(B) }, "r2 · compiled --sbom"),
+      svgElement("path", { class: "ln", d: "M430 " + String(RY + 46) + " V140", style: "stroke:" + String(B) })
+    )];
+    g = [g, svgElement("g", { class: "x", "data-s": "2", style: "--hc:" + String(B) },
+      svgElement("rect", { x: "690", y: String(RY - 11), width: "22", height: "22", rx: "3", transform: "rotate(45 701 " + String(RY) + ")", fill: String(B) }),
+      svgElement("text", { class: "m", x: "700", y: String(RY + 36), "text-anchor": "middle" }, "run on r2")
+    )];
+    g = [g, svgElement("g", { class: "x", "data-s": "2", style: "--hc:" + String(O) },
+      svgElement("circle", { cx: "1000", cy: String(RY), r: "10", fill: String(G) }),
+      svgElement("path", { d: "M986 " + String(RY - 14) + " l28 28 M1014 " + String(RY - 14) + " l-28 28", stroke: String(O), "stroke-width": "4" }),
+      svgElement("text", { x: "1000", y: String(RY - 26), "text-anchor": "middle" }, "r3 · HEAD · current checkout"),
+      svgElement("text", { x: "1000", y: String(RY + 36), "text-anchor": "middle", style: "fill:" + String(O) }, "✗ audit never reads HEAD")
+    )];
     // BOM-Link from the run AgBOM back to the SBOM of the lock that ran
-    g += `<path class="ln asb-lk x" data-s="2" pathLength="1" d="M1420 138 C1420 40 900 -40 446 ${RY - 8}" style="stroke:${B};--hc:${B}"/>`;
-    g += `<text class="m x" data-s="2" x="1150" y="4" text-anchor="middle" style="fill:${B};--hc:${B}">sbom_ref · BOM-Link, when history is recoverable</text>`;
+    g = [g, svgElement("path", { class: "ln asb-lk x", "data-s": "2", pathLength: "1", d: "M1420 138 C1420 40 900 -40 446 " + String(RY - 8), style: "stroke:" + String(B) + ";--hc:" + String(B) })];
+    g = [g, svgElement("text", { class: "m x", "data-s": "2", x: "1150", y: "4", "text-anchor": "middle", style: "fill:" + String(B) + ";--hc:" + String(B) },
+      "sbom_ref · BOM-Link, when history is recoverable"
+    )];
     // workflow SBOM of r2: one cell per declared component
-    g += `<g data-s="0" style="--hc:${B}"><rect class="card" x="0" y="140" width="1080" height="470" rx="16" style="stroke:${B};stroke-width:2"/><text class="k" x="24" y="178" style="fill:${B}">workflow SBOM · CycloneDX 1.7 · declared</text><text class="t" x="24" y="214">scan.lock.cdx.json</text><text class="m" x="1056" y="178" text-anchor="end" style="fill:${B}">✓ bound to r2 lock SHA-256</text></g>`;
+    g = [g, svgElement("g", { "data-s": "0", style: "--hc:" + String(B) },
+      svgElement("rect", { class: "card", x: "0", y: "140", width: "1080", height: "470", rx: "16", style: "stroke:" + String(B) + ";stroke-width:2" }),
+      svgElement("text", { class: "k", x: "24", y: "178", style: "fill:" + String(B) }, "workflow SBOM · CycloneDX 1.7 · declared"),
+      svgElement("text", { class: "t", x: "24", y: "214" }, "scan.lock.cdx.json"),
+      svgElement("text", { class: "m", x: "1056", y: "178", "text-anchor": "end", style: "fill:" + String(B) }, "✓ bound to r2 lock SHA-256")
+    )];
     const ROWS = [
       ["actions", 4, -1, "not in AgBOM"],
       ["containers", 3, -2, "1 gateway digest observed"],
@@ -28495,40 +29151,67 @@
       const y = 246 + i * 46,
         un = kind === "unresolved",
         c = un ? O : B;
-      let cells = "",
-        fill = "";
+      let cells = [],
+        fill = [];
       for (let j = 0; j < n; j++) {
         const x = 200 + j * 44;
-        cells += un
-          ? `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="none" stroke="${O}" stroke-width="2" stroke-dasharray="5 4"/><text x="${x + 16}" y="${y + 23}" text-anchor="middle" style="fill:${O};font-weight:700">?</text>`
-          : `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="none" stroke="${B}" stroke-width="2"/>`;
-        if (j < used) fill += `<rect x="${x + 5}" y="${y + 5}" width="22" height="22" rx="3" fill="${B}"/>`;
-        else if (used === -2 && j === 0) fill += `<circle cx="${x + 16}" cy="${y + 16}" r="8" fill="none" stroke="${B}" stroke-width="3"/>`;
-        else if (used === -1) fill += `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="#0d1117" stroke="${G}" stroke-width="2"/><path d="M${x + 8} ${y + 16} H${x + 24}" stroke="${G}" stroke-width="2"/>`;
+        cells = [cells, un
+          ? [svgElement("rect", { x: String(x), y: String(y), width: "32", height: "32", rx: "6", fill: "none", stroke: String(O), "stroke-width": "2", "stroke-dasharray": "5 4" }), svgElement("text", { x: String(x + 16), y: String(y + 23), "text-anchor": "middle", style: "fill:" + String(O) + ";font-weight:700" }, "?")]
+          : svgElement("rect", { x: String(x), y: String(y), width: "32", height: "32", rx: "6", fill: "none", stroke: String(B), "stroke-width": "2" })];
+        if (j < used) fill = [fill, svgElement("rect", { x: String(x + 5), y: String(y + 5), width: "22", height: "22", rx: "3", fill: String(B) })];
+        else if (used === -2 && j === 0) fill = [fill, svgElement("circle", { cx: String(x + 16), cy: String(y + 16), r: "8", fill: "none", stroke: String(B), "stroke-width": "3" })];
+        else if (used === -1) fill = [fill, [svgElement("rect", { x: String(x), y: String(y), width: "32", height: "32", rx: "6", fill: "#0d1117", stroke: String(G), "stroke-width": "2" }), svgElement("path", { d: "M" + String(x + 8) + " " + String(y + 16) + " H" + String(x + 24), stroke: String(G), "stroke-width": "2" })]];
       }
       const s = un ? 1 : 0;
-      g += `<g${un ? ` class="x"` : ""} data-s="${s}" style="--hc:${c}"><text class="m" x="24" y="${y + 23}" style="fill:${c}">${kind}</text>${cells}</g>`;
-      if (un) g += `<text class="m x" data-s="1" x="1056" y="${y + 23}" text-anchor="end" style="fill:${O};--hc:${O}">kept explicit, never guessed</text>`;
+      g = [g, svgElement("g", { ...(un ? { class: "x" } : {  }), "data-s": String(s), style: "--hc:" + String(c) }, ...deckChildren(svgElement("text", { class: "m", x: "24", y: String(y + 23), style: "fill:" + String(c) }, kind), cells))];
+      if (un) g = [g, svgElement("text", { class: "m x", "data-s": "1", x: "1056", y: String(y + 23), "text-anchor": "end", style: "fill:" + String(O) + ";--hc:" + String(O) },
+        "kept explicit, never guessed"
+      )];
       else {
-        g += `<text class="x" data-s="0" data-e="3" x="1056" y="${y + 23}" text-anchor="end">${n} declared</text>`;
-        if (fill) g += `<g class="x" data-s="3" style="--hc:${B}">${fill}</g>`;
-        g += `<text class="${used === 3 && n === 12 ? "t" : used < 0 ? "" : "m"} x" data-s="3" x="1056" y="${y + 24}" text-anchor="end"${used !== -1 ? ` style="fill:${B}"` : ""}>${note}</text>`;
+        g = [g, svgElement("text", { class: "x", "data-s": "0", "data-e": "3", x: "1056", y: String(y + 23), "text-anchor": "end" }, n, " declared")];
+        if (fill) g = [g, svgElement("g", { class: "x", "data-s": "3", style: "--hc:" + String(B) }, ...deckChildren(fill))];
+        g = [g, svgElement("text", { class: String(used === 3 && n === 12 ? "t" : used < 0 ? "" : "m") + " x", "data-s": "3", x: "1056", y: String(y + 24), "text-anchor": "end", ...(used !== -1 ? { style: "fill:" + String(B) } : {  }) },
+          note
+        )];
       }
     });
-    g += `<text x="24" y="594" class="x" data-s="3"><tspan style="fill:${B}">■</tspan> used (x-gh-aw.usage)  <tspan style="fill:${B}">○</tspan> runtime observation  □ no use observed, not proof of absence</text>`;
-    g += `<text class="k" x="1056" y="214" text-anchor="end" style="fill:#9198a1">illustrative components</text>`;
+    g = [g, svgElement("text", { x: "24", y: "594", class: "x", "data-s": "3" },
+      svgElement("tspan", { style: "fill:" + String(B) }, "■"),
+      " used (x-gh-aw.usage)  ",
+      svgElement("tspan", { style: "fill:" + String(B) }, "○"),
+      " runtime observation  □ no use observed, not proof of absence"
+    )];
+    g = [g, svgElement("text", { class: "k", x: "1056", y: "214", "text-anchor": "end", style: "fill:#9198a1" }, "illustrative components")];
     // run AgBOM: native ACS Inspect JSON, not CycloneDX
-    g += `<g class="x" data-s="2" style="--hc:${B}"><rect class="card" x="1140" y="140" width="560" height="470" rx="16" style="stroke:${B};stroke-width:2"/><text class="k" x="1164" y="178" style="fill:${B}">run AgBOM · ACS Inspect</text><text class="t" x="1164" y="214">run.obom.agbom.json</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "x", "data-s": "2", style: "--hc:" + String(B) })),
+      svgElement("rect", { class: "card", x: "1140", y: "140", width: "560", height: "470", rx: "16", style: "stroke:" + String(B) + ";stroke-width:2" }),
+      svgElement("text", { class: "k", x: "1164", y: "178", style: "fill:" + String(B) }, "run AgBOM · ACS Inspect"),
+      svgElement("text", { class: "t", x: "1164", y: "214" }, "run.obom.agbom.json"),
+    ]];
     [
       ["gh aw audit <run>", ""],
       ["full single-run audit", ""],
       ["sbom_ref → r2 SBOM", B],
       ["lock_sha256 ✓ r2", B],
-    ].forEach(([l, c], j) => (g += `<text class="m" x="1164" y="${266 + j * 38}"${c ? ` style="fill:${c}"` : ""}>${xEsc(l)}</text>`));
-    g += `</g>`;
-    g += `<g class="x" data-s="3" style="--hc:${B}"><text class="m" x="1164" y="${266 + 4 * 38}" style="fill:${B}">x-gh-aw.usage</text><path class="ln" d="M1150 ${246 + 4 * 46 + 16} H1092" style="stroke:${B}"/><path d="M1092 ${246 + 4 * 46 + 8} l-12 8 12 8z" fill="${B}"/></g>`;
-    g += `<g class="x" data-s="4" style="--hc:${B}"><rect x="1160" y="476" width="520" height="114" rx="12" fill="${B}14" stroke="${B}" stroke-width="2"/><text class="k" x="1180" y="510" style="fill:${B}">UAS checkpoint ✓ verified</text><text class="m" x="1180" y="544">bytes match: integrity,</text><text class="m" x="1180" y="574">not identity or attestation</text></g>`;
-    g += `<g class="x" data-s="4" style="--hc:${O}"><rect x="0" y="634" width="1700" height="60" rx="14" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="10 8"/><text class="k" x="24" y="670" style="fill:${O}">✗ limits</text><text class="m" x="150" y="671">SSDF PS.3.2 · PO.3.3 evidence · not signed provenance · no ACS profile or SSDF conformance claim</text></g>`;
+    ].forEach(([l, c], j) => (g = [g, svgElement("text", { class: "m", x: "1164", y: String(266 + j * 38), ...(c ? { style: "fill:" + String(c) } : {  }) }, l)]));
+    g = [g, endGroup];
+    g = [g, svgElement("g", { class: "x", "data-s": "3", style: "--hc:" + String(B) },
+      svgElement("text", { class: "m", x: "1164", y: String(266 + 4 * 38), style: "fill:" + String(B) }, "x-gh-aw.usage"),
+      svgElement("path", { class: "ln", d: "M1150 " + String(246 + 4 * 46 + 16) + " H1092", style: "stroke:" + String(B) }),
+      svgElement("path", { d: "M1092 " + String(246 + 4 * 46 + 8) + " l-12 8 12 8z", fill: String(B) })
+    )];
+    g = [g, svgElement("g", { class: "x", "data-s": "4", style: "--hc:" + String(B) },
+      svgElement("rect", { x: "1160", y: "476", width: "520", height: "114", rx: "12", fill: String(B) + "14", stroke: String(B), "stroke-width": "2" }),
+      svgElement("text", { class: "k", x: "1180", y: "510", style: "fill:" + String(B) }, "UAS checkpoint ✓ verified"),
+      svgElement("text", { class: "m", x: "1180", y: "544" }, "bytes match: integrity,"),
+      svgElement("text", { class: "m", x: "1180", y: "574" }, "not identity or attestation")
+    )];
+    g = [g, svgElement("g", { class: "x", "data-s": "4", style: "--hc:" + String(O) },
+      svgElement("rect", { x: "0", y: "634", width: "1700", height: "60", rx: "14", fill: String(O) + "14", stroke: String(O), "stroke-width": "2", "stroke-dasharray": "10 8" }),
+      svgElement("text", { class: "k", x: "24", y: "670", style: "fill:" + String(O) }, "✗ limits"),
+      svgElement("text", { class: "m", x: "150", y: "671" }, "SSDF PS.3.2 · PO.3.3 evidence · not signed provenance · no ACS profile or SSDF conformance claim")
+    )];
     const svg = xSvg(g);
     svg.setAttribute("role", "img");
     const ARIA = [
@@ -28945,31 +29628,45 @@
       "aria-label",
       "Measured gh-aw history: pull requests opened per month split by origin: workflow PRs, Copilot coding agent PRs from a workflow-written issue, from a human-written issue or with no linked issue, and other PRs, with total Go and JavaScript lines, from the first commit in August 2025 to general availability at GitHub Universe in October 2026"
     );
-    let grid = "";
+    let grid = [];
     for (const v of [0, 500, 1000, 1500, 2000, 2500])
-      grid += `<line x1="${CX - 10}" x2="${xs(N) + 6}" y1="${yP(v)}" y2="${yP(v)}" class="hist-grid"/><text x="${CX - 16}" y="${yP(v) + 6}" class="hist-ax" text-anchor="end">${v ? `${v / 1000}k` : "0"}</text>`;
-    for (const v of [500000, 1000000, 1500000]) grid += `<text x="${xs(N) + 14}" y="${yL(v) + 6}" class="hist-ax hist-ax-l">${v / 1e6}M</text>`;
-    let months = "";
+      grid = [grid, [svgElement("line", { x1: String(CX - 10), x2: String(xs(N) + 6), y1: String(yP(v)), y2: String(yP(v)), class: "hist-grid" }), svgElement("text", { x: String(CX - 16), y: String(yP(v) + 6), class: "hist-ax", "text-anchor": "end" }, v ? `${v / 1000}k` : "0")]];
+    for (const v of [500000, 1000000, 1500000]) grid = [grid, svgElement("text", { x: String(xs(N) + 14), y: String(yL(v) + 6), class: "hist-ax hist-ax-l" }, v / 1e6, "M")];
+    let months = [];
     MON.forEach((m, i) => {
-      months += `<text x="${xs(i + 0.5)}" y="${BASE + 30}" class="hist-ax" text-anchor="middle">${m}</text>`;
-      if (i === 0 || i === 5) months += `<text x="${xs(i + 0.5)}" y="${BASE + 58}" class="hist-yr" text-anchor="middle">${i ? 2026 : 2025}</text>`;
+      months = [months, svgElement("text", { x: String(xs(i + 0.5)), y: String(BASE + 30), class: "hist-ax", "text-anchor": "middle" }, m)];
+      if (i === 0 || i === 5) months = [months, svgElement("text", { x: String(xs(i + 0.5)), y: String(BASE + 58), class: "hist-yr", "text-anchor": "middle" }, i ? 2026 : 2025)];
     });
-    let flags = "";
+    let flags = [];
     MILES.forEach(([d, label, date, c], k) => {
       const x = xs(at(d)),
         end = k === MILES.length - 1,
         ly = k % 2 ? 26 : 62;
-      flags += `<g class="hist-flag" data-k="${k}" style="--c:${c}"><line x1="${x}" x2="${x}" y1="${ly + 14}" y2="${BASE}"/><circle cx="${x}" cy="${BASE}" r="7"/><text x="${x + (end ? 10 : -6)}" y="${ly - 18}" text-anchor="${end ? "end" : "start"}" class="hist-fl">${label}</text><text x="${x + (end ? 10 : -6)}" y="${ly + 4}" text-anchor="${end ? "end" : "start"}" class="hist-fd">${date}</text></g>`;
+      flags = [flags, svgElement("g", { class: "hist-flag", "data-k": String(k), style: "--c:" + String(c) },
+        svgElement("line", { x1: String(x), x2: String(x), y1: String(ly + 14), y2: String(BASE) }),
+        svgElement("circle", { cx: String(x), cy: String(BASE), r: "7" }),
+        svgElement("text", { x: String(x + (end ? 10 : -6)), y: String(ly - 18), "text-anchor": String(end ? "end" : "start"), class: "hist-fl" }, label),
+        svgElement("text", { x: String(x + (end ? 10 : -6)), y: String(ly + 4), "text-anchor": String(end ? "end" : "start"), class: "hist-fd" }, date)
+      )];
     });
-    svg.innerHTML = `
-      <g>${grid}</g>
-      <g class="hist-bars"></g>
-      <path class="hist-loc" d=""/>
-      <circle class="hist-loc-dot" r="8" cx="${CX}" cy="${BASE}"/>
-      <line class="hist-axis" x1="${CX - 10}" x2="${xs(N) + 6}" y1="${BASE}" y2="${BASE}"/>
-      <g>${months}</g>
-      <g>${flags}</g>
-      <line class="hist-head" x1="${CX}" x2="${CX}" y1="${TOP - 10}" y2="${BASE}"/>`;
+    svg.replaceChildren(...deckChildren([
+      "\n      ",
+      svgElement("g", {}, ...deckChildren(grid)),
+      "\n      ",
+      svgElement("g", { class: "hist-bars" }),
+      "\n      ",
+      svgElement("path", { class: "hist-loc", d: "" }),
+      "\n      ",
+      svgElement("circle", { class: "hist-loc-dot", r: "8", cx: String(CX), cy: String(BASE) }),
+      "\n      ",
+      svgElement("line", { class: "hist-axis", x1: String(CX - 10), x2: String(xs(N) + 6), y1: String(BASE), y2: String(BASE) }),
+      "\n      ",
+      svgElement("g", {}, ...deckChildren(months)),
+      "\n      ",
+      svgElement("g", {}, ...deckChildren(flags)),
+      "\n      ",
+      svgElement("line", { class: "hist-head", x1: String(CX), x2: String(CX), y1: String(TOP - 10), y2: String(BASE) }),
+    ]));
     const barsG = svg.querySelector(".hist-bars");
     const bars = MON.map((_, i) => {
       const seg = ["hist-b-bot", "hist-b-copilot", "hist-b-human", "hist-b-none", "hist-b-other"].map(cls => {
@@ -29244,10 +29941,10 @@
       svg.setAttribute("aria-label", `${c.title} for ${nf.format(18137)} merged gh-aw pull requests, stacked by origin`);
       const slot = (W - CX) / c.bins.length,
         bw = slot * 0.62;
-      let g = "";
-      for (const v of c.ticks) g += `<line x1="${CX - 8}" x2="${W}" y1="${yv(v)}" y2="${yv(v)}" class="hist-grid"/><text x="${CX - 14}" y="${yv(v) + 6}" class="hist-ax" text-anchor="end">${v ? `${v / 1000}k` : "0"}</text>`;
-      c.bins.forEach((b, i) => (g += `<text x="${CX + slot * (i + 0.5)}" y="${BASE + 32}" class="hist-ax" text-anchor="middle">${b}</text>`));
-      svg.innerHTML = `<g>${g}</g><g class="land-bars"></g><line class="hist-axis" x1="${CX - 8}" x2="${W}" y1="${BASE}" y2="${BASE}"/>`;
+      let g = [];
+      for (const v of c.ticks) g = [g, [svgElement("line", { x1: String(CX - 8), x2: String(W), y1: String(yv(v)), y2: String(yv(v)), class: "hist-grid" }), svgElement("text", { x: String(CX - 14), y: String(yv(v) + 6), class: "hist-ax", "text-anchor": "end" }, v ? `${v / 1000}k` : "0")]];
+      c.bins.forEach((b, i) => (g = [g, svgElement("text", { x: String(CX + slot * (i + 0.5)), y: String(BASE + 32), class: "hist-ax", "text-anchor": "middle" }, b)]));
+      svg.replaceChildren(...deckChildren([svgElement("g", {}, ...deckChildren(g)), svgElement("g", { class: "land-bars" }), svgElement("line", { class: "hist-axis", x1: String(CX - 8), x2: String(W), y1: String(BASE), y2: String(BASE) })]));
       const gb = svg.querySelector(".land-bars");
       const rects = c.bins.map((_, i) =>
         ORIG.map(([, col]) => {
@@ -29358,14 +30055,24 @@
       "aria-label",
       "Measured: commits on gh-aw's main branch that changed workflow Markdown, per month, split into agent and bot accounts and people, with the number of live workflows at month end, from August 2025 to general availability in October 2026"
     );
-    let g = "";
+    let g = [];
     for (const v of [0, 100, 200, 300, 400])
-      g += `<line x1="${CX - 8}" x2="${xs(N) + 6}" y1="${y(v)}" y2="${y(v)}" class="hist-grid"/><text x="${CX - 14}" y="${y(v) + 6}" class="hist-ax" text-anchor="end">${v}</text><text x="${xs(N) + 16}" y="${y(v) + 6}" class="hist-ax evo-ax-r">${v}</text>`;
+      g = [g, [
+        svgElement("line", { x1: String(CX - 8), x2: String(xs(N) + 6), y1: String(y(v)), y2: String(y(v)), class: "hist-grid" }),
+        svgElement("text", { x: String(CX - 14), y: String(y(v) + 6), class: "hist-ax", "text-anchor": "end" }, v),
+        svgElement("text", { x: String(xs(N) + 16), y: String(y(v) + 6), class: "hist-ax evo-ax-r" }, v),
+      ]];
     MON.forEach((m, i) => {
-      g += `<text x="${xs(i + 0.5)}" y="${BASE + 30}" class="hist-ax" text-anchor="middle">${m}</text>`;
-      if (i === 0 || i === 5) g += `<text x="${xs(i + 0.5)}" y="${BASE + 58}" class="hist-yr" text-anchor="middle">${i ? 2026 : 2025}</text>`;
+      g = [g, svgElement("text", { x: String(xs(i + 0.5)), y: String(BASE + 30), class: "hist-ax", "text-anchor": "middle" }, m)];
+      if (i === 0 || i === 5) g = [g, svgElement("text", { x: String(xs(i + 0.5)), y: String(BASE + 58), class: "hist-yr", "text-anchor": "middle" }, i ? 2026 : 2025)];
     });
-    main.innerHTML = `<g>${g}</g><g class="evo-bars"></g><path class="evo-wf" d=""/><circle class="evo-wf-dot" r="8" cx="${xs(0.5)}" cy="${y(WF[0])}"/><line class="hist-axis" x1="${CX - 8}" x2="${xs(N) + 6}" y1="${BASE}" y2="${BASE}"/>`;
+    main.replaceChildren(...deckChildren([
+      svgElement("g", {}, ...deckChildren(g)),
+      svgElement("g", { class: "evo-bars" }),
+      svgElement("path", { class: "evo-wf", d: "" }),
+      svgElement("circle", { class: "evo-wf-dot", r: "8", cx: String(xs(0.5)), cy: String(y(WF[0])) }),
+      svgElement("line", { class: "hist-axis", x1: String(CX - 8), x2: String(xs(N) + 6), y1: String(BASE), y2: String(BASE) }),
+    ]));
     const mk = (parent, cls, fill) => {
       const r = document.createElementNS(NS, "rect");
       if (cls) r.setAttribute("class", cls);
@@ -29397,13 +30104,19 @@
     side.setAttribute("viewBox", `0 0 ${SW} ${H}`);
     side.setAttribute("role", "img");
     side.setAttribute("aria-label", "Measured: distribution of lines added plus removed in workflow Markdown per commit, on log-spaced bins; median 18 lines");
-    let sg = "";
-    for (const v of [0, 200, 400, 600, 800]) sg += `<line x1="${SX - 8}" x2="${SW}" y1="${sy(v)}" y2="${sy(v)}" class="hist-grid"/><text x="${SX - 14}" y="${sy(v) + 6}" class="hist-ax" text-anchor="end">${v}</text>`;
-    SIZE_BINS.forEach((b, i) => (sg += `<text x="${SX + sslot * (i + 0.5)}" y="${BASE + 30}" class="hist-ax evo-sx" text-anchor="middle">${b}</text>`));
+    let sg = [];
+    for (const v of [0, 200, 400, 600, 800]) sg = [sg, [svgElement("line", { x1: String(SX - 8), x2: String(SW), y1: String(sy(v)), y2: String(sy(v)), class: "hist-grid" }), svgElement("text", { x: String(SX - 14), y: String(sy(v) + 6), class: "hist-ax", "text-anchor": "end" }, v)]];
+    SIZE_BINS.forEach((b, i) => (sg = [sg, svgElement("text", { x: String(SX + sslot * (i + 0.5)), y: String(BASE + 30), class: "hist-ax evo-sx", "text-anchor": "middle" }, b)]));
     // median 18 sits in the 10–29 bin; place the marker by log position within it
     const mx = SX + sslot * (2 + Math.log(18 / 10) / Math.log(30 / 10));
-    sg += `<text x="${SX + sslot * 3.5}" y="${BASE + 58}" class="hist-yr" text-anchor="middle">lines per commit (log bins)</text>`;
-    side.innerHTML = `<g>${sg}</g><g class="evo-sbars"></g><line class="hist-head" x1="${mx}" x2="${mx}" y1="${TOP + 10}" y2="${BASE}"/><text x="${mx + 8}" y="${TOP + 24}" class="evo-med">median 18</text><line class="hist-axis" x1="${SX - 8}" x2="${SW}" y1="${BASE}" y2="${BASE}"/>`;
+    sg = [sg, svgElement("text", { x: String(SX + sslot * 3.5), y: String(BASE + 58), class: "hist-yr", "text-anchor": "middle" }, "lines per commit (log bins)")];
+    side.replaceChildren(...deckChildren([
+      svgElement("g", {}, ...deckChildren(sg)),
+      svgElement("g", { class: "evo-sbars" }),
+      svgElement("line", { class: "hist-head", x1: String(mx), x2: String(mx), y1: String(TOP + 10), y2: String(BASE) }),
+      svgElement("text", { x: String(mx + 8), y: String(TOP + 24), class: "evo-med" }, "median 18"),
+      svgElement("line", { class: "hist-axis", x1: String(SX - 8), x2: String(SW), y1: String(BASE), y2: String(BASE) }),
+    ]));
     const sbG = side.querySelector(".evo-sbars");
     const sbars = SIZE.map((_, i) => {
       const r = mk(sbG, "", "#8b949e");
@@ -29503,18 +30216,20 @@
     const ico = aw.icon;
     // wraps custom markup in an evidence node: the runtime's button attributes and a dashed halo [x, y, w, h, rx] behind it
     const evg = ({ evidence }, [hx, hy, hw, hh, hr], inner) => {
-      const el = deckAw.agent({ x: 0, y: 0, evidence });
+      const el = aw.agent({ x: 0, y: 0, evidence });
       el.setAttribute("class", "fm-tooltip fm-evidence");
-      el.innerHTML = `<rect class="fm-halo" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="${hr}"/>${inner}`;
-      return el.outerHTML;
+      el.replaceChildren(...deckChildren([svgElement("rect", { class: "fm-halo", x: String(hx), y: String(hy), width: String(hw), height: String(hh), rx: String(hr) }), inner]));
+      return el;
     };
     const agent = (id, c, y, w, label, icon, fill, cls, ev) => {
       const x = c - (w - 34) / 2;
       return evg(
         ev,
         [x - 48, y - 48, w + 62, 96, 48],
-        `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${x}" cy="${y}" r="34" fill="${fill}"/>${ico(icon, x, y + 1, icon === "copilot" ? 38 : 30)}</g>`
+        svgElement("g", { class: "fm-task", id: String(id) }, ...deckChildren(svgElement("g", { class: "fm-pill " + String(cls) },
+            svgElement("rect", { x: String(x), y: String(y - 25), width: String(w), height: "50", rx: "25" }),
+            svgElement("text", { x: String(x + 18 + w / 2), y: String(y + 8) }, label)
+          ), "\n      ", svgElement("circle", { cx: String(x), cy: String(y), r: "34", fill: String(fill) }), ico(icon, x, y + 1, icon === "copilot" ? 38 : 30)))
       );
     };
     // measured: the five title prefixes that fed the most picks; each pill opens the workflow's safe output that sets the prefix
@@ -29695,30 +30410,38 @@
       ["qgaE2", "M1782 106 H1863", "p", "assign ×3", 1822, 168],
       ["qgaE3", `M1800 ${PY + 308} V612 H${QX + QW / 2} V${QY + 438}`, "g", "merged · next tick in 15 min", 1140, 600],
     ];
-    let g = `<defs>${aw.arrow("qgaP", "#ab7df8")}
-      ${aw.arrow("qgaG", "#3fb950")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.arrow("qgaP", "#ab7df8"), "\n      ", aw.arrow("qgaG", "#3fb950")));
+    g = [g, aw.lanes(
       [
         [0, 700, "QUEUE · COOKIE ISSUES"],
         [700, 1440, "GATE · EVERY 15 MIN"],
         [1440, VW, "ASSIGN · COPILOT"],
       ],
       { id: "qgaLane", width: VW, height: VH - 90 }
-    );
+    )];
     SRC.forEach(({ t, ...ev }, i) => {
       const y = 126 + i * 84;
-      g += evg(ev, [10, y - 30, 244, 60, 30], `<g class="qga-src" id="qgaS${i}"><rect x="20" y="${y - 22}" width="224" height="44" rx="22"/><text x="132" y="${y + 6}">${t}</text></g>`);
-      g += `<path class="fm-wire p" d="M246 ${y} H${QX - 6}" marker-end="url(#qgaP)"/>`;
+      g = [g, evg(ev, [10, y - 30, 244, 60, 30], svgElement("g", { class: "qga-src", id: "qgaS" + String(i) },
+        svgElement("rect", { x: "20", y: String(y - 22), width: "224", height: "44", rx: "22" }),
+        svgElement("text", { x: "132", y: String(y + 6) }, t)
+      ))];
+      g = [g, svgElement("path", { class: "fm-wire p", d: "M246 " + String(y) + " H" + String(QX - 6), "marker-end": "url(#qgaP)" })];
     });
-    let qm = `<g class="sdd-panel" id="qgaQ"><rect class="sdd-card" x="${QX}" y="${QY}" width="${QW}" height="430" rx="16"/>
-      <line class="sdd-hd" x1="${QX}" y1="${QY + 50}" x2="${QX + QW}" y2="${QY + 50}"/>
-      <text class="sdd-file" x="${QX + 20}" y="${QY + 33}">label:cookie</text><text class="sdd-tag" x="${QX + QW - 20}" y="${QY + 32}">QUEUE</text>`;
+    let qm = [
+      startGroup(svgElement("g", { class: "sdd-panel", id: "qgaQ" })),
+      svgElement("rect", { class: "sdd-card", x: String(QX), y: String(QY), width: String(QW), height: "430", rx: "16" }),
+      "\n      ",
+      svgElement("line", { class: "sdd-hd", x1: String(QX), y1: String(QY + 50), x2: String(QX + QW), y2: String(QY + 50) }),
+      "\n      ",
+      svgElement("text", { class: "sdd-file", x: String(QX + 20), y: String(QY + 33) }, "label:cookie"),
+      svgElement("text", { class: "sdd-tag", x: String(QX + QW - 20), y: String(QY + 32) }, "QUEUE"),
+    ];
     const sp = s => s.replace(/ /g, "\u00a0");
     Q.forEach(([t, f], j) => {
-      qm += `<text class="sdd-ln" id="qgaQ${j}" x="${QX + 20}" y="${QY + 88 + j * 42}">${sp(t)}</text>`;
-      if (f) qm += `<text class="qga-fate" id="qgaF${j}" x="${QX + QW - 16}" y="${QY + 87 + j * 42}">${f}</text>`;
+      qm = [qm, svgElement("text", { class: "sdd-ln", id: "qgaQ" + String(j), x: String(QX + 20), y: String(QY + 88 + j * 42) }, sp(t))];
+      if (f) qm = [qm, svgElement("text", { class: "qga-fate", id: "qgaF" + String(j), x: String(QX + QW - 16), y: String(QY + 87 + j * 42) }, f)];
     });
-    g += evg(
+    g = [g, evg(
       {
         evidence: {
           kind: "yaml",
@@ -29737,9 +30460,9 @@
         },
       },
       [QX - 10, QY - 10, QW + 20, 450, 22],
-      qm + "</g>"
-    );
-    g += evg(
+      [qm, endGroup]
+    )];
+    g = [g, evg(
       {
         evidence: {
           kind: "yaml",
@@ -29753,19 +30476,27 @@
         },
       },
       [718, 82, 156, 48, 24],
-      `<g class="rpa-day">${ico("stopwatch", 740, 106, 26, "#ab7df8")}<text id="qgaTick" x="762" y="115">TICK 1</text></g>`
-    );
+      svgElement("g", { class: "rpa-day" }, ...deckChildren(ico("stopwatch", 740, 106, 26, "#ab7df8"), svgElement("text", { id: "qgaTick", x: "762", y: "115" }, "TICK 1")))
+    )];
     GATES.forEach(([t, , , ev], i) => {
       const y = 140 + i * 68;
-      g += evg(ev, [750, y - 6, 640, 64, 14], `<g class="qga-gate" id="qgaG${i}"><rect x="760" y="${y}" width="620" height="52" rx="10"/><text x="782" y="${y + 33}">${t}</text><text class="v" id="qgaV${i}" x="1360" y="${y + 33}"></text></g>`);
+      g = [g, evg(ev, [750, y - 6, 640, 64, 14], svgElement("g", { class: "qga-gate", id: "qgaG" + String(i) },
+        svgElement("rect", { x: "760", y: String(y), width: "620", height: "52", rx: "10" }),
+        svgElement("text", { x: "782", y: String(y + 33) }, t),
+        svgElement("text", { class: "v", id: "qgaV" + String(i), x: "1360", y: String(y + 33) })
+      ))];
     });
-    g += `<text class="sdd-stamp qga-skip" id="qgaSkip" x="1070" y="440">skip · the agent never starts</text>`;
-    let rm = `<text class="hff-sl qga-row" id="qgaRankT" x="760" y="${RY(0) - 32}">filter · score: bug +40 · docs +35 · age</text>`;
+    g = [g, svgElement("text", { class: "sdd-stamp qga-skip", id: "qgaSkip", x: "1070", y: "440" }, "skip · the agent never starts")];
+    let rm = svgElement("text", { class: "hff-sl qga-row", id: "qgaRankT", x: "760", y: String(RY(0) - 32) }, "filter · score: bug +40 · docs +35 · age");
     RANK.forEach(([t, s], k) => {
       const y = RY(k);
-      rm += `<g class="qga-row" id="qgaR${k}"><text x="760" y="${y}">${sp(t)}</text><rect x="1060" y="${y - 18}" width="${s * 2.6}" height="22" rx="4"/><text class="n" x="1380" y="${y}">${s}</text></g>`;
+      rm = [rm, svgElement("g", { class: "qga-row", id: "qgaR" + String(k) },
+        svgElement("text", { x: "760", y: String(y) }, sp(t)),
+        svgElement("rect", { x: "1060", y: String(y - 18), width: String(s * 2.6), height: "22", rx: "4" }),
+        svgElement("text", { class: "n", x: "1380", y: String(y) }, s)
+      )];
     });
-    g += evg(
+    g = [g, evg(
       {
         evidence: {
           kind: "yaml",
@@ -29790,16 +30521,22 @@
       },
       [748, 332, 664, RY(3) + 14 - 332, 14],
       rm
-    );
-    let pm = `<g class="sdd-panel" id="qgaP"><rect class="sdd-card" x="${PX}" y="${PY}" width="${PW}" height="308" rx="16"/>
-      <line class="sdd-hd" x1="${PX}" y1="${PY + 50}" x2="${PX + PW}" y2="${PY + 50}"/>
-      <text class="sdd-file" x="${PX + 20}" y="${PY + 33}">Copilot pull requests</text><text class="sdd-tag" x="${PX + PW - 20}" y="${PY + 32}">PR</text>`;
+    )];
+    let pm = [
+      startGroup(svgElement("g", { class: "sdd-panel", id: "qgaP" })),
+      svgElement("rect", { class: "sdd-card", x: String(PX), y: String(PY), width: String(PW), height: "308", rx: "16" }),
+      "\n      ",
+      svgElement("line", { class: "sdd-hd", x1: String(PX), y1: String(PY + 50), x2: String(PX + PW), y2: String(PY + 50) }),
+      "\n      ",
+      svgElement("text", { class: "sdd-file", x: String(PX + 20), y: String(PY + 33) }, "Copilot pull requests"),
+      svgElement("text", { class: "sdd-tag", x: String(PX + PW - 20), y: String(PY + 32) }, "PR"),
+    ];
     PR.forEach(([c, t, s, sc], j) => {
       const y = PY + 88 + j * 44;
-      pm += `<text class="sdd-ln ${c}" id="qgaL${j}" x="${PX + 20}" y="${y}">${sp(t)}</text>`;
-      if (s) pm += `<text class="qga-fate ${sc}" id="qgaT${j}" x="${PX + PW - 20}" y="${y}">${s}</text>`;
+      pm = [pm, svgElement("text", { class: "sdd-ln " + String(c), id: "qgaL" + String(j), x: String(PX + 20), y: String(y) }, sp(t))];
+      if (s) pm = [pm, svgElement("text", { class: "qga-fate " + String(sc), id: "qgaT" + String(j), x: String(PX + PW - 20), y: String(y) }, s)];
     });
-    g += evg(
+    g = [g, evg(
       {
         evidence: {
           kind: "yaml",
@@ -29822,13 +30559,13 @@
         },
       },
       [PX - 8, PY - 6, PW + 16, 322, 20],
-      pm + "</g>"
-    );
+      [pm, endGroup]
+    )];
     for (const [id, d, c, lab, lx, ly] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#qga${c.toUpperCase()})"/>`;
-      if (lab) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab}</text>`;
+      g = [g, svgElement("path", { class: "fm-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#qga" + String(c.toUpperCase()) + ")" })];
+      if (lab) g = [g, svgElement("text", { class: "mra-l " + String(c), x: String(lx), y: String(ly), "text-anchor": "middle" }, lab)];
     }
-    g += agent("qgaIM", 1630, 106, 250, "Issue Monster", "issue", "#8957e5", "", {
+    g = [g, agent("qgaIM", 1630, 106, 250, "Issue Monster", "issue", "#8957e5", "", {
       evidence: {
         kind: "markdown",
         title: "Real Issue Monster prompt",
@@ -29847,8 +30584,8 @@
         note: "The agent prompt asks for up to three unrelated issues per run, each handed to the Copilot coding agent.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L570-L576",
       },
-    });
-    g += agent("qgaCop", 1990, 106, 200, "Copilot", "copilot", "#238636", "g", {
+    })];
+    g = [g, agent("qgaCop", 1990, 106, 200, "Copilot", "copilot", "#238636", "g", {
       evidence: {
         kind: "comment",
         title: "Real assign-to-agent gate",
@@ -29877,13 +30614,13 @@
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L546-L552",
         },
       },
-    });
-    g += `<circle class="fm-dot sdd-dot" r="9"/>`;
+    })];
+    g = [g, svgElement("circle", { class: "fm-dot sdd-dot", r: "9" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg qga-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot");
     const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
@@ -29971,21 +30708,21 @@
     const TW = 460,
       GW = TW / MONTHS.length,
       BH = v => (v * 76) / 755;
-    let tl = `<text class="t" x="0" y="16">PICKED · <tspan class="u">MERGED BY COPILOT</tspan> · BY MONTH</text><line class="ax" x1="0" y1="102" x2="${TW}" y2="102"/>`;
+    let tl = [svgElement("text", { class: "t", x: "0", y: "16" }, "PICKED · ", svgElement("tspan", { class: "u" }, "MERGED BY COPILOT"), " · BY MONTH"), svgElement("line", { class: "ax", x1: "0", y1: "102", x2: String(TW), y2: "102" })];
     MONTHS.forEach(([m, p, u], i) => {
       const x = i * GW + GW / 2;
-      tl += `<rect class="p" style="--i:${2 * i}" x="${x - 19}" y="${102 - BH(p)}" width="18" height="${BH(p)}" rx="1"/><rect class="u" style="--i:${2 * i + 1}" x="${x + 1}" y="${102 - BH(u)}" width="18" height="${BH(u)}" rx="1"/>`;
-      tl += `<text class="m" x="${x}" y="122">${m}</text>`;
+      tl = [tl, [svgElement("rect", { class: "p", style: "--i:" + String(2 * i), x: String(x - 19), y: String(102 - BH(p)), width: "18", height: String(BH(p)), rx: "1" }), svgElement("rect", { class: "u", style: "--i:" + String(2 * i + 1), x: String(x + 1), y: String(102 - BH(u)), width: "18", height: String(BH(u)), rx: "1" })]];
+      tl = [tl, svgElement("text", { class: "m", x: String(x), y: "122" }, m)];
     });
     // Sep–Oct: the assign-to-agent token had expired, so picks got no Copilot PR
     const k0 = 5 * GW + 4,
       k1 = 7 * GW - 4;
-    tl += `<path class="k" d="M${k0} 80V72H${k1}V80"/><text class="kt" x="${(k0 + k1) / 2}" y="64">token expired</text>`;
+    tl = [tl, [svgElement("path", { class: "k", d: "M" + String(k0) + " 80V72H" + String(k1) + "V80" }), svgElement("text", { class: "kt", x: String((k0 + k1) / 2), y: "64" }, "token expired")]];
     const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     tlSvg.setAttribute("class", "dhm-tl hff-tl qga-tl");
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 126);
-    tlSvg.innerHTML = tl;
+    tlSvg.replaceChildren(...deckChildren(tl));
     const strip = h(
       "div",
       { class: "dhm qga-m" },
@@ -30082,53 +30819,80 @@
       ["#3fb950", 0.25],
       ["#d29922", 0.15],
     ];
-    let g = `<defs>${aw.avatarClip("raoClip")}
-      ${aw.arrows("rao")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.avatarClip("raoClip"), "\n      ", aw.arrows("rao")));
+    g = [g, aw.lanes(
       [
         [0, 440, "RESEARCH"],
         [440, 820, "ASSIGN"],
         [820, VW, "OBSERVE"],
       ],
       { id: "raoLane", width: VW, height: VH }
-    );
-    g += aw.edges(EDGES, { prefix: "rao" });
+    )];
+    g = [g, aw.edges(EDGES, { prefix: "rao" })];
     // OTLP export wires from each server to the collector
     const wire = i => [PX - 2, SRV[i][3] + 50, CR + 2, 150 + i * 70];
     SRV.forEach((_, i) => {
       const [x0, y0, x1, y1] = wire(i);
-      g += `<path class="fm-wire p" d="M${x0} ${y0} C1240 ${y0} 1240 ${y1} ${x1} ${y1}" style="opacity:.3"/>`;
+      g = [g, svgElement("path", { class: "fm-wire p", d: "M" + String(x0) + " " + String(y0) + " C1240 " + String(y0) + " 1240 " + String(y1) + " " + String(x1) + " " + String(y1), style: "opacity:.3" })];
     });
-    g += `<text class="mra-l" x="1240" y="446" text-anchor="middle"><tspan x="1240">OTLP</tspan><tspan x="1240" dy="24">export</tspan></text>`;
+    g = [g, svgElement("text", { class: "mra-l", x: "1240", y: "446", "text-anchor": "middle" },
+      svgElement("tspan", { x: "1240" }, "OTLP"),
+      svgElement("tspan", { x: "1240", dy: "24" }, "export")
+    )];
     // the collector: live counters, a span stream, and the fleet p95 against its SLO
-    g += `<g id="nCollector"><rect class="rao-card on" x="${CX}" y="80" width="${CR - CX}" height="340" rx="14" style="--rc:#ab7df8"/>
-      <circle cx="${CX + 22}" cy="108" r="10" fill="none" stroke="#f5a800" stroke-width="3"/><circle cx="${CX + 22}" cy="108" r="4" fill="#4f62ad"/>
-      <text class="rao-h" x="${CX + 42}" y="116">OTel Collector</text>
-      <circle class="rao-led" cx="${CX + 24}" cy="136" r="4" fill="#3fb950"/><text class="rao-sub" x="${CX + 36}" y="141">otlp/grpc :4317 · receiving</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { id: "nCollector" })),
+      svgElement("rect", { class: "rao-card on", x: String(CX), y: "80", width: String(CR - CX), height: "340", rx: "14", style: "--rc:#ab7df8" }),
+      "\n      ",
+      svgElement("circle", { cx: String(CX + 22), cy: "108", r: "10", fill: "none", stroke: "#f5a800", "stroke-width": "3" }),
+      svgElement("circle", { cx: String(CX + 22), cy: "108", r: "4", fill: "#4f62ad" }),
+      "\n      ",
+      svgElement("text", { class: "rao-h", x: String(CX + 42), y: "116" }, "OTel Collector"),
+      "\n      ",
+      svgElement("circle", { class: "rao-led", cx: String(CX + 24), cy: "136", r: "4", fill: "#3fb950" }),
+      svgElement("text", { class: "rao-sub", x: String(CX + 36), y: "141" }, "otlp/grpc :4317 · receiving"),
+    ]];
     [
       ["spans/s", 20],
       ["metrics/s", 130],
       ["logs/s", 240],
-    ].forEach(([k, x], i) => (g += `<text class="rao-k" x="${CX + x}" y="174">${k}</text><text class="rao-v" id="raoCnt${i}" x="${CX + x}" y="196">0</text>`));
-    g += `<line class="fm-div" x1="${CX + 14}" y1="210" x2="${CR - 14}" y2="210"/>`;
-    for (let i = 0; i < 5; i++) g += `<text class="rao-span" id="raoSpan${i}" x="${CX + 20}" y="${234 + i * 22}"></text>`;
-    g += `<line class="fm-div" x1="${CX + 14}" y1="336" x2="${CR - 14}" y2="336"/>
-      <text class="rao-k" x="${CX + 20}" y="356">p95 latency · fleet</text><text class="rao-breach" id="raoBreach" x="${CR - 18}" y="356" text-anchor="end">⚠ SLO breach</text>
-      <line class="rao-slo" x1="${CX + 20}" y1="385" x2="${CR - 18}" y2="385"/><polyline class="rao-spark" id="raoAgg" points=""/></g>`;
+    ].forEach(([k, x], i) => (g = [g, [svgElement("text", { class: "rao-k", x: String(CX + x), y: "174" }, k), svgElement("text", { class: "rao-v", id: "raoCnt" + String(i), x: String(CX + x), y: "196" }, "0")]]));
+    g = [g, svgElement("line", { class: "fm-div", x1: String(CX + 14), y1: "210", x2: String(CR - 14), y2: "210" })];
+    for (let i = 0; i < 5; i++) g = [g, svgElement("text", { class: "rao-span", id: "raoSpan" + String(i), x: String(CX + 20), y: String(234 + i * 22) })];
+    g = [g, [
+      svgElement("line", { class: "fm-div", x1: String(CX + 14), y1: "336", x2: String(CR - 14), y2: "336" }),
+      "\n      ",
+      svgElement("text", { class: "rao-k", x: String(CX + 20), y: "356" }, "p95 latency · fleet"),
+      svgElement("text", { class: "rao-breach", id: "raoBreach", x: String(CR - 18), y: "356", "text-anchor": "end" }, "⚠ SLO breach"),
+      "\n      ",
+      svgElement("line", { class: "rao-slo", x1: String(CX + 20), y1: "385", x2: String(CR - 18), y2: "385" }),
+      svgElement("polyline", { class: "rao-spark", id: "raoAgg", points: "" }),
+      endGroup,
+    ]];
     // production servers
-    g += `<g class="rao-prod" id="nProd">`;
+    g = [g, startGroup(svgElement("g", { class: "rao-prod", id: "nProd" }))];
     SRV.forEach(([name, region, , Y], i) => {
-      g += `<rect class="rao-card on" id="raoCard${i}" x="${PX}" y="${Y}" width="${PW}" height="100" rx="14"/>
-        <rect x="${PX + 14}" y="${Y + 18}" width="44" height="64" rx="5" fill="#161b22" stroke="#3d444d" stroke-width="1.5"/>`;
+      g = [g, [
+        svgElement("rect", { class: "rao-card on", id: "raoCard" + String(i), x: String(PX), y: String(Y), width: String(PW), height: "100", rx: "14" }),
+        "\n        ",
+        svgElement("rect", { x: String(PX + 14), y: String(Y + 18), width: "44", height: "64", rx: "5", fill: "#161b22", stroke: "#3d444d", "stroke-width": "1.5" }),
+      ]];
       for (let s = 0; s < 3; s++)
-        g += `<rect x="${PX + 19}" y="${Y + 24 + s * 19}" width="34" height="14" rx="2" fill="#0d1117" stroke="#30363d"/><circle class="rao-led" cx="${PX + 47}" cy="${Y + 31 + s * 19}" r="2.5" fill="#3fb950" style="animation-delay:${-(i * 3 + s) * 0.37}s"/>`;
-      g += `<text class="rao-h" x="${PX + 72}" y="${Y + 36}">${name}</text><text class="rao-sub" id="raoVer${i}" x="${PX + 158}" y="${Y + 35}">v1.4.2</text>
-        <text class="rao-sub" x="${PX + 72}" y="${Y + 58}">${region} · err <tspan id="raoErr${i}">0%</tspan></text>
-        <text class="rao-v" id="raoRps${i}" x="${PX + PW - 16}" y="${Y + 32}" text-anchor="end"></text>
-        <text class="rao-v" id="raoP95${i}" x="${PX + PW - 16}" y="${Y + 56}" text-anchor="end"></text>
-        <polyline class="rao-spark" id="raoSpark${i}" points=""/>`;
+        g = [g, [svgElement("rect", { x: String(PX + 19), y: String(Y + 24 + s * 19), width: "34", height: "14", rx: "2", fill: "#0d1117", stroke: "#30363d" }), svgElement("circle", { class: "rao-led", cx: String(PX + 47), cy: String(Y + 31 + s * 19), r: "2.5", fill: "#3fb950", style: "animation-delay:" + String(-(i * 3 + s) * 0.37) + "s" })]];
+      g = [g, [
+        svgElement("text", { class: "rao-h", x: String(PX + 72), y: String(Y + 36) }, name),
+        svgElement("text", { class: "rao-sub", id: "raoVer" + String(i), x: String(PX + 158), y: String(Y + 35) }, "v1.4.2"),
+        "\n        ",
+        svgElement("text", { class: "rao-sub", x: String(PX + 72), y: String(Y + 58) }, region, " · err ", svgElement("tspan", { id: "raoErr" + String(i) }, "0%")),
+        "\n        ",
+        svgElement("text", { class: "rao-v", id: "raoRps" + String(i), x: String(PX + PW - 16), y: String(Y + 32), "text-anchor": "end" }),
+        "\n        ",
+        svgElement("text", { class: "rao-v", id: "raoP95" + String(i), x: String(PX + PW - 16), y: String(Y + 56), "text-anchor": "end" }),
+        "\n        ",
+        svgElement("polyline", { class: "rao-spark", id: "raoSpark" + String(i), points: "" }),
+      ]];
     });
-    g += `</g>`;
+    g = [g, endGroup];
     // Measured (gh-aw, 13 Mar to 25 Oct 2026): daily-cli-performance "[performance] Regression in ..." issues,
     // their Copilot assignment, Issue Monster picks and the merged fixes that closed them. Hours = issue opened → fix merged.
     const RX = 446,
@@ -30146,24 +30910,43 @@
         ["29 Jul", "CompileMCP", "+279%", "6.3 h"],
         ["25 Oct", "ExtractWorkflowName", "+131%", "2.9 h"],
       ];
-    g += `<g id="robPanel"><rect class="rob-card" x="${RX}" y="166" width="${RW}" height="306" rx="14"/>
-      <text class="rob-h" x="${RX + 16}" y="190">MEASURED · CLI PERFORMANCE</text>
-      <text class="rob-s" x="${RX + 16}" y="210">regression issues filed 13 Mar – 25 Oct 2026</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { id: "robPanel" })),
+      svgElement("rect", { class: "rob-card", x: String(RX), y: "166", width: String(RW), height: "306", rx: "14" }),
+      "\n      ",
+      svgElement("text", { class: "rob-h", x: String(RX + 16), y: "190" }, "MEASURED · CLI PERFORMANCE"),
+      "\n      ",
+      svgElement("text", { class: "rob-s", x: String(RX + 16), y: "210" }, "regression issues filed 13 Mar – 25 Oct 2026"),
+    ]];
     FUNNEL.forEach(([n, l, m], i) => {
       const y = 224 + i * 27;
-      g += `<rect class="rob-bar${m}" x="${RX + 12}" y="${y}" width="${((RW - 24) * n) / 116}" height="22" rx="4"/>
-        <text class="rob-l" x="${RX + 20}" y="${y + 16}">${l}</text><text class="rob-n" x="${RX + RW - 18}" y="${y + 17}">${n}</text>`;
+      g = [g, [
+        svgElement("rect", { class: "rob-bar" + String(m), x: String(RX + 12), y: String(y), width: String(((RW - 24) * n) / 116), height: "22", rx: "4" }),
+        "\n        ",
+        svgElement("text", { class: "rob-l", x: String(RX + 20), y: String(y + 16) }, l),
+        svgElement("text", { class: "rob-n", x: String(RX + RW - 18), y: String(y + 17) }, n),
+      ]];
     });
-    g += `<text class="rob-s" x="${RX + 16}" y="350">median 6.8 h to merged fix · 55 of 62 &lt; 1 day</text>
-      <line class="fm-div" x1="${RX + 12}" y1="362" x2="${RX + RW - 12}" y2="362"/>`;
+    g = [g, [
+      svgElement("text", { class: "rob-s", x: String(RX + 16), y: "350" }, "median 6.8 h to merged fix · 55 of 62 < 1 day"),
+      "\n      ",
+      svgElement("line", { class: "fm-div", x1: String(RX + 12), y1: "362", x2: String(RX + RW - 12), y2: "362" }),
+    ]];
     FIXES.forEach(([d, b, p, hrs], i) => {
       const y = 382 + i * 19;
-      g += `<g class="rob-row" id="robFix${i}"><rect x="${RX + 8}" y="${y - 14}" width="${RW - 16}" height="19" rx="4"/>
-        <text x="${RX + 16}" y="${y}">${d}  ${b}</text><text class="p" x="${RX + RW - 78}" y="${y}" text-anchor="end">${p}</text>
-        <text class="f" x="${RX + RW - 16}" y="${y}" text-anchor="end">✓ ${hrs}</text></g>`;
+      g = [g, svgElement("g", { class: "rob-row", id: "robFix" + String(i) },
+        svgElement("rect", { x: String(RX + 8), y: String(y - 14), width: String(RW - 16), height: "19", rx: "4" }),
+        "\n        ",
+        svgElement("text", { x: String(RX + 16), y: String(y) }, d, "  ", b),
+        svgElement("text", { class: "p", x: String(RX + RW - 78), y: String(y), "text-anchor": "end" }, p),
+        "\n        ",
+        svgElement("text", { class: "f", x: String(RX + RW - 16), y: String(y), "text-anchor": "end" }, "✓ ", hrs)
+      )];
     });
-    g += `</g><text class="rob-cap" x="${VW / 2}" y="634">Measured · issues filed 13 Mar – 25 Oct 2026 · 101 daily benchmarks 5 Apr – 13 Nov · snapshot 14 Nov 2026 · fleet and spans simulated</text>`;
-    g += agent("nResearch", 90, 140, 250, "Deep Research", {
+    g = [g, [endGroup, svgElement("text", { class: "rob-cap", x: String(VW / 2), y: "634" },
+      "Measured · issues filed 13 Mar – 25 Oct 2026 · 101 daily benchmarks 5 Apr – 13 Nov · snapshot 14 Nov 2026 · fleet and spans simulated"
+    )]];
+    g = [g, agent("nResearch", 90, 140, 250, "Deep Research", {
       kind: "markdown",
       title: "Real deep research agent",
       file: ".github/workflows/copilot-cli-deep-research.md",
@@ -30176,8 +30959,8 @@
       mark: [84],
       note: "The deep research workflow's prompt casts its agent as a researcher that studies this repository and finds missed opportunities.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/copilot-cli-deep-research.md?plain=1#L82-L84",
-    });
-    g += box("nRepo", 170, 350, "repo", {
+    })];
+    g = [g, box("nRepo", 170, 350, "repo", {
       kind: "yaml",
       title: "Real repository read tools",
       file: ".github/workflows/copilot-cli-deep-research.md",
@@ -30197,8 +30980,8 @@
       mark: [41, 44, 46],
       note: "The researcher reads the repository itself: its workflow files, the Copilot engine sources and the git history.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/copilot-cli-deep-research.md?plain=1#L38-L47",
-    });
-    g += box("nIssues", 170, 560, "issue", {
+    })];
+    g = [g, box("nIssues", 170, 560, "issue", {
       kind: "yaml",
       title: "Real research issue output",
       file: ".github/workflows/copilot-cli-deep-research.md",
@@ -30214,8 +30997,8 @@
       mark: [23, 27],
       note: "The research ends in at most one issue a day, created through the create-issue safe output.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/copilot-cli-deep-research.md?plain=1#L22-L27",
-    });
-    g += agent("nMonster", 510, 560, 220, "Issue Monster", {
+    })];
+    g = [g, agent("nMonster", 510, 560, 220, "Issue Monster", {
       kind: "yaml",
       title: "Real Issue Monster definition",
       file: ".github/workflows/issue-monster.md",
@@ -30228,8 +31011,8 @@
       mark: [3, 4],
       note: "Issue Monster is a real workflow whose job is to pick open issues and hand them to Copilot.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L2-L4",
-    });
-    g += agent("nCopilot", 880, 560, 170, "Copilot", {
+    })];
+    g = [g, agent("nCopilot", 880, 560, 170, "Copilot", {
       kind: "markdown",
       title: "Real Copilot assignment",
       file: ".github/workflows/issue-monster.md",
@@ -30246,8 +31029,8 @@
       mark: [730, 733],
       note: "Issue Monster assigns each picked issue to Copilot with the assign_to_agent safe-output tool.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L727-L733",
-    });
-    g += dev("nDev", 1160, 560, {
+    })];
+    g = [g, dev("nDev", 1160, 560, {
       kind: "markdown",
       title: "Real human PR review",
       file: "docs/src/content/docs/reference/compliance-patterns.md",
@@ -30262,8 +31045,8 @@
       mark: [16, 17],
       note: "The coding agent's pull request goes to a human reviewer, as the docs' research-to-implementation pattern requires.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compliance-patterns.md?plain=1#L14-L18",
-    });
-    g += box("nMerge", 1620, 560, "merge", {
+    })];
+    g = [g, box("nMerge", 1620, 560, "merge", {
       kind: "markdown",
       title: "Real review and merge",
       file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
@@ -30276,13 +31059,13 @@
       mark: [103],
       note: "In ResearchPlanAssignOps a maintainer reviews, tests and merges Copilot's pull request.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L101-L103",
-    });
-    g += `<g id="raoPkts"></g><circle class="fm-dot mra-dot" r="8"/>`;
+    })];
+    g = [g, [svgElement("g", { id: "raoPkts" }), svgElement("circle", { class: "fm-dot mra-dot", r: "8" })]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg rpa-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id);
     // Evidence buttons for the custom collector and fleet nodes, placed in SVG units (.rpa-svg: left 150, top 300, 1620 px wide)
     const evAt = (b, x, y) => (Object.assign(b.style, { position: "absolute", left: `${150 + (x * 1620) / VW}px`, top: `${300 + (y * 1620) / VW}px`, zIndex: 5 }), b);
@@ -30356,9 +31139,13 @@
         const i = Math.floor(Math.random() * SRV.length),
           [m, route] = pick(ROUTES),
           ms = route === "/checkout" ? p95[i] * (0.55 + Math.random() * 0.5) : 12 + Math.random() * 70;
-        spans.unshift(`<tspan class="id">${hex()}</tspan> ${SRV[i][0]}  ${m} ${route}  <tspan class="${ms > 300 ? "warn" : "ok"}">${Math.round(ms)}ms</tspan>`);
+        spans.unshift([hex(), SRV[i][0], m, route, ms]);
         spans.length = Math.min(spans.length, 5);
-        spans.forEach((s, k) => ($("raoSpan" + k).innerHTML = s));
+        spans.forEach(([id, service, method, path, time], k) => $("raoSpan" + k).replaceChildren(
+          svgElement("tspan", { class: "id" }, id),
+          ` ${service}  ${method} ${path}  `,
+          svgElement("tspan", { class: time > 300 ? "warn" : "ok" }, `${Math.round(time)}ms`)
+        ));
       }
     };
     const pump = (t, dt) => {
@@ -30504,18 +31291,20 @@
     const ico = aw.icon;
     // wraps custom markup in an evidence node: the runtime's button attributes and a dashed halo [x, y, w, h, rx] behind it
     const evg = ({ evidence }, [hx, hy, hw, hh, hr], inner) => {
-      const el = deckAw.agent({ x: 0, y: 0, evidence });
+      const el = aw.agent({ x: 0, y: 0, evidence });
       el.setAttribute("class", "fm-tooltip fm-evidence");
-      el.innerHTML = `<rect class="fm-halo" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="${hr}"/>${inner}`;
-      return el.outerHTML;
+      el.replaceChildren(...deckChildren([svgElement("rect", { class: "fm-halo", x: String(hx), y: String(hy), width: String(hw), height: String(hh), rx: String(hr) }), inner]));
+      return el;
     };
     const agent = (id, c, y, w, label, icon, fill, cls, ev) => {
       const x = c - (w - 34) / 2;
       return evg(
         ev,
         [x - 48, y - 48, w + 62, 96, 48],
-        `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${x}" cy="${y}" r="34" fill="${fill}"/>${ico(icon, x, y + 1, icon === "copilot" ? 38 : 30)}</g>`
+        svgElement("g", { class: "fm-task", id: String(id) }, ...deckChildren(svgElement("g", { class: "fm-pill " + String(cls) },
+            svgElement("rect", { x: String(x), y: String(y - 25), width: String(w), height: "50", rx: "25" }),
+            svgElement("text", { x: String(x + 18 + w / 2), y: String(y + 8) }, label)
+          ), "\n      ", svgElement("circle", { cx: String(x), cy: String(y), r: "34", fill: String(fill) }), ico(icon, x, y + 1, icon === "copilot" ? 38 : 30)))
       );
     };
     // the deterministic scoping job, top to bottom; each bar opens the bundle-job lines that do it
@@ -30662,18 +31451,16 @@
       ["hffE3", `M1985 ${PY + PH + 4} V606`, "b", "review", 2050, 556],
       ["hffE4", "M1886 638 H300 V532", "g", "merged · tomorrow the window rotates", 1100, 624],
     ];
-    let g = `<defs>${aw.avatarClip("hffClip")}
-      ${aw.arrows("hff")}
-      ${aw.arrow("hffG", "#3fb950")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.avatarClip("hffClip"), "\n      ", aw.arrows("hff"), "\n      ", aw.arrow("hffG", "#3fb950")));
+    g = [g, aw.lanes(
       [
         [0, 720, "SCOPE · DETERMINISTIC"],
         [720, 1440, "HUNT · FALSIFY · SANDBOXED"],
         [1440, VW, "FIX · COPILOT"],
       ],
       { id: "hffLane", width: VW, height: VH - 90 }
-    );
-    g += evg(
+    )];
+    g = [g, evg(
       {
         evidence: {
           kind: "yaml",
@@ -30687,21 +31474,24 @@
         },
       },
       [14, 80, 146, 52, 26],
-      `<g class="rpa-day">${ico("calendar", 40, 106, 26, "#ab7df8")}<text id="hffDay" x="62" y="115">DAY 1</text></g>`
-    );
+      svgElement("g", { class: "rpa-day" }, ...deckChildren(ico("calendar", 40, 106, 26, "#ab7df8"), svgElement("text", { id: "hffDay", x: "62", y: "115" }, "DAY 1")))
+    )];
     FUNNEL.forEach(
       ([w, t, ev], i) =>
-        (g += evg(
+        (g = [g, evg(
           ev,
           [360 - w / 2 - 6, 144 + i * 72, w + 12, 68, 14],
-          `<g class="hff-bar" id="hffF${i}"><rect x="${360 - w / 2}" y="${150 + i * 72}" width="${w}" height="56" rx="10"/><text x="360" y="${185 + i * 72}">${t}</text></g>`
-        ))
+          svgElement("g", { class: "hff-bar", id: "hffF" + String(i) },
+            svgElement("rect", { x: String(360 - w / 2), y: String(150 + i * 72), width: String(w), height: "56", rx: "10" }),
+            svgElement("text", { x: "360", y: String(185 + i * 72) }, t)
+          )
+        )])
     );
     // 20 core files, then a ranked tail where a 20-file window rotates daily
-    let tape = `<text class="hff-sl" x="60" y="470">core</text><text class="hff-sl" x="304" y="470">rotating window →</text>`;
-    for (let i = 0; i < 20; i++) tape += `<rect class="hff-cell core" x="${60 + i * 11}" y="482" width="8" height="40" rx="2"/>`;
-    for (let i = 0; i < 40; i++) tape += `<rect class="hff-cell tail" data-i="${i}" x="${300 + i * 9}" y="482" width="6" height="40" rx="2"/>`;
-    g += evg(
+    let tape = [svgElement("text", { class: "hff-sl", x: "60", y: "470" }, "core"), svgElement("text", { class: "hff-sl", x: "304", y: "470" }, "rotating window →")];
+    for (let i = 0; i < 20; i++) tape = [tape, svgElement("rect", { class: "hff-cell core", x: String(60 + i * 11), y: "482", width: "8", height: "40", rx: "2" })];
+    for (let i = 0; i < 40; i++) tape = [tape, svgElement("rect", { class: "hff-cell tail", "data-i": String(i), x: String(300 + i * 9), y: "482", width: "6", height: "40", rx: "2" })];
+    g = [g, evg(
       {
         evidence: {
           kind: "yaml",
@@ -30725,10 +31515,13 @@
       },
       [44, 444, 626, 92, 18],
       tape
-    );
-    let gates = "";
-    GATES.forEach(([x, t], i) => (gates += `<g class="hff-gate" id="hffG${i}"><line x1="${x}" y1="${i % 2 ? 160 : 186}" x2="${x}" y2="${CY(4) + CH + 14}"/><text x="${x}" y="${i % 2 ? 152 : 178}">${t}</text></g>`));
-    g += evg(
+    )];
+    let gates = [];
+    GATES.forEach(([x, t], i) => (gates = [gates, svgElement("g", { class: "hff-gate", id: "hffG" + String(i) },
+      svgElement("line", { x1: String(x), y1: String(i % 2 ? 160 : 186), x2: String(x), y2: String(CY(4) + CH + 14) }),
+      svgElement("text", { x: String(x), y: String(i % 2 ? 152 : 178) }, t)
+    )]));
+    g = [g, evg(
       {
         evidence: {
           kind: "markdown",
@@ -30750,11 +31543,15 @@
       },
       [884, 134, 492, 344, 24],
       gates
-    );
+    )];
     CAND.forEach(
-      (t, i) => (g += `<g class="hff-cand" id="hffC${i}"><rect x="0" y="${CY(i)}" width="${CW}" height="${CH}" rx="20"/><text x="${CW / 2}" y="${CY(i) + 27}">${t}</text><text class="x" x="${CW + 22}" y="${CY(i) + 28}">✕</text></g>`)
+      (t, i) => (g = [g, svgElement("g", { class: "hff-cand", id: "hffC" + String(i) },
+        svgElement("rect", { x: "0", y: String(CY(i)), width: String(CW), height: String(CH), rx: "20" }),
+        svgElement("text", { x: String(CW / 2), y: String(CY(i) + 27) }, t),
+        svgElement("text", { class: "x", x: String(CW + 22), y: String(CY(i) + 28) }, "✕")
+      )])
     );
-    g += evg(
+    g = [g, evg(
       {
         evidence: {
           kind: "markdown",
@@ -30772,9 +31569,9 @@
         },
       },
       [892, 512, 376, 40, 20],
-      `<text class="sdd-stamp hff-noop" id="hffNoop" x="1080" y="540" text-anchor="middle">noop · no candidate survived</text>`
-    );
-    g += `<text class="hff-sl hff-nobs" x="1080" y="592">illustrative leads · real rejected leads stay in the sandbox, not observable</text>`;
+      svgElement("text", { class: "sdd-stamp hff-noop", id: "hffNoop", x: "1080", y: "540", "text-anchor": "middle" }, "noop · no candidate survived")
+    )];
+    g = [g, svgElement("text", { class: "hff-sl hff-nobs", x: "1080", y: "592" }, "illustrative leads · real rejected leads stay in the sandbox, not observable")];
     const sp = s => s.replace(/ /g, "\u00a0");
     const PEV = [
       {
@@ -30823,17 +31620,23 @@
       },
     ];
     PANELS.forEach(([x, w, file, tag, lines], i) => {
-      let p = `<g class="sdd-panel" id="hffP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
-        <line class="sdd-hd" x1="${x}" y1="${PY + 50}" x2="${x + w}" y2="${PY + 50}"/>
-        <text class="sdd-file" x="${x + 20}" y="${PY + 33}">${file}</text><text class="sdd-tag" x="${x + w - 20}" y="${PY + 32}">${tag}</text>`;
-      lines.forEach(([c, s], j) => (p += `<text class="sdd-ln ${c}" id="hffL${i}_${j}" x="${x + 20}" y="${PY + 88 + j * 42}">${sp(s)}</text>`));
-      g += evg(PEV[i], [x - 10, PY - 10, w + 20, PH + 20, 24], p + `</g>`);
+      let p = [
+        startGroup(svgElement("g", { class: "sdd-panel", id: "hffP" + String(i) })),
+        svgElement("rect", { class: "sdd-card", x: String(x), y: String(PY), width: String(w), height: String(PH), rx: "16" }),
+        "\n        ",
+        svgElement("line", { class: "sdd-hd", x1: String(x), y1: String(PY + 50), x2: String(x + w), y2: String(PY + 50) }),
+        "\n        ",
+        svgElement("text", { class: "sdd-file", x: String(x + 20), y: String(PY + 33) }, file),
+        svgElement("text", { class: "sdd-tag", x: String(x + w - 20), y: String(PY + 32) }, tag),
+      ];
+      lines.forEach(([c, s], j) => (p = [p, svgElement("text", { class: "sdd-ln " + String(c), id: "hffL" + String(i) + "_" + String(j), x: String(x + 20), y: String(PY + 88 + j * 42) }, sp(s))]));
+      g = [g, evg(PEV[i], [x - 10, PY - 10, w + 20, PH + 20, 24], [p, endGroup])];
     });
     for (const [id, d, c, lab, lx, ly] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#hff${c.toUpperCase()})"/>`;
-      if (lab) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab}</text>`;
+      g = [g, svgElement("path", { class: "fm-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#hff" + String(c.toUpperCase()) + ")" })];
+      if (lab) g = [g, svgElement("text", { class: "mra-l " + String(c), x: String(lx), y: String(ly), "text-anchor": "middle" }, lab)];
     }
-    g += agent("hffHunter", 1080, 106, 290, "VulnHunter", "shieldCheck", "#8957e5", "", {
+    g = [g, agent("hffHunter", 1080, 106, 290, "VulnHunter", "shieldCheck", "#8957e5", "", {
       evidence: {
         kind: "markdown",
         title: "Real VulnHunter prompt",
@@ -30849,8 +31652,8 @@
         note: "The bundle job already did the reconnaissance, so the agent spends its budget only on the pre-ranked scope.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L164-L167",
       },
-    });
-    g += agent("hffCopilot", 1985, 106, 200, "Copilot", "copilot", "#238636", "g", {
+    })];
+    g = [g, agent("hffCopilot", 1985, 106, 200, "Copilot", "copilot", "#238636", "g", {
       evidence: {
         kind: "yaml",
         title: "Real Copilot assignment",
@@ -30861,8 +31664,8 @@
         note: "Issue Monster assigns cookie-labelled issues, such as VulnHunter reports, to the Copilot coding agent.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L547-L551",
       },
-    });
-    g += evg(
+    })];
+    g = [g, evg(
       {
         evidence: {
           kind: "markdown",
@@ -30882,15 +31685,22 @@
         },
       },
       [1874, 596, 273, 80, 40],
-      `<g class="fm-task" id="hffDev"><g class="fm-pill b"><rect x="1920" y="613" width="215" height="50" rx="25"/><text x="${1920 + 18 + 107}" y="646">Maintainer</text></g>
-      <circle cx="1920" cy="638" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="${1920 - 31}" y="${638 - 31}" width="62" height="62" clip-path="url(#hffClip)"/></g>`
-    );
-    g += `<circle class="fm-dot sdd-dot" r="9"/>`;
+      svgElement("g", { class: "fm-task", id: "hffDev" },
+        svgElement("g", { class: "fm-pill b" },
+          svgElement("rect", { x: "1920", y: "613", width: "215", height: "50", rx: "25" }),
+          svgElement("text", { x: String(1920 + 18 + 107), y: "646" }, "Maintainer")
+        ),
+        "\n      ",
+        svgElement("circle", { cx: "1920", cy: "638", r: "34", fill: "#0d1117", stroke: "#4493f8", "stroke-width": "3" }),
+        svgElement("image", { href: "assets/avatars/mona.jpg", x: String(1920 - 31), y: String(638 - 31), width: "62", height: "62", "clip-path": "url(#hffClip)" })
+      )
+    )];
+    g = [g, svgElement("circle", { class: "fm-dot sdd-dot", r: "9" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg hff-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot");
     const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
@@ -31067,8 +31877,7 @@
     const ico = aw.icon;
     const box = (id, x, y, icon, o = {}) => aw.box({ id, x, y, icon, evidence: o.evidence });
     const agent = (id, x, y, name, sub, o = {}) =>
-      aw.agent({ id, x, y, evidence: o.evidence }) +
-      `<text class="rao-h" x="${x}" y="${y + 66}" text-anchor="middle">${name}</text>${sub ? `<text class="rao-sub" x="${x}" y="${y + 90}" text-anchor="middle">${sub}</text>` : ""}`;
+      [aw.agent({ id, x, y, evidence: o.evidence }), [svgElement("text", { class: "rao-h", x: String(x), y: String(y + 66), "text-anchor": "middle" }, name), sub ? svgElement("text", { class: "rao-sub", x: String(x), y: String(y + 90), "text-anchor": "middle" }, sub) : ""]];
     // [attribute, DevOps question it unblocks, already visible in Grafana before the fix]
     const ROWS = [
       ["service.version", "Which release broke it?", 0],
@@ -31100,34 +31909,43 @@
     ];
     const STEPS = ["qS", "eAsk", "eIssue", "eAssign", "ePR", "eExp"];
     const LANE = [0, 1, 2, 2, 2, 2];
-    let g = `<defs>
-      ${aw.arrow("otgP", "#ab7df8")}
-      ${aw.arrow("otgO", "#f0883e")}
-      ${aw.arrow("otgB", "#4493f8")}</defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
+    let g = svgElement("defs", {}, ...deckChildren("\n      ", aw.arrow("otgP", "#ab7df8"), "\n      ", aw.arrow("otgO", "#f0883e"), "\n      ", aw.arrow("otgB", "#4493f8")));
+    g = [g, svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(VW), height: "60" })];
     [
       [0, 700, "QUERY"],
       [700, 1220, "ASK"],
       [1220, VW, "GROW"],
     ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="otgLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="428"/>`;
+      g = [g, svgElement("text", { class: "fm-lane-t mra-lane", id: "otgLane" + String(i), x: String((x0 + x1) / 2), y: "40" }, t)];
+      if (x0) g = [g, svgElement("line", { class: "fm-div", x1: String(x0), y1: "0", x2: String(x0), y2: "428" })];
     });
     for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#otg${c.toUpperCase()})"/>`;
-      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
+      g = [g, svgElement("path", { class: "fm-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#otg" + String(c.toUpperCase()) + ")" })];
+      g = [g, svgElement("text", { class: "mra-l " + String(c), x: String(lx), y: String(ly), "text-anchor": String(an) }, ...deckChildren(lab.map((l, k) => svgElement("tspan", { x: String(lx), dy: String(k ? 26 : 0) }, l))))];
     }
     // live spans as the two backends see them
-    g += `<g id="otgTable"><rect class="rao-card on" x="20" y="80" width="452" height="312" rx="14" style="--rc:#ab7df8"/>
-      <text class="rao-h" x="40" y="114">live gh-aw spans</text>
-      <text class="rao-k" x="40" y="146">attribute</text><text class="rao-k" x="350" y="146" text-anchor="middle">Sentry</text><text class="rao-k" x="430" y="146" text-anchor="middle">Grafana</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { id: "otgTable" })),
+      svgElement("rect", { class: "rao-card on", x: "20", y: "80", width: "452", height: "312", rx: "14", style: "--rc:#ab7df8" }),
+      "\n      ",
+      svgElement("text", { class: "rao-h", x: "40", y: "114" }, "live gh-aw spans"),
+      "\n      ",
+      svgElement("text", { class: "rao-k", x: "40", y: "146" }, "attribute"),
+      svgElement("text", { class: "rao-k", x: "350", y: "146", "text-anchor": "middle" }, "Sentry"),
+      svgElement("text", { class: "rao-k", x: "430", y: "146", "text-anchor": "middle" }, "Grafana"),
+    ]];
     ROWS.forEach(([a], i) => {
       const y = 186 + i * 36;
-      g += `<rect class="otg-row" id="otgRow${i}" x="30" y="${y - 24}" width="432" height="34" rx="6"/>
-        <text class="otg-a" x="40" y="${y}">${a}</text><text class="otg-c" id="otgS${i}" x="350" y="${y}"></text><text class="otg-c" id="otgG${i}" x="430" y="${y}"></text>`;
+      g = [g, [
+        svgElement("rect", { class: "otg-row", id: "otgRow" + String(i), x: "30", y: String(y - 24), width: "432", height: "34", rx: "6" }),
+        "\n        ",
+        svgElement("text", { class: "otg-a", x: "40", y: String(y) }, a),
+        svgElement("text", { class: "otg-c", id: "otgS" + String(i), x: "350", y: String(y) }),
+        svgElement("text", { class: "otg-c", id: "otgG" + String(i), x: "430", y: String(y) }),
+      ]];
     });
-    g += `</g>`;
-    g += agent("otgAdv", 640, 235, "OTel Advisor", "DevOps expert", {
+    g = [g, endGroup];
+    g = [g, agent("otgAdv", 640, 235, "OTel Advisor", "DevOps expert", {
       evidence: {
         kind: "markdown",
         title: "Real OTel advisor",
@@ -31148,15 +31966,21 @@
         note: "The retired advisor imported the Sentry and Grafana MCP servers and was prompted as a senior DevOps engineer hunting the single most impactful gap.",
         href: "https://github.com/github/gh-aw/blob/60f2c075c10ca57d2a6111b285228b24d516480d/.github/workflows/daily-otel-instrumentation-advisor.md?plain=1#L35-L43",
       },
-    });
-    g += `<g class="fm-task" id="otgAsk"><rect class="rao-card on" id="otgAskCard" x="740" y="120" width="442" height="230" rx="14" style="--rc:#d29922"/>
-      <text class="rao-k" x="762" y="160">can these spans answer:</text>
-      <text class="otg-q" id="otgQ" x="762" y="206"></text>
-      <line class="fm-div" x1="756" y1="230" x2="1166" y2="230"/>
-      <text class="otg-v" id="otgV" x="762" y="274"></text>
-      <text class="otg-m" id="otgM" x="762" y="310"></text></g>`;
-    g +=
-      box("otgIssue", 1304, 235, "issue", {
+    })];
+    g = [g, svgElement("g", { class: "fm-task", id: "otgAsk" },
+      svgElement("rect", { class: "rao-card on", id: "otgAskCard", x: "740", y: "120", width: "442", height: "230", rx: "14", style: "--rc:#d29922" }),
+      "\n      ",
+      svgElement("text", { class: "rao-k", x: "762", y: "160" }, "can these spans answer:"),
+      "\n      ",
+      svgElement("text", { class: "otg-q", id: "otgQ", x: "762", y: "206" }),
+      "\n      ",
+      svgElement("line", { class: "fm-div", x1: "756", y1: "230", x2: "1166", y2: "230" }),
+      "\n      ",
+      svgElement("text", { class: "otg-v", id: "otgV", x: "762", y: "274" }),
+      "\n      ",
+      svgElement("text", { class: "otg-m", id: "otgM", x: "762", y: "310" })
+    )];
+    g = [g, [[box("otgIssue", 1304, 235, "issue", {
         evidence: {
           kind: "yaml",
           title: "Real one-issue output",
@@ -31175,8 +31999,7 @@
           note: "Each daily run could file at most one [otel-advisor] issue and closed the older ones, so the backlog grew one gap at a time.",
           href: "https://github.com/github/gh-aw/blob/60f2c075c10ca57d2a6111b285228b24d516480d/.github/workflows/daily-otel-instrumentation-advisor.md?plain=1#L20-L26",
         },
-      }) +
-      agent("otgCop", 1456, 235, "Copilot", "", {
+      }), agent("otgCop", 1456, 235, "Copilot", "", {
         evidence: {
           kind: "pull",
           title: "Real Copilot pull request",
@@ -31211,8 +32034,7 @@
             href: "https://github.com/github/gh-aw/blob/60f2c075c10ca57d2a6111b285228b24d516480d/.github/workflows/daily-otel-instrumentation-advisor.md?plain=1#L178-L183",
           },
         },
-      }) +
-      box("otgMerge", 1620, 235, "merge", {
+      })], box("otgMerge", 1620, 235, "merge", {
         evidence: {
           kind: "markdown",
           title: "Real OTLP span export",
@@ -31231,37 +32053,59 @@
           note: "Merged fixes land in gh-aw's OTLP export, whose setup, agent and conclusion spans carry resource attributes such as service.version and github.run_id.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/otel.md?plain=1#L13-L19",
         },
-      });
+      })]];
     // measured timeline of the advisors' issues
     const X0 = 300,
       X1 = 1660,
       BY = 650,
       dx = (X1 - X0) / 65,
       seen = {};
-    g += `<line class="fm-div" x1="0" y1="430" x2="${VW}" y2="430"/>
-      <text class="rao-h" x="20" y="470">Grown one gap a day</text><text class="rao-sub" x="20" y="494">measured · gh-aw issues</text>
-      <text class="otg-n" id="otgN" x="20" y="552">0</text><text class="rao-sub" id="otgNl" x="90" y="552">issues</text>
-      <circle class="otg-d s on" cx="28" cy="578" r="6"/><text class="rao-sub" x="42" y="583">Sentry advisor</text>
-      <circle class="otg-d g on" cx="28" cy="602" r="6"/><text class="rao-sub" x="42" y="607">Grafana advisor</text>
-      <circle class="otg-d s x on" cx="28" cy="626" r="6"/><text class="rao-sub" x="42" y="631">not planned</text>
-      <text class="rao-sub" x="20" y="660">62 fixed by merged PRs</text>
-      <line class="otg-mark" x1="${X0 + 29 * dx}" y1="480" x2="${X0 + 29 * dx}" y2="${BY + 8}"/>
-      <text class="otg-ax" x="${X0 + 29 * dx + 8}" y="476">4 May · Grafana advisor joins</text>
-      <line class="otg-mark" x1="${X0 + 52 * dx - dx / 2}" y1="480" x2="${X0 + 52 * dx - dx / 2}" y2="${BY + 8}"/>
-      <text class="otg-ax" x="${X1}" y="476" text-anchor="end">findings stop landing · retired 9 Jun</text>
-      <text class="otg-ax" x="${X0}" y="476">5 Apr · Sentry advisor starts</text>
-      <line class="fm-div" x1="${X0 - 10}" y1="${BY + 10}" x2="${X1 + 10}" y2="${BY + 10}"/>
-      <text class="otg-ax" x="${X0}" y="676" text-anchor="middle">Apr</text><text class="otg-ax" x="${X0 + 26 * dx}" y="676" text-anchor="middle">May</text><text class="otg-ax" x="${X0 + 57 * dx}" y="676" text-anchor="middle">Jun</text>`;
+    g = [g, [
+      svgElement("line", { class: "fm-div", x1: "0", y1: "430", x2: String(VW), y2: "430" }),
+      "\n      ",
+      svgElement("text", { class: "rao-h", x: "20", y: "470" }, "Grown one gap a day"),
+      svgElement("text", { class: "rao-sub", x: "20", y: "494" }, "measured · gh-aw issues"),
+      "\n      ",
+      svgElement("text", { class: "otg-n", id: "otgN", x: "20", y: "552" }, "0"),
+      svgElement("text", { class: "rao-sub", id: "otgNl", x: "90", y: "552" }, "issues"),
+      "\n      ",
+      svgElement("circle", { class: "otg-d s on", cx: "28", cy: "578", r: "6" }),
+      svgElement("text", { class: "rao-sub", x: "42", y: "583" }, "Sentry advisor"),
+      "\n      ",
+      svgElement("circle", { class: "otg-d g on", cx: "28", cy: "602", r: "6" }),
+      svgElement("text", { class: "rao-sub", x: "42", y: "607" }, "Grafana advisor"),
+      "\n      ",
+      svgElement("circle", { class: "otg-d s x on", cx: "28", cy: "626", r: "6" }),
+      svgElement("text", { class: "rao-sub", x: "42", y: "631" }, "not planned"),
+      "\n      ",
+      svgElement("text", { class: "rao-sub", x: "20", y: "660" }, "62 fixed by merged PRs"),
+      "\n      ",
+      svgElement("line", { class: "otg-mark", x1: String(X0 + 29 * dx), y1: "480", x2: String(X0 + 29 * dx), y2: String(BY + 8) }),
+      "\n      ",
+      svgElement("text", { class: "otg-ax", x: String(X0 + 29 * dx + 8), y: "476" }, "4 May · Grafana advisor joins"),
+      "\n      ",
+      svgElement("line", { class: "otg-mark", x1: String(X0 + 52 * dx - dx / 2), y1: "480", x2: String(X0 + 52 * dx - dx / 2), y2: String(BY + 8) }),
+      "\n      ",
+      svgElement("text", { class: "otg-ax", x: String(X1), y: "476", "text-anchor": "end" }, "findings stop landing · retired 9 Jun"),
+      "\n      ",
+      svgElement("text", { class: "otg-ax", x: String(X0), y: "476" }, "5 Apr · Sentry advisor starts"),
+      "\n      ",
+      svgElement("line", { class: "fm-div", x1: String(X0 - 10), y1: String(BY + 10), x2: String(X1 + 10), y2: String(BY + 10) }),
+      "\n      ",
+      svgElement("text", { class: "otg-ax", x: String(X0), y: "676", "text-anchor": "middle" }, "Apr"),
+      svgElement("text", { class: "otg-ax", x: String(X0 + 26 * dx), y: "676", "text-anchor": "middle" }, "May"),
+      svgElement("text", { class: "otg-ax", x: String(X0 + 57 * dx), y: "676", "text-anchor": "middle" }, "Jun"),
+    ]];
     DAYS.forEach(([d, who, how], i) => {
       const k = (seen[d] = (seen[d] || 0) + 1) - 1;
-      g += `<circle class="otg-d ${who}${how === "x" ? " x" : ""}" id="otgD${i}" cx="${(X0 + d * dx).toFixed(1)}" cy="${BY - k * 14}" r="5.5"/>`;
+      g = [g, svgElement("circle", { class: "otg-d " + String(who) + String(how === "x" ? " x" : ""), id: "otgD" + String(i), cx: String((X0 + d * dx).toFixed(1)), cy: String(BY - k * 14), r: "5.5" })];
     });
-    g += `<circle class="fm-dot otg-dot" r="8"/><circle class="fm-dot otg-dot" r="8"/>`;
+    g = [g, [svgElement("circle", { class: "fm-dot otg-dot", r: "8" }), svgElement("circle", { class: "fm-dot otg-dot", r: "8" })]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg rpa-svg otg-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     // Show evidence for the custom SVG nodes: the live-span table and the ask card
     const tableEv = CracktroDeck.evidence({
       kind: "markdown",
@@ -31422,7 +32266,6 @@
   // Instrument · Debug · Repeat: the ringing station. Every non-test Go file under pkg/ is one dot; the daily Go Logger workflow ships every session (17 of 17 merged, 20 Oct to 4 Dec 2026), yet its manifest predicate `grep -q "var log = logger.New"` matches only the literal package logger, so it still flags 2,159 of 2,161 files, 861 of which already declare a named logger (Go allows one `log` per package). Measured from gh-aw (refresh/instrument-debug-repeat.md); the DEBUG rerun card is illustrative
   {
     resetIndex();
-    const esc = aw.esc;
     // measured: refresh/instrument-debug-repeat.mjs, pkg/ snapshot 5 Dec 2026, [log] PRs 20 Oct to 4 Dec 2026
     const D = {
       codes:
@@ -31553,7 +32396,15 @@
       }
       if (best < 0) return void tip.classList.remove("on");
       const k = lc[best];
-      tip.innerHTML = `<b>${esc(dirOf[best])}/</b><br>${k === "a" ? "no logger" : k === "b" ? "named logger" : "var log logger"}${D.codes[best] !== k ? " · Go Logger touched it" : ""}<br>register: ${k === "c" ? "logged ✓" : k === "b" ? "unlogged (misread)" : "unlogged"}`;
+      tip.replaceChildren(...deckChildren([
+        h("b", {}, dirOf[best], "/"),
+        h("br"),
+        k === "a" ? "no logger" : k === "b" ? "named logger" : "var log logger",
+        D.codes[best] !== k ? " · Go Logger touched it" : "",
+        h("br"),
+        "register: ",
+        k === "c" ? "logged ✓" : k === "b" ? "unlogged (misread)" : "unlogged",
+      ]));
       tip.style.left = Math.min(GW - 250, pos[best][0] + 12) + "px";
       tip.style.top = pos[best][1] + 12 + "px";
       tip.classList.add("on");
@@ -31569,10 +32420,10 @@
       h("span", {}, h("i", { class: "idr-k x" }), "register misreads")
     );
     const maxF = Math.max(...D.files);
-    const bars = D.files.map((f, j) => `<div class="idr-bar" style="--h:${(f / maxF) * 40 + 6}px;--d:${j * 60}ms"><b></b><em>✓</em></div>`).join("");
+    const bars = D.files.map((f, j) => h("div", { class: "idr-bar", style: "--h:" + String((f / maxF) * 40 + 6) + "px;--d:" + String(j * 60) + "ms" }, h("b"), h("em", {}, "✓")));
     const card = (tag, title, body, evb) => {
       const el = h("div", { class: "idr-card" });
-      el.innerHTML = `<div class="idr-tag">${tag}</div><div class="idr-t">${title}</div>${body}`;
+      el.replaceChildren(...deckChildren([h("div", { class: "idr-tag" }, tag), h("div", { class: "idr-t" }, title), body]));
       evb.classList.add("idr-evb");
       el.append(evb);
       return el;
@@ -31581,7 +32432,7 @@
       card(
         "SESSION · 3 DEC",
         "The station rings: one more PR",
-        `<div class="idr-m">2 Go files · +17 lines · 5 log calls</div><code>var exportLog = logger.New("bom:export")</code><code>var validateLog = logger.New("bom:validate")</code>`,
+        [h("div", { class: "idr-m" }, "2 Go files · +17 lines · 5 log calls"), h("code", {}, "var exportLog = logger.New(\"bom:export\")"), h("code", {}, "var validateLog = logger.New(\"bom:validate\")")],
         CracktroDeck.evidence({
           kind: "markdown",
           title: "Real session limits",
@@ -31603,7 +32454,7 @@
       card(
         "LOGBOOK · 20 OCT – 4 DEC",
         "17 of 17 sessions merged",
-        `<div class="idr-bars">${bars}</div><div class="idr-m">61 file touches · 57 files · +324 lines</div>`,
+        [h("div", { class: "idr-bars" }, ...deckChildren(bars)), h("div", { class: "idr-m" }, "61 file touches · 57 files · +324 lines")],
         CracktroDeck.evidence({
           kind: "pull",
           title: "Real logbook entry",
@@ -31637,7 +32488,16 @@
       card(
         "REGISTER · THE MANIFEST PREDICATE",
         "Still 2,159 of 2,161 unlogged",
-        `<code>grep -q "var log = logger.New"</code><div class="idr-m"><span class="idr-o">861 misread</span>: they log as <i>exportLog</i>, <i>actionPinsLog</i>… Go allows one <i>log</i> per package.</div>`,
+        [h("code", {}, "grep -q \"var log = logger.New\""), h("div", { class: "idr-m" },
+          h("span", { class: "idr-o" }, "861 misread"),
+          ": they log as ",
+          h("i", {}, "exportLog"),
+          ", ",
+          h("i", {}, "actionPinsLog"),
+          "… Go allows one ",
+          h("i", {}, "log"),
+          " per package."
+        )],
         CracktroDeck.evidence({
           kind: "yaml",
           title: "Real manifest predicate",
@@ -31652,7 +32512,11 @@
       card(
         "RECOVERY · ILLUSTRATIVE",
         "Has a log line saved a run?",
-        `<code>$ DEBUG=bom:* gh aw … 2&gt; debug.log</code><code class="idr-dim">bom:export write format=spdx +2ms</code><div class="idr-m">saves on record: <span class="idr-o">unknown, not 0</span><br>the logbook shows delivery, not a debugging speedup</div>`,
+        [
+          h("code", {}, "$ DEBUG=bom:* gh aw … 2> debug.log"),
+          h("code", { class: "idr-dim" }, "bom:export write format=spdx +2ms"),
+          h("div", { class: "idr-m" }, "saves on record: ", h("span", { class: "idr-o" }, "unknown, not 0"), h("br"), "the logbook shows delivery, not a debugging speedup"),
+        ],
         CracktroDeck.evidence({
           kind: "markdown",
           title: "Real DEBUG rerun",
@@ -31689,7 +32553,7 @@
       manual = false;
     const show = b => {
       if (b === beat) return;
-      if (b > beat) sfx.pop(b);
+      if (beat >= 0 && b > beat) sfx.pop(b);
       beat = b;
       draw(b);
       cards.forEach((c, j) => {
@@ -31699,41 +32563,36 @@
       wrap.classList.toggle("b0", b === 0);
       wrap.classList.toggle("b2", b >= 2);
     };
+    const step = stepper(LAST, { onStep: show });
     slides.push({
       id: "instrument-debug-repeat",
       group: "process",
       under: "improvers",
       notes:
         "What: Each dot is one non-test Go file under pkg/. gh-aw's daily Go Logger workflow adds side-effect-free debug log calls, at most five files per pull request, built, formatted and merged by a human. Its latest session added two named loggers, bom:export and bom:validate. Its logbook: 17 [log] pull requests from 20 Oct to 4 Dec 2026, 17 merged, 61 file touches (changed files summed) over 57 files, +324 lines. Its register is the manifest predicate grep -q \"var log = logger.New\": it still flags 2,159 of 2,161 files as unlogged, and 861 of them already declare a logger under another name. Go allows one package-level log per package, so most files need a named logger the predicate cannot see; even the workflow's own newest loggers stay on its list. Measured on a 5 Dec 2026 snapshot by reproducing the predicate, not from a captured run manifest; the 40-file candidate cap and new-file priority bound what the agent actually sees. Coverage (863 files declare a logger) is shared repository state, not all Go Logger's work. The DEBUG rerun card is illustrative: recoveries from these logs are not recorded, so their value is unknown, not zero.\nWhy: An improver that measures its own progress needs a register that can see its work; otherwise it keeps working a list that never shrinks.\nWhen: Use it when a scheduled improver selects work from a scan: check the scan recognises the improvement it asks for.",
-      enter() {
+      ...step,
+      enter(dir) {
         t0 = 0;
-        manual = false;
+        manual = dir < 0;
         beat = -1;
-        show(0);
-      },
-      still() {
-        show(LAST);
+        step.enter(dir);
       },
       tick(t) {
         if (!t0) t0 = t;
         if (manual) return;
         const u = (t - t0) % (LAST * BEAT + HOLD);
-        show(Math.min(LAST, Math.floor(u / BEAT)));
+        const target = Math.min(LAST, Math.floor(u / BEAT));
+        if (target < step.current()) step.reset();
+        while (step.current() < target) step.onNext();
       },
-      steps: () => [beat, LAST],
       onNext() {
-        if (beat >= LAST) return false;
+        if (!step.onNext()) return false;
         manual = true;
-        show(beat + 1);
         return true;
       },
       onPrev() {
-        if (beat <= 0) return false;
+        if (!step.onPrev()) return false;
         manual = true;
-        beat--;
-        const b = beat;
-        beat = 99;
-        show(b);
         return true;
       },
       el: h(
@@ -31776,19 +32635,17 @@
     ];
     const RY = i => 92 + i * 66,
       OY = i => 76 + i * 112;
-    let g = `<text class="drm-lane" x="250" y="30">ACTIVITY</text><text class="drm-lane" x="${CX}" y="30">DREAM</text><text class="drm-lane" x="1530" y="30">DESIGN</text>`;
+    let g = [svgElement("text", { class: "drm-lane", x: "250", y: "30" }, "ACTIVITY"), svgElement("text", { class: "drm-lane", x: String(CX), y: "30" }, "DREAM"), svgElement("text", { class: "drm-lane", x: "1530", y: "30" }, "DESIGN")];
     ACT.forEach(([ic, col, txt], i) => {
       const y = RY(i);
-      g += `<path class="drm-w" id="drmIn${i}" pathLength="1" d="M520 ${y} C640 ${y}, 680 ${CY}, ${CX - CR - 6} ${CY}"/>`;
-      g += `<g class="drm-r" id="drmR${i}"><circle cx="40" cy="${y}" r="24" fill="#0d1117" stroke="${col}" stroke-width="2.5"/>${ico(ic, 40, y, 26, col)}<text x="78" y="${y + 8}">${txt}</text></g>`;
+      g = [g, svgElement("path", { class: "drm-w", id: "drmIn" + String(i), pathLength: "1", d: "M520 " + String(y) + " C640 " + String(y) + ", 680 " + String(CY) + ", " + String(CX - CR - 6) + " " + String(CY) })];
+      g = [g, svgElement("g", { class: "drm-r", id: "drmR" + String(i) }, ...deckChildren(svgElement("circle", { cx: "40", cy: String(y), r: "24", fill: "#0d1117", stroke: String(col), "stroke-width": "2.5" }), ico(ic, 40, y, 26, col), svgElement("text", { x: "78", y: String(y + 8) }, txt)))];
     });
     OUT.forEach(([, ,], i) => {
       const y = OY(i) + 44;
-      g += `<path class="drm-w g" id="drmOut${i}" pathLength="1" d="M${CX + CR + 6} ${CY} C1140 ${CY}, 1170 ${y}, 1262 ${y}"/>`;
+      g = [g, svgElement("path", { class: "drm-w g", id: "drmOut" + String(i), pathLength: "1", d: "M" + String(CX + CR + 6) + " " + String(CY) + " C1140 " + String(CY) + ", 1170 " + String(y) + ", 1262 " + String(y) })];
     });
-    g += `<g id="drmCore"><circle class="drm-core" cx="${CX}" cy="${CY}" r="${CR}"/>${ico("copilot", CX, CY + 6, 96, "#d2a8ff")}
-      <circle cx="${CX + 58}" cy="${CY - 62}" r="24" fill="#d2a8ff"/><circle cx="${CX + 70}" cy="${CY - 72}" r="21" fill="#161b22"/>
-      <text class="drm-z" x="${CX + 82}" y="${CY - 96}">z</text><text class="drm-z b" x="${CX + 98}" y="${CY - 120}">z</text><text class="drm-z c" x="${CX + 114}" y="${CY - 144}">Z</text></g>`;
+    g = [g, svgElement("g", { id: "drmCore" }, ...deckChildren(svgElement("circle", { class: "drm-core", cx: String(CX), cy: String(CY), r: String(CR) }), ico("copilot", CX, CY + 6, 96, "#d2a8ff"), "\n      ", svgElement("circle", { cx: String(CX + 58), cy: String(CY - 62), r: "24", fill: "#d2a8ff" }), svgElement("circle", { cx: String(CX + 70), cy: String(CY - 72), r: "21", fill: "#161b22" }), "\n      ", svgElement("text", { class: "drm-z", x: String(CX + 82), y: String(CY - 96) }, "z"), svgElement("text", { class: "drm-z b", x: String(CX + 98), y: String(CY - 120) }, "z"), svgElement("text", { class: "drm-z c", x: String(CX + 114), y: String(CY - 144) }, "Z")))];
     [
       [760, 120, 0],
       [1040, 108, 0.7],
@@ -31796,18 +32653,21 @@
       [1062, 352, 0.4],
       [830, 90, 1.9],
       [985, 390, 1.1],
-    ].forEach(([x, y, d]) => (g += `<circle class="drm-star" cx="${x}" cy="${y}" r="3.5" style="animation-delay:${d}s"/>`));
-    g += `<text class="drm-cap" x="${CX}" y="${CY + CR + 34}">nightly: mine · cluster · design</text>`;
-    PAT.forEach(([x, txt], i) => (g += `<g class="drm-t" id="drmT${i}"><rect x="${x - 100}" y="410" width="200" height="44" rx="22"/><text x="${x}" y="438">${txt}</text></g>`));
+    ].forEach(([x, y, d]) => (g = [g, svgElement("circle", { class: "drm-star", cx: String(x), cy: String(y), r: "3.5", style: "animation-delay:" + String(d) + "s" })]));
+    g = [g, svgElement("text", { class: "drm-cap", x: String(CX), y: String(CY + CR + 34) }, "nightly: mine · cluster · design")];
+    PAT.forEach(([x, txt], i) => (g = [g, svgElement("g", { class: "drm-t", id: "drmT" + String(i) },
+      svgElement("rect", { x: String(x - 100), y: "410", width: "200", height: "44", rx: "22" }),
+      svgElement("text", { x: String(x), y: "438" }, txt)
+    )]));
     OUT.forEach(([ic, ttl, sub], i) => {
       const y = OY(i);
-      g += `<g class="drm-c" id="drmC${i}"><rect x="1270" y="${y}" width="520" height="88" rx="16"/>${ico(ic, 1316, y + 44, 30, "#3fb950")}<text class="ttl" x="1354" y="${y + 38}">${ttl}</text><text class="sub" x="1354" y="${y + 68}">${sub}</text></g>`;
+      g = [g, svgElement("g", { class: "drm-c", id: "drmC" + String(i) }, ...deckChildren(svgElement("rect", { x: "1270", y: String(y), width: "520", height: "88", rx: "16" }), ico(ic, 1316, y + 44, 30, "#3fb950"), svgElement("text", { class: "ttl", x: "1354", y: String(y + 38) }, ttl), svgElement("text", { class: "sub", x: "1354", y: String(y + 68) }, sub)))];
     });
-    g += `<path class="drm-loop" id="drmLoop" d="M1530 524 V536 H250 V${RY(5) + 30}"/><text class="drm-lt" id="drmLt" x="${CX}" y="526">tomorrow, people and agents work with what the dream designed</text>`;
+    g = [g, [svgElement("path", { class: "drm-loop", id: "drmLoop", d: "M1530 524 V536 H250 V" + String(RY(5) + 30) }), svgElement("text", { class: "drm-lt", id: "drmLt", x: String(CX), y: "526" }, "tomorrow, people and agents work with what the dream designed")]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "drm-svg");
     svg.setAttribute("viewBox", "0 0 1800 566");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id);
     // [ms into the cycle, element ids to light, sound]
     const CYC = 11500;
@@ -32342,32 +33202,41 @@
       note: "LintMonster's findings end as merged cleanup pull requests that change the repository.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/blog/2026-06-26-custom-linters-sergo-linter-miner-and-lintmonster.md?plain=1#L147-L151",
     } }.evidence;
-    let g = `<defs>${aw.avatarClip("mraClip")}
-      ${aw.arrows("mra")}</defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    g += `<text class="fm-lane-t mra-lane on" x="${RX / 2}" y="40">MINED FROM GH-AW</text><line class="fm-div" x1="${RX}" y1="0" x2="${RX}" y2="${VH}"/>
-      <clipPath id="mraFeedClip"><rect x="16" y="164" width="${RX - 32}" height="${VH - 172}"/></clipPath>
-      <rect class="mra-repo" x="16" y="78" width="${RX - 32}" height="${VH - 82}" rx="16"/>
-      <text class="mra-repo-t" x="38" y="114">▣ gh-aw · May–Nov 2026</text>
-      <g id="mraBeams"></g><g id="mraFeed" clip-path="url(#mraFeedClip)"></g>
-      <text class="mra-seen" id="mraSeen" x="${MINX - 34}" y="92"></text>
-      <g transform="translate(${RX},0)">`;
+    let g = svgElement("defs", {}, ...deckChildren(aw.avatarClip("mraClip"), "\n      ", aw.arrows("mra")));
+    g = [g, svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(VW), height: "60" })];
+    g = [g, [
+      svgElement("text", { class: "fm-lane-t mra-lane on", x: String(RX / 2), y: "40" }, "MINED FROM GH-AW"),
+      svgElement("line", { class: "fm-div", x1: String(RX), y1: "0", x2: String(RX), y2: String(VH) }),
+      "\n      ",
+      svgElement("clipPath", { id: "mraFeedClip" }, svgElement("rect", { x: "16", y: "164", width: String(RX - 32), height: String(VH - 172) })),
+      "\n      ",
+      svgElement("rect", { class: "mra-repo", x: "16", y: "78", width: String(RX - 32), height: String(VH - 82), rx: "16" }),
+      "\n      ",
+      svgElement("text", { class: "mra-repo-t", x: "38", y: "114" }, "▣ gh-aw · May–Nov 2026"),
+      "\n      ",
+      svgElement("g", { id: "mraBeams" }),
+      svgElement("g", { id: "mraFeed", "clip-path": "url(#mraFeedClip)" }),
+      "\n      ",
+      svgElement("text", { class: "mra-seen", id: "mraSeen", x: String(MINX - 34), y: "92" }),
+      "\n      ",
+      startGroup(svgElement("g", { transform: "translate(" + String(RX) + ",0)" })),
+    ]];
     [
       [0, 520, "MINE"],
       [520, 1140, "REFINE"],
       [1140, 1700, "APPLY"],
     ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="lane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
+      g = [g, svgElement("text", { class: "fm-lane-t mra-lane", id: "lane" + String(i), x: String((x0 + x1) / 2), y: "40" }, t)];
+      if (x0) g = [g, svgElement("line", { class: "fm-div", x1: String(x0), y1: "0", x2: String(x0), y2: String(VH) })];
     });
     for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#mra${c === "p" ? "P" : "B"})"/>`;
-      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
+      g = [g, svgElement("path", { class: "fm-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#mra" + String(c === "p" ? "P" : "B") + ")" })];
+      g = [g, svgElement("text", { class: "mra-l " + String(c), x: String(lx), y: String(ly), "text-anchor": String(an) }, ...deckChildren(lab.map((l, k) => svgElement("tspan", { x: String(lx), dy: String(k ? 26 : 0) }, l))))];
     }
-    g += agent("nMiner", 120, 140, 230, "Linter Miner", evMiner) + agent("nRefiner", 800, 140, 200, "Copilot", evRefiner) + agent("nMonster", 1300, 140, 236, "LintMonster", evMonster);
-    g += box("nComment", 200, 332, "discussion", evBrief) + box("nPR1", 200, 540, "pr", evPR1) + box("nIssue", 640, 338, "comment", evThreads) + box("nPR2", 920, 338, "pr", evPR2) + box("nPR3", 1300, 332, "issue", evFindings) + box("nMerge", 1624, 540, "merge", evMerge);
-    g += dev("nDev1", 640, 540, evDev1) + agent("nDev2", 1300, 540, 200, "Copilot", evDev2);
-    g += `<circle class="fm-dot mra-dot" r="8"/></g>`;
+    g = [g, [[agent("nMiner", 120, 140, 230, "Linter Miner", evMiner), agent("nRefiner", 800, 140, 200, "Copilot", evRefiner)], agent("nMonster", 1300, 140, 236, "LintMonster", evMonster)]];
+    g = [g, [[[[[box("nComment", 200, 332, "discussion", evBrief), box("nPR1", 200, 540, "pr", evPR1)], box("nIssue", 640, 338, "comment", evThreads)], box("nPR2", 920, 338, "pr", evPR2)], box("nPR3", 1300, 332, "issue", evFindings)], box("nMerge", 1624, 540, "merge", evMerge)]];
+    g = [g, [dev("nDev1", 640, 540, evDev1), agent("nDev2", 1300, 540, 200, "Copilot", evDev2)]];
+    g = [g, [svgElement("circle", { class: "fm-dot mra-dot", r: "8" }), endGroup]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
@@ -32376,7 +33245,7 @@
       "aria-label",
       "Linter Miner mines issues, discussions and code and opens a draft analyzer pull request; review threads and Copilot fixes refine it until it merges; LintMonster then scans daily, files finding issues, and Copilot cleanup pull requests apply the rule across the repository"
     );
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".mra-dot");
     const ease = aw.ease;
@@ -32414,20 +33283,17 @@
     let rows = [],
       fi = 0,
       lastAdd = 0;
-    const esc = aw.esc;
     const addRow = instant => {
       const [kind, date, msg, nth] = FEED[fi++ % FEED.length],
         el = document.createElementNS("http://www.w3.org/2000/svg", "g");
       if (!instant) sfx.notify(kind !== "m");
-      const body = kind === "m" ? `+ <tspan class="pat">${esc(msg)}</tspan>` : esc(msg);
+      const body = kind === "m" ? ["+ ", svgElement("tspan", { class: "pat" }, msg)] : msg;
       el.setAttribute("class", "mra-row " + kind + (instant ? "" : " new"));
-      el.innerHTML =
-        (kind === "m"
+      el.replaceChildren(...deckChildren([kind === "m"
           ? aw.badge({ x: 58, y: 0, r: 26 })
           : kind === "i"
-            ? `<circle cx="58" cy="0" r="26" fill="#0d1117" stroke="#ab7df8" stroke-width="2"/>${ico("issue", 58, 0, 28, "#c297ff")}`
-            : `<circle cx="58" cy="0" r="26" fill="#0d1117" stroke="#3fb950" stroke-width="2"/>${ico("merge", 58, 0, 26, "#3fb950")}`) +
-        `<text class="mra-who" x="96" y="-8">${WHO[kind]} · ${date}</text><text class="mra-msg" x="96" y="20">${body}</text>`;
+            ? [svgElement("circle", { cx: "58", cy: "0", r: "26", fill: "#0d1117", stroke: "#ab7df8", "stroke-width": "2" }), ico("issue", 58, 0, 28, "#c297ff")]
+            : [svgElement("circle", { cx: "58", cy: "0", r: "26", fill: "#0d1117", stroke: "#3fb950", "stroke-width": "2" }), ico("merge", 58, 0, 26, "#3fb950")], [svgElement("text", { class: "mra-who", x: "96", y: "-8" }, WHO[kind], " · ", date), svgElement("text", { class: "mra-msg", x: "96", y: "20" }, ...deckChildren(body))]]));
       feed.appendChild(el);
       rows.push(el);
       rows.forEach((r, k) => {
@@ -32477,8 +33343,8 @@
         cyc = -1;
         lastAdd = 0;
         seen.textContent = "";
-        feed.innerHTML = "";
-        beams.innerHTML = "";
+        feed.replaceChildren();
+        beams.replaceChildren();
         rows = [];
         fi = 0;
         nums.forEach(n => (n.textContent = "0"));
@@ -32612,24 +33478,35 @@
       LINTH = 36,
       MAXLINT = 12;
     const cell = (r, c) => [GX + c * CW + CS / 2, GY + r * CH + CS / 2];
-    let g = `<defs>
-      <linearGradient id="exrGrad"><stop offset="0" stop-color="#1f6feb"/><stop offset="1" stop-color="#79c0ff"/></linearGradient></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
+    let g = svgElement("defs", {},
+      "\n      ",
+      svgElement("linearGradient", { id: "exrGrad" }, svgElement("stop", { offset: "0", "stop-color": "#1f6feb" }), svgElement("stop", { offset: "1", "stop-color": "#79c0ff" }))
+    );
+    g = [g, svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(VW), height: "60" })];
     const EXR_BOX = [[50, 108], [680, 112], [1410, 108]];
     [
       [0, 440, "CACHE"],
       [440, 1360, "PATTERN SPACE"],
       [1360, VW, "LINTERS"],
     ].forEach(([x0, x1, t]) => {
-      g += `<text class="fm-lane-t mra-lane on" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
+      g = [g, svgElement("text", { class: "fm-lane-t mra-lane on", x: String((x0 + x1) / 2), y: "40" }, t)];
+      if (x0) g = [g, svgElement("line", { class: "fm-div", x1: String(x0), y1: "0", x2: String(x0), y2: String(VH) })];
     });
-    g += `<rect class="exr-card" x="16" y="78" width="408" height="${VH - 88}" rx="16"/><text class="exr-card-t" x="80" y="116">sergo-strategies.jsonl</text><g class="exr-log" id="exrLog"></g>`;
-    g += `<rect class="exr-card" x="1376" y="78" width="408" height="${VH - 88}" rx="16"/><text class="exr-card-t" x="1440" y="116">pkg/linters</text><text class="exr-n" id="exrN" x="1764" y="117">0</text><g class="exr-lint-l" id="exrLint"></g>`;
-    g += `<g id="exrBeams"></g>`;
+    g = [g, [
+      svgElement("rect", { class: "exr-card", x: "16", y: "78", width: "408", height: String(VH - 88), rx: "16" }),
+      svgElement("text", { class: "exr-card-t", x: "80", y: "116" }, "sergo-strategies.jsonl"),
+      svgElement("g", { class: "exr-log", id: "exrLog" }),
+    ]];
+    g = [g, [
+      svgElement("rect", { class: "exr-card", x: "1376", y: "78", width: "408", height: String(VH - 88), rx: "16" }),
+      svgElement("text", { class: "exr-card-t", x: "1440", y: "116" }, "pkg/linters"),
+      svgElement("text", { class: "exr-n", id: "exrN", x: "1764", y: "117" }, "0"),
+      svgElement("g", { class: "exr-lint-l", id: "exrLint" }),
+    ]];
+    g = [g, svgElement("g", { id: "exrBeams" })];
     // each lane's node: a half-size output box beside its heading, with the real workflow lines behind it
-    const laneBox = ([x, y], icon, { evidence }) => `<g transform="translate(${x} ${y}) scale(.5) translate(${-x} ${-y})">${aw.box({ x, y, icon, cls: "on", evidence })}</g>`;
-    g += laneBox(EXR_BOX[0], "file", {
+    const laneBox = ([x, y], icon, { evidence }) => svgElement("g", { transform: "translate(" + String(x) + " " + String(y) + ") scale(.5) translate(" + String(-x) + " " + String(-y) + ")" }, ...deckChildren(aw.box({ x, y, icon, cls: "on", evidence })));
+    g = [g, laneBox(EXR_BOX[0], "file", {
       evidence: {
         kind: "markdown",
         title: "Real Sergo strategy log",
@@ -32645,8 +33522,8 @@
         note: "Every run scores itself and appends its strategy to sergo-strategies.jsonl, the cache the next run reads.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/sergo.md?plain=1#L137-L140",
       },
-    });
-    g += laneBox(EXR_BOX[1], "repo", {
+    })];
+    g = [g, laneBox(EXR_BOX[1], "repo", {
       evidence: {
         kind: "markdown",
         title: "Real Sergo analysis step",
@@ -32662,8 +33539,8 @@
         note: "Sergo searches the repository's Go code with Serena tools and records each finding with its location and evidence.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/sergo.md?plain=1#L121-L124",
       },
-    });
-    g += laneBox(EXR_BOX[2], "pr", {
+    })];
+    g = [g, laneBox(EXR_BOX[2], "pr", {
       evidence: {
         kind: "yaml",
         title: "Real Sergo fix PRs",
@@ -32674,39 +33551,43 @@
         note: "Findings land as up to three sergo-labelled pull requests a day, through the create-pull-request safe output.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/sergo.md?plain=1#L28-L35",
       },
-    });
-    g += `${aw.agent({
-      id: "nSergo",
-      x: 500,
-      y: 112,
-      w: 150,
-      label: "Sergo",
-      cls: "on",
-      evidence: {
-        kind: "markdown",
-        title: "Real strategy split",
-        file: ".github/workflows/sergo.md",
-        first: 111,
-        lines: [
-          "3) Select strategy using a strict 50/50 split.",
-          "- 50% cached reuse: prefer proven strategies with high success and stale recency.",
-          "- 50% new exploration: use underused Serena tools, novel combinations, or new target areas.",
-          "- Document strategy name, tools, targets, success criteria, and rationale.",
-        ],
-        mark: [111, 112, 113],
-        note: "Sergo splits each run evenly between reusing proven cached strategies and exploring new ones.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/sergo.md?plain=1#L111-L114",
-      },
-    })}`;
-    g += `<text class="exr-leg" x="714" y="120"><tspan fill="#c297ff">◆ reuse 50%</tspan><tspan dx="28" fill="#3fb950">◆ explore 50%</tspan><tspan dx="28" fill="#79c0ff">◆ pattern</tspan></text>`;
-    g += `<text class="exr-day" id="exrDay" x="${GX + NC * CW - 11}" y="122"></text>`;
+    })];
+    g = [g, aw.agent({
+          id: "nSergo",
+          x: 500,
+          y: 112,
+          w: 150,
+          label: "Sergo",
+          cls: "on",
+          evidence: {
+            kind: "markdown",
+            title: "Real strategy split",
+            file: ".github/workflows/sergo.md",
+            first: 111,
+            lines: [
+              "3) Select strategy using a strict 50/50 split.",
+              "- 50% cached reuse: prefer proven strategies with high success and stale recency.",
+              "- 50% new exploration: use underused Serena tools, novel combinations, or new target areas.",
+              "- Document strategy name, tools, targets, success criteria, and rationale.",
+            ],
+            mark: [111, 112, 113],
+            note: "Sergo splits each run evenly between reusing proven cached strategies and exploring new ones.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/sergo.md?plain=1#L111-L114",
+          },
+        })];
+    g = [g, svgElement("text", { class: "exr-leg", x: "714", y: "120" },
+      svgElement("tspan", { fill: "#c297ff" }, "◆ reuse 50%"),
+      svgElement("tspan", { dx: "28", fill: "#3fb950" }, "◆ explore 50%"),
+      svgElement("tspan", { dx: "28", fill: "#79c0ff" }, "◆ pattern")
+    )];
+    g = [g, svgElement("text", { class: "exr-day", id: "exrDay", x: String(GX + NC * CW - 11), y: "122" })];
     ROWS.forEach(([lab], r) => {
-      g += `<text class="exr-rl" id="exrRl${r}" x="${GX - 16}" y="${GY + r * CH + CS / 2 + 7}">${lab}</text>`;
-      for (let c = 0; c < NC; c++) g += `<rect class="exr-cell" id="exrC${r}_${c}" x="${GX + c * CW}" y="${GY + r * CH}" width="${CS}" height="${CS}" rx="10"/>`;
+      g = [g, svgElement("text", { class: "exr-rl", id: "exrRl" + String(r), x: String(GX - 16), y: String(GY + r * CH + CS / 2 + 7) }, lab)];
+      for (let c = 0; c < NC; c++) g = [g, svgElement("rect", { class: "exr-cell", id: "exrC" + String(r) + "_" + String(c), x: String(GX + c * CW), y: String(GY + r * CH), width: String(CS), height: String(CS), rx: "10" })];
     });
     const BW = NC * CW - 11;
-    g += `<rect class="exr-bar" x="${GX}" y="${GY + NR * CH + 14}" width="${BW}" height="10" rx="5"/><rect class="exr-fill" id="exrFill" x="${GX}" y="${GY + NR * CH + 14}" width="0" height="10" rx="5"/>`;
-    g += `<text class="exr-cov" id="exrCov" x="${GX}" y="${GY + NR * CH + 54}"></text><text class="exr-done" id="exrDone" x="${GX + BW}" y="${GY + NR * CH + 54}">exhaustive ✓ every target tried</text>`;
+    g = [g, [svgElement("rect", { class: "exr-bar", x: String(GX), y: String(GY + NR * CH + 14), width: String(BW), height: "10", rx: "5" }), svgElement("rect", { class: "exr-fill", id: "exrFill", x: String(GX), y: String(GY + NR * CH + 14), width: "0", height: "10", rx: "5" })]];
+    g = [g, [svgElement("text", { class: "exr-cov", id: "exrCov", x: String(GX), y: String(GY + NR * CH + 54) }), svgElement("text", { class: "exr-done", id: "exrDone", x: String(GX + BW), y: String(GY + NR * CH + 54) }, "exhaustive ✓ every target tried")]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg exr-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
@@ -32716,7 +33597,7 @@
       "Explore, reuse, lint: each day Sergo reads its strategy cache, reuses its best strategy on a nearby target and explores an untried one, logs the result, and turns every pattern it finds into a linter until the whole pattern space has been tried"
     );
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     // measured: findings per run by month from sergo-stats.json in the memory/sergo branch (no runs were cached in August)
     const FPR = [
         ["May", 8.3],
@@ -32760,30 +33641,45 @@
         ["164", "fix PRs merged", "16 Apr – 30 Oct"],
         ["17", "own PRs merged", "28 Oct – 14 Nov"],
       ];
-    let m = `<text class="exm-t" x="0" y="16">FINDINGS PER RUN · 6 MAY – 14 NOV</text>`;
+    let m = svgElement("text", { class: "exm-t", x: "0", y: "16" }, "FINDINGS PER RUN · 6 MAY – 14 NOV");
     FPR.forEach(([mo, v], i) => {
       const x = 8 + i * 58,
         bh = v * 12;
-      if (v) m += `<rect class="exm-b" style="animation-delay:${0.2 + i * 0.08}s" x="${x}" y="${150 - bh}" width="40" height="${bh}" rx="4"/><text class="exm-bv" x="${x + 20}" y="${143 - bh}">${v}</text>`;
-      else m += `<text class="exm-bv" x="${x + 20}" y="143" fill="#6e7681">·</text>`;
-      m += `<text class="exm-bm" x="${x + 20}" y="174">${mo}</text>`;
+      if (v) m = [m, [svgElement("rect", { class: "exm-b", style: "animation-delay:" + String(0.2 + i * 0.08) + "s", x: String(x), y: String(150 - bh), width: "40", height: String(bh), rx: "4" }), svgElement("text", { class: "exm-bv", x: String(x + 20), y: String(143 - bh) }, v)]];
+      else m = [m, svgElement("text", { class: "exm-bv", x: String(x + 20), y: "143", fill: "#6e7681" }, "·")];
+      m = [m, svgElement("text", { class: "exm-bm", x: String(x + 20), y: "174" }, mo)];
     });
-    m += `<text class="exm-t" x="470" y="16">ONE CACHED VEIN · <tspan class="v">paren_unwrap_gap</tspan></text><line class="exm-ax" x1="476" y1="84" x2="996" y2="84"/>`;
+    m = [m, [svgElement("text", { class: "exm-t", x: "470", y: "16" }, "ONE CACHED VEIN · ", svgElement("tspan", { class: "v" }, "paren_unwrap_gap")), svgElement("line", { class: "exm-ax", x1: "476", y1: "84", x2: "996", y2: "84" })]];
     const seen = {};
     PRS.forEach(([d, k], i) => {
       const n = (seen[d] = (seen[d] || 0) + 1);
-      m += `<circle class="exm-d ${k === "v" ? "" : k}" style="animation-delay:${0.3 + i * 0.06}s" cx="${480 + d * 30}" cy="${84 - n * 20 + 4}" r="8"/>`;
+      m = [m, svgElement("circle", { class: "exm-d " + String(k === "v" ? "" : k), style: "animation-delay:" + String(0.3 + i * 0.06) + "s", cx: String(480 + d * 30), cy: String(84 - n * 20 + 4), r: "8" })];
     });
-    m += `<text class="exm-k" x="476" y="106">28 Oct</text><text class="exm-k" x="996" y="106" text-anchor="end">14 Nov</text><text class="exm-k" x="736" y="106" text-anchor="middle"><tspan fill="#3fb950">● 13 merged from the vein</tspan>  ● 4 other  ○ closed</text>`;
+    m = [m, [
+      svgElement("text", { class: "exm-k", x: "476", y: "106" }, "28 Oct"),
+      svgElement("text", { class: "exm-k", x: "996", y: "106", "text-anchor": "end" }, "14 Nov"),
+      svgElement("text", { class: "exm-k", x: "736", y: "106", "text-anchor": "middle" },
+      svgElement("tspan", { fill: "#3fb950" }, "● 13 merged from the vein"),
+      "  ● 4 other  ○ closed"
+    ),
+    ]];
     CACHE.forEach(([d, c, n], i) => {
-      m += `<text class="exm-l" x="476" y="${134 + i * 21}">${d} <tspan class="c">cached: ${c}</tspan> + <tspan class="n">new: ${n}</tspan></text>`;
+      m = [m, svgElement("text", { class: "exm-l", x: "476", y: String(134 + i * 21) },
+        d,
+        " ",
+        svgElement("tspan", { class: "c" }, "cached: ", c),
+        " + ",
+        svgElement("tspan", { class: "n" }, "new: ", n)
+      )];
     });
     STATS.forEach(([n, k, w], i) => {
       const x = 1040 + (i % 2) * 200,
         y = 40 + Math.floor(i / 2) * 84;
-      m += `<text class="exm-n" x="${x}" y="${y}">${n}</text><text class="exm-k" x="${x}" y="${y + 20}">${k}</text><text class="exm-k" x="${x}" y="${y + 38}" fill="#6e7681">${w}</text>`;
+      m = [m, [svgElement("text", { class: "exm-n", x: String(x), y: String(y) }, n), svgElement("text", { class: "exm-k", x: String(x), y: String(y + 20) }, k), svgElement("text", { class: "exm-k", x: String(x), y: String(y + 38), fill: "#6e7681" }, w)]];
     });
-    m += `<text class="exm-cap" x="0" y="204">MEASURED · Sergo repo memory + gh-aw issues/PRs labelled sergo · 16 Apr – 14 Nov 2026 (213 days), snapshot 14 Nov 2026 · grid is illustrative</text>`;
+    m = [m, svgElement("text", { class: "exm-cap", x: "0", y: "204" },
+      "MEASURED · Sergo repo memory + gh-aw issues/PRs labelled sergo · 16 Apr – 14 Nov 2026 (213 days), snapshot 14 Nov 2026 · grid is illustrative"
+    )];
     const meas = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     meas.setAttribute("class", "exm-svg");
     meas.setAttribute("viewBox", "0 0 1400 210");
@@ -32792,13 +33688,13 @@
       "aria-label",
       "Measured: Sergo's findings per run fell from 8.3 in May to 3.3 in October 2026; one cached strategy, paren_unwrap_gap, was reused for 13 merged pull requests between 31 October and 12 November; 128 runs, 667 findings, 287 issues, 164 merged fix pull requests"
     );
-    meas.innerHTML = m;
+    meas.replaceChildren(...deckChildren(m));
     const $ = id => svg.querySelector("#" + id),
       NS = "http://www.w3.org/2000/svg";
     const mk = (cls, html) => {
       const el = document.createElementNS(NS, "g");
       el.setAttribute("class", cls);
-      el.innerHTML = html;
+      el.replaceChildren(...deckChildren(html));
       return el;
     };
     const beam = (d, col) => {
@@ -32852,7 +33748,12 @@
         tried++;
         const row = mk(
           "mra-row new",
-          `<text x="36" y="0">d${String(d + 1).padStart(2, "0")}</text><text class="${mode === "reuse" ? "m-r" : "m-e"}" x="94" y="0">${mode}</text><text class="s" x="194" y="0">${ROWS[r][0]}</text><text class="${hit ? "hit" : ""}" x="404" y="0" text-anchor="end">★${score}</text>`
+          [
+            svgElement("text", { x: "36", y: "0" }, "d", String(d + 1).padStart(2, "0")),
+            svgElement("text", { class: String(mode === "reuse" ? "m-r" : "m-e"), x: "94", y: "0" }, mode),
+            svgElement("text", { class: "s", x: "194", y: "0" }, ROWS[r][0]),
+            svgElement("text", { class: String(hit ? "hit" : ""), x: "404", y: "0", "text-anchor": "end" }, "★", score),
+          ]
         );
         $("exrLog").appendChild(row);
         log.push(row);
@@ -32862,7 +33763,7 @@
         const [x, y] = cell(r, c);
         beam(`M${x} ${y} C${x + 220} ${y}, 1300 ${LINTY - 6}, 1384 ${LINTY - 6}`, "#79c0ff");
         lints.forEach(l => l.classList.remove("hot"));
-        const li = mk("mra-row new exr-lint hot", `<text x="1400" y="0">+ ${lint}</text>`);
+        const li = mk("mra-row new exr-lint hot", svgElement("text", { x: "1400", y: "0" }, "+ ", lint));
         $("exrLint").appendChild(li);
         lints.push(li);
         if (lints.length > MAXLINT) lints.shift().remove();
@@ -32884,9 +33785,9 @@
       done = 0;
     const reset = () => {
       svg.querySelectorAll(".r, .e, .hit, .miss, .on:not(.fm-task):not(.fm-out):not(.mra-lane)").forEach(x => x.classList.remove("r", "e", "hit", "miss", "on"));
-      $("exrLog").innerHTML = "";
-      $("exrLint").innerHTML = "";
-      $("exrBeams").innerHTML = "";
+      $("exrLog").replaceChildren();
+      $("exrLint").replaceChildren();
+      $("exrBeams").replaceChildren();
       $("exrDay").textContent = "";
       log = [];
       lints = [];
@@ -32957,44 +33858,66 @@
       { cx: 1310, cy: 280, r: 175, ly: 91, ys: [-100, -50, 0, 50, 100], to: "→ *_validation.go" },
     ];
     const ico = aw.icon;
-    const esc = aw.esc;
-    const code = line => (line.startsWith("//") ? `<tspan class="c">${esc(line)}</tspan>` : esc(line.replace(/^ +/, s => "\u00a0".repeat(s.length))).replace(/\b(func|return)\b/g, '<tspan class="k">$1</tspan>'));
+    const code = line => line.startsWith("//") ? svgElement("tspan", { class: "c" }, line) : highlightSvg(line.replace(/^ +/, s => "\u00a0".repeat(s.length)), /\b(func|return)\b/g, () => "k");
     const pos = CARDS.map((_, i) => [10 + (i % 4) * 270, 80 + Math.floor(i / 4) * 190]);
     const seen = [0, 0];
     const target = CARDS.map(([, k]) => [CL[k].cx, CL[k].cy + CL[k].ys[seen[k]++]]);
-    let g = `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>
-      <text class="fm-lane-t" x="545" y="40">CODE · BY FILE</text><text class="fm-lane-t" x="1455" y="40">CODE · BY INTENT</text>
-      <line class="fm-div" x1="${AX}" y1="0" x2="${AX}" y2="${AY - 50}"/>`;
+    let g = [
+      svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(VW), height: "60" }),
+      "\n      ",
+      svgElement("text", { class: "fm-lane-t", x: "545", y: "40" }, "CODE · BY FILE"),
+      svgElement("text", { class: "fm-lane-t", x: "1455", y: "40" }, "CODE · BY INTENT"),
+      "\n      ",
+      svgElement("line", { class: "fm-div", x1: String(AX), y1: "0", x2: String(AX), y2: String(AY - 50) }),
+    ];
     CARDS.forEach(([file, k, lines], i) => {
       const [x, y] = pos[i];
-      g += `<g class="sd-card" id="sdCard${i}" style="--k:${KC[k]}"><rect x="${x}" y="${y}" width="258" height="170" rx="12"/>
-        <text class="sd-file" x="${x + 12}" y="${y + 26}">${file}</text>
-        ${lines.map((l, j) => `<text class="sd-code" x="${x + 12}" y="${y + 52 + j * 20}">${code(l)}</text>`).join("")}
-        <line class="sd-sep" x1="${x}" y1="${y + 128}" x2="${x + 258}" y2="${y + 128}"/>
-        <text class="sd-intent" x="${x + 12}" y="${y + 156}">intent · ${INTENT[k]}</text></g>`;
+      g = [g, svgElement("g", { class: "sd-card", id: "sdCard" + String(i), style: "--k:" + String(KC[k]) }, ...deckChildren(svgElement("rect", { x: String(x), y: String(y), width: "258", height: "170", rx: "12" }), "\n        ", svgElement("text", { class: "sd-file", x: String(x + 12), y: String(y + 26) }, file), "\n        ", lines.map((l, j) => svgElement("text", { class: "sd-code", x: String(x + 12), y: String(y + 52 + j * 20) }, ...deckChildren(code(l)))), "\n        ", svgElement("line", { class: "sd-sep", x1: String(x), y1: String(y + 128), x2: String(x + 258), y2: String(y + 128) }), "\n        ", svgElement("text", { class: "sd-intent", x: String(x + 12), y: String(y + 156) }, "intent · ", INTENT[k])))];
     });
-    g += `<line class="sd-scan" id="sdScan" x1="0" y1="70" x2="0" y2="450"/>
-      <g class="sd-static"><rect x="10" y="470" width="950" height="180" rx="14"/>
-        <text class="sd-static-t" x="34" y="506">LOOKING FOR COPIES · pkg/ · 762 FILES · 3,727 FUNCTIONS</text>
-        <text class="sd-cmd" x="34" y="550">file names say: env, model identifier, sha checker, engine</text>
-        <g class="sd-res" id="sdRes"><text x="34" y="598">0 true duplicates</text>
-        <text class="sd-out-s" x="34" y="632">nothing is copied, yet some functions live in the wrong file</text></g></g>
-      <text class="sd-cap" x="10" y="676">Real report from gh-aw's Semantic Function Refactoring workflow, 7 May 2026, and the PR that closed it</text>`;
+    g = [g, [svgElement("line", { class: "sd-scan", id: "sdScan", x1: "0", y1: "70", x2: "0", y2: "450" }), "\n      ", svgElement("g", { class: "sd-static" },
+      svgElement("rect", { x: "10", y: "470", width: "950", height: "180", rx: "14" }),
+      "\n        ",
+      svgElement("text", { class: "sd-static-t", x: "34", y: "506" }, "LOOKING FOR COPIES · pkg/ · 762 FILES · 3,727 FUNCTIONS"),
+      "\n        ",
+      svgElement("text", { class: "sd-cmd", x: "34", y: "550" }, "file names say: env, model identifier, sha checker, engine"),
+      "\n        ",
+      svgElement("g", { class: "sd-res", id: "sdRes" },
+        svgElement("text", { x: "34", y: "598" }, "0 true duplicates"),
+        "\n        ",
+        svgElement("text", { class: "sd-out-s", x: "34", y: "632" }, "nothing is copied, yet some functions live in the wrong file")
+      )
+    ), "\n      ", svgElement("text", { class: "sd-cap", x: "10", y: "676" }, "Real report from gh-aw's Semantic Function Refactoring workflow, 7 May 2026, and the PR that closed it")]];
     CL.forEach(({ cx, cy, r, ly, to }, k) => {
-      g += `<g class="sd-cl" id="sdCl${k}" style="--k:${KC[k]}"><circle cx="${cx}" cy="${cy}" r="${r}"/><text x="${cx}" y="${ly}">${INTENT[k]}</text><text class="sd-to" x="${cx}" y="${cy + r + 30}">${to}</text></g>`;
+      g = [g, svgElement("g", { class: "sd-cl", id: "sdCl" + String(k), style: "--k:" + String(KC[k]) },
+        svgElement("circle", { cx: String(cx), cy: String(cy), r: String(r) }),
+        svgElement("text", { x: String(cx), y: String(ly) }, INTENT[k]),
+        svgElement("text", { class: "sd-to", x: String(cx), y: String(cy + r + 30) }, to)
+      )];
     });
     CARDS.forEach(([, k, , fn], i) => {
-      g += `<g class="sd-chip" id="sdChip${i}" style="--k:${KC[k]}"><rect x="-135" y="-18" width="270" height="36" rx="18"/><text x="0" y="5">${fn}</text></g>`;
+      g = [g, svgElement("g", { class: "sd-chip", id: "sdChip" + String(i), style: "--k:" + String(KC[k]) },
+        svgElement("rect", { x: "-135", y: "-18", width: "270", height: "36", rx: "18" }),
+        svgElement("text", { x: "0", y: "5" }, fn)
+      )];
     });
-    g += `<g id="sdBeams"></g><g id="nSdAgent"></g>
-      <g class="sd-out" id="sdOut"><rect x="1240" y="555" width="550" height="112" rx="14"/>
-        <text class="sd-out-m" x="1262" y="587">[refactor] #30711 → PR #30770 · MERGED</text>
-        <text class="sd-out-t" x="1262" y="623">Rename env.go, move 5 validators</text>
-        <text class="sd-out-s" x="1262" y="653"><tspan fill="#3fb950">+149</tspan> <tspan fill="#f85149">−142</tspan> · 8 files · same day</text></g>`;
+    g = [g, [svgElement("g", { id: "sdBeams" }), svgElement("g", { id: "nSdAgent" }), "\n      ", svgElement("g", { class: "sd-out", id: "sdOut" },
+      svgElement("rect", { x: "1240", y: "555", width: "550", height: "112", rx: "14" }),
+      "\n        ",
+      svgElement("text", { class: "sd-out-m", x: "1262", y: "587" }, "[refactor] #30711 → PR #30770 · MERGED"),
+      "\n        ",
+      svgElement("text", { class: "sd-out-t", x: "1262", y: "623" }, "Rename env.go, move 5 validators"),
+      "\n        ",
+      svgElement("text", { class: "sd-out-s", x: "1262", y: "653" },
+        svgElement("tspan", { fill: "#3fb950" }, "+149"),
+        " ",
+        svgElement("tspan", { fill: "#f85149" }, "−142"),
+        " · 8 files · same day"
+      )
+    )]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg sd-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const agentEl = svg.querySelector("#nSdAgent");
     const agentMarkup = aw.agent({
       x: AX,
@@ -33016,7 +33939,7 @@
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L3-L7",
       },
     });
-    agentEl.innerHTML = `${agentMarkup}<text class="sd-agent-t" x="${AX}" y="${AY + 62}">Semantic Function</text><text class="sd-agent-t" x="${AX}" y="${AY + 86}">Refactoring</text>`;
+    agentEl.replaceChildren(...deckChildren([agentMarkup, svgElement("text", { class: "sd-agent-t", x: String(AX), y: String(AY + 62) }, "Semantic Function"), svgElement("text", { class: "sd-agent-t", x: String(AX), y: String(AY + 86) }, "Refactoring")]));
     // evidence buttons beside the HTML-free SVG nodes; the SVG sits at stage (60, 290) in 1:1 units
     const evAt = (x, y, btn) => h("div", { style: { position: "absolute", left: `${60 + x}px`, top: `${290 + y}px`, zIndex: 5 } }, btn);
     const evButtons = [
@@ -33167,7 +34090,7 @@
       fired = 0;
     const reset = () => {
       svg.querySelectorAll(".read, .on, .blink").forEach(x => x.classList.remove("read", "on", "blink"));
-      beams.innerHTML = "";
+      beams.replaceChildren();
       CARDS.forEach((_, i) => {
         const c = $("sdChip" + i),
           [x, y] = pos[i];
@@ -33216,7 +34139,6 @@
     resetIndex();
     const VW = 1800,
       VH = 680;
-    const esc = aw.esc;
     // invariant, mutant and witness names are gh-aw's real work-queue TLA+ names; the excerpt itself is abridged
     const REQ = [
       ["R1", "A committed Completion", "MUST stay durable."],
@@ -33246,16 +34168,15 @@
       WIT_LINES = [12, 13];
     const hl = line =>
       line.startsWith("\\*")
-        ? `<tspan class="c">${esc(line)}</tspan>`
+        ? svgElement("tspan", { class: "c" }, line)
         : line
             .match(/"[^"]*"|==|\\\/|\/\\|\\A|\\E|\\in|=>|<=|~|-{4}|={4}|[^"=\\/~<-]+|./g)
             .map((tok, k, all) => {
-              if (tok[0] === '"') return `<tspan class="s"${tok === '"none"' ? ' id="fvBroken"' : ""}>${esc(tok)}</tspan>`;
-              if (/^(==|\\\/|\/\\|\\A|\\E|\\in|=>|<=|~|-{4}|={4})$/.test(tok)) return `<tspan class="k">${esc(tok)}</tspan>`;
-              if (!k && line[0] !== " " && all[1] === "==") return `<tspan class="n">${esc(tok)}</tspan>`;
-              return esc(tok);
-            })
-            .join("");
+              if (tok[0] === '"') return svgElement("tspan", { class: "s", ...(tok === '"none"' ? { id: "fvBroken" } : {  }) }, tok);
+              if (/^(==|\\\/|\/\\|\\A|\\E|\\in|=>|<=|~|-{4}|={4})$/.test(tok)) return svgElement("tspan", { class: "k" }, tok);
+              if (!k && line[0] !== " " && all[1] === "==") return svgElement("tspan", { class: "n" }, tok);
+              return tok;
+            });
     // a small, deterministic state graph explored breadth-first
     let seed = 11;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -33283,8 +34204,8 @@
     };
     const BAD = pathTo(NODES.find(q => q.L === 5 && q.j === 1).id),
       WIT = pathTo(NODES.find(q => q.L === 6 && q.j === 4).id);
-    let g = `<defs>${aw.arrow("fvP", "#ab7df8")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.arrow("fvP", "#ab7df8")));
+    g = [g, aw.lanes(
       [
         [0, 400, "SPEC"],
         [400, 860, "MODEL"],
@@ -33292,50 +34213,60 @@
         [1340, 1800, "TEST"],
       ],
       { id: "fvLane", width: VW, height: VH - 64 }
-    );
-    g += `<rect class="fv-card" x="16" y="80" width="368" height="520" rx="16"/><text class="fv-t" x="38" y="116">SPEC · WORK QUEUE</text>`;
+    )];
+    g = [g, [svgElement("rect", { class: "fv-card", x: "16", y: "80", width: "368", height: "520", rx: "16" }), svgElement("text", { class: "fv-t", x: "38", y: "116" }, "SPEC · WORK QUEUE")]];
     REQ.forEach(([id, a, b], i) => {
       const y = 170 + i * 104;
-      g += `<g class="fv-req${i === 3 ? " fv-new" : ""}" id="fvR${i}"><rect x="28" y="${y - 34}" width="344" height="90" rx="10"/><text class="fv-id" x="44" y="${y}">${id}</text>`;
-      if (i === 3) g += `<text class="fv-tag" x="44" y="${y + 32}">NEW</text>`;
-      const kw = s => esc(s).replace(/\b(MUST|SHOULD)\b/, '<tspan class="m">$1</tspan>');
-      g += `<text class="fv-rq" x="96" y="${y}">${kw(a)}</text><text class="fv-rq" x="96" y="${y + 32}">${kw(b)}</text></g>`;
+      g = [g, [
+        startGroup(svgElement("g", { class: "fv-req" + String(i === 3 ? " fv-new" : ""), id: "fvR" + String(i) })),
+        svgElement("rect", { x: "28", y: String(y - 34), width: "344", height: "90", rx: "10" }),
+        svgElement("text", { class: "fv-id", x: "44", y: String(y) }, id),
+      ]];
+      if (i === 3) g = [g, svgElement("text", { class: "fv-tag", x: "44", y: String(y + 32) }, "NEW")];
+      const kw = s => highlightSvg(s, /\b(MUST|SHOULD)\b/g, () => "m");
+      g = [g, [svgElement("text", { class: "fv-rq", x: "96", y: String(y) }, ...deckChildren(kw(a))), svgElement("text", { class: "fv-rq", x: "96", y: String(y + 32) }, ...deckChildren(kw(b))), endGroup]];
     });
-    g += `<rect class="fv-card" x="416" y="80" width="428" height="520" rx="16"/><text class="fv-t" x="438" y="116">WORKQUEUE.TLA</text>`;
+    g = [g, [svgElement("rect", { class: "fv-card", x: "416", y: "80", width: "428", height: "520", rx: "16" }), svgElement("text", { class: "fv-t", x: "438", y: "116" }, "WORKQUEUE.TLA")]];
     CODE.forEach((line, i) => {
       const y = 160 + i * 29;
-      g += `<g class="fv-code" id="fvL${i}"><rect x="426" y="${y - 21}" width="408" height="28" rx="5"/><text x="440" y="${y}">${hl(line)}</text></g>`;
+      g = [g, svgElement("g", { class: "fv-code", id: "fvL" + String(i) },
+        svgElement("rect", { x: "426", y: String(y - 21), width: "408", height: "28", rx: "5" }),
+        svgElement("text", { x: "440", y: String(y) }, ...deckChildren(hl(line)))
+      )];
     });
-    g += `<text class="fv-count" id="fvCount" x="1100" y="100"></text><text class="fv-stat" id="fvStat" x="1100" y="594"></text>`;
-    for (const [a, b] of GEDGES) g += `<line class="fv-e" id="fvE${a}_${b}" x1="${NODES[a].x}" y1="${NODES[a].y}" x2="${NODES[b].x}" y2="${NODES[b].y}"/>`;
-    for (const q of NODES) g += `<circle class="fv-n" id="fvN${q.id}" cx="${q.x}" cy="${q.y}" r="9"/>`;
-    g += `<circle class="fm-dot fv-dot" r="8" fill="#79c0ff"/>`;
+    g = [g, [svgElement("text", { class: "fv-count", id: "fvCount", x: "1100", y: "100" }), svgElement("text", { class: "fv-stat", id: "fvStat", x: "1100", y: "594" })]];
+    for (const [a, b] of GEDGES) g = [g, svgElement("line", { class: "fv-e", id: "fvE" + String(a) + "_" + String(b), x1: String(NODES[a].x), y1: String(NODES[a].y), x2: String(NODES[b].x), y2: String(NODES[b].y) })];
+    for (const q of NODES) g = [g, svgElement("circle", { class: "fv-n", id: "fvN" + String(q.id), cx: String(q.x), cy: String(q.y), r: "9" })];
+    g = [g, svgElement("circle", { class: "fm-dot fv-dot", r: "8", fill: "#79c0ff" })];
     const card = (id, k, y, hgt, head, lines) =>
-      `<g class="fv-res ${k}" id="${id}"><rect class="fv-card" x="1360" y="${y}" width="424" height="${hgt}" rx="16"/><text class="fv-rh" x="1382" y="${y + 36}">${esc(head)}</text>${lines.map(([cls, txt, dy]) => `<text class="${cls}" x="1382" y="${y + dy}">${esc(txt)}</text>`).join("")}</g>`;
-    g += card("fvA", "g", 80, 150, "DAILY TLC · FairDAGGitHub", [
+      svgElement("g", { class: "fv-res " + String(k), id: String(id) }, ...deckChildren(svgElement("rect", { class: "fv-card", x: "1360", y: String(y), width: "424", height: String(hgt), rx: "16" }), svgElement("text", { class: "fv-rh", x: "1382", y: String(y + 36) }, head), lines.map(([cls, txt, dy]) => svgElement("text", { class: String(cls), x: "1382", y: String(y + dy) }, txt))));
+    g = [g, card("fvA", "g", 80, 150, "DAILY TLC · FairDAGGitHub", [
       ["fv-rt", "✓ Safety · 1,055,182 states", 80],
       ["fv-rs", "11 Nov · depth 20 · 16 min 33 s", 118],
-    ]);
-    g += card("fvB", "r", 246, 150, "MUTANT · BrokenCAS", [
+    ])];
+    g = [g, card("fvB", "r", 246, 150, "MUTANT · BrokenCAS", [
       ["fv-rt", "✗ TerminalPersistence fails", 80],
       ["fv-rs", "735 states · 7 Oct record", 118],
-    ]);
-    g += card("fvC", "b", 412, 188, "WITNESS → CONFORMANCE TEST", [
+    ])];
+    g = [g, card("fvC", "b", 412, 188, "WITNESS → CONFORMANCE TEST", [
       ["fv-tr", "NoOutOfOrderClaim fails:", 74],
       ["fv-tr", "newer Work claimed first", 102],
-    ]);
+    ])];
     [
       ["fvGo", 1382, "Go engine"],
       ["fvJs", 1580, "JS engine"],
     ].forEach(([id, x, t]) => {
-      g += `<g class="fv-chip" id="${id}"><rect x="${x}" y="542" width="150" height="40" rx="20"/><text x="${x + 75}" y="569">${t} ✓</text></g>`;
+      g = [g, svgElement("g", { class: "fv-chip", id: String(id) },
+        svgElement("rect", { x: String(x), y: "542", width: "150", height: "40", rx: "20" }),
+        svgElement("text", { x: String(x + 75), y: "569" }, t, " ✓")
+      )];
     });
-    g += `<path class="fm-wire p" id="fvBack" d="M1572 600 V636 H200 V608" marker-end="url(#fvP)"/><text class="mra-l" x="886" y="668" text-anchor="middle">a surprising trace changes the spec first · then the model · then the code</text>`;
+    g = [g, [svgElement("path", { class: "fm-wire p", id: "fvBack", d: "M1572 600 V636 H200 V608", "marker-end": "url(#fvP)" }), svgElement("text", { class: "mra-l", x: "886", y: "668", "text-anchor": "middle" }, "a surprising trace changes the spec first · then the model · then the code")]];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg fv-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".fv-dot"),
       nEl = NODES.map(q => $("fvN" + q.id)),
@@ -33658,246 +34589,224 @@
     });
   }
 
-  // Work queue models: the work queue's TLA+ modules grouped by concern, then four animated diagrams: the Work lifecycle, compare-and-swap on the git log, DAG and external gates, and mutants that must fail beside witnesses that must be reached
+  // Work queue, modeled: a scenario console on the work queue's compare-and-swap. Two workers read the same head of the
+  // refs/heads/work-queue log and both want w1; the up-to-date write lands, the stale one is rejected, replays and claims w2.
+  // Then the mutant BrokenCAS skips the base check and the stale write erases w1's Completion: TerminalPersistence fails.
+  // The scenario is illustrative; invariant and mutant names are real (specs/work-queue; BrokenCAS is a v3-model mutant in Git history)
   {
     resetIndex();
     const VW = 1800,
-      VH = 710,
-      S = [300, 4500, 8700, 12900],
-      END = 17100,
-      CYC = 19000;
-    const K = (...s) => ((s = s.filter(Boolean)).length ? ` data-k="${s.join(",")}"` : "");
-    // module, invariant, mutant and witness names are real (specs/work-queue); the grouping and diagrams are simplified
-    const GROUPS = [
-      ["PROTOCOL", ["WorkQueue", "FairWorkQueue", "QueueService"]],
-      ["LIFECYCLE", ["QueueLifecycle", "QueueBootstrap", "QueuePoolInstall"]],
-      ["WORKERS", ["ClaimScopedWorker", "WorkerEvolution", "WorkerDeploymentBoundary"]],
-      ["DELIVERY", ["DispatchReservationRecovery", "ClaimDeliveryHealth", "ClaimDeliveryRecovery"]],
-      ["RETIREMENT", ["WorkExpiration", "ObsoleteWorkRetirement", "IssueClosureCancellation", "IssueProjection"]],
-    ];
-    const FOCUS = [
-      ["QueueService", "QueueLifecycle", "ClaimScopedWorker", "WorkExpiration", "ObsoleteWorkRetirement", "IssueClosureCancellation"],
-      ["WorkQueue", "QueueService", "DispatchReservationRecovery", "ClaimDeliveryHealth", "ClaimDeliveryRecovery"],
-      ["FairWorkQueue", "IssueProjection", "IssueClosureCancellation"],
-    ];
-    const mk = (id, c) => aw.arrow(id, c, 6);
-    let g = `<defs>${mk("wqmA", "#9198a1")}${mk("wqmO", "#ffa657")}</defs>`;
-    // module map
-    g += `<g class="wqm-pan"${K(`hot:${END}:${CYC}`)}><rect x="0" y="0" width="380" height="${VH}" rx="16"/><text class="wqm-pt" x="22" y="36">MODULES · BY CONCERN</text></g>`;
-    let y = 78;
-    GROUPS.forEach(([head, mods]) => {
-      g += `<text class="wqm-gh" x="22" y="${y}">${head}</text>`;
-      mods.forEach((m, k) => {
-        const hot = FOCUS.map((f, i) => f.includes(m) && `hot:${S[i]}:${S[i] + 4200}`);
-        g += `<text class="wqm-m"${K(...hot, `hot:${S[3]}:${CYC}`)} x="40" y="${y + 27 * (k + 1)}">${m}</text>`;
-      });
-      y += 27 * (mods.length + 1) + 10;
-    });
-    // four panels
-    [
-      [400, 0, "01 · LIFECYCLE", "one Claim wins; terminal Work is frozen"],
-      [1110, 0, "02 · COMPARE-AND-SWAP", "only safe outputs publish to the git log"],
-      [400, 365, "03 · DAG AND EXTERNAL GATES", "a successor waits for verified Results"],
-      [1110, 365, "04 · MUTANTS AND WITNESSES", "every mutant must fail, every witness be reached"],
-    ].forEach(([x, py, t, s], i) => {
-      g += `<g class="wqm-pan"${K(`hot:${S[i]}:${S[i] + 4200}`)}><rect x="${x}" y="${py}" width="690" height="345" rx="16"/><text class="wqm-pt" x="${x + 22}" y="${py + 36}">${t}</text><text class="wqm-ps" x="${x + 22}" y="${py + 62}">${s}</text></g>`;
-    });
-    const sw = (cls, x, yy, txt, ...k) => `<text class="wqm-sw ${cls}"${K(...k)} x="${x}" y="${yy}">${txt}</text>`;
-    const state = (x, yy, w, hh, name, sub, term, ...k) =>
-      `<g class="wqm-st"${K(...k)}><rect x="${x}" y="${yy}" width="${w}" height="${hh}" rx="12"/>${term ? `<rect class="in" x="${x + 5}" y="${yy + 5}" width="${w - 10}" height="${hh - 10}" rx="8"/>` : ""}<text class="wqm-sn" x="${x + w / 2}" y="${yy + (sub === "" ? 24 : sub ? 26 : 30)}">${name}</text>${sub ? `<text class="wqm-ss" x="${x + w / 2}" y="${yy + 48}">${sub}</text>` : ""}</g>`;
-    const edge = (id, d, ...k) => `<path class="wqm-e"${id ? ` id="${id}"` : ""}${K(...k)} d="${d}" marker-end="url(#wqmA)"/>`;
-    // 01 lifecycle: Available → Claimed → Completed → Effect, with release and cancellation
-    let r = S[0];
-    g += edge("wqT0", "M570 152 H658", `hot:${r + 600}:${CYC}`) + `<text class="wqm-el" x="614" y="142">claim</text>`;
-    g += edge("wqT1", "M810 152 H898", `hot:${r + 1900}:${CYC}`) + `<text class="wqm-el" x="854" y="142">complete</text>`;
-    g += edge("wqT2", "M975 184 V248", `hot:${r + 2900}:${CYC}`) + `<text class="wqm-el" x="987" y="222" style="text-anchor:start">authorize</text>`;
-    g += edge("", "M495 184 V248") + `<text class="wqm-el" x="485" y="222" style="text-anchor:end">cancel</text>`;
-    g += edge("", "M712 184 L574 250");
-    g += edge("", "M735 120 C 715 80 515 80 497 118") + `<text class="wqm-el" x="615" y="84">release</text>`;
-    g += state(420, 120, 150, 64, "Available", "open", false, `hot:${r + 400}:${r + 1100}`);
-    g += state(660, 120, 150, 64, "Claimed", "one winner", false, `hot:${r + 1100}:${r + 2400}`);
-    g += state(900, 120, 150, 64, "Completed", "terminal", true, `hot:${r + 2400}:${CYC}`);
-    g += state(420, 250, 150, 64, "Cancelled", "terminal", true);
-    g += `<g class="wqm-st"${K(`hot:${r + 3300}:${CYC}`)}><rect x="900" y="250" width="150" height="64" rx="12" style="stroke-dasharray:6 5"/><text class="wqm-sn" x="975" y="276">Effect</text></g>`;
-    g += sw("wqm-ss", 975, 298, "needs Completion", `on:0:${r + 3300}`) + sw("wqm-ss cb", 975, 298, "authorized ✓", `on:${r + 3300}:${CYC}`);
-    g += sw("wqm-el co", 790, 236, "rival Claim ✗ loses", `on:${r + 1300}:${CYC}`);
-    g += sw("wqm-inv", 424, 336, "TerminalFreeze · SingleEffectiveClaim · EffectAuthorization", `on:${r + 3400}:${CYC}`);
-    // 02 compare-and-swap: two workers act on the same stale snapshot; only one append wins, the other replays and retries
-    r = S[1];
-    g += `<line class="wqm-e" x1="1186" y1="124" x2="1234" y2="124"/><line class="wqm-e" x1="1266" y1="124" x2="1314" y2="124"/>`;
-    g += `<line class="wqm-e wqm-h"${K(`hot:${r + 1600}:${CYC}`)} x1="1346" y1="124" x2="1454" y2="124"/>`;
-    g += `<line class="wqm-e wqm-h"${K(`hot:${r + 3000}:${CYC}`)} x1="1486" y1="124" x2="1604" y2="124"/>`;
-    [
-      [1170, "c0"],
-      [1250, "c1"],
-      [1330, "c2"],
-    ].forEach(([x, n]) => (g += `<circle class="wqm-c on" cx="${x}" cy="124" r="16"/><text class="wqm-cl" x="${x}" y="129">${n}</text>`));
-    g += `<g class="wqm-new"${K(`on:${r + 1600}:${CYC}`)}><circle class="wqm-c on" cx="1470" cy="124" r="16"/><text class="wqm-cl" x="1470" y="129">c3</text></g>`;
-    g += `<g class="wqm-new"${K(`on:${r + 3000}:${CYC}`)}><circle class="wqm-c on" cx="1620" cy="124" r="16"/><text class="wqm-cl" x="1620" y="129">c4</text></g>`;
-    g += sw("wqm-el", 1330, 96, "head ▾", `on:0:${r + 1600}`) + sw("wqm-el", 1470, 96, "head ▾", `on:${r + 1600}:${r + 3000}`) + sw("wqm-el", 1620, 96, "head ▾", `on:${r + 3000}:${CYC}`);
-    g += `<line class="wqm-snap"${K(`on:${r + 400}:${CYC}`)} x1="1322" y1="140" x2="1282" y2="186"/><line class="wqm-snap"${K(`on:${r + 400}:${CYC}`)} x1="1328" y1="140" x2="1282" y2="266"/>`;
-    g += state(1130, 176, 150, 54, "worker A", "snapshot: c2", false, `hot:${r + 400}:${r + 1600}`);
-    g += state(1130, 256, 150, 54, "worker B", "snapshot: c2", false, `hot:${r + 400}:${r + 3000}`);
-    g += edge("wqA", "M1280 203 C 1400 203 1470 190 1470 142", `hot:${r + 1000}:${CYC}`) + sw("wqm-el cb", 1350, 193, "CAS ✓", `on:${r + 1600}:${CYC}`);
-    g += `<path class="wqm-e" id="wqB"${K(`bad:${r + 1900}:${CYC}`)} d="M1280 283 H1450" marker-end="url(#wqmO)"/>` + sw("wqm-el co", 1366, 273, "CAS ✗ stale base", `on:${r + 2300}:${CYC}`);
-    g += `<g class="wqm-sw"${K(`on:${r + 2300}:${CYC}`)}><circle class="wqm-ghost" cx="1470" cy="283" r="16"/><text class="wqm-cl co" x="1470" y="289">✗</text></g>`;
-    g +=
-      edge("wqR", "M1486 283 C 1580 283 1620 220 1620 142", `hot:${r + 2700}:${CYC}`) +
-      sw("wqm-el cb", 1632, 236, "replay, retry ✓", `on:${r + 3000}:${CYC}`).replace('class="wqm-sw wqm-el cb"', 'class="wqm-sw wqm-el cb" style="text-anchor:start"');
-    g += sw("wqm-inv", 1134, 336, "SingleEffectiveClaim · BrokenCAS breaks TerminalPersistence", `on:${r + 3300}:${CYC}`);
-    // 03 DAG and external gates: C joins on A and B; D also waits for a merged pull request
-    r = S[2];
-    g += edge("", "M570 470 C 610 470 610 515 648 515", `hot:${r + 700}:${CYC}`);
-    g += edge("", "M570 560 C 610 560 610 515 648 515", `hot:${r + 1400}:${CYC}`);
-    g += edge("", "M790 515 C 835 515 835 570 878 570", `hot:${r + 2200}:${CYC}`);
-    g += `<path class="wqm-e"${K(`bad:${r + 2400}:${r + 3200}`, `hot:${r + 3200}:${CYC}`)} d="M810 622 C 845 622 845 580 878 580" marker-end="url(#wqmA)"/>`;
-    g += state(430, 445, 140, 56, "Work A", "", false, `hot:${r + 300}:${r + 700}`);
-    g += state(430, 535, 140, 56, "Work B", "", false, `hot:${r + 300}:${r + 1400}`);
-    g += state(650, 490, 140, 56, "Work C", "", false, `hot:${r + 1800}:${r + 2200}`);
-    g += state(880, 545, 140, 56, "Work D", "", false, `hot:${r + 3500}:${CYC}`);
-    g += `<g class="wqm-st wqm-pr"${K(`bad:${r + 2400}:${r + 3200}`, `hot:${r + 3200}:${CYC}`)}><rect x="640" y="600" width="170" height="44" rx="22"/></g>`;
-    g += sw("wqm-ss", 725, 628, "PR: open", `on:0:${r + 2400}`) + sw("wqm-ss co", 725, 628, "PR: closed ✗", `on:${r + 2400}:${r + 3200}`) + sw("wqm-ss cb", 725, 628, "PR: merged ✓", `on:${r + 3200}:${CYC}`);
-    const sub = (x, yy, steps) => steps.map(([txt, cls, a, b]) => sw(`wqm-ss ${cls}`, x, yy, txt, `on:${a}:${b}`)).join("");
-    g += sub(500, 491, [
-      ["running", "", 0, r + 700],
-      ["Result ✓", "cb", r + 700, CYC],
-    ]);
-    g += sub(500, 581, [
-      ["running", "", 0, r + 1400],
-      ["Result ✓", "cb", r + 1400, CYC],
-    ]);
-    g += sub(720, 536, [
-      ["waits: A, B", "", 0, r + 1800],
-      ["join claimed ◆", "cp", r + 1800, r + 2200],
-      ["Result ✓", "cb", r + 2200, CYC],
-    ]);
-    g += sub(950, 591, [
-      ["gated", "", 0, r + 2400],
-      ["gated: not merged", "co", r + 2400, r + 3500],
-      ["admitted ✓", "cb", r + 3500, CYC],
-    ]);
-    g += sw("wqm-el cp", 720, 480, "DAGJoinWitness", `on:${r + 1800}:${CYC}`);
-    g += sw("wqm-inv", 424, 694, "DependencyAuthorization · ExternalTruth: closed ≠ merged", `on:${r + 3500}:${CYC}`);
-    // 04 mutants must fail their invariant; witnesses must reach a negated goal
-    r = S[3];
-    g += `<text class="wqm-gh" x="1134" y="452">MUTANT / WITNESS</text><text class="wqm-gh" x="1420" y="452">MUST BREAK / REACH</text>`;
-    [
-      ["BrokenCAS", "TerminalPersistence"],
-      ["BrokenClaimEffects", "EffectAuthorization"],
-      ["BrokenBatchRelease", "RunReleaseAuthority"],
-      ["BrokenDAGDependency", "DependencyAuthorization"],
-      ["BrokenPRClosedAsMerged", "ExternalTruth"],
-      ["WeakOrderingWitness", "NoOutOfOrderClaim", 1],
-      ["DAGJoinWitness", "NoJoinClaim", 1],
-    ].forEach(([m, inv, w], i) => {
-      const yy = 484 + i * 32,
-        at = r + 600 + i * 420;
-      g += `<g class="wqm-row"${K(`on:${r + 200 + i * 60}:${CYC}`, `${w ? "wit" : "bad"}:${at}:${CYC}`)}><rect x="1124" y="${yy - 23}" width="662" height="30" rx="6"/><text class="wqm-rn" x="1134" y="${yy}">${m}</text><text class="wqm-el" x="1400" y="${yy}">→</text><text class="wqm-ri" x="1420" y="${yy}">${inv}</text></g>`;
-      g += sw(`wqm-rs ${w ? "cp" : "co"}`, 1778, yy, w ? "◆ reached" : "✗ caught", `on:${at}:${CYC}`);
-    });
-    g += `<circle class="wqm-dot" id="wqDot" r="9"/>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg wqm-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    const items = [...svg.querySelectorAll("[data-k]")].map(el => ({
-      el,
-      ks: el.dataset.k.split(",").map(s => {
-        const [c, a, b] = s.split(":");
-        return [c, +a, b === undefined ? Infinity : +b];
-      }),
-      st: {},
-    }));
-    const apply = u => {
-      for (const it of items) {
-        const want = {};
-        for (const [c, a, b] of it.ks) want[c] = want[c] || (u >= a && u < b);
-        for (const c in want) if (it.st[c] !== want[c]) it.el.classList.toggle(c, (it.st[c] = want[c]));
-      }
+      VH = 690;
+    const s = svgElement;
+    // a local engine sequence, so the deck-wide pickAgent() order is unchanged
+    const pickWorker = aw.pickEngine(0x7151);
+    const engA = pickWorker(),
+      engB = pickWorker();
+    const at = (el, step) => {
+      el.dataset.at = step;
+      return el;
     };
-    const $ = id => svg.querySelector("#" + id),
-      dot = $("wqDot");
-    // the token rides one path at a time
-    const RIDES = [
-      [S[0] + 600, S[0] + 1100, $("wqT0")],
-      [S[0] + 1900, S[0] + 2400, $("wqT1")],
-      [S[0] + 2900, S[0] + 3300, $("wqT2")],
-      [S[1] + 1000, S[1] + 1600, $("wqA")],
-      [S[1] + 1900, S[1] + 2300, $("wqB")],
-      [S[1] + 2700, S[1] + 3000, $("wqR")],
-    ];
-    const EV = [
-      [S[0] + 1100, () => sfx.pop(1)],
-      [S[0] + 1300, () => sfx.block()],
-      [S[0] + 2400, () => sfx.pop(3)],
-      [S[0] + 3300, () => sfx.compile()],
-      [S[1] + 1600, () => sfx.pop(2)],
-      [S[1] + 2300, () => sfx.block()],
-      [S[1] + 3000, () => sfx.compile()],
-      [S[2] + 700, () => sfx.pop(1)],
-      [S[2] + 1400, () => sfx.pop(2)],
-      [S[2] + 1800, () => sfx.notify(false)],
-      [S[2] + 2400, () => sfx.block()],
-      [S[2] + 3500, () => sfx.compile()],
-      ...[0, 1, 2, 3, 4].map(i => [S[3] + 600 + i * 420, () => sfx.bug()]),
-      ...[5, 6].map(i => [S[3] + 600 + i * 420, () => sfx.pop(i)]),
-      [END, () => sfx.review()],
-    ];
-    let t0 = 0,
-      cyc = -1,
-      fired = new Set();
-    slides.push({
-      group: "process",
-      evidence: {
-        kind: "yaml",
-        title: "Real work queue check",
-        file: ".github/workflows/daily-work-queue-formal-verification.md",
-        first: 2,
-        lines: [
-          "name: Daily Work Queue Formal Verification",
-          "engine:",
-          "  id: copilot",
-          "  copilot-sdk: true",
-          "description: Collect bounded TLC evidence for the work queue v4 model (WorkQueueV4) and prepare an artifact handoff for later agents.",
-          "intent: Give maintainers and analysis agents reproducible evidence about unresolved work-queue formal verification without treating partial searches as proofs.",
-        ],
-        mark: [6, 7],
-        note: "A daily job collects bounded TLC evidence for the WorkQueueV4 model and does not treat partial searches as proofs.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7",
+    const txt = (x, y, cls, label, extra) => s("text", { x, y, class: cls, ...extra }, label);
+    const line = (x1, y1, x2, y2, cls) => s("line", { x1, y1, x2, y2, class: cls });
+    const wire = (d, cls, marker) => s("path", { d, class: `wqm-w ${cls}`, "marker-end": `url(#${marker})` });
+    const commit = (x, y, id, label, cls) =>
+      s("g", { class: `wqm-cm ${cls || ""}` }, s("circle", { cx: x, cy: y, r: 30 }), txt(x, y + 7, "wqm-cid", id), txt(x, y + 62, "wqm-clab", label));
+    const panel = (x, y, w, hh, title, sub, cls) =>
+      s("g", { class: `wqm-pan ${cls || ""}` }, s("rect", { x, y, width: w, height: hh, rx: 16 }), txt(x + 24, y + 38, "wqm-pt", title), txt(x + 24, y + 66, "wqm-ps", sub));
+
+    const svg = s(
+      "svg",
+      {
+        class: "fm-svg wqm-svg",
+        viewBox: `0 0 ${VW} ${VH}`,
+        role: "img",
+        "aria-label": "Two workers race to write the work queue's git log; compare-and-swap rejects the stale write, and the BrokenCAS mutant that skips the check loses a completed fact",
       },
+      s("defs", {}, aw.arrow("wqmB", "#4493f8", 6), aw.arrow("wqmO", "#ffa657", 6))
+    );
+    const add = (...els) => els.forEach(el => svg.append(el));
+
+    // workers
+    const workerA = aw.agent({ id: "wqmA", x: 80, y: 130, w: 190, label: "worker A", engine: engA });
+    const workerB = aw.agent({ id: "wqmBw", x: 80, y: 300, w: 190, label: "worker B", engine: engB });
+    add(txt(40, 36, "wqm-pt", "WORKERS"), workerA, workerB, txt(50, 196, "wqm-snapl", "read head c1"), at(txt(50, 366, "wqm-snapl", "read head c1"), -3), at(txt(50, 366, "wqm-snapl", "replayed to c2"), 3));
+
+    // real lane: the log on refs/heads/work-queue
+    add(panel(330, 0, 1080, 400, "REAL · refs/heads/work-queue", "a write lands only if its base is still the head"));
+    const Y = 200,
+      CX = [450, 640, 830, 1020, 1210];
+    add(line(CX[0] + 30, Y, CX[1] - 30, Y, "wqm-link"));
+    add(at(line(CX[1] + 30, Y, CX[2] - 30, Y, "wqm-link"), 1), at(line(CX[2] + 30, Y, CX[3] - 30, Y, "wqm-link"), 3), at(line(CX[3] + 30, Y, CX[4] - 30, Y, "wqm-link"), 3));
+    add(commit(CX[0], Y, "c0", "submit w1"), commit(CX[1], Y, "c1", "submit w2"));
+    add(at(commit(CX[2], Y, "c2", "claim w1 · A", "cb"), 1), at(commit(CX[3], Y, "c3", "claim w2 · B", "cb"), 3), at(commit(CX[4], Y, "c4", "complete w1 · A", "cb"), 3));
+    // the head marker, one per range of steps
+    const heads = [
+      [CX[1], 0, 0],
+      [CX[2], 1, 2],
+      [CX[4], 3, 4],
+    ].map(([x, from, to]) => {
+      const g = s("g", { class: "wqm-head" }, txt(x, Y - 48, "wqm-hl", "HEAD ▾"));
+      add(g);
+      return [g, from, to];
+    });
+    // step 1: A's write, based on c1, lands
+    add(at(wire(`M290 128 C 500 132 700 132 ${CX[2] - 20} ${Y - 26}`, "cb", "wqmB"), 1), at(txt(540, 116, "wqm-tag cb", "base c1 = head → CAS ✓"), 1));
+    // step 2: B's write, also based on c1, is rejected
+    add(
+      at(wire(`M290 300 C 520 340 680 336 ${CX[2] - 34} 336`, "co", "wqmO"), 2),
+      at(s("g", { class: "wqm-ghost" }, s("circle", { cx: CX[2], cy: 336, r: 26 }), txt(CX[2], 343, "wqm-cid co", "✗")), 2),
+      at(txt(CX[2] + 42, 330, "wqm-tag co", "claim w1 · B: base c1 ≠ head c2", { "text-anchor": "start" }), 2),
+      at(txt(CX[2] + 42, 358, "wqm-tag co", "CAS ✗ stale, rejected", { "text-anchor": "start" }), 2)
+    );
+    // step 3: B replays c2, sees w1 claimed and claims w2; A completes w1
+    add(at(txt(1000, 112, "wqm-tag cb", "B replays c2 → w1 taken → claims w2"), 3));
+    add(
+      at(
+        s(
+          "g",
+          { class: "wqm-verdict ok" },
+          s("rect", { x: 1440, y: 0, width: 360, height: 400, rx: 16 }),
+          txt(1466, 40, "wqm-vh", "REAL · OUTCOME"),
+          txt(1466, 110, "wqm-vt", "w1: one claim,"),
+          txt(1466, 146, "wqm-vt", "completed once"),
+          txt(1466, 222, "wqm-vi", "OneOpenClaimPerWork ✓"),
+          txt(1466, 256, "wqm-vi", "NoReopenCompleted ✓"),
+          txt(1466, 310, "wqm-vs", "the stale write replayed;"),
+          txt(1466, 338, "wqm-vs", "nothing was overwritten")
+        ),
+        3
+      ),
+      aw.box({ id: "wqmCas", x: 1350, y: 52, icon: "repo", evidence: {
+            kind: "markdown",
+            title: "One log, serialized by compare-and-swap",
+            file: "specs/work-queue/README.md",
+            first: 21,
+            lines: [
+              "Each action is one ledger commit. Commits are serialized by compare-and-swap",
+              "on `refs/heads/work-queue`, so the interleaving of actions is the log order.",
+            ],
+            mark: [21, 22],
+            note: "Every queue action is one commit, and a commit lands only if the branch head is still the base it was computed from.",
+            href: "https://github.com/github/gh-aw/blob/cd23057907b20a8525aef8ff4ffddf7ca44190f6/specs/work-queue/README.md?plain=1#L21-L22",
+          } })
+    );
+
+    // mutant lane: BrokenCAS drops the base check
+    const M = 550;
+    add(
+      at(
+        s(
+          "g",
+          { class: "wqm-mut" },
+          panel(330, 430, 1080, 260, "MUTANT · BrokenCAS", "the same race with the base check skipped", "bad"),
+          line(CX[0] + 30, M, CX[1] - 30, M, "wqm-link"),
+          line(CX[1] + 30, M, CX[2] - 30, M, "wqm-link bad"),
+          commit(CX[0], M, "c0", "submit w1"),
+          commit(CX[1], M, "c1", "submit w2"),
+          commit(CX[2], M, "B′", "claim w1 · B (stale)", "co"),
+          wire(`M290 336 C 420 470 640 460 ${CX[2] - 26} ${M - 24}`, "co", "wqmO"),
+          s(
+            "g",
+            { class: "wqm-lost" },
+            s("rect", { x: 960, y: M - 40, width: 410, height: 80, rx: 12 }),
+            txt(1165, M - 6, "wqm-lt", "c2 · c3 · c4"),
+            txt(1165, M + 24, "wqm-ls", "overwritten, incl. complete w1"),
+            line(1080, M - 13, 1250, M - 13, "wqm-strike")
+          ),
+          s(
+            "g",
+            { class: "wqm-verdict bad" },
+            s("rect", { x: 1440, y: 430, width: 360, height: 260, rx: 16 }),
+            txt(1466, 468, "wqm-vh", "MODEL CHECKER"),
+            txt(1466, 522, "wqm-vt", "TerminalPersistence ✗"),
+            txt(1466, 566, "wqm-vs", "a committed Completion"),
+            txt(1466, 592, "wqm-vs", "must stay durable:"),
+            txt(1466, 618, "wqm-vs", "the mutant is caught"),
+            txt(1466, 668, "wqm-vm", "mutant of the v3 model")
+          ),
+          aw.box({ id: "wqmMut", x: 1350, y: 474, icon: "xCircle", evidence: {
+            kind: "markdown",
+            title: "The mutant that must fail (v3 model)",
+            file: "specs/work-queue/README.md",
+            first: 1645,
+            lines: ["| `BrokenCAS.cfg` | Bypass the branch-version check and overwrite with a stale snapshot; `TerminalPersistence` fails. |"],
+            mark: [1645],
+            note: "BrokenCAS removes exactly the check this slide shows; the model checker has to report TerminalPersistence failing, or the model has no teeth.",
+            href: "https://github.com/github/gh-aw/blob/219e660c534def0401aa4e069c79d7b7cf954146/specs/work-queue/README.md?plain=1#L1645-L1645",
+          } })
+        ),
+        4
+      )
+    );
+
+    const CONSOLE = [
+      "Both workers read head c1 and want w1, the oldest Work.",
+      "A writes with base c1. The head is still c1, so compare-and-swap accepts it as c2.",
+      "B writes with base c1, but the head is now c2: compare-and-swap rejects the stale write.",
+      "B replays c2, sees w1 claimed and claims w2 instead; A completes w1. Nothing is overwritten.",
+      "Mutant BrokenCAS skips the base check: B's stale write lands and w1's Completion vanishes. The model checker must catch it.",
+    ];
+    const N = CONSOLE.length - 1;
+    const conStep = h("span", { class: "wqm-con-n" }, "");
+    const conText = h("span", { class: "wqm-con-t" }, "");
+    const con = h("div", { class: "wqm-con" }, h("span", { class: "wqm-ill" }, "ILLUSTRATIVE"), conStep, conText);
+    const marked = [...svg.querySelectorAll("[data-at]")].map(el => [el, +el.dataset.at]);
+    let step = 0;
+    const render = () => {
+      for (const [el, a] of marked) el.classList.toggle("on", a < 0 ? step < -a : step >= a);
+      for (const [g, from, to] of heads) g.classList.toggle("on", step >= from && step <= to);
+      workerA.classList.toggle("on", step !== 2 && step !== 4);
+      workerB.classList.toggle("on", step !== 1);
+      conStep.textContent = `${step + 1}/${N + 1}`;
+      conText.textContent = CONSOLE[step];
+    };
+    const SFX = [null, () => sfx.pop(2), () => sfx.block(), () => sfx.compile(), () => sfx.bug()];
+    render();
+    slides.push({
+      id: "work-queue-modeled",
+      group: "process",
       under: "specs",
       notes:
-        "What: An illustrative, simplified grouping of gh-aw's work-queue TLA+ modules; names are real. Lifecycle: work stays open until one claim wins; completion is terminal. Compare-and-swap: the queue branch's git log is the only authority, and appends succeed only if the base still equals the head. Dependencies: successors start after predecessors' verified results. Broken mutants must fail; witnesses must be reached.\nWhy: It shows what a durable agent queue must guarantee. Bounded checks are strong evidence, not a proof.\nWhen: Use it as a template when designing coordination between agents.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: An illustrative race on the work queue's git log. Two workers read head c1 and both want w1. A's write, based on c1, lands as c2; B's write, also based on c1, is rejected because the head moved. B replays c2, sees w1 taken and claims w2. Then the mutant BrokenCAS, from the earlier v3 model, skips the base check: B's stale write overwrites c2 to c4, w1's Completion disappears, and the model checker reports TerminalPersistence failing.\nWhy: Compare-and-swap on one branch lets many workflow runs share a queue without a server, and a mutant proves the model would notice if that check went missing.\nWhen: Use it when agents coordinate through Git; pair the protocol with mutants that must fail.",
+      enter(dir) {
+        step = dir < 0 ? N : 0;
+        render();
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          fired = new Set();
-        }
-        apply(u);
-        EV.forEach(([at, fn], i) => {
-          if (u >= at && !fired.has(i)) {
-            fired.add(i);
-            fn();
-          }
-        });
-        const ride = RIDES.find(([a, b]) => u >= a && u <= b);
-        if (ride) {
-          const [a, b, p] = ride,
-            q = p.getPointAtLength(p.getTotalLength() * ((u - a) / (b - a)));
-          dot.setAttribute("cx", q.x);
-          dot.setAttribute("cy", q.y);
-          dot.style.opacity = 1;
-        } else dot.style.opacity = 0;
+      steps() {
+        return [step, N];
       },
-      el: h("section", { class: "slide wqm" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "One git-backed log; TLC checks every interleaving"), h("h2", {}, letters("Work queue, "), letters("modeled", "l-grad"))), svg),
+      onNext() {
+        if (step >= N) return false;
+        step++;
+        render();
+        SFX[step]();
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        step--;
+        render();
+        return true;
+      },
+      still() {
+        step = N;
+        render();
+      },
+      describe(k) {
+        return CONSOLE[Math.max(0, Math.min(N, k))];
+      },
+      el: h(
+        "section",
+        { class: "slide wqm" },
+        h(
+          "div",
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "Compare-and-swap on one branch, and the mutant that proves it matters"),
+          h("h2", {}, letters("Two workers, one git log:"), h("br"), letters("only the up-to-date claim can win", "l-grad"))
+        ),
+        svg,
+        con
+      ),
     });
   }
 
@@ -33909,7 +34818,7 @@
       VH = 600;
     const agent = (id, x, y, w, label, o) => aw.agent({ id, x, y, w, label, ...o });
     const dev = (id, x, y, w, label, o) => aw.developer({ id, x, y, w, label, cls: "mra-dev", clip: "gfClip", ...o });
-    const box = (id, x, y, icon, cap = [], o) => aw.box({ id, x, y, icon, ...o }) + cap.map((l, k) => `<text class="gf-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
+    const box = (id, x, y, icon, cap = [], o) => [aw.box({ id, x, y, icon, ...o }), cap.map((l, k) => svgElement("text", { class: "gf-cap", x: String(x), y: String(y + 64 + k * 20) }, l))];
     // evidence buttons for the custom card and chip nodes, placed beside them in slide pixels (svg left 150, top 282, scale 0.9)
     const evAt = (b, x, y) => (Object.assign(b.style, { position: "absolute", left: x + "px", top: y + "px", zIndex: 5 }), b);
     const chip = (cx, y, w, icon, label) => aw.chip({ cx, y, w, icon, label });
@@ -33947,19 +34856,19 @@
     ];
     const LANE = { nSched: 0, nMod: 0, nFan: 1, nUp: 1, nOurs: 1, nIssue: 2, nCopilot: 2, nPR: 2, nDev: 2, nMerge: 2 };
     const MK = { g: ["gfG", "#3fb950"], b: ["gfB", "#4493f8"], p: ["gfP", "#ab7df8"] };
-    let g = `<defs>${aw.avatarClip("gfClip")}`;
-    for (const [id, col] of Object.values(MK)) g += aw.arrow(id, col);
-    g += `</defs>`;
-    g += aw.lanes(
+    let g = [startGroup(svgElement("defs")), aw.avatarClip("gfClip")];
+    for (const [id, col] of Object.values(MK)) g = [g, aw.arrow(id, col)];
+    g = [g, endGroup];
+    g = [g, aw.lanes(
       [
         [0, 520, "PICK"],
         [520, 1060, "LEARN"],
         [1060, VW, "SHIP"],
       ],
       { id: "gfLane", width: VW, height: VH - 50 }
-    );
-    g += aw.edges(EDGES, { marker: c => MK[c][0] });
-    g += box("nSched", 64, 170, "calendar", ["weekdays"], {
+    )];
+    g = [g, aw.edges(EDGES, { marker: c => MK[c][0] })];
+    g = [g, box("nSched", 64, 170, "calendar", ["weekdays"], {
       evidence: {
         kind: "yaml",
         title: "Real weekday schedule",
@@ -33970,7 +34879,7 @@
         note: "Go Fan wakes every weekday morning on a fuzzy schedule and can also be started by hand.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L2-L5",
       },
-    });
+    })];
     const evMod = evAt(
       CracktroDeck.evidence({
         kind: "markdown",
@@ -33991,13 +34900,27 @@
       409,
       651
     );
-    g += `<g id="nMod"><rect class="gf-card" x="136" y="82" width="344" height="318" rx="16"/><text class="gf-card-t" x="156" y="118">GO.MOD DEPS</text><text class="gf-card-t" x="458" y="118" text-anchor="end">EVIDENCE</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { id: "nMod" })),
+      svgElement("rect", { class: "gf-card", x: "136", y: "82", width: "344", height: "318", rx: "16" }),
+      svgElement("text", { class: "gf-card-t", x: "156", y: "118" }, "GO.MOD DEPS"),
+      svgElement("text", { class: "gf-card-t", x: "458", y: "118", "text-anchor": "end" }, "EVIDENCE"),
+    ]];
     REAL.forEach(([m, issue, pr], i) => {
       const y = 162 + i * 50;
-      g += `<g class="gf-row" id="gfRow${i}"><rect x="146" y="${y - 22}" width="324" height="44" rx="10"/><text x="166" y="${y + 7}">${m}</text><a href="${repo}/issues/${issue}" target="_blank" rel="noopener" aria-label="${m} review issue ${issue}"><text x="345" y="${y + 7}" text-decoration="underline">issue</text></a><a href="${repo}/pull/${pr}" target="_blank" rel="noopener" aria-label="${m} merged pull request ${pr}"><text x="430" y="${y + 7}" text-decoration="underline">PR</text></a></g>`;
+      g = [g, svgElement("g", { class: "gf-row", id: "gfRow" + String(i) },
+        svgElement("rect", { x: "146", y: String(y - 22), width: "324", height: "44", rx: "10" }),
+        svgElement("text", { x: "166", y: String(y + 7) }, m),
+        svgElement("a", { href: String(repo) + "/issues/" + String(issue), target: "_blank", rel: "noopener", "aria-label": String(m) + " review issue " + String(issue) },
+          svgElement("text", { x: "345", y: String(y + 7), "text-decoration": "underline" }, "issue")
+        ),
+        svgElement("a", { href: String(repo) + "/pull/" + String(pr), target: "_blank", rel: "noopener", "aria-label": String(m) + " merged pull request " + String(pr) },
+          svgElement("text", { x: "430", y: String(y + 7), "text-decoration": "underline" }, "PR")
+        )
+      )];
     });
-    g += `</g>`;
-    g += agent("nFan", 590, 170, 190, "Go Fan", {
+    g = [g, endGroup];
+    g = [g, agent("nFan", 590, 170, 190, "Go Fan", {
       evidence: {
         kind: "yaml",
         title: "Real Go Fan workflow",
@@ -34016,8 +34939,8 @@
         note: "Go Fan is a gh-aw workflow whose agent reviews how the repository uses its direct Go dependencies.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L29-L35",
       },
-    });
-    g += `<g class="fm-out gf-chip" id="nUp">${chip(640, 330, 140, "repo", "README")}${chip(795, 330, 150, "tag", "releases")}${chip(955, 330, 160, "tasklist", "changelog")}</g>`;
+    })];
+    g = [g, svgElement("g", { class: "fm-out gf-chip", id: "nUp" }, ...deckChildren(chip(640, 330, 140, "repo", "README"), chip(795, 330, 150, "tag", "releases"), chip(955, 330, 160, "tasklist", "changelog")))];
     const evUp = evAt(
       CracktroDeck.evidence({
         kind: "markdown",
@@ -34038,7 +34961,7 @@
       1108,
       561
     );
-    g += `<g class="fm-out gf-chip" id="nOurs">${chip(795, 470, 264, "repo", "how we use it")}</g>`;
+    g = [g, svgElement("g", { class: "fm-out gf-chip", id: "nOurs" }, ...deckChildren(chip(795, 470, 264, "repo", "how we use it")))];
     const evOurs = evAt(
       CracktroDeck.evidence({
         kind: "markdown",
@@ -34063,8 +34986,7 @@
       690,
       687
     );
-    g +=
-      box("nIssue", 1130, 170, "issue", [], {
+    g = [g, [[box("nIssue", 1130, 170, "issue", [], {
         evidence: {
           kind: "issue",
           title: "Real Go Fan review recommendations",
@@ -34092,8 +35014,7 @@
             href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L19-L26",
           },
         },
-      }) +
-      agent("nCopilot", 1290, 170, 170, "Copilot", {
+      }), agent("nCopilot", 1290, 170, 170, "Copilot", {
         evidence: {
           kind: "comment",
           title: "Real Copilot assignment",
@@ -34110,8 +35031,7 @@
           note: "This review was handed to Copilot by Issue Monster; maintainers can also assign a review issue by hand.",
           href: "https://github.com/github/gh-aw/issues/45415#issuecomment-4968544314",
         },
-      }) +
-      box("nPR", 1620, 170, "pr", [], {
+      })], box("nPR", 1620, 170, "pr", [], {
         evidence: {
           kind: "pull",
           title: "Real Copilot pull request",
@@ -34128,9 +35048,8 @@
           href: "https://github.com/github/gh-aw/pull/45450",
           outcome: "Merged",
         },
-      });
-    g +=
-      dev("nDev", 1620, 400, 200, "Maintainer", {
+      })]];
+    g = [g, [dev("nDev", 1620, 400, 200, "Maintainer", {
         evidence: {
           kind: "markdown",
           title: "Real human review",
@@ -34145,8 +35064,7 @@
           note: "The Go Fan docs keep a person in the loop: maintainers review the recommendations and the resulting changes.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/gallery/dependency-analysis.md?plain=1#L21-L23",
         },
-      }) +
-      box("nMerge", 1360, 400, "merge", [], {
+      }), box("nMerge", 1360, 400, "merge", [], {
         evidence: {
           kind: "pull",
           title: "Real merged fix",
@@ -34163,9 +35081,19 @@
           href: "https://github.com/github/gh-aw/pull/42945",
           outcome: "Merged",
         },
-      });
-    g += `<g class="gf-ship" id="gfShip"><text class="gf-ship-m" x="1214" y="482"><tspan id="gfShipM"></tspan> · <tspan class="gf-add" id="gfShipA"></tspan> <tspan class="gf-del" id="gfShipD"></tspan> · merged</text><text class="gf-ship-t" x="1214" y="522" id="gfShipT"></text></g>`;
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+      })]];
+    g = [g, svgElement("g", { class: "gf-ship", id: "gfShip" },
+      svgElement("text", { class: "gf-ship-m", x: "1214", y: "482" },
+        svgElement("tspan", { id: "gfShipM" }),
+        " · ",
+        svgElement("tspan", { class: "gf-add", id: "gfShipA" }),
+        " ",
+        svgElement("tspan", { class: "gf-del", id: "gfShipD" }),
+        " · merged"
+      ),
+      svgElement("text", { class: "gf-ship-t", x: "1214", y: "522", id: "gfShipT" })
+    )];
+    g = [g, svgElement("circle", { class: "fm-dot mra-dot", r: "8" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg gf-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
@@ -34175,7 +35103,7 @@
       "Go Fan loop: every weekday an agent picks the next Go dependency, reads its README, releases and changelog, compares them with how the repository uses it, and files a review issue that Copilot turns into a merged pull request"
     );
     svg.style.setProperty("--c", "#3fb950");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id);
     const pick = c => {
       const i = c % REAL.length,
@@ -34241,19 +35169,18 @@
       VW = 1800,
       VH = 600;
     const ico = aw.icon;
-    const esc = aw.esc;
     const pill = (x, y, w, label, cls = "") => aw.pill({ x, y, w, label, cls });
     // cfg.ev maps a node id (Sched, Agent, Issue, Copilot, PR, Dev, Merge) to { evidence } for the button it opens
     const ev = id => (cfg.ev && cfg.ev[id]) || {};
     const agent = (id, x, y, w, label) => aw.agent({ id: P + id, x, y, w, label, ...ev(id) });
     const dev = (id, x, y, w, label, who) => aw.developer({ id: P + id, x, y, w, label, avatar: who, cls: "mra-dev", clip: P + "Clip", ...ev(id) });
-    const box = (id, x, y, icon, cap = []) => aw.box({ id: P + id, x, y, icon, ...ev(id) }) + cap.map((l, k) => `<text class="pol-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
+    const box = (id, x, y, icon, cap = []) => [aw.box({ id: P + id, x, y, icon, ...ev(id) }), cap.map((l, k) => svgElement("text", { class: "pol-cap", x: String(x), y: String(y + 64 + k * 20) }, l))];
     const chip = (cx, y, w, icon, label) => aw.chip({ cx, y, w, icon, label });
     const chips = (y, list) => {
       let x = 586,
-        s = "";
+        s = [];
       for (const [w, icon, label] of list) {
-        s += chip(x + w / 2, y, w, icon, label);
+        s = [s, chip(x + w / 2, y, w, icon, label)];
         x += w + 10;
       }
       return s;
@@ -34284,42 +35211,60 @@
     ];
     const LANE = { Sched: 0, Card: 0, Agent: 1, Look: 1, Plan: 1, Issue: 2, Copilot: 2, PR: 2, Dev: 2, Merge: 2 };
     const MK = { g: [P + "G", "#9198a1"], b: [P + "B", "#4493f8"], p: [P + "P", "#ab7df8"] };
-    let g = `<defs>${aw.avatarClip(`${P}Clip`)}`;
-    for (const [id, col] of Object.values(MK)) g += aw.arrow(id, col);
-    g += `</defs>`;
-    g += aw.lanes(
+    let g = [startGroup(svgElement("defs")), aw.avatarClip(`${P}Clip`)];
+    for (const [id, col] of Object.values(MK)) g = [g, aw.arrow(id, col)];
+    g = [g, endGroup];
+    g = [g, aw.lanes(
       [
         [0, 560, cfg.lanes[0]],
         [560, 1060, cfg.lanes[1]],
         [1060, VW, cfg.lanes[2]],
       ],
       { id: P + "Lane", width: VW, height: VH - 50 }
-    );
-    g += aw.edges(EDGES, { marker: c => MK[c][0], id: x => P + x });
-    g += box("Sched", 64, 170, "calendar", ["daily"]);
-    const term = cfg.term ? [0, 1, 2].map(k => `<circle class="pol-dot" cx="${160 + k * 22}" cy="112" r="7"/>`).join("") : "";
-    g += `<g id="${P}Card"><rect class="pol-card" x="136" y="82" width="400" height="478" rx="16"/>${term}<text class="pol-card-t" x="${cfg.term ? 236 : 156}" y="118">${cfg.card}</text>`;
+    )];
+    g = [g, aw.edges(EDGES, { marker: c => MK[c][0], id: x => P + x })];
+    g = [g, box("Sched", 64, 170, "calendar", ["daily"])];
+    const term = cfg.term ? [0, 1, 2].map(k => svgElement("circle", { class: "pol-dot", cx: String(160 + k * 22), cy: "112", r: "7" })) : "";
+    g = [g, [
+      startGroup(svgElement("g", { id: String(P) + "Card" })),
+      svgElement("rect", { class: "pol-card", x: "136", y: "82", width: "400", height: "478", rx: "16" }),
+      term,
+      svgElement("text", { class: "pol-card-t", x: String(cfg.term ? 236 : 156), y: "118" }, cfg.card),
+    ]];
     // an "after" line is plain text or [[text, style], ...] segments styled like the real console formatters
-    const seg = now => (Array.isArray(now) ? now.map(([t, c]) => `<tspan${c ? ` class="pol-t-${c}"` : ""}>${esc(t)}</tspan>`).join("") : esc(now));
+    const seg = now => (Array.isArray(now) ? now.map(([t, c]) => svgElement("tspan", { ...(c ? { class: "pol-t-" + String(c) } : {  }) }, t)) : now);
     cfg.rows.forEach(([was, now], i) => {
       const y = 168 + i * 100;
-      g += `<g class="pol-row" id="${P}Row${i}"><rect x="146" y="${y - 30}" width="380" height="84" rx="10"/><text class="pol-was" x="162" y="${y}">− ${esc(was)}</text><text class="pol-now" x="162" y="${y + 34}">+ ${seg(now)}</text></g>`;
+      g = [g, svgElement("g", { class: "pol-row", id: String(P) + "Row" + String(i) },
+        svgElement("rect", { x: "146", y: String(y - 30), width: "380", height: "84", rx: "10" }),
+        svgElement("text", { class: "pol-was", x: "162", y: String(y) }, "− ", was),
+        svgElement("text", { class: "pol-now", x: "162", y: String(y + 34) }, ...deckChildren("+ ", seg(now)))
+      )];
     });
-    g += `</g>`;
-    g += agent("Agent", 620, 170, cfg.agentW, cfg.agent);
-    g += `<g class="fm-out pol-chip" id="${P}Look">${chips(330, cfg.chipsA)}</g>`;
-    g += `<g class="fm-out pol-chip" id="${P}Plan">${chip(820, 470, ...cfg.chipB)}</g>`;
-    g += box("Issue", 1130, 170, "issue") + agent("Copilot", 1290, 170, 170, "Copilot") + box("PR", 1620, 170, "pr");
-    g += dev("Dev", 1620, 400, 200, cfg.dev[0], cfg.dev[1]) + box("Merge", 1360, 400, "merge");
-    g += `<g class="pol-ship" id="${P}Ship"><text class="pol-ship-m" x="1180" y="500">Copilot PR · <tspan class="pol-add" id="${P}ShipA"></tspan> <tspan class="pol-del" id="${P}ShipD"></tspan> · merged</text><text class="pol-ship-t" x="1180" y="540" id="${P}ShipT"></text></g>`;
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    g = [g, endGroup];
+    g = [g, agent("Agent", 620, 170, cfg.agentW, cfg.agent)];
+    g = [g, svgElement("g", { class: "fm-out pol-chip", id: String(P) + "Look" }, ...deckChildren(chips(330, cfg.chipsA)))];
+    g = [g, svgElement("g", { class: "fm-out pol-chip", id: String(P) + "Plan" }, ...deckChildren(chip(820, 470, ...cfg.chipB)))];
+    g = [g, [[box("Issue", 1130, 170, "issue"), agent("Copilot", 1290, 170, 170, "Copilot")], box("PR", 1620, 170, "pr")]];
+    g = [g, [dev("Dev", 1620, 400, 200, cfg.dev[0], cfg.dev[1]), box("Merge", 1360, 400, "merge")]];
+    g = [g, svgElement("g", { class: "pol-ship", id: String(P) + "Ship" },
+      svgElement("text", { class: "pol-ship-m", x: "1180", y: "500" },
+        "Copilot PR · ",
+        svgElement("tspan", { class: "pol-add", id: String(P) + "ShipA" }),
+        " ",
+        svgElement("tspan", { class: "pol-del", id: String(P) + "ShipD" }),
+        " · merged"
+      ),
+      svgElement("text", { class: "pol-ship-t", x: "1180", y: "540", id: String(P) + "ShipT" })
+    )];
+    g = [g, svgElement("circle", { class: "fm-dot mra-dot", r: "8" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg pol-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", cfg.aria);
     svg.style.setProperty("--c", "#79c0ff");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + P + id);
     const fmt = (v, d) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
     const nums = cfg.stats.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
@@ -34594,7 +35539,6 @@
       VH = 530,
       CW = 500,
       GAP = 150;
-    const esc = aw.esc;
     // measured: one batch per issue-template generation; title and body skeleton from a real issue of that generation (titles shortened); cookies = its issues in filing order (m merged by a Copilot PR, x closed without a merged PR, o open)
     const GEN = [
       {
@@ -34639,43 +35583,62 @@
     ];
     const HALF = "M0 -9 C-6 -17 -20 -17 -24 -3 C-26 5 -16 11 0 11 Z";
     const cookie = (cx, cy, st, id) =>
-      `<g class="dlt-ck ${st}" transform="translate(${cx} ${cy}) scale(.82)"${id == null ? "" : ` data-ck="${id}"`}><circle class="dlt-ring" r="31"/><rect class="dlt-slp" x="-17" y="-1" width="34" height="7" rx="1.5"/><path class="dlt-l" d="${HALF}"/><path class="dlt-r" d="${HALF}" transform="scale(-1 1)"/></g>`;
-    let g = "";
+      svgElement("g", { class: "dlt-ck " + String(st), transform: "translate(" + String(cx) + " " + String(cy) + ") scale(.82)", ...(id == null ? {  } : { "data-ck": String(id) }) },
+        svgElement("circle", { class: "dlt-ring", r: "31" }),
+        svgElement("rect", { class: "dlt-slp", x: "-17", y: "-1", width: "34", height: "7", rx: "1.5" }),
+        svgElement("path", { class: "dlt-l", d: String(HALF) }),
+        svgElement("path", { class: "dlt-r", d: String(HALF), transform: "scale(-1 1)" })
+      );
+    let g = [];
     GEN.forEach((c, i) => {
       const x = i * (CW + GAP);
-      let s = `<rect class="dlt-card" x="${x}" y="0" width="${CW}" height="${VH}" rx="16"/><text class="dlt-tag" x="${x + 24}" y="40">${c.tag}</text>`;
-      s += `<g class="dlt-ico"><circle cx="${x + 36}" cy="84" r="12"/><circle cx="${x + 36}" cy="84" r="3"/></g>`;
-      c.title.forEach((t, k) => (s += `<text class="dlt-title" x="${x + 60}" y="${92 + k * 30}">${esc(t)}</text>`));
+      let s = [svgElement("rect", { class: "dlt-card", x: String(x), y: "0", width: String(CW), height: String(VH), rx: "16" }), svgElement("text", { class: "dlt-tag", x: String(x + 24), y: "40" }, c.tag)];
+      s = [s, svgElement("g", { class: "dlt-ico" }, svgElement("circle", { cx: String(x + 36), cy: "84", r: "12" }), svgElement("circle", { cx: String(x + 36), cy: "84", r: "3" }))];
+      c.title.forEach((t, k) => (s = [s, svgElement("text", { class: "dlt-title", x: String(x + 60), y: String(92 + k * 30) }, t)]));
       let lx = x + 60;
       for (const l of c.labels) {
         const w = 22 + l.length * 10.5;
-        s += `<g class="dlt-lab${l === "cookie" ? " ck" : ""}"><rect x="${lx}" y="140" width="${w}" height="28" rx="14"/><text x="${lx + w / 2}" y="160">${l}</text></g>`;
+        s = [s, svgElement("g", { class: "dlt-lab" + String(l === "cookie" ? " ck" : "") },
+          svgElement("rect", { x: String(lx), y: "140", width: String(w), height: "28", rx: "14" }),
+          svgElement("text", { x: String(lx + w / 2), y: "160" }, l)
+        )];
         lx += w + 8;
       }
-      s += `<line class="dlt-hr" x1="${x + 24}" y1="186" x2="${x + CW - 24}" y2="186"/>`;
-      c.body.forEach((b, k) => (s += `<text class="dlt-body${b.startsWith(">") ? " ft" : ""}" x="${x + 28}" y="${216 + k * 26}">${esc(b)}</text>`));
-      s += `<rect class="dlt-tray" x="${x + 20}" y="366" width="${CW - 40}" height="118" rx="14"/><text class="dlt-scope" x="${x + 36}" y="390">${esc(c.scope)}</text>`;
+      s = [s, svgElement("line", { class: "dlt-hr", x1: String(x + 24), y1: "186", x2: String(x + CW - 24), y2: "186" })];
+      c.body.forEach((b, k) => (s = [s, svgElement("text", { class: "dlt-body" + String(b.startsWith(">") ? " ft" : ""), x: String(x + 28), y: String(216 + k * 26) }, b)]));
+      s = [s, [svgElement("rect", { class: "dlt-tray", x: String(x + 20), y: "366", width: String(CW - 40), height: "118", rx: "14" }), svgElement("text", { class: "dlt-scope", x: String(x + 36), y: "390" }, c.scope)]];
       const n = c.ck.length,
         rows = n > 7 ? 2 : 1;
       [...c.ck].forEach((st, j) => {
         const r = rows === 2 && j >= Math.ceil(n / 2) ? 1 : 0,
           inRow = rows === 2 ? (r ? n - Math.ceil(n / 2) : Math.ceil(n / 2)) : n,
           col = r ? j - Math.ceil(n / 2) : j;
-        s += cookie(x + CW / 2 + (col - (inRow - 1) / 2) * 62, rows === 2 ? 420 + r * 40 : 436, st, i === 2 ? j : null);
+        s = [s, cookie(x + CW / 2 + (col - (inRow - 1) / 2) * 62, rows === 2 ? 420 + r * 40 : 436, st, i === 2 ? j : null)];
       });
-      s += `<text class="dlt-out" x="${x + 28}" y="514">${esc(c.out)}</text>`;
-      g += `<g class="dlt-gen" id="dltGen${i}">${s}</g>`;
+      s = [s, svgElement("text", { class: "dlt-out", x: String(x + 28), y: "514" }, c.out)];
+      g = [g, svgElement("g", { class: "dlt-gen", id: "dltGen" + String(i) }, ...deckChildren(s))];
       if (i < LESSON.length) {
         const ax = x + CW + 18,
           mx = ax + (GAP - 36) / 2;
-        let a = `<path d="M${ax} 280 H${ax + GAP - 44}" marker-end="url(#dltA)"/>${LESSON[i].map((l, k) => `<text x="${mx}" y="${200 + k * 24 - (LESSON[i].length - 2) * 12}">${l}</text>`).join("")}`;
-        if (i === 1) a += `<g class="dlt-gap"><text x="${mx}" y="336">Oct–Nov</text><text class="big" x="${mx}" y="372">21</text><text x="${mx}" y="398">reports,</text><text x="${mx}" y="422">0 cookies</text></g>`;
-        g += `<g class="dlt-step" id="dltStep${i}">${a}</g>`;
+        let a = [svgElement("path", { d: "M" + String(ax) + " 280 H" + String(ax + GAP - 44), "marker-end": "url(#dltA)" }), LESSON[i].map((l, k) => svgElement("text", { x: String(mx), y: String(200 + k * 24 - (LESSON[i].length - 2) * 12) }, l))];
+        if (i === 1) a = [a, svgElement("g", { class: "dlt-gap" },
+          svgElement("text", { x: String(mx), y: "336" }, "Oct–Nov"),
+          svgElement("text", { class: "big", x: String(mx), y: "372" }, "21"),
+          svgElement("text", { x: String(mx), y: "398" }, "reports,"),
+          svgElement("text", { x: String(mx), y: "422" }, "0 cookies")
+        )];
+        g = [g, svgElement("g", { class: "dlt-step", id: "dltStep" + String(i) }, ...deckChildren(a))];
       }
     });
     // the slip a cracked gen-3 cookie reveals; it covers the gen-3 template body once every batch is out
     const SX = 2 * (CW + GAP) + 18;
-    g += `<g class="dlt-slip" id="dltSlip"><rect x="${SX}" y="196" width="${CW - 36}" height="158" rx="4"/><text class="dlt-sk" x="${SX + 22}" y="228"></text><text class="dlt-st" x="${SX + 22}" y="264"></text><text class="dlt-st" x="${SX + 22}" y="294"></text><text class="dlt-sm" x="${SX + 22}" y="332"></text></g>`;
+    g = [g, svgElement("g", { class: "dlt-slip", id: "dltSlip" },
+      svgElement("rect", { x: String(SX), y: "196", width: String(CW - 36), height: "158", rx: "4" }),
+      svgElement("text", { class: "dlt-sk", x: String(SX + 22), y: "228" }),
+      svgElement("text", { class: "dlt-st", x: String(SX + 22), y: "264" }),
+      svgElement("text", { class: "dlt-st", x: String(SX + 22), y: "294" }),
+      svgElement("text", { class: "dlt-sm", x: String(SX + 22), y: "332" })
+    )];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "dlt-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
@@ -34684,7 +35647,7 @@
       "aria-label",
       "Three batches of fortune-cookie issues filed by Delight, one cookie per issue. January: 4 broad plan issues with Objective, Context, Approach and Files to Review sections, all closed without a pull request. March to October: 13 one-file task issues grouped under a parent while the report lived in a discussion, 6 closed by merged Copilot pull requests and 7 expired unfixed. October to November: 21 discussion reports and no task issues. Since 29 November: 5 cookie issues that hold the report and one or two one-file tasks; 4 closed by merged Copilot pull requests in 3 to 10 hours, each touching 2 to 5 files, and 1 still open"
     );
-    svg.innerHTML = `<defs>${aw.arrow("dltA", "#79c0ff")}</defs>${g}`;
+    svg.replaceChildren(...deckChildren([svgElement("defs", {}, ...deckChildren(aw.arrow("dltA", "#79c0ff"))), g]));
     const slip = svg.querySelector("#dltSlip"),
       [sk, st1, st2, sm] = slip.querySelectorAll("text"),
       cks = [...svg.querySelectorAll("[data-ck]")];
@@ -34864,7 +35827,7 @@
       h("div", { class: "dlt-kh" }, "1 cookie a day ", evDaily, " · Issue Monster ", evMonster, " hands it to Copilot"),
       ...LEG.map(([st, t], i) => {
         const row = h("div", { class: "dlt-kr" }, h("span", {}, t), [evCopilot, evCookie][i]);
-        row.insertAdjacentHTML("afterbegin", `<svg viewBox="-32 -24 64 44" width="46" height="32"><g class="done">${cookie(0, 0, st)}</g></svg>`);
+        row.prepend(...deckChildren(svgElement("svg", { viewBox: "-32 -24 64 44", width: "46", height: "32" }, svgElement("g", { class: "done" }, ...deckChildren(cookie(0, 0, st))))));
         return row;
       })
     );
@@ -35163,7 +36126,7 @@
     cumSvg.setAttribute("viewBox", "0 0 1000 100");
     cumSvg.setAttribute("preserveAspectRatio", "none");
     cumSvg.setAttribute("aria-hidden", "true");
-    cumSvg.innerHTML = `<path class="a11y-area" d="${path} V100 Z"/><path class="a11y-line" d="${path}" pathLength="1"/>`;
+    cumSvg.replaceChildren(...deckChildren([svgElement("path", { class: "a11y-area", d: String(path) + " V100 Z" }), svgElement("path", { class: "a11y-line", d: String(path), pathLength: "1" })]));
     const tl = h(
       "div",
       { class: "a11y-tl" },
@@ -35312,31 +36275,35 @@
       ["ddrE2", "M1780 544 V630 H1028", "g", "merged with the code", 1520, 614],
       ["ddrE3", "M954 630 H458", "p", "why was it built this way?", 704, 614],
     ];
-    let g = `<defs>${aw.avatarClip("ddrClip")}
-      ${aw.arrow("ddrP", "#ab7df8")}
-      ${aw.arrow("ddrG", "#3fb950")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.avatarClip("ddrClip"), "\n      ", aw.arrow("ddrP", "#ab7df8"), "\n      ", aw.arrow("ddrG", "#3fb950")));
+    g = [g, aw.lanes(
       [
         [0, 620, "READY"],
         [620, 1400, "DRAFT"],
         [1400, VW, "DECIDE"],
       ],
       { id: "ddrLane", width: VW, height: VH - 90 }
-    );
+    )];
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([x, w, file, tag, lines], i) => {
-      g += `<g class="sdd-panel" id="ddrP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
-        <line class="sdd-hd" x1="${x}" y1="${PY + 50}" x2="${x + w}" y2="${PY + 50}"/>
-        <text class="sdd-file" x="${x + 22}" y="${PY + 33}">${file}</text><text class="sdd-tag" x="${x + w - 22}" y="${PY + 32}">${tag}</text>`;
-      lines.forEach(([c, s], j) => (g += `<text class="sdd-ln ${c}" id="ddrL${i}_${j}" x="${x + 22}" y="${PY + 88 + j * 40}">${sp(s)}</text>`));
-      g += `</g>`;
+      g = [g, [
+        startGroup(svgElement("g", { class: "sdd-panel", id: "ddrP" + String(i) })),
+        svgElement("rect", { class: "sdd-card", x: String(x), y: String(PY), width: String(w), height: String(PH), rx: "16" }),
+        "\n        ",
+        svgElement("line", { class: "sdd-hd", x1: String(x), y1: String(PY + 50), x2: String(x + w), y2: String(PY + 50) }),
+        "\n        ",
+        svgElement("text", { class: "sdd-file", x: String(x + 22), y: String(PY + 33) }, file),
+        svgElement("text", { class: "sdd-tag", x: String(x + w - 22), y: String(PY + 32) }, tag),
+      ]];
+      lines.forEach(([c, s], j) => (g = [g, svgElement("text", { class: "sdd-ln " + String(c), id: "ddrL" + String(i) + "_" + String(j), x: String(x + 22), y: String(PY + 88 + j * 40) }, sp(s))]));
+      g = [g, endGroup];
     });
     for (const [id, d, c, lab, lx, ly] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#ddr${c === "g" ? "G" : "P"})"/>`;
-      if (lab) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab}</text>`;
+      g = [g, svgElement("path", { class: "fm-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#ddr" + String(c === "g" ? "G" : "P") + ")" })];
+      if (lab) g = [g, svgElement("text", { class: "mra-l " + String(c), x: String(lx), y: String(ly), "text-anchor": "middle" }, lab)];
     }
-    g += `<g class="fm-task" id="ddrPRl">${aw.pill({ x: 88, y: 106, w: 250, label: "PR ready", cls: "g" })}</g>`;
-    g += aw.box({
+    g = [g, svgElement("g", { class: "fm-task", id: "ddrPRl" }, ...deckChildren(aw.pill({ x: 88, y: 106, w: 250, label: "PR ready", cls: "g" })))];
+    g = [g, aw.box({
       id: "ddrPR",
       x: 88,
       y: 106,
@@ -35351,8 +36318,8 @@
         note: "The gate starts when a pull request is marked ready for review or labeled implementation.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/design-decision-gate.md?plain=1#L5-L9",
       },
-    });
-    g += aw.agent({
+    })];
+    g = [g, aw.agent({
       id: "ddrAgent",
       x: 720,
       y: 106,
@@ -35399,8 +36366,8 @@
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/design-decision-gate.md?plain=1#L86-L95",
         },
       },
-    });
-    g += aw.maintainer({
+    })];
+    g = [g, aw.maintainer({
       id: "ddrMaint",
       x: 1500,
       y: 106,
@@ -35426,8 +36393,8 @@
         note: "The gate's comment hands the draft to people, who review, complete and commit the ADR before the merge.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/design-decision-gate.md?plain=1#L358-L366",
       },
-    });
-    g += aw.box({
+    })];
+    g = [g, aw.box({
       id: "ddrDocs",
       x: 990,
       y: 630,
@@ -35442,9 +36409,9 @@
         note: "The ADR writer agent the gate builds on keeps every record as a Markdown file in docs/adr.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/agents/adr-writer.agent.md?plain=1#L17-L21",
       },
-    });
-    g += `<text class="ddr-lbl" x="990" y="584">docs/adr</text>`;
-    g += aw.agent({
+    })];
+    g = [g, svgElement("text", { class: "ddr-lbl", x: "990", y: "584" }, "docs/adr")];
+    g = [g, aw.agent({
       id: "ddrNext",
       x: 120,
       y: 630,
@@ -35467,13 +36434,13 @@
         note: "A later agent, PR Specification Reviewer, reads the ADR's rationale before it changes a specification.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-specification-reviewer.md?plain=1#L216-L220",
       },
-    });
-    g += `<circle class="fm-dot sdd-dot" r="9"/>`;
+    })];
+    g = [g, svgElement("circle", { class: "fm-dot sdd-dot", r: "9" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg ddr-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot");
     const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
@@ -35514,18 +36481,18 @@
     ];
     const TW = 470,
       MAX = Math.max(...MONTHS.map(m => m[1]));
-    let tl = `<text class="t" x="0" y="16">980 ADRS ON MAIN · BY MONTH</text><line class="ax" x1="0" y1="96" x2="${TW}" y2="96"/>`;
+    let tl = [svgElement("text", { class: "t", x: "0", y: "16" }, "980 ADRS ON MAIN · BY MONTH"), svgElement("line", { class: "ax", x1: "0", y1: "96", x2: String(TW), y2: "96" })];
     MONTHS.forEach(([m, v], i) => {
       const x = 14 + i * 58,
         hh = (v * 54) / MAX;
-      tl += `<rect class="${i === MONTHS.length - 1 ? "h" : ""}" style="--i:${i}" x="${x}" y="${96 - hh}" width="36" height="${hh}" rx="2"/>`;
-      tl += `<text class="v" x="${x + 18}" y="${90 - hh}">${v}</text><text class="m" x="${x + 18}" y="118">${m}</text>`;
+      tl = [tl, svgElement("rect", { class: String(i === MONTHS.length - 1 ? "h" : ""), style: "--i:" + String(i), x: String(x), y: String(96 - hh), width: "36", height: String(hh), rx: "2" })];
+      tl = [tl, [svgElement("text", { class: "v", x: String(x + 18), y: String(90 - hh) }, v), svgElement("text", { class: "m", x: String(x + 18), y: "118" }, m)]];
     });
     const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     tlSvg.setAttribute("class", "dhm-tl ddm-tl");
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 122);
-    tlSvg.innerHTML = tl;
+    tlSvg.replaceChildren(...deckChildren(tl));
     const ddm = h(
       "div",
       { class: "dhm" },
@@ -35632,36 +36599,40 @@
       ["sddE3", `M${PX[2] + PW / 2} ${PY + PH + 4} V618 H${PX[0] + PW / 2} V${PY + PH + 10}`, "g", ["spec tests guard the next change"], 1080, 656, "middle"],
       ["sddE4", "M1104 106 H1120", "p", [], 0, 0, "middle"],
     ];
-    let g = `<defs>
-      ${aw.arrow("sddP", "#ab7df8")}
-      ${aw.arrow("sddG", "#3fb950")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren("\n      ", aw.arrow("sddP", "#ab7df8"), "\n      ", aw.arrow("sddG", "#3fb950")));
+    g = [g, aw.lanes(
       [
         [0, 695, "EXTRACT"],
         [695, 1465, "SPECIFY"],
         [1465, VW, "ENFORCE"],
       ],
       { id: "sddLane", width: VW, height: VH - 90 }
-    );
+    )];
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([file, tag, lines], i) => {
       const x = PX[i];
-      g += `<g class="sdd-panel" id="sddP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${PW}" height="${PH}" rx="16"/>
-        <line class="sdd-hd" x1="${x}" y1="${PY + 50}" x2="${x + PW}" y2="${PY + 50}"/>
-        <text class="sdd-file" x="${x + 22}" y="${PY + 33}">${file}</text><text class="sdd-tag" x="${x + PW - 22}" y="${PY + 32}">${tag}</text>`;
+      g = [g, [
+        startGroup(svgElement("g", { class: "sdd-panel", id: "sddP" + String(i) })),
+        svgElement("rect", { class: "sdd-card", x: String(x), y: String(PY), width: String(PW), height: String(PH), rx: "16" }),
+        "\n        ",
+        svgElement("line", { class: "sdd-hd", x1: String(x), y1: String(PY + 50), x2: String(x + PW), y2: String(PY + 50) }),
+        "\n        ",
+        svgElement("text", { class: "sdd-file", x: String(x + 22), y: String(PY + 33) }, file),
+        svgElement("text", { class: "sdd-tag", x: String(x + PW - 22), y: String(PY + 32) }, tag),
+      ]];
       lines.forEach(([c, s], j) => {
         const y = PY + 88 + j * 32;
-        g += `<text class="sdd-ln ${c}" id="sddL${i}_${j}" x="${x + 24}" y="${y}">${sp(s).replace(/MUST(\u00a0NOT)?/g, m => `<tspan class="kw">${m}</tspan>`)}</text>`;
-        if (i === 2 && j >= 1 && j <= 4) g += `<text class="sdd-ck" id="sddCk${j}" x="${x + PW - 26}" y="${y + 1}">✓</text>`;
+        g = [g, svgElement("text", { class: "sdd-ln " + String(c), id: "sddL" + String(i) + "_" + String(j), x: String(x + 24), y: String(y) }, ...deckChildren(highlightSvg(sp(s), /MUST(\u00a0NOT)?/g, () => "kw")))];
+        if (i === 2 && j >= 1 && j <= 4) g = [g, svgElement("text", { class: "sdd-ck", id: "sddCk" + String(j), x: String(x + PW - 26), y: String(y + 1) }, "✓")];
       });
-      g += `</g>`;
+      g = [g, endGroup];
     });
-    g += `<rect class="sdd-scan" id="sddScan" x="${PX[1] + 4}" y="${PY + 56}" width="${PW - 8}" height="5" rx="2"/>`;
+    g = [g, svgElement("rect", { class: "sdd-scan", id: "sddScan", x: String(PX[1] + 4), y: String(PY + 56), width: String(PW - 8), height: "5", rx: "2" })];
     for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#sdd${c === "g" ? "G" : "P"})"/>`;
-      if (lab.length) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
+      g = [g, svgElement("path", { class: "fm-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#sdd" + String(c === "g" ? "G" : "P") + ")" })];
+      if (lab.length) g = [g, svgElement("text", { class: "mra-l " + String(c), x: String(lx), y: String(ly), "text-anchor": String(an) }, ...deckChildren(lab.map((l, k) => svgElement("tspan", { x: String(lx), dy: String(k ? 26 : 0) }, l))))];
     }
-    g += agent("sddExtractor", PX[0] + PW / 2, 106, 240, "Spec Extractor", {
+    g = [g, agent("sddExtractor", PX[0] + PW / 2, 106, 240, "Spec Extractor", {
       kind: "yaml",
       title: "Real spec extractor",
       file: ".github/workflows/spec-extractor.md",
@@ -35679,8 +36650,8 @@
       mark: [157, 159, 164],
       note: "Spec Extractor opens pull requests that write each package's README.md specification from its code.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/spec-extractor.md?plain=1#L157-L164",
-    });
-    g += agent("sddWriter", 1271, 106, 260, "W3C Spec Writer", {
+    })];
+    g = [g, agent("sddWriter", 1271, 106, 260, "W3C Spec Writer", {
       kind: "markdown",
       title: "Real W3C spec writer",
       file: ".github/agents/w3c-specification-writer.agent.md",
@@ -35700,8 +36671,8 @@
       mark: [9, 13],
       note: "The W3C Specification Writer agent turns intent into formal requirements with RFC 2119 keywords.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/agents/w3c-specification-writer.agent.md?plain=1#L7-L16",
-    });
-    g += agent("sddEnforcer", PX[2] + PW / 2, 106, 240, "Spec Enforcer", {
+    })];
+    g = [g, agent("sddEnforcer", PX[2] + PW / 2, 106, 240, "Spec Enforcer", {
       kind: "yaml",
       title: "Real spec enforcer",
       file: ".github/workflows/spec-enforcer.md",
@@ -35721,9 +36692,9 @@
       mark: [28, 34, 36],
       note: "Spec Enforcer opens pull requests with test suites generated from each Go package's README.md specification rather than its source code.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/spec-enforcer.md?plain=1#L27-L36",
-    });
+    })];
     // the spec librarian audits every package spec daily for drift and conflicts
-    g += agent("sddLibrarian", PX[1] + PW / 2, PY + PH, 380, "Spec Librarian ✓ no drift", {
+    g = [g, agent("sddLibrarian", PX[1] + PW / 2, PY + PH, 380, "Spec Librarian ✓ no drift", {
       kind: "markdown",
       title: "Real spec librarian",
       file: ".github/workflows/spec-librarian.md",
@@ -35736,9 +36707,9 @@
       mark: [72],
       note: "Spec Librarian audits every package specification daily for staleness and cross-package conflicts.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/spec-librarian.md?plain=1#L70-L72",
-    });
+    })];
     // the human states intent in plain natural language; the W3C Specification Writer agent turns it into RFC 2119 requirements
-    g += aw.maintainer({
+    g = [g, aw.maintainer({
       id: "sddHuman",
       x: 740,
       y: 106,
@@ -35764,13 +36735,13 @@
         note: "A person states the change in plain words, and the spec-writer workflow takes it as its change request.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/spec-ops.md?plain=1#L34-L41",
       },
-    });
-    g += `<circle class="fm-dot sdd-dot" r="9"/>`;
+    })];
+    g = [g, svgElement("circle", { class: "fm-dot sdd-dot", r: "9" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg sdm-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot"),
       scan = $("sddScan");
@@ -35778,7 +36749,7 @@
     const SDM_STATS = [
       ["spec-extractor", "83", "README spec PRs merged"],
       ["spec-enforcer", "69", "test PRs · +12,731 lines"],
-      ["spec-librarian", "68<i>→38</i>", "audits → merged fixes"],
+      ["spec-librarian", ["68", h("i", {}, "→38")], "audits → merged fixes"],
       ["safe-outputs-spec-review", "22", "weekly spec PRs merged"],
     ];
     const SDM_TESTS = [
@@ -35798,16 +36769,12 @@
     const spark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     spark.setAttribute("class", "sdm-spark");
     spark.setAttribute("viewBox", "0 0 250 80");
-    spark.innerHTML =
-      `<path class="ar" d="M${sdmPts.join(" L")} L${sdmX(227)},64 L${sdmX(0)},64Z"/><path class="ln" pathLength="1" d="M${sdmPts.join(" L")}"/>` +
-      `<circle class="pt" cx="${sdmX(227)}" cy="${sdmY(415)}" r="5"/><text class="hi" x="250" y="${sdmY(415) + 6}">415</text>` +
-      `<text x="${sdmX(0)}" y="80">Apr</text><text x="${sdmX(122)}" y="80" text-anchor="middle">Aug</text><text x="${sdmX(227)}" y="80" text-anchor="end">Nov</text>`;
+    spark.replaceChildren(...deckChildren([[[svgElement("path", { class: "ar", d: "M" + String(sdmPts.join(" L")) + " L" + String(sdmX(227)) + ",64 L" + String(sdmX(0)) + ",64Z" }), svgElement("path", { class: "ln", pathLength: "1", d: "M" + String(sdmPts.join(" L")) })], [svgElement("circle", { class: "pt", cx: String(sdmX(227)), cy: String(sdmY(415)), r: "5" }), svgElement("text", { class: "hi", x: "250", y: String(sdmY(415) + 6) }, "415")]], [svgElement("text", { x: String(sdmX(0)), y: "80" }, "Apr"), svgElement("text", { x: String(sdmX(122)), y: "80", "text-anchor": "middle" }, "Aug"), svgElement("text", { x: String(sdmX(227)), y: "80", "text-anchor": "end" }, "Nov")]]));
     const sdmStrip = h(
       "div",
       { class: "sdm-strip" },
       ...SDM_STATS.map(([w, n, l]) => {
-        const num = h("div", { class: "sdm-n" });
-        num.innerHTML = n;
+        const num = h("div", { class: "sdm-n" }, n);
         return h("div", { class: "sdm-c" }, h("div", { class: "sdm-w" }, w), num, h("div", { class: "sdm-l" }, l));
       }),
       h("div", { class: "sdm-c" }, h("div", { class: "sdm-w" }, "TestSpec_ in pkg/"), h("div", { class: "sdm-n" }, "0 → 415"), h("div", { class: "sdm-l" }, "48 spec_test.go"), spark)
@@ -35897,18 +36864,20 @@
     const ico = aw.icon;
     // wraps custom markup in an evidence node: the runtime's button attributes and a dashed halo [x, y, w, h, rx] behind it
     const evg = ({ evidence }, [hx, hy, hw, hh, hr], inner) => {
-      const el = deckAw.agent({ x: 0, y: 0, evidence });
+      const el = aw.agent({ x: 0, y: 0, evidence });
       el.setAttribute("class", "fm-tooltip fm-evidence");
-      el.innerHTML = `<rect class="fm-halo" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="${hr}"/>${inner}`;
-      return el.outerHTML;
+      el.replaceChildren(...deckChildren([svgElement("rect", { class: "fm-halo", x: String(hx), y: String(hy), width: String(hw), height: String(hh), rx: String(hr) }), inner]));
+      return el;
     };
     const agent = (id, c, y, w, label, cls, ev) => {
       const x = c - (w - 34) / 2;
       return evg(
         ev,
         [x - 48, y - 48, w + 62, 96, 48],
-        `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${x}" cy="${y}" r="34" fill="${cls ? "#238636" : "#8957e5"}"/>${ico("copilot", x, y + 1, 38)}</g>`
+        svgElement("g", { class: "fm-task", id: String(id) }, ...deckChildren(svgElement("g", { class: "fm-pill " + String(cls) },
+            svgElement("rect", { x: String(x), y: String(y - 25), width: String(w), height: "50", rx: "25" }),
+            svgElement("text", { x: String(x + 18 + w / 2), y: String(y + 8) }, label)
+          ), "\n      ", svgElement("circle", { cx: String(x), cy: String(y), r: "34", fill: String(cls ? "#238636" : "#8957e5") }), ico("copilot", x, y + 1, 38)))
       );
     };
     // an illustrative, simplified example: the updater's own workflow, a docs page it edits and the noob tester's report
@@ -35964,38 +36933,42 @@
       ["dhE5", `M1104 590 V${PY + PH + 10}`, "g", [], 0, 0, "middle"],
       ["dhE4", `M950 618 H${PX[0] + PW / 2} V${PY + PH + 10}`, "g", ["fix the gap, teach the updater"], 600, 600, "middle"],
     ];
-    let g = `<defs>
-      ${aw.arrow("dhP", "#ab7df8")}
-      ${aw.arrow("dhG", "#3fb950")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren("\n      ", aw.arrow("dhP", "#ab7df8"), "\n      ", aw.arrow("dhG", "#3fb950")));
+    g = [g, aw.lanes(
       [
         [0, 695, "WRITE"],
         [695, 1465, "SIMPLIFY"],
         [1465, VW, "TEST · HEAL"],
       ],
       { id: "dhLane", width: VW, height: VH - 90 }
-    );
+    )];
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([file, tag, lines], i) => {
       const x = PX[i];
-      g += `<g class="sdd-panel" id="dhP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${PW}" height="${PH}" rx="16"/>
-        <line class="sdd-hd" x1="${x}" y1="${PY + 50}" x2="${x + PW}" y2="${PY + 50}"/>
-        <text class="sdd-file" x="${x + 22}" y="${PY + 33}">${file}</text><text class="sdd-tag" x="${x + PW - 22}" y="${PY + 32}">${tag}</text>`;
+      g = [g, [
+        startGroup(svgElement("g", { class: "sdd-panel", id: "dhP" + String(i) })),
+        svgElement("rect", { class: "sdd-card", x: String(x), y: String(PY), width: String(PW), height: String(PH), rx: "16" }),
+        "\n        ",
+        svgElement("line", { class: "sdd-hd", x1: String(x), y1: String(PY + 50), x2: String(x + PW), y2: String(PY + 50) }),
+        "\n        ",
+        svgElement("text", { class: "sdd-file", x: String(x + 22), y: String(PY + 33) }, file),
+        svgElement("text", { class: "sdd-tag", x: String(x + PW - 22), y: String(PY + 32) }, tag),
+      ]];
       lines.forEach(([c, s], j) => {
         const y = PY + 88 + j * 32;
-        g += `<text class="sdd-ln ${c}" id="dhL${i}_${j}" x="${x + 24}" y="${y}">${sp(s)}</text>`;
-        if (i === 2 && j >= 1 && j <= 4) g += `<text class="sdd-ck" id="dhCk${j}" x="${x + PW - 26}" y="${y + 1}">✓</text>`;
-        if (i === 2 && j === 4) g += `<text class="dh-x" id="dhX4" x="${x + PW - 26}" y="${y + 1}">✗</text>`;
+        g = [g, svgElement("text", { class: "sdd-ln " + String(c), id: "dhL" + String(i) + "_" + String(j), x: String(x + 24), y: String(y) }, sp(s))];
+        if (i === 2 && j >= 1 && j <= 4) g = [g, svgElement("text", { class: "sdd-ck", id: "dhCk" + String(j), x: String(x + PW - 26), y: String(y + 1) }, "✓")];
+        if (i === 2 && j === 4) g = [g, svgElement("text", { class: "dh-x", id: "dhX4", x: String(x + PW - 26), y: String(y + 1) }, "✗")];
       });
-      g += `</g>`;
+      g = [g, endGroup];
     });
-    g += `<rect class="sdd-scan" id="dhScan" x="${PX[1] + 4}" y="${PY + 56}" width="${PW - 8}" height="5" rx="2"/>`;
-    g += `<text class="sdd-stamp" id="dhStamp" x="${PX[1] + PW - 24}" y="${PY + PH - 22}">Unbloat: −3 lines</text>`;
+    g = [g, svgElement("rect", { class: "sdd-scan", id: "dhScan", x: String(PX[1] + 4), y: String(PY + 56), width: String(PW - 8), height: "5", rx: "2" })];
+    g = [g, svgElement("text", { class: "sdd-stamp", id: "dhStamp", x: String(PX[1] + PW - 24), y: String(PY + PH - 22) }, "Unbloat: −3 lines")];
     for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#dh${c === "g" ? "G" : "P"})"/>`;
-      if (lab.length) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
+      g = [g, svgElement("path", { class: "fm-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#dh" + String(c === "g" ? "G" : "P") + ")" })];
+      if (lab.length) g = [g, svgElement("text", { class: "mra-l " + String(c), x: String(lx), y: String(ly), "text-anchor": String(an) }, ...deckChildren(lab.map((l, k) => svgElement("tspan", { x: String(lx), dy: String(k ? 26 : 0) }, l))))];
     }
-    g += evg(
+    g = [g, evg(
       {
         evidence: {
           kind: "markdown",
@@ -36016,10 +36989,9 @@
         },
       },
       [50, 68, 76, 76, 38],
-      `<g class="fm-task" id="dhMerge">${aw.badge({ x: 88, y: 106, r: 32, icon: "merge", size: 30 })}</g>`
-    );
-    g +=
-      agent("dhUpdater", 400, 106, 240, "Doc Updater", "", {
+      svgElement("g", { class: "fm-task", id: "dhMerge" }, ...deckChildren(aw.badge({ x: 88, y: 106, r: 32, icon: "merge", size: 30 })))
+    )];
+    g = [g, [[agent("dhUpdater", 400, 106, 240, "Doc Updater", "", {
         evidence: {
           kind: "yaml",
           title: "Real doc updater",
@@ -36030,8 +37002,7 @@
           note: "The Daily Documentation Updater writes its changes as a documentation pull request set to auto-merge.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-doc-updater.md?plain=1#L23-L29",
         },
-      }) +
-      agent("dhUnbloat", 1080, 106, 300, "Unbloat · Glossary", "", {
+      }), agent("dhUnbloat", 1080, 106, 300, "Unbloat · Glossary", "", {
         evidence: {
           kind: "markdown",
           title: "Real unbloat editor",
@@ -36046,8 +37017,7 @@
           note: "Documentation Unbloat trims verbose pages; the Glossary Maintainer is a separate workflow that keeps terms in sync.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/unbloat-docs.md?plain=1#L211-L213",
         },
-      }) +
-      agent("dhTester", 1850, 106, 240, "Noob Tester", "", {
+      })], agent("dhTester", 1850, 106, 240, "Noob Tester", "", {
         evidence: {
           kind: "markdown",
           title: "Real noob tester",
@@ -36062,8 +37032,8 @@
           note: "The noob tester walks the docs site as a first-time user and reports confusing or broken steps.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/docs-noob-tester.md?plain=1#L137-L139",
         },
-      });
-    g += agent("dhHealer", 1080, 618, 220, "Doc Healer", "g", {
+      })]];
+    g = [g, agent("dhHealer", 1080, 618, 220, "Doc Healer", "g", {
       evidence: {
         kind: "yaml",
         title: "Real doc healer",
@@ -36085,13 +37055,13 @@
         note: "Each healer rule is an issue assigned to Copilot that expires after 3 days: one nobody fixes in time is closed by the bot as not planned, which is not a maintainer rejection.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-doc-healer.md?plain=1#L24-L33",
       },
-    });
-    g += `<circle class="fm-dot sdd-dot" r="9"/>`;
+    })];
+    g = [g, svgElement("circle", { class: "fm-dot sdd-dot", r: "9" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot"),
       scan = $("dhScan");
@@ -36169,17 +37139,17 @@
       TY = 96,
       TX = d => 10 + (d * (TW - 20)) / 250,
       DV = TX(103);
-    let tl = `<text class="t" x="0" y="14">29 HEALER RULES · ▲ 13 MERGED · ▼ 15 EXPIRED</text>`;
-    tl += `<text class="ph" x="0" y="38"><tspan class="n">FEB–MAY</tspan> · 10 of 11 merged</text>`;
-    tl += `<text class="ph" x="${DV + 8}" y="38"><tspan class="n">JUN–OCT</tspan> · 3 merged · 15 lapsed at 3 days</text>`;
-    tl += `<line class="dv" x1="${DV}" y1="26" x2="${DV}" y2="${TY + 26}"/><line class="ax" x1="0" y1="${TY}" x2="${TW}" y2="${TY}"/>`;
+    let tl = svgElement("text", { class: "t", x: "0", y: "14" }, "29 HEALER RULES · ▲ 13 MERGED · ▼ 15 EXPIRED");
+    tl = [tl, svgElement("text", { class: "ph", x: "0", y: "38" }, svgElement("tspan", { class: "n" }, "FEB–MAY"), " · 10 of 11 merged")];
+    tl = [tl, svgElement("text", { class: "ph", x: String(DV + 8), y: "38" }, svgElement("tspan", { class: "n" }, "JUN–OCT"), " · 3 merged · 15 lapsed at 3 days")];
+    tl = [tl, [svgElement("line", { class: "dv", x1: String(DV), y1: "26", x2: String(DV), y2: String(TY + 26) }), svgElement("line", { class: "ax", x1: "0", y1: String(TY), x2: String(TW), y2: String(TY) })]];
     RULES.forEach(([d, s], i) => {
       const x = TX(d) - 3;
-      if (s === "e") tl += `<rect class="e" style="--i:${i}" x="${x + 1}" y="${TY + 4}" width="4" height="24" rx="1"/>`;
-      else if (s === "c") tl += `<rect class="c" style="--i:${i}" x="${x}" y="${TY + 3}" width="6" height="8" rx="2"/>`;
+      if (s === "e") tl = [tl, svgElement("rect", { class: "e", style: "--i:" + String(i), x: String(x + 1), y: String(TY + 4), width: "4", height: "24", rx: "1" })];
+      else if (s === "c") tl = [tl, svgElement("rect", { class: "c", style: "--i:" + String(i), x: String(x), y: String(TY + 3), width: "6", height: "8", rx: "2" })];
       else {
         const hh = s === "u" ? 46 : 32;
-        tl += `<rect class="${s}" style="--i:${i}" x="${x}" y="${TY - hh}" width="6" height="${hh}" rx="2"/>`;
+        tl = [tl, svgElement("rect", { class: String(s), style: "--i:" + String(i), x: String(x), y: String(TY - hh), width: "6", height: String(hh), rx: "2" })];
       }
     });
     [
@@ -36188,14 +37158,14 @@
       [125, "Jul"],
       [187, "Sep"],
       [248, "Nov"],
-    ].forEach(([d, m]) => (tl += `<text class="m" x="${TX(d)}" y="142">${m}</text>`));
+    ].forEach(([d, m]) => (tl = [tl, svgElement("text", { class: "m", x: String(TX(d)), y: "142" }, m)]));
     const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     tlSvg.setAttribute("class", "dhm-tl dh-tl");
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 146);
     tlSvg.setAttribute("role", "img");
     tlSvg.setAttribute("aria-label", "Healer issues by day: 10 of the first 11 merged by May; from June 3 merged and 15 closed at their 3-day expiry");
-    tlSvg.innerHTML = tl;
+    tlSvg.replaceChildren(...deckChildren(tl));
     const dhm = h(
       "div",
       { class: "dhm dh-m" },
@@ -36268,18 +37238,20 @@
     const ico = aw.icon;
     // wraps custom markup in an evidence node: the runtime's button attributes and a dashed halo [x, y, w, h, rx] behind it
     const evg = ({ evidence }, [hx, hy, hw, hh, hr], inner) => {
-      const el = deckAw.agent({ x: 0, y: 0, evidence });
+      const el = aw.agent({ x: 0, y: 0, evidence });
       el.setAttribute("class", "fm-tooltip fm-evidence");
-      el.innerHTML = `<rect class="fm-halo" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="${hr}"/>${inner}`;
-      return el.outerHTML;
+      el.replaceChildren(...deckChildren([svgElement("rect", { class: "fm-halo", x: String(hx), y: String(hy), width: String(hw), height: String(hh), rx: String(hr) }), inner]));
+      return el;
     };
     const agent = (id, c, y, w, label, cls, ev) => {
       const x = c - (w - 34) / 2;
       return evg(
         ev,
         [x - 42, y - 42, w + 56, 84, 42],
-        `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${x}" cy="${y}" r="34" fill="${cls ? "#238636" : "#8957e5"}"/>${ico("copilot", x, y + 1, 38)}</g>`
+        svgElement("g", { class: "fm-task", id: String(id) }, ...deckChildren(svgElement("g", { class: "fm-pill " + String(cls) },
+            svgElement("rect", { x: String(x), y: String(y - 25), width: String(w), height: "50", rx: "25" }),
+            svgElement("text", { x: String(x + 18 + w / 2), y: String(y + 8) }, label)
+          ), "\n      ", svgElement("circle", { cx: String(x), cy: String(y), r: "34", fill: String(cls ? "#238636" : "#8957e5") }), ico("copilot", x, y + 1, 38)))
       );
     };
     // illustrative viewports: [x, y, w, h, label, card columns, card rows, nav, evidence]; the tablet's header links overflow
@@ -36371,21 +37343,21 @@
         sy = y + 8,
         sw = w - 16,
         sh = h - 16;
-      let s = `<rect class="mdt-hdr" x="${sx}" y="${sy}" width="${sw}" height="28" rx="4"/><rect class="mdt-logo" x="${sx + 10}" y="${sy + 7}" width="14" height="14" rx="3"/>`;
-      const burger = cls => [8, 14, 20].map(d => `<line class="mdt-burger ${cls}" x1="${sx + sw - 30}" x2="${sx + sw - 12}" y1="${sy + d}" y2="${sy + d}"/>`).join("");
-      if (nav === "burger") s += burger("");
-      if (nav === "links") for (let i = 0; i < 4; i++) s += `<rect class="mdt-nav" x="${sx + sw - 12 - 36 - i * 44}" y="${sy + 10}" width="36" height="8" rx="4"/>`;
+      let s = [svgElement("rect", { class: "mdt-hdr", x: String(sx), y: String(sy), width: String(sw), height: "28", rx: "4" }), svgElement("rect", { class: "mdt-logo", x: String(sx + 10), y: String(sy + 7), width: "14", height: "14", rx: "3" })];
+      const burger = cls => [8, 14, 20].map(d => svgElement("line", { class: "mdt-burger " + String(cls), x1: String(sx + sw - 30), x2: String(sx + sw - 12), y1: String(sy + d), y2: String(sy + d) }));
+      if (nav === "burger") s = [s, burger("")];
+      if (nav === "links") for (let i = 0; i < 4; i++) s = [s, svgElement("rect", { class: "mdt-nav", x: String(sx + sw - 12 - 36 - i * 44), y: String(sy + 10), width: "36", height: "8", rx: "4" })];
       if (nav === "overflow") {
-        for (let i = 0; i < 4; i++) s += `<rect class="mdt-nav${450 + i * 44 + 36 > x + w ? " ov" : ""}" x="${450 + i * 44}" y="${sy + 10}" width="36" height="8" rx="4"/>`;
-        s += burger("alt") + `<rect class="mdt-ov" id="mdtOv" x="${x + w - 12}" y="${sy + 2}" width="${450 + 4 * 44 - 8 - (x + w) + 18}" height="24" rx="4"/>`;
+        for (let i = 0; i < 4; i++) s = [s, svgElement("rect", { class: "mdt-nav" + String(450 + i * 44 + 36 > x + w ? " ov" : ""), x: String(450 + i * 44), y: String(sy + 10), width: "36", height: "8", rx: "4" })];
+        s = [s, [burger("alt"), svgElement("rect", { class: "mdt-ov", id: "mdtOv", x: String(x + w - 12), y: String(sy + 2), width: String(450 + 4 * 44 - 8 - (x + w) + 18), height: "24", rx: "4" })]];
       }
-      s += `<rect class="mdt-hero" x="${sx + 12}" y="${sy + 46}" width="${sw * 0.6}" height="14" rx="4"/>`;
-      s += `<rect class="mdt-txt" x="${sx + 12}" y="${sy + 70}" width="${sw * 0.8}" height="7" rx="3"/><rect class="mdt-txt" x="${sx + 12}" y="${sy + 84}" width="${sw * 0.5}" height="7" rx="3"/>`;
+      s = [s, svgElement("rect", { class: "mdt-hero", x: String(sx + 12), y: String(sy + 46), width: String(sw * 0.6), height: "14", rx: "4" })];
+      s = [s, [svgElement("rect", { class: "mdt-txt", x: String(sx + 12), y: String(sy + 70), width: String(sw * 0.8), height: "7", rx: "3" }), svgElement("rect", { class: "mdt-txt", x: String(sx + 12), y: String(sy + 84), width: String(sw * 0.5), height: "7", rx: "3" })]];
       const cy = sy + 106,
         gap = 10,
         cw = (sw - 24 - gap * (cols - 1)) / cols,
         ch = (sh - 106 - 12 - gap * (rows - 1)) / rows;
-      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) s += `<rect class="mdt-card" x="${sx + 12 + c * (cw + gap)}" y="${cy + r * (ch + gap)}" width="${cw}" height="${ch}" rx="6"/>`;
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) s = [s, svgElement("rect", { class: "mdt-card", x: String(sx + 12 + c * (cw + gap)), y: String(cy + r * (ch + gap)), width: String(cw), height: String(ch), rx: "6" })];
       return s;
     };
     // an illustrative, simplified report and fix
@@ -36460,41 +37432,51 @@
       ["mdtE3", `M1800 ${PY + PH + 4} V609`, "p", ["review"], 1858, 586],
       ["mdtE4", "M1764 645 H435 V572", "g", ["merged · next run re-tests"], 1360, 631],
     ];
-    let g = `<defs>${aw.avatarClip("mdtClip")}
-      ${aw.arrow("mdtP", "#ab7df8")}
-      ${aw.arrow("mdtG", "#3fb950")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.avatarClip("mdtClip"), "\n      ", aw.arrow("mdtP", "#ab7df8"), "\n      ", aw.arrow("mdtG", "#3fb950")));
+    g = [g, aw.lanes(
       [
         [0, 1250, "BROWSE · 10 VIEWPORTS"],
         [1250, 1700, "REPORT"],
         [1700, VW, "FIX"],
       ],
       { id: "mdtLane", width: VW, height: VH - 90 }
-    );
+    )];
     DEV.forEach((d, i) => {
       const [x, y, w, h, label, , , , ev] = d;
-      let s = `<g class="mdt-dev" id="mdtD${i}"><rect class="mdt-frame" x="${x}" y="${y}" width="${w}" height="${h}" rx="${i === 2 ? 10 : 22}"/>`;
-      if (i === 2) s += `<rect class="mdt-stand" x="${x + w / 2 - 20}" y="${y + h}" width="40" height="24"/><rect class="mdt-stand" x="${x + w / 2 - 80}" y="${y + h + 24}" width="160" height="8" rx="4"/>`;
-      s += page(d) + `<text class="mdt-lbl" x="${x + w / 2}" y="550">${label}</text>`;
-      s += `<g class="mdt-b g" id="mdtOk${i}"><circle cx="${x + w}" cy="${y}" r="20"/><text x="${x + w}" y="${y + 8}">✓</text></g>`;
-      if (i === 1) s += `<g class="mdt-b r" id="mdtBad1"><circle cx="${x + w}" cy="${y}" r="20"/><text x="${x + w}" y="${y + 8}">✗</text></g>`;
-      g += evg(ev, [x - 12, y - 21, w + 36, 583 - y, 16], s + `</g>`);
+      let s = [startGroup(svgElement("g", { class: "mdt-dev", id: "mdtD" + String(i) })), svgElement("rect", { class: "mdt-frame", x: String(x), y: String(y), width: String(w), height: String(h), rx: String(i === 2 ? 10 : 22) })];
+      if (i === 2) s = [s, [svgElement("rect", { class: "mdt-stand", x: String(x + w / 2 - 20), y: String(y + h), width: "40", height: "24" }), svgElement("rect", { class: "mdt-stand", x: String(x + w / 2 - 80), y: String(y + h + 24), width: "160", height: "8", rx: "4" })]];
+      s = [s, [page(d), svgElement("text", { class: "mdt-lbl", x: String(x + w / 2), y: "550" }, label)]];
+      s = [s, svgElement("g", { class: "mdt-b g", id: "mdtOk" + String(i) },
+        svgElement("circle", { cx: String(x + w), cy: String(y), r: "20" }),
+        svgElement("text", { x: String(x + w), y: String(y + 8) }, "✓")
+      )];
+      if (i === 1) s = [s, svgElement("g", { class: "mdt-b r", id: "mdtBad1" },
+        svgElement("circle", { cx: String(x + w), cy: String(y), r: "20" }),
+        svgElement("text", { x: String(x + w), y: String(y + 8) }, "✗")
+      )];
+      g = [g, evg(ev, [x - 12, y - 21, w + 36, 583 - y, 16], [s, endGroup])];
     });
-    g += `<rect class="sdd-scan" id="mdtScan" x="0" y="0" width="0" height="5" rx="2"/>`;
-    g += `<text class="sdd-stamp g" id="mdtStamp" x="930" y="606" text-anchor="middle">noop · 10 of 10 devices passed</text>`;
+    g = [g, svgElement("rect", { class: "sdd-scan", id: "mdtScan", x: "0", y: "0", width: "0", height: "5", rx: "2" })];
+    g = [g, svgElement("text", { class: "sdd-stamp g", id: "mdtStamp", x: "930", y: "606", "text-anchor": "middle" }, "noop · 10 of 10 devices passed")];
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([x, w, file, tag, lines, ev], i) => {
-      let s = `<g class="sdd-panel" id="mdtP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
-        <line class="sdd-hd" x1="${x}" y1="${PY + 50}" x2="${x + w}" y2="${PY + 50}"/>
-        <text class="sdd-file" x="${x + 22}" y="${PY + 33}">${file}</text><text class="sdd-tag" x="${x + w - 22}" y="${PY + 32}">${tag}</text>`;
-      lines.forEach(([c, t], j) => (s += `<text class="sdd-ln ${c}" id="mdtL${i}_${j}" x="${x + 22}" y="${PY + 88 + j * 40}">${sp(t)}</text>`));
-      g += evg(ev, [x - 8, PY - 8, w + 16, PH + 16, 22], s + `</g>`);
+      let s = [
+        startGroup(svgElement("g", { class: "sdd-panel", id: "mdtP" + String(i) })),
+        svgElement("rect", { class: "sdd-card", x: String(x), y: String(PY), width: String(w), height: String(PH), rx: "16" }),
+        "\n        ",
+        svgElement("line", { class: "sdd-hd", x1: String(x), y1: String(PY + 50), x2: String(x + w), y2: String(PY + 50) }),
+        "\n        ",
+        svgElement("text", { class: "sdd-file", x: String(x + 22), y: String(PY + 33) }, file),
+        svgElement("text", { class: "sdd-tag", x: String(x + w - 22), y: String(PY + 32) }, tag),
+      ];
+      lines.forEach(([c, t], j) => (s = [s, svgElement("text", { class: "sdd-ln " + String(c), id: "mdtL" + String(i) + "_" + String(j), x: String(x + 22), y: String(PY + 88 + j * 40) }, sp(t))]));
+      g = [g, evg(ev, [x - 8, PY - 8, w + 16, PH + 16, 22], [s, endGroup])];
     });
     for (const [id, d, c, lab, lx, ly] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#mdt${c === "g" ? "G" : "P"})"/>`;
-      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab[0]}</text>`;
+      g = [g, svgElement("path", { class: "fm-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#mdt" + String(c === "g" ? "G" : "P") + ")" })];
+      g = [g, svgElement("text", { class: "mra-l " + String(c), x: String(lx), y: String(ly), "text-anchor": "middle" }, lab[0])];
     }
-    g += evg(
+    g = [g, evg(
       {
         evidence: {
           kind: "yaml",
@@ -36517,10 +37499,9 @@
         },
       },
       [48, 66, 80, 80, 40],
-      `<g class="fm-task" id="mdtSched">${aw.badge({ x: 88, y: 106, r: 32, icon: "calendar", size: 30 })}</g>`
-    );
-    g +=
-      agent("mdtTester", 520, 106, 300, "Multi-Device Tester", "", {
+      svgElement("g", { class: "fm-task", id: "mdtSched" }, ...deckChildren(aw.badge({ x: 88, y: 106, r: 32, icon: "calendar", size: 30 })))
+    )];
+    g = [g, [agent("mdtTester", 520, 106, 300, "Multi-Device Tester", "", {
         evidence: {
           kind: "markdown",
           title: "Real tester mission",
@@ -36535,8 +37516,7 @@
           note: "The agent starts the docs preview server and drives one Playwright browser across every device type.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L157-L159",
         },
-      }) +
-      agent("mdtCopilot", 1960, 106, 200, "Copilot", "g", {
+      }), agent("mdtCopilot", 1960, 106, 200, "Copilot", "g", {
         evidence: {
           kind: "yaml",
           title: "Real cookie hand-off",
@@ -36547,8 +37527,8 @@
           note: "Issue Monster assigns cookie-labelled issues, such as the tester's report, to the Copilot coding agent.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L547-L550",
         },
-      });
-    g += evg(
+      })]];
+    g = [g, evg(
       {
         evidence: {
           kind: "markdown",
@@ -36568,15 +37548,22 @@
         },
       },
       [1760, 606, 262, 74, 37],
-      `<g class="fm-task" id="mdtDev"><g class="fm-pill b"><rect x="1800" y="620" width="210" height="50" rx="25"/><text x="${1800 + 18 + 105}" y="653">Developer</text></g>
-      <circle cx="1800" cy="645" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/ducky.jpg" x="1769" y="614" width="62" height="62" clip-path="url(#mdtClip)"/></g>`
-    );
-    g += `<circle class="fm-dot sdd-dot" r="9"/>`;
+      svgElement("g", { class: "fm-task", id: "mdtDev" },
+        svgElement("g", { class: "fm-pill b" },
+          svgElement("rect", { x: "1800", y: "620", width: "210", height: "50", rx: "25" }),
+          svgElement("text", { x: String(1800 + 18 + 105), y: "653" }, "Developer")
+        ),
+        "\n      ",
+        svgElement("circle", { cx: "1800", cy: "645", r: "34", fill: "#0d1117", stroke: "#4493f8", "stroke-width": "3" }),
+        svgElement("image", { href: "assets/avatars/ducky.jpg", x: "1769", y: "614", width: "62", height: "62", "clip-path": "url(#mdtClip)" })
+      )
+    )];
+    g = [g, svgElement("circle", { class: "fm-dot sdd-dot", r: "9" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg mdt-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot"),
       scan = $("mdtScan");
@@ -36693,10 +37680,16 @@
     const CL = { s: ["s", 50], t: ["p", 36], o: ["o", 30], x: ["x", 16] };
     const TW = 540,
       TX = d => 10 + (d * (TW - 20)) / 346;
-    let tl = `<text class="t" x="0" y="16">61 REPORTS · <tspan class="s">28 SITE</tspan> · <tspan class="p">9 TESTER</tspan> · 2 OTHER FIXES</text><line class="ax" x1="0" y1="96" x2="${TW}" y2="96"/>`;
+    let tl = [svgElement("text", { class: "t", x: "0", y: "16" },
+      "61 REPORTS · ",
+      svgElement("tspan", { class: "s" }, "28 SITE"),
+      " · ",
+      svgElement("tspan", { class: "p" }, "9 TESTER"),
+      " · 2 OTHER FIXES"
+    ), svgElement("line", { class: "ax", x1: "0", y1: "96", x2: String(TW), y2: "96" })];
     REPORTS.forEach(([d, s], i) => {
       const [cls, hh] = CL[s];
-      tl += `<rect class="${cls}" style="--i:${i}" x="${TX(d) - 2}" y="${96 - hh}" width="4" height="${hh}" rx="1"/>`;
+      tl = [tl, svgElement("rect", { class: String(cls), style: "--i:" + String(i), x: String(TX(d) - 2), y: String(96 - hh), width: "4", height: String(hh), rx: "1" })];
     });
     [
       [25, "Jan"],
@@ -36705,12 +37698,12 @@
       [206, "Jul"],
       [268, "Sep"],
       [329, "Nov"],
-    ].forEach(([d, m]) => (tl += `<text class="m" x="${TX(d)}" y="118">${m}</text>`));
+    ].forEach(([d, m]) => (tl = [tl, svgElement("text", { class: "m", x: String(TX(d)), y: "118" }, m)]));
     const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     tlSvg.setAttribute("class", "dhm-tl mdm-tl");
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 122);
-    tlSvg.innerHTML = tl;
+    tlSvg.replaceChildren(...deckChildren(tl));
     const mdm = h(
       "div",
       { class: "dhm" },
@@ -37024,18 +38017,20 @@
     const ico = aw.icon;
     // wraps custom markup in an evidence node: the runtime's button attributes and a dashed halo [x, y, w, h, rx] behind it
     const evg = ({ evidence }, [hx, hy, hw, hh, hr], inner) => {
-      const el = deckAw.agent({ x: 0, y: 0, evidence });
+      const el = aw.agent({ x: 0, y: 0, evidence });
       el.setAttribute("class", "fm-tooltip fm-evidence");
-      el.innerHTML = `<rect class="fm-halo" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="${hr}"/>${inner}`;
-      return el.outerHTML;
+      el.replaceChildren(...deckChildren([svgElement("rect", { class: "fm-halo", x: String(hx), y: String(hy), width: String(hw), height: String(hh), rx: String(hr) }), inner]));
+      return el;
     };
     const agent = (id, c, y, w, label, cls, ev) => {
       const x = c - (w - 34) / 2;
       return evg(
         ev,
         [x - 48, y - 48, w + 62, 96, 48],
-        `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${x}" cy="${y}" r="34" fill="${cls ? "#238636" : "#8957e5"}"/>${ico("copilot", x, y + 1, 38)}</g>`
+        svgElement("g", { class: "fm-task", id: String(id) }, ...deckChildren(svgElement("g", { class: "fm-pill " + String(cls) },
+            svgElement("rect", { x: String(x), y: String(y - 25), width: String(w), height: "50", rx: "25" }),
+            svgElement("text", { x: String(x + 18 + w / 2), y: String(y + 8) }, label)
+          ), "\n      ", svgElement("circle", { cx: String(x), cy: String(y), r: "34", fill: String(cls ? "#238636" : "#8957e5") }), ico("copilot", x, y + 1, 38)))
       );
     };
     // illustrative: three of the nine personas in today's rotation, each with one scenario; each opens the workflow's example scenario for that persona
@@ -37189,10 +38184,8 @@
       ["ppxE5", `M1800 ${PY + PH + 4} V609`, "p", "review", 1858, 586],
       ["ppxE6", `M1764 645 H815 V${PY + PH + 8}`, "g", "merged · next run re-scores", 1300, 631],
     ];
-    let g = `<defs>${aw.avatarClip("ppxClip")}
-      ${aw.arrow("ppxP", "#ab7df8")}
-      ${aw.arrow("ppxG", "#3fb950")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.avatarClip("ppxClip"), "\n      ", aw.arrow("ppxP", "#ab7df8"), "\n      ", aw.arrow("ppxG", "#3fb950")));
+    g = [g, aw.lanes(
       [
         [0, 560, "PERSONAS"],
         [560, 1100, "ASK · SCORE"],
@@ -37200,26 +38193,42 @@
         [1670, VW, "PATCH"],
       ],
       { id: "ppxLane", width: VW, height: VH - 90 }
-    );
+    )];
     PERS.forEach(([role, icon, ask, ev], i) => {
       const y = 220 + i * 100;
-      g += evg(
+      g = [g, evg(
         ev,
         [52, y - 40, 432, 96, 30],
-        `<g class="fm-task" id="ppxP${i}">${aw.pill({ x: 100, y, w: 370, label: role })}
-        <circle class="ppx-pc" cx="100" cy="${y}" r="30"/>${ico(icon, 100, y, 28)}<text class="ppx-sc" x="303" y="${y + 52}">${ask}</text></g>`
-      );
+        svgElement("g", { class: "fm-task", id: "ppxP" + String(i) }, ...deckChildren(aw.pill({ x: 100, y, w: 370, label: role }), "\n        ", svgElement("circle", { class: "ppx-pc", cx: "100", cy: String(y), r: "30" }), ico(icon, 100, y, 28), svgElement("text", { class: "ppx-sc", x: "303", y: String(y + 52) }, ask)))
+      )];
     });
     // the guidance file, to scale: the 8,000-byte cut and the rule it hides (byte 11,225 of 16,120)
-    let doc = `<g class="ppx-doc" id="ppxDoc"><text class="ppx-dt" x="${DX}" y="114">triggers.md · 16 KB</text><rect class="ppx-frame" x="${DX}" y="${PY}" width="${DW}" height="${PH}" rx="12"/>`;
-    for (let i = 0; i < 17; i++) doc += `<rect class="ppx-ln" x="${DX + 18}" y="${PY + 18 + i * 20}" width="${[150, 190, 120, 175, 160][i % 5]}" height="7" rx="3"/>`;
-    doc += `<rect class="ppx-hide" id="ppxHide" x="${DX}" y="${CUT}" width="${DW}" height="${PY + PH - CUT}" rx="12"/>
-      <g class="ppx-rule" id="ppxRule"><rect x="${DX + 14}" y="${RULE}" width="${DW - 28}" height="32" rx="6"/><text x="${DX + DW / 2}" y="${RULE + 22}">fork-PR rule</text></g>
-      <line class="ppx-cut" id="ppxCut" x1="${DX - 20}" x2="${DX + DW + 20}" y1="${CUT}" y2="${CUT}"/><text class="ppx-cl" id="ppxCl" x="${DX + DW + 26}" y="${CUT + 7}">✂ 8,000 B</text>
-      <text class="ppx-an" id="ppxSeen" x="${DX + DW + 26}" y="${CUT - 70}">agent reads ↑</text><text class="ppx-an r" id="ppxUnseen" x="${DX + DW + 26}" y="${CUT + 80}">never seen ↓</text>
-      <text class="sdd-stamp ppx-st" id="ppxDrop" x="${DX + DW + 26}" y="${PY + PH - 6}">completeness 4 → 3</text>
-      <text class="sdd-stamp ppx-st g" id="ppxBack" x="${DX + DW + 26}" y="${PY + PH - 6}">now in the prefix ✓</text></g>`;
-    g += evg(
+    let doc = [
+      startGroup(svgElement("g", { class: "ppx-doc", id: "ppxDoc" })),
+      svgElement("text", { class: "ppx-dt", x: String(DX), y: "114" }, "triggers.md · 16 KB"),
+      svgElement("rect", { class: "ppx-frame", x: String(DX), y: String(PY), width: String(DW), height: String(PH), rx: "12" }),
+    ];
+    for (let i = 0; i < 17; i++) doc = [doc, svgElement("rect", { class: "ppx-ln", x: String(DX + 18), y: String(PY + 18 + i * 20), width: String([150, 190, 120, 175, 160][i % 5]), height: "7", rx: "3" })];
+    doc = [doc, [
+      svgElement("rect", { class: "ppx-hide", id: "ppxHide", x: String(DX), y: String(CUT), width: String(DW), height: String(PY + PH - CUT), rx: "12" }),
+      "\n      ",
+      svgElement("g", { class: "ppx-rule", id: "ppxRule" },
+      svgElement("rect", { x: String(DX + 14), y: String(RULE), width: String(DW - 28), height: "32", rx: "6" }),
+      svgElement("text", { x: String(DX + DW / 2), y: String(RULE + 22) }, "fork-PR rule")
+    ),
+      "\n      ",
+      svgElement("line", { class: "ppx-cut", id: "ppxCut", x1: String(DX - 20), x2: String(DX + DW + 20), y1: String(CUT), y2: String(CUT) }),
+      svgElement("text", { class: "ppx-cl", id: "ppxCl", x: String(DX + DW + 26), y: String(CUT + 7) }, "✂ 8,000 B"),
+      "\n      ",
+      svgElement("text", { class: "ppx-an", id: "ppxSeen", x: String(DX + DW + 26), y: String(CUT - 70) }, "agent reads ↑"),
+      svgElement("text", { class: "ppx-an r", id: "ppxUnseen", x: String(DX + DW + 26), y: String(CUT + 80) }, "never seen ↓"),
+      "\n      ",
+      svgElement("text", { class: "sdd-stamp ppx-st", id: "ppxDrop", x: String(DX + DW + 26), y: String(PY + PH - 6) }, "completeness 4 → 3"),
+      "\n      ",
+      svgElement("text", { class: "sdd-stamp ppx-st g", id: "ppxBack", x: String(DX + DW + 26), y: String(PY + PH - 6) }, "now in the prefix ✓"),
+      endGroup,
+    ]];
+    g = [g, evg(
       {
         evidence: {
           kind: "markdown",
@@ -37239,8 +38248,8 @@
       },
       [DX - 20, 90, DW + 40, PY + PH - 80, 16],
       doc
-    );
-    g += evg(
+    )];
+    g = [g, evg(
       {
         evidence: {
           kind: "yaml",
@@ -37260,21 +38269,27 @@
         },
       },
       [1384, 70, 72, 72, 36],
-      `<g class="fm-task" id="ppxIssue">${aw.badge({ x: 1420, y: 106, r: 30, icon: "issue", size: 28 })}</g>`
-    );
+      svgElement("g", { class: "fm-task", id: "ppxIssue" }, ...deckChildren(aw.badge({ x: 1420, y: 106, r: 30, icon: "issue", size: 28 })))
+    )];
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([x, w, file, tag, lines, ev], i) => {
-      let p = `<g class="sdd-panel" id="ppxS${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
-        <line class="sdd-hd" x1="${x}" y1="${PY + 50}" x2="${x + w}" y2="${PY + 50}"/>
-        <text class="sdd-file" x="${x + 22}" y="${PY + 33}">${file}</text><text class="sdd-tag" x="${x + w - 22}" y="${PY + 32}">${tag}</text>`;
-      lines.forEach(([c, s], j) => (p += `<text class="sdd-ln ${c}" id="ppxL${i}_${j}" x="${x + 22}" y="${PY + 88 + j * 40}">${sp(s)}</text>`));
-      g += evg(ev, [x - 8, PY - 8, w + 16, PH + 16, 22], p + `</g>`);
+      let p = [
+        startGroup(svgElement("g", { class: "sdd-panel", id: "ppxS" + String(i) })),
+        svgElement("rect", { class: "sdd-card", x: String(x), y: String(PY), width: String(w), height: String(PH), rx: "16" }),
+        "\n        ",
+        svgElement("line", { class: "sdd-hd", x1: String(x), y1: String(PY + 50), x2: String(x + w), y2: String(PY + 50) }),
+        "\n        ",
+        svgElement("text", { class: "sdd-file", x: String(x + 22), y: String(PY + 33) }, file),
+        svgElement("text", { class: "sdd-tag", x: String(x + w - 22), y: String(PY + 32) }, tag),
+      ];
+      lines.forEach(([c, s], j) => (p = [p, svgElement("text", { class: "sdd-ln " + String(c), id: "ppxL" + String(i) + "_" + String(j), x: String(x + 22), y: String(PY + 88 + j * 40) }, sp(s))]));
+      g = [g, evg(ev, [x - 8, PY - 8, w + 16, PH + 16, 22], [p, endGroup])];
     });
     for (const [id, d, c, lab, lx, ly] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#ppx${c === "g" ? "G" : "P"})"/>`;
-      if (lab) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab}</text>`;
+      g = [g, svgElement("path", { class: "fm-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#ppx" + String(c === "g" ? "G" : "P") + ")" })];
+      if (lab) g = [g, svgElement("text", { class: "mra-l " + String(c), x: String(lx), y: String(ly), "text-anchor": "middle" }, lab)];
     }
-    g += evg(
+    g = [g, evg(
       {
         evidence: {
           kind: "yaml",
@@ -37288,10 +38303,9 @@
         },
       },
       [32, 68, 76, 76, 38],
-      `<g class="fm-task" id="ppxSched">${aw.badge({ x: 70, y: 106, r: 32, icon: "calendar", size: 30 })}</g>`
-    );
-    g +=
-      agent("ppxExp", 360, 106, 290, "Persona Explorer", "", {
+      svgElement("g", { class: "fm-task", id: "ppxSched" }, ...deckChildren(aw.badge({ x: 70, y: 106, r: 32, icon: "calendar", size: 30 })))
+    )];
+    g = [g, [[agent("ppxExp", 360, 106, 290, "Persona Explorer", "", {
         evidence: {
           kind: "markdown",
           title: "Real persona explorer mission",
@@ -37306,8 +38320,7 @@
           note: "The explorer's job is to test the workflow-authoring guidance with a different slice of personas each run.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L98-L100",
         },
-      }) +
-      agent("ppxAgent", 880, 106, 300, "agentic-workflows", "", {
+      }), agent("ppxAgent", 880, 106, 300, "agentic-workflows", "", {
         evidence: {
           kind: "markdown",
           title: "Real isolated evaluator",
@@ -37324,8 +38337,7 @@
           note: "Each persona request goes to an isolated sub-agent that answers from the agentic-workflows guidance alone.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L223-L227",
         },
-      }) +
-      agent("ppxCopilot", 1960, 106, 200, "Copilot", "g", {
+      })], agent("ppxCopilot", 1960, 106, 200, "Copilot", "g", {
         evidence: {
           kind: "markdown",
           title: "Real assign-to-Copilot step",
@@ -37340,8 +38352,8 @@
           note: "The workflow only files the report; a developer assigns the finding to Copilot, which opens the pull request.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L73-L75",
         },
-      });
-    g += evg(
+      })]];
+    g = [g, evg(
       {
         evidence: {
           kind: "markdown",
@@ -37360,15 +38372,22 @@
         },
       },
       [1762, 610, 274, 70, 35],
-      `<g class="fm-task" id="ppxDev"><g class="fm-pill b"><rect x="1800" y="620" width="230" height="50" rx="25"/><text x="${1800 + 18 + 115}" y="653">Maintainer</text></g>
-      <circle cx="1800" cy="645" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="1769" y="614" width="62" height="62" clip-path="url(#ppxClip)"/></g>`
-    );
-    g += `<circle class="fm-dot sdd-dot" r="9"/>`;
+      svgElement("g", { class: "fm-task", id: "ppxDev" },
+        svgElement("g", { class: "fm-pill b" },
+          svgElement("rect", { x: "1800", y: "620", width: "230", height: "50", rx: "25" }),
+          svgElement("text", { x: String(1800 + 18 + 115), y: "653" }, "Maintainer")
+        ),
+        "\n      ",
+        svgElement("circle", { cx: "1800", cy: "645", r: "34", fill: "#0d1117", stroke: "#4493f8", "stroke-width": "3" }),
+        svgElement("image", { href: "assets/avatars/mona.jpg", x: "1769", y: "614", width: "62", height: "62", "clip-path": "url(#ppxClip)" })
+      )
+    )];
+    g = [g, svgElement("circle", { class: "fm-dot sdd-dot", r: "9" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg ppx-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot"),
       comp = $("ppxL0_5"),
@@ -37430,11 +38449,11 @@
     const CLS = "gxgxxxxxxxxxxxxxxxxxxggxgxggxxxxxxxxxxxxxxxxgxgxxxgxgxxgxxxxgxxxgxxxxxxxxxxxxxxxxxxxxxxxxxoxxgxxgggxxxxxxxxxxxxxxxxxxxxxxxxxxggggxgxo";
     const TW = 540,
       TX = d => 10 + (d * (TW - 20)) / 160;
-    let tl = `<text class="t" x="0" y="16">133 REPORTS · <tspan class="g">23 GUIDANCE</tspan> · 2 OTHER FIXES</text><line class="ax" x1="0" y1="96" x2="${TW}" y2="96"/>`;
+    let tl = [svgElement("text", { class: "t", x: "0", y: "16" }, "133 REPORTS · ", svgElement("tspan", { class: "g" }, "23 GUIDANCE"), " · 2 OTHER FIXES"), svgElement("line", { class: "ax", x1: "0", y1: "96", x2: String(TW), y2: "96" })];
     DAYS.forEach((d, i) => {
       const cls = CLS[i],
         hh = { g: 50, o: 30 }[cls] || 16;
-      tl += `<rect class="${cls}" style="--i:${Math.round(i / 3)}" x="${TX(d) - 1.5}" y="${96 - hh}" width="3" height="${hh}" rx="1"/>`;
+      tl = [tl, svgElement("rect", { class: String(cls), style: "--i:" + String(Math.round(i / 3)), x: String(TX(d) - 1.5), y: String(96 - hh), width: "3", height: String(hh), rx: "1" })];
     });
     [
       [8, "Jun"],
@@ -37443,12 +38462,12 @@
       [100, "Sep"],
       [130, "Oct"],
       [155, "Nov"],
-    ].forEach(([d, m]) => (tl += `<text class="m" x="${TX(d)}" y="118">${m}</text>`));
+    ].forEach(([d, m]) => (tl = [tl, svgElement("text", { class: "m", x: String(TX(d)), y: "118" }, m)]));
     const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     tlSvg.setAttribute("class", "dhm-tl ppx-tl");
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 122);
-    tlSvg.innerHTML = tl;
+    tlSvg.replaceChildren(...deckChildren(tl));
     const ppm = h(
       "div",
       { class: "dhm" },
@@ -37508,7 +38527,7 @@
   // Push SDLC: a sprint task arrives with its own Squad (designer, frontend, accessibility and scribe agents); the squad deploys into the developer's repository as files, pairs with them in their own session, then steps back and leaves its decisions behind
   {
     resetIndex();
-    const svgIco = (n, sz = 24) => `<svg viewBox="0 0 ${sz} ${sz}" aria-hidden="true">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</svg>`;
+    const svgIco = (n, sz = 24) => svgElement("svg", { viewBox: "0 0 " + String(sz) + " " + String(sz), "aria-hidden": "true" }, ...deckChildren(OCTI[n].map(d => svgElement("path", { d: String(d) }))));
     // [initial, role, what it does on this task, colour, ring position, label dy]
     const SQUAD = [
       ["D", "Designer", "picks tokens and contrast", "#d2a8ff", [170, 70], -46],
@@ -37529,7 +38548,7 @@
     const ownerName = o => (o === 4 ? "you" : SQUAD[o][1].toLowerCase());
     const members = SQUAD.map(([n, r, d, c]) => h("div", { class: "psd-m", "--c": c }, h("em", {}, n), h("b", {}, r), h("span", {}, d)));
     const stIco = h("span", { class: "psd-st" }, "assigned to you");
-    stIco.insertAdjacentHTML("afterbegin", svgIco("tasklist"));
+    stIco.prepend(...deckChildren(svgIco("tasklist")));
     const task = h(
       "div",
       { class: "psd-task" },
@@ -37539,7 +38558,7 @@
       h("div", { class: "psd-sq" }, h("i", {}, "github/squad · ", h("b", {}, "theme-crew")), members)
     );
     const arrow = h("div", { class: "psd-arrow" }, "deploy");
-    arrow.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 150 40"><path d="M4 20 H136 M120 6 L140 20 L120 34"/></svg><small>.squad/</small>');
+    arrow.append(...deckChildren([svgElement("svg", { viewBox: "0 0 150 40" }, svgElement("path", { d: "M4 20 H136 M120 6 L140 20 L120 34" })), h("small", {}, ".squad/")]));
     const pkg = h("div", { class: "psd-pkg" }, "squad");
     const FILES = [
       ["src/", 0],
@@ -37560,22 +38579,26 @@
     const newFiles = files.filter((_, i) => FILES[i][1] === 2);
     const rhState = h("span", {}, "no squad");
     const rh = h("div", { class: "psd-rh" }, "mobile-app", rhState);
-    rh.insertAdjacentHTML("afterbegin", svgIco("repo"));
+    rh.prepend(...deckChildren(svgIco("repo")));
     const ring = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     ring.setAttribute("class", "psd-ring");
     ring.setAttribute("viewBox", "0 0 340 450");
-    ring.innerHTML =
-      SQUAD.map(([, , , c, [x, y]], i) => `<line class="psd-ln" data-i="${i}" style="--c:${c}" x1="${DEV[0]}" y1="${DEV[1]}" x2="${x}" y2="${y}"/>`).join("") +
-      SQUAD.map(
-        ([n, r, , c, [x, y], dy], i) => `<g class="psd-ag" data-i="${i}" style="--c:${c}"><circle cx="${x}" cy="${y}" r="32"/><text class="psd-in" x="${x}" y="${y + 10}">${n}</text><text x="${x}" y="${y + dy}">${r}</text></g>`
-      ).join("") +
-      `<defs><clipPath id="psdClip"><circle cx="${DEV[0]}" cy="${DEV[1]}" r="37"/></clipPath></defs><g class="psd-dev" style="--c:#f0f6fc"><circle cx="${DEV[0]}" cy="${DEV[1]}" r="40"/><image href="assets/avatars/mona.jpg" x="${DEV[0] - 37}" y="${DEV[1] - 37}" width="74" height="74" clip-path="url(#psdClip)"/></g>`;
+    ring.replaceChildren(...deckChildren([[SQUAD.map(([, , , c, [x, y]], i) => svgElement("line", { class: "psd-ln", "data-i": String(i), style: "--c:" + String(c), x1: String(DEV[0]), y1: String(DEV[1]), x2: String(x), y2: String(y) })), SQUAD.map(
+        ([n, r, , c, [x, y], dy], i) => svgElement("g", { class: "psd-ag", "data-i": String(i), style: "--c:" + String(c) },
+          svgElement("circle", { cx: String(x), cy: String(y), r: "32" }),
+          svgElement("text", { class: "psd-in", x: String(x), y: String(y + 10) }, n),
+          svgElement("text", { x: String(x), y: String(y + dy) }, r)
+        )
+      )], [svgElement("defs", {}, svgElement("clipPath", { id: "psdClip" }, svgElement("circle", { cx: String(DEV[0]), cy: String(DEV[1]), r: "37" }))), svgElement("g", { class: "psd-dev", style: "--c:#f0f6fc" },
+        svgElement("circle", { cx: String(DEV[0]), cy: String(DEV[1]), r: "40" }),
+        svgElement("image", { href: "assets/avatars/mona.jpg", x: String(DEV[0] - 37), y: String(DEV[1] - 37), width: "74", height: "74", "clip-path": "url(#psdClip)" })
+      )]]));
     const lines = [...ring.querySelectorAll(".psd-ln")];
     const agents = [...ring.querySelectorAll(".psd-ag")];
     const dev = ring.querySelector(".psd-dev");
     const todos = TODO.map(([t, o]) => h("div", { class: "psd-t", "--c": ownerColor(o) }, h("s"), h("b", {}, t), h("span", {}, ownerName(o))));
     const pr = h("div", { class: "psd-pr" }, h("span", {}, "build"));
-    pr.insertAdjacentHTML("afterbegin", svgIco("tag"));
+    pr.prepend(...deckChildren(svgIco("tag")));
     const prText = pr.lastChild;
     const repo = h("div", { class: "psd-repo" }, rh, h("div", { class: "psd-files" }, files), ring, h("div", { class: "psd-todo" }, h("i", {}, "Task plan"), todos), pr);
     const STEP = 1500,
@@ -37754,28 +38777,49 @@
     ];
     const LANE = { nMic: 0, nRaw: 0, nMaint: 0, nDict: 1, nAgent: 2, nGrep: 2 };
     const MK = { g: ["dgG", "#3fb950"], b: ["dgB", "#4493f8"], p: ["dgP", "#ab7df8"] };
-    let g = `<defs>`;
-    for (const [id, col] of Object.values(MK)) g += aw.arrow(id, col);
-    g += `</defs>`;
-    g += aw.lanes(
+    let g = startGroup(svgElement("defs"));
+    for (const [id, col] of Object.values(MK)) g = [g, aw.arrow(id, col)];
+    g = [g, endGroup];
+    g = [g, aw.lanes(
       [
         [0, 520, "SPEAK"],
         [520, 1150, "MAP"],
         [1150, VW, "GREP"],
       ],
       { id: "dgLane", width: VW, height: 430 }
-    );
-    g += `<rect class="dg-band" x="0" y="470" width="${VW}" height="150"/><text class="fm-lane-t" x="1680" y="546">KEEP IN SYNC</text>`;
-    g += aw.edges(EDGES, { marker: c => MK[c][0] });
-    g += `<g class="dg-mic" id="nMic"><circle class="dg-ring" cx="70" cy="190" r="34"/><circle cx="70" cy="190" r="34" fill="#1f6feb"/><rect x="62" y="170" width="16" height="26" rx="8" fill="#f0f6fc"/><path d="M57 190a13 13 0 0 0 26 0M70 203v9M63 212h14" fill="none" stroke="#f0f6fc" stroke-width="3" stroke-linecap="round"/></g>`;
-    g += `<text class="dg-cap" x="70" y="254">voice</text>`;
-    g += `<g class="fm-out" id="nRaw"><rect x="146" y="120" width="328" height="142" rx="14"/><text class="dg-hd" x="166" y="156">SPEECH-TO-TEXT</text><text class="dg-raw" x="166" y="206" id="dgRaw"></text><text class="dg-miss" x="166" y="242">grep → 0 matches</text></g>`;
-    g += `<g class="dg-dict" id="nDict"><rect class="dg-card" x="560" y="84" width="550" height="326" rx="16"/>${ico("tasklist", 590, 116, 22, "#9198a1")}<text class="dg-hd" x="610" y="122">DICTATION.md</text><text class="dg-hd" x="1090" y="122" text-anchor="end">SPOKEN → CODE</text>`;
-    const row = (cls, id, y, spoken, ident, sid = "", iid = "") =>
-      `<g class="${cls}" id="${id}"><rect x="570" y="${y - 22}" width="530" height="44" rx="10"/><text x="590" y="${y + 7}"${sid}>${spoken}</text><text x="870" y="${y + 7}" text-anchor="middle">→</text><text class="dg-id" x="894" y="${y + 7}"${iid}>${ident}</text></g>`;
-    EX.forEach(([s, id], i) => (g += row("dg-row", "dgRow" + i, 168 + i * 50, `"${s}"`, id)));
-    g += row("dg-new", "dgNew", 372, "", "", ' id="dgNewS"', ' id="dgNewI"') + `</g>`;
-    g += agent("nAgent", 1236, 190, 160, "Agent", {
+    )];
+    g = [g, [svgElement("rect", { class: "dg-band", x: "0", y: "470", width: String(VW), height: "150" }), svgElement("text", { class: "fm-lane-t", x: "1680", y: "546" }, "KEEP IN SYNC")]];
+    g = [g, aw.edges(EDGES, { marker: c => MK[c][0] })];
+    g = [g, svgElement("g", { class: "dg-mic", id: "nMic" },
+      svgElement("circle", { class: "dg-ring", cx: "70", cy: "190", r: "34" }),
+      svgElement("circle", { cx: "70", cy: "190", r: "34", fill: "#1f6feb" }),
+      svgElement("rect", { x: "62", y: "170", width: "16", height: "26", rx: "8", fill: "#f0f6fc" }),
+      svgElement("path", { d: "M57 190a13 13 0 0 0 26 0M70 203v9M63 212h14", fill: "none", stroke: "#f0f6fc", "stroke-width": "3", "stroke-linecap": "round" })
+    )];
+    g = [g, svgElement("text", { class: "dg-cap", x: "70", y: "254" }, "voice")];
+    g = [g, svgElement("g", { class: "fm-out", id: "nRaw" },
+      svgElement("rect", { x: "146", y: "120", width: "328", height: "142", rx: "14" }),
+      svgElement("text", { class: "dg-hd", x: "166", y: "156" }, "SPEECH-TO-TEXT"),
+      svgElement("text", { class: "dg-raw", x: "166", y: "206", id: "dgRaw" }),
+      svgElement("text", { class: "dg-miss", x: "166", y: "242" }, "grep → 0 matches")
+    )];
+    g = [g, [
+      startGroup(svgElement("g", { class: "dg-dict", id: "nDict" })),
+      svgElement("rect", { class: "dg-card", x: "560", y: "84", width: "550", height: "326", rx: "16" }),
+      ico("tasklist", 590, 116, 22, "#9198a1"),
+      svgElement("text", { class: "dg-hd", x: "610", y: "122" }, "DICTATION.md"),
+      svgElement("text", { class: "dg-hd", x: "1090", y: "122", "text-anchor": "end" }, "SPOKEN → CODE"),
+    ]];
+    const row = (cls, id, y, spoken, ident, sid = {}, iid = {}) =>
+      svgElement("g", { class: String(cls), id: String(id) },
+        svgElement("rect", { x: "570", y: String(y - 22), width: "530", height: "44", rx: "10" }),
+        svgElement("text", { x: "590", y: String(y + 7), ...(sid) }, spoken),
+        svgElement("text", { x: "870", y: String(y + 7), "text-anchor": "middle" }, "→"),
+        svgElement("text", { class: "dg-id", x: "894", y: String(y + 7), ...(iid) }, ident)
+      );
+    EX.forEach(([s, id], i) => (g = [g, row("dg-row", "dgRow" + i, 168 + i * 50, `"${s}"`, id)]));
+    g = [g, [row("dg-new", "dgNew", 372, "", "", { id: "dgNewS" }, { id: "dgNewI" }), endGroup]];
+    g = [g, agent("nAgent", 1236, 190, 160, "Agent", {
       kind: "markdown",
       title: "Real agent dictation",
       file: "docs/src/content/docs/reference/custom-agent-for-aw.mdx",
@@ -37790,11 +38834,10 @@
       mark: [108],
       note: "The agent loads the dictation instructions, so dictated words reach it as the project's exact terms.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/custom-agent-for-aw.mdx?plain=1#L104-L108",
-    });
-    g += `<text class="dg-ident" id="dgIdent" x="1424" y="198"><tspan class="dg-k">uses </tspan><tspan id="dgIdentV"></tspan></text>`;
-    g += `<g class="fm-out dg-term" id="nGrep"><rect class="dg-tb" x="1180" y="276" width="600" height="144" rx="14"/>${["#f85149", "#d29922", "#3fb950"].map((c, k) => `<circle cx="${1204 + k * 22}" cy="298" r="6" fill="${c}"/>`).join("")}<text class="dg-hd" x="1272" y="304">bash</text><text class="dg-cmd dg-tl" x="1204" y="352" id="dgCmd"></text><text class="dg-hit dg-tl" x="1204" y="396" id="dgHit"></text></g>`;
-    g +=
-      agent("nNamer", 1290, 540, 250, "Function Namer", {
+    })];
+    g = [g, svgElement("text", { class: "dg-ident", id: "dgIdent", x: "1424", y: "198" }, svgElement("tspan", { class: "dg-k" }, "uses "), svgElement("tspan", { id: "dgIdentV" }))];
+    g = [g, svgElement("g", { class: "fm-out dg-term", id: "nGrep" }, ...deckChildren(svgElement("rect", { class: "dg-tb", x: "1180", y: "276", width: "600", height: "144", rx: "14" }), ["#f85149", "#d29922", "#3fb950"].map((c, k) => svgElement("circle", { cx: String(1204 + k * 22), cy: "298", r: "6", fill: String(c) })), svgElement("text", { class: "dg-hd", x: "1272", y: "304" }, "bash"), svgElement("text", { class: "dg-cmd dg-tl", x: "1204", y: "352", id: "dgCmd" }), svgElement("text", { class: "dg-hit dg-tl", x: "1204", y: "396", id: "dgHit" })))];
+    g = [g, [agent("nNamer", 1290, 540, 250, "Function Namer", {
         kind: "yaml",
         title: "Real function namer",
         file: ".github/workflows/daily-function-namer.md",
@@ -37810,10 +38853,12 @@
         mark: [6, 8],
         note: "A daily workflow renames Go functions so coding agents can find them.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-function-namer.md?plain=1#L4-L9",
-      }) + `<text class="dg-cap" x="1290" y="604">daily</text>`;
-    g += `<g class="fm-out dg-chip" id="nRen"><rect x="700" y="512" width="390" height="56" rx="14"/><text x="895" y="548"><tspan class="dg-old" id="dgOld"></tspan> → <tspan class="dg-nn" id="dgNN"></tspan></text></g>`;
-    g +=
-      agent("nDP", 200, 540, 280, "Dictation Prompt", {
+      }), svgElement("text", { class: "dg-cap", x: "1290", y: "604" }, "daily")]];
+    g = [g, svgElement("g", { class: "fm-out dg-chip", id: "nRen" },
+      svgElement("rect", { x: "700", y: "512", width: "390", height: "56", rx: "14" }),
+      svgElement("text", { x: "895", y: "548" }, svgElement("tspan", { class: "dg-old", id: "dgOld" }), " → ", svgElement("tspan", { class: "dg-nn", id: "dgNN" }))
+    )];
+    g = [g, [agent("nDP", 200, 540, 280, "Dictation Prompt", {
         kind: "yaml",
         title: "Real dictation prompt",
         file: ".github/workflows/dictation-prompt.md",
@@ -37829,8 +38874,8 @@
         mark: [4, 9],
         note: "A weekly workflow regenerates the dictation prompt.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/dictation-prompt.md?plain=1#L4-L9",
-      }) + `<text class="dg-cap" x="200" y="604">weekly</text>`;
-    g += aw.maintainer({
+      }), svgElement("text", { class: "dg-cap", x: "200", y: "604" }, "weekly")]];
+    g = [g, aw.maintainer({
       id: "nMaint",
       x: 200,
       y: 350,
@@ -37852,8 +38897,8 @@
         note: "The dictation workflow sets auto-merge, so its pull request merges only once a maintainer's required approval is met.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/frontmatter-full.md?plain=1#L11127-L11131",
       },
-    });
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    })];
+    g = [g, svgElement("circle", { class: "fm-dot mra-dot", r: "8" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg dg-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
@@ -37863,7 +38908,7 @@
       "Speech To Agent: a misheard speech-to-text phrase is mapped by the DICTATION.md glossary to the exact identifier, the agent greps it and finds matches; a daily namer agent proposes clearer API names, a weekly dictation agent opens a pull request adding them to the glossary, and the maintainer reviews and merges it"
     );
     svg.style.setProperty("--c", "#4493f8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id);
     // Show evidence for the custom SVG nodes: each button is centred at viewBox (x, y) of the .dg-svg box (left 110px, top 280px, 1700/1800 scale)
     const place = (b, x, y) => {
@@ -38081,10 +39126,20 @@
       KIND = ["test hang", "assertion failure", "build break"];
     const ROW0 = 284,
       ROWH = 26;
-    let pipes = `<g class="sfl-box" id="sflPipes"><rect class="sfl-card" x="24" y="220" width="460" height="232" rx="12"/><text class="sfl-title" x="40" y="246">OUTER-LOOP PIPELINES</text>`;
-    PIPES.forEach((p, i) => (pipes += `<g class="sfl-row sfl-pipe" data-y="${ROW0 + i * ROWH}"><text x="40" y="${ROW0 + i * ROWH}">${p}</text><circle cx="462" cy="${ROW0 + i * ROWH - 6}" r="7"/></g>`));
-    pipes += `<text class="sfl-badge" id="sflBadge" x="40" y="440"></text>`;
-    pipes += `<g class="sfl-scan" id="sflBeam"><rect x="24" y="-28" width="460" height="28" fill="url(#sflBeamG)"/><line x1="24" y1="0" x2="484" y2="0"/></g></g>`;
+    let pipes = [
+      startGroup(svgElement("g", { class: "sfl-box", id: "sflPipes" })),
+      svgElement("rect", { class: "sfl-card", x: "24", y: "220", width: "460", height: "232", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "40", y: "246" }, "OUTER-LOOP PIPELINES"),
+    ];
+    PIPES.forEach((p, i) => (pipes = [pipes, svgElement("g", { class: "sfl-row sfl-pipe", "data-y": String(ROW0 + i * ROWH) },
+      svgElement("text", { x: "40", y: String(ROW0 + i * ROWH) }, p),
+      svgElement("circle", { cx: "462", cy: String(ROW0 + i * ROWH - 6), r: "7" })
+    )]));
+    pipes = [pipes, svgElement("text", { class: "sfl-badge", id: "sflBadge", x: "40", y: "440" })];
+    pipes = [pipes, [svgElement("g", { class: "sfl-scan", id: "sflBeam" },
+      svgElement("rect", { x: "24", y: "-28", width: "460", height: "28", fill: "url(#sflBeamG)" }),
+      svgElement("line", { x1: "24", y1: "0", x2: "484", y2: "0" })
+    ), endGroup]];
     const RUB = [
       ["ok", "✓ signature is specific"],
       ["ok", "✓ known-error data is valid"],
@@ -38092,9 +39147,13 @@
       ["ko", "✗ owner pinged wrongly"],
       ["ed", "+ prompt edit proposed"],
     ];
-    let rubric = `<g class="sfl-box" id="sflRubric"><rect class="sfl-card" x="1316" y="270" width="364" height="190" rx="12"/><text class="sfl-title" x="1332" y="296">KPI TRACKER · RUBRIC</text>`;
-    RUB.forEach(([c, t], i) => (rubric += `<g class="sfl-row sfl-rub"><text class="${c}" x="1332" y="${330 + i * 27}">${t}</text></g>`));
-    rubric += `</g>`;
+    let rubric = [
+      startGroup(svgElement("g", { class: "sfl-box", id: "sflRubric" })),
+      svgElement("rect", { class: "sfl-card", x: "1316", y: "270", width: "364", height: "190", rx: "12" }),
+      svgElement("text", { class: "sfl-title", x: "1332", y: "296" }, "KPI TRACKER · RUBRIC"),
+    ];
+    RUB.forEach(([c, t], i) => (rubric = [rubric, svgElement("g", { class: "sfl-row sfl-rub" }, svgElement("text", { class: String(c), x: "1332", y: String(330 + i * 27) }, t))]));
+    rubric = [rubric, endGroup];
     const scanPipes = (f, c) => {
       const s = $("sflBeam"),
         y = 262 + Math.min(1, f / 0.75) * 166;
@@ -38138,20 +39197,20 @@
       ["sflE6", "sflScan", 1800],
     ];
     const LANE = { sflScan: 0, sflPipes: 0, sflKbe: 1, sflFixer: 1, sflOut0: 1, sflOut1: 1, sflOut2: 1, sflDev: 1, sflFeed: 2, sflKpi: 2, sflRubric: 2, sflDev2: 2 };
-    let g = `<defs>${aw.avatarClip("sflClip")}
-      ${aw.arrow("sflP", "#ab7df8")}
-      <linearGradient id="sflBeamG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ab7df8" stop-opacity="0"/><stop offset="1" stop-color="#ab7df8" stop-opacity=".35"/></linearGradient>
-      ${aw.arrow("sflB", "#4493f8")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.avatarClip("sflClip"), "\n      ", aw.arrow("sflP", "#ab7df8"), "\n      ", svgElement("linearGradient", { id: "sflBeamG", x1: "0", y1: "0", x2: "0", y2: "1" },
+        svgElement("stop", { offset: "0", "stop-color": "#ab7df8", "stop-opacity": "0" }),
+        svgElement("stop", { offset: "1", "stop-color": "#ab7df8", "stop-opacity": ".35" })
+      ), "\n      ", aw.arrow("sflB", "#4493f8")));
+    g = [g, aw.lanes(
       [
         [0, 520, "SCAN · EVERY 12H"],
         [520, 1160, "FIX · WEEKDAYS"],
         [1160, VW, "LEARN · BI-WEEKLY"],
       ],
       { id: "sflLane", width: VW, height: VH }
-    );
-    g += aw.edges(EDGES, { prefix: "sfl" });
-    g += agent("sflScan", 110, 140, 230, "CI Scanner", {
+    )];
+    g = [g, aw.edges(EDGES, { prefix: "sfl" })];
+    g = [g, agent("sflScan", 110, 140, 230, "CI Scanner", {
       kind: "markdown",
       title: "Real CI failure investigator",
       file: "docs/src/content/docs/gallery/ci-failure-investigation.md",
@@ -38167,8 +39226,8 @@
       mark: [3, 6],
       note: "gh-aw's CI Doctor sample plays the scanner's part: it reads failed Actions runs and reports the likely root cause.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/gallery/ci-failure-investigation.md?plain=1#L1-L6",
-    });
-    g += pipes + box("sflKbe", 640, 340, "issue", {
+    })];
+    g = [g, [pipes, box("sflKbe", 640, 340, "issue", {
       kind: "markdown",
       title: "Real known-incident key",
       file: ".github/aw/workflow-patterns.md",
@@ -38183,8 +39242,8 @@
       mark: [53, 55],
       note: "gh-aw's incident pattern keys each failure signature and files an issue only when no matching one is open, like a Known Build Error.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/workflow-patterns.md?plain=1#L51-L55",
-    });
-    g += agent("sflFixer", 860, 140, 200, "CI Fixer", {
+    })]];
+    g = [g, agent("sflFixer", 860, 140, 200, "CI Fixer", {
       kind: "yaml",
       title: "Real hourly CI fixer",
       file: ".github/workflows/avenger.md",
@@ -38203,8 +39262,8 @@
       mark: [4, 5],
       note: "Avenger is gh-aw's own CI fixer: when CI fails on main it applies a targeted fix and opens a pull request.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/avenger.md?plain=1#L1-L9",
-    });
-    g += box("sflOut0", 760, 360, "pr", {
+    })];
+    g = [g, box("sflOut0", 760, 360, "pr", {
       kind: "yaml",
       title: "Real draft fix PR",
       file: ".github/workflows/avenger.md",
@@ -38221,8 +39280,8 @@
       mark: [167, 168],
       note: "Avenger's fixes arrive only as draft pull requests labelled ci-fix for a maintainer to review.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/avenger.md?plain=1#L166-L172",
-    });
-    g += box("sflOut1", 900, 360, "pr", {
+    })];
+    g = [g, box("sflOut1", 900, 360, "pr", {
       kind: "markdown",
       title: "Real unverified-fix rule",
       file: ".github/aw/maintainer.md",
@@ -38235,8 +39294,8 @@
       mark: [169],
       note: "When validation cannot run, the pull request must state the exact limitation instead of claiming success.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L167-L169",
-    });
-    g += box("sflOut2", 1040, 360, "comment", {
+    })];
+    g = [g, box("sflOut2", 1040, 360, "comment", {
       kind: "markdown",
       title: "Real diagnosis comment",
       file: "docs/src/content/docs/gallery/ci-failure-investigation.md",
@@ -38251,9 +39310,9 @@
       mark: [30],
       note: "The CI Doctor sample posts its diagnosis through issue and comment safe outputs that gh-aw validates first.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/gallery/ci-failure-investigation.md?plain=1#L26-L30",
-    });
-    g += `<text class="sfl-rule" x="1150" y="520" text-anchor="end">✕ never disables a test</text>`;
-    g += maint("sflDev", 860, 580, "mona", {
+    })];
+    g = [g, svgElement("text", { class: "sfl-rule", x: "1150", y: "520", "text-anchor": "end" }, "✕ never disables a test")];
+    g = [g, maint("sflDev", 860, 580, "mona", {
       kind: "markdown",
       title: "Real human review rule",
       file: ".github/aw/responsible-ai.md",
@@ -38267,8 +39326,8 @@
       mark: [140, 141],
       note: "A draft pull request asks for human review; agents must not auto-merge their own fixes.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/responsible-ai.md?plain=1#L139-L142",
-    });
-    g += agent("sflFeed", 1252, 140, 210, "Feedback", {
+    })];
+    g = [g, agent("sflFeed", 1252, 140, 210, "Feedback", {
       kind: "markdown",
       title: "Real prompt-healing agent",
       file: ".github/workflows/daily-doc-healer.md",
@@ -38288,8 +39347,8 @@
       mark: [99, 106],
       note: "Daily Documentation Healer finds what another agent missed and suggests rule edits to that agent's prompt.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-doc-healer.md?plain=1#L97-L106",
-    });
-    g += box("sflKpi", 1252, 330, "issue", {
+    })];
+    g = [g, box("sflKpi", 1252, 330, "issue", {
       kind: "yaml",
       title: "Real improvement issues",
       file: ".github/workflows/agent-performance-analyzer.md",
@@ -38307,8 +39366,8 @@
       mark: [36],
       note: "Agent Performance Analyzer files grouped improvement issues for agents that underperform.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-performance-analyzer.md?plain=1#L35-L42",
-    });
-    g += rubric + maint("sflDev2", 1252, 580, "mona", {
+    })];
+    g = [g, [rubric, maint("sflDev2", 1252, 580, "mona", {
       kind: "markdown",
       title: "Real maintainer tuning",
       file: ".github/aw/maintainer.md",
@@ -38326,14 +39385,14 @@
       mark: [205, 212],
       note: "Maintainers read which outputs were ignored or reworked and tune the workflow before expanding its prompt.",
       href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L205-L212",
-    });
-    g += `<g class="rpa-day">${ico("calendar", 30, 92, 26, "#ab7df8")}<text id="sflCycle" x="52" y="101">CYCLE 1</text></g>`;
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    })]];
+    g = [g, svgElement("g", { class: "rpa-day" }, ...deckChildren(ico("calendar", 30, 92, 26, "#ab7df8"), svgElement("text", { id: "sflCycle", x: "52", y: "101" }, "CYCLE 1")))];
+    g = [g, svgElement("circle", { class: "fm-dot mra-dot", r: "8" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg sfl-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id);
     const flow = aw.process({
       svg,
@@ -38629,58 +39688,76 @@
       ["pscE1", "M1234 106 H1470", "p", "nudge", 1352, 90],
       ["pscE2", "M1780 544 V626 H420 V546", "g", "back in motion · humans review and merge", 1100, 610],
     ];
-    let g = `<defs>${aw.arrow("pscP", "#ab7df8")}
-      ${aw.arrow("pscG", "#3fb950")}</defs>`;
-    g += aw.lanes(
+    let g = svgElement("defs", {}, ...deckChildren(aw.arrow("pscP", "#ab7df8"), "\n      ", aw.arrow("pscG", "#3fb950")));
+    g = [g, aw.lanes(
       [
         [0, 830, "OPEN PULL REQUESTS"],
         [830, 1420, "SOUS CHEF"],
         [1420, VW, "COPILOT"],
       ],
       { id: "pscLane", width: VW, height: VH - 90 }
-    );
+    )];
     const sp = s => s.replace(/ /g, "\u00a0");
-    g += `<g class="sdd-panel" id="pscQ"><rect class="sdd-card" x="40" y="${PY}" width="760" height="${PH}" rx="16"/>
-      <line class="sdd-hd" x1="40" y1="${PY + 50}" x2="800" y2="${PY + 50}"/>
-      <text class="sdd-file" x="62" y="${PY + 33}">open pull requests</text><text class="sdd-tag" x="778" y="${PY + 32}">SCAN</text>
-      <text class="psc-hd" x="180" y="${PY + 84}">IDLE?</text><text class="psc-hd" x="370" y="${PY + 84}">WORK TO DO?</text>`;
+    g = [g, [
+      startGroup(svgElement("g", { class: "sdd-panel", id: "pscQ" })),
+      svgElement("rect", { class: "sdd-card", x: "40", y: String(PY), width: "760", height: String(PH), rx: "16" }),
+      "\n      ",
+      svgElement("line", { class: "sdd-hd", x1: "40", y1: String(PY + 50), x2: "800", y2: String(PY + 50) }),
+      "\n      ",
+      svgElement("text", { class: "sdd-file", x: "62", y: String(PY + 33) }, "open pull requests"),
+      svgElement("text", { class: "sdd-tag", x: "778", y: String(PY + 32) }, "SCAN"),
+      "\n      ",
+      svgElement("text", { class: "psc-hd", x: "180", y: String(PY + 84) }, "IDLE?"),
+      svgElement("text", { class: "psc-hd", x: "370", y: String(PY + 84) }, "WORK TO DO?"),
+    ]];
     PRS.forEach(([n, idle, ic, work, wc, k], j) => {
       const y = PY + 132 + j * 52;
-      g += `<text class="sdd-ln h" id="pscQ${j}" x="62" y="${y}">${sp(n)}</text>
-        <text class="psc-c ${ic}" id="pscI${j}" x="180" y="${y}">${sp(idle)}</text>
-        <text class="psc-c ${wc}" id="pscW${j}" x="370" y="${y}">${sp(work)}</text>
-        <text class="psc-c psc-v${k ? " k" : " n"}" id="pscV${j}" x="778" y="${y}">${k ? "nudge" : "skip"}</text>`;
+      g = [g, [
+        svgElement("text", { class: "sdd-ln h", id: "pscQ" + String(j), x: "62", y: String(y) }, sp(n)),
+        "\n        ",
+        svgElement("text", { class: "psc-c " + String(ic), id: "pscI" + String(j), x: "180", y: String(y) }, sp(idle)),
+        "\n        ",
+        svgElement("text", { class: "psc-c " + String(wc), id: "pscW" + String(j), x: "370", y: String(y) }, sp(work)),
+        "\n        ",
+        svgElement("text", { class: "psc-c psc-v" + String(k ? " k" : " n"), id: "pscV" + String(j), x: "778", y: String(y) }, k ? "nudge" : "skip"),
+      ]];
     });
-    g += `</g>`;
+    g = [g, endGroup];
     PANELS.forEach(([x, w, file, tag, lines], i) => {
-      g += `<g class="sdd-panel" id="pscP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
-        <line class="sdd-hd" x1="${x}" y1="${PY + 50}" x2="${x + w}" y2="${PY + 50}"/>
-        <text class="sdd-file" x="${x + 22}" y="${PY + 33}">${file}</text><text class="sdd-tag" x="${x + w - 22}" y="${PY + 32}">${tag}</text>`;
-      lines.forEach(([c, s], j) => (g += `<text class="sdd-ln ${c}" id="pscL${i}_${j}" x="${x + 22}" y="${PY + 88 + j * 40}">${sp(s)}</text>`));
-      g += `</g>`;
+      g = [g, [
+        startGroup(svgElement("g", { class: "sdd-panel", id: "pscP" + String(i) })),
+        svgElement("rect", { class: "sdd-card", x: String(x), y: String(PY), width: String(w), height: String(PH), rx: "16" }),
+        "\n        ",
+        svgElement("line", { class: "sdd-hd", x1: String(x), y1: String(PY + 50), x2: String(x + w), y2: String(PY + 50) }),
+        "\n        ",
+        svgElement("text", { class: "sdd-file", x: String(x + 22), y: String(PY + 33) }, file),
+        svgElement("text", { class: "sdd-tag", x: String(x + w - 22), y: String(PY + 32) }, tag),
+      ]];
+      lines.forEach(([c, s], j) => (g = [g, svgElement("text", { class: "sdd-ln " + String(c), id: "pscL" + String(i) + "_" + String(j), x: String(x + 22), y: String(PY + 88 + j * 40) }, sp(s))]));
+      g = [g, endGroup];
     });
     for (const [id, d, c, lab, lx, ly] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#psc${c === "g" ? "G" : "P"})"/>`;
-      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab}</text>`;
+      g = [g, svgElement("path", { class: "fm-wire " + String(c), id: String(id), d: String(d), "marker-end": "url(#psc" + String(c === "g" ? "G" : "P") + ")" })];
+      g = [g, svgElement("text", { class: "mra-l " + String(c), x: String(lx), y: String(ly), "text-anchor": "middle" }, lab)];
     }
-    g += `<g class="fm-task" id="pscOpenP">${aw.pill({ x: 88, y: 106, w: 340, label: "Open pull requests", cls: "b" })}</g>${aw.box({
-      id: "pscOpen",
-      x: 88,
-      y: 106,
-      icon: "pr",
-      fill: "#4493f8",
-      evidence: {
-        kind: "yaml",
-        title: "Real open-PR scan",
-        file: ".github/workflows/pr-sous-chef.md",
-        first: 9,
-        lines: ["on:", "  schedule: every 5m", "  workflow_dispatch:", "  slash_command:", "    strategy: centralized", "    name: [souschef, cook]", "    events: [pull_request_comment]", '  skip-if-no-match: "is:pr is:open -is:draft -author:app/dependabot -author:app/renovate -label:broccoli"'],
-        mark: [10, 16],
-        note: "Every five minutes the workflow runs only when open, non-draft pull requests match its search.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L9-L16",
-      },
-            })}`;
-    g += aw.agent({
+    g = [g, [svgElement("g", { class: "fm-task", id: "pscOpenP" }, ...deckChildren(aw.pill({ x: 88, y: 106, w: 340, label: "Open pull requests", cls: "b" }))), aw.box({
+          id: "pscOpen",
+          x: 88,
+          y: 106,
+          icon: "pr",
+          fill: "#4493f8",
+          evidence: {
+            kind: "yaml",
+            title: "Real open-PR scan",
+            file: ".github/workflows/pr-sous-chef.md",
+            first: 9,
+            lines: ["on:", "  schedule: every 5m", "  workflow_dispatch:", "  slash_command:", "    strategy: centralized", "    name: [souschef, cook]", "    events: [pull_request_comment]", '  skip-if-no-match: "is:pr is:open -is:draft -author:app/dependabot -author:app/renovate -label:broccoli"'],
+            mark: [10, 16],
+            note: "Every five minutes the workflow runs only when open, non-draft pull requests match its search.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L9-L16",
+          },
+                })]];
+    g = [g, aw.agent({
       id: "pscChef",
       x: 900,
       y: 106,
@@ -38697,8 +39774,8 @@
         note: "The agent's prompt: move idle pull requests forward by removing concrete blockers, never merge, and write only through safe outputs.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L197-L203",
       },
-    });
-    g += aw.agent({
+    })];
+    g = [g, aw.agent({
       id: "pscBot",
       x: 1510,
       y: 106,
@@ -38715,13 +39792,13 @@
         note: "Sous Chef may mention only @copilot and assign up to four pull requests to Copilot per run.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L125-L131",
       },
-    });
-    g += `<circle class="fm-dot sdd-dot" r="9"/>`;
+    })];
+    g = [g, svgElement("circle", { class: "fm-dot sdd-dot", r: "9" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg psc-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot");
     const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
@@ -38764,18 +39841,18 @@
     ];
     const TW = 440,
       MAX = Math.max(...MONTHS.map(m => m[1]));
-    let tl = `<text class="t" x="0" y="16">NUDGES BY MONTH</text><line class="ax" x1="0" y1="96" x2="${TW}" y2="96"/>`;
+    let tl = [svgElement("text", { class: "t", x: "0", y: "16" }, "NUDGES BY MONTH"), svgElement("line", { class: "ax", x1: "0", y1: "96", x2: String(TW), y2: "96" })];
     MONTHS.forEach(([m, v], i) => {
       const x = 14 + i * 60,
         hh = (v * 54) / MAX;
-      tl += `<rect class="${i === MONTHS.length - 1 ? "h" : ""}" style="--i:${i}" x="${x}" y="${96 - hh}" width="38" height="${hh}" rx="2"/>`;
-      tl += `<text class="v" x="${x + 19}" y="${90 - hh}">${v.toLocaleString("en-US")}</text><text class="m" x="${x + 19}" y="118">${m}</text>`;
+      tl = [tl, svgElement("rect", { class: String(i === MONTHS.length - 1 ? "h" : ""), style: "--i:" + String(i), x: String(x), y: String(96 - hh), width: "38", height: String(hh), rx: "2" })];
+      tl = [tl, [svgElement("text", { class: "v", x: String(x + 19), y: String(90 - hh) }, v.toLocaleString("en-US")), svgElement("text", { class: "m", x: String(x + 19), y: "118" }, m)]];
     });
     const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     tlSvg.setAttribute("class", "dhm-tl ddm-tl");
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 122);
-    tlSvg.innerHTML = tl;
+    tlSvg.replaceChildren(...deckChildren(tl));
     const pscm = h(
       "div",
       { class: "dhm psc-m" },
@@ -38897,36 +39974,36 @@
       ["Actions may not open PRs", [...PRE, "pr", "t8"], "→ fallback issue, compare link", "o"],
     ];
     const pts = p => p.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
-    let g = `<defs>${aw.arrow("cprA", "#6e7681", 6)}</defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="50"/>`;
+    let g = svgElement("defs", {}, ...deckChildren(aw.arrow("cprA", "#6e7681", 6)));
+    g = [g, svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(VW), height: "50" })];
     [
       [0, 500, "AGENT · PACKAGE"],
       [500, 690, "DETECT"],
       [690, 1310, "SAFE OUTPUTS · APPLY"],
       [1310, 1800, "PUSH · OPEN"],
     ].forEach(([x0, x1, t]) => {
-      g += `<text class="fm-lane-t" x="${(x0 + x1) / 2}" y="33">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 20}"/>`;
+      g = [g, svgElement("text", { class: "fm-lane-t", x: String((x0 + x1) / 2), y: "33" }, t)];
+      if (x0) g = [g, svgElement("line", { class: "fm-div", x1: String(x0), y1: "0", x2: String(x0), y2: String(VH - 20) })];
     });
     EDGES.forEach(([a, b, p, lab, lx, ly, anc]) => {
-      g += `<path class="cpr-e" id="cprE_${a}_${b}" d="${pts(p)}" marker-end="url(#cprA)"/>`;
-      if (lab) g += `<text class="cpr-el" x="${lx}" y="${ly}" text-anchor="${anc || "start"}">${lab}</text>`;
+      g = [g, svgElement("path", { class: "cpr-e", id: "cprE_" + String(a) + "_" + String(b), d: String(pts(p)), "marker-end": "url(#cprA)" })];
+      if (lab) g = [g, svgElement("text", { class: "cpr-el", x: String(lx), y: String(ly), "text-anchor": String(anc || "start") }, lab)];
     });
     NODES.forEach(([id, k, x, y, w, a, b, tone]) => {
       const hh = N[id].h;
       const shape =
         k === "d"
-          ? `<polygon points="${x - w / 2},${y} ${x - w / 2 + 18},${y - hh / 2} ${x + w / 2 - 18},${y - hh / 2} ${x + w / 2},${y} ${x + w / 2 - 18},${y + hh / 2} ${x - w / 2 + 18},${y + hh / 2}"/>`
-          : `<rect x="${x - w / 2}" y="${y - hh / 2}" width="${w}" height="${hh}" rx="${k === "t" ? 30 : 12}"/>`;
-      g += `<g class="cpr-n ${k}${tone ? " " + tone : ""}" id="cprN_${id}">${shape}<text class="cpr-a" x="${x}" y="${b ? y - 2 : y + 7}">${a}</text>${b ? `<text class="cpr-b" x="${x}" y="${y + 19}">${b}</text>` : ""}</g>`;
+          ? svgElement("polygon", { points: String(x - w / 2) + "," + String(y) + " " + String(x - w / 2 + 18) + "," + String(y - hh / 2) + " " + String(x + w / 2 - 18) + "," + String(y - hh / 2) + " " + String(x + w / 2) + "," + String(y) + " " + String(x + w / 2 - 18) + "," + String(y + hh / 2) + " " + String(x - w / 2 + 18) + "," + String(y + hh / 2) })
+          : svgElement("rect", { x: String(x - w / 2), y: String(y - hh / 2), width: String(w), height: String(hh), rx: String(k === "t" ? 30 : 12) });
+      g = [g, svgElement("g", { class: "cpr-n " + String(k) + String(tone ? " " + tone : ""), id: "cprN_" + String(id) }, ...deckChildren(shape, svgElement("text", { class: "cpr-a", x: String(x), y: String(b ? y - 2 : y + 7) }, a), b ? svgElement("text", { class: "cpr-b", x: String(x), y: String(y + 19) }, b) : ""))];
     });
-    g += `<text class="cpr-k" x="960" y="392">preserve-branch-name</text><text class="cpr-k" x="960" y="410">recreate-ref</text>`;
-    g += `<circle class="cpr-dot" r="9" cx="-50" cy="-50" style="opacity:0"/>`;
+    g = [g, [svgElement("text", { class: "cpr-k", x: "960", y: "392" }, "preserve-branch-name"), svgElement("text", { class: "cpr-k", x: "960", y: "410" }, "recreate-ref")]];
+    g = [g, svgElement("circle", { class: "cpr-dot", r: "9", cx: "-50", cy: "-50", style: "opacity:0" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "cpr-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#79c0ff");
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const nEl = Object.fromEntries(NODES.map(([id]) => [id, svg.querySelector("#cprN_" + id)])),
       eEl = Object.fromEntries(EDGES.map(([a, b]) => [`${a}>${b}`, svg.querySelector(`#cprE_${a}_${b}`)])),
       dot = svg.querySelector(".cpr-dot");
@@ -39130,65 +40207,87 @@
       ["excluded-files", ".github/workflows/**"],
       ["protected-files", "blocked"],
     ];
-    let g = `<rect class="fm-lane" x="0" y="0" width="${VW}" height="50"/>`;
+    let g = svgElement("rect", { class: "fm-lane", x: "0", y: "0", width: String(VW), height: "50" });
     [
       [0, 540, "PICK · CACHE-MEMORY"],
       [540, 1220, "GIT · SANDBOX"],
       [1220, 1800, "SAFE OUTPUT"],
     ].forEach(([x0, x1, t]) => {
-      g += `<text class="fm-lane-t" x="${(x0 + x1) / 2}" y="33">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
+      g = [g, svgElement("text", { class: "fm-lane-t", x: String((x0 + x1) / 2), y: "33" }, t)];
+      if (x0) g = [g, svgElement("line", { class: "fm-div", x1: String(x0), y1: "0", x2: String(x0), y2: String(VH) })];
     });
-    g += `<text class="cpf-run" id="cpfRun" x="40" y="92"></text>`;
+    g = [g, svgElement("text", { class: "cpf-run", id: "cpfRun", x: "40", y: "92" })];
     [
       ["PERSONA", "cpfP", 142],
       ["STRATEGY", "cpfS", 248],
     ].forEach(([l, id, y]) => {
-      g += `<text class="cpf-lbl" x="40" y="${y - 12}">${l}</text><g class="cpf-reel" id="${id}"><rect x="40" y="${y}" width="460" height="62" rx="10"/><text x="270" y="${y + 41}"></text></g>`;
+      g = [g, [svgElement("text", { class: "cpf-lbl", x: "40", y: String(y - 12) }, l), svgElement("g", { class: "cpf-reel", id: String(id) },
+        svgElement("rect", { x: "40", y: String(y), width: "460", height: "62", rx: "10" }),
+        svgElement("text", { x: "270", y: String(y + 41) })
+      )]];
     });
-    g += `<text class="cpf-lbl" x="40" y="350">LEDGER · UNDER-TESTED FIRST</text>`;
+    g = [g, svgElement("text", { class: "cpf-lbl", x: "40", y: "350" }, "LEDGER · UNDER-TESTED FIRST")];
     CHIPS.forEach((n, i) => {
       const x = 40 + (i % 3) * 155,
         y = 364 + Math.floor(i / 3) * 60;
-      g += `<g class="cpf-chip" id="cpfC${i}"><rect x="${x}" y="${y}" width="145" height="48" rx="8"/><text x="${x + 12}" y="${y + 30}">${n}</text><text class="n" x="${x + 133}" y="${y + 30}"></text></g>`;
+      g = [g, svgElement("g", { class: "cpf-chip", id: "cpfC" + String(i) },
+        svgElement("rect", { x: String(x), y: String(y), width: "145", height: "48", rx: "8" }),
+        svgElement("text", { x: String(x + 12), y: String(y + 30) }, n),
+        svgElement("text", { class: "n", x: String(x + 133), y: String(y + 30) })
+      )];
     });
-    g += `<text class="cpf-br" id="cpfBr" x="880" y="92">git switch -c <tspan></tspan></text>`;
+    g = [g, svgElement("text", { class: "cpf-br", id: "cpfBr", x: "880", y: "92" }, "git switch -c ", svgElement("tspan"))];
     const curve = ([x1, y1], [x2, y2]) => (y1 === y2 ? `M${x1} ${y1}L${x2} ${y2}` : `M${x1} ${y1}C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`);
     RUNS.forEach((r, k) => {
       const at = Object.fromEntries(r.nodes.map(([id, x, y]) => [id, [x, y]]));
-      g += `<g class="cpf-g" id="cpfG${k}">`;
-      r.edges.forEach(([a, b]) => (g += `<path class="cpf-ge" id="cpfE${k}_${a}_${b}" d="${curve(at[a], at[b])}"/>`));
-      r.nodes.forEach(([id, x, y, l, cls = ""]) => (g += `<g class="cpf-gn ${cls}" id="cpfN${k}_${id}"><circle cx="${x}" cy="${y}" r="${cls === "m" ? 22 : 18}"/><text x="${x}" y="${y + 46}">${l}</text></g>`));
-      g += `</g>`;
+      g = [g, startGroup(svgElement("g", { class: "cpf-g", id: "cpfG" + String(k) }))];
+      r.edges.forEach(([a, b]) => (g = [g, svgElement("path", { class: "cpf-ge", id: "cpfE" + String(k) + "_" + String(a) + "_" + String(b), d: String(curve(at[a], at[b])) })]));
+      r.nodes.forEach(([id, x, y, l, cls = ""]) => (g = [g, svgElement("g", { class: "cpf-gn " + String(cls), id: "cpfN" + String(k) + "_" + String(id) },
+        svgElement("circle", { cx: String(x), cy: String(y), r: String(cls === "m" ? 22 : 18) }),
+        svgElement("text", { x: String(x), y: String(y + 46) }, l)
+      )]));
+      g = [g, endGroup];
     });
     [
       ["cpfF", 372, "EDIT · ALLOWED PATH ONLY"],
       ["cpfK", 456, "PACKAGE"],
-    ].forEach(([id, y, k]) => (g += `<g class="cpf-box" id="${id}"><rect x="580" y="${y}" width="600" height="64" rx="10"/><text class="k" x="600" y="${y + 24}">${k}</text><text class="v" x="600" y="${y + 50}"></text></g>`));
-    g += `<path class="cpf-w" id="cpfW" d="M1180 488L1205 488Q1210 488 1210 483L1210 122Q1210 117 1215 117L1240 117"/>`;
+    ].forEach(([id, y, k]) => (g = [g, svgElement("g", { class: "cpf-box", id: String(id) },
+      svgElement("rect", { x: "580", y: String(y), width: "600", height: "64", rx: "10" }),
+      svgElement("text", { class: "k", x: "600", y: String(y + 24) }, k),
+      svgElement("text", { class: "v", x: "600", y: String(y + 50) })
+    )]));
+    g = [g, svgElement("path", { class: "cpf-w", id: "cpfW", d: "M1180 488L1205 488Q1210 488 1210 483L1210 122Q1210 117 1215 117L1240 117" })];
     CHECKS.forEach(([n, v], i) => {
       const y = 96 + i * 52;
-      g += `<g class="cpf-ck" id="cpfX${i}"><rect x="1240" y="${y}" width="530" height="42" rx="8"/><text x="1256" y="${y + 27}">${n}</text><text x="1420" y="${y + 27}" style="fill:#9198a1">${v}</text><text class="v" x="1754" y="${y + 28}">✓</text></g>`;
+      g = [g, svgElement("g", { class: "cpf-ck", id: "cpfX" + String(i) },
+        svgElement("rect", { x: "1240", y: String(y), width: "530", height: "42", rx: "8" }),
+        svgElement("text", { x: "1256", y: String(y + 27) }, n),
+        svgElement("text", { x: "1420", y: String(y + 27), style: "fill:#9198a1" }, v),
+        svgElement("text", { class: "v", x: "1754", y: String(y + 28) }, "✓")
+      )];
     });
     let bx = 1260,
-      badges = "";
+      badges = [];
     [
       ["draft", ""],
       ["test-in-progress", "a"],
       ["expires 4h", ""],
     ].forEach(([t, c]) => {
       const w = t.length * 8.6 + 22;
-      badges += `<g class="b ${c}"><rect x="${bx}" y="440" width="${w}" height="26" rx="13"/><text x="${bx + w / 2}" y="458">${t}</text></g>`;
+      badges = [badges, svgElement("g", { class: "b " + String(c) },
+        svgElement("rect", { x: String(bx), y: "440", width: String(w), height: "26", rx: "13" }),
+        svgElement("text", { x: String(bx + w / 2), y: "458" }, t)
+      )];
       bx += w + 10;
     });
-    g += `<g class="cpf-pr" id="cpfPR"><rect x="1240" y="330" width="530" height="150" rx="12"/><text class="s" x="1260" y="360">PULL REQUEST · ONE PER RUN</text><text class="t" id="cpfPRt" x="1260" y="394"></text><text class="s" id="cpfPRb" x="1260" y="424"></text>${badges}</g>`;
-    g += `<text class="cpf-nt" id="cpfNt" x="1240" y="514">next run closes it · close-older-pull-requests</text>`;
-    g += `<text class="cpf-lbl" x="1240" y="550">↑ RUNS THE PATCH TO PR CHECKS</text>`;
-    g += `<circle class="cpf-dot" r="9" cx="-50" cy="-50" style="opacity:0"/>`;
+    g = [g, svgElement("g", { class: "cpf-pr", id: "cpfPR" }, ...deckChildren(svgElement("rect", { x: "1240", y: "330", width: "530", height: "150", rx: "12" }), svgElement("text", { class: "s", x: "1260", y: "360" }, "PULL REQUEST · ONE PER RUN"), svgElement("text", { class: "t", id: "cpfPRt", x: "1260", y: "394" }), svgElement("text", { class: "s", id: "cpfPRb", x: "1260", y: "424" }), badges))];
+    g = [g, svgElement("text", { class: "cpf-nt", id: "cpfNt", x: "1240", y: "514" }, "next run closes it · close-older-pull-requests")];
+    g = [g, svgElement("text", { class: "cpf-lbl", x: "1240", y: "550" }, "↑ RUNS THE PATCH TO PR CHECKS")];
+    g = [g, svgElement("circle", { class: "cpf-dot", r: "9", cx: "-50", cy: "-50", style: "opacity:0" })];
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "cpf-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
+    svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".cpf-dot"),
       wire = $("cpfW"),
@@ -39269,17 +40368,21 @@
     const TW = 560,
       BW = 40,
       PITCH = TW / MIX.length;
-    let tl = `<text class="t" x="0" y="16">STRATEGY MENTIONS · A PR CAN NAME SEVERAL</text><line class="ax" x1="0" y1="112" x2="${TW}" y2="112"/>`;
+    let tl = [svgElement("text", { class: "t", x: "0", y: "16" }, "STRATEGY MENTIONS · A PR CAN NAME SEVERAL"), svgElement("line", { class: "ax", x1: "0", y1: "112", x2: String(TW), y2: "112" })];
     MIX.forEach(([l, n], i) => {
       const x = i * PITCH + (PITCH - BW) / 2,
         hh = (n / 149) * 70;
-      tl += `<rect class="${n < 50 ? "lo" : ""}" style="--i:${i}" x="${x}" y="${112 - hh}" width="${BW}" height="${hh}" rx="2"/><text class="v" x="${x + BW / 2}" y="${106 - hh}">${n}</text><text class="m" x="${x + BW / 2}" y="130">${l}</text>`;
+      tl = [tl, [
+        svgElement("rect", { class: String(n < 50 ? "lo" : ""), style: "--i:" + String(i), x: String(x), y: String(112 - hh), width: String(BW), height: String(hh), rx: "2" }),
+        svgElement("text", { class: "v", x: String(x + BW / 2), y: String(106 - hh) }, n),
+        svgElement("text", { class: "m", x: String(x + BW / 2), y: "130" }, l),
+      ]];
     });
     const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     tlSvg.setAttribute("class", "dhm-tl");
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 136);
-    tlSvg.innerHTML = tl;
+    tlSvg.replaceChildren(...deckChildren(tl));
     const strip = h(
       "div",
       { class: "dhm cpf-m" },
@@ -39654,7 +40757,7 @@
     const load = () =>
       (comp ??= (async () => {
         const base = document.baseURI;
-        const mod = await import(new URL("../wasm/compiler-loader.js", base).href);
+        const mod = await import("../wasm/compiler-loader.js");
         const c = mod.createWorkerCompiler({ workerUrl: new URL("../wasm/compiler-worker.js", base).href });
         try {
           await c.ready;
@@ -39839,13 +40942,14 @@
     trail.setAttribute("class", "cyo-trail");
     trail.setAttribute("viewBox", "0 0 1500 190");
     trail.setAttribute("aria-hidden", "true");
-    trail.innerHTML =
-      `<path d="${d}" pathLength="1"/>` +
-      CH.map(
+    trail.replaceChildren(...deckChildren([[svgElement("path", { d: String(d), pathLength: "1" }), CH.map(
         ([n, lb], i) =>
-          `<g class="n${i === CH.length - 1 ? " end" : ""}" style="--i:${i}"><circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="28"/><text x="${pts[i][0]}" y="${pts[i][1]}">${n}</text><text class="lb" x="${pts[i][0]}" y="${pts[i][1] + (i % 2 ? 58 : -54)}">${lb}</text></g>`
-      ).join("") +
-      `<circle class="hero" r="11" cx="${pts[0][0]}" cy="${pts[0][1]}"/>`;
+          svgElement("g", { class: "n" + String(i === CH.length - 1 ? " end" : ""), style: "--i:" + String(i) },
+            svgElement("circle", { cx: String(pts[i][0]), cy: String(pts[i][1]), r: "28" }),
+            svgElement("text", { x: String(pts[i][0]), y: String(pts[i][1]) }, n),
+            svgElement("text", { class: "lb", x: String(pts[i][0]), y: String(pts[i][1] + (i % 2 ? 58 : -54)) }, lb)
+          )
+      )], svgElement("circle", { class: "hero", r: "11", cx: String(pts[0][0]), cy: String(pts[0][1]) })]));
     const path = trail.querySelector("path"),
       hero = trail.querySelector(".hero");
     const open = () => document.querySelector('button[aria-keyshortcuts="W"]')?.click();
@@ -40227,7 +41331,7 @@
     const agent = h(
       "div",
       { class: "ent-agent", style: `--zd:${delay(1)}`, "aria-hidden": "true" },
-      deckAw.iconSvg("copilot"),
+      aw.iconSvg("copilot"),
       h("span", {}, "The agent job", h("small", {}, "on your runner, behind the firewall"))
     );
     const inbound = svgElement("svg", { class: "ent-in", viewBox: "0 0 260 84", "aria-hidden": "true" }, [

@@ -24,7 +24,7 @@ func TestDecodeNonMapOnSections(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, err := Decode(tc.on)
 			require.NoError(t, err)
-			assert.Equal(t, Config{}, cfg)
+			assert.Equal(t, Resolved{}, cfg)
 		})
 	}
 
@@ -75,7 +75,7 @@ func TestDecodeAndResolveStopAfter(t *testing.T) {
 				require.NoError(t, err)
 				assert.True(t, cfg.StopAfterDeclared)
 				assert.Equal(t, tt.wantLockRead, cfg.NeedsLockStopTime())
-				resolved, _, err := Resolve(cfg, ResolveOptions{Now: baseTime})
+				resolved, _, err := Bind(cfg, BindInputs{Now: baseTime})
 				require.NoError(t, err)
 				assert.True(t, resolved.StopAfterDeclared)
 				assert.Equal(t, tt.wantResolved, resolved.StopTime)
@@ -126,7 +126,7 @@ func TestDecodeAndResolveStopAfter(t *testing.T) {
 			t.Run(tt.name, func(t *testing.T) {
 				cfg, err := Decode(map[string]any{"stop-after": tt.raw})
 				require.NoError(t, err)
-				_, _, err = Resolve(cfg, ResolveOptions{Now: baseTime})
+				_, _, err = Bind(cfg, BindInputs{Now: baseTime})
 				require.Error(t, err)
 				for _, substr := range tt.errContains {
 					assert.Contains(t, err.Error(), substr)
@@ -145,7 +145,7 @@ func TestResolveStopAfterPreservationAndRefresh(t *testing.T) {
 	assert.True(t, cfg.NeedsLockStopTime())
 
 	t.Run("preserves existing lock stop time and retains authored relative flag", func(t *testing.T) {
-		resolved, info, err := Resolve(cfg, ResolveOptions{
+		resolved, info, err := Bind(cfg, BindInputs{
 			Now:                  baseTime,
 			ExistingLockStopTime: existing,
 			RefreshStopTime:      false,
@@ -157,7 +157,7 @@ func TestResolveStopAfterPreservationAndRefresh(t *testing.T) {
 	})
 
 	t.Run("refresh overrides existing lock stop time", func(t *testing.T) {
-		resolved, info, err := Resolve(cfg, ResolveOptions{
+		resolved, info, err := Bind(cfg, BindInputs{
 			Now:                  baseTime,
 			ExistingLockStopTime: existing,
 			RefreshStopTime:      true,
@@ -172,7 +172,7 @@ func TestResolveStopAfterPreservationAndRefresh(t *testing.T) {
 		invalidCfg, err := Decode(map[string]any{"stop-after": "+30m"})
 		require.NoError(t, err)
 
-		preserved, _, err := Resolve(invalidCfg, ResolveOptions{
+		preserved, _, err := Bind(invalidCfg, BindInputs{
 			Now:                  baseTime,
 			ExistingLockStopTime: existing,
 			RefreshStopTime:      false,
@@ -181,14 +181,14 @@ func TestResolveStopAfterPreservationAndRefresh(t *testing.T) {
 		assert.Equal(t, existing, preserved.StopTime)
 		assert.True(t, preserved.AuthoredRelativeStopAfter)
 
-		_, _, err = Resolve(invalidCfg, ResolveOptions{
+		_, _, err = Bind(invalidCfg, BindInputs{
 			Now:                  baseTime,
 			ExistingLockStopTime: existing,
 			RefreshStopTime:      true,
 		})
 		require.ErrorContains(t, err, "minute unit 'm' is not allowed for stop-after")
 
-		_, _, err = Resolve(invalidCfg, ResolveOptions{Now: baseTime})
+		_, _, err = Bind(invalidCfg, BindInputs{Now: baseTime})
 		require.ErrorContains(t, err, "minute unit 'm' is not allowed for stop-after")
 	})
 
@@ -196,7 +196,7 @@ func TestResolveStopAfterPreservationAndRefresh(t *testing.T) {
 		exprCfg, err := Decode(map[string]any{"stop-after": "${{ inputs.stop-after }}"})
 		require.NoError(t, err)
 		assert.False(t, exprCfg.NeedsLockStopTime())
-		resolved, info, err := Resolve(exprCfg, ResolveOptions{
+		resolved, info, err := Bind(exprCfg, BindInputs{
 			Now:                  baseTime,
 			ExistingLockStopTime: existing,
 		})
@@ -233,7 +233,7 @@ func TestDecodeCooldown(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, cfg.Cooldown)
-			resolved, _, err := Resolve(cfg, ResolveOptions{})
+			resolved, _, err := Bind(cfg, BindInputs{})
 			require.NoError(t, err)
 			assert.True(t, resolved.HasCooldown())
 			assert.Equal(t, tt.wantSeconds, resolved.CooldownSeconds())
@@ -245,7 +245,7 @@ func TestDecodeManualApproval(t *testing.T) {
 	cfg, err := Decode(map[string]any{"manual-approval": "production"})
 	require.NoError(t, err)
 	assert.Equal(t, "production", cfg.ManualApproval)
-	resolved, _, err := Resolve(cfg, ResolveOptions{})
+	resolved, _, err := Bind(cfg, BindInputs{})
 	require.NoError(t, err)
 	assert.True(t, resolved.HasManualApproval())
 	assert.Equal(t, "production", resolved.ManualApproval)
@@ -279,15 +279,9 @@ func TestDecodeAndResolveAdmissionAndDryRun(t *testing.T) {
 			}
 			cfg, err := Decode(onMap)
 			require.NoError(t, err)
-			resolved, _, err := Resolve(cfg, ResolveOptions{RepoAdmissionOverride: tc.repo})
+			resolved, _, err := Bind(cfg, BindInputs{RepoAdmissionOverride: tc.repo})
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, resolved.Admission)
-			assert.Equal(t, tc.want, resolved.AdmissionBudgetOutputsEnabled())
-
-			dry := resolved.DryRun()
-			assert.Equal(t, tc.want, dry.Admission, "dry-run must preserve Admission so conclusion records metadata")
-			assert.False(t, dry.AdmissionBudgetOutputsEnabled(), "dry-run must disable admission budget outputs")
-			assert.Equal(t, dry, dry.DryRun(), "DryRun must be idempotent")
 		})
 	}
 

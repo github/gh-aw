@@ -221,6 +221,36 @@ func TestRequestContinuationAgentConfigCarriesRouteOnly(t *testing.T) {
 	require.NotContains(t, encoded, "summarize")
 }
 
+func TestWorkQueueDispatcherRebindsApprovalReads(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	path := filepath.Join(dir, "dispatcher.md")
+	writeContinuationWorkflow(t, dir, "dispatcher.md", "---\non: workflow_dispatch\nengine: claude\ntools:\n  work-queue: true\nsafe-outputs:\n  report-incomplete:\n    create-issue: false\n  dispatch-workflow:\n    workflows: [worker]\n---\nDispatch.\n")
+	writeWorker := func(route string) {
+		writeContinuationWorkflow(t, dir, "worker.md", "---\non: workflow_dispatch\ntools:\n  work-queue:\n    worker: true\nsafe-outputs:\n  request-continuation:\n    route: "+route+"\n---\nWork.\n")
+	}
+	writeWorker("issue")
+	c := NewCompiler(WithNoEmit(true))
+	c.gitRoot = root
+	data, err := c.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	first, err := c.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, lockJobs(t, first)["safe_outputs"]["permissions"], "issues")
+	require.False(t, data.SafeOutputs.workQueueApprovalReads)
+
+	writeWorker("workqueue")
+	reused, err := c.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.NotContains(t, lockJobs(t, reused)["safe_outputs"]["permissions"], "issues")
+	fresh, err := c.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	expected, err := c.CompileToYAML(fresh, path)
+	require.NoError(t, err)
+	require.Equal(t, expected, reused)
+}
+
 func TestWorkQueueWorkerContinuationRoute(t *testing.T) {
 	dir := t.TempDir()
 	writeContinuationWorkflow(t, dir, "shared.md", "---\nsafe-outputs:\n  request-continuation:\n    route: issue\n---\n")

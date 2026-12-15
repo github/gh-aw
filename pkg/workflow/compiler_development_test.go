@@ -57,7 +57,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 				Drive: &memory.DriveConfig{Drives: []memory.DriveEntry{{ID: "default"}}},
 			},
 			ModelPolicy: modelpolicy.Resolved{
-				AdaptiveRouting: true,
+				AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true},
 			},
 		},
 		Tools:       &Tools{GitHub: &GitHubToolConfig{}},
@@ -73,11 +73,11 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.False(t, result.Slices.Commands.Label.RemoveLabel)
 	assert.False(t, result.Slices.ActivationChecks.ReportBlockedVersionEnabled())
 	assert.True(t, result.Slices.ActivationChecks.UpdateCheckEnabled())
-	assert.False(t, result.Slices.ModelPolicy.AdaptiveRouting)
+	assert.False(t, result.Slices.ModelPolicy.AdaptiveSetting.Enabled)
 	assert.False(t, isWorkQueueEnabled(result))
 	assert.Empty(t, result.RunName)
 	assert.Equal(t, workQueueWorkerRunName, data.RunName)
-	assert.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
+	assert.True(t, data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
 	assert.True(t, result.Tools.GitHub.ReadOnly)
 	assert.True(t, templatableBoolIsTrue(result.SafeOutputs.Staged))
 	assert.True(t, result.Slices.Memory.Cache.Caches[0].RestoreOnly)

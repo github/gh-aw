@@ -71,7 +71,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 		Name: "Test Workflow",
 		Slices: FeatureSlices{
 			Commands:  commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
-			RunGating: rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"},
+			RunGating: rungating.Resolved{StopAfter: "2024-12-31T23:59:59Z"},
 		},
 	}
 
@@ -85,7 +85,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 		"Steps should include stop-time check")
 	assert.Contains(t, stepsStr, "GH_AW_STOP_TIME",
 		"Steps should include stop-time environment variable")
-	assert.Contains(t, stepsStr, workflowData.Slices.RunGating.StopTime,
+	assert.Contains(t, stepsStr, workflowData.Slices.RunGating.StopAfter,
 		"Steps should include the actual stop-time value")
 }
 
@@ -653,7 +653,7 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 		Slices: FeatureSlices{
 			Commands:           commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
 			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}},
-			RunGating:          rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"},
+			RunGating:          rungating.Resolved{StopAfter: "2024-12-31T23:59:59Z"},
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},

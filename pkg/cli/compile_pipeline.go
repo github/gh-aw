@@ -206,7 +206,7 @@ func (stage *compilePipelineStage) finishDirectory(ctx context.Context, gitRoot,
 
 	// Post-processing
 	if !config.NoEmit {
-		if err := runPostProcessingForDirectory(ctx, compiler, workflowDataList, config, workflowsDir, gitRoot, successCount, errorCount); err != nil {
+		if err := runPostProcessingForDirectory(ctx, compiler, workflowDataList, stage.policies, config, workflowsDir, gitRoot, successCount, errorCount); err != nil {
 			return workflowDataList, err
 		}
 	}

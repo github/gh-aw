@@ -15,22 +15,9 @@ import (
 func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T) {
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
-	data := []*WorkflowData{{
-		Slices: FeatureSlices{
-			WorkQueue: workqueueslice.Resolved{
-				Config: workqueueslice.Config{
-					Enabled: true,
-					Issues:  &workqueueslice.IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
-				},
-				PolicyResolved: true,
-				PolicyJSON:     `{"version":5}`,
-			},
-		},
-	}}
-
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      dir,
+		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}, PolicyJSON: `{"version":5}`}},
+		WorkflowDir:       dir,
 	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
 	require.NoError(t, err)
@@ -49,9 +36,6 @@ func TestGenerateWorkQueueEventWorkflowRemovesWhenIssueMirroringIsUnused(t *test
 	require.NoError(t, os.WriteFile(path, []byte("stale"), 0o600))
 
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkflowDataList: []*WorkflowData{{
-			Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
-		}},
 		WorkflowDir: dir,
 	}))
 	_, err := os.Stat(path)
@@ -61,16 +45,9 @@ func TestGenerateWorkQueueEventWorkflowRemovesWhenIssueMirroringIsUnused(t *test
 func TestGenerateWorkQueueEventWorkflowDoesNotSubscribeToWorkerCompletions(t *testing.T) {
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
-	worker := func(name string) *WorkflowData {
-		return &WorkflowData{Name: name, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
-	}
-	data := []*WorkflowData{worker("Zulu worker"), worker("Alpha worker"), worker("Alpha worker"), worker(workQueueEventWorkflowName),
-		worker("Daily AIC Consumption Report (Sentry + Grafana OTel)"), worker("Worker * + [special]"), nil,
-		{Name: "Observer", Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}},
-	}
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      dir,
+		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: `{"version":5}`}},
+		WorkflowDir:       dir,
 	}))
 	_, err := os.Stat(filepath.Join(dir, workQueueEventWorkflowFilename))
 	require.ErrorIs(t, err, os.ErrNotExist)
@@ -79,19 +56,9 @@ func TestGenerateWorkQueueEventWorkflowDoesNotSubscribeToWorkerCompletions(t *te
 func TestGenerateWorkQueueEventWorkflowSeparatesIssueAndRunEvents(t *testing.T) {
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
-	data := []*WorkflowData{{
-		Name: "Queue worker",
-		Slices: FeatureSlices{
-			WorkQueue: workqueueslice.FromConfig(workqueueslice.Config{
-				Enabled:           true,
-				RequireAssignment: true,
-				Issues:            &workqueueslice.IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
-			}, workqueueslice.ParseFacts{}),
-		},
-	}}
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      dir,
+		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}}},
+		WorkflowDir:       dir,
 	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
 	require.NoError(t, err)

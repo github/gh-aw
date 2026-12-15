@@ -925,7 +925,7 @@ Body.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err)
-	require.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
+	require.True(t, data.Slices.ModelPolicy.AdaptiveSetting.Enabled)
 	require.True(t, data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue)
 
 	lockYAML, err := compiler.CompileToYAML(data, testFile)
@@ -961,14 +961,14 @@ Body.
 	// including ARC/DinD path rewriting.
 	var nilSafeOutputs strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{
-		Slices: FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true}},
+		Slices: FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}}},
 	}, "", false)
 	assert.Contains(t, nilSafeOutputs.String(), "name: agent-output-fallback\n")
 
 	var arcDindAdaptive strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
 		Slices: FeatureSlices{
-			ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true},
+			ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
 			Runner:      runner.Config{Topology: runner.TopologyArcDind},
 		},
 	}, "", false)

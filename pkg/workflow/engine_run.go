@@ -157,7 +157,7 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		workflowCallNetworkAllowed: s.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
 		TimeoutMinutes:             data.TimeoutMinutes, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
 		ActionPinSourceVersions: data.ActionPinSourceVersions,
-		SkipQuestions:           s.SkipIfDecision.Questions, admissionOutputs: admissionBudgetOutputsEnabled(data),
+		SkipQuestions:           s.SkipIfDecision.Questions, admissionOutputs: data.Slices.RunGating.Admission,
 		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.SamplesEnabled(),
 		Slices: engineRunSlices{
 			ModelPolicy: s.ModelPolicy, Network: s.Network, Sandbox: s.Sandbox, Budgets: s.Budgets,
@@ -173,7 +173,7 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 	if data.engineCatalog != nil {
 		run.engineRegistry = data.engineCatalog.registry
 	}
-	run.Slices.ModelPolicy.AdaptiveRouting = adaptiveRoutingActive(data)
+	run.Slices.ModelPolicy.AdaptiveSetting.Enabled = adaptiveRoutingActive(data)
 	if expr := s.Budgets.EffectiveCreditExpression(); expr != "" {
 		run.creditExpression = expr
 	}
@@ -200,7 +200,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 	}
 	useSamples := effectiveSamplesFlag(data, pins.useSamples)
 	run.skipTimeoutHeadroom = useSamples
-	run.Slices.ModelPolicy.AdaptiveRouting = !useSamples && adaptiveRoutingActive(data)
+	run.Slices.ModelPolicy.AdaptiveSetting.Enabled = !useSamples && adaptiveRoutingActive(data)
 	run.Slices.Network = data.Slices.Network.Clone()
 	run.Slices.Sandbox = data.Slices.Sandbox.Clone()
 	run.SkipQuestions = slices.Clone(run.SkipQuestions)
@@ -298,7 +298,7 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 		EngineConfig:         &EngineConfig{ID: id},
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
-		ContainerPinMappings: maps.Clone(pins.containers), admissionOutputs: admissionBudgetOutputsEnabled(data),
+		ContainerPinMappings: maps.Clone(pins.containers), admissionOutputs: data.Slices.RunGating.Admission,
 		Slices: engineRunSlices{
 			Sandbox:     SandboxConfig{Agent: agent},
 			Network:     NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),

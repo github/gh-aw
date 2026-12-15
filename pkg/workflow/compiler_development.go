@@ -27,23 +27,26 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	if !c.activePolicy(data).DryRun {
 		return data
 	}
-	result := applyDryRunSemanticNarrowing(data)
+	result := c.applyDryRunSemanticNarrowing(data)
 	logDryRunWorkflowChanges(data, result)
 	return result
 }
 
 // applyDryRunSemanticNarrowing applies all feature-slice dry-run narrowings and
 // value-copy restrictions in one pure pass without mutating data.
-func applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowData {
+func (c *Compiler) applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowData {
 	result := *data
 	result.Slices.TriggerAccess = data.Slices.TriggerAccess.DryRun()
 	result.Slices.Commands = data.Slices.Commands.DryRun()
 	result.Slices.ActivationChecks = data.Slices.ActivationChecks.DryRun()
-	result.Slices.ModelPolicy = data.Slices.ModelPolicy.DryRun()
+	result.Slices.ModelPolicy.AdaptiveSetting.Enabled = false
 	result.Slices.Memory = data.Slices.Memory.DryRun()
 	result.Slices.Experiments = data.Slices.Experiments.DryRun()
 	applyDryRunWorkQueue(&result)
-	result.Slices.Observability = data.Slices.Observability.DryRun()
+	result.Slices.Observability = c.compileState.features.telemetry
+	if !c.compileState.active {
+		result.Slices.Observability = data.Slices.Observability.DryRun()
+	}
 	result.Slices.ActivationFeedback = data.Slices.ActivationFeedback.DryRun()
 	result.Slices.RunGating = data.Slices.RunGating.DryRun()
 	applyDryRunDailyAICredits(&result, data)
