@@ -1,14 +1,14 @@
 {
   "workflow": {
     "path": "workflow.md",
-    "frontmatter": "engine: copilot\nimports:\n  - shared/graders.md\n  - uses: \".github/workflows/shared/repository.md#shared\"\n  - uses: \"/.agents/planner.md\"",
+    "frontmatter": "engine: copilot\nimports:\n  - shared/graders.md # direct import\n  - uses: \".github/workflows/shared/repository.md#shared\" # section import\n  - uses: \"/.agents/planner.md\"",
     "body": "Main workflow"
   },
   "imports": [
     {
       "path": "shared/graders.md",
       "importPath": "shared/graders.md",
-      "frontmatter": "imports:\n  - shared/graders/recurrence-determinism.md\n  - ./sibling.md\n  - bare.md\n  - uses: \"/.github/workflows/shared/nested-repository.md\"",
+      "frontmatter": "imports:\n  - shared/graders/recurrence-determinism.md # nested import\n  - ./sibling.md\n  - bare.md\n  - uses: '/.github/workflows/shared/nested-repository.md' # quoted nested import",
       "body": "Shared graders"
     },
     {

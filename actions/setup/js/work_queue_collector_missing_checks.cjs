@@ -19,10 +19,9 @@ function registerTests({ describe, it }) {
       const cachedCollector = require.cache[collectorPath];
       const previousCore = global.core;
       const previousContext = global.context;
-      const exists = fs.existsSync;
-      const readdir = fs.readdirSync;
       try {
         fs.mkdirSync(root, { recursive: true });
+        fs.writeFileSync(path.join(root, "aw-existing.patch"), "patch");
         constantsModule.exports = { ...constants, TMP_GH_AW_PATH: root };
         delete require.cache[collectorPath];
         process.env.RUNNER_TEMP = root;
@@ -38,13 +37,6 @@ function registerTests({ describe, it }) {
             throw new Error("Missing-output fixture has no trigger issue");
           },
         };
-        fs.existsSync = filename => {
-          if (filename === "/tmp/gh-aw") return true;
-          return exists(filename);
-        };
-        fs.readdirSync = new Proxy(readdir, {
-          apply: (target, receiver, args) => (args[0] === "/tmp/gh-aw" ? ["aw-existing.patch"] : Reflect.apply(target, receiver, args)),
-        });
         const { main } = require(collectorPath);
         for (const present of [false, true]) {
           const outputs = new Map();
@@ -58,8 +50,6 @@ function registerTests({ describe, it }) {
           assert.equal(JSON.parse(outputs.get("output")).items[0].type, "report_incomplete");
         }
       } finally {
-        fs.existsSync = exists;
-        fs.readdirSync = readdir;
         constantsModule.exports = constants;
         if (cachedCollector) require.cache[collectorPath] = cachedCollector;
         else delete require.cache[collectorPath];
