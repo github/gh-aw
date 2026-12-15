@@ -108,7 +108,7 @@ func NewCompiler(opts ...CompilerOption) *Compiler {
 		c.baseCatalog = NewEngineCatalog(NewEngineRegistry())
 	}
 	c.workflowRun = c.newWorkflowRun(nil)
-	c.actionMode = c.compilerBuild.detectActionMode(lookupProcessEnv)
+	c.actionMode = c.detectActionMode(lookupProcessEnv)
 
 	logTypes.Printf("Created compiler: version=%s, actionMode=%s, skipValidation=%t, strictMode=%t", c.version, c.actionMode, c.skipValidation, c.strictMode)
 
