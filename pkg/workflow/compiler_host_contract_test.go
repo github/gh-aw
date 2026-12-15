@@ -52,7 +52,9 @@ func TestCompilerHostServices(t *testing.T) {
 	catalog.Register(&EngineDefinition{ID: "host-engine", RuntimeID: "copilot"})
 	catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: engine.GetID()})
 	first := NewCompiler(WithVersion("v1.2.3"), WithDefaultGHHost("ghe.example.com"), WithEngineCatalog(catalog))
-	second := NewCompiler(WithVersion("v4.5.6"), WithDefaultGHHost("github.com"), WithEngineCatalog(catalog))
+	publicHost := "github.com"
+	second := NewFileCompiler(CompilerOptions{Version: "v4.5.6", DefaultGHHost: &publicHost, EngineCatalog: catalog})
+	publicHost = "later.example.com"
 	catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: "claude"})
 	require.NoError(t, registry.Register(newConfigRenderingEngine(nil)))
 	SetIsRelease(false)
