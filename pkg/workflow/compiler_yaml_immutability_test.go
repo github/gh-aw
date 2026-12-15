@@ -200,8 +200,7 @@ Check dynamic secret handling.
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
 		_, _, _, err = compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
-		require.Error(t, err)
-		assert.ErrorContains(t, err, "explicitly declared on.workflow_call.secrets")
+		require.ErrorContains(t, err, "explicitly declared on.workflow_call.secrets")
 		assert.Equal(t, before, snapshotWorkflowData(data), "failed YAML emission must not mutate WorkflowData")
 	})
 
@@ -437,7 +436,7 @@ Update repository and create a pull request.
 		assert.Equal(t, before, snapshotWorkflowData(data))
 		assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
 		execIdx := strings.Index(yamlContent, "id: agentic_execution")
-		require.Greater(t, execIdx, 0)
+		require.Positive(t, execIdx)
 		execTail := yamlContent[execIdx:]
 		assert.Contains(t, execTail, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")
 		assert.Contains(t, execTail, "GH_AW_INPUT_REPO: ${{ inputs.repo }}")
