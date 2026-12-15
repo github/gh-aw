@@ -353,6 +353,7 @@ func TestDevelopmentDetectionFlagDeprecationIsAdvisory(t *testing.T) {
 			compiler := createAndConfigureCompiler(config, 1)
 			require.NoError(t, compiler.CompileWorkflow(source), "flag=%s imported=%t", flag, imported)
 			require.Equal(t, 1, compiler.BatchReport().LowSeverityWarnings)
+			require.Equal(t, 1, compiler.BatchReport().WarningCount, "the deprecation must be reported only once")
 			stats := &CompilationStats{Total: 1, Succeeded: 1, Warnings: compiler.BatchReport().WarningCount}
 			results := []ValidationResult{{Workflow: source, Valid: true}}
 			require.NoError(t, enforceDevelopmentDiagnostics(config, compiler.BatchReport(), stats, &results))

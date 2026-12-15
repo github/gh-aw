@@ -40,7 +40,6 @@ func (r engineRoutingPolicy) nativeProvider() LLMProvider {
 }
 
 type engineDetectionPolicy struct {
-	inlineFallback  string
 	standardCLI     bool
 	rejectCommand   bool
 	cliModel        bool
@@ -102,7 +101,7 @@ var builtinEnginePolicies = map[string]builtinEnginePolicy{
 		harness: "shell_harness.cjs", displayModel: constants.AgentDefaultModel,
 		routing: engineRoutingPolicy{defaultProvider: LLMProviderGitHub, configuredEndpoint: piConfiguredModelEndpoint, modelConfig: true},
 		detection: engineDetectionPolicy{
-			inlineFallback: defaultThreatDetectionEngineID, standardCLI: true,
+			standardCLI: true,
 			coreSecrets: NewPiEngine().GetSupportedEnvVarKeys(),
 			configure:   configurePiDetection,
 		},

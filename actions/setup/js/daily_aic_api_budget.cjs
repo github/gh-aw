@@ -100,7 +100,16 @@ async function withQuotaResetRecovery(operation, { now = Date.now, sleep = delay
 function createAPIBudget(reserve = 100) {
   let requests = 0;
   let latest = {};
+  let quotaStop;
+  let stopNewRequestsOnQuota = false;
   const budget = {
+    beginConcurrentScan() {
+      quotaStop = undefined;
+      stopNewRequestsOnQuota = true;
+    },
+    get quotaStop() {
+      return quotaStop;
+    },
     observe(response, cause = undefined) {
       requests++;
       latest = safeResponseHeaders(response.headers);
@@ -114,6 +123,7 @@ function createAPIBudget(reserve = 100) {
         if (reserveStopped) RESERVE_STOPS.add(error);
         const diagnostic = getGitHubAPIDiagnostic(error);
         if (diagnostic) error.message += `: ${diagnostic.message}`;
+        quotaStop ??= error;
         throw error;
       }
     },
@@ -123,6 +133,7 @@ function createAPIBudget(reserve = 100) {
       }
       const operationName = readOperation ?? "unknown";
       for (let attempt = 0; ; attempt++) {
+        if (stopNewRequestsOnQuota && quotaStop) throw quotaStop;
         try {
           let response;
           try {
@@ -140,6 +151,7 @@ function createAPIBudget(reserve = 100) {
           }
           return response;
         } catch (error) {
+          if (isQuotaError(error)) quotaStop ??= error;
           const transient = isTransientError(error);
           const status = getErrorStatus(error) || null;
           if (attempt >= 2 || !transient) {

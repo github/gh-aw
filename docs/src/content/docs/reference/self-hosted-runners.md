@@ -120,10 +120,9 @@ For a complete ARC DinD setup walkthrough for the gh-aw Copilot engine, see [How
 Actions Runner Controller (ARC) deployments that use a Docker-in-Docker sidecar split the runner container and the Docker daemon container across separate filesystems.
 
 Set `runner.topology: arc-dind` in workflow frontmatter for this environment.
-Compiled workflows emit a runtime probe that inspects `DOCKER_HOST`.
-Any `tcp://` endpoint (for example `tcp://localhost:2375`, `tcp://dind:2375`, or `tcp://172.30.0.5:2375`) is treated as ARC DinD, so ensure `DOCKER_HOST` points to the DinD daemon for that runner pod.
+This topology supports both the ARC chart's default `DOCKER_HOST=unix:///var/run/docker.sock` and custom `tcp://` endpoints such as `tcp://localhost:2375`. A Unix socket alone does not select the ARC DinD topology.
 
-With ARC DinD handling enabled, AWF receives `--docker-host`, shared-work sysroot staging is applied, and chroot config patching is enabled. The runtime no longer uses `--docker-host-path-prefix`.
+With this topology, shared-volume staging and chroot configuration apply to either endpoint. The compiled workflow passes `--docker-host` to AWF only for TCP endpoints. It does not use `--docker-host-path-prefix`.
 
 ### Docker socket override for split-daemon topologies
 

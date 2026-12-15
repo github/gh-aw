@@ -1,7 +1,7 @@
 # Security Architecture Specification Validation
 
 **Document**: Validation of `security-architecture-spec.md` against compiled `.lock.yml` files  
-**Date**: December 3, 2026 (status update only)<br>
+**Date**: December 15, 2026 (status update only)<br>
 **Last completed full revalidation**: 2026-11-08
 **Last completed targeted formal revalidation**: RS-05a authorization model / 2026-11-09
 **Current compiled-lock structure check**: 2026-11-29
@@ -453,11 +453,11 @@ The network-isolation claims now have concrete code and compiled-workflow eviden
 Sandbox isolation was previously undocumented in this report; representative compiled-workflow evidence is now recorded:
 
 - **T-SI-001 / T-SI-004**: `actions/setup/js/patch_awf_chroot_config.cjs` injects a `chroot` block into `awf-config.json` with explicit `binariesSourcePath` and runtime identity (`user`, `uid`, `gid`, `home`).
-- **T-SI-002 / T-SI-003 / T-SI-005**: `.github/workflows/portfolio-analyst.lock.yml` patches the AWF config when `DOCKER_HOST` points at a TCP daemon, then launches AWF with read-only mounts, `--env-all`, and explicit `--exclude-env` filters for sensitive tokens. The same compiled invocation passes the Docker endpoint via `--docker-host` rather than mounting `/var/run/docker.sock` into the sandbox.
-- **T-SI-006**: the compiled AWF command mounts only the staged `${RUNNER_TEMP}/gh-aw` tool/config tree and passes MCP configuration through that sandboxed mount, rather than exposing arbitrary host state to the agent container.
+- **T-SI-002 / T-SI-003 / T-SI-005**: For `runner.topology: arc-dind`, AWF chroot/sysroot configuration is activated independently of `DOCKER_HOST`. This supports the ARC chart default `unix:///var/run/docker.sock` and custom `tcp://` endpoints. `--docker-host` is emitted only for TCP endpoints. Non-ARC topologies retain TCP-probe-based behavior. The compiled AWF invocation continues to use read-only mounts, `--env-all`, and explicit `--exclude-env` filters for sensitive tokens.
+- **T-SI-006**: The compiled AWF command mounts the staged `${RUNNER_TEMP}/gh-aw` tool/config tree and passes MCP configuration through that sandboxed mount. Built-in and custom engine commands export `GH_AW_PROMPT` to the shared `${RUNNER_TEMP}/gh-aw/aw-prompts/prompt.txt` path inside the AWF chroot; existing tests cover prompt-path rewriting and engine prompt access.
 - **T-SI-007**: the representative detection job uses a separate AWF invocation (including the same chroot patch path) even when host access is explicitly enabled for detection, showing that sandboxing and network policy remain composed controls rather than mutually exclusive modes.
 
-**Status**: ⚠️ **PARTIALLY EVIDENCED** — compiled lock-file and runtime-script evidence now cover all T-SI identifiers at least partially, but this report still lacks a direct runtime probe demonstrating host/socket invisibility from inside the sandbox.
+**Status**: ⚠️ **PARTIALLY EVIDENCED** — compiled lock-file, runtime-script, and test evidence cover topology-aware AWF chroot/sysroot activation, endpoint-specific Docker-host handling, environment filtering, shared prompt staging, MCP/tool mounts, and composed sandbox/firewall operation. This report still lacks a direct runtime probe demonstrating host/socket invisibility from inside the sandbox.
 
 ---
 
@@ -626,7 +626,7 @@ The categories and test-ID ranges below were checked against `security-architect
 | Output Isolation | T-OI-001 to T-OI-007 | ✅ EVIDENCED | OI-01/OI-06 remain verified, and §8a now adds dedicated evidence for T-OI-003 through T-OI-007 (type coverage, validation rules, token precedence, secret-expression handling, and write-job isolation) |
 | Network Isolation | T-NI-001 to T-NI-009 | ✅ EVIDENCED | §8 and §8b now cover AWF installation, ecosystem/domain validation, protocol filtering, blocked-domain precedence, MCP sandbox routing, and allowlist-driven content sanitization |
 | Permission Management | T-PM-001 to T-PM-007 | ⚠️ PARTIALLY EVIDENCED | PM-01/PM-02 (permission defaults), PM-08 (fork protection), PM-10/PM-11 (RBAC) verified; T-PM-003 (strict mode), T-PM-005 (repository validation for `workflow_run`), T-PM-007 (token validation) lack dedicated evidence entries |
-| Sandbox Isolation | T-SI-001 to T-SI-007 | ⚠️ PARTIALLY EVIDENCED | §8c adds compiled-workflow and runtime-script evidence for AWF chrooting, docker-host indirection, environment filtering, MCP/tool mounts, and composed sandbox/firewall operation; direct runtime host-visibility proof remains outstanding. The former issue reference is closed; no current open tracking issue is asserted. |
+| Sandbox Isolation | T-SI-001 to T-SI-007 | ⚠️ PARTIALLY EVIDENCED | §8c documents topology-aware AWF chroot/sysroot activation for explicit ARC/DinD runners, TCP-only `--docker-host` emission, non-ARC TCP-probe behavior, environment filtering, shared prompt staging, MCP/tool mounts, and composed sandbox/firewall operation; direct runtime host/socket-visibility proof remains outstanding. The former issue reference is closed; no current open tracking issue is asserted. |
 | Threat Detection | T-TD-001 to T-TD-007 | ⚠️ PARTIALLY EVIDENCED | TD-01 (automatic threat detection) verified via `detection:` job; T-TD-002 (prompt injection), T-TD-003 (secret leaks), T-TD-004 (malicious patches), T-TD-005 (custom prompt), T-TD-006 (engine override), T-TD-007 (workflow failure on detection) lack dedicated evidence entries |
 | Compilation-Time Security | T-CS-001 to T-CS-006, T-SG07-001, T-SG07-002 | ✅ EVIDENCED | T-CS-001 via `TestFormalCS001_SchemaValidationRejectsUnknownField`; T-CS-002 via `TestFormalCS002_ExpressionSafetyRejectsUnauthorizedExpression`; T-CS-003 via `TestFormalSG02_AgentJobHasNoWritePermissions`; T-CS-004 via `TestFormal_P9_CompilationValidatesBeforeEmit`; T-CS-005 via CS-10 evidence in §10; T-CS-006 via `TestStrictModeDeprecatedFields`; T-SG07-001/T-SG07-002 via `TestFormalSG07_FailSecureOnSecurityError` and `TestFormal_P9_CompilationValidatesBeforeEmit`. |
 | Runtime Security | T-RS-001 to T-RS-011 | ✅ EVIDENCED | RS-01/RS-02 (timestamp validation) and RS-16 to RS-22 (concurrency control) remain evidenced; RS-05 (`workflow_run` repository validation) evidenced in §7a; RS-05a (`workflow_dispatch` + `aw_context` PR checkout and same-repository bot branch events) evidenced in §7b; T-RS-003 via `TestFormalRS003_WorkflowRunRepositoryValidation`; T-RS-004 via `TestFormalRS004_RuntimeRoleValidation`; T-RS-005 via `TestFormalRS005_RuntimeTokenValidation`; T-RS-006 via `TestFormalRS006_AWFNetworkPolicyValidation`; T-RS-007 via `TestFormalRS007_MCPNetworkPolicyValidation`; T-RS-008 via `TestFormalRS008_OutputTargetValidation`. |
@@ -636,7 +636,7 @@ The categories and test-ID ranges below were checked against `security-architect
 
 The following test categories require dedicated evidence entries to achieve full coverage in this validation document:
 
-1. **Sandbox Isolation (T-SI-001 to T-SI-007)** — Reduced from full gap to partial evidence in §8c. Remaining work is a direct runtime probe for host/socket visibility from inside the AWF sandbox; the previous tracking issue is closed and no current open issue is recorded.
+1. **Sandbox Isolation (T-SI-001 to T-SI-007)** — Reduced from full gap to partial evidence in §8c. Remaining work is a direct runtime probe for host/socket visibility from inside the AWF sandbox; topology-specific ARC/DinD and non-ARC endpoint behavior is now distinguished, and shared prompt staging is evidenced by existing tests.
 2. **Threat Detection (T-TD-002 to T-TD-007)** — Partial evidence. Only TD-01 (job presence) verified; detection capability assertions remain unverified in this report.
 
 Maintainers SHOULD address remaining gaps in order of risk: the residual sandbox-runtime probe, then threat-detection capability evidence.
@@ -711,6 +711,11 @@ The specification provides an accurate formalization of the security architectur
 **Targeted topology revalidation (2026-11-29)**: The generated security-review lock has eight top-level jobs. `admission` is a step in `activation`, not a job. This corrects the former topology table only; the versioned evidence statuses above remain unchanged.
 
 ## Change Log
+
+### 2026-12-15
+
+- **Fixed**: Corrected §8c sandbox evidence to distinguish explicit `runner.topology: arc-dind` chroot/sysroot activation from non-ARC TCP-probe behavior and to restrict `--docker-host` evidence to TCP endpoints.
+- **Added**: Documented shared `GH_AW_PROMPT` staging inside the AWF chroot, supported by existing prompt-path and engine-access tests.
 
 ### 2026-11-29
 

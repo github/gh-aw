@@ -115,13 +115,15 @@ func TestCompileParallelReplay(t *testing.T) {
 		require.NoError(t, os.WriteFile(target, []byte("on: push\n"), 0o644))
 		var results []ValidationResult
 		config := CompileConfig{Workers: workers, Validate: true, JSONOutput: true, ExplicitBoolFlags: map[string]bool{"validate": true}}
-		advisories := workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
-			return nil, nil
-		})
-		compiler := workflow.NewFileCompiler(workflow.CompilerOptions{
-			Validate: true, Lint: true, BatchMode: true, Quiet: true, ActionAdvisoryChecker: advisories,
-		})
-		stage := compilePipelineStage{compiler: compiler, config: config, stats: &CompilationStats{}, results: &results}
+		options := workflow.CompilerOptions{
+			Validate: true, Lint: true, BatchMode: true, Quiet: true,
+			ActionMode: compileActionMode(config.ActionMode, config.ActionTag),
+			ActionAdvisoryChecker: workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
+				return nil, nil
+			}),
+		}
+		setupRepositoryContext(&options, config)
+		stage := compilePipelineStage{compiler: workflow.NewFileCompiler(options), config: config, stats: &CompilationStats{}, results: &results}
 		require.NoError(t, stage.compile(t.Context(), files, false))
 		require.Len(t, results, len(files))
 		require.Equal(t, 3, stage.successes)
@@ -186,14 +188,15 @@ func TestCompileParallelCancellation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	var calls atomic.Int32
-	validate := func(*workflow.WorkflowData) []string {
-		if calls.Add(1) == 2 {
-			cancel()
+	compiler := workflow.NewCompiler(func(options *workflow.CompilerOptions) {
+		options.ConfiguredModelValidator = func(*workflow.WorkflowData) []string {
+			if calls.Add(1) == 2 {
+				cancel()
+			}
+			<-ctx.Done()
+			return nil
 		}
-		<-ctx.Done()
-		return nil
-	}
-	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{ConfiguredModelValidator: validate})
+	})
 	var results []ValidationResult
 	stage := compilePipelineStage{compiler: compiler, config: CompileConfig{Workers: 2}, stats: &CompilationStats{}, results: &results}
 	require.ErrorIs(t, stage.compile(ctx, files, false), context.Canceled)
@@ -216,20 +219,21 @@ func TestCompileParallelExclusions(t *testing.T) {
 		}
 		var results []ValidationResult
 		var calls atomic.Int32
-		validate := func(*workflow.WorkflowData) []string {
-			if calls.Add(1) == 2 {
-				assert.Len(t, results, 1)
-				if !explicit {
-					data, err := os.ReadFile(config.MCPProgressFile)
-					assert.NoError(t, err)
-					var partial []ValidationResult
-					assert.NoError(t, json.Unmarshal(data, &partial))
-					assert.Len(t, partial, 1)
+		compiler := workflow.NewCompiler(func(options *workflow.CompilerOptions) {
+			options.ConfiguredModelValidator = func(*workflow.WorkflowData) []string {
+				if calls.Add(1) == 2 {
+					assert.Len(t, results, 1)
+					if !explicit {
+						data, err := os.ReadFile(config.MCPProgressFile)
+						assert.NoError(t, err)
+						var partial []ValidationResult
+						assert.NoError(t, json.Unmarshal(data, &partial))
+						assert.Len(t, partial, 1)
+					}
 				}
+				return nil
 			}
-			return nil
-		}
-		compiler := workflow.NewFileCompiler(workflow.CompilerOptions{ConfiguredModelValidator: validate})
+		})
 		stage := compilePipelineStage{compiler: compiler, config: config, stats: &CompilationStats{}, results: &results}
 		require.NoError(t, stage.compile(t.Context(), input, explicit))
 		require.Equal(t, int32(2), calls.Load())

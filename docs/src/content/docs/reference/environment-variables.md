@@ -269,7 +269,7 @@ OTLP metrics are on by default when configured. Set `default_otel_metrics: false
 | `GH_AW_MODEL_DETECTION_CLAUDE` | Anthropic Claude |
 | `GH_AW_MODEL_DETECTION_CODEX` | OpenAI Codex |
 
-For inline and bundled detection, an explicit `safe-outputs.threat-detection.engine.model` overrides the inherited workflow model. Otherwise, detection resolves in this order: compile-time `GH_AW_DEFAULT_DETECTION_MODEL`, then `vars.GH_AW_MODEL_DETECTION_<ENGINE>`, then `vars.GH_AW_DEFAULT_MODEL_<ENGINE>`, then the engine's built-in detection default. The detection engine can differ from the main engine, and these variables follow it.
+For bundled detection, an explicit `safe-outputs.threat-detection.model` overrides the compatible inherited workflow model. When neither supplies a model, detection defaults resolve in this order: compile-time `GH_AW_DEFAULT_DETECTION_MODEL`, then `vars.GH_AW_MODEL_DETECTION_<ENGINE>`, then `vars.GH_AW_DEFAULT_MODEL_<ENGINE>`, then the engine's built-in detection default. The detection engine can differ from the main engine, and these variables follow it.
 
 Claude and Codex have no engine-specific detection default, so they use the firewall's `detection` alias. That alias is resolved at runtime and is not pinned. Copilot's built-in fallback is cost-optimized (currently a mini model). To pin a specific model, set an explicit detection model or a model override variable. This does not change the [threat detection failure policy](/gh-aw/reference/threat-detection/).
 
