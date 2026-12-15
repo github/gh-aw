@@ -302,12 +302,11 @@ func buildPreActivationJobOutputs(data *WorkflowData, activatedExpression string
 }
 
 func (c *Compiler) buildPreActivationBaseIfCondition(data *WorkflowData) string {
-	// Pre-activation job uses the user's original if condition (data.If).
-	// The workflow_run safety check is NOT applied here - it's only on the activation job.
-	// Don't include conditions that reference custom job outputs (those belong on the agent job).
-	// Also don't include conditions that reference pre_activation outputs - those are outputs of this
-	// very job and can only be evaluated by downstream jobs (activation, agent).
-	if c.referencesCustomJobOutputs(data.If, data.Jobs) || referencesPreActivationOutputs(data.If) {
+	// Only the independent trigger filter can run before this job produces its outputs.
+	if referencesPreActivationOutputs(data.If) {
+		return data.Triggers.workflowRunFilter
+	}
+	if c.referencesCustomJobOutputs(data.If, data.Jobs) {
 		return ""
 	}
 	return data.If

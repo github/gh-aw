@@ -23,11 +23,12 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	workflowData.RunName = c.extractTopLevelYAMLSection(frontmatter, "run-name")
 	workflowData.Env = c.extractTopLevelYAMLSection(frontmatter, "env")
 
-	ifCondition, err := c.extractIfCondition(frontmatter)
+	ifCondition, conclusionCondition, err := c.extractIfCondition(frontmatter)
 	if err != nil {
 		return err
 	}
 	workflowData.If = ifCondition
+	workflowData.Triggers.workflowRunFilter = conclusionCondition
 
 	workflowData.RunsOn = c.extractTopLevelYAMLSection(frontmatter, "runs-on")
 	if runsOn, ok := frontmatter["runs-on"]; ok {

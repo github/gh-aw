@@ -286,7 +286,7 @@ func TestExtractIfConditionMergesWorkflowRunConclusion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			got, err := compiler.extractIfCondition(tt.frontmatter)
+			got, _, err := compiler.extractIfCondition(tt.frontmatter)
 			if tt.wantErr {
 				assert.Error(t, err, "should propagate error for invalid conclusion value")
 				return
