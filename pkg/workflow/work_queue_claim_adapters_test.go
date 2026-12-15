@@ -92,6 +92,8 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 		},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
+	data.Slices.WorkQueue.PolicyResolved = true
+	data.Slices.WorkQueue.PolicyJSON = `{"version":5}`
 	compiler := NewCompiler()
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
 	require.NoError(t, err)
@@ -136,8 +138,39 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 				preparationEnv = step.Env
 			}
 		}
+		require.Equal(t, data.Slices.WorkQueue.PolicyJSON, preparationEnv["GH_AW_WORK_QUEUE_POLICY"])
 		require.Equal(t, "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}", preparationEnv["GH_AW_AGENT_OUTPUT"], "Claim adapter preparer must load the downloaded assignment-level agent output")
 	}
+	staged := TemplatableBool("true")
+	data.SafeOutputs.Jobs["custom"].Staged = &staged
+	configuration, err := json.Marshal(adapter)
+	require.NoError(t, err)
+	stagedJob, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
+	require.NoError(t, err)
+	require.Equal(t, `"true"`, stagedJob.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
+	data.SafeOutputs.Jobs["custom"].Staged = nil
+
+	data.Slices.WorkQueue.PolicyJSON = `{"workers":["` + strings.Repeat("x", 7000) + `","` + strings.Repeat("y", 7000) + `","` + strings.Repeat("z", 7000) + `"]}`
+	require.Greater(t, len(data.Slices.WorkQueue.PolicyJSON), workQueuePolicyChunkBytes)
+	largePolicyJob, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
+	require.NoError(t, err)
+	var largePolicyCompiled struct {
+		Steps []struct {
+			ID  string
+			Env map[string]string
+		}
+	}
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(largePolicyJob.Steps, "")), &largePolicyCompiled))
+	var largePolicyEnv map[string]string
+	for _, step := range largePolicyCompiled.Steps {
+		if step.ID == "claim_adapter_context" {
+			largePolicyEnv = step.Env
+		}
+	}
+	require.Equal(t, "2", largePolicyEnv["GH_AW_WORK_QUEUE_POLICY_PARTS"])
+	require.Equal(t, data.Slices.WorkQueue.PolicyJSON, largePolicyEnv["GH_AW_WORK_QUEUE_POLICY_0"]+largePolicyEnv["GH_AW_WORK_QUEUE_POLICY_1"])
+	require.NotContains(t, largePolicyEnv, "GH_AW_WORK_QUEUE_POLICY")
+
 	data.SafeOutputs.Jobs["custom"].Permissions = map[string]string{"contents": "write"}
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "cannot obtain")
 	data.SafeOutputs.Jobs["custom"].Permissions = nil

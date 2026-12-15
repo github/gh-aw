@@ -662,6 +662,18 @@ describe("manager prepared authorization boundary", () => {
     expect(buildSafeOutputExecutions(results, true)[0]).toMatchObject({ status: "failed", staged: true });
   });
 
+  it("suppresses live effects for a staged prepared Claim adapter without authorization", async () => {
+    vi.stubEnv("GH_AW_CLAIM_ADAPTER_STAGED", "true");
+    const execute = vi.fn().mockResolvedValue({ success: true });
+    vi.spyOn(nativeModule, "main").mockResolvedValue(execute);
+    const authorize = deny();
+    const handlers = await loadHandlers({ create_issue: {} });
+    const { results } = await processMessages(handlers, [{ type: "create_issue", title: "Prepared preview" }]);
+    expect(execute).not.toHaveBeenCalled();
+    expect(authorize).not.toHaveBeenCalled();
+    expect(results[0]).toMatchObject({ success: true, staged: true });
+  });
+
   it("preserves threat-detection policy before preparing a staged custom preview", async () => {
     vi.stubEnv("GH_AW_SAFE_OUTPUT_SCRIPTS", JSON.stringify({ protected: "protected.cjs" }));
     vi.stubEnv("GH_AW_DETECTION_CONCLUSION", "failure");
