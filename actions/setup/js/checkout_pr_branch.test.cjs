@@ -228,6 +228,9 @@ If the pull request is still open, verify that:
       if (module === "./error_codes.cjs") {
         return require("./error_codes.cjs");
       }
+      if (module === "./constants.cjs") {
+        return require("./constants.cjs");
+      }
       if (module === "./diagnostic_sanitization.cjs") {
         return require("./diagnostic_sanitization.cjs");
       }

@@ -67,6 +67,7 @@ type CompileConfig struct {
 	dryRunReport              *DryRunCompileReport
 	dryRunBaseline            *dryRunScannerBaseline
 	dryRunWorkflowDir         string
+	actionlintStats           *ActionlintStats
 
 	// ExplicitBoolFlags records user-supplied flags, including false, separately from omitted defaults.
 	ExplicitBoolFlags map[string]bool

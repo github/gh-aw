@@ -2052,7 +2052,7 @@ create-pull-request:
   reviewers: [user1, copilot]    # Auto-request reviewers
   labels: [automated]            # Auto-apply labels
   preserve-branch-name: false    # Keep agent branch name verbatim (no random salt suffix)
-  recreate-ref: false            # When preserve-branch-name and remote branch exists, force-delete and recreate the remote ref
+  recreate-ref: false            # When preserve-branch-name and remote branch exists, replace the remote ref in place
 ```
 
 **Asset Upload Extensions**:
@@ -3257,7 +3257,8 @@ safe-outputs:
    |---|---|---|
    | `false` (default) | n/a | Append random hex suffix to local branch name and continue |
    | `true` | `false` (default) | Surface `push_failed`; caller falls back (e.g. opens an issue when `fallback-as-issue: true`) |
-   | `true` | `true` | Force-delete the existing remote ref via `DELETE /repos/{owner}/{repo}/git/refs/heads/{branch}` and let the subsequent push recreate it from the agent's local HEAD (force-push semantics). Concurrent-deletion 422 responses with "Reference does not exist" are treated as success. |
+   | `true` | `true` | Replace the remote ref without deleting it, only if it still points to the observed commit. Signed commits are replayed on a temporary branch before an atomic ref update; unsigned pushes use an explicit Git lease. Validation or push refusal leaves the existing ref unchanged. |
+   Before replacement, the handler checks for open pull requests using the head repository and branch. It refuses replacement if another base uses the branch, the matching pull request does not satisfy the configured draft policy, or review safeguards cannot be verified. When independent review is required, existing auto-merge or retained approvals prevent replacement. Protected-file issue fallback uses the artifact instead of replacing an existing branch. After a successful replacement, reuse updates the pull request title and body. Policy checks and ref publication are not atomic; concurrent pull request changes can occur between them.
 8. **Distinct Upstream and Head Repositories**: `target-repo` identifies the upstream repository that receives the pull request and owns the base branch. `head-repo`, when configured, identifies the repository that receives the pushed branch. When `head-repo` is omitted, the head repository defaults to `target-repo`.
 9. **Owner-Qualified Head Reference**: When `head-repo` differs from `target-repo`, the created pull request MUST use an owner-qualified head reference identifying the head repository owner and pushed branch. Unqualified same-name branch references MUST NOT be used in fork-backed mode.
 10. **Ephemeral Fork Branch Model**: When `head-repo` differs from `target-repo`, implementations SHOULD create or refresh an ephemeral branch in `head-repo` from the resolved upstream base SHA, apply the agent changes, and open the pull request back to the upstream base. Implementations MAY support explicit synchronization of that ephemeral branch with a newer upstream base, but implicit reuse of arbitrary pre-existing fork branches MUST NOT occur.
@@ -3290,7 +3291,7 @@ safe-outputs:
 - `head-github-app`: Optional GitHub App configuration to mint an ephemeral credential for `head-repo` branch writes at runtime. When `head-github-app` is configured, the minted token takes precedence over `head-github-token`. The app installation MUST have `contents: write` on `head-repo`
 - `allow-full-history-fetch`: Literal boolean, default `false`, independently scoped to this handler. Permits potentially unbounded bundle prerequisite recovery; does not enable downloads for optional validation baselines.
 - `preserve-branch-name`: When `true`, use the agent-supplied branch name verbatim without appending a random salt suffix (default: `false`)
-- `recreate-ref`: When `true` (and `preserve-branch-name: true`), allows the handler to force-delete an existing remote branch ref and recreate it from the agent's local HEAD on collision. When `false` (default), an existing remote branch under `preserve-branch-name: true` causes a fallback rather than overwriting the remote ref. Has no effect when `preserve-branch-name: false`. (default: `false`)
+- `recreate-ref`: When `true` (and `preserve-branch-name: true`), allows the handler to replace a colliding remote branch in place, except the repository's default branch. When `false` (default), an existing remote branch under `preserve-branch-name: true` causes a fallback rather than overwriting the remote ref. Has no effect when `preserve-branch-name: false`. (default: `false`)
 
 ##### Signed Commit Delivery Requirements
 
@@ -8897,6 +8898,7 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 
 **Version 1.41.0** (2026-12-15):
 
+- **Changed**: `create-pull-request` replaces reusable refs in place with a guarded update instead of deleting them; signed replacements stage commits before promotion and unsigned replacements use a lease.
 - **Added**: Versioned compact previews for incremental bundle ranges containing a merge when no file exclusions are configured, including omission of commits reachable from an independently verified pre-run base commit. Linear ranges retain ordinary `format-patch` previews; both formats require independent privileged-job bundle validation.
 - **Specified**: Merge handling for `patch-format: am` as one patch from the previous pull request head to the resolved tip tree; merge previews are not valid `git am` input.
 - **Clarified**: Incremental `ENOBUFS` failures use the distinct `patch_too_large` diagnostic rather than an empty-change diagnostic.

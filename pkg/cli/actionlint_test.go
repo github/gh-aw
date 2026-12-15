@@ -240,11 +240,7 @@ func TestDisplayActionlintSummary(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			originalStats := actionlintStats
-			defer func() { actionlintStats = originalStats }()
-			actionlintStats = tt.stats
-
-			output := testutil.CaptureStderr(t, displayActionlintSummary)
+			output := testutil.CaptureStderr(t, func() { displayActionlintSummary(tt.stats) })
 
 			for _, expected := range tt.expectedContains {
 				assert.Contains(t, output, expected,
@@ -258,13 +254,9 @@ func TestDisplayActionlintSummary(t *testing.T) {
 	}
 }
 
-func TestInitActionlintStats(t *testing.T) {
-	originalStats := actionlintStats
-	defer func() { actionlintStats = originalStats }()
-
-	initActionlintStats()
-
-	require.NotNil(t, actionlintStats, "actionlintStats should not be nil after initialization")
+func TestNewActionlintStats(t *testing.T) {
+	actionlintStats := newActionlintStats()
+	require.NotNil(t, actionlintStats)
 	assert.Zero(t, actionlintStats.TotalWorkflows, "TotalWorkflows should start at 0")
 	assert.Zero(t, actionlintStats.TotalErrors, "TotalErrors should start at 0")
 	assert.Zero(t, actionlintStats.TotalWarnings, "TotalWarnings should start at 0")
