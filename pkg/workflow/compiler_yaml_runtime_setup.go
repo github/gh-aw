@@ -51,7 +51,7 @@ func (c *Compiler) generateRuntimeAndWorkspaceSetupSteps(yaml *strings.Builder, 
 	// Start DIFC proxy for pre-agent gh CLI calls (only when guard policies are configured
 	// and pre-agent steps with GH_TOKEN are present). The proxy routes gh CLI calls through
 	// integrity filtering before the agent runs. Must start before custom steps.
-	c.generateStartDIFCProxyStepForCustomSteps(yaml, data, effectiveCustomSteps)
+	c.generateStartDIFCProxyStep(yaml, data, effectiveCustomSteps)
 
 	// Download the activation artifact and prepare comment-memory files BEFORE user steps
 	// so that deterministic steps: blocks can read prior comment-memory state without an LLM
@@ -245,7 +245,7 @@ func (c *Compiler) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, cu
 	// on each custom step. Step-level env takes precedence over $GITHUB_ENV without
 	// mutating it, so GHE host values are preserved for non-proxied steps.
 	customStepsToEmit := customSteps
-	if hasDIFCProxyNeededForCustomSteps(data, customSteps) {
+	if hasDIFCProxyNeeded(data, customSteps) {
 		customStepsToEmit = injectProxyEnvIntoCustomSteps(customStepsToEmit)
 	}
 	var postLastCheckoutSteps []GitHubActionStep

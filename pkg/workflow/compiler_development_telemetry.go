@@ -157,15 +157,7 @@ var dryRunTelemetryOptOuts = map[string]string{
 }
 
 func disableDryRunTelemetryEnv(content string) (string, error) {
-	prefix, rewritten, err := rewriteDryRunTelemetryEnvWithPrefix(content, dryRunTelemetryOptOuts)
-	if err != nil {
-		return "", err
-	}
-	return prefix + rewritten, nil
-}
-
-func disableDryRunTelemetryEnvForJobsBody(content string) (string, string, error) {
-	return rewriteDryRunTelemetryEnvWithPrefix(content, dryRunTelemetryOptOuts)
+	return rewriteDryRunTelemetryEnv(content, dryRunTelemetryOptOuts)
 }
 
 func rewriteDryRunTelemetryEnv(content string, optOuts map[string]string) (string, error) {

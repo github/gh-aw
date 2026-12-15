@@ -395,6 +395,54 @@ Diagnose issue.
 		assert.Less(t, strings.Index(yamlContent, "DO_NOT_TRACK:"), strings.Index(yamlContent, "name: \"Dry Run Immutable\""))
 	})
 
+	t.Run("durable engine run forwards sanitized safe-outputs input allowlist without mutating input", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "durable.md")
+		source := `---
+name: Durable Input Forwarding
+on:
+  workflow_dispatch:
+    inputs:
+      owner:
+        type: string
+      repo:
+        type: string
+permissions:
+  contents: read
+engine:
+  id: copilot
+  durable:
+    retention-days: 7
+safe-outputs:
+  create-pull-request:
+    max: 1
+    target-repo: ${{ inputs.owner }}/${{ inputs.repo }}
+---
+
+Update repository and create a pull request.
+`
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
+		data, err := compiler.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		compiler.resetForCompile(data, path)
+		defer compiler.finishRun(compiler.engineCatalog)
+		require.NoError(t, compiler.validateWorkflowData(data, path))
+		require.NoError(t, compiler.populateWorkflowHashes(data, path))
+
+		before := snapshotWorkflowData(data)
+		var out memoryWorkflowOutput
+		yamlContent, _, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+		require.NoError(t, err)
+		assert.Equal(t, before, snapshotWorkflowData(data))
+		assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
+		execIdx := strings.Index(yamlContent, "id: agentic_execution")
+		require.Greater(t, execIdx, 0)
+		execTail := yamlContent[execIdx:]
+		assert.Contains(t, execTail, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")
+		assert.Contains(t, execTail, "GH_AW_INPUT_REPO: ${{ inputs.repo }}")
+	})
+
 	t.Run("failed emission leaves WorkflowData unchanged", func(t *testing.T) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "broken-jobs.md")

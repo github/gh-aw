@@ -230,6 +230,7 @@ func (c *Compiler) generateWorkflowPreamble(yaml *strings.Builder, data *Workflo
 }
 
 func (c *Compiler) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData) {
+	c.compileState.jobBodyRenderCount++
 	// Add env section if present
 	if data.Env != "" {
 		yaml.WriteString(data.Env)
@@ -498,7 +499,6 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// WorkflowData or regenerating jobs.
 	var jobsBody strings.Builder
 	jobsBody.Grow(initialBuilderCapacity)
-	c.compileState.jobBodyRenderCount++
 	c.generateWorkflowJobsBody(&jobsBody, renderData)
 	jobsBodyContent, err := applyArtifactRetention(jobsBody.String(), repoConfig, c.structuralSnapshotUploadStep(renderData))
 	if err != nil {
@@ -506,7 +506,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	}
 	var dryRunEnvPrefix string
 	if c.dryRun {
-		dryRunEnvPrefix, jobsBodyContent, err = disableDryRunTelemetryEnvForJobsBody(jobsBodyContent)
+		dryRunEnvPrefix, jobsBodyContent, err = rewriteDryRunTelemetryEnvWithPrefix(jobsBodyContent, dryRunTelemetryOptOuts)
 		if err != nil {
 			return "", nil, nil, err
 		}
@@ -514,13 +514,13 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 
 	var preamble strings.Builder
 	c.generateWorkflowPreamble(&preamble, renderData, renderData.Triggers.YAML)
-	baseScanContent := preamble.String() + jobsBodyContent
+	bodyContent := preamble.String() + jobsBodyContent
 
 	// Collect secrets and external action references from the generated body.
 	// These are returned to the caller so they can be used for safe update enforcement
 	// without requiring a second scan of the full YAML content.
-	secrets := CollectSecretReferences(baseScanContent)
-	c.compileState.dynamicSecretReferences = append(c.compileState.dynamicSecretReferences, CollectDynamicSecretReferences(baseScanContent)...)
+	secrets := CollectSecretReferences(bodyContent)
+	c.compileState.dynamicSecretReferences = append(c.compileState.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent)...)
 	slices.Sort(c.compileState.dynamicSecretReferences)
 	c.compileState.dynamicSecretReferences = slices.Compact(c.compileState.dynamicSecretReferences)
 	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(renderData.Triggers.YAML) && len(workflowCallSecretNames(renderData.Triggers.YAML)) == 0 {
@@ -540,11 +540,13 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		if updatedOn != renderData.Triggers.YAML {
 			preamble.Reset()
 			c.generateWorkflowPreamble(&preamble, renderData, updatedOn)
+			bodyContent = preamble.String() + jobsBodyContent
 			compilerYamlLog.Printf("Assembled workflow triggers with on.workflow_call.secrets declarations")
 		}
 	}
-
-	bodyContent := dryRunEnvPrefix + preamble.String() + jobsBodyContent
+	if dryRunEnvPrefix != "" {
+		bodyContent = dryRunEnvPrefix + bodyContent
+	}
 
 	pins := c.pinServices()
 	pinCtx := &actionpins.PinContext{

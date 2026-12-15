@@ -73,6 +73,28 @@ import (
 
 var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
+// prepareSafeOutputsConfig resolves dispatch/call workflow targets, builds the
+// sanitized safe-outputs config once per compile, and extracts the GH_AW_INPUT_*
+// forwarding allowlist so durable engine runs, MCP gateway, MCP renderers,
+// standard engine runs, and sample replay all share the exact same allowlist.
+func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData) (string, error) {
+	if c.compileState.safeOutputsConfigReady {
+		return c.compileState.safeOutputsConfig, nil
+	}
+	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
+		return "", err
+	}
+	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
+	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), c.compileState.agentJobNeeds...)
+	if err != nil {
+		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
+	}
+	c.compileState.safeOutputsConfig = safeOutputConfig
+	c.compileState.safeOutputsInputEnvVars = extractSafeOutputsInputEnvVars(safeOutputConfig)
+	c.compileState.safeOutputsConfigReady = true
+	return safeOutputConfig, nil
+}
+
 // generateMCPSetup generates the MCP server configuration setup
 func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData) error { //nolint:largefunc // Existing setup orchestration preserves step ordering.
 	mcpSetupGeneratorLog.Print("Generating MCP server configuration setup")
@@ -87,19 +109,9 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 		return err
 	}
 
-	// Populate dispatch-workflow file mappings before generating config
-	// This ensures workflow_files is available in the config.json
-	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
-		return err
-	}
-
-	// Populate call-workflow file mappings before generating config
-	// This ensures workflow_files is available in the config.json
-	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
-
-	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), c.compileState.agentJobNeeds...)
+	safeOutputConfig, err := c.prepareSafeOutputsConfig(workflowData)
 	if err != nil {
-		return fmt.Errorf("safe outputs setup preparation failed: %w", err)
+		return err
 	}
 
 	if mcpSetupGeneratorLog.Enabled() {
@@ -146,17 +158,10 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	if err := generateMCPScriptsSetup(yaml, workflowData); err != nil {
 		return fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
 	}
-	// Extract GH_AW_INPUT_* env vars from the safe-outputs config so the MCP
-	// gateway container receives them in its -e allowlist and the nested
+	// Forward GH_AW_INPUT_* env vars extracted from the sanitized safe-outputs config
+	// so the MCP gateway container receives them in its -e allowlist and the nested
 	// safe-outputs container inherits them via its env_vars/env allowlist.
-	// Without this, any safe-outputs field that references ${{ inputs.* }} is
-	// written to config.json as a ${GH_AW_INPUT_…} placeholder that the
-	// containerised MCP server cannot resolve, causing failures such as
-	// "No remote refs available for merge-base calculation" when using a
-	// dynamic base-branch.
-	safeOutputsInputEnvVars := extractSafeOutputsInputEnvVars(safeOutputConfig)
-	c.compileState.safeOutputsInputEnvVars = safeOutputsInputEnvVars
-	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, safeOutputsInputEnvVars, c.pinServices())
+	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, c.compileState.safeOutputsInputEnvVars, c.pinServices())
 }
 
 func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowData) map[string]any {
