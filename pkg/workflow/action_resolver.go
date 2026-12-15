@@ -32,6 +32,7 @@ type ActionResolver struct {
 
 	// Impostor-commit verification state (see action_commit_reachability.go).
 	ghAPI                   ghAPIFunc // nil uses the gh CLI; tests inject a stub
+	reachabilityFlight      singleflight.Group
 	reachabilityMu          sync.Mutex
 	reachability            map[string]workflowlint.CommitReachability // key: "owner/repo@sha"
 	reachabilityUnavailable bool                                       // set after the first transport/auth failure

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -256,6 +257,40 @@ func TestCommitReachabilityResetDiscardsInflightResult(t *testing.T) {
 	assert.Equal(t, workflowlint.CommitReachabilityReachable, resolver.CommitReachability(context.Background(), reachRepo, reachSHA), "old results must not overwrite the new memo")
 	assert.Equal(t, workflowlint.CommitReachabilityReachable, resolver.CommitReachability(context.Background(), reachRepo, strings.Repeat("b", 40)), "old failures must not trip the new breaker")
 	assert.EqualValues(t, 3, calls.Load())
+}
+
+func TestCommitReachabilityCoalescesConcurrentChecks(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	var cmpCalls atomic.Int32
+	resolver := NewActionResolver(nil)
+	responses := impostorResponses()
+	resolver.ghAPI = func(_ context.Context, path, _ string) (string, error) {
+		if path == reachCmp && cmpCalls.Add(1) == 1 {
+			close(started)
+			<-release
+		}
+		if out, ok := responses[path]; ok {
+			return out, nil
+		}
+		return "", errors.New("gh: Not Found (HTTP 404)")
+	}
+
+	const workers = 6
+	results := make([]workflowlint.CommitReachability, workers)
+	var wg sync.WaitGroup
+	for i := range workers {
+		wg.Go(func() {
+			results[i] = resolver.CommitReachability(context.Background(), reachRepo, reachSHA)
+		})
+	}
+	<-started
+	close(release)
+	wg.Wait()
+
+	assert.EqualValues(t, 1, cmpCalls.Load(), "concurrent checks for the same repo@sha should coalesce")
+	for i, got := range results {
+		assert.Equal(t, workflowlint.CommitReachabilityUnreachable, got, "worker %d should share the conclusive result", i)
+	}
 }
 
 func TestCompilerLintCommitVerifierHost(t *testing.T) {

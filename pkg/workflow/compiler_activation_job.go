@@ -468,7 +468,7 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 			repoRoot = cwd
 		}
 	}
-	return resolveSymlinkExtraPaths(repoRoot, extraPaths)
+	return resolveSymlinkExtraPathsWithReads(&c.workflowReads, repoRoot, extraPaths)
 }
 
 // activationCheckoutRef returns the ref expression for activation checkout.
@@ -633,11 +633,16 @@ func injectIfConditionAfterName(step, condition string) string {
 // resolveSymlinkExtraPaths includes repository-confined symlink targets found in
 // the sparse checkout paths. The compile-time tree may differ from the runtime ref.
 func resolveSymlinkExtraPaths(repoRoot string, extraPaths []string) []string {
+	return resolveSymlinkExtraPathsWithReads(nil, repoRoot, extraPaths)
+}
+
+func resolveSymlinkExtraPathsWithReads(reads *workflowReadRecorder, repoRoot string, extraPaths []string) []string {
 	if repoRoot == "" {
 		return extraPaths
 	}
 	scan := activationSymlinkScan{
 		repoRoot: repoRoot,
+		reads:    reads,
 		extra:    extraPaths,
 		existing: make(map[string]struct{}, len(extraPaths)),
 		visited:  make(map[string]struct{}),
@@ -660,6 +665,7 @@ func resolveSymlinkExtraPaths(repoRoot string, extraPaths []string) []string {
 
 type activationSymlinkScan struct {
 	repoRoot      string
+	reads         *workflowReadRecorder
 	extra         []string
 	pending       []string
 	existing      map[string]struct{}
@@ -748,6 +754,9 @@ func (s *activationSymlinkScan) addTarget(p string) {
 		target = filepath.Join(filepath.Dir(p), target)
 	}
 	target = filepath.Clean(target)
+	if s.reads != nil {
+		s.reads.recordRuntimeImport(target)
+	}
 	resolved, err := filepath.EvalSymlinks(target)
 	if !s.insideRoot(target) || (err == nil && !s.insideRoot(resolved)) {
 		return
