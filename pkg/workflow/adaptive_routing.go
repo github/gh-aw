@@ -11,7 +11,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -163,7 +162,7 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 		if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && hasOther {
 			warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
 				data.WorkflowID, strings.Join(excluded, ", "))
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
+			c.emitDiagnostic(console.FormatWarningMessageStderr(warning))
 			c.IncrementWarningCount()
 		}
 	}

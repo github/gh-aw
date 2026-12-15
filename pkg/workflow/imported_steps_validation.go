@@ -25,7 +25,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/actionpins"
@@ -112,7 +111,7 @@ func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any
 	}
 
 	// Non-strict mode: emit a warning
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+	c.emitDiagnostic(console.FormatWarningMessage(msg))
 	c.IncrementWarningCount()
 	return nil
 }

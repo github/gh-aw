@@ -5,6 +5,7 @@ import "strings"
 // importAccumulator collects import artifacts in breadth-first order.
 // Feature owners merge their own settings from the ordered imports.
 type importAccumulator struct {
+	cache                   *ImportCache
 	frontmatters            []ImportedFrontmatter
 	yamlWorkflowImports     []ImportedYAMLWorkflow
 	connectors              []ConnectorImport

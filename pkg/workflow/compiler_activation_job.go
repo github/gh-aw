@@ -492,7 +492,7 @@ func (c *Compiler) warnActivationContextCurrentPullRequest(data *WorkflowData, m
 	msg := "on.activation-context: current loads the activation prompt, runtime imports, skills, and agent configuration " +
 		"from the pull request commit instead of the base SHA, so pull request authors can change the agent's instructions. " +
 		"Use the default activation-context: base unless every author who can trigger this workflow is trusted."
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", msg))
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", msg))
 	c.IncrementWarningCount()
 }
 

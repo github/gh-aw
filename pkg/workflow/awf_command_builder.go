@@ -5,7 +5,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -869,7 +868,7 @@ func appendLegacyHostPortsArgs(workflowData *EngineRun, firewallConfig *Firewall
 		return awfArgs
 	}
 	warning := fmt.Sprintf("sandbox host ports require AWF %s or newer; skipping --allow-host-ports for AWF version %q", constants.AWFAllowHostPortsMinVersion, getAWFImageTag(firewallConfig))
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warning))
+	workflowData.emitDiagnostic(console.FormatWarningMessage(warning))
 	awfHelpersLog.Printf("Warning: %s", warning)
 	return awfArgs
 }

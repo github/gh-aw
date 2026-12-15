@@ -45,7 +45,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -119,14 +118,14 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 	needsDiscussions := workflowData.SafeOutputs.CreateDiscussions != nil
 
 	if needsDiscussions {
-		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(repo.name, repo.host, c.verbose)
+		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(c.diagnosticSink, repo.name, repo.host, c.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
 			// This could happen due to network issues or auth problems
 			repositoryFeaturesLog.Printf("Warning: Could not check if discussions are enabled: %v", err)
 			if c.verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+				c.emitDiagnostic(console.FormatWarningMessage(
 					fmt.Sprintf("Could not verify if discussions are enabled: %v", err)))
 			}
 			// Continue checking other features even if this check fails
@@ -137,7 +136,7 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 			warningMsg := fmt.Sprintf("Repository %s may not have discussions enabled. The workflow will attempt to create discussions at runtime. If creation fails, enable discussions in repository settings.", repo.name)
 			repositoryFeaturesLog.Printf("Warning: %s", warningMsg)
 			if c.verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+				c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 			}
 			// Don't add to error collector - this is a warning, not an error
 		}
@@ -145,13 +144,13 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 
 	// Check if issues are enabled when create-issue is configured
 	if workflowData.SafeOutputs.CreateIssues != nil {
-		hasIssues, err := checkRepositoryHasIssuesOnHost(repo.name, repo.host, c.verbose)
+		hasIssues, err := checkRepositoryHasIssuesOnHost(c.diagnosticSink, repo.name, repo.host, c.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
 			repositoryFeaturesLog.Printf("Warning: Could not check if issues are enabled: %v", err)
 			if c.verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+				c.emitDiagnostic(console.FormatWarningMessage(
 					fmt.Sprintf("Could not verify if issues are enabled: %v", err)))
 			}
 			// Continue to return aggregated errors even if this check fails
@@ -219,7 +218,7 @@ func getCurrentRepositoryUncached() (currentRepository, error) {
 }
 
 // getRepositoryFeaturesOnHost gets repository features with caching to amortize API calls
-func getRepositoryFeaturesOnHost(repo, host string, verbose bool) (*RepositoryFeatures, error) {
+func getRepositoryFeaturesOnHost(sink diagnosticSink, repo, host string, verbose bool) (*RepositoryFeatures, error) {
 	cacheKey := repositoryFeaturesCacheKey(repo, host)
 	// Check cache first using sync.Map
 	if cached, exists := repositoryFeaturesCache.Load(cacheKey); exists {
@@ -289,11 +288,11 @@ func getRepositoryFeaturesOnHost(repo, host string, verbose bool) (*RepositoryFe
 		// Log success messages only if we haven't logged them before
 		if _, alreadyLogged := repositoryFeaturesLoggedCache.LoadOrStore(cacheKey, true); !alreadyLogged && verbose {
 			if actualFeatures.HasDiscussions {
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(
+				sink.emitDiagnostic(console.FormatSuccessMessage(
 					fmt.Sprintf("Repository %s has discussions enabled", repo)))
 			}
 			if actualFeatures.HasIssues {
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(
+				sink.emitDiagnostic(console.FormatSuccessMessage(
 					fmt.Sprintf("Repository %s has issues enabled", repo)))
 			}
 		}
@@ -307,8 +306,8 @@ func repositoryFeaturesCacheKey(repo, host string) string {
 }
 
 // checkRepositoryHasDiscussionsOnHost checks if a repository has discussions enabled (with caching)
-func checkRepositoryHasDiscussionsOnHost(repo, host string, verbose bool) (bool, error) {
-	features, err := getRepositoryFeaturesOnHost(repo, host, verbose)
+func checkRepositoryHasDiscussionsOnHost(sink diagnosticSink, repo, host string, verbose bool) (bool, error) {
+	features, err := getRepositoryFeaturesOnHost(sink, repo, host, verbose)
 	if err != nil {
 		return false, err
 	}
@@ -369,8 +368,8 @@ func checkRepositoryHasDiscussionsUncachedWithClient(repo string, client *api.Gr
 }
 
 // checkRepositoryHasIssuesOnHost checks if a repository has issues enabled (with caching)
-func checkRepositoryHasIssuesOnHost(repo, host string, verbose bool) (bool, error) {
-	features, err := getRepositoryFeaturesOnHost(repo, host, verbose)
+func checkRepositoryHasIssuesOnHost(sink diagnosticSink, repo, host string, verbose bool) (bool, error) {
+	features, err := getRepositoryFeaturesOnHost(sink, repo, host, verbose)
 	if err != nil {
 		return false, err
 	}

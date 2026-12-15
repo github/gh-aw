@@ -41,7 +41,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -75,7 +74,7 @@ func (c *Compiler) validateEngineVersion(workflowData *WorkflowData) error {
 		"and may introduce vulnerabilities or breaking changes. " +
 		"Pin the engine version to a specific version for reproducibility and security."
 
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warningMsg))
+	c.emitDiagnostic(console.FormatWarningMessageStderr(warningMsg))
 	c.IncrementWarningCount()
 	return nil
 }

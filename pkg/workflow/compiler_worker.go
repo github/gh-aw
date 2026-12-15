@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 )
 
 // PrepareWorkerBatch loads the batch snapshot once, before any clones are made.
@@ -29,6 +28,7 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	w := *c
 	w.worker = &deferredWorkflowOutput{}
+	w.diagnosticSink.writer = w.worker
 	w.resetForParse("")
 	w.workflowIdentifier = ""
 	w.fileTracker = nil // Only the parent runs post-processing generators.
@@ -59,6 +59,17 @@ type deferredWorkflowOutput struct {
 	replay         []func(*Compiler)
 }
 
+// Write copies one formatted diagnostic before the formatter reuses its buffer.
+func (out *deferredWorkflowOutput) Write(p []byte) (int, error) {
+	text := string(p)
+	out.replay = append(out.replay, func(parent *Compiler) {
+		if _, err := fmt.Fprint(parent.destination(), text); err != nil {
+			workflowLog.Printf("Failed to replay compiler diagnostic: %v", err)
+		}
+	})
+	return len(p), nil
+}
+
 func (out *deferredWorkflowOutput) writeLock(lockFile, yaml string) (string, error) {
 	out.lockFile, out.yaml = lockFile, yaml
 	return "", nil
@@ -77,7 +88,7 @@ func (out *deferredWorkflowOutput) emitPinWarning(key, message string) {
 		warnings := parent.GetSharedActionPinWarnings()
 		if !warnings[key] {
 			warnings[key] = true
-			fmt.Fprintln(os.Stderr, message)
+			parent.emitDiagnostic(message)
 		}
 	})
 }

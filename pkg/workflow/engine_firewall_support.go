@@ -2,8 +2,6 @@ package workflow
 
 import (
 	"errors"
-	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -88,7 +86,7 @@ func (c *Compiler) checkFirewallDisable(networkPermissions *NetworkPermissions) 
 			}
 
 			// In non-strict mode, emit a warning
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(message))
+			c.emitDiagnostic(console.FormatWarningMessage(message))
 			c.IncrementWarningCount()
 		}
 	}

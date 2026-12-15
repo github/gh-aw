@@ -414,6 +414,7 @@ func (c *Compiler) getSharedImportCache() *parser.ImportCache {
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
 	c.importCache.SetReadOnly(c.readOnly)
+	c.importCache.SetDiagnosticSink(c.emitDiagnostic)
 	return c.importCache
 }
 
@@ -451,18 +452,25 @@ func (c *Compiler) pinServices() actionPinServices {
 	if c.actionPinWarnings == nil {
 		c.actionPinWarnings = make(map[string]bool)
 	}
-	services := actionPinServices{
-		ctx:                     c.requestContext(),
-		cache:                   c.actionCache,
-		resolver:                c.actionResolver,
-		warnings:                c.actionPinWarnings,
-		recordGeneratedRef:      c.recordGeneratedActionRef,
-		recordResolutionFailure: c.recordActionResolutionFailure,
-		compiledVersion:         c.compiledVersionForEmission(),
-		allowedDomains:          c.cachedAllowedDomains,
-	}
+	services := c.detectorPinNotices()
+	services.ctx = c.requestContext()
+	services.cache = c.actionCache
+	services.resolver = c.actionResolver
+	services.warnings = c.actionPinWarnings
+	services.recordGeneratedRef = c.recordGeneratedActionRef
+	services.recordResolutionFailure = c.recordActionResolutionFailure
+	services.compiledVersion = c.compiledVersionForEmission()
+	services.allowedDomains = c.cachedAllowedDomains
+	return services
+}
+
+func (c *Compiler) detectorPinNotices() actionPinServices {
+	services := actionPinServices{diagnosticSink: c.diagnosticSink}
 	if c.worker != nil {
+		services.warnings = c.actionPinWarnings
 		services.emitWarning = c.worker.emitPinWarning
+	} else if c.writer != nil {
+		services.emitWarning = func(_ string, line string) { c.emitDiagnostic(line) }
 	}
 	return services
 }

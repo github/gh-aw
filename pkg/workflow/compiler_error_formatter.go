@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -133,6 +134,21 @@ func formatCompilerMessage(filePath string, msgType string, message string) stri
 	})
 }
 
+type diagnosticSink struct{ writer io.Writer }
+
+func (s diagnosticSink) destination() io.Writer {
+	if s.writer == nil {
+		return os.Stderr
+	}
+	return s.writer
+}
+
+func (s diagnosticSink) emitDiagnostic(line string) {
+	if _, err := fmt.Fprintln(s.destination(), line); err != nil {
+		workflowLog.Printf("Failed to write compiler diagnostic: %v", err)
+	}
+}
+
 // emitTipOnce prints each distinct tip only once across workflows compiled by c.
 func (c *Compiler) emitTipOnce(filePath, message string) {
 	if c.quiet || c.tipsShown[message] {
@@ -145,5 +161,5 @@ func (c *Compiler) emitTipOnce(filePath, message string) {
 		})
 		return
 	}
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(filePath, "info", message))
+	c.emitDiagnostic(formatCompilerMessage(filePath, "info", message))
 }

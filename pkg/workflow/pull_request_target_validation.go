@@ -40,7 +40,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -90,7 +89,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		) {
 			message += "\nTo suppress this warning in non-strict mode only, set " +
 				"features.dangerously-allow-roles-read-and-pull-request-target: true."
-			fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 			c.IncrementWarningCount()
 		}
 		break
@@ -128,7 +127,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		if allowUnrestrictedForks {
 			message += "\nThe dangerous feature flag features.dangerously-allow-pull-request-target-forks-all is enabled."
 		}
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
 	}
 
@@ -145,7 +144,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 			"If you only need to react to PR events without write access, use pull_request instead.\n" +
 			"To acknowledge this risk only, set on.pull_request_target.acknowledge-risk: true.\n" +
 			"See: https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/"
-		if _, err := fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
+		if _, err := c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
 			return fmt.Errorf("write pull_request_target warning: %w", err)
 		}
 		c.compileState.pullRequestTargetWarned = true
@@ -193,7 +192,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 	}
 
 	// Non-strict mode: emit a warning so existing workflows continue to compile.
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 	c.IncrementWarningCount()
 
 	return nil

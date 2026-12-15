@@ -37,6 +37,7 @@ type EngineReleaseMetadataWarning struct {
 
 // Compiler handles converting markdown workflows to GitHub Actions YAML
 type Compiler struct {
+	diagnosticSink
 	workflowRun
 	ctx                      context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
 	verbose                  bool

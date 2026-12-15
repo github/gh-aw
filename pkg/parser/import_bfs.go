@@ -36,6 +36,7 @@ func processImportsFromFrontmatterWithManifestAndSource(frontmatter map[string]a
 	}
 	parserLog.Printf("Found %d direct imports to process", len(importSpecs))
 	state := newImportBFSState()
+	state.acc.cache = cache
 	if err := seedInitialImportQueue(importSpecs, baseDir, cache, workflowFilePath, yamlContent, state); err != nil {
 		return nil, err
 	}
@@ -395,7 +396,7 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 			return err
 		}
 		isWorkflowFile := isUnderWorkflowsDirectory(item.fullPath)
-		if err := validateIncludedFrontmatterWithFallback(item.fullPath, original.Frontmatter, isWorkflowFile, false); err != nil && isWorkflowFile {
+		if err := validateIncludedFrontmatterWithFallback(item.fullPath, original.Frontmatter, isWorkflowFile, false, cache); err != nil && isWorkflowFile {
 			return fmt.Errorf("invalid frontmatter in included file %s: %w", item.fullPath, err)
 		}
 		literals, err := yaml.Marshal(original.Frontmatter)

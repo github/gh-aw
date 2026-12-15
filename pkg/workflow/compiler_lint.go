@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -61,7 +60,7 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 		if diagnostic.Severity == workflowlint.Error {
 			failures = append(failures, errors.New(message))
 		} else {
-			if _, err := fmt.Fprintln(os.Stderr, formatCompilerMessage(sourcePath, "warning", message)); err != nil {
+			if _, err := fmt.Fprintln(c.destination(), formatCompilerMessage(sourcePath, "warning", message)); err != nil {
 				failures = append(failures, fmt.Errorf("write workflow lint warning: %w", err))
 			}
 			c.IncrementWarningCount()
@@ -96,9 +95,9 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 
 func (c *Compiler) warnAdvisoryUnavailable(err error) {
 	if c.actionAdvisories.reportOnce(err) != nil {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
-			"Skipped GitHub Security Advisory checks for the remaining actions: "+err.Error()+
-				". "+ActionAdvisoryUnavailableHint+"."))
+		c.emitDiagnostic(console.FormatWarningMessage(
+			"Skipped GitHub Security Advisory checks for the remaining actions: " + err.Error() +
+				". " + ActionAdvisoryUnavailableHint + "."))
 	}
 }
 

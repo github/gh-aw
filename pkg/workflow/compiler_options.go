@@ -2,10 +2,17 @@ package workflow
 
 import (
 	"context"
+	"io"
 )
 
 // CompilerOption is a functional option for configuring a Compiler
 type CompilerOption func(*Compiler)
+
+// WithDiagnosticSink redirects formatted compiler messages, including their
+// trailing newlines. A nil writer uses the current standard error stream.
+func WithDiagnosticSink(w io.Writer) CompilerOption {
+	return func(c *Compiler) { c.diagnosticSink.writer = w }
+}
 
 // WithVerbose sets the verbose logging flag
 func WithVerbose(verbose bool) CompilerOption {
@@ -51,6 +58,7 @@ func WithVersion(version string) CompilerOption {
 // By default, it auto-detects the version and action mode.
 //
 // Available options:
+//   - WithDiagnosticSink: capture diagnostics instead of writing to stderr
 //   - WithVerbose: enable verbose logging
 //   - WithEngineOverride: force a specific AI engine
 //   - WithSkipValidation: skip schema validation

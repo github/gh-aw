@@ -31,7 +31,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
@@ -59,7 +58,7 @@ func (c *Compiler) validateRunInstallScripts(workflowData *WorkflowData) error {
 		return fmt.Errorf("strict mode: %s", warningMsg)
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+	c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 	c.IncrementWarningCount()
 	return nil
 }

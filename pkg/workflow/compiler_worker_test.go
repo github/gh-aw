@@ -53,6 +53,8 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		name := src.Type().Field(i).Name
 		a, b := src.Field(i), dst.Field(i)
 		switch name {
+		case "diagnosticSink":
+			require.Same(t, worker.worker, worker.destination())
 		case "ctx", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "version",
 			"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode",
 			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
@@ -124,7 +126,7 @@ func TestCompilerWorkerBatchSnapshot(t *testing.T) {
 
 func TestCompilerWorkerOrderedMerge(t *testing.T) {
 	paths := []string{"a.md", "b.md", "discard.md"}
-	setup := func() *Compiler {
+	setup := func(options ...CompilerOption) *Compiler {
 		t.Chdir(t.TempDir())
 		for _, path := range paths {
 			key := strings.ToUpper(strings.TrimSuffix(path, ".md")) + "_TOKEN"
@@ -144,7 +146,7 @@ jobs:
 Run the task.
 `)
 		}
-		c := newHostContractCompiler(t, "file", paths[0])
+		c := newHostContractCompiler(t, "file", paths[0], options...)
 		c.SetRepositorySlug("")
 		c.SetBatchMode(true)
 		return c
@@ -171,7 +173,8 @@ Run the task.
 		}
 	})
 	wantFiles := hostContractTree(t)
-	parent := setup()
+	var captured strings.Builder
+	parent := setup(WithDiagnosticSink(&captured))
 	parent.PrepareWorkerBatch()
 	pinWarnings := parent.GetSharedActionPinWarnings()
 	outcomes := make([]WorkerOutcome, len(paths))
@@ -189,12 +192,13 @@ Run the task.
 		wg.Wait()
 	})
 	require.Empty(t, before)
+	require.Empty(t, captured.String())
 	require.Empty(t, pinWarnings)
 	require.Zero(t, parent.GetWarningCount())
 	for _, path := range paths {
 		require.NoFileExists(t, stringutil.MarkdownToLockFile(path))
 	}
-	got := testutil.CaptureStderr(t, func() {
+	stderr := testutil.CaptureStderr(t, func() {
 		for i, path := range paths[:2] {
 			require.Equal(t, wantFiles[stringutil.MarkdownToLockFile(path)], outcomes[i].output.yaml)
 			changed, err := parent.MergeBatchState(outcomes[i])
@@ -203,6 +207,8 @@ Run the task.
 		}
 	})
 	require.Equal(t, wantFiles, hostContractTree(t))
+	require.Empty(t, stderr)
+	got := captured.String()
 	require.Equal(t, want, got)
 	for _, once := range []string{"shared tip", "is outdated", "Action pin mapping applied", "Could not validate engine.cooldown"} {
 		require.Equal(t, 1, strings.Count(got, once), once)

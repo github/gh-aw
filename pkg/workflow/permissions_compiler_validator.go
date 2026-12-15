@@ -47,7 +47,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 
@@ -99,7 +98,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 	}
 
 	// Warn when github-app.permissions is set in contexts that don't support it
-	warnGitHubAppPermissionsUnsupportedContexts(workflowData)
+	warnGitHubAppPermissionsUnsupportedContexts(c.diagnosticSink, workflowData)
 
 	// Validate workflow_run triggers have branch restrictions
 	workflowLog.Printf("Validating workflow_run triggers for branch restrictions")
@@ -158,7 +157,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 					if c.permissionWarningShown[markdownPath] != warningFingerprint {
 						// In non-strict mode, missing permissions are warnings.
 						// In strict mode with default-only toolsets, this is intentionally downgraded to warning.
-						fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+						c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 						c.permissionWarningShown[markdownPath] = warningFingerprint
 					}
 					c.IncrementWarningCount()
@@ -199,7 +198,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 		infoMsg := `This workflow grants id-token: write permission
 OIDC tokens can authenticate to cloud providers (AWS, Azure, GCP).
 Ensure proper audience validation and trust policies are configured.`
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "info", infoMsg))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "info", infoMsg))
 	}
 	if (!c.quiet || c.batchMode) && shouldEmitCopilotRequestsEnableTip(workflowData, workflowPermissions) && !c.repositoryOwnerIsIndividualUser() {
 		if c.batchMode {
@@ -211,7 +210,7 @@ Ensure proper audience validation and trust policies are configured.`
 	}
 	if shouldWarnClaudeCopilotRequestsPermission(workflowData, workflowPermissions) {
 		warnMsg := `Claude engine with model-provider: github uses the COPILOT_GITHUB_TOKEN secret because this workflow does not grant permissions: { copilot-requests: write }. Personal access tokens may be rejected by the Copilot model catalog (401 from /models), which leaves Claude-on-Copilot without models. Set permissions: { copilot-requests: write } to use ${{ github.token }} instead — see https://github.github.com/gh-aw/reference/billing/ for details. To keep using COPILOT_GITHUB_TOKEN and silence this warning, set permissions.copilot-requests: none.`
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", warnMsg))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", warnMsg))
 		c.IncrementWarningCount()
 	}
 

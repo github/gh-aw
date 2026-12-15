@@ -14,7 +14,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -114,7 +113,7 @@ func (c *Compiler) validateStepsSectionSecrets(frontmatter map[string]any, secti
 			"Consider moving operations requiring secrets to a separate job outside the agent job.",
 		sectionName, strings.Join(allSecretRefs, ", "),
 	)
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+	c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 	c.IncrementWarningCount()
 
 	return nil

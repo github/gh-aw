@@ -87,7 +87,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, result.Slices.Memory.Drive.Drives[0].RestoreOnly)
 	var steps strings.Builder
 	generateCacheMemorySteps(&steps, result)
-	generateCacheSteps(&steps, result, false)
+	generateCacheSteps(diagnosticSink{}, &steps, result, false)
 	assert.Contains(t, steps.String(), "actions/cache/restore@")
 	assert.NotContains(t, steps.String(), "actions/cache@")
 	steps.Reset()
