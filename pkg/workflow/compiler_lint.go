@@ -179,15 +179,11 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 			resolvedScripts[name] = tool.Run
 		}
 	}
-	var resolvedAgentSandbox *bool
-	if data.Slices.Sandbox.Configured() {
-		enabled := isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network)
-		resolvedAgentSandbox = &enabled
-	}
+	resolvedAgentSandbox := isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network)
 	input := workflowlint.Input{
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
 		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Slices.TriggerAccess.Roles, ResolvedMCPScripts: resolvedScripts,
-		ResolvedAgentSandbox: resolvedAgentSandbox,
+		ResolvedAgentSandbox: &resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
 		CompiledWorkflow: true,
 	}

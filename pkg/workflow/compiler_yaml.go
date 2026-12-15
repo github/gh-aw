@@ -452,14 +452,6 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, err
 	}
 	renderData = cloneRenderSafeOutputs(renderData)
-	if renderData.EngineConfig != nil && renderData.EngineConfig.ID == string(constants.GeminiEngine) &&
-		renderData.EngineConfig.Command == "" && renderData.EngineConfig.Version == "" {
-		copied := *renderData
-		engineCfg := *renderData.EngineConfig
-		engineCfg.Version = string(constants.DefaultGeminiVersion)
-		copied.EngineConfig = &engineCfg
-		renderData = &copied
-	}
 
 	// Build all jobs and validate dependencies
 	if err := c.buildJobsAndValidate(renderData, markdownPath); err != nil {

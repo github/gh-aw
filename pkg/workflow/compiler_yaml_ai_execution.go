@@ -548,12 +548,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)
 	}
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
-		// Prepare the sanitized safe-outputs input forwarding allowlist before building
-		// the durable execution plan so its cached ExecutionSteps receive GH_AW_INPUT_*.
-		if _, err := c.prepareSafeOutputsConfig(data); err != nil {
-			return nil, fmt.Errorf("MCP setup could not be generated, expected valid tool configuration in the 'tools' section: %w", err)
-		}
-		plan, planErr := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, c.pinServices())
+		plan, planErr := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 		if planErr != nil {
 			return nil, planErr
 		}

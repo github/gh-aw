@@ -239,6 +239,22 @@ safe-outputs:
   staged: true
   create-issue:
     max: 1`},
+		{"gemini-steering", `on: workflow_dispatch
+engine: gemini-experimental
+safe-outputs:
+  steer: true`},
+		{"durable-input", `on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        type: string
+engine:
+  id: copilot
+  durable:
+    retention-days: 7
+safe-outputs:
+  create-pull-request:
+    target-repo: example/${{ inputs.repo }}`},
 		{"invalid", `on: workflow_dispatch
 engine: copilot
 safe-outputs:

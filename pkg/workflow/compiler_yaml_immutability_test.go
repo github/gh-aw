@@ -394,7 +394,7 @@ Diagnose issue.
 		assert.Less(t, strings.Index(yamlContent, "DO_NOT_TRACK:"), strings.Index(yamlContent, "name: \"Dry Run Immutable\""))
 	})
 
-	t.Run("durable engine run forwards sanitized safe-outputs input allowlist without mutating input", func(t *testing.T) {
+	t.Run("durable workflow forwards safe-outputs inputs to the gateway without changing cached execution", func(t *testing.T) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "durable.md")
 		source := `---
@@ -435,11 +435,15 @@ Update repository and create a pull request.
 		require.NoError(t, err)
 		assert.Equal(t, before, snapshotWorkflowData(data))
 		assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
-		execIdx := strings.Index(yamlContent, "id: agentic_execution")
-		require.Positive(t, execIdx)
-		execTail := yamlContent[execIdx:]
-		assert.Contains(t, execTail, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")
-		assert.Contains(t, execTail, "GH_AW_INPUT_REPO: ${{ inputs.repo }}")
+		_, gatewayTail, found := strings.Cut(yamlContent, "id: start-mcp-gateway")
+		require.True(t, found)
+		gateway, _, _ := strings.Cut(gatewayTail, "\n      - ")
+		assert.Contains(t, gateway, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")
+		assert.Contains(t, gateway, "GH_AW_INPUT_REPO: ${{ inputs.repo }}")
+		_, execTail, found := strings.Cut(yamlContent, "id: agentic_execution")
+		require.True(t, found)
+		exec, _, _ := strings.Cut(execTail, "\n      - ")
+		assert.NotContains(t, exec, "GH_AW_INPUT_")
 	})
 
 	t.Run("failed emission leaves WorkflowData unchanged", func(t *testing.T) {

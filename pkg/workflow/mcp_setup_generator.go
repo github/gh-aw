@@ -74,13 +74,9 @@ import (
 var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
 // prepareSafeOutputsConfig resolves dispatch/call workflow targets, builds the
-// sanitized safe-outputs config once per compile, and extracts the GH_AW_INPUT_*
-// forwarding allowlist so durable engine runs, MCP gateway, MCP renderers,
-// standard engine runs, and sample replay all share the exact same allowlist.
+// sanitized safe-outputs config, and extracts the GH_AW_INPUT_* forwarding
+// allowlist shared by MCP setup and later engine rendering.
 func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData) (string, error) {
-	if c.compileState.safeOutputsConfigReady {
-		return c.compileState.safeOutputsConfig, nil
-	}
 	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
 		return "", err
 	}
@@ -89,9 +85,7 @@ func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData) (string,
 	if err != nil {
 		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
 	}
-	c.compileState.safeOutputsConfig = safeOutputConfig
 	c.compileState.safeOutputsInputEnvVars = extractSafeOutputsInputEnvVars(safeOutputConfig)
-	c.compileState.safeOutputsConfigReady = true
 	return safeOutputConfig, nil
 }
 
