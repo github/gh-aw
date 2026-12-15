@@ -9,12 +9,6 @@ import (
 
 const samplesFeatureName = "samples"
 
-// Section holds the raw frontmatter values for the keys owned by this slice.
-type Section struct {
-	Strict   any
-	Features any
-}
-
 // Config holds decoded per-workflow policy settings.
 // Its zero value means none of these settings were configured.
 type Config struct {
@@ -49,27 +43,26 @@ func (r Resolved) SamplesEnabled() bool {
 	return samplesEnabledInMap(r.MainFeatures) || samplesEnabledInMap(r.Features) || r.ImportedSamples
 }
 
-// Decode decodes the authored strict and features keys from section.
-func Decode(section Section) (Config, error) {
-	var cfg Config
-
-	if section.Strict != nil {
-		strictBool, ok := section.Strict.(bool)
-		if !ok {
-			return Config{}, fmt.Errorf("strict must be a boolean, got %T", section.Strict)
-		}
-		cfg.Strict = &strictBool
+func DecodeStrict(raw any) (*bool, error) {
+	if raw == nil {
+		return nil, nil
 	}
-
-	if section.Features != nil {
-		featuresMap, ok := section.Features.(map[string]any)
-		if !ok {
-			return Config{}, fmt.Errorf("features must be an object, got %T", section.Features)
-		}
-		cfg.Features = maps.Clone(featuresMap)
+	strict, ok := raw.(bool)
+	if !ok {
+		return nil, fmt.Errorf("strict must be a boolean, got %T", raw)
 	}
+	return &strict, nil
+}
 
-	return cfg, nil
+func DecodeFeatures(raw any) (map[string]any, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	features, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("features must be an object, got %T", raw)
+	}
+	return maps.Clone(features), nil
 }
 
 // Resolve combines decoded main and ordered imported settings purely from

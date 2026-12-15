@@ -12,13 +12,14 @@ import (
 func TestDecode_ValidValues(t *testing.T) {
 	t.Parallel()
 
-	t.Run("zero section produces zero config", func(t *testing.T) {
+	t.Run("missing keys stay unset", func(t *testing.T) {
 		t.Parallel()
-		cfg, err := Decode(Section{})
+		strict, err := DecodeStrict(nil)
 		require.NoError(t, err)
-		assert.Nil(t, cfg.Strict)
-		assert.Nil(t, cfg.Features)
-		assert.False(t, cfg.SamplesEnabled())
+		assert.Nil(t, strict)
+		features, err := DecodeFeatures(nil)
+		require.NoError(t, err)
+		assert.Nil(t, features)
 	})
 
 	t.Run("fields decoded without mutating caller map", func(t *testing.T) {
@@ -27,58 +28,34 @@ func TestDecode_ValidValues(t *testing.T) {
 			"samples":    true,
 			"action-tag": "v1.2.3",
 		}
-		cfg, err := Decode(Section{
-			Strict:   false,
-			Features: inputFeatures,
-		})
+		strict, err := DecodeStrict(false)
 		require.NoError(t, err)
-		require.NotNil(t, cfg.Strict)
-		assert.False(t, *cfg.Strict)
-		assert.Equal(t, map[string]any{"samples": true, "action-tag": "v1.2.3"}, cfg.Features)
-		assert.True(t, cfg.SamplesEnabled())
+		require.NotNil(t, strict)
+		assert.False(t, *strict)
+		features, err := DecodeFeatures(inputFeatures)
+		require.NoError(t, err)
 
 		// Mutating caller map must not affect decoded features.
 		inputFeatures["samples"] = false
-		assert.True(t, cfg.SamplesEnabled())
+		assert.Equal(t, map[string]any{"samples": true, "action-tag": "v1.2.3"}, features)
 	})
 
 	t.Run("empty features map preserved as non-nil empty map", func(t *testing.T) {
 		t.Parallel()
-		cfg, err := Decode(Section{Features: map[string]any{}})
+		features, err := DecodeFeatures(map[string]any{})
 		require.NoError(t, err)
-		assert.NotNil(t, cfg.Features)
-		assert.Empty(t, cfg.Features)
+		assert.NotNil(t, features)
+		assert.Empty(t, features)
 	})
 }
 
 func TestDecode_ValidationErrors(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name    string
-		section Section
-		wantErr string
-	}{
-		{
-			name:    "non-bool strict",
-			section: Section{Strict: "yes"},
-			wantErr: "strict must be a boolean",
-		},
-		{
-			name:    "non-object features",
-			section: Section{Features: "not-a-map"},
-			wantErr: "features must be an object",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			_, err := Decode(tt.section)
-			require.Error(t, err)
-			assert.ErrorContains(t, err, tt.wantErr)
-		})
-	}
+	_, err := DecodeStrict("yes")
+	require.ErrorContains(t, err, "strict must be a boolean")
+	_, err = DecodeFeatures("not-a-map")
+	require.ErrorContains(t, err, "features must be an object")
 }
 
 func TestResolve_StrictPrecedence(t *testing.T) {
