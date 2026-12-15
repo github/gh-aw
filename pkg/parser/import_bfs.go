@@ -331,7 +331,7 @@ func handleAgentImportItem(item importQueueItem, state *importBFSState) (bool, e
 		return true, nil
 	}
 	parserLog.Printf("Agent file has inputs - will be inlined instead of runtime-imported")
-	markdownContent, err := processIncludedFileWithVisited(item.fullPath, item.sectionName, false, state.visited)
+	markdownContent, err := processIncludedFileWithVisited(item.fullPath, item.sectionName, false, state.visited, state.acc.cache)
 	if err != nil {
 		return true, fmt.Errorf("failed to process markdown from agent file '%s': %w", item.fullPath, err)
 	}
