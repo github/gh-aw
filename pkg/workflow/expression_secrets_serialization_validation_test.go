@@ -268,7 +268,7 @@ func TestValidateSecretsSerializationExpressions(t *testing.T) {
 				require.NoError(t, yaml.Unmarshal([]byte(tt.frontmatterYAML), &frontmatter))
 			}
 			maps.Copy(frontmatter, tt.rawFrontmatter)
-			policy, err := compiler.resolveWorkflowPolicy(frontmatter, nil)
+			policy, err := resolveWorkflowPolicy(frontmatter, nil)
 			require.NoError(t, err)
 			workflowData := &WorkflowData{
 				MarkdownContent: tt.markdownBody,

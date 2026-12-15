@@ -11,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -55,7 +54,7 @@ func TestPromptExpressionExtractionFailure(t *testing.T) {
 				}
 				data := &WorkflowData{
 					MainWorkflowMarkdown: markdown, MarkdownContent: markdown,
-					Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: mode == "inlined-imports"}},
+					Prompt: PromptConfig{InlinedImports: mode == "inlined-imports"},
 				}
 				compiler := NewCompiler()
 				compiler.inlinePrompt = mode == "inline"
@@ -83,7 +82,7 @@ func TestImportedPromptExpressionExtractionFailure(t *testing.T) {
 				if fromFile {
 					const importPath = ".github/workflows/fragment.md"
 					require.NoError(t, os.WriteFile(filepath.Join(dir, importPath), []byte(markdown), 0o600))
-					data.Slices.WorkflowPolicy.InlinedImports = true
+					data.Prompt.InlinedImports = true
 					if ordered {
 						data.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
 					} else {
@@ -117,8 +116,8 @@ func TestGeneratedPromptEvaluatesRunMetadata(t *testing.T) {
 				require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\n---\n"+markdown), 0o600))
 				data := &WorkflowData{
 					MainWorkflowMarkdown: markdown, MarkdownContent: markdown,
+					Prompt: PromptConfig{InlinedImports: mode == "inlined-imports"},
 					Slices: FeatureSlices{
-						WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: mode == "inlined-imports"},
 						Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
 							"reasoning_depth": {Variants: []string{"single_pass", "iterative"}},
 						}},

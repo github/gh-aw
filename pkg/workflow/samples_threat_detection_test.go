@@ -106,11 +106,11 @@ Replay sample outputs.
 		t.Fatal("expected threat-detection to be force-disabled under features.samples: true")
 	}
 
-	disabledPolicy, err := c.resolveWorkflowPolicy(map[string]any{"features": map[string]any{"samples": false}}, nil)
+	disabledPolicy, err := resolveWorkflowPolicy(map[string]any{"features": map[string]any{"samples": false}}, nil)
 	if err != nil || disabledPolicy.SamplesEnabled() {
 		t.Fatalf("expected features.samples: false to leave samples replay disabled (useSamples=%v, err=%v)", disabledPolicy.SamplesEnabled(), err)
 	}
-	emptyPolicy, err := c.resolveWorkflowPolicy(map[string]any{}, nil)
+	emptyPolicy, err := resolveWorkflowPolicy(map[string]any{}, nil)
 	if err != nil || emptyPolicy.SamplesEnabled() {
 		t.Fatalf("expected missing features.samples to leave samples replay disabled (useSamples=%v, err=%v)", emptyPolicy.SamplesEnabled(), err)
 	}

@@ -764,8 +764,7 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				require.NoError(t, os.MkdirAll(configDir, 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(configDir, "aw.json"), []byte(`{"strict":true}`), 0o600))
 			}
-			parseCompiler := NewFileCompiler(CompilerOptions{StrictMode: policy == "authored"})
-			resolvedPolicy, err := parseCompiler.resolveWorkflowPolicy(document.FrontmatterResult().Frontmatter, nil)
+			resolvedPolicy, err := resolveWorkflowPolicy(document.FrontmatterResult().Frontmatter, nil)
 			require.NoError(t, err)
 			data := &WorkflowData{
 				SourceDocument: document,

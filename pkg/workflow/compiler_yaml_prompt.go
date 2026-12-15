@@ -160,7 +160,7 @@ func (c *Compiler) usesInlinePrompt() bool {
 // enrichExpressionMappings extracts expressions from the main workflow markdown
 // and appends experiment expression mappings.
 func (c *Compiler) enrichExpressionMappings(data *WorkflowData, expressionMappings []*ExpressionMapping, beforeActivationJobs []string) ([]*ExpressionMapping, error) {
-	if !c.usesInlinePrompt() && !data.Slices.WorkflowPolicy.InlinedImports && data.MainWorkflowMarkdown != "" {
+	if !c.usesInlinePrompt() && !data.Prompt.InlinedImports && data.MainWorkflowMarkdown != "" {
 		compilerYamlPromptLog.Printf("Extracting expressions from main workflow markdown (%d bytes)", len(data.MainWorkflowMarkdown))
 		mainExtractor := newExpressionExtractor(c.diagnosticSink)
 		mainExprMappings, err := mainExtractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(removeXMLComments(data.MainWorkflowMarkdown)))
@@ -196,7 +196,7 @@ func (c *Compiler) enrichExpressionMappings(data *WorkflowData, expressionMappin
 // Any expression mappings extracted from inline markdown are appended to expressionMappings.
 func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptChunks []string, expressionMappings []*ExpressionMapping) ([]string, []*ExpressionMapping, error) {
 	c.compileState.mainWorkflowPromptPath = ""
-	if c.usesInlinePrompt() || data.Slices.WorkflowPolicy.InlinedImports {
+	if c.usesInlinePrompt() || data.Prompt.InlinedImports {
 		promptMarkdown := data.PromptMarkdown
 		if promptMarkdown == "" {
 			promptMarkdown = data.MainWorkflowMarkdown
@@ -287,7 +287,7 @@ func (c *Compiler) processOrderedPromptImports(data *WorkflowData) (userPromptCh
 	compilerYamlPromptLog.Printf("Processing %d ordered prompt import entries", len(data.PromptImports))
 	workspaceRoot := ""
 	hasImportInputs := len(data.ImportInputs) > 0
-	if data.Slices.WorkflowPolicy.InlinedImports && c.markdownPath != "" {
+	if data.Prompt.InlinedImports && c.markdownPath != "" {
 		workspaceRoot = resolveWorkspaceRoot(c.markdownPath)
 	}
 	for _, entry := range data.PromptImports {
@@ -358,7 +358,7 @@ func (c *Compiler) processLegacyPromptImports(data *WorkflowData) (userPromptChu
 	if len(data.ImportPaths) == 0 {
 		return userPromptChunks, expressionMappings, nil
 	}
-	if data.Slices.WorkflowPolicy.InlinedImports && c.markdownPath != "" {
+	if data.Prompt.InlinedImports && c.markdownPath != "" {
 		compilerYamlPromptLog.Printf("Inlining %d imports without inputs at compile time", len(data.ImportPaths))
 		workspaceRoot := resolveWorkspaceRoot(c.markdownPath)
 		for _, importPath := range data.ImportPaths {

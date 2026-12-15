@@ -16,7 +16,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	experimentsslice "github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -401,7 +400,7 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 	compiler.markdownPath = filepath.Join(workflows, "workflow.md")
 
 	for _, ordered := range []bool{true, false} {
-		data := &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}}, ImportPaths: []string{importPath}}
+		data := &WorkflowData{Prompt: PromptConfig{InlinedImports: true}, ImportPaths: []string{importPath}}
 		if ordered {
 			data.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
 		}

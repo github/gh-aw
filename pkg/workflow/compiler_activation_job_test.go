@@ -438,11 +438,12 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 			}
 			data := &WorkflowData{
 				Triggers: TriggerSummary{YAML: tt.onSection},
+				Prompt:   PromptConfig{InlinedImports: tt.inlinedImports},
 				Slices: FeatureSlices{
 					ActivationChecks: activationchecks.Config{
 						ActivationContext: activationContext,
 					},
-					WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features, InlinedImports: tt.inlinedImports}},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 			}
 
 			result := c.generateCheckoutGitHubFolderForActivation(data, false)
@@ -649,9 +650,9 @@ func TestActivationCrossRepoGuidanceStepRequiresResolveHostRepo(t *testing.T) {
 				MarkdownContent: "# Test\n\nContent",
 				Triggers: TriggerSummary{YAML: `"on":
   workflow_call:`},
+				Prompt: PromptConfig{InlinedImports: tt.inlinedImports},
 				Slices: FeatureSlices{
-					Commands:       commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
-					WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports},
+					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
 				},
 			}
 
@@ -732,7 +733,7 @@ func TestActivationJobTargetRepoOutput(t *testing.T) {
 			data := &WorkflowData{
 				Name:         "test-workflow",
 				Triggers:     TriggerSummary{YAML: tt.onSection},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				Prompt:       PromptConfig{InlinedImports: tt.inlinedImports},
 				EngineConfig: &EngineConfig{ID: "copilot"},
 			}
 
@@ -803,7 +804,7 @@ func TestActivationJobTargetRefOutput(t *testing.T) {
 			data := &WorkflowData{
 				Name:         "test-workflow",
 				Triggers:     TriggerSummary{YAML: tt.onSection},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				Prompt:       PromptConfig{InlinedImports: tt.inlinedImports},
 				EngineConfig: &EngineConfig{ID: "copilot"},
 			}
 
@@ -876,7 +877,7 @@ func TestActivationJobTargetCheckoutRefOutput(t *testing.T) {
 			data := &WorkflowData{
 				Name:         "test-workflow",
 				Triggers:     TriggerSummary{YAML: tt.onSection},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				Prompt:       PromptConfig{InlinedImports: tt.inlinedImports},
 				EngineConfig: &EngineConfig{ID: "copilot"},
 			}
 
@@ -987,7 +988,7 @@ func TestActivationJobTargetRepoNameOutput(t *testing.T) {
 			data := &WorkflowData{
 				Name:         "test-workflow",
 				Triggers:     TriggerSummary{YAML: tt.onSection},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				Prompt:       PromptConfig{InlinedImports: tt.inlinedImports},
 				EngineConfig: &EngineConfig{ID: "copilot"},
 			}
 
@@ -1057,7 +1058,7 @@ func TestCheckoutGitHubFolderIncludesRef(t *testing.T) {
 
 			data := &WorkflowData{
 				Triggers: TriggerSummary{YAML: tt.onSection},
-				Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				Prompt:   PromptConfig{InlinedImports: tt.inlinedImports},
 			}
 
 			result := c.generateCheckoutGitHubFolderForActivation(data, false)

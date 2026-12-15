@@ -426,7 +426,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 }
 
 func needsActivationHostRepoCheckout(data *WorkflowData) bool {
-	return data != nil && hasWorkflowCallTrigger(data.Triggers.YAML) && (!data.Slices.WorkflowPolicy.InlinedImports || (data.EngineConfig != nil && data.EngineConfig.CopilotSDK))
+	return data != nil && hasWorkflowCallTrigger(data.Triggers.YAML) && (!data.Prompt.InlinedImports || (data.EngineConfig != nil && data.EngineConfig.CopilotSDK))
 }
 
 // activationCheckoutDisabledByActionTag reports whether action-tag supplies setup

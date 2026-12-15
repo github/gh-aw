@@ -13,7 +13,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -105,7 +104,7 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 		toolsResult,
 		engineSetup,
 		engineSetup.importsResult,
-		workflowpolicy.Resolved{Docs: "https://docs.example.com/test-workflow"},
+		PromptConfig{},
 	)
 	require.NoError(t, err)
 
@@ -113,7 +112,6 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 	assert.Equal(t, "Test Workflow", workflowData.Name)
 	assert.Equal(t, "Test Frontmatter Name", workflowData.FrontmatterName)
 	assert.Equal(t, "Test workflow", workflowData.Description)
-	assert.Equal(t, "https://docs.example.com/test-workflow", workflowData.Slices.WorkflowPolicy.Docs)
 	assert.Equal(t, "test-source", workflowData.Source)
 	assert.Equal(t, "TRACKER-123", workflowData.TrackerID)
 	assert.Equal(t, []string{"/imported/file"}, workflowData.ImportedFiles)
@@ -154,7 +152,7 @@ func TestBuildInitialWorkflowData_EmptyFields(t *testing.T) {
 		importsResult: &parser.ImportsResult{},
 	}
 
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult, workflowpolicy.Resolved{})
+	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult, PromptConfig{})
 	require.NoError(t, err)
 
 	// Should not panic and should create valid structure
@@ -2136,7 +2134,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 		},
 	}
 
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult, workflowpolicy.Resolved{})
+	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult, PromptConfig{})
 	require.NoError(t, err)
 
 	// Verify all mappings

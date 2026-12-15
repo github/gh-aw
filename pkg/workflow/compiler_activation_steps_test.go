@@ -175,7 +175,7 @@ func TestActivationStepsAddCrossRepoGuidanceStep(t *testing.T) {
 	t.Run("skips for inlined imports", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{YAML: "\"on\":\n  workflow_call:\n"},
-			Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
+			Prompt:   PromptConfig{InlinedImports: true},
 		})
 
 		compiler.addActivationCrossRepoGuidanceStep(ctx)
@@ -240,9 +240,9 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			Triggers:     TriggerSummary{YAML: "on:\n  pull_request:\n  workflow_call:\n"},
 			EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
+			Prompt:       PromptConfig{InlinedImports: true},
 			Slices: FeatureSlices{
-				Checkout:       checkout.Resolved{Entries: []*CheckoutConfig{{PullRequest: &prCheckout}}},
-				WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true},
+				Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{PullRequest: &prCheckout}}},
 			},
 		})
 
@@ -258,11 +258,12 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			Triggers:     TriggerSummary{YAML: "on:\n  pull_request:\n  workflow_call:\n"},
 			EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
+			Prompt:       PromptConfig{InlinedImports: true},
 			Slices: FeatureSlices{
 				ActivationChecks: activationchecks.Config{
 					ActivationContext: activationchecks.ActivationContextCurrent,
 				},
-				WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
+			},
 		})
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)

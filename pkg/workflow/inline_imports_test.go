@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -289,11 +288,10 @@ func TestInlinedImports_AgentFileCleared(t *testing.T) {
 		AgentImportSpec: ".github/agents/my-agent.md",
 	}
 
-	wd, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, importsResult, workflowpolicy.Resolved{InlinedImports: true})
+	wd, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, importsResult, PromptConfig{InlinedImports: true})
 	require.NoError(t, err)
 
-	// InlinedImports should be true in WorkflowPolicy slice
-	assert.True(t, wd.Slices.WorkflowPolicy.InlinedImports, "InlinedImports should be true in WorkflowPolicy")
+	assert.True(t, wd.Prompt.InlinedImports)
 
 	// AgentFile should be cleared (content inlined via ImportPaths instead)
 	assert.Empty(t, wd.AgentFile, "AgentFile should be cleared when inlined-imports is true")

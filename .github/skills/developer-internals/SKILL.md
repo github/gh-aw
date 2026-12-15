@@ -274,11 +274,15 @@ cross-feature checks need an adapter.
 | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
 | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
 | `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
-| `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
+| `workflowpolicy` | Authored `strict`, `features` |
+| `sandbox` | `sandbox`, top-level `docker-image-pull-policy` |
 | `memory` | `tools.cache-memory`, `tools.drive-memory`, `tools.comment-memory`, `tools.repo-memory`, `tools.ledger` |
 | `budgets` | `max-turns`, `max-runs`, `max-ai-credits`, `max-turn-cache-misses`, `max-tool-denials`, `max-tool-calls` |
 | `modelpolicy` | `models`, `model-routing`, top-level `model` |
 
+- **Core settings**: Read `metadata.docs` from `WorkflowData.Metadata.Docs`,
+  `inlined-imports` from `WorkflowData.Prompt.InlinedImports`, and the top-level
+  `github-app` fallback from `WorkflowData.GitHubApp`.
 - **Types and functions**: Use one `Config` type by default (zero value means
   not configured), and add a separate `Resolved` type only when resolution
   genuinely changes the shape. Provide plain package functions: `Decode(section)`

@@ -1145,11 +1145,13 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
   | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
   | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
   | `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
-  | `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
+  | `workflowpolicy` | Authored `strict`, `features` |
+  | `sandbox` | `sandbox`, top-level `docker-image-pull-policy` |
   | `memory` | `tools.cache-memory`, `tools.drive-memory`, `tools.comment-memory`, `tools.repo-memory`, `tools.ledger` |
   | `budgets` | `max-turns`, `max-runs`, `max-ai-credits`, `max-turn-cache-misses`, `max-tool-denials`, `max-tool-calls` |
   | `modelpolicy` | `models`, `model-routing`, top-level `model` |
 
+- **Core settings**: Read `metadata.docs` from `WorkflowData.Metadata.Docs`, `inlined-imports` from `WorkflowData.Prompt.InlinedImports`, and the top-level `github-app` fallback from `WorkflowData.GitHubApp`.
 - **Minimal types**: Use one `Config` type by default (zero value means not configured), adding a separate `Resolved` type only when resolution changes the shape. Put import merge rules, defaults, and validation in `Resolve(...)`.
 - **Shared decode helpers**: Reuse `pkg/workflow/slicedecode` (`StringList`, `StringOrList`, `Int`, `OnMap`), `actionslanguageservice.IsWholeExpression`, and `githubapp.Decode` / `(*githubapp.Config).Clone` instead of reimplementing YAML type switches, expression span checks, or GitHub App copying inside slices.
 - **Lean adapters**: Reuse the generic helpers in `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`, `decodeImportedOnMappings`, `resolveImportedSection`, `resolveImportedSectionValue`). Put query and immutable-update methods on `Config`. Skip the adapter file when there is no YAML rendering or cross-feature logic. Avoid deprecated alias re-exports unless external packages import them. See the [slice pattern ADR](docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md).
