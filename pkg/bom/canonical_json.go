@@ -12,9 +12,14 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
 
+var canonicalJSONLog = logger.New("bom:canonical_json")
+
 func canonicalizeJSON(data []byte) ([]byte, error) {
+	canonicalJSONLog.Printf("Canonicalizing JSON: bytes=%d", len(data))
 	if !utf8.Valid(data) {
 		return nil, errors.New("JSON must contain valid UTF-8")
 	}
@@ -40,6 +45,7 @@ func canonicalizeJSON(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	canonicalJSONLog.Printf("Canonicalized JSON: input_bytes=%d output_bytes=%d", len(data), len(canonical))
 	return canonical, nil
 }
 
