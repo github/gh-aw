@@ -12,8 +12,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# JSON includes absolute paths. Recreate the same disposable checkout, including
-# ignored files, rather than resetting the caller's working tree.
+# JSON includes absolute paths. Recreate the checkout at the same path so
+# nothing, not even ignored files, carries over from the serial run.
 for workers in 1 0; do
     git worktree add --quiet --detach "$checkout" HEAD
     if [[ $workers == 1 ]]; then
@@ -21,7 +21,7 @@ for workers in 1 0; do
     fi
     echo "Compiling with --workers $workers"
     (
-        cd "$checkout"
+        cd "$checkout" || exit 1
         GORACE=halt_on_error=1 "$binary" compile --workers "$workers" --validate --no-check-update --purge --json
     ) > "$tmp/$workers.json" || {
         cat "$tmp/$workers.json" >&2

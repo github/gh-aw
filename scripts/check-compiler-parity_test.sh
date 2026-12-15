@@ -18,6 +18,7 @@ baseline=$(git rev-parse HEAD)
 # The more recent schedule skipped compilation, even though its run succeeded.
 export GITHUB_REPOSITORY=example/repo GITHUB_REF_NAME=main GITHUB_OUTPUT="$tmp/output"
 gh() {
+    [[ -n $baseline ]] || return 1
     case "$2" in
         */workflows/*) printf '{"workflow_runs":[{"id":2,"head_sha":"%s"},{"id":1,"head_sha":"%s"}]}' "$(git rev-parse HEAD)" "$baseline" ;;
         */2/jobs) echo '{"jobs":[{"steps":[{"name":"Check compiler parity","conclusion":"skipped"}]}]}' ;;
@@ -41,7 +42,7 @@ for file in .github/workflows/aw.json .github/skills/import.md; do
     bash "$scripts/compiler-parity-changes.sh"
     grep -qx 'skip=true' "$GITHUB_OUTPUT"
 done
-gh() { return 1; }
+baseline=
 : > "$GITHUB_OUTPUT"
 bash "$scripts/compiler-parity-changes.sh"
 test ! -s "$GITHUB_OUTPUT"
