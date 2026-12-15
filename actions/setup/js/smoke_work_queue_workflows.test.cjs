@@ -47,13 +47,41 @@ function workerStepScript(kind) {
 const SMOKE_PAYLOAD = { task: "Complete the synthetic work queue smoke task.", smoke: "work-queue-v1", effect_contract: { kind: "none" } };
 const FAIL_ONCE_PAYLOAD = { ...SMOKE_PAYLOAD, smoke_mode: "fail-once" };
 const smokeMessage = parent => `Smoke continuation of ${parent}: run the synthetic smoke task once more.`;
-/** A replayed Work record as loadWorkQueueSnapshot().projection.works holds it. */
+/** A replayed Work record as `gh aw work-queue snapshot show` prints it under projection.works. */
 const workRecord = (work_id, overrides = {}) => ({ work_id, graph_id: "g", node_key: "smoke-2", state: "claimed", payload: SMOKE_PAYLOAD, depends_on: [], attempts: 0, ...overrides });
+
+/** A replayed projection in the serialized form the work-queue CLI prints: records keyed by ID. */
+const serializedProjection = state => JSON.parse(JSON.stringify(state, (_key, value) => (value instanceof Map ? Object.fromEntries(value) : value instanceof Set ? [...value] : value)));
+
+/**
+ * `execFileSync` of `${RUNNER_TEMP}/gh-aw/gh-aw` for workflow scripts, backed by the setup modules:
+ * `plan stage --file`, `snapshot show` over `works()`, and `replay --json` over `ledger()`.
+ */
+function workQueueCli({ runnerTemp, readFile = () => undefined, works = () => [], ledger = () => undefined }) {
+  const { stagePlanIntents } = requireSetup("./work_queue_intents.cjs");
+  const { replayTransactionLog } = requireSetup("./work_queue_replay.cjs");
+  return (file, args) => {
+    expect(file).toBe(path.join(runnerTemp, "gh-aw/gh-aw"));
+    const command = args
+      .filter(arg => !arg.startsWith("-"))
+      .slice(0, 3)
+      .join(" ");
+    if (command === "work-queue plan stage") {
+      const staged = stagePlanIntents(path.join(runnerTemp, "gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl"), JSON.parse(readFile(args[args.indexOf("--file") + 1])));
+      return JSON.stringify({ intent_id: staged[0].intent_id });
+    }
+    if (command === "work-queue snapshot show") return JSON.stringify({ projection: { works: Object.fromEntries(works().map(work => [work.work_id, work])) } });
+    if (args[1] === "replay" && args.includes("--json")) {
+      const contents = ledger();
+      return JSON.stringify({ projection: serializedProjection(contents === undefined ? { works: new Map() } : replayTransactionLog(contents)) });
+    }
+    throw new Error(`Unexpected work-queue command ${args.join(" ")}`);
+  };
+}
 
 /**
  * Run the worker's trusted pre-agent step for `claim` against replayed `records`; returns the
- * expectation it writes for the agent, post-step and verifier. Ledger objects have
- * null prototypes, while the agent-facing snapshot is parsed from JSON.
+ * expectation it writes for the agent, post-step and verifier.
  */
 function runWorkerPreAgent(claim, records) {
   const files = {
@@ -61,23 +89,18 @@ function runWorkerPreAgent(claim, records) {
     "/tmp/gh-aw/work-queue.snapshot.json": JSON.stringify({ version: 6, worker: { dispatch_id: "d1", claims: [claim] } }),
   };
   const written = {};
+  const execFileSync = workQueueCli({ runnerTemp: "/tmp", works: () => records });
   const sandbox = createContext({
     require: name => {
       if (name === "node:assert/strict") return assert;
       if (name === "node:path") return path;
       if (name === "node:fs") return { readFileSync: file => files[file], writeFileSync: (file, text) => (written[file] = text), mkdirSync() {} };
-      if (name === "/tmp/gh-aw/actions/work_queue_mcp_server.cjs") return { loadWorkQueueSnapshot: () => ({ projection: { works } }) };
+      if (name === "node:child_process") return { execFileSync };
       throw new Error(`Unexpected module ${name}`);
     },
     process: { env: { GH_AW_WORK_QUEUE_ROLE: "worker", GITHUB_EVENT_PATH: "/event", RUNNER_TEMP: "/tmp" } },
     console: { log() {} },
   });
-  const parseLedger = runInContext(
-    `text => JSON.parse(text, (_key, value) =>
-    value && typeof value === "object" && !Array.isArray(value) ? Object.setPrototypeOf(value, null) : value)`,
-    sandbox
-  );
-  const works = new Map(records.map(record => [record.work_id, parseLedger(JSON.stringify(record))]));
   runInContext(workerStepScript("pre-agent-steps"), sandbox);
   return JSON.parse(written["/tmp/gh-aw/agent/smoke-work-queue-claim.json"]);
 }
@@ -106,7 +129,7 @@ describe("native work queue smoke verification", () => {
       const require = name => {
         if (name === "node:fs") return { mkdirSync() {}, writeFileSync: (file, text) => (files[file] = text) };
         if (name === "node:path") return path;
-        if (name === `${runnerTemp}/gh-aw/actions/work_queue_intents.cjs`) return intents;
+        if (name === "node:child_process") return { execFileSync: workQueueCli({ runnerTemp, readFile: file => files[file] }) };
         throw new Error(`Unexpected module ${name}`);
       };
       // Same realm as the setup modules, as actions/github-script runs it: the codec rejects foreign-realm objects.
@@ -407,12 +430,11 @@ describe("native work queue smoke verification", () => {
       const controls = steps.find(step => step.id === "work_queue_controls");
       expect(controls.env.GH_AW_WORK_QUEUE_ROLE).toBe(name === "worker" ? "worker" : "dispatcher");
       expect(compiledPolicy(controls.env).version).toBe(6);
-      expect(controls.with.script).toContain("work_queue_control_adapter.cjs");
-      expect(controls.with.script).toContain("await main({ core, github, context");
+      expect(controls.run).toContain('"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls');
       if (name === "worker") {
         expect(compiled.jobs[id].needs).toContain("activation");
         const activation = compiled.jobs.activation.steps.find(step => step.id === "work_queue_snapshot");
-        expect(activation.with.script).toContain("write_work_queue_snapshot.cjs");
+        expect(activation.run).toContain('"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step snapshot');
         expect(compiled.jobs.activation.outputs.work_queue_assignment_settled).toBe("${{ steps.work_queue_snapshot.outputs.work_queue_assignment_settled }}");
         expect(compiled.jobs.agent.if).toContain("needs.activation.outputs.work_queue_assignment_settled != 'true'");
         expect(compiled.jobs.safe_outputs.if).toContain("needs.activation.outputs.work_queue_assignment_settled != 'true'");
@@ -446,7 +468,7 @@ describe("smoke work queue monitor collector", () => {
   const helpers = requireSetup("./work_queue_test_helpers.cjs");
   const { checkpointCommit, replayTransactionLog, replayTransactions } = requireSetup("./work_queue_replay.cjs");
   const { readQueueContentsAtSHA } = requireSetup("./work_queue_store.cjs");
-  const { collectSmokeCycle } = requireSetup("../../../.github/scripts/smoke_work_queue_monitor.cjs");
+  const { collectSmokeCycle } = requireSetup("../../../.github/scripts/smoke_queue_monitor.cjs");
   const POOL = "smoke-work-queue";
   const PROFILE = "smoke-work-queue-worker";
   const SMOKE_WORKER = ".github/workflows/smoke-work-queue-worker.lock.yml";
@@ -617,8 +639,12 @@ describe("smoke work queue monitor collector", () => {
       github,
       context: { repo },
       core: { warning: message => warnings.push(message) },
-      loadSnapshot: loadSnapshot ?? (() => ({ sha: head, projection: replayTransactionLog(ledger.git.contents()) })),
-      readStateAtSHA: async sha => readState(replayTransactionLog((await readQueueContentsAtSHA({ githubClient: github, ...repo }, sha)).contents)),
+      // The workflow step hands the collector the CLI's serialized projections plus the segment's ledger commits.
+      loadSnapshot: () => {
+        const loaded = (loadSnapshot ?? (() => ({ sha: head, projection: replayTransactionLog(ledger.git.contents()) })))();
+        return { sha: loaded.sha, projection: serializedProjection(loaded.projection) };
+      },
+      readStateAtSHA: async sha => serializedProjection(readState(replayTransactionLog((await readQueueContentsAtSHA({ githubClient: github, ...repo }, sha)).contents))),
     });
     return { report, calls, warnings, gateQueries, jobQueries };
   }
@@ -1005,12 +1031,12 @@ describe("smoke work queue monitor collector", () => {
   it("gates smoke admission on a drained pool", async () => {
     const gate = readWorkflow("dispatcher").on.steps[0].with.script;
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-    const actions = "/runner/gh-aw/actions/";
     const idle = async ledger => {
       const outputs = {};
+      const execFileSync = workQueueCli({ runnerTemp: "/runner", ledger: () => ledger.git.contents() });
       const require = name => {
         if (name === "node:path") return path;
-        if (name.startsWith(actions)) return requireSetup(`./${name.slice(actions.length)}`);
+        if (name === "node:child_process") return { execFileSync };
         throw new Error(`Unexpected module ${name}`);
       };
       const core = { info() {}, setOutput: (key, value) => (outputs[key] = value) };
@@ -1096,10 +1122,11 @@ describe("code scanning work queue regression", () => {
         return JSON.stringify({ version: 6, worker: assignment });
       },
     };
+    const execFileSync = workQueueCli({ runnerTemp, readFile: file => JSON.stringify(written.get(file)), works: () => works });
     const require = name => {
       if (name === "node:fs") return fs;
       if (name === "node:path") return path;
-      if (name === `${actions}work_queue_mcp_server.cjs`) return { loadWorkQueueSnapshot: () => ({ projection: { works: new Map(works.map(work => [work.work_id, work])) } }) };
+      if (name === "node:child_process") return { execFileSync };
       if (name.startsWith(actions)) return requireSetup(`./${name.slice(actions.length)}`);
       throw new Error(`Unexpected module ${name}`);
     };
