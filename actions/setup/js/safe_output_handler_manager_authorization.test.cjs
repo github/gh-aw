@@ -650,6 +650,33 @@ describe("manager prepared authorization boundary", () => {
     expect(global.__authorizationScriptCalls).toBe(0);
   });
 
+  it.each([
+    ["prepared", true, false],
+    ["prepared", "true", false],
+    ["prepared", false, true],
+    ["script", true, false],
+    ["prepared", false, false],
+  ])("enforces prepared adapter staging without authorization: mode=%s local=%s global=%s", async (mode, staged, globalStaged) => {
+    vi.stubEnv("GH_AW_SAFE_OUTPUTS_STAGED", String(globalStaged));
+    const authorize = deny();
+    const execute = vi.fn().mockResolvedValue({ success: true });
+    const handlers = await loadHandlers({
+      custom: { staged },
+      claim_adapters: { custom: { mode } },
+    });
+    handlers.set("custom", execute);
+    const { results } = await processMessages(handlers, [{ type: "custom" }]);
+    if (staged || globalStaged) {
+      expect(execute).not.toHaveBeenCalled();
+      expect(results[0]).toMatchObject({ success: true, staged: true, authorization: { state: "skipped_staged" } });
+      expect(buildSafeOutputExecutions(results, true)[0]).toMatchObject({ status: "staged", staged: true });
+    } else {
+      expect(execute).toHaveBeenCalledOnce();
+      expect(results[0]).toMatchObject({ success: true });
+    }
+    expect(authorize).not.toHaveBeenCalled();
+  });
+
   it("preserves native staged validation failures when authorization is not configured", async () => {
     vi.stubEnv("GH_AW_SAFE_OUTPUTS_STAGED", "true");
     const execute = vi.fn().mockResolvedValue({ success: false, error: "Existing native validation failure" });

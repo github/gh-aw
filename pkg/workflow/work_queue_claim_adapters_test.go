@@ -209,6 +209,48 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "cannot expose write credentials")
 }
 
+func TestWorkQueuePreparedAdapterStagingWithoutAuthorization(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		global      *TemplatableBool
+		local       *TemplatableBool
+		rawSteps    bool
+		wantGlobal  string
+		wantAdapter string
+	}{
+		{name: "live"},
+		{name: "per-job", local: templatableBoolPtr("true"), wantAdapter: `"true"`},
+		{name: "global", global: templatableBoolPtr("true"), wantGlobal: `"true"`},
+		{name: "per-job expression", local: templatableBoolPtr("${{ inputs.staged }}"), wantAdapter: `"${{ format('{0}', inputs.staged) == 'true' }}"`},
+		{name: "global raw steps", global: templatableBoolPtr("true"), rawSteps: true, wantGlobal: `"true"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			name := "custom"
+			steps := []any{map[string]any{"run": "echo prepare"}}
+			outputs := &SafeOutputsConfig{Staged: tt.global}
+			if tt.rawSteps {
+				name = "raw_steps"
+				outputs.Steps = steps
+			} else {
+				outputs.Jobs = map[string]*SafeJobConfig{name: {Staged: tt.local, Steps: steps, RawPermissions: "read-all"}}
+			}
+			outputs.ClaimAdapters = map[string]*WorkQueueClaimAdapter{
+				name: {Mode: "prepared", EffectType: "update_issue", TargetRepo: "owner/repo", FieldMap: map[string]string{"body": "content", "item_number": "number"}},
+			}
+			data := &WorkflowData{Name: "Staged Claim adapter", Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: outputs}
+			compiler := NewCompiler()
+			names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
+			require.NoError(t, err)
+			require.Len(t, names, 1)
+			job := compiler.jobManager.jobs[names[0]]
+			require.Equal(t, tt.wantGlobal, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
+			require.Equal(t, tt.wantAdapter, job.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
+			require.NotContains(t, job.Permissions.RenderToYAML(), "id-token")
+			require.NotContains(t, strings.Join(job.Steps, ""), "authorize_"+name)
+		})
+	}
+}
+
 func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *testing.T) {
 	adapter := &WorkQueueClaimAdapter{
 		Mode: "prepared", EffectType: "github_rest", TargetRepo: "owner/repo",
