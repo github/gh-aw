@@ -42,7 +42,21 @@ type Branch struct {
 	Remote string
 	Name   string
 	Host   string
-	store  ledgerStore
+	// token authenticates the Git transport; empty resolves the host's gh credentials.
+	token string
+	// remoteURL overrides https://<host>/<Remote>.git (tests reach a local bare repository).
+	remoteURL string
+	store     ledgerStore
+	// clock stamps commits; nil is time.Now.
+	clock func() time.Time
+}
+
+// now is the commit time in Unix milliseconds.
+func (b Branch) now() int64 {
+	if b.clock != nil {
+		return b.clock().UnixMilli()
+	}
+	return time.Now().UnixMilli()
 }
 
 // Snapshot is one read of the queue branch.
@@ -51,6 +65,9 @@ type Snapshot struct {
 	Tree  string
 	Data  []byte
 	State Projection
+	// Protocol is the ledger version; a v3 or v5 Snapshot (read with
+	// allowLegacy) carries Data but no State.
+	Protocol int
 }
 
 // Publication is the outcome of one request publication. Head and CommitID are
@@ -111,7 +128,7 @@ func (b Branch) open(ctx context.Context) (Branch, func(), error) {
 	if b.store != nil {
 		return b, func() {}, nil
 	}
-	store, err := newGitLedgerStore(ctx, b.Host, b.Remote, b.Name)
+	store, err := newGitLedgerStore(ctx, b)
 	if err != nil {
 		return b, nil, err
 	}
@@ -139,6 +156,12 @@ func LedgerProtocol(data []byte) int {
 }
 
 func (b Branch) snapshot(ctx context.Context) (Snapshot, error) {
+	return b.readLedger(ctx, false)
+}
+
+// readLedger reads the head; allowLegacy returns a v3 or v5 ledger unreplayed
+// for its converter instead of rejecting it.
+func (b Branch) readLedger(ctx context.Context, allowLegacy bool) (Snapshot, error) {
 	head, err := b.store.head(ctx)
 	if err != nil {
 		return Snapshot{}, err
@@ -157,6 +180,9 @@ func (b Branch) snapshot(ctx context.Context) (Snapshot, error) {
 	}
 	if version := LedgerProtocol(data); version == 4 {
 		return Snapshot{}, queueError("unsupported_protocol", "the %s branch holds a v4 ledger and v6 has no converter: archive and delete the branch, then let producers resubmit", b.Name)
+	} else if allowLegacy && (version == 3 || version == 5) {
+		snapshot.Protocol = version
+		return snapshot, nil
 	} else if version != 0 && version < Version {
 		return Snapshot{}, queueError("unsupported_protocol", "the %s branch holds a v%d ledger; the next dispatcher or agentics-maintenance run converts it to v6", b.Name, version)
 	}
@@ -164,6 +190,7 @@ func (b Branch) snapshot(ctx context.Context) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
+	snapshot.Protocol = Version
 	branchLog.Printf("read %s at %s: %d commits", b.Name, head, len(snapshot.State.Transactions))
 	return snapshot, nil
 }
@@ -175,7 +202,11 @@ func (b Branch) Read(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	defer cleanup()
-	return b.snapshot(ctx)
+	snapshot, err := b.snapshot(ctx)
+	if err == nil && snapshot.State.Repository == "" {
+		snapshot.State.Repository = b.Remote
+	}
+	return snapshot, err
 }
 
 func (b Branch) checkActor(actor Actor) error {
@@ -219,7 +250,7 @@ func (b Branch) Publish(ctx context.Context, actor Actor, kind string, parameter
 		if len(operations) == 0 {
 			return newPublication(false, false, nil, current.State, current.Head, request), nil
 		}
-		commit := BuildCommit(current.State, actor, request, operations, time.Now().UnixMilli())
+		commit := BuildCommit(current.State, actor, request, operations, b.now())
 		next, err := AppendCommit(current.State, commit)
 		if err != nil {
 			return Publication{}, err
@@ -287,7 +318,7 @@ func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (
 		if current.Head == "" || lines <= max(1, minimumLines) {
 			return CheckpointResult{Head: current.Head, Lines: lines, Tip: current.State.Tip, State: current.State}, nil
 		}
-		commit, err := CheckpointCommit(current.State, actor, time.Now().UnixMilli())
+		commit, err := CheckpointCommit(current.State, actor, b.now())
 		if err != nil {
 			return CheckpointResult{}, err
 		}

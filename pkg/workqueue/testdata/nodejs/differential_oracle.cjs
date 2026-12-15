@@ -42,6 +42,17 @@ const OPS = {
   decimal: input => decimal(input.value, "native ID", "ledger_invalid"),
 };
 
+// Each component's ops live in oracle_ops_<component>.cjs: module.exports = ({ root, load }) => ({ op: input => … }).
+for (const file of fs
+  .readdirSync(__dirname)
+  .filter(name => /^oracle_ops_[a-z_]+\.cjs$/.test(name))
+  .sort()) {
+  for (const [op, fn] of Object.entries(require(path.join(__dirname, file))({ root, load }))) {
+    if (Object.hasOwn(OPS, op)) throw new Error(`duplicate oracle op ${op} in ${file}`);
+    OPS[op] = fn;
+  }
+}
+
 const realNow = Date.now;
 const request = JSON.parse(fs.readFileSync(0, "utf8"));
 const lines = [];

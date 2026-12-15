@@ -28,6 +28,9 @@ func NewWorkCommand() *cobra.Command {
 			"clear, and compact (checkpoint).",
 		Args: cobra.NoArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if workQueueRuntimeCommand(cmd) {
+				return nil
+			}
 			repo, _ := cmd.Flags().GetString("repo")
 			fileReplay := (cmd.Name() == "replay" || cmd.Name() == "graph") && cmd.Flags().Changed("file")
 			if repo == "" && cmd.Parent() == root && !fileReplay {
@@ -47,7 +50,40 @@ func NewWorkCommand() *cobra.Command {
 	root.AddCommand(workReplayCommand(), workStatsCommand(), workStateCommand(), workInspectCommand(), workTUICommand(),
 		workSubmitCommand(), workSubmitGraphCommand(), workCancelCommand(), workReleaseCommand(), workClearCommand(),
 		workCompactCommand(), workDispatchCommand(), workGraphCommand())
+	for _, command := range workqueue.RuntimeCommands() {
+		wrapWorkQueueRuntimeExit(command)
+		root.AddCommand(command)
+	}
 	return root
+}
+
+// workQueueRuntimeCommand reports whether cmd is a job-side runtime command,
+// which takes its repository from GITHUB_REPOSITORY rather than --repo.
+func workQueueRuntimeCommand(cmd *cobra.Command) bool {
+	for ; cmd != nil; cmd = cmd.Parent() {
+		if cmd.Annotations[workqueue.RuntimeAnnotation] == "true" {
+			return true
+		}
+	}
+	return false
+}
+
+// wrapWorkQueueRuntimeExit maps a runtime command's ExitError, whose diagnostics
+// are already printed, to an exit code without another error message.
+func wrapWorkQueueRuntimeExit(command *cobra.Command) {
+	if run := command.RunE; run != nil {
+		command.RunE = func(cmd *cobra.Command, args []string) error {
+			err := run(cmd, args)
+			var exit *workqueue.ExitError
+			if errors.As(err, &exit) {
+				return &ExitCodeError{Code: exit.Code}
+			}
+			return err
+		}
+	}
+	for _, child := range command.Commands() {
+		wrapWorkQueueRuntimeExit(child)
+	}
 }
 
 func workBranch(cmd *cobra.Command) workqueue.Branch {

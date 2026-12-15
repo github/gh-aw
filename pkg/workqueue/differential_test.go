@@ -143,7 +143,12 @@ func requireOracle(t *testing.T, labels, expected, actual []string) {
 			if index < len(labels) {
 				label = labels[index]
 			}
-			t.Errorf("case %d (%s)\n go: %.400s\n js: %.400s", index, label, actual[index], expected[index])
+			start := 0
+			for start < len(actual[index]) && start < len(expected[index]) && actual[index][start] == expected[index][start] {
+				start++
+			}
+			start = max(0, start-120)
+			t.Errorf("case %d (%s) differs at byte %d\n go: …%.400s\n js: …%.400s", index, label, start, actual[index][start:], expected[index][min(start, len(expected[index])):])
 		}
 	}
 	require.Zero(t, mismatches, "%d of %d differential cases differ", mismatches, len(expected))
