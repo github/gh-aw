@@ -120,8 +120,8 @@ func buildWebhookEventStagingStep(data *WorkflowData) string {
 		"          chmod 600 /tmp/gh-aw/github-event.json \"${RUNNER_TEMP}/gh-aw/github-event.json\"\n"
 }
 
-func webhookPromptSection(data *WorkflowData) *PromptSection {
-	if len(data.Connectors.WebhookSubscriptions) == 0 {
+func webhookPromptSection(subscriptions []WebhookSubscription) *PromptSection {
+	if len(subscriptions) == 0 {
 		return nil
 	}
 	return &PromptSection{

@@ -14,6 +14,25 @@ import (
 
 var mcpScriptsGeneratorLog = logger.New("workflow:mcp_scripts_generator")
 
+func buildMCPScriptsPostAgentOutputs(config MCPScriptsConfig, getActionPin func(string) string) postAgentOutputs {
+	if !config.Enabled() {
+		return postAgentOutputs{}
+	}
+	mcpScriptsGeneratorLog.Print("Generating mcp-scripts log parsing step")
+	return postAgentOutputs{
+		artifactPaths: []string{constants.TmpMcpScriptsLogsDir},
+		summaryStep: "      - name: Parse MCP Scripts logs for step summary\n" +
+			"        if: always()\n" +
+			"        uses: " + getActionPin("actions/github-script") + "\n" +
+			"        with:\n" +
+			"          script: |\n" +
+			"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n" +
+			"            setupGlobals(core, github, context, exec, io, getOctokit);\n" +
+			"            const { main } = require('${{ runner.temp }}/gh-aw/actions/parse_mcp_scripts_logs.cjs');\n" +
+			"            await main();\n",
+	}
+}
+
 // MCPScriptsToolJSON represents a tool configuration for the tools.json file
 type MCPScriptsToolJSON struct {
 	Name         string            `json:"name"`

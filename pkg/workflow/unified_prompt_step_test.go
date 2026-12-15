@@ -15,6 +15,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMemoryPromptSections(t *testing.T) {
+	assert.Empty(t, buildMemoryPromptSections(memory.Config{}))
+	sections := buildMemoryPromptSections(memory.Config{
+		Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
+		Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+			ID: "default", BranchName: "memory", Ledger: &RepoMemoryLedgerConfig{},
+		}}},
+	})
+	require.Len(t, sections, 3)
+	assert.Contains(t, sections[0].Content, "Cache Folder")
+	assert.Contains(t, sections[1].Content, "Repo Memory")
+	assert.Contains(t, sections[2].Content, "ledger_append")
+}
+
 func TestCollectPromptSections_Order(t *testing.T) {
 	// Test that sections are collected in the correct order
 	compiler := &Compiler{

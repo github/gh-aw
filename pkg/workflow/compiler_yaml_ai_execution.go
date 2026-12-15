@@ -283,24 +283,6 @@ func logParsingCondition(engine CodingAgentEngine) string {
 	return "always()"
 }
 
-// generateMCPScriptsLogParsing generates a step that parses mcp-scripts logs and adds them to the step summary
-func (c *Compiler) generateMCPScriptsLogParsing(yaml *strings.Builder, data *WorkflowData) {
-	compilerYamlLog.Print("Generating mcp-scripts log parsing step")
-
-	yaml.WriteString("      - name: Parse MCP Scripts logs for step summary\n")
-	yaml.WriteString("        if: always()\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-
-	// Use the setup_globals helper to store GitHub Actions objects in global scope
-	yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
-	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	// Load mcp-scripts log parser script from external file using require()
-	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/parse_mcp_scripts_logs.cjs');\n")
-	yaml.WriteString("            await main();\n")
-}
-
 // generateMCPGatewayLogParsing generates a step that parses MCP gateway logs and adds them to the step summary
 func (c *Compiler) generateMCPGatewayLogParsing(yaml *strings.Builder, data *WorkflowData) {
 	compilerYamlLog.Print("Generating MCP gateway log parsing step")

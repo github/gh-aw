@@ -99,7 +99,7 @@ func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 			engine, err := compiler.getAgenticEngine(id)
 			require.NoError(t, err)
 			data := &WorkflowData{EngineConfig: &EngineConfig{ID: id}}
-			paths := compiler.collectArtifactPaths(data, engine, constants.AgentStdioLogPath, nil)
+			paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
 			assert.Contains(t, paths, "/tmp/gh-aw/agent-session.jsonl")
 			assert.Contains(t, paths, "/tmp/gh-aw/agent-errors.jsonl")
 			if id == "copilot" {
@@ -115,7 +115,7 @@ func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 			assert.Contains(t, paths, agentExecutionExitCodePath)
 			assert.NotContains(t, paths, pluginInstallationsPath)
 			data.Slices.Plugins = testPluginSlices("org/plugin@" + testPluginSHA).Plugins
-			assert.Contains(t, compiler.collectArtifactPaths(data, engine, constants.AgentStdioLogPath, nil), pluginInstallationsPath)
+			assert.Contains(t, compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths, pluginInstallationsPath)
 		})
 	}
 }
@@ -137,7 +137,7 @@ func TestUnifiedArtifactConditionallyIncludesOTLPMetricsMirror(t *testing.T) {
 			require.NoError(t, err)
 			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Env: tt.env}
 
-			paths := compiler.collectArtifactPaths(data, engine, constants.AgentStdioLogPath, nil)
+			paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
 
 			if tt.wantMetrics {
 				assert.Contains(t, paths, conditionalOTLPMetricsArtifactPath)
@@ -261,7 +261,7 @@ func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 				if routed {
 					data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
 				}
-				paths := compiler.collectArtifactPaths(data, engine, constants.AgentStdioLogPath, nil)
+				paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
 				steps := strings.Join(compiler.buildConclusionSetupSteps(data), "")
 				if routed || id == "copilot" {
 					assert.Contains(t, paths, "/tmp/gh-aw/runtime/aw_info.json")
