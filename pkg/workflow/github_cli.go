@@ -42,7 +42,7 @@ func getDefaultGHHost() string {
 // GitHubCLIHost returns the host used by gh helpers, including repository detection.
 // An empty result lets go-gh resolve the host from the user's gh configuration.
 func GitHubCLIHost() string {
-	return requestGHHost(nil)
+	return requestGHHost(context.Background())
 }
 
 // setupGHCommand creates an exec.Cmd for gh CLI with proper token configuration.
