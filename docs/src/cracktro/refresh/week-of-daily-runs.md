@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-week-of-daily-runs
-description: Recompute the measured data on the cracktro "Week of daily runs" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Week of daily runs" slide and update deck/week-of-daily-runs.js.
 ---
 
 # Refresh: Week of daily runs
 
-Recompute with `week-of-daily-runs.sh`, then patch `deck.js`. Reads the local checkout only; edit only the files listed in step 5.
+Recompute with `week-of-daily-runs.sh`, then patch `deck/week-of-daily-runs.js`. Reads the local checkout only; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -16,7 +16,7 @@ Recompute with `week-of-daily-runs.sh`, then patch `deck.js`. Reads the local ch
 ## 1. Slide
 
 - Heading: **Week of daily runs** (`group: "engineering"`, `under: "schedules"`: hangs below Fuzzy schedules). Kicker: "schedule: daily · 7 days × 24 UTC hours · measured".
-- Marker: `grep -n "// Week of daily runs:" docs/public/cracktro/deck.js`, then `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Week of daily runs:" docs/public/cracktro/deck/week-of-daily-runs.js`, then `view_range`
 - CSS prefix `fzw-`; reuses `.fm-svg`, `.aex-svg`, `.aex-foot`.
 - Data lives in the slide block:
   - `WD` (Mon–Fri row) and `WE` (Sat–Sun row): 24 runs per UTC hour each; `GRID` repeats them. If the helper ever returns different rows for days in the same group (a `dow` other than `*` or `1-5`), give each day its own array.
@@ -73,9 +73,9 @@ A non-zero `at_00_01` means a fixed cron slipped into the selection or the algor
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/week-of-daily-runs.js
 python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4329/cracktro/#week-of-daily-runs
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|(^|[^.[:alnum:]_])github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/week-of-daily-runs.js | grep '^+' | grep -nE '[0-9a-f]{40}|(^|[^.[:alnum:]_])github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

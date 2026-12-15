@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-multi-device-tester
-description: Recompute the measured data on the cracktro "Multi-device tester" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Multi-device tester" slide and update deck/multi-device-tester.js.
 ---
 
 # Refresh: Multi-device tester
 
-Recompute with `multi-device-tester.mjs`, then patch `deck.js`. Read-only on GitHub; edit only the files listed in step 5.
+Recompute with `multi-device-tester.mjs`, then patch `deck/multi-device-tester.js`. Read-only on GitHub; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -16,7 +16,7 @@ Recompute with `multi-device-tester.mjs`, then patch `deck.js`. Read-only on Git
 ## 1. Slide
 
 - Heading: **Multi-device tester** (`group: "data"`, AW factory band).
-- Marker: `grep -n "// Multi-device tester" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Multi-device tester" docs/public/cracktro/deck/multi-device-tester.js`, then use `view_range`.
 - CSS prefixes: `mdt-` (the illustrative loop: devices, badges, overflow, Developer review) and `mdm-` (bar colours of the measured timeline). The strip reuses `.dhm`, `.dhm-k`, `.dhm-tl` and `.dhm-cap` from Docs that heal.
 - Data lives in the slide block:
   - `const REPORTS = [[day, "s"|"t"|"o"|"x"], ...]`: one entry per report issue. `day` is days since the first report. `s` means a merged PR changed the docs site, `t` the tester workflow, `o` something else; `x` means no merged PR.
@@ -84,9 +84,9 @@ If the new numbers are lower than the baseline, suspect the query, not the data:
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/multi-device-tester.js
 python3 -m http.server 4339 --bind 127.0.0.1 --directory docs/public   # async; pick a free port; open http://127.0.0.1:4339/cracktro/#multi-device-tester
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/multi-device-tester.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

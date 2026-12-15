@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-hunt-falsify-fix
-description: Recompute the measured data on the cracktro "Hunt · Falsify · Fix" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Hunt · Falsify · Fix" slide and update deck/hunt-falsify-fix.js.
 ---
 
 # Refresh: Hunt · Falsify · Fix
 
-Recompute with `hunt-falsify-fix.sh`, then patch `deck.js`. Read-only on GitHub; edit only the files listed in step 5.
+Recompute with `hunt-falsify-fix.sh`, then patch `deck/hunt-falsify-fix.js`. Read-only on GitHub; edit only the files listed in step 5.
 
 
 ## Workflows mined
@@ -17,7 +17,7 @@ Recompute with `hunt-falsify-fix.sh`, then patch `deck.js`. Read-only on GitHub;
 ## 1. Slide
 
 - Heading: **Hunt · Falsify · Fix** (`group: "data"`, right after Research · Assign · Observe).
-- Marker: `grep -n "// Hunt · Falsify · Fix" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Hunt · Falsify · Fix" docs/public/cracktro/deck/hunt-falsify-fix.js`, then use `view_range`.
 - CSS prefix `hff-` (funnel, file cells, gates, candidates, noop stamp, `.hff-ac` ledger grid, `.hff-88` dots, `.hff-lg` legend, `.hff-nobs` label). It reuses `.sdd-panel`/`.sdd-ln`, the `.dhm`, `.dhm-k` and `.dhm-cap` strip from Docs that heal, and the runtime `aw.activity` grid.
 - Data lives in the slide block:
   - `D0 = Date.UTC(2026,6,21)` (first run) and `DAYS = 137` (first run to the last day with a run, inclusive).
@@ -95,9 +95,9 @@ If the new numbers are lower than the baseline, suspect the query first: the tit
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/hunt-falsify-fix.js
 python3 -m http.server 4339 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4339/cracktro/#hunt-falsify-fix
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/hunt-falsify-fix.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

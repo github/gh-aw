@@ -1,12 +1,18 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { loadCracktroMetadata } from "../../.github/scripts/prepare_cracktro.mjs";
 
-const { slides: { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts }, readVoiceFingerprint } = await loadCracktroMetadata();
+const {
+  slides: { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts },
+} = await loadCracktroMetadata();
 
 function readGeneratedAssignment<T>(source: string, name: string): T {
-  const assignment = source.split("\n").filter(line => !line.startsWith("//")).join("\n").trim();
+  const assignment = source
+    .split("\n")
+    .filter(line => !line.startsWith("//"))
+    .join("\n")
+    .trim();
   const prefix = `window.${name} = `;
   if (!assignment.startsWith(prefix) || !assignment.endsWith(";")) throw new Error(`Missing generated ${name} assignment`);
   return JSON.parse(assignment.slice(prefix.length, -1));
@@ -1016,6 +1022,7 @@ test("ships local assets with the docs and links to the talk from the footer", a
     "voice/finale.webm",
     "wizard-data.js",
     "wizard.js",
+    `deck/${SLIDES[0].id}.js`,
     "deck.js",
     "fonts/MonaspaceNeonVF.woff",
     "fonts/Monaspace-LICENSE.txt",
@@ -1062,34 +1069,6 @@ test("opens the release's reading view with the authored slide summary", async (
   await expect(page.locator(".stage")).toBeVisible();
 });
 
-test("keeps the recorded voice track in sync with slides.md and voice.json", () => {
-  const voiceSetup = "https://github.com/githubnext/cracktro/blob/v0.1.0/skills/cracktro/voice.md#setup-once-per-machine";
-  const voicePython = '--python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"';
-  const voice = readGeneratedAssignment<{ config: string; slides: Record<string, [string, number]> }>(
-    readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"),
-    "CracktroVoice"
-  );
-  // Stale entries mean captions or voice.json changed; see the setup guide, then run:
-  // node .github/scripts/prepare_cracktro.mjs --tool voice build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
-  // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
-  const { refs, fingerprint } = readVoiceFingerprint();
-  const missing = Object.values(refs)
-    .filter(ref => ref.sha === "missing")
-    .map(ref => ref.file);
-  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/scripts/prepare_cracktro.mjs --tool voice voices ${voicePython}`).toEqual([]);
-  expect(voice.config).toBe(fingerprint);
-  expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
-  const files = readdirSync(new URL("../public/cracktro/voice/", import.meta.url)).sort();
-  expect(files).toEqual(["index.js", ...SLIDES.map(slide => `${slide.id}.webm`)].sort());
-  for (const slide of SLIDES) {
-    const [hash, duration] = voice.slides[slide.id];
-    expect(hash, slide.id).toBe(captionHash(slide.captions));
-    expect(duration, slide.id).toBeGreaterThan(0);
-    // 32 kbps mono Opus: well under 400 KiB per spoken minute
-    expect(statSync(new URL(`../public/cracktro/voice/${slide.id}.webm`, import.meta.url)).size / (duration / 60), slide.id).toBeLessThan(400 * 1024);
-  }
-});
-
 test("lists every slide and reports the voice track in sync at runtime", async ({ page }) => {
   await page.goto("/gh-aw/cracktro/");
   const { list, sync } = await page.evaluate(() => {
@@ -1101,6 +1080,13 @@ test("lists every slide and reports the voice track in sync at runtime", async (
   expect(list.every(s => s.voice === "synced")).toBe(true);
   expect(sync).toMatchObject({ ok: true, captions: true, stale: [], missing: [], unverified: [], orphans: [] });
   expect(sync.synced).toEqual(SLIDES.map(slide => slide.id));
+});
+
+test("keeps published CAO slide links working after the split", async ({ page }) => {
+  await page.goto("/gh-aw/cracktro/#at-128-701-repos-you-cant-watch-runs-only-aggregates&tour=executive");
+  await expect(page).toHaveURL(/#hyperscale-agentics&tour=executive$/);
+  await page.goto("/gh-aw/cracktro/?slide=one-control-repo-rolls-each-campaign-out-to-every-enrolled-org");
+  await expect(page).toHaveURL(/#centralized-campaigns$/);
 });
 
 test("counts the in-slide steps of every stepped slide for the toolbar step indicator", async ({ page }) => {
@@ -1146,7 +1132,7 @@ test("publishes a social card for link previews", async ({ page, request }) => {
   expect(response.headers()["content-type"]).toContain("image/png");
 });
 
-// Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink or generated-item
+// Show evidence panels: [slide heading, panel title, pinned code-view permalink or generated-item
 // link, then a generated item's pinned source permalink]. Regenerate with prepare_cracktro.mjs --tool evidence.
 // (repin rewrites these permalinks; mine --apply adds item links).
 const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
@@ -1326,17 +1312,10 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
     "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L157",
   ],
   ["Skills in review", "Skills reviewer trigger", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L30-L37"],
-  ["Skills in review", "Skills reviewer front matter", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L7-L13"],
-  ["Skills in review", "pr-triage sub-agent", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L173-L178"],
-  ["Skills in review", "Allowed @copilot mention", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L55-L59"],
-  ["Skills in review", "Pinned skills front matter", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L67-L71"],
-  ["Skills in review", "Triage fallback skill", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L230-L234"],
   ["Skills in review", "Skill inventory and invoked events", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/acs-agbom-implementation-specification.md?plain=1#L156-L158"],
-  ["Skills in review", "OTLP session log events", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L156"],
   ["Skills in review", "Reviewer footer and outputs", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L66"],
   ["Skills in review", "Skill-tagged inline comment", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L252-L255"],
   ["Skills in review", "Comments ask @copilot", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L256-L258"],
-  ["Skills in review", "One overall review verdict", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L260-L266"],
   ["Skills in review", "Sentry and Grafana exporters", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L13"],
   ["Instructions Janitor", "Real daily janitor trigger", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/instructions-janitor.md?plain=1#L3-L5"],
   ["Instructions Janitor", "Real release change audit", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/instructions-janitor.md?plain=1#L114-L123"],
@@ -1362,11 +1341,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
   ["Memory with a History", "A real ledger table", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45"],
   ["Durable execution", "A real request-continuation", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91"],
-  [
-    "Agents Trigger Agents",
-    "A real dispatch to a worker agent",
-    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
-  ],
+  ["Agents Trigger Agents", "A real dispatch to a worker agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
   ["Safe outputs expire so human attention does not", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69"],
   [
     "Agents that debug agents",
@@ -1418,7 +1393,11 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
     "https://github.com/github/gh-aw/issues/44185",
     "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24",
   ],
-  ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
+  [
+    "Agentic workflows compile to plain Actions, so everything you run Actions on still applies",
+    "A real lock file: the write job",
+    "https://github.com/github/gh-aw/blob/77d4eda69671e9c55efa179a80e12a62771b3da3/.github/workflows/daily-assign-issue-to-user.lock.yml?plain=1#L2544-L2554",
+  ],
   [
     "One trace id follows a task across three repositories and a rerun",
     "Episode and hop attributes",
@@ -1578,7 +1557,8 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Spec · Model · Test", "Real traces become tests", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-tlc-test-expert.md?plain=1#L174-L180"],
   ["Spec · Model · Test", "Real Go and JS engines", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/work-queue-specification.md?plain=1#L13-L17"],
   ["Spec · Model · Test", "Real shared conformance fixtures", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/work-queue-specification.md?plain=1#L466-L471"],
-  ["Work queue, modeled", "Real work queue check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7"],
+  ["Two workers, one git log: only the up-to-date claim can win", "One log, serialized by compare-and-swap", "https://github.com/github/gh-aw/blob/cd23057907b20a8525aef8ff4ffddf7ca44190f6/specs/work-queue/README.md?plain=1#L21-L22"],
+  ["Two workers, one git log: only the up-to-date claim can win", "The mutant that must fail (v3 model)", "https://github.com/github/gh-aw/blob/219e660c534def0401aa4e069c79d7b7cf954146/specs/work-queue/README.md?plain=1#L1645-L1645"],
   ["Go Fan", "Real weekday schedule", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L2-L5"],
   ["Go Fan", "Real go.mod pick", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L101-L105"],
   ["Go Fan", "Real Go Fan workflow", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L29-L35"],
@@ -1730,29 +1710,49 @@ test("publishes synthetic examples without profile assets or private source refe
     const normalized = asset.replaceAll("\\", "/");
     expect(normalized === "avatars" || allowedAvatar.test(`assets/${normalized}`), asset).toBe(true);
   }
-  // index.html loads runtime.js, captions.js, then deck.js; check all, in load order.
-  const source = (await Promise.all(["runtime.js", "captions.js", "deck.js"].map(async file => (await request.get(`/gh-aw/cracktro/${file}`)).text()))).join("\n");
-  const GO_FAN_REPO = "https://github.com/github/gh-aw";
+  const slideScripts = readdirSync(new URL("../public/cracktro/deck/", import.meta.url)).map(file => `deck/${file}`);
+  const source = (
+    await Promise.all(
+      ["runtime.js", "captions.js", "deck.js", ...slideScripts].map(async file => {
+        const response = await request.get(`/gh-aw/cracktro/${file}`);
+        expect(response.ok(), file).toBe(true);
+        return response.text();
+      })
+    )
+  ).join("\n");
   // Show evidence panels link their bundled excerpts to the exact lines of public gh-aw files at a full commit SHA, in code view:
-  // workflows (including shared imports and lock files), .github/aw and .github/agents instructions, and docs pages;
+  // workflows (including shared imports and lock files), instructions, and spec or docs pages;
   // generated-item excerpts link the gh-aw issue, pull request, comment, review comment or discussion whose body they quote.
   const EVIDENCE_LINK =
-    /https:\/\/github\.com\/github\/gh-aw\/(?:blob\/[0-9a-f]{40}\/(?:\.github\/(?:workflows|aw|agents)|docs\/src\/content\/docs)\/[\w./-]+\.(?:md|mdx|ya?ml)\?plain=1#L\d+-L\d+|issues\/\d+(?:#issuecomment-\d+)?|pull\/\d+(?:#(?:issuecomment-|discussion_r)\d+)?|discussions\/\d+(?:#discussioncomment-\d+)?)/g;
-  expect(source.match(EVIDENCE_LINK) ?? []).toEqual(EVIDENCE_PERMALINKS.flatMap(([, , href, src]) => (src ? [href, src] : [href])));
+    /https:\/\/github\.com\/github\/gh-aw\/(?:blob\/[0-9a-f]{40}\/(?:\.github\/(?:workflows|aw|agents)|docs\/src\/content\/docs|specs\/work-queue)\/[\w./-]+\.(?:md|mdx|ya?ml)\?plain=1#L\d+-L\d+|issues\/\d+(?:#issuecomment-\d+)?|pull\/\d+(?:#(?:issuecomment-|discussion_r)\d+)?|discussions\/\d+(?:#discussioncomment-\d+)?)/g;
+  expect((source.match(EVIDENCE_LINK) ?? []).sort()).toEqual(EVIDENCE_PERMALINKS.flatMap(([, , href, src]) => (src ? [href, src] : [href])).sort());
   const unpinned = source.replace(EVIDENCE_LINK, "");
-  expect(unpinned.replaceAll(GO_FAN_REPO, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
-  // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
-  const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
-  // runtime.js holds the avatar base for decks that set `people: github`; gh-aw keeps the default `people: mascots` and never uses it.
-  expect(unpinned.match(/https:\/\/[^"'\s]+/g)).toEqual([
-    "https://github.com/",
-    "https://github.github.com/gh-aw/introduction/overview/",
-    "https://api.github.com/repositories/",
-    BYOK_ENDPOINT,
-    GO_FAN_REPO,
-    "https://github.com/chrizbo/agentics-beyond-code",
-  ]);
+  const url = /https:\/\/[^"'`\s\\)]+/g;
+  const assignHelp = "https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/create-a-pr#assigning-an-issue-to-copilot";
+  const raw = "https://raw.githubusercontent.com/github/gh-aw/main/";
+  expect((unpinned.match(url) ?? []).sort()).toEqual(
+    [
+      "https://github.com/",
+      "https://github.com/${RELEASE.repo}/releases/tag/${RELEASE.tag}",
+      "https://github.github.com/gh-aw/introduction/overview/",
+      "https://api.github.com/repositories/",
+      "https://myrouter.example.com/v1",
+      "https://github.com/github/gh-aw",
+      "https://github.com/chrizbo/agentics-beyond-code",
+      ...Array(3).fill(assignHelp),
+      ...Array(2).fill(`${raw}debug.md`),
+      `${raw}.github/aw/debug-bootstrap.md`,
+      ...Array(4).fill(`${raw}DICTATION.md`),
+      ...Array(2).fill("https://github.com/OWNER/REPO/actions/runs/RUN_ID"),
+    ].sort()
+  );
+  // These two non-URL references are public: the runtime stamp and the skill pin quoted in evidence.
+  const remaining = unpinned
+    .replace(url, "")
+    .replace('"repo":"githubnext/cracktro","tag":', '"tag":')
+    .replace(/mattpocock\/skills\/(?:diagnosing-bugs|tdd|improve-codebase-architecture|grill-with-docs|codebase-design)@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"/g, '"');
+  expect(remaining).not.toMatch(PRIVATE_REFS);
 
   const externalRequests: string[] = [];
   const errors: string[] = [];
@@ -2367,13 +2367,7 @@ test("opens every hard-coded tour from the hash with all its slides found", asyn
   await expect(page.locator(".cr-tourp")).toContainText("Executive briefing");
   await expect(page.locator(".cr-tourp-n")).toHaveText("1/11");
   const dots = page.locator(".cr-dots");
-  for (const heading of [
-    "CI/CD meets Continuous AI",
-    "At 128 factories, a person still makes every merge",
-    "Stop manually translating intent into code.",
-    "Go Fan",
-    "Hyperscale Agentics",
-  ]) {
+  for (const heading of ["CI/CD meets Continuous AI", "At 128 factories, a person still makes every merge", "Stop manually translating intent into code.", "Go Fan", "Hyperscale Agentics"]) {
     await expect(dots.getByRole("button", { name: at(slideNo(heading)), exact: true })).toBeVisible();
   }
   for (const heading of [

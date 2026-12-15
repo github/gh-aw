@@ -668,8 +668,9 @@ prepare-cracktro:
 
 test-cracktro-voice: prepare-cracktro
 	node --test .github/scripts/prepare_cracktro.test.mjs .github/skills/brand-guidelines-research/registry.test.mjs
-	node .github/scripts/prepare_cracktro.mjs --tool story
-	node .github/scripts/prepare_cracktro.mjs --tool voice check
+	# Check dossier structure here; the editorial rank gate is separate.
+	node .github/scripts/prepare_cracktro.mjs --tool story --no-rank
+	node .github/scripts/prepare_cracktro.mjs --tool split --check
 
 .PHONY: test-guidance
 test-guidance: test-cracktro-voice

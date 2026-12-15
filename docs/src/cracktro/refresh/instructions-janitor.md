@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-instructions-janitor
-description: Recompute the measured data on the cracktro "Instructions Janitor" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Instructions Janitor" slide and update deck/instructions-janitor.js.
 ---
 
 # Refresh: Instructions Janitor
 
-Recompute with `instructions-janitor.sh` (gh and jq) plus the latest janitor pull request body, then patch `deck.js`. Read-only against GitHub; edit only the files listed in step 5.
+Recompute with `instructions-janitor.sh` (gh and jq) plus the latest janitor pull request body, then patch `deck/instructions-janitor.js`. Read-only against GitHub; edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -16,7 +16,7 @@ Recompute with `instructions-janitor.sh` (gh and jq) plus the latest janitor pul
 ## 1. Slide
 
 - Heading: **Instructions Janitor** (`group: "engineering"`, main line after the Skills column). Id `instructions-janitor`.
-- Marker: `grep -n "// Instructions Janitor:" docs/public/cracktro/deck.js`, then `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// Instructions Janitor:" docs/public/cracktro/deck/instructions-janitor.js`, then `view_range`
 - CSS prefix `ij-`. The six `STEPS` of the "EVERY DAY" card are illustrative; everything else is measured.
 - Data lives in the slide block:
   - `const FILES = [[file, before, after]]`: bytes where each file's contract ended before and after the latest run. Keep the eight largest `before` values.
@@ -74,9 +74,9 @@ Baseline (end 2026-12-03, snapshot 3 Dec 2026):
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/instructions-janitor.js
 python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4329/cracktro/#instructions-janitor
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|(^|[^.[:alnum:]_])github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/instructions-janitor.js | grep '^+' | grep -nE '[0-9a-f]{40}|(^|[^.[:alnum:]_])github/[a-z]|https?://|who:' | grep -v 'w3.org/2000/svg'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 
