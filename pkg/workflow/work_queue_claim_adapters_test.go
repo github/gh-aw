@@ -59,7 +59,7 @@ func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
 		require.NoError(t, err)
 		require.Greater(t, count, 1)
 		var policy strings.Builder
-		for i := 0; i < count; i++ {
+		for i := range count {
 			policy.WriteString(step.Env[fmt.Sprintf("GH_AW_WORK_QUEUE_POLICY_%d", i)])
 		}
 		require.Equal(t, data.Slices.WorkQueue.PolicyJSON, policy.String())
