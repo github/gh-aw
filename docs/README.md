@@ -266,6 +266,8 @@ See [the deck layout](../.github/cracktro.md) for the optional interactive skill
 install and the voice, story, and evidence commands.
 Run `npm run check:cracktro` from `docs/` to check the deck's TypeScript contract
 against the release declarations.
+Build slide HTML and SVG with `CracktroDeck.h`, `CracktroDeck.s`, or the `aw`
+diagram helpers. Append their nodes directly instead of serializing them.
 From the repository root, run `node .github/scripts/prepare_cracktro.mjs --tool verify --tests docs/tests/talk.spec.ts`
 for the upstream source, static lint, and voice checks.
 Mona Sans reuses `public/fonts/`; Monaspace Neon and its SIL Open Font License
