@@ -71,14 +71,18 @@ func (c *Compiler) applyDynamicModelRouting(ctx *workflowBuildContext) {
 		modelRoutingDefaultLog.Printf("Dynamic model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
 		return
 	}
-	data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: defaultModelRoutingMode, selector: data.Model}
-	if reason := modelRoutingValidationFailure(c, data, nil); reason != "" {
-		data.EngineConfig.ModelRouting = nil
+	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
+		candidate.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: defaultModelRoutingMode, selector: candidate.Model}
+		if reason := modelRoutingValidationFailure(c, candidate, nil); reason != "" {
+			return reason
+		}
+		// Jobs after activation read the value the activation job resolved.
+		candidate.Model = "${{ " + modelSelectorDownstream + " }}"
+		return ""
+	}); reason != "" {
 		modelRoutingDefaultLog.Printf("Dynamic model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
 		return
 	}
-	// Jobs after activation read the value the activation job resolved.
-	data.Model = "${{ " + modelSelectorDownstream + " }}"
 	modelRoutingDefaultLog.Printf("Applied dynamic model routing to %s for engine %s", filepath.Base(ctx.cleanPath), data.EngineConfig.ID)
 }
 

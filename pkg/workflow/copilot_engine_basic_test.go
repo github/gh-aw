@@ -122,7 +122,7 @@ func TestCopilotEngineInstallationLeavesLSPToAgentSetup(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
+		Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"python": {
 				Command: "pyright-langserver",
 				Args:    []string{"--stdio"},

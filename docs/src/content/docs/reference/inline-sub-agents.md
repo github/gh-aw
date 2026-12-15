@@ -71,6 +71,8 @@ contents. Be concise and factual.
 
 ## Runtime behavior
 
+Even with a pinned main agent, a bare `small`, `medium`, or `large` child can use [model routing](/gh-aw/reference/model-routing/#choose-a-routing-level) at the economy, balanced, or robust level respectively. Use `medium` rather than `large` for balanced cost. The host stages explicit router roles first. Size aliases that do not fit the 16-role or 1 MiB staging limit keep their normal alias lookup, as do shadowed aliases, parameterized aliases and children opted out with `model-routing: false`.
+
 At runtime, each inline sub-agent block is extracted to a location that the AI engine can access natively. The destination path depends on the engine:
 
 Copilot and Claude copies include a compiler-approved name (defaulting to the block name) and a description derived from that name so native agent discovery can register them. Experiment-selected models are preserved through prompt rendering.

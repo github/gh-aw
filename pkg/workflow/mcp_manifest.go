@@ -59,7 +59,7 @@ func (data *WorkflowData) manifestInventory() []GHAWManifestMCPServer {
 	for _, toolName := range setup.names {
 		switch toolName {
 		case lspMCPServerName:
-			if data.Slices.LSP.MCPEnabled() {
+			if data.effectiveTools().LSP.MCPEnabled() {
 				add(toolName, lspMCPTools(data))
 			} else if toolConfig, ok := setup.tools[toolName].(map[string]any); ok {
 				add(toolName, collectGenericMCPManifestTools(toolConfig))
