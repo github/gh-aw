@@ -25,8 +25,6 @@ async function fixture(options, callback) {
   const savedContext = global.context;
   const modules = ["./constants.cjs", "./work_queue_claim_scope.cjs", "./collect_ndjson_output.cjs", "./load_agent_output.cjs"].map(name => require.resolve(name));
   const savedModules = modules.map(name => require.cache[name]);
-  const exists = fs.existsSync;
-  const readdir = fs.readdirSync;
   const outputs = new Map();
   const warnings = [];
   const errors = [];
@@ -77,10 +75,11 @@ async function fixture(options, callback) {
       repo: { owner: "owner", repo: "repo" },
       payload: { repository: { full_name: "owner/repo", name: "repo", owner: { login: "owner" } } },
     };
-    fs.existsSync = filename => (filename === "/tmp/gh-aw" ? Boolean(options.patches?.length) : exists(filename));
-    fs.readdirSync = new Proxy(readdir, {
-      apply: (target, receiver, args) => (args[0] === "/tmp/gh-aw" ? options.patches || [] : Reflect.apply(target, receiver, args)),
-    });
+    for (const patch of options.patches || []) {
+      const file = path.join(root, patch);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "patch");
+    }
     process.env.RUNNER_TEMP = root;
     process.env.GH_AW_SAFE_OUTPUTS = path.join(root, "source.jsonl");
     process.env.GH_AW_AGENT_OUTPUT = path.join(root, constants.AGENT_OUTPUT_FILENAME);
@@ -119,8 +118,6 @@ async function fixture(options, callback) {
       await callback(test);
     }
   } finally {
-    fs.existsSync = exists;
-    fs.readdirSync = readdir;
     modules.forEach((name, index) => {
       if (savedModules[index]) require.cache[name] = savedModules[index];
       else delete require.cache[name];
@@ -219,6 +216,13 @@ describe("safe-output ingestion queue compatibility", () => {
   });
 
   describe("Claim ingestion", () => {
+    it("detects a claim-only transport with nonempty queue output", async () => {
+      await fixture({ claims: 1, patches: [`claims/${"a".repeat(64)}/aw-existing.bundle`] }, async test => {
+        await test.collect([{ type: "noop", claim_handle: "h1", message: "task completed without changes" }]);
+        assert.equal(test.outputs.get("has_patch"), "true");
+      });
+    });
+
     it("attributes an empty-output minimum failure to the sole Claim", async () => {
       await fixture({ claims: 1, config: { noop: { min: 1, max: 2 } } }, async test => {
         const output = await test.collect("");

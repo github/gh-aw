@@ -23,6 +23,7 @@ import {
   sanitizeRepoSlugForPatch,
   getPatchPathForBranch,
   getPatchPathForBranchInRepo,
+  transportWritePath,
   buildExcludePathspecs,
   computeIncrementalDiffSize,
   getPatchDiffSizeBytes,
@@ -41,6 +42,17 @@ global.core = {
   info: vi.fn(),
   warning: vi.fn(),
 };
+
+describe("transportWritePath", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("keeps claim-scoped producer and cleanup paths in the exchange", () => {
+    vi.stubEnv("GH_AW_PR_TRANSPORT_EXCHANGE", "1");
+    const relative = `claims/${"a".repeat(64)}/aw-test.patch`;
+    expect(transportWritePath(`/tmp/gh-aw/${relative}`)).toBe(`/tmp/gh-aw-safeoutputs-exchange/${relative}`);
+    expect(transportWritePath("/tmp/gh-aw-other/aw-test.patch")).toBe("/tmp/gh-aw-other/aw-test.patch");
+  });
+});
 
 function execGit(args, options = {}) {
   const result = spawnSync("git", args, { encoding: "utf8", ...options });
