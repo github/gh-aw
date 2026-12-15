@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-10-30",
-    "workflow_name": "Test Quality Sentinel",
-    "workflow_file": "test-quality-sentinel",
-    "total_aic_analyzed": 83.79,
-    "runs_audited": 6,
-    "recommendations_count": 3,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 3
-  },
-  {
     "date": "2026-11-02",
     "workflow_name": "Ponytail Reviewer",
     "workflow_file": "ponytail-reviewer",
@@ -306,5 +296,16 @@
     "recommendations_count": 4,
     "subagent_candidates": 1,
     "estimated_aic_savings_per_run": 10
+  },
+  {
+    "date": "2026-12-15",
+    "workflow_name": "Daily Caveman Optimizer",
+    "workflow_file": "daily-caveman-optimizer",
+    "total_aic_analyzed": 302.2,
+    "total_tokens_analyzed": 59920,
+    "runs_audited": 7,
+    "recommendations_count": 3,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 24.6
   }
 ]
