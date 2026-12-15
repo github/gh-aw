@@ -273,6 +273,84 @@ func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
 	})
 }
 
+func TestRenderWorkQueueMCPGuardPolicies(t *testing.T) {
+	type sink struct {
+		Accept         []string `json:"accept" toml:"accept"`
+		SinkVisibility string   `json:"sink-visibility" toml:"sink-visibility"`
+	}
+	type server struct {
+		GuardPolicies map[string]sink `json:"guard-policies" toml:"guard-policies"`
+	}
+
+	tests := []struct {
+		name       string
+		github     map[string]any
+		hasGitHub  bool
+		accept     []string
+		visibility string
+	}{
+		{name: "no GitHub"},
+		{name: "automatic lockdown", hasGitHub: true, accept: []string{"*"}, visibility: sinkVisibilityRuntimeExpr},
+		{name: "restricted repository", hasGitHub: true, github: map[string]any{"allowed-repos": "myorg/myrepo", "min-integrity": "approved"}, accept: []string{"private:myorg/myrepo"}, visibility: sinkVisibilityRuntimeExpr},
+		{name: "private flows allowed", hasGitHub: true, github: map[string]any{"private-to-public-flows": "allow"}, accept: []string{"*"}},
+	}
+	formats := []struct {
+		name          string
+		format        string
+		copilotFields bool
+		isLast        bool
+	}{
+		{name: "copilot-json", format: "json", copilotFields: true, isLast: true},
+		{name: "claude-json-not-last", format: "json"},
+		{name: "codex-toml", format: "toml"},
+	}
+	for _, tt := range tests {
+		for _, format := range formats {
+			for _, role := range []string{"worker", "observer"} {
+				t.Run(tt.name+"/"+format.name+"/"+role, func(t *testing.T) {
+					data := &WorkflowData{}
+					if role == "worker" {
+						data.Slices.WorkQueue = workQueueWorkerSlice()
+					} else {
+						data.Slices.WorkQueue = workQueueObserverSlice()
+					}
+					if tt.hasGitHub {
+						data.Tools = NewTools(map[string]any{"github": tt.github})
+					}
+					var output strings.Builder
+					renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: format.format, IncludeCopilotFields: format.copilotFields, IsLast: format.isLast})
+					renderer.RenderWorkQueueMCP(&output, data)
+					var got server
+					if format.format == "json" {
+						var config map[string]server
+						content := output.String()
+						if !format.isLast {
+							content += `"other": {}`
+						}
+						content = strings.ReplaceAll("{"+content+"}", `\${`, `${`)
+						if err := json.Unmarshal([]byte(content), &config); err != nil {
+							t.Fatalf("invalid JSON: %v\n%s", err, content)
+						}
+						got = config["work-queue"]
+					} else {
+						var config struct {
+							Servers map[string]server `toml:"mcp_servers"`
+						}
+						if err := toml.Unmarshal([]byte(output.String()), &config); err != nil {
+							t.Fatalf("invalid TOML: %v\n%s", err, output.String())
+						}
+						got = config.Servers["work-queue"]
+					}
+					policy, exists := got.GuardPolicies["write-sink"]
+					if exists != tt.hasGitHub || !slices.Equal(policy.Accept, tt.accept) || policy.SinkVisibility != tt.visibility {
+						t.Fatalf("unexpected guard policy: %#v", got.GuardPolicies)
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestRenderWorkQueueObserverMCPIsReadOnly(t *testing.T) {
 	observer := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}}
 	for _, format := range []string{"json", "toml"} {
