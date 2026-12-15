@@ -4293,7 +4293,7 @@ ranked: 2026-12-15
 why: Topic title; the capture is a striking 128,701-repo unit chart with packets streaming into three stores, but it shares the frame with three store KPIs and four loop cards (1.2M spans, 1,224 drifted, 99%, −20%) whose numbers carry only a RESEARCH PROTOTYPE badge, not an illustrative label, and there are no steps.
 fix: Rescaled big number recipe, stepped: unit chart of repos (1 square ≈ 87 repos) → stores as one muted strip → the loop cards one at a time with Value as Peak, an ILLUSTRATIVE tag on every KPI; title "At 128,701 repos you can't watch runs, only aggregates".
 
-### Centralized campaigns {#centralized-campaigns}
+### One control repo rolls each campaign out to every enrolled org {#centralized-campaigns}
 
 #### Notes
 
@@ -4301,18 +4301,35 @@ illustrative
 
 #### Summary
 
-Research prototype: a control repository installs and tracks campaigns that roll agentic processes out across an enterprise's repositories.
+Research prototype, illustrative fleet: a control repository promotes a reviewed campaign version, here Repo Assist v2, from review (nothing runs) to limited live (dispatch capped to one pilot repo per enrolled org) to scheduled live (every enrolled repo), while an org that never enrolled is never touched.
 
 #### Keywords
 
-campaigns, rollout, control repo, fleet, organization
+campaigns, rollout, staged rollout, control repo, campaign manifest, review, limited live, scheduled live, pilot, enrolled org, fleet, organization, hub and spoke, gh cao, research prototype
 
 #### Captions
 
-- Next research prototype: rolling out change across a whole enterprise.
-- A control repository installs and tracks campaigns across the enterprise's repositories.
-- And what exactly do those campaigns carry out to repositories?
-- Agentic processes, rolled out consistently instead of set up one repository at a time.
+- Telemetry tells you where to act. But how does one change reach every organisation without hitting all of them at once?
+- Through a control repo. It governs reviewed campaign manifests, like Repo Assist version two, and a new version starts in review, where nothing runs yet.
+- So when does it actually touch a repository?
+- In limited live. The campaign orchestrates, but dispatch is capped to one pilot repo per enrolled org, each worker bound to a single target.
+- And once those pilots come back green?
+- Promote it to scheduled live, the peak: every enrolled repo turns green, labs, never enrolled, is skipped, and results stay in each repo. An illustrative fleet, observed from one place.
+
+#### Reading
+
+[{"type":"table","caption":"Illustrative rollout of Repo Assist v2 from one control repo (research prototype; invented fleet of 6 orgs, 47 repos)","columns":["Stage","What runs","Enrolled repos reached","@labs (not enrolled)"],"rows":[["Review","Nothing; the reviewed manifest waits in the control repo","0 of 42","untouched"],["Limited live","One pilot repo per enrolled org (@web, @data, @mobile, @payments, @infra)","5 of 42","untouched"],["Scheduled live","Every enrolled repo, on the campaign's schedule","42 of 42","untouched"]]}]
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey, accumulation
+techniques: network-graph, swimlane, big-number
+composition: juxtaposed
+animation: staged-transition
+devices: highlight, direct-labels, annotation
+continuity: answers hyperscale-agentics' question of how to act on a whole fleet; hands one campaign to dispatcher-and-worker, which opens it to show one target per worker
 
 #### Rank
 

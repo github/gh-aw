@@ -177,13 +177,17 @@
   .active .cai-foot div { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(1.6s + var(--i) * .15s); }
 
   /* --- central agentic ops --- */
-  .cao-steps { position: absolute; left: 114px; top: 276px; width: 560px; display: flex; flex-direction: column; gap: 20px; }
-  .cao-step { display: grid; grid-template-columns: 64px 1fr; column-gap: 18px; opacity: 0; }
-  .active .cao-step { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 500ms); }
-  .cao-step i { grid-row: span 2; font: 600 22px/1 var(--mono); color: var(--c); padding-top: 8px; font-style: normal; }
+  .cc .slide-head h2 { font-size: 64px; line-height: 1; max-width: 1400px; }
+  .cao-steps { position: absolute; left: 114px; top: 330px; width: 560px; display: flex; flex-direction: column; gap: 34px; }
+  .cao-step { display: grid; grid-template-columns: 64px 1fr; column-gap: 18px; opacity: .35; transition: opacity .4s; }
+  .cao-step.on, .cao-step.done { opacity: 1; }
+  .cao-step i { grid-row: span 2; align-self: start; width: 46px; height: 46px; border-radius: 50%; border: 2px solid #3d444d; display: grid; place-items: center; font: 600 18px/1 var(--mono); color: #9198a1; font-style: normal; transition: all .4s; }
+  .cao-step.on i { border-color: #56d4dd; color: #56d4dd; }
+  .cao-step.done i, .cao-step.on:last-child i { border-color: #3fb950; background: #3fb950; color: #0d1117; }
   .cao-step b { font-size: 40px; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .cao-step.on:last-child b { color: #3fb950; }
   .cao-step span { font-size: 22px; color: #9198a1; line-height: 1.35; }
-  .cao-canvas { position: absolute; left: 700px; top: 262px; width: 1180px; height: 690px; }
+  .cao-canvas { position: absolute; left: 700px; top: 300px; width: 1180px; height: 690px; }
   .psd { --lg: #d2a8ff; }
   .psd-tag { position: absolute; left: 110px; top: 300px; font-size: 30px; color: #9198a1; }
   .psd-tag b { color: #f0f6fc; }
@@ -1665,11 +1669,6 @@
   .bd-res { opacity: 0; transition: opacity .6s; } .bd-res.on { opacity: 1; }
   .bd-res text { fill: #3fb950; font: 800 34px var(--sans); } .bd-res text.s { font: 600 18px var(--mono); fill: #9198a1; }
   .cao-tag { position: absolute; font: 600 16px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; }
-  /* centred under the CAO diagram (canvas left 700px + its centre 590px), right below its success rate */
-  .rollout { position: absolute; left: 1290px; bottom: 70px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; font: 600 20px/1 var(--mono); }
-  .rollout em { font-style: normal; padding: 10px 18px; border: 1px solid #3d444d; border-radius: 999px; color: #9198a1; transition: all .4s; }
-  .rollout em.on { color: #0d1117; background: #3fb950; border-color: #3fb950; }
-  .rollout s { text-decoration: none; color: #3d444d; }
   .cg > .xbadge, .xp > .xbadge { top: 24px; }
   .ek > .xbadge { right: 560px; }
   /* --- gh cao: dispatcher & worker fan-out (one repo per worker inside shared control) --- */
@@ -26273,33 +26272,36 @@
     });
   }
 
-  // 11. Central Agentic Ops: a control repo lists its registered campaigns, which dispatch
-  // workers radially to one repo in each enrolled org; each run ends there and leaves its result.
+  // 11. Central Agentic Ops: one control repo promotes a campaign (Repo Assist v2, illustrative) through a staged
+  // rollout. Step 0 review: nothing runs. Step 1 limited live: one pilot repo per enrolled org. Step 2 scheduled live
+  // (Peak): every enrolled repo turns green while the unenrolled @labs org is skipped. Deterministic, no random runs.
   {
     resetIndex();
-    const steps = [
-      ["01", "Observe", "Runs, costs and outcomes from every repo in one dashboard", "#56d4dd"],
-      ["02", "Govern", "Reviewed policy in a control repository: modes, caps, safe outputs", "#56d4dd"],
-      ["03", "Orchestrate", "Discover, rank and cap targets, then dispatch workers", "#56d4dd"],
-      ["04", "Work", "One target per worker, bounded mission, correlated results", "#56d4dd"],
-      ["05", "Evolve", "Each campaign versions its own agents, improving every cycle", "#56d4dd"],
+    const ACC = "#56d4dd",
+      GREEN = "#3fb950",
+      LAST = 2,
+      DUR = 900;
+    const ladder = [
+      ["Review", "Repo Assist v2 waits in the control repo as a reviewed manifest. Nothing runs yet."],
+      ["Limited live", "Dispatch is capped: one pilot repo in each enrolled org."],
+      ["Scheduled live", "Every enrolled repo, on the campaign's schedule. @labs is not enrolled, so it is skipped."],
     ];
+    const rungs = ladder.map(([b, s], i) => h("div", { class: "cao-step" }, h("i", {}, `0${i + 1}`), h("b", {}, b), h("span", {}, s)));
     const CW = 1180,
       CH = 690;
     const cv = h("canvas", { class: "cao-canvas", width: CW * 2, height: CH * 2 });
     const ctx = cv.getContext("2d");
-    const stages = ["review", "limited live", "scheduled live"].map(s => h("em", {}, s));
     // The control repo lists its registered ops, one row per campaign installed from the catalog and tracked by a
     // manifest under .github/aw/campaigns/. The host org owns the repo; an enterprise account owns no repos itself.
     const C = { x: 590, y: 345 };
     const ICON = 16,
       GEAR = 24;
     const campaigns = [
-      { name: "Dependabot", c: "#b3f0f5", rate: 1.3 },
-      { name: "Repo Assist", c: "#56d4dd", rate: 1.1 },
-      { name: "ESLint Factory", c: "#39c5cf", rate: 0.9 },
-      { name: "EU CRA", c: "#8ae4ea", rate: 0.7 },
-    ].map(k => ({ ...k, v: 1 }));
+      { name: "Dependabot", v: 3 },
+      { name: "Repo Assist", v: 2, focus: true },
+      { name: "ESLint Factory", v: 1 },
+      { name: "EU CRA", v: 1 },
+    ];
     const CA = 124,
       CHD = 40,
       ROW_H = 32,
@@ -26393,6 +26395,15 @@
       ctx.lineTo(...at(r, d1));
       ctx.stroke();
     };
+    // Limited live targets the first repo of each enrolled org; scheduled live fills every cluster in parallel.
+    orgs.forEach((o, i) =>
+      o.reps.forEach((p, j) => {
+        p.r = route(p);
+        p.go = o.off ? Infinity : j ? 2 : 1;
+        p.delay = j ? (j - 1) * 110 + i * 25 : i * 90;
+      })
+    );
+    const TOTAL = repos.length;
     const ease = aw.ease;
     const box = (g, x0, y0, x1, y1, o) => {
       const r = o.r ?? 18,
@@ -26496,63 +26507,64 @@
       }
       return c;
     };
-    let packets = [],
-      recent = [],
-      last = 0,
-      t0 = 0,
-      stage = 0,
-      spin = 0,
-      kick = 0;
-    let turn = 0,
-      volley = 0,
-      shooter = null,
-      nextShot = 0;
-    const failP = v => Math.max(0.04, 0.5 - (v - 1) * 0.16);
-    const evolve = (k, t) => {
-      k.v++;
-      k.got = 0;
-      k.evolvedAt = t;
-      k.hold = t + 1100;
-      kick = 1;
-    };
-    const draw = t => {
+    // cur is the rollout stage; el is ms since that stage began (Infinity paints it finished).
+    let cur = 0,
+      el = Infinity,
+      t0 = null;
+    const prog = p => (p.go < cur ? 1 : p.go > cur ? 0 : Math.max(0, Math.min(1, (el - p.delay) / DUR)));
+    const draw = () => {
       ctx.setTransform(2, 0, 0, 2, 0, 0);
       ctx.clearRect(0, 0, CW, CH);
       ctx.textBaseline = "middle";
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.drawImage((bg ??= background()), 0, 0, CW, CH);
+      let done = 0;
+      for (const o of orgs) {
+        o.f = 0;
+        o.live = false;
+        for (const p of o.reps) {
+          p.u = prog(p);
+          if (p.u >= 1) o.f++;
+          if (p.u > 0) o.live = true;
+        }
+        if (!o.off) done += o.f;
+        o.f /= o.n;
+      }
       for (const o of orgs)
         if (!o.off) {
-          ctx.strokeStyle = "#8b949e";
-          ctx.globalAlpha = 0.4 + 0.5 * o.heat;
+          ctx.strokeStyle = o.live ? ACC : "#8b949e";
+          ctx.globalAlpha = o.live ? 0.7 : 0.35;
           ctx.lineWidth = 2;
+          ctx.setLineDash(o.live ? [] : [4, 6]);
           ctx.beginPath();
           ctx.moveTo(...o.tap);
           ctx.lineTo(...P(o, o.dist - 15));
           ctx.stroke();
+          ctx.setLineDash([]);
         }
-      // Packets go under the nodes so their dots and trails never cover an icon.
-      for (const q of packets) {
-        if (q.u >= 1) continue;
-        const d = q.r.L * ease(q.u),
-          a = Math.min(1, d / 10);
-        ctx.strokeStyle = q.k.c;
-        ctx.globalAlpha = 0.55 * a;
-        ctx.lineWidth = 3;
-        trace(q.r, d - 34, d);
-        const [x, y] = at(q.r, d);
-        ctx.globalAlpha = a;
-        ctx.fillStyle = q.k.c;
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, 7);
-        ctx.fill();
-      }
+      // Workers travel under the nodes so their dots and trails never cover an icon.
+      for (const o of orgs)
+        for (const p of o.reps) {
+          if (p.u <= 0 || p.u >= 1) continue;
+          const d = p.r.L * ease(p.u),
+            a = Math.min(1, d / 10);
+          ctx.strokeStyle = ACC;
+          ctx.globalAlpha = 0.55 * a;
+          ctx.lineWidth = 3;
+          trace(p.r, d - 34, d);
+          const [x, y] = at(p.r, d);
+          ctx.globalAlpha = a;
+          ctx.fillStyle = ACC;
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, 7);
+          ctx.fill();
+        }
       for (const o of orgs) {
         ctx.globalAlpha = o.off ? 0.45 : 1;
         for (const p of o.reps) {
-          const col = p.state === 1 ? p.camp.c : p.state === 2 ? "#3fb950" : null;
-          ctx.fillStyle = "#0d1117";
+          const col = p.u >= 1 ? GREEN : null;
+          ctx.fillStyle = col ? "#3fb95022" : "#0d1117";
           ctx.strokeStyle = col || "#30363d";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
@@ -26561,20 +26573,15 @@
           ctx.stroke();
           octicon(ctx, "repo-16", p.x, p.y, ICON, col || "#6e7681");
         }
+        const full = !o.off && o.f >= 1;
         ctx.fillStyle = "#161b22";
-        ctx.strokeStyle = o.off ? "#484f58" : "#8b949e";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = full ? GREEN : o.off ? "#484f58" : o.live ? "#e6edf3" : "#8b949e";
+        ctx.lineWidth = full ? 2.5 : 1.5;
         ctx.beginPath();
         ctx.roundRect(o.x - 15, o.y - 15, 30, 30, 8);
         ctx.fill();
         ctx.stroke();
-        if (!o.off && o.heat > 0.01) {
-          ctx.globalAlpha = o.heat;
-          ctx.strokeStyle = "#e6edf3";
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-        }
-        octicon(ctx, "organization-16", o.x, o.y, ICON, o.off ? "#6e7681" : "#e6edf3");
+        octicon(ctx, "organization-16", o.x, o.y, ICON, full ? GREEN : o.off ? "#6e7681" : "#e6edf3");
       }
       ctx.globalAlpha = 1;
       const cardW = 2 * CA,
@@ -26589,11 +26596,11 @@
       ctx.fillStyle = "#161b22";
       ctx.fillRect(cx0, cy0, cardW, CHD);
       for (const k of campaigns)
-        if (k.fire > 0.02) {
-          ctx.fillStyle = k.c;
-          ctx.globalAlpha = 0.16 * k.fire;
+        if (k.focus) {
+          ctx.fillStyle = ACC;
+          ctx.globalAlpha = 0.16;
           ctx.fillRect(cx0, k.y - ROW_H / 2, cardW, ROW_H);
-          ctx.globalAlpha = k.fire;
+          ctx.globalAlpha = 1;
           ctx.beginPath();
           ctx.roundRect(cx0 + 4, k.y - 10, 3, 20, 1.5);
           ctx.fill();
@@ -26615,135 +26622,96 @@
       ctx.font = `600 16px ${font("mono")}`;
       ctx.fillStyle = "#e6edf3";
       ctx.fillText("control repo", cx0 + 36, hy);
-      ctx.save();
-      ctx.translate(cx0 + cardW - 24, hy);
-      ctx.rotate(spin);
-      octicon(ctx, "gear-24", 0, 0, GEAR, "#c9d1d9");
-      ctx.restore();
+      octicon(ctx, "gear-24", cx0 + cardW - 24, hy, GEAR, "#c9d1d9");
       for (const k of campaigns) {
-        const pop = Math.max(0, 1 - (t - k.evolvedAt) / 1600),
-          vx = cx0 + cardW - 14,
+        const vx = cx0 + cardW - 14,
           vt = `v${k.v}`;
-        octicon(ctx, "workflow-16", cx0 + 20, k.y, ICON, k.c);
+        octicon(ctx, "workflow-16", cx0 + 20, k.y, ICON, k.focus ? ACC : "#6e7681");
         ctx.textAlign = "left";
-        ctx.font = `500 16px ${font("mono")}`;
-        ctx.fillStyle = "#e6edf3";
+        ctx.font = `${k.focus ? 600 : 500} 16px ${font("mono")}`;
+        ctx.fillStyle = k.focus ? "#f0f6fc" : "#9198a1";
         ctx.fillText(k.name, cx0 + 36, k.y + 1);
         ctx.font = `600 13px ${font("mono")}`;
         const vw = ctx.measureText(vt).width;
-        if (pop > 0) {
-          ctx.globalAlpha = pop;
-          ctx.fillStyle = "#56d4dd";
+        if (k.focus) {
+          ctx.fillStyle = ACC;
           ctx.beginPath();
           ctx.roundRect(vx - vw - 7, k.y - 9, vw + 14, 18, 9);
           ctx.fill();
-          ctx.globalAlpha = 1;
         }
         ctx.textAlign = "right";
-        ctx.fillStyle = pop > 0.5 ? "#0d1117" : "#9198a1";
+        ctx.fillStyle = k.focus ? "#0d1117" : "#6e7681";
         ctx.fillText(vt, vx, k.y + 1);
       }
       ctx.textAlign = "center";
-      ctx.font = `600 16px ${font("mono")}`;
-      const sw = 22 + ctx.measureText("success").width,
-        sx = C.x - sw / 2,
-        sy = C.y + RY + 30;
-      octicon(ctx, "north-star-16", sx + 8, sy, ICON, "#9198a1");
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#9198a1";
-      ctx.fillText("success", sx + 22, sy);
-      ctx.textAlign = "center";
-      const rate = recent.length ? Math.round((100 * recent.reduce((a, b) => a + b, 0)) / recent.length) : 0;
-      ctx.fillStyle = recent.length ? "#e6edf3" : "#6e7681";
       ctx.font = `800 40px ${font("display")}`;
-      ctx.fillText(recent.length ? `${rate}%` : "—", C.x, sy + 40);
+      ctx.fillStyle = done >= TOTAL ? GREEN : done ? "#e6edf3" : "#6e7681";
+      const sy = C.y + RY + 30;
+      ctx.fillText(`${done} / ${TOTAL}`, C.x, sy);
+      ctx.font = `500 15px ${font("mono")}`;
+      ctx.fillStyle = "#9198a1";
+      ctx.fillText("enrolled repos on Repo Assist v2", C.x, sy + 34);
+    };
+    const SAY = [
+      "Review: Repo Assist v2 is highlighted in the control repo; every repo in the five enrolled orgs is still grey and @labs is marked not enrolled. 0 of 42 repos.",
+      "Limited live: workers travel along each enrolled org's spoke to one pilot repo, which turns green. 5 of 42 repos.",
+      "Scheduled live: workers fill every enrolled cluster until all five orgs turn green; @labs stays grey. 42 of 42 repos.",
+    ];
+    let anim = false;
+    const show = (s, animate) => {
+      cur = s;
+      anim = animate && !CracktroDeck.reducedMotion();
+      el = anim ? 0 : Infinity;
+      t0 = null;
+      rungs.forEach((r, i) => {
+        r.classList.toggle("on", i === s);
+        r.classList.toggle("done", i < s);
+      });
+      draw();
     };
     slides.push({
       group: "cao",
       notes:
-        "What: An illustrative, simulated campaign network, not operational data; gh cao, Central Agentic Ops, is a GitHub Next research prototype whose interfaces may change. A control repository lists campaigns from a catalog, such as Dependabot and Repo Assist. Each sends bounded one-target workers through enrolled orgs' scoped spokes; @labs is not enrolled, so never connects. Results stay in target repositories.\nWhy: One place to discover, cap and dispatch fleet work, with staged rollout from review to scheduled live.\nWhen: Relevant when one change must reach many organisations with controlled risk.",
-      enter() {
-        repos.forEach(p => (p.state = 0));
-        orgs.forEach(o => (o.heat = 0));
-        campaigns.forEach(k => Object.assign(k, { v: 1, got: 0, fire: 0, evolvedAt: -1e9, hold: 0 }));
-        packets = [];
-        recent = [];
-        t0 = 0;
-        stage = 0;
-        kick = 0;
-        turn = volley = 0;
-        shooter = null;
-        stages.forEach((s, i) => s.classList.toggle("on", i === 0));
+        "What: An illustrative fleet, not operational data; gh cao, Central Agentic Ops, is a GitHub Next research prototype whose interfaces may change. A control repository governs reviewed campaign manifests, such as Repo Assist v2. A new version starts in review, where nothing runs, moves to limited live with dispatch capped to one pilot repo per enrolled org, then to scheduled live across every enrolled repo. @labs is not enrolled, so it is never touched; results stay in the target repositories.\nWhy: One reviewed place to promote a change across many organisations in stages, so a bad version stops at a handful of pilots instead of the whole fleet.\nWhen: Relevant when one change must reach many organisations with controlled risk; the next slide opens a campaign to show how it picks one target per worker.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, false);
+      },
+      steps: () => [cur, LAST],
+      onNext() {
+        if (cur >= LAST) return false;
+        show(cur + 1, true);
+        return true;
+      },
+      onPrev() {
+        if (cur <= 0) return false;
+        show(cur - 1, false);
+        return true;
+      },
+      describe: k => SAY[Math.max(0, Math.min(LAST, k))],
+      still() {
+        show(LAST, false);
       },
       tick(t) {
-        if (!t0) {
-          t0 = last = t;
-          nextShot = t + 500;
+        if (!anim) return;
+        t0 ??= t;
+        el = t - t0;
+        if (el > 1300 + DUR) {
+          anim = false;
+          el = Infinity;
         }
-        const dt = Math.min(50, t - last);
-        last = t;
-        kick *= Math.exp(-dt / 600);
-        spin += dt * (0.0014 + 0.008 * kick);
-        for (const o of orgs) o.heat *= Math.exp(-dt / 600);
-        for (const k of campaigns) k.fire *= Math.exp(-dt / 300);
-        for (const p of repos) if (p.state >= 2 && t - p.t > 2600) p.state = 0;
-        if (t >= nextShot) {
-          if (!volley) {
-            shooter = null;
-            for (let i = 0; i < campaigns.length && !shooter; i++) {
-              const k = campaigns[turn++ % campaigns.length];
-              if (t >= k.hold) shooter = k;
-            }
-            volley = shooter ? Math.max(1, Math.round((2 + Math.random() * 3) * shooter.rate)) : 0;
-          }
-          const idle = repos.filter(p => p.state === 0);
-          if (shooter && t >= shooter.hold && idle.length) {
-            const p = idle[(Math.random() * idle.length) | 0];
-            p.state = 1;
-            p.camp = shooter;
-            shooter.fire = 1;
-            packets.push({ k: shooter, v: shooter.v, p, r: route(p), u: 0, work: 0 });
-            nextShot = --volley ? t + 70 : t + 150 + Math.random() * 120;
-          } else {
-            volley = 0;
-            nextShot = t + 120;
-          }
-        }
-        for (const q of packets) {
-          if (q.u < 1) {
-            q.u = Math.min(1, q.u + dt / (220 + q.r.L * 0.9));
-            if (Math.abs(q.r.L * ease(q.u) - q.r.dOrg) < 24) q.p.o.heat = Math.max(q.p.o.heat, 0.9);
-            if (q.u >= 1) q.work = 200 + Math.random() * 600;
-            continue;
-          }
-          if ((q.work -= dt) > 0) continue;
-          q.fail = Math.random() < failP(q.v);
-          q.p.state = q.fail ? 3 : 2;
-          q.p.t = t;
-          q.done = true;
-          recent.push(q.fail ? 0 : 1);
-          if (recent.length > 24) recent.shift();
-          if (q.v === q.k.v && ++q.k.got >= 8 + 5 * q.k.v) evolve(q.k, t);
-        }
-        packets = packets.filter(q => !q.done);
-        const st = Math.min(2, Math.min(...campaigns.map(k => k.v)) - 1);
-        if (st !== stage) {
-          stage = st;
-          stages.forEach((e, i) => e.classList.toggle("on", i === st));
-        }
-        draw(t);
+        draw();
       },
       el: h(
         "section",
-        { class: "slide", "--lg": "#56d4dd" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · campaigns"), h("h2", {}, letters("Centralized "), letters("campaigns", "l-grad"))),
+        { class: "slide cc", "--lg": ACC },
         h(
           "div",
-          { class: "cao-steps" },
-          steps.map(([n, b, s, c], i) => h("div", { class: "cao-step", "--i": i, "--c": c }, h("i", {}, n), h("b", {}, b), h("span", {}, s)))
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "gh cao · campaigns", h("span", { class: "sx-tag" }, "RESEARCH PROTOTYPE · ILLUSTRATIVE FLEET")),
+          h("h2", {}, letters("One control repo rolls each campaign out "), letters("to every enrolled org", "l-grad"))
         ),
-        cv,
-        h("div", { class: "rollout" }, stages[0], h("s", {}, "→"), stages[1], h("s", {}, "→"), stages[2])
+        h("div", { class: "cao-steps" }, rungs),
+        cv
       ),
     });
   }
