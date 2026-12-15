@@ -1,0 +1,14 @@
+{"ok":true,"value":null}
+{"ok":true,"value":{"index":1,"message":"Audit page 2","message_sha256":"87ee894d736e03aeb300c3db2454a9353ab025a7d91f8bb265d0183d6d04c58d"}}
+{"ok":true,"value":{"index":0,"message":"Audit page 2","message_sha256":"87ee894d736e03aeb300c3db2454a9353ab025a7d91f8bb265d0183d6d04c58d"}}
+{"ok":true,"value":{"claim_handle":"h1","index":0,"message":"Audit page 2","message_sha256":"87ee894d736e03aeb300c3db2454a9353ab025a7d91f8bb265d0183d6d04c58d"}}
+{"ok":true,"value":{"claim_handle":"h1","index":0,"message":"Audit page 2","message_sha256":"87ee894d736e03aeb300c3db2454a9353ab025a7d91f8bb265d0183d6d04c58d"}}
+{"code":"continuation_request_invalid","ok":false}
+{"code":"continuation_request_invalid","ok":false}
+{"code":"continuation_request_invalid","ok":false}
+{"code":"continuation_request_invalid","ok":false}
+{"code":"continuation_request_invalid","ok":false}
+{"code":"continuation_request_invalid","ok":false}
+{"code":"continuation_request_invalid","ok":false}
+{"ok":true,"value":{"index":0,"message":"Audit page 2","message_sha256":"87ee894d736e03aeb300c3db2454a9353ab025a7d91f8bb265d0183d6d04c58d"}}
+{"code":"continuation_request_invalid","ok":false}

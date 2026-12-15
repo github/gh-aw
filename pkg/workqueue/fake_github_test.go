@@ -113,6 +113,11 @@ func newFakeGitHub(repository, branch string, data map[string]any, ledger string
 			f.races = append(f.races, fakeString(race))
 		}
 	}
+	if refs, ok := data["refs"].(map[string]any); ok {
+		for ref, sha := range refs {
+			f.refs[ref] = fakeString(sha)
+		}
+	}
 	if ledger != "" {
 		f.installLedger(ledger, "")
 	}
