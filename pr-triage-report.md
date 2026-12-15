@@ -1,33 +1,38 @@
-### Executive totals
+### Overview
+
 - Repository: github/gh-aw
-- Run ID: 48907420037
-- Open PRs: 21
-- Eligible app/github-copilot PRs: 0
-- After 1-hour cooldown gate: 0 eligible
-- Label/comment actions: none
+- Run: [§49539438618](https://github.com/github/gh-aw/actions/runs/49539438618)
+- Open PRs reviewed: 64
+- Eligible app/github-copilot PRs after 1-hour cooldown: 0
+- Recommended action: no eligible PRs; wait for agent-created PRs to stabilize before re-triage
 
-### Distribution
-- Category: docs 0, test 0, formatting 0, chore 0, refactor 0, bug 0, feature 0
-- Risk: low 0, medium 0, high 0
-- Priority: low 0, medium 0, high 0
-- Action: auto_merge 0, fast_track 0, batch_review 0, defer 0, close 0
+### Key Metrics
 
-### Top-priority PRs
-- None eligible after cooldown.
+- Open PRs: 64
+- Skipped due to cooldown: 64
+- Skipped due to author filter: 64
+- Actions: auto_merge 0, fast_track 0, batch_review 0, defer 0, close 0
 
-### Auto-merge candidates
-- None.
+### Details
 
-### Fast-track items
-- None.
+<details>
+<summary>Why no PRs were selected</summary>
 
-### Batch opportunities
-- None.
+The 1-hour cooldown gate was active across the entire open PR set. The newest agent-created PRs were updated within the last hour, which matches the criteria for still-active work and excludes them from this triage pass.
 
-### Close candidates
-- None.
+Recent examples included:
+- #89003, updated 2026-12-15T11:49:23Z
+- #88969, updated 2026-12-15T09:54:08Z
+- #88968, updated 2026-12-15T09:53:59Z
+- #88922, updated 2026-12-15T09:20:04Z
 
-### Key trends and next actions
-- No open PRs from app/github-copilot were eligible for triage this cycle.
-- The 1-hour cooldown excluded any recently opened or updated agent-authored PRs.
-- Re-run once a new app/github-copilot PR appears or an existing one ages past the cooldown.
+No open PRs met the app/github-copilot author criterion and the 1-hour stability requirement in this cycle.
+</details>
+
+### Next Actions
+
+- Re-run triage after the current agent-created PRs age past the 1-hour cooldown window.
+- Continue monitoring for eligible GitHub Copilot-authored PRs that are ready for label, batch, and review actions.
+
+**References:**
+- [§49539438618](https://github.com/github/gh-aw/actions/runs/49539438618)

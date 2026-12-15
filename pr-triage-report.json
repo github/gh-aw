@@ -1,49 +1,11 @@
 {
-  "summary": {
-    "repository": "github/gh-aw",
-    "run_id": "48441729848",
-    "generated_at": "2026-12-10T00:47:54Z",
-    "eligible_prs": 0,
-    "category_distribution": {
-      "bug": 0,
-      "chore": 0,
-      "docs": 0,
-      "feature": 0,
-      "formatting": 0,
-      "refactor": 0,
-      "test": 0
-    },
-    "risk_distribution": {
-      "high": 0,
-      "medium": 0,
-      "low": 0
-    },
-    "priority_distribution": {
-      "high": 0,
-      "medium": 0,
-      "low": 0
-    },
-    "action_distribution": {
-      "auto_merge": 0,
-      "batch_review": 0,
-      "close": 0,
-      "defer": 0,
-      "fast_track": 0
-    }
-  },
-  "top_priority_prs": [],
-  "auto_merge_candidates": [],
-  "fast_track_items": [],
-  "batch_opportunities": [],
-  "close_candidates": [],
-  "key_trends": [
-    "No open app/github-copilot PRs were present after the 1-hour cooldown gate.",
-    "The repository is currently quiet for agent-authored PR triage.",
-    "Re-run after new app/github-copilot PRs are opened or updated."
-  ],
-  "next_actions": [
-    "Monitor for new app/github-copilot PRs in the next cycle.",
-    "Re-run triage after the 1-hour cooldown window expires for fresh PRs.",
-    "Keep the cooldown gate consistent before labeling or commenting on agent-authored PRs."
+  "repository": "github/gh-aw",
+  "generated_at": "2026-12-15T12:33:00Z",
+  "run_id": "49539438618",
+  "eligible_total": 0,
+  "notes": [
+    "Open PR list for github/gh-aw contained 64 PRs, but no open PRs satisfied the app/github-copilot author filter and 1-hour cooldown gate.",
+    "All recently updated agent-created PRs were treated as actively in flight and therefore excluded from labeling, comments, and auto-merge recommendations.",
+    "No eligible PRs were triaged, so no labels or review comments were applied."
   ]
 }

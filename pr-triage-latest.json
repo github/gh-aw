@@ -1,15 +1,15 @@
 {
   "repository": "github/gh-aw",
-  "generated_at": "2026-12-15T06:35:49Z",
-  "run_id": "49479637267",
+  "generated_at": "2026-12-15T12:33:00Z",
+  "run_id": "49539438618",
   "cooldown_hours": 1,
   "eligible_total": 0,
   "selected_candidates": [],
   "batches": [],
   "summary": {
-    "open_prs_total": 63,
+    "open_prs_total": 64,
     "eligible_after_cooldown": 0,
-    "skipped_due_to_cooldown": 63,
+    "skipped_due_to_cooldown": 64,
     "actions": {
       "auto_merge": 0,
       "fast_track": 0,
@@ -38,8 +38,8 @@
     }
   },
   "notes": [
-    "Open PR list for github/gh-aw contained 63 PRs, but none were authored by app/github-copilot.",
-    "The 1-hour cooldown gate and author filter left zero eligible PRs for labeling or comments in this cycle.",
+    "Open PR list for github/gh-aw contained 64 PRs, but no open PRs satisfied the app/github-copilot author filter and 1-hour cooldown gate.",
+    "All recently updated agent-created PRs were treated as actively in flight and therefore excluded from labeling, comments, and auto-merge recommendations.",
     "No eligible PRs were triaged, so no labels or review comments were applied."
   ]
 }
