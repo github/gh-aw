@@ -35,7 +35,9 @@ func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineC
 		}
 		engineID := resolver.getThreatDetectionEngineID(data)
 		dependabotEnginesLog.Printf("Including detection engine for manifest: engineID=%s", engineID)
-		visit(bundledDetectorConfig(data, engineID), resolver.engineCatalog.Get(engineID))
+		config := bundledDetectorConfig(data, engineID)
+		resolver.resolveDetectorVersion(data, config)
+		visit(config, resolver.engineCatalog.Get(engineID))
 	}
 }
 
