@@ -231,10 +231,11 @@ Run the task.
 	require.Equal(t, 1, parent.EngineReleaseMetadataWarningCount())
 	parent.FinishWorkerBatch()
 	require.NotContains(t, parent.priorManifests, "discard.lock.yml")
-	again := testutil.CaptureStderr(t, func() {
+	captured.Reset()
+	require.Empty(t, testutil.CaptureStderr(t, func() {
 		require.NoError(t, parent.CompileWorkflow("b.md"))
-	})
-	require.Contains(t, again, "B_TOKEN", "a generated lock must not become the trusted baseline")
+	}))
+	require.Contains(t, captured.String(), "B_TOKEN", "a generated lock must not become the trusted baseline")
 }
 
 func TestCompilerWorkerAdvisoryFailure(t *testing.T) {
