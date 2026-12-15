@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-15",
+  "snapshot_utc": "2026-12-15T08:51:00Z",
+  "latest_release": "v1.4.13",
+  "release_published": "2026-12-14T23:12:55Z",
+  "also_released_prior_day": ["v1.4.11", "v1.4.12"],
+  "theme": "compiler isolation, firewall web-access default off, Azure connectors",
+  "commits_in_sample": 100,
+  "human_commits_in_sample": 99,
+  "sample_span_start": "2026-12-13T20:31:52Z",
+  "sample_span_end": "2026-12-15T08:01:43Z",
+  "commits_by_day_in_sample": {"2026-12-13": 12, "2026-12-14": 63, "2026-12-15": 25},
+  "open_prs_sample": 50,
+  "human_open_prs": ["88724", "88733", "88836", "88794", "88737", "88551", "88546", "88313"],
+  "merged_sample": 50,
+  "merged_on_2026-12-15_in_sample": 25,
+  "open_issues_sample": 100,
+  "human_open_issues": ["88896"],
+  "closed_issues_sample": 100,
+  "changesets_listed": 1054,
+  "discussions_sample": 50
+}
