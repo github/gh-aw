@@ -361,6 +361,7 @@ MCP_SCRIPTS_FILES=(
   "object_pack_constants.cjs"
   "git_helpers.cjs"
   "git_patch_utils.cjs"
+  "commit_sha_helpers.cjs"
   "staged_blob_reader.cjs"
   "workflow_file_exclusions.cjs"
   "error_recovery.cjs"
