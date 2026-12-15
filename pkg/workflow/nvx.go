@@ -285,22 +285,10 @@ func generateNVXSetupStep(nvx *AgentNVXConfig, awfVersion string) GitHubActionSt
 	return step
 }
 
-func generateNVXRuntimeSetupSteps(workflowData *WorkflowData) []GitHubActionStep {
-	if !isNVXRuntime(workflowData) {
-		return nil
-	}
-	agentConfig := getAgentConfig(workflowData)
-	if agentConfig == nil {
-		nvxLog.Print("NVX runtime selected but no agent sandbox config; skipping setup steps")
-		return nil
-	}
-	nvxLog.Print("Generating NVX runtime setup step")
-	return []GitHubActionStep{generateNVXSetupStep(agentConfig.NVX, getAWFVersionForSetup(workflowData))}
-}
-
-func generateNVXRuntimeCleanupStep(workflowData *WorkflowData) GitHubActionStep {
-	if !isNVXRuntime(workflowData) {
-		return nil
+func buildNVXAgentSteps(config *AgentNVXConfig, awfVersion string, useSamples bool) agentStepSlots {
+	var after agentSteps
+	if !useSamples {
+		after = append(after, generateNVXAssetCollectionStep())
 	}
 	step := GitHubActionStep{
 		"      - name: Remove staged NVX artifacts",
@@ -309,7 +297,10 @@ func generateNVXRuntimeCleanupStep(workflowData *WorkflowData) GitHubActionStep 
 	}
 	step = append(step, generateNVXKVMACLTeardownLines()...)
 	step = append(step, generateNVXArtifactTeardownLines()...)
-	return step
+	return agentStepSlots{
+		beforeMCPSetup: agentSteps{generateNVXSetupStep(config, awfVersion)},
+		afterAgent:     append(after, step),
+	}
 }
 
 func generateNVXKVMACLTeardownLines() GitHubActionStep {

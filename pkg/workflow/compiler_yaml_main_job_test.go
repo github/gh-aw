@@ -1081,6 +1081,36 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	assert.Contains(t, output[upload:], "/tmp/gh-aw/github_rate_limits.jsonl")
 }
 
+func TestAgentRuntimeStepSlots(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		samples bool
+		docker  bool
+	}{
+		{name: "nvx"},
+		{name: "samples still clean up", samples: true},
+		{name: "other runtime", docker: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := validNVXWorkflowData()
+			if tc.samples {
+				data.Slices.WorkflowPolicy.Features = map[string]any{"samples": true}
+			}
+			if tc.docker {
+				data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
+			}
+			var yaml strings.Builder
+			agent, err := NewCompiler().generateEngineInstallAndPreAgentSteps(&yaml, data, "", "", false)
+			require.NoError(t, err)
+			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Verify and stage trusted NVX artifacts"))
+			yaml.Reset()
+			agent.afterAgent.writeTo(&yaml)
+			assert.Equal(t, !tc.docker && !tc.samples, strings.Contains(yaml.String(), "Collect NVX guest outputs"))
+			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Remove staged NVX artifacts"))
+		})
+	}
+}
+
 func TestGenerateAgentRateLimitSnapshotStepTokenPrecedence(t *testing.T) {
 	t.Parallel()
 
@@ -1115,11 +1145,9 @@ func TestGenerateAgentRateLimitSnapshotStepTokenPrecedence(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			for _, phase := range []string{"start", "end"} {
-				var yaml strings.Builder
-				data := &WorkflowData{Tools: NewTools(tt.tools)}
-				NewCompiler().generateAgentRateLimitSnapshotStep(&yaml, data, phase)
-				output := yaml.String()
+			data := &WorkflowData{Tools: NewTools(tt.tools)}
+			steps := NewCompiler().buildAgentRateLimitSteps(data)
+			for phase, output := range map[string]string{"start": steps.before, "end": steps.after} {
 				if !tt.githubEnabled {
 					assert.Empty(t, output)
 					continue

@@ -12,13 +12,7 @@ import (
 )
 
 func TestGeneratePlaywrightCLIInstallSteps_DefaultVersionUsesCooldown(t *testing.T) {
-	steps := generatePlaywrightCLIInstallSteps(&WorkflowData{
-		Tools: NewTools(map[string]any{
-			"playwright": map[string]any{
-				"mode": "cli",
-			},
-		}),
-	})
+	steps := buildPlaywrightAgentSteps(&PlaywrightToolConfig{Mode: "cli"}, playwrightInstallOptions{cooldownEnabled: true}).afterPlugins
 
 	require.Len(t, steps, 3, "expected npm, browser, and skills install steps")
 
@@ -39,20 +33,18 @@ func TestGeneratePlaywrightCLIInstallSteps_DefaultVersionUsesCooldown(t *testing
 }
 
 func TestGeneratePlaywrightCLIInstallSteps_ModeOmitted(t *testing.T) {
-	steps := generatePlaywrightCLIInstallSteps(&WorkflowData{
-		Tools: NewTools(map[string]any{"playwright": nil}),
-	})
+	tools := NewTools(map[string]any{"playwright": nil})
+	steps := buildPlaywrightAgentSteps(tools.Playwright, playwrightInstallOptions{}).afterPlugins
 
 	require.Len(t, steps, 3)
 	assert.Contains(t, strings.Join(steps[0], "\n"), "@playwright/cli@"+string(constants.DefaultPlaywrightCLIVersion))
 }
 
 func TestGeneratePlaywrightCLIInstallSteps_SelectedBrowsers(t *testing.T) {
-	steps := generatePlaywrightCLIInstallSteps(&WorkflowData{
-		Tools: NewTools(map[string]any{"playwright": map[string]any{
-			"browsers": []any{"chrome", "Firefox", "webkit", "chrome-for-testing", "chrome"},
-		}}),
-	})
+	tools := NewTools(map[string]any{"playwright": map[string]any{
+		"browsers": []any{"chrome", "Firefox", "webkit", "chrome-for-testing", "chrome"},
+	}})
+	steps := buildPlaywrightAgentSteps(tools.Playwright, playwrightInstallOptions{}).afterPlugins
 
 	assert.Contains(t, strings.Join(steps[1], "\n"), `install_playwright_browsers.sh" chromium firefox webkit`)
 }

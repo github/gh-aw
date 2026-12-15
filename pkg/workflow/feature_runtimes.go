@@ -4,8 +4,52 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 )
+
+// Only explicitly mapped runtimes contribute an ecosystem to agent egress.
+var runtimeToEcosystem = map[string]string{
+	"node":    "node",
+	"python":  "python",
+	"go":      "go",
+	"java":    "java",
+	"ruby":    "ruby",
+	"dotnet":  "dotnet",
+	"haskell": "haskell",
+	"gh-aw":   "gh-aw",
+	"bun":     "node",
+	"deno":    "node",
+	"uv":      "python",
+	"clojure": "clojure",
+	"dart":    "dart",
+	"elixir":  "elixir",
+	"kotlin":  "kotlin",
+	"php":     "php",
+	"scala":   "scala",
+	"swift":   "swift",
+	"zig":     "zig",
+}
+
+func getDomainsFromRuntimes(entries map[string]runtimes.Entry) firewallDomains {
+	if len(entries) == 0 {
+		return firewallDomains{}
+	}
+	domainMap := make(map[string]struct{})
+	for runtimeID := range entries {
+		ecosystem, exists := runtimeToEcosystem[runtimeID]
+		if !exists {
+			domainsLog.Printf("No ecosystem mapping for runtime '%s'", runtimeID)
+			continue
+		}
+		domains := getEcosystemDomains(ecosystem)
+		domainsLog.Printf("Runtime '%s' mapped to ecosystem '%s' with %d domains", runtimeID, ecosystem, len(domains))
+		for _, d := range domains {
+			domainMap[d] = struct{}{}
+		}
+	}
+	return sliceutil.SortedKeys(domainMap)
+}
 
 func decodeMainRuntimes(frontmatter map[string]any) (runtimes.Config, error) {
 	cfg, err := decodeSection(frontmatter, runtimes.FieldName, runtimes.Decode)

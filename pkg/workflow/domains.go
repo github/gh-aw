@@ -218,60 +218,6 @@ func getEcosystemDomains(category string) []string {
 	return result
 }
 
-// runtimeToEcosystem maps runtime IDs to their corresponding ecosystem categories in ecosystem_domains.json
-// Some runtimes share ecosystems (e.g., bun and deno use node ecosystem domains)
-var runtimeToEcosystem = map[string]string{
-	"node":    "node",
-	"python":  "python",
-	"go":      "go",
-	"java":    "java",
-	"ruby":    "ruby",
-	"dotnet":  "dotnet",
-	"haskell": "haskell",
-	"gh-aw":   "gh-aw",
-	"bun":     "node",   // bun.sh is in the node ecosystem
-	"deno":    "node",   // deno.land is in the node ecosystem
-	"uv":      "python", // uv is a Python package manager
-	"clojure": "clojure",
-	"dart":    "dart",
-	"elixir":  "elixir",
-	"kotlin":  "kotlin",
-	"php":     "php",
-	"scala":   "scala",
-	"swift":   "swift",
-	"zig":     "zig",
-}
-
-// getDomainsFromRuntimes extracts ecosystem domains based on the specified runtimes
-// Returns a deduplicated list of domains for all specified runtimes
-func getDomainsFromRuntimes(entries map[string]runtimes.Entry) []string {
-	if len(entries) == 0 {
-		return []string{}
-	}
-
-	domainMap := make(map[string]struct{})
-
-	for runtimeID := range entries {
-		// Look up the ecosystem for this runtime
-		ecosystem, exists := runtimeToEcosystem[runtimeID]
-		if !exists {
-			domainsLog.Printf("No ecosystem mapping for runtime '%s'", runtimeID)
-			continue
-		}
-
-		// Get domains for this ecosystem
-		domains := getEcosystemDomains(ecosystem)
-		if len(domains) > 0 {
-			domainsLog.Printf("Runtime '%s' mapped to ecosystem '%s' with %d domains", runtimeID, ecosystem, len(domains))
-			for _, d := range domains {
-				domainMap[d] = struct{}{}
-			}
-		}
-	}
-
-	return sliceutil.SortedKeys(domainMap)
-}
-
 // GetAllowedDomains returns the allowed domains from network permissions.
 //
 // # Behavior based on network permissions configuration:
@@ -512,23 +458,7 @@ func extractHTTPMCPDomains(tools map[string]any) []string {
 	return domains
 }
 
-// extractPlaywrightDomains returns Playwright domains when Playwright tool is configured
-// Returns a slice of domain names required for Playwright browser downloads
-// These domains are needed when Playwright CLI installs browser binaries.
-func extractPlaywrightDomains(tools map[string]any) []string {
-	if tools == nil {
-		return []string{}
-	}
-
-	// Check if Playwright tool is configured
-	if _, hasPlaywright := tools["playwright"]; hasPlaywright {
-		domains := getEcosystemDomains("playwright")
-		domainsLog.Printf("Detected Playwright tool, adding %d domains for browser downloads", len(domains))
-		return domains
-	}
-
-	return []string{}
-}
+type firewallDomains []string
 
 // mergeDomainsWithNetworkToolsAndRuntimes combines explicit base domains with NetworkPermissions, Playwright domains, and runtime ecosystem domains.
 // HTTP MCP servers are reached by the gateway, outside the agent firewall.
@@ -536,41 +466,21 @@ func extractPlaywrightDomains(tools map[string]any) []string {
 func mergeDomainsWithNetworkToolsAndRuntimes(baseDomains []string, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) string {
 	domainMap := make(map[string]struct{})
 
-	// Add base domains
-	for _, domain := range baseDomains {
-		domainMap[domain] = struct{}{}
+	add := func(domains firewallDomains) {
+		for _, domain := range domains {
+			domainMap[domain] = struct{}{}
+		}
 	}
 
-	// Add NetworkPermissions domains (if specified)
+	add(baseDomains)
+	// A missing network must not implicitly grant GetAllowedDomains(nil)'s defaults.
 	if network != nil && len(network.Allowed) > 0 {
-		// Expand ecosystem identifiers and add individual domains
-		expandedDomains := GetAllowedDomains(network)
-		for _, domain := range expandedDomains {
-			domainMap[domain] = struct{}{}
-		}
+		add(GetAllowedDomains(network))
 	}
+	add(extractPlaywrightDomains(tools))
+	add(getDomainsFromRuntimes(entries))
 
-	// Add Playwright ecosystem domains (if Playwright tool is specified)
-	// This ensures browser binaries can be downloaded when Playwright initializes
-	if tools != nil {
-		playwrightDomains := extractPlaywrightDomains(tools)
-		for _, domain := range playwrightDomains {
-			domainMap[domain] = struct{}{}
-		}
-	}
-
-	// Add runtime ecosystem domains (if runtimes are specified)
-	if entries != nil {
-		runtimeDomains := getDomainsFromRuntimes(entries)
-		for _, domain := range runtimeDomains {
-			domainMap[domain] = struct{}{}
-		}
-	}
-
-	domains := sliceutil.SortedKeys(domainMap)
-
-	// Join with commas for AWF --allow-domains flag
-	return strings.Join(domains, ",")
+	return strings.Join(sliceutil.SortedKeys(domainMap), ",")
 }
 
 // resolveEngineNetworkDomains resolves the default domain list declared by an engine

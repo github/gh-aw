@@ -13,6 +13,28 @@ import (
 
 var pluginInstallationLog = logger.New("workflow:plugin_installation")
 
+// Engine plugin installers still require the resolved workflow and pin services.
+func (c *Compiler) buildPluginAgentSteps(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) agentStepSlots {
+	if _, ok := engine.(PluginInstallationProvider); !ok {
+		return agentStepSlots{}
+	}
+	auth := c.generatePluginAuthTokenSteps(data)
+	install := getEnginePluginInstallationStepsWithPins(engine, data, pins)
+	for i, ref := range data.Slices.Plugins.References {
+		if ref.GitHubApp == nil {
+			continue
+		}
+		stepID := pluginAppTokenStepID(i)
+		for _, step := range install {
+			if strings.Contains(strings.Join(step, "\n"), "id: "+stepID+"\n") {
+				c.recordGeneratedWildcardAppTokenStep("agent", ref.GitHubApp, stepID)
+				break
+			}
+		}
+	}
+	return agentStepSlots{afterEngineInstall: append(auth, install...)}
+}
+
 // pluginDiagnosticsLogPath is the path where per-plugin filesystem diagnostics are appended
 // during plugin installation. It lives inside the Copilot engine's declared logs folder so it
 // is automatically picked up by the unified agent artifact upload and is readable by the

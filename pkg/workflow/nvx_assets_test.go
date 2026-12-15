@@ -83,16 +83,15 @@ func TestNVXDefaultGuestWorkDir(t *testing.T) {
 }
 
 func TestNVXAssetCollectionStep(t *testing.T) {
-	data := validNVXWorkflowData()
-	step := strings.Join(generateNVXAssetCollectionStep(data), "\n")
+	slots := buildNVXAgentSteps(nil, "", false)
+	require.Len(t, slots.afterAgent, 2)
+	step := strings.Join(slots.afterAgent[0], "\n")
 	assert.Contains(t, step, "if: always()")
 	assert.Contains(t, step, `nvx_assets.cjs" collect`)
-	assert.Nil(t, generateNVXAssetCollectionStep(data, true))
-	data.Slices.WorkflowPolicy.Features = map[string]any{"samples": true}
-	assert.Nil(t, generateNVXAssetCollectionStep(data))
-	data.Slices.WorkflowPolicy.Features = nil
-	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
-	assert.Nil(t, generateNVXAssetCollectionStep(data))
+	assert.Contains(t, slots.afterAgent[1][0], "Remove staged NVX artifacts")
+	samples := buildNVXAgentSteps(nil, "", true)
+	assert.Equal(t, slots.beforeMCPSetup, samples.beforeMCPSetup)
+	assert.Equal(t, slots.afterAgent[1:], samples.afterAgent)
 }
 
 func TestNVXNpmEngineAssets(t *testing.T) {
