@@ -49,7 +49,7 @@ This is a valid workflow.
 			}
 
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(false) // Enable schema validation
+			compiler.skipValidation = false // Enable schema validation
 
 			err := compiler.CompileWorkflow(testFile)
 

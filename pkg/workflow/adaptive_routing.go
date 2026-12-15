@@ -495,7 +495,7 @@ func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) st
 func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 	var steps []string
 	setupRef := c.resolveActionReference("./actions/setup", data)
-	if setupRef != "" || c.actionMode.IsScript() {
+	if setupRef != "" || c.GetActionMode().IsScript() {
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		steps = append(steps, c.generateSetupStepForJob(pushRoutingHistoryJobName, data, setupRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")...)
@@ -523,10 +523,10 @@ func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 		ContinueOnError: new(false),
 	}, c.getActionPin)...)
 	steps = append(steps, c.buildPushRoutingHistoryScriptStep(data, verifiedCond))
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStepWithJobResult(data))
 	} else if setupRef != "" {
 		steps = append(steps, generateRecordJobResultStep())

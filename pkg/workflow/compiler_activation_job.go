@@ -73,7 +73,7 @@ func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreate
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
 
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		ctx.steps = append(ctx.steps, c.generateScriptModeCleanupStep(data))
 	}
 
@@ -439,7 +439,7 @@ func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
 // paths beyond the default .github and .agents directories.
 func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []string {
 	var extraPaths []string
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		compilerActivationJobLog.Print("Dev mode: adding actions/setup to sparse-checkout to preserve local action post step")
 		extraPaths = append(extraPaths, "actions/setup")
 	}

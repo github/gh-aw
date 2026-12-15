@@ -222,7 +222,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		require.NoError(t, c.engineRegistry.Register(engine))
 		data := *data
 		data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "octo-org/custom-setup-node", ActionVersion: "v9"}}
-		c.attachSharedActionResolver(&data)
+		c.ensureSharedActionCacheAndResolver()
 
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()

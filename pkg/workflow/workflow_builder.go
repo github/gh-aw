@@ -91,7 +91,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		SubAgents:                 append(subAgents, importsResult.SubAgents...),
 		Model:                     engineSetup.model,
 		EngineConfig:              engineSetup.engineConfig,
-		GHES:                      c.ghesArtifactCompat,
 		AgentFile:                 agentFile,
 		AgentImportSpec:           agentImportSpec,
 		RepositoryImports:         importsResult.RepositoryImports,
@@ -100,10 +99,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
 		TrialMode:                 c.trialMode,
 		TrialLogicalRepo:          c.trialLogicalRepoSlug,
-		StrictMode:                c.strictMode,
-		AllowActionRefs:           c.allowActionRefs,
-		ValidateAWFConfig:         !c.skipValidation,
-		ActionMode:                c.actionMode,
 
 		ThreatDetectionSuppressions: parsedFrontmatter.ThreatDetectionSuppressions,
 		Slices: FeatureSlices{

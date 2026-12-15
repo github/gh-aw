@@ -25,7 +25,7 @@ import (
 // generateSafeOutputsConfig generates the JSON configuration for the safe-outputs
 // MCP server. Standard handler configs use the same builders as the manager so
 // they stay in sync with GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG.
-func generateSafeOutputsConfig(data *WorkflowData, agentJobNeeds ...string) (string, error) {
+func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJobNeeds ...string) (string, error) {
 	if data.SafeOutputs == nil {
 		if data.Slices.Memory.Comment == nil && (data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled()) {
 			safeOutputsConfigLog.Print("No safe outputs configuration found, returning empty config")
@@ -36,7 +36,7 @@ func generateSafeOutputsConfig(data *WorkflowData, agentJobNeeds ...string) (str
 	safeOutputsConfigLog.Print("Generating safe outputs configuration for workflow")
 
 	safeOutputsConfig := make(map[string]any)
-	addStandardHandlerConfigs(safeOutputsConfig, data)
+	addStandardHandlerConfigs(safeOutputsConfig, data, exclusions)
 	if handlerConfig := buildCommentMemoryHandlerConfig(data.Slices.Memory.Comment, data.SafeOutputs.Footer, data.SafeOutputs.BodyFooter); handlerConfig != nil {
 		delete(handlerConfig, "github-token")
 		safeOutputsConfig[commentMemoryHandlerKey] = handlerConfig
@@ -108,7 +108,7 @@ func addStandaloneLedgerConfigs(safeOutputsConfig map[string]any, config *Ledger
 
 // addStandardHandlerConfigs adds config for every registered standard safe-output
 // handler (same source as GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG) to safeOutputsConfig.
-func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowData) {
+func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowData, exclusions []string) {
 	engineManifestFiles, engineManifestPathPrefixes := getEngineAgentFileInfoFromWorkflowData(data)
 
 	for handlerName, builder := range runtimeSafeOutputBuilders {
@@ -125,7 +125,7 @@ func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowD
 		delete(handlerCfg, "_protected_files_exclude")
 		if _, hasProtectedFiles := handlerCfg["protected_files"]; hasProtectedFiles {
 			excludeNames, excludePaths := splitProtectedFilesExcludes(excludeFiles)
-			excludePaths = append(excludePaths, data.RepoProtectedFilesExclude...)
+			excludePaths = append(excludePaths, exclusions...)
 			fullManifestFiles := getAllManifestFiles(engineManifestFiles...)
 			fullPathPrefixes := getProtectedPathPrefixes(engineManifestPathPrefixes...)
 			handlerCfg["protected_files"] = sliceutil.Exclude(fullManifestFiles, excludeNames...)

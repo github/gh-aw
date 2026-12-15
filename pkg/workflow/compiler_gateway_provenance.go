@@ -43,7 +43,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 		"          script: |\n",
 		generateGitHubScriptWithRequire("check_gateway_provenance.cjs"),
 	)
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
 	return c.jobManager.AddJob(&Job{

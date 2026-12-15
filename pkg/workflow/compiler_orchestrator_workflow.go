@@ -54,7 +54,7 @@ func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error)
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	c.attachSharedActionResolver(ctx.workflowData)
+	c.ensureSharedActionCacheAndResolver()
 	if err := c.validateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
@@ -401,13 +401,6 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 		return c.formatEngineSetupError(ctx, err)
 	}
 	return nil
-}
-
-func (c *Compiler) attachSharedActionResolver(workflowData *WorkflowData) {
-	_, _ = c.ensureSharedActionCacheAndResolver()
-	workflowData.ActionPinMappings = c.getActionPinMappings()
-	workflowData.ActionPinPrefixes = c.getActionPinPrefixes()
-	workflowData.ContainerPinMappings = c.getContainerPinMappings()
 }
 
 func hasExplicitConcurrencyGroup(frontmatter map[string]any) bool {

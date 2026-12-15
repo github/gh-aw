@@ -421,10 +421,9 @@ post-steps:
 	workflowFile := filepath.Join(tmpDir, "sandboxed-run-steps.md")
 	require.NoError(t, os.WriteFile(workflowFile, []byte(workflowContent), 0644))
 
-	compiler := NewCompiler()
-	compiler.SetBatchMode(true)
+	compiler := NewFileCompiler(CompilerOptions{BatchMode: true})
 	require.NoError(t, compiler.CompileWorkflow(workflowFile))
-	assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: sandboxed run steps"])
+	assert.Equal(t, 1, compiler.BatchReport().FeatureUsage["Using experimental feature: sandboxed run steps"])
 	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "sandboxed-run-steps.lock.yml"))
 	require.NoError(t, err)
 	lockYAML := string(lockContent)
@@ -514,10 +513,9 @@ jobs:
 	workflowFile := filepath.Join(tmpDir, "sandboxed-run-steps-job.md")
 	require.NoError(t, os.WriteFile(workflowFile, []byte(workflowContent), 0644))
 
-	compiler := NewCompiler()
-	compiler.SetBatchMode(true)
+	compiler := NewFileCompiler(CompilerOptions{BatchMode: true})
 	require.NoError(t, compiler.CompileWorkflow(workflowFile))
-	assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: sandboxed run steps"])
+	assert.Equal(t, 1, compiler.BatchReport().FeatureUsage["Using experimental feature: sandboxed run steps"])
 	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "sandboxed-run-steps-job.lock.yml"))
 	require.NoError(t, err)
 

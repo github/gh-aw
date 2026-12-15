@@ -133,10 +133,8 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		copilotRequestsWrite:       data.Permissions.HasCopilotRequestsWrite(),
 		workflowCallNetworkAllowed: s.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
 		TimeoutMinutes:             data.TimeoutMinutes, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
-		ValidateAWFConfig: data.ValidateAWFConfig, ActionPinMappings: data.ActionPinMappings, ContainerPinMappings: data.ContainerPinMappings,
-		StrictMode: data.StrictMode, AllowActionRefs: data.AllowActionRefs, GHES: data.GHES,
-		ActionPinPrefixes: data.ActionPinPrefixes, ActionPinSourceVersions: data.ActionPinSourceVersions,
-		SkipQuestions: s.SkipIfDecision.Questions, admissionOutputs: admissionBudgetOutputsEnabled(data),
+		ActionPinSourceVersions: data.ActionPinSourceVersions,
+		SkipQuestions:           s.SkipIfDecision.Questions, admissionOutputs: admissionBudgetOutputsEnabled(data),
 		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.UseSamples,
 		Slices: engineRunSlices{
 			ModelPolicy: s.ModelPolicy, Network: s.Network, Sandbox: s.Sandbox, Budgets: s.Budgets,
@@ -158,7 +156,7 @@ func NewMainEngineRun(data *WorkflowData) *EngineRun {
 }
 
 func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
-	run := data.engineSettings()
+	run := pins.settings(data)
 	if run == nil {
 		return nil
 	}
@@ -277,7 +275,7 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 		EngineConfig:         &EngineConfig{ID: id},
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
-		ContainerPinMappings: maps.Clone(data.ContainerPinMappings), admissionOutputs: admissionBudgetOutputsEnabled(data),
+		ContainerPinMappings: maps.Clone(pins.containers), admissionOutputs: admissionBudgetOutputsEnabled(data),
 		Slices: engineRunSlices{
 			Sandbox:     SandboxConfig{Agent: agent},
 			Network:     NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),

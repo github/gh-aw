@@ -94,7 +94,7 @@ func TestCreateSecurityAdvisoryCompile(t *testing.T) {
 			assert.Nil(t, data.SafeOutputs.MissingData)
 			assert.Contains(t, computeEnabledToolNames(data), "create_security_advisory")
 			assert.True(t, hasHandlerManagerTypes(data))
-			agentConfig, err := generateSafeOutputsConfig(data)
+			agentConfig, err := generateSafeOutputsConfig(data, nil)
 			require.NoError(t, err)
 			assert.NotContains(t, agentConfig, "github-token")
 			assert.NotContains(t, agentConfig, "outputs.token")

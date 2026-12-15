@@ -150,7 +150,7 @@ func (c *Compiler) validateCustomSetupUVCache(customSteps string) error {
 		return nil
 	}
 
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		return errors.New("strict mode: " + strings.Join(warnings, "; "))
 	}
 

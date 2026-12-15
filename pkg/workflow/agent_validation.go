@@ -446,7 +446,7 @@ func (c *Compiler) emitWorkflowRunMissingBranches(markdownPath string) error {
 		"      - main\n" +
 		"      - develop"
 
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		return formatCompilerError(markdownPath, "error", message, nil)
 	}
 	formattedWarning := formatCompilerMessage(markdownPath, "warning", message)

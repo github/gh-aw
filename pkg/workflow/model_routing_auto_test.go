@@ -573,15 +573,15 @@ func TestAutoModelRouting_CompileToYAMLReportsStructuredDiagnostic(t *testing.T)
 
 	data, err := compiler.ParseWorkflowString(src, "workflow.md")
 	require.NoError(t, err)
-	require.Zero(t, compiler.GetWarningCount(), "parse-only calls must stay silent")
-	require.Empty(t, compiler.GetDiagnostics(), "parse-only calls must not append diagnostics")
+	require.Zero(t, compiler.BatchReport().WarningCount, "parse-only calls must stay silent")
+	require.Empty(t, compiler.BatchReport().Diagnostics, "parse-only calls must not append diagnostics")
 
 	_, err = compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
-	require.Positive(t, compiler.GetWarningCount())
+	require.Positive(t, compiler.BatchReport().WarningCount)
 	var found *CompilerDiagnostic
-	for i := range compiler.GetDiagnostics() {
-		diag := compiler.GetDiagnostics()[i]
+	for i := range compiler.BatchReport().Diagnostics {
+		diag := compiler.BatchReport().Diagnostics[i]
 		if strings.Contains(diag.Message, "model: auto is deprecated") {
 			found = &diag
 			break

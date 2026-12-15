@@ -17,7 +17,7 @@ import (
 func TestResolveActivationHooksPinsActionSteps(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{}
-	c.attachSharedActionResolver(data)
+	c.ensureSharedActionCacheAndResolver()
 
 	frontmatter := map[string]any{
 		"on": map[string]any{

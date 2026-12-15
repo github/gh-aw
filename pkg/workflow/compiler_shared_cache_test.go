@@ -13,27 +13,20 @@ import (
 )
 
 func TestCompilerNoEmitImportCacheRemainsWritable(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 	compiler.gitRoot = t.TempDir()
-	compiler.SetNoEmit(true)
 	cache := compiler.getSharedImportCache()
 	_, err := cache.Set("owner", "repo", "shared.md", "first-sha", []byte("first"))
 	require.NoError(t, err, "ordinary --no-emit must still populate imports")
 
-	compiler.SetReadOnly(true)
-	_, err = cache.Set("owner", "repo", "shared.md", "second-sha", []byte("second"))
-	require.ErrorContains(t, err, "read-only import cache")
-
-	compiler.SetReadOnly(false)
 	require.Same(t, cache, compiler.getSharedImportCache())
 	_, err = cache.Set("owner", "repo", "shared.md", "second-sha", []byte("second"))
 	require.NoError(t, err, "trusted no-emit validation must be able to cache changed refs")
 }
 
 func TestCompilerReadOnlyBeforeImportCacheInitialization(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := NewFileCompiler(CompilerOptions{ReadOnly: true})
 	compiler.gitRoot = t.TempDir()
-	compiler.SetReadOnly(true)
 	cache := compiler.getSharedImportCache()
 	_, err := cache.Set("owner", "repo", "shared.md", "sha", []byte("content"))
 	require.ErrorContains(t, err, "read-only import cache")
@@ -52,13 +45,14 @@ func TestCompilerReadOnlyBodyIncludes(t *testing.T) {
 			workflowPath := filepath.Join(workflowsDir, "test.md")
 			require.NoError(t, os.WriteFile(workflowPath, []byte("---\non: push\nengine: copilot\n---\n# Test\n@include owner/repo/shared.md@"+sha+"\n"), 0o600))
 
-			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-			compiler.gitRoot = repoDir
 			if cached {
-				_, err := compiler.getSharedImportCache().Set("owner", "repo", "shared.md", sha, []byte("Cached instructions\n"))
+				writer := NewCompiler()
+				writer.gitRoot = repoDir
+				_, err := writer.getSharedImportCache().Set("owner", "repo", "shared.md", sha, []byte("Cached instructions\n"))
 				require.NoError(t, err)
 			}
-			compiler.SetReadOnly(true)
+			compiler := NewFileCompiler(CompilerOptions{NoEmit: true, ReadOnly: true})
+			compiler.gitRoot = repoDir
 			_, err := compiler.ParseWorkflowFile(workflowPath)
 			if cached {
 				require.NoError(t, err)
@@ -156,9 +150,7 @@ Test content
 	}
 
 	// Create a compiler
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetNoEmit(true)
+	compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 
 	// Parse the first workflow
 	if _, err := compiler.ParseWorkflowFile(workflow1Path); err != nil {
@@ -198,8 +190,7 @@ func TestCompilerForceRefreshClearsOnlyOnce(t *testing.T) {
 	t.Chdir(tmpDir)
 
 	// Create a compiler with forceRefreshActionPins enabled
-	compiler := NewCompiler()
-	compiler.SetForceRefreshActionPins(true)
+	compiler := NewFileCompiler(CompilerOptions{ForceRefreshActionPins: true})
 
 	// Get the shared action resolver (first time - should initialize empty)
 	cache1, _ := compiler.ensureSharedActionCacheAndResolver()
@@ -271,10 +262,10 @@ func TestAWFFallbackValidationSharesContainerMappingWarnings(t *testing.T) {
 		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 	image := defaultAWFImageForRole(awfImageRoleAPIProxy, getAWFImageTag(getFirewallConfig(data)))
-	data.ContainerPinMappings = map[string]string{
+	compiler.repositoryPins.containers = map[string]string{
 		image: "ghcr.io/octo-org/proxy:9.9.9@sha256:" + strings.Repeat("a", 64),
 	}
-	config := (AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}).WithCompilerActionPins(compiler)
+	config := (AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, compiler.pinServices())}).WithCompilerActionPins(compiler)
 
 	stderr := captureStderrOutput(t, func() {
 		require.NoError(t, compiler.validateEngineFallbackModels(data))
@@ -308,7 +299,7 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 
 		compiler := NewCompiler()
 		compiler.gitRoot = tmpDir
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 
 		data, err := compiler.ParseWorkflowFile(wfPath)
 		require.NoError(t, err)
@@ -316,7 +307,7 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 
 		compiler = NewCompiler()
 		compiler.gitRoot = tmpDir
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 		yamlOut, err := compiler.CompileToYAML(data, wfPath)
 		require.NoError(t, err)
 		configs := defaultRoutingCompilation{lock: yamlOut}.awfConfigs(t)
@@ -342,7 +333,7 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 
 		compiler := NewCompiler()
 		compiler.gitRoot = tmpDir
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 		seedAWFRouterPins(compiler)
 
 		data, err := compiler.ParseWorkflowFile(wfPath)

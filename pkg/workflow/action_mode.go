@@ -123,11 +123,3 @@ func (b compilerBuild) detectActionMode(getenv compilerenv.EnvGetter) ActionMode
 	actionModeLog.Printf("Detected dev mode (default): isRelease=%v, ref=%s", b.release, githubRef)
 	return ActionModeDev
 }
-
-// GetActionModeFromWorkflowData extracts the ActionMode from WorkflowData, defaulting to dev mode if nil
-func GetActionModeFromWorkflowData(workflowData *WorkflowData) ActionMode {
-	if workflowData != nil {
-		return workflowData.ActionMode
-	}
-	return ActionModeDev
-}

@@ -549,7 +549,7 @@ func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetection
 	// Add setup step to copy scripts at the beginning
 	var setupSteps []string
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first
 		setupSteps = append(setupSteps, c.generateCheckoutActionsFolder(data)...)
 
@@ -604,7 +604,7 @@ func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetection
 		Env:         jobEnv,
 		Steps:       steps,
 	}
-	if !data.GHES && !data.DryRun {
+	if !c.ghesArtifactCompat && !data.DryRun {
 		// Only this detection-gated publisher may save; it never restores caches.
 		job.CacheMode = "write-only"
 	}

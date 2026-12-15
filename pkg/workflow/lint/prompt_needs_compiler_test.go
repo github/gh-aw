@@ -37,8 +37,7 @@ Release ID: ${{ needs.release.outputs.release_id }}
 `
 	path := filepath.Join(dir, "release.md")
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-	compiler := workflow.NewCompiler()
-	compiler.SetQuiet(true)
+	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{Quiet: true})
 	require.NoError(t, compiler.CompileWorkflow(path))
 	lock, err := os.ReadFile(filepath.Join(dir, "release.lock.yml"))
 	require.NoError(t, err)

@@ -97,7 +97,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	// This ensures workflow_files is available in the config.json
 	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
 
-	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.compileState.agentJobNeeds...)
+	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), c.compileState.agentJobNeeds...)
 	if err != nil {
 		return fmt.Errorf("safe outputs setup preparation failed: %w", err)
 	}
@@ -110,7 +110,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	ensureDefaultMCPGatewayConfig(workflowData)
 
 	// Collect all Docker images that will be used and generate download step
-	dockerImages := collectDockerImagesWithPins(tools, workflowData, c.actionMode, c.pinServices())
+	dockerImages := collectDockerImagesWithPins(tools, workflowData, c.GetActionMode(), c.pinServices())
 	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData))
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.
@@ -253,11 +253,11 @@ func (workflowData *WorkflowData) gatewaySetupServers() gatewayServers {
 	return gatewayServers{names: mcpTools, tools: tools}
 }
 
-func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData, agentJobNeeds ...string) (string, error) {
+func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData, exclusions []string, agentJobNeeds ...string) (string, error) {
 	if !HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return "", nil
 	}
-	safeOutputConfig, err := generateSafeOutputsConfig(workflowData, agentJobNeeds...)
+	safeOutputConfig, err := generateSafeOutputsConfig(workflowData, exclusions, agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate safe outputs config: %w", err)
 	}

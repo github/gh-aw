@@ -36,7 +36,7 @@ Create a change and open a pull request.
 `), 0o644))
 
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
 	compiled, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
@@ -89,7 +89,7 @@ safe-outputs:
 `), 0o644))
 
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	compiled, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
 	require.NoError(t, err)
@@ -120,7 +120,7 @@ safe-outputs:
 `), 0o644))
 
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	err := compiler.CompileWorkflow(workflowPath)
 	require.ErrorContains(t, err, "pre-create")
 }
@@ -141,7 +141,7 @@ safe-outputs:
 `), 0o644))
 
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	err := compiler.CompileWorkflow(workflowPath)
 	require.ErrorContains(t, err, "steer")
 }

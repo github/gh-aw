@@ -37,6 +37,9 @@ type EngineReleaseMetadataWarning struct {
 
 // Compiler handles converting markdown workflows to GitHub Actions YAML
 type Compiler struct {
+	repositoryPins repositoryPins
+	batchState
+	stringInput bool
 	workflowRun
 	compilerBuild
 	defaultGHHost            string
@@ -71,16 +74,11 @@ type Compiler struct {
 	actionTag                string                   // Override action SHA or tag for actions/setup (when set, overrides actionMode to release)
 	actionsRepo              string                   // Override the external actions repository (default: github/gh-aw-actions)
 	fileTracker              FileCreationTracker      // Optional file tracker for tracking created files
-	warningCount             int                      // Number of warnings encountered during compilation
-	experimentalWarnings     int                      // Experimental-feature notices, also included in warningCount
-	lowSeverityWarnings      int                      // Advisory compiler diagnostics, also included in warningCount
 	actionCache              *ActionCache             // Shared cache for action pin resolutions across all workflows
 	actionResolver           *ActionResolver          // Shared resolver for action pins across all workflows
 	actionPinWarnings        map[string]bool          // Shared cache of already-warned action pin failures (key: "repo@version")
 	importCache              *parser.ImportCache      // Shared cache for imported workflow files
 	workflowIdentifier       string                   // Identifier for the current workflow being compiled (for schedule scattering)
-	scheduleWarnings         []string                 // Accumulated schedule warnings for this compiler instance
-	safeUpdateWarnings       []string                 // Accumulated safe update warnings (new secrets/actions requiring review)
 	repositorySlug           string                   // Repository slug (owner/repo) used as seed for scattering
 	repositorySlugLocked     bool                     // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
 	gitRoot                  string                   // Git repository root directory (if set, used for action cache path)
@@ -97,28 +95,23 @@ type Compiler struct {
 	ghesArtifactCompat       bool                     // If true, emit GHES-compatible v3 pins for artifact actions
 	ghesCompatConfigured     bool                     // True once GHES compatibility has been resolved from CLI/config
 	ownerTypeCache           *ownerTypeCache          // Shared across compilers in a batch
-	tipsShown                map[string]bool          // Tracks tip messages already emitted across workflows in this compiler instance
-	copilotTipNeeded         bool                     // Tracks whether batch output should include the copilot-requests enable tip
-	defaultRoutingCount      int                      // Counts workflows given the implicit model-routing default in batch mode
-	featureUsage             map[string]int           // Counts experimental feature usage across workflows in batch mode
 	permissionWarningShown   map[string]string        // Tracks markdown paths and last warning fingerprint (frontmatter hash when available, otherwise formatted warning text)
 	allowedDomainsCache      map[string]allowedDomain // Cached allowed-domains per markdown path with the frontmatter hash that produced it
 	configuredModelValidator func(data *WorkflowData) []string
 	engineReleaseCache       *engineReleaseCache
 	engineReleaseClient      *http.Client
 	engineReleaseNow         func() time.Time
-	engineReleaseWarnings    map[string]bool // One metadata warning per engine release per compiler instance.
-	engineReleaseDetails     []EngineReleaseMetadataWarning
-	diagnostics              []CompilerDiagnostic
 	workflowReads            workflowReadRecorder // Attempt outcome, retained even when compilation fails.
 	worker                   *deferredWorkflowOutput
-
-	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.
 }
 
 // A parse owns its registrations. Compilation reads that snapshot but never
 // shares job construction or validation state with another attempt.
 type workflowRun struct {
+	stringRun               bool
+	yamlOutput              bool
+	actionModeOverride      ActionMode
+	strictOverride          *bool
 	engineRegistry          *EngineRegistry
 	engineCatalog           *EngineCatalog
 	jobManager              *JobManager

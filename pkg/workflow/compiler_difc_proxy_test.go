@@ -1229,11 +1229,10 @@ func TestProxyContainerImagePins(t *testing.T) {
 			if tt.pinned {
 				cache.SetContainerPin(image, digest, pinnedImage)
 			}
-			if tt.mapped {
-				data.ContainerPinMappings = map[string]string{image: mappedImage}
-			}
-
 			c := &Compiler{actionCache: cache}
+			if tt.mapped {
+				c.repositoryPins.containers = map[string]string{image: mappedImage}
+			}
 			assert.Contains(t, c.buildStartDIFCProxyStepYAML(data), "DIFC_PROXY_IMAGE: '"+tt.expected+"'")
 			assert.Contains(t, c.buildStartCliProxyStepYAML(data), "CLI_PROXY_IMAGE: '"+tt.expected+"'")
 			gatewayCommand := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{

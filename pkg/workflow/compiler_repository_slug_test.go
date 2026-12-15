@@ -21,7 +21,7 @@ func TestRepositorySlugLock(t *testing.T) {
 	}
 
 	// Lock the slug.
-	c.LockRepositorySlug()
+	c.repositorySlugLocked = true
 	if !c.IsRepositorySlugLocked() {
 		t.Fatal("slug should be locked after LockRepositorySlug is called")
 	}

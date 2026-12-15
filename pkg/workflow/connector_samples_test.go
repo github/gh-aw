@@ -50,9 +50,9 @@ func TestConnectorSamplesConfiguration(t *testing.T) {
 				assert.Nil(t, data.Connectors.Resolved["tracker"].Agent)
 				assert.Empty(t, data.SafeOutputs.Env, "staged samples must not resolve writer credentials")
 				assert.Equal(t, baseline.SafeOutputs.Scripts["tracker-add-comment"].Script, data.SafeOutputs.Scripts["tracker-add-comment"].Script)
-				before, err := generateSafeOutputsConfig(baseline)
+				before, err := generateSafeOutputsConfig(baseline, nil)
 				require.NoError(t, err)
-				after, err := generateSafeOutputsConfig(data)
+				after, err := generateSafeOutputsConfig(data, nil)
 				require.NoError(t, err)
 				assert.JSONEq(t, before, after, "samples must not become handler policy")
 				tools, err := generateDynamicTools(new(workflowReadRecorder), data, path)
@@ -110,7 +110,7 @@ func TestConnectorSamplesReplayModes(t *testing.T) {
 	for _, mode := range []string{"normal", "flag", "feature"} {
 		t.Run(mode, func(t *testing.T) {
 			c, root := awConnectorCompiler(t)
-			c.SetUseSamples(mode == "flag")
+			c.useSamples = mode == "flag"
 			feature := ""
 			if mode == "feature" {
 				feature = "features:\n  samples: true\n"
@@ -247,7 +247,7 @@ Review.
 	require.NoError(t, err)
 	tools, err := generateDynamicTools(new(workflowReadRecorder), data, filepath.Join(root, "samples.md"))
 	require.NoError(t, err)
-	config, err := generateSafeOutputsConfig(data)
+	config, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	configPath, toolsPath, outputPath := filepath.Join(root, "config.json"), filepath.Join(root, "tools.json"), filepath.Join(root, "outputs.jsonl")
 	require.NoError(t, os.WriteFile(configPath, []byte(config), 0600))
@@ -326,7 +326,7 @@ func TestConnectorSamplesRuntimeValuesCannotInjectReplayControl(t *testing.T) {
 				require.Equal(t, template, env["GH_AW_SAMPLE_VALUE_0"])
 				tools, err := generateDynamicTools(new(workflowReadRecorder), data, filepath.Join(root, "samples.md"))
 				require.NoError(t, err)
-				config, err := generateSafeOutputsConfig(data)
+				config, err := generateSafeOutputsConfig(data, nil)
 				require.NoError(t, err)
 				configPath, toolsPath, outputPath := filepath.Join(root, "config.json"), filepath.Join(root, "tools.json"), filepath.Join(root, "outputs.jsonl")
 				require.NoError(t, os.WriteFile(configPath, []byte(config), 0600))

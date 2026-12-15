@@ -156,8 +156,7 @@ tools:
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(tt.strict)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: tt.strict})
 			err := compiler.CompileWorkflow(testFile)
 
 			// Restore stderr
@@ -198,7 +197,7 @@ tools:
 
 			// Verify warning count
 			if tt.expectWarning {
-				warningCount := compiler.GetWarningCount()
+				warningCount := compiler.BatchReport().WarningCount
 				if warningCount == 0 {
 					t.Error("Expected warning count > 0 but got 0")
 				}
@@ -234,8 +233,7 @@ tools:
 	r, w, _ := os.Pipe()
 	os.Stderr = w
 
-	compiler := NewCompiler()
-	compiler.SetStrictMode(false)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 	err := compiler.CompileWorkflow(testFile)
 
 	// Restore stderr

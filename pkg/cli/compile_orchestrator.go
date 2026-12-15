@@ -133,9 +133,6 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 		return nil, err
 	}
 
-	compiler := createAndConfigureCompiler(config)
-	compiler.SetContext(ctx)
-
 	if err := validateRepositoryManifestForCompilation(config, stats, &validationResults); err != nil {
 		if config.JSONOutput {
 			if outputErr := outputResults(stats, &validationResults, config); outputErr != nil {
@@ -162,6 +159,8 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 			}
 			markdownFile = resolvedFile
 		}
+		compiler := createAndConfigureCompiler(config, 1)
+		compiler.SetContext(ctx)
 		return nil, watchAndCompileWorkflows(ctx, markdownFile, compiler, config.Verbose)
 	}
 
@@ -170,10 +169,10 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 	var err error
 	if len(config.MarkdownFiles) > 0 {
 		// Compile specific workflow files
-		workflowDataList, err = compileSpecificFiles(ctx, compiler, config, stats, &validationResults)
+		workflowDataList, err = compileSpecificFiles(ctx, config, stats, &validationResults)
 	} else {
 		// Compile all workflow files in directory
-		workflowDataList, err = compileAllFilesInDirectory(ctx, compiler, config, workflowDir, stats, &validationResults)
+		workflowDataList, err = compileAllFilesInDirectory(ctx, config, workflowDir, stats, &validationResults)
 	}
 	if err != nil {
 		return workflowDataList, err

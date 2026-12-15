@@ -111,7 +111,7 @@ Extract a document.
 	require.NoError(t, cache.Save())
 	compile := func() {
 		t.Helper()
-		compiler := createAndConfigureCompiler(CompileConfig{})
+		compiler := createAndConfigureCompiler(CompileConfig{}, 1)
 		require.NoError(t, compiler.CompileWorkflow(markdownPath))
 	}
 	compile()

@@ -87,7 +87,7 @@ func (c *Compiler) workflowPolicyOptions() workflowpolicy.Options {
 		repoStrict = true
 	}
 	return workflowpolicy.Options{
-		CLIStrict:     c.strictMode,
+		CLIStrict:     c.effectiveStrictMode(),
 		RepoStrict:    repoStrict,
 		CLIUseSamples: c.useSamples,
 	}

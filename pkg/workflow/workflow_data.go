@@ -3,20 +3,15 @@ package workflow
 import (
 	"fmt"
 
-	actionpins "github.com/github/gh-aw/pkg/actionpins"
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/goccy/go-yaml"
 )
 
-var workflowDataLog = logger.New("workflow:workflow_data")
-
 // WorkflowData holds resolved workflow settings. Programmatic callers providing
 // authored frontmatter for validation should set SourceDocument (including for
 // decoded-only input) or supply FrontmatterYAML when no document is available.
 type WorkflowData struct {
-	RepoProtectedFilesExclude     []string     // Repository-root path globs from aw.json, additive to handler exclusions
 	SourceDocument                *aw.Document // Authored source before preprocessing, import merging, or defaults
 	DryRun                        bool         // Disable compiler-managed GitHub mutations while retaining local diagnostics
 	Name                          string
@@ -95,21 +90,12 @@ type WorkflowData struct {
 	ToolsStartupTimeout           string                  // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	DockerImages                  []string                // container images collected at compile time (pinned refs when pins are cached)
 	DockerImagePins               []GHAWManifestContainer // full container pin info (image, digest, pinned_image) for manifest
-	StrictMode                    bool                    // strict mode for action pinning
-	AllowActionRefs               bool                    // if true, unresolved action refs are warnings instead of errors
-	ValidateAWFConfig             bool                    // if true, validate generated AWF config JSON against schema (set by --validate)
 	ThreatDetectionSuppressions   []ThreatDetectionSuppression
-	ActionMode                    ActionMode                      // action mode for workflow compilation (dev, release, script)
-	stringSource                  bool                            // true when parsed via ParseWorkflowString so compile applies inline prompts and offline release behavior without mutating shared Compiler state
 	parseActionResolutionFailures []GHAWManifestResolutionFailure // immutable parse-time action pin failures recorded while pinning authored steps; never mutated during compile
 	ConcurrencyJobDiscriminator   string                          // optional discriminator expression appended to job-level concurrency groups (from concurrency.job-discriminator)
 	ServicePortExpressions        string                          // comma-separated ${{ job.services['<id>'].ports['<port>'] }} expressions for AWF --allow-host-service-ports
 	KnownActionCredentialEnvVars  map[string]struct{}             // env vars for clean_known_action_credentials.sh; keyed by GH_AW_CLEAN_* names; nil when no known credential-leaking actions are detected
-	ActionPinMappings             map[string]string               // action-pin redirect table from aw.json action_pins: maps "owner/repo@version" → "owner/repo@version"
-	ActionPinPrefixes             map[string]string               // repository-prefix redirects from aw.json action_pin_prefixes
 	ActionPinSourceVersions       map[string]string               // inline labels for frontmatter steps already pinned by SHA
-	ContainerPinMappings          map[string]string               // container-pin redirect table from aw.json container_pins: maps source image → replacement image
-	GHES                          bool                            // select action versions compatible with GitHub Enterprise Server
 }
 
 // authoredFrontmatter is read-only. Without a source document, prefer the
@@ -131,74 +117,4 @@ func (d *WorkflowData) authoredFrontmatter() (map[string]any, error) {
 		return nil, fmt.Errorf("decoding authored frontmatter for validation: %w", err)
 	}
 	return fields, nil
-}
-
-// PinContext returns an actionpins.PinContext backed by this WorkflowData's
-// per-workflow settings. Shared runtime services (resolver and warning
-// deduplication map) are owned by Compiler and attached via pinContext.
-func (d *WorkflowData) PinContext() *actionpins.PinContext {
-	return d.pinContext(actionPinServices{})
-}
-
-func (d *WorkflowData) pinContext(pins actionPinServices) *actionpins.PinContext {
-	return d.engineSettings().pinContext(pins)
-}
-
-func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
-	if d == nil {
-		return nil
-	}
-	warnings := pins.warnings
-	if warnings == nil {
-		warnings = make(map[string]bool)
-	}
-	pinCtx := &actionpins.PinContext{
-		StrictMode:        d.StrictMode,
-		EnforcePinned:     true,
-		AllowActionRefs:   d.AllowActionRefs,
-		GHES:              d.GHES,
-		Warnings:          warnings,
-		EmitWarning:       pins.emitWarning,
-		Mappings:          d.ActionPinMappings,
-		SourceVersions:    d.ActionPinSourceVersions,
-		ContainerMappings: d.ContainerPinMappings,
-	}
-	if pins.recordResolutionFailure != nil {
-		pinCtx.RecordResolutionFailure = func(f actionpins.ResolutionFailure) {
-			pins.recordResolutionFailure(GHAWManifestResolutionFailure{
-				Repo:      f.Repo,
-				Ref:       f.Ref,
-				ErrorType: string(f.ErrorType),
-			})
-		}
-	}
-	pinCtx.PrefixMappings = d.ActionPinPrefixes
-	// Only set Resolver if non-nil to avoid passing a typed nil interface value
-	// (which would be non-nil in actionpins but crash on method call).
-	if pins.resolver != nil {
-		pinCtx.Resolver = pins.resolver
-	}
-	// When GH_HOST is set to a non-github.com host (GHES/GHEC), the action
-	// resolver targets that host and fails to resolve actions/* repos which live
-	// on github.com.  Silently falling back to bundled hardcoded pins in that
-	// case produces unverified SHA pins, so disable the fallback.
-	// When GH_HOST is unset, fall back to the programmatic default host (set
-	// for example from auto-detected git remotes).  Mirror setupGHCommand's
-	// (github_cli.go) precedence: GH_HOST wins when present; default host is
-	// only consulted when GH_HOST is absent.
-	if host := requestGHHost(pins.ctx); host != "" && host != "github.com" {
-		workflowDataLog.Print("Non-github.com host detected; disabling hardcoded action pin fallback")
-		pinCtx.SkipHardcodedFallback = true
-	}
-	workflowDataLog.Printf("Built pin context: strictMode=%t, skipHardcodedFallback=%t", pinCtx.StrictMode, pinCtx.SkipHardcodedFallback)
-	return pinCtx
-}
-
-// getContainerPinMappings returns ContainerPinMappings when d is non-nil, otherwise nil.
-// Used for nil-safe access when constructing MCPConfigRenderer.
-func (d *WorkflowData) getContainerPinMappings() map[string]string {
-	if d == nil {
-		return nil
-	}
-	return d.ContainerPinMappings
 }

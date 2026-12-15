@@ -57,7 +57,7 @@ func TestFirewallDisableIntegration(t *testing.T) {
 
 		compiler := NewCompiler()
 		compiler.strictMode = true
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 
 		decoded, err := decodeMainNetwork(frontmatter)
 		if err != nil {

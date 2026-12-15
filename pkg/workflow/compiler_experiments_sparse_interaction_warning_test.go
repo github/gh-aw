@@ -64,8 +64,7 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 
 			oldStderr := os.Stderr
 			r, w, err := os.Pipe()

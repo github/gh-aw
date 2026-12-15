@@ -22,6 +22,8 @@ type Document struct {
 }
 
 type SourceLocation struct {
+	// Virtual sources have no backing file for runtime imports.
+	Virtual          bool `json:"-" yaml:"-"`
 	FrontmatterLines []string
 	FrontmatterStart int
 	FieldLines       map[string]int

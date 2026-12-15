@@ -278,7 +278,8 @@ func TestCompilerLintCommitVerifierHost(t *testing.T) {
 			SetDefaultGHHost(tt.defaultHost)
 			compiler := NewCompiler(WithLint(true))
 			compiler.verifyAuthorization = tt.authorization
-			input := compiler.compilerLintInput(&WorkflowData{GHES: tt.ghes}, &actions.Workflow{}, "test.md")
+			compiler.ghesArtifactCompat = tt.ghes
+			input := compiler.compilerLintInput(&WorkflowData{}, &actions.Workflow{}, "test.md")
 			if tt.enabled {
 				assert.NotNil(t, input.CommitVerifier)
 			} else {
@@ -303,12 +304,12 @@ func TestCompilerLintImpostorCommitSuppression(t *testing.T) {
 			document, err := aw.Parse(source)
 			require.NoError(t, err)
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, compiled, "test.md"))
-			baseline := compiler.GetWarningCount()
+			baseline := compiler.BatchReport().WarningCount
 			document, err = aw.Parse(strings.ReplaceAll(source, ignore, ""))
 			require.NoError(t, err)
 			compiler.ResetWarningCount()
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, compiled, "test.md"), "impostor findings are warnings even in strict mode")
-			require.Equal(t, baseline+1, compiler.GetWarningCount())
+			require.Equal(t, baseline+1, compiler.BatchReport().WarningCount)
 			require.Equal(t, []string{reachCmp, reachRefs}, stub.calls, "compiles in one batch share verification")
 		})
 	}

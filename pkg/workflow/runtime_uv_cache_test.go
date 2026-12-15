@@ -107,9 +107,9 @@ func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidation(t *testing.T) {
 			}
 
 			if tt.expectWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 			assert.Contains(t, data.CustomSteps, "version: '0.8.0'")
 			if tt.name == "disabled cache setting is valid" {
@@ -134,7 +134,7 @@ func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidationWithoutUVCommand(t 
 	runtimeSteps, _, err := compiler.prepareRuntimeSetupAndCheckoutInfo(data)
 	require.NoError(t, err)
 	assert.Empty(t, runtimeSteps)
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 	assert.Contains(t, data.CustomSteps, "version: '0.8.0'")
 }
 

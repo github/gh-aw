@@ -181,14 +181,13 @@ func generateSetupStepWithPins(req *RuntimeRequirement, data *WorkflowData, pins
 }
 
 func resolveRuntimeSetupActionRefWithPins(runtime *Runtime, input engineInput, pins actionPinServices) string {
-	data := engineSettings(input)
 	if runtime.actionVersionExplicit {
-		if ref, err := resolveActionPinWithPins(runtime.ActionRepo, runtime.ActionVersion, data, false, pins); err == nil && ref != "" && actionRefMatchesVersion(ref, runtime.ActionVersion) {
+		if ref, err := resolveActionPinWithPins(runtime.ActionRepo, runtime.ActionVersion, input, false, pins); err == nil && ref != "" && actionRefMatchesVersion(ref, runtime.ActionVersion) {
 			return ref
 		}
 		return fmt.Sprintf("%s@%s", runtime.ActionRepo, runtime.ActionVersion)
 	}
-	if ref := getActionPinForDataWithPins(runtime.ActionRepo, data, pins); ref != "" {
+	if ref := getActionPinForDataWithPins(runtime.ActionRepo, input, pins); ref != "" {
 		return ref
 	}
 	if runtime.ActionVersion != "" {

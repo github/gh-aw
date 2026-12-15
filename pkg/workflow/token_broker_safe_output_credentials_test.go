@@ -85,8 +85,7 @@ func TestAssetGitCredentialSelection(t *testing.T) {
 						GitHubToken: tt.token, GitHubApp: tt.app,
 					}},
 				}}
-				compiler := NewCompiler()
-				compiler.SetActionMode(mode)
+				compiler := NewFileCompiler(CompilerOptions{ActionMode: mode})
 				job, err := compiler.buildUploadAssetsJob(data, "agent", false)
 				require.NoError(t, err)
 				steps := strings.Join(job.Steps, "")

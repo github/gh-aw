@@ -59,7 +59,7 @@ func TestCompilerLockFileLogo(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.gitRoot = dir
 			if tt.logoOption != nil {
-				compiler.SetLockFileLogo(*tt.logoOption)
+				compiler.noLogo = !(*tt.logoOption)
 			}
 			repoConfig, err := LoadRepoConfig(dir)
 			require.NoError(t, err)

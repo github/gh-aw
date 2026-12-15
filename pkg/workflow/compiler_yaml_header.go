@@ -57,7 +57,7 @@ func collectConnectorConfigsForManifest(data *WorkflowData) []GHAWManifestConnec
 // The gh-aw-metadata line is placed first for easy machine parsing.
 func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash string, bodyHash string, secrets []string, actions []string, repoConfig *RepoConfig) error {
 	// Skip the ASCII art banner in wasm/editor mode — it takes up too much space
-	if c.skipHeader {
+	if c.skipHeader || c.yamlOutput {
 		compilerYAMLHeaderLog.Print("Skipping workflow header generation (skipHeader set)")
 		return nil
 	}
