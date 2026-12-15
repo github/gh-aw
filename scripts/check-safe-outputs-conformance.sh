@@ -1909,7 +1909,7 @@ echo "Running TYPE-008: create_check_run Handler and Dual-Permission Profile..."
 check_create_check_run_handler() {
     local handler="actions/setup/js/create_check_run.cjs"
     local go_config="pkg/workflow/create_check_run.go"
-    local handler_registry="pkg/workflow/safe_output_handlers.go"
+    local handler_registry="pkg/workflow/safe_outputs_handler_registry_workflow.go"
     local failed=0
 
     # Per spec Section 7.3 (v1.23.0): create_check_run handler must exist
@@ -1939,7 +1939,7 @@ check_create_check_run_handler() {
             failed=1
         fi
         # Verify the target-conditional branch exists in the registry
-        create_check_run_section=$(grep -A 15 '"create-check-run"' "$handler_registry" 2>/dev/null || true)
+        create_check_run_section=$(grep -A 20 'key: "create-check-run"' "$handler_registry" 2>/dev/null || true)
         if ! grep -q "Target" <<< "$create_check_run_section"; then
             log_high "TYPE-008: create_check_run permission builder does not branch on Target field (Section 7.3 v1.23.0)"
             failed=1
@@ -2739,7 +2739,7 @@ check_transport_integrity
 # allow-private-repos: true; runtime lists MUST NOT fetch LFS or submodules.
 echo "Running RCR-001: Runtime Repository-List Checkouts..."
 check_runtime_repository_checkouts() {
-    local parser="pkg/workflow/checkout_config_parser.go"
+    local parser="pkg/workflow/feature/checkout/checkout.go"
     local runtime="actions/setup/js/checkout_dynamic.cjs"
     local failed=0
 
@@ -3701,16 +3701,16 @@ check_imported_config_precedence() {
     fi
 
     # Explicit local steer (including false) removes the imported value before merging.
-    if ! grep -A2 -E 'topRawSafeOutputs\["steer"\]' "$imports" | grep -q 'delete(config, "steer")'; then
+    if ! grep -A2 -E 'authored\.keys\["steer"\]' "$imports" | grep -q 'delete(config, "steer")'; then
         log_high "CFG-001: Explicit local safe-outputs.steer does not take precedence over imported steer"
         failed=1
     fi
     # Imported create-pull-request fields apply only when the local field is omitted.
-    if ! grep -qE 'localConfig\["expires"\]; !defined' "$imports"; then
+    if ! grep -qE 'mainPRFields := map\[string\]bool\{[^}]*"expires": authored\.prExpires' "$imports" || ! grep -qE 'if mainPRFields\[field\] \{' "$imports"; then
         log_high "CFG-001: Imported create-pull-request.expires may override an explicit local value"
         failed=1
     fi
-    if ! grep -qE 'localConfig\["draft"\]; !defined' "$imports"; then
+    if ! grep -qE 'mainPRFields := map\[string\]bool\{[^}]*"draft": authored\.prDraft' "$imports" || ! grep -qE 'if mainPRFields\[field\] \{' "$imports"; then
         log_high "CFG-001: Imported create-pull-request.draft may override an explicit local value"
         failed=1
     fi
