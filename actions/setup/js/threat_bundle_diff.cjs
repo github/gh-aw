@@ -64,7 +64,8 @@ function readBundleDiff(file, workspace = process.env.GITHUB_WORKSPACE) {
   if (!tips.size) throw new Error("Bundle has no heads to inspect");
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "threat-bundle-"));
   const env = { PATH: process.env.PATH, HOME: repo, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
-  function git(args, input = undefined) {
+  /** @param {string[]} args @param {string | Buffer} [input] */
+  function git(args, input) {
     const child = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "gc.auto=0", ...args], { cwd: repo, env, input, encoding: "utf8", timeout: 3000, killSignal: "SIGKILL", maxBuffer: maxDiff });
     if (child.status !== 0 || child.error) throw new Error("Offline bundle inspection failed (missing prerequisite, invalid data, or resource limit)");
     return child.stdout;
