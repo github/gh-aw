@@ -12,22 +12,36 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The host daemon would bypass the network namespace via its Unix socket.
+unset DOCKER_CONTEXT
+export DOCKER_HOST="unix://$tmp/docker-disabled.sock"
+
+snapshot() {
+    mkdir "$1"
+    cp -a "$checkout/.github" "$1/"
+    if [[ -e "$checkout/.gitattributes" || -L "$checkout/.gitattributes" ]]; then
+        cp -a "$checkout/.gitattributes" "$1/"
+    fi
+}
+
 # JSON includes absolute paths. Recreate the checkout at the same path so
 # nothing, not even ignored files, carries over from the serial run.
 for workers in 1 0; do
     git worktree add --quiet --detach "$checkout" HEAD
     if [[ $workers == 1 ]]; then
-        cp -a "$checkout/.github" "$tmp/committed"
+        snapshot "$tmp/committed"
     fi
     echo "Compiling with --workers $workers"
     (
         cd "$checkout" || exit 1
         GORACE=halt_on_error=1 "$binary" compile --workers "$workers" --validate --no-check-update --purge --json
-    ) > "$tmp/$workers.json" || {
-        cat "$tmp/$workers.json" >&2
+    ) > "$tmp/$workers.json" 2> "$tmp/$workers.stderr" || {
+        cat "$tmp/$workers.stderr" "$tmp/$workers.json" >&2
         exit 1
     }
-    mv "$checkout/.github" "$tmp/$workers"
+    # Direct compiler diagnostics can arrive in worker completion order.
+    LC_ALL=C sort -u -o "$tmp/$workers.stderr" "$tmp/$workers.stderr"
+    snapshot "$tmp/$workers"
     git worktree remove --force "$checkout"
 done
 
@@ -35,3 +49,4 @@ done
 diff -qr --no-dereference "$tmp/committed" "$tmp/0"
 diff -qr --no-dereference "$tmp/1" "$tmp/0"
 diff -u "$tmp/1.json" "$tmp/0.json"
+diff -u --label serial-stderr --label parallel-stderr "$tmp/1.stderr" "$tmp/0.stderr"

@@ -19,7 +19,7 @@ while read -r id sha; do
 
     if git merge-base --is-ancestor "$sha" HEAD &&
         git diff --quiet --no-renames "$sha" HEAD -- cmd/ pkg/ scripts/ Makefile go.mod go.sum \
-            actions/setup/ aw.yml .github/workflows/ .github/aw/ .github/skills/ .github/agents/ .agents/; then
+            actions/setup/ aw.yml .gitattributes .github/ .agents/; then
         echo "No compiler inputs changed since $sha."
         echo "skip=true" >> "$GITHUB_OUTPUT"
     else
