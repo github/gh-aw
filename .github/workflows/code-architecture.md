@@ -589,7 +589,7 @@ Write for a maintainer who does not have the files open: keep the top summary hi
 - **Proposed first PR:** The target boundary, what shrinks, a concrete behavior-preserving first PR (optionally a 2 to 3 line call-site sketch), and the enforcing unit test or lint check.
 - A visible footer line at the bottom: plain text `Code-architecture target:` followed by the target key in a single inline code span.
 
-Keep prose concise while leaving room for the 2 short verbatim code excerpts. Verify falsifiers before filing, but do not print checklist boilerplate (such as "this is not merely a DTO") or cite unrelated commits just to note they are non-causal; mention a caveat only when a human reviewer would genuinely question it.
+Keep prose concise (under ~500 words plus one compact evidence table and the 2 short verbatim code excerpts). Verify falsifiers before filing, but do not print checklist boilerplate (such as "this is not merely a DTO") or cite unrelated commits just to note they are non-causal; mention a caveat only when a human reviewer would genuinely question it.
 
 ### Strictly Banned Outputs (Emit `noop` Instead)
 - Standalone point bugs or edge-case disagreements (those belong in `code-contracts`).
