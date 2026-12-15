@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -123,9 +124,13 @@ exit "$ACTIONLINT_TEST_EXIT"
 		}
 		scan(first, "syntax-check")
 		scan(second, "runner-label")
-		t.Setenv("ACTIONLINT_TEST_EXIT", "0")
-		t.Setenv("ACTIONLINT_TEST_OUTPUT", "[]")
-		require.NoError(t, RunActionlintOnFiles(ctx, files, false, true))
+		firstBefore := testutil.CaptureStderr(t, func() { displayActionlintSummary(first) })
+		secondBefore := testutil.CaptureStderr(t, func() { displayActionlintSummary(second) })
+		t.Setenv("ACTIONLINT_TEST_EXIT", "1")
+		t.Setenv("ACTIONLINT_TEST_OUTPUT", fmt.Sprintf(`[{"message":"standalone","kind":"expression","filepath":%q,"line":1,"column":1}]`, relPath))
+		require.ErrorContains(t, RunActionlintOnFiles(ctx, files, false, true), "strict mode: actionlint found 1 errors")
+		assert.Equal(t, firstBefore, testutil.CaptureStderr(t, func() { displayActionlintSummary(first) }))
+		assert.Equal(t, secondBefore, testutil.CaptureStderr(t, func() { displayActionlintSummary(second) }))
 		scan(first, "syntax-check")
 		t.Setenv("ACTIONLINT_TEST_EXIT", "2")
 		t.Setenv("ACTIONLINT_TEST_OUTPUT", "")
@@ -144,5 +149,21 @@ exit "$ACTIONLINT_TEST_EXIT"
 		assert.Contains(t, secondSummary, "runner-label: 1")
 		assert.Contains(t, secondSummary, "1 actionlint invocation(s) also failed with tooling errors")
 		assert.NotContains(t, secondSummary, "syntax-check")
+	})
+
+	t.Run("per-file validation records operation statistics", func(t *testing.T) {
+		t.Setenv("ACTIONLINT_TEST_EXIT", "1")
+		t.Setenv("ACTIONLINT_TEST_OUTPUT", fmt.Sprintf(`[{"message":"finding","kind":"syntax-check","filepath":%q,"line":1,"column":1}]`, relPath))
+		stats := newActionlintStats()
+		mdPath := strings.TrimSuffix(files[0], ".lock.yml") + ".md"
+		err := validateCompiledWorkflow(context.Background(), workflow.NewCompiler(), mdPath, CompileValidationOptions{
+			RunActionlintPerFile: true,
+			Strict:               true,
+			actionlintStats:      stats,
+		})
+		require.ErrorContains(t, err, "strict mode: actionlint found 1 errors")
+		assert.Equal(t, 1, stats.TotalWorkflows)
+		assert.Equal(t, 1, stats.TotalErrors)
+		assert.Equal(t, 1, stats.ErrorsByKind["syntax-check"])
 	})
 }
