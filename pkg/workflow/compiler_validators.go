@@ -276,10 +276,10 @@ func (c *Compiler) validateToolConfiguration(workflowData *WorkflowData, markdow
 		return formatCompilerError(markdownPath, "error", "safe-outputs.create-issue-artifact requires threat detection with an AI engine enabled", nil)
 	}
 	workflowLog.Printf("Validating release checksum pins")
-	if err := c.validateReleaseIntegrityPins(workflowData); err != nil {
+	if err := c.validateReleaseIntegrityPins(runtimeData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.validateEngineReleaseCooldowns(workflowData, markdownPath); err != nil {
+	if err := c.validateEngineReleaseCooldowns(runtimeData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateExperimentalSubagentModels(workflowData); err != nil {
@@ -396,7 +396,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		c.IncrementWarningCount()
 	}
 	workflowLog.Printf("Validating BYOK provider host firewall coverage")
-	if err := c.validateBYOKProviderHostAllowlist(workflowData, markdownPath); err != nil {
+	if err := c.validateBYOKProviderHostAllowlist(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
 		return err
 	}
 	workflowLog.Printf("Validating cross-repo checkout paths")
@@ -525,7 +525,7 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 		c.IncrementWarningCount()
 	}
 	c.emitSandboxRuntimeWarnings(workflowData, markdownPath)
-	c.warnClaudeCopilotDetectionSettingsOverride(workflowData, markdownPath)
+	c.warnClaudeCopilotDetectionSettingsOverride(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath)
 	c.emitContextWindowSupportWarning(workflowData)
 	c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&

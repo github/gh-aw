@@ -144,6 +144,21 @@ func TestValidateReleaseChecksumPins(t *testing.T) {
 	}
 }
 
+func TestSamplesSkipUnusedDetectorReleasePin(t *testing.T) {
+	data := &WorkflowData{
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
+			EngineConfig: &EngineConfig{ID: "copilot", ChecksumsSHA256: testEngineChecksumsPin},
+		}},
+	}
+	live := NewFileCompiler(CompilerOptions{})
+	require.ErrorContains(t, live.validateToolConfiguration(data, "pin.md", &Permissions{}), "safe-outputs.threat-detection.engine.version")
+
+	samples := NewFileCompiler(CompilerOptions{UseSamples: true})
+	require.NoError(t, samples.validateToolConfiguration(data, "pin.md", &Permissions{}))
+	require.NotNil(t, data.SafeOutputs.ThreatDetection)
+}
+
 func TestReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 	t.Parallel()
 	data := releasePinnedWorkflowData()

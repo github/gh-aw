@@ -20,6 +20,17 @@ func TestCompilePolicy_SamplesForPinServicesDoesNotLoadRepoConfig(t *testing.T) 
 	assert.False(t, c.repoConfigLoaded, "reading the samples flag must not replace the repository pins")
 }
 
+func TestCompilePolicy_NextParseDoesNotInheritStrictness(t *testing.T) {
+	c := NewFileCompiler(CompilerOptions{NoEmit: true})
+	data, err := c.ParseWorkflowString("---\non: workflow_dispatch\n---\nCompile with default strictness.\n", "strict.md")
+	require.NoError(t, err)
+	_, err = c.CompileToYAML(data, "strict.md")
+	require.NoError(t, err)
+
+	_, err = c.ParseWorkflowString("---\non: workflow_dispatch\nstrict: false\ncheck-for-updates: false\n---\nParse without strictness.\n", "non-strict.md")
+	require.NoError(t, err)
+}
+
 func TestCompilePolicy_EarlyPreImportStrictValidationTiming(t *testing.T) {
 	dir := t.TempDir()
 	// Shared import declares invalid imported permissions (rejected during import
