@@ -4,9 +4,9 @@
 
 ## Overview
 
-The `workqueue` package implements protocol version 5 of gh-aw's native work queue in Go. `work-queue.jsonl` on the `work-queue` branch is the only authority: an append-only JSONL log with one `QueueCommit` per line. Every write is a Git commit whose parent is the observed head, published with a non-force ref update (compare-and-swap); a lost race re-reads the ledger and re-plans. Issues can be used as a projection, but are not queue storage.
+The `workqueue` package exposes Go types and a Node.js-backed interface to protocol version 5 of gh-aw's native work queue. `work-queue.jsonl` on the `work-queue` branch is the authority: an append-only JSONL log with one `QueueCommit` per line. Every write is a Git commit whose parent is the observed head, published with a non-force ref update (compare-and-swap); a lost race re-reads the ledger and re-plans. Issues can be used as a projection, but are not queue storage.
 
-The package parses and validates commits, replays them into a `Projection`, plans `dispatch_next` selections, and publishes requests through `Branch`. Scheduling settings come from the `work_queue` section of `aw.json`, compiled into the `GH_AW_WORK_QUEUE_POLICY` environment (`PolicyEnv`); they are not stored in the ledger.
+The JavaScript runtime validates and replays commits into a `Projection`, plans `dispatch_next` selections, and publishes requests through `Branch`. Scheduling settings come from the `work_queue` section of `aw.json`, compiled into the `GH_AW_WORK_QUEUE_POLICY` environment (`PolicyEnv`); they are not stored in the ledger.
 
 For the full queue behavior and operator configuration, see the [work queue reference](../../docs/src/content/docs/reference/work-queue.md), the [specification](../../docs/src/content/docs/specs/work-queue-specification.md), and [protocol models](../../specs/work-queue/README.md).
 
@@ -35,13 +35,14 @@ For the full queue behavior and operator configuration, see the [work queue refe
 | `LaunchRecord` | struct | Run ID and head revision recorded by the dispatcher when it launches a Dispatch. |
 | `RunBinding` | struct | Run id and attempt: the run bound to a dispatch, or the dispatcher attempt that reserved it. |
 | `Stats` | struct | Aggregate counts of Work by state, Claims, Dispatches, transactions, and graph nodes. |
-| `Decision` | struct | Planned `dispatch_next` Claims, dispatch ids, and plan reason. |
 | `Assignment`, `AssignmentClaim`, `ResultReference` | struct | Worker view of one dispatch, its Claims, and predecessor effects. |
 | `Branch` | struct | Git-backed ledger transport for one repository and branch. |
-| `Snapshot` | struct | One read of the queue branch: head, tree, raw data, and replayed state. |
+| `Snapshot` | struct | One read of the queue branch: head and replayed state. |
 | `Publication` | struct | Outcome of one request publication, including `Committed` and `Recovered`. |
-| `OperationsFor` | func type | Plans a request's operations against the current projection; re-run after each lost compare-and-swap. |
 | `CheckpointResult` | struct | Outcome of `Branch.Checkpoint`. |
+| `NewWorkRequest`, `MaxAttempts` | struct | Submission and release parameters. |
+| `PredictionRequest`, `Prediction`, `SnapshotReplay` | struct | Snapshot prediction inputs and replay results. |
+| `ProjectionView`, `DependencyStatus` | struct | Runtime-computed projection views and dependency status. |
 | `PolicyEnv`, `IssuesEnv`, `PoolEnv` | struct | Compiled `GH_AW_WORK_QUEUE_POLICY` environment. |
 | `Settings`, `SettingsRetry`, `PoolSettings`, `IssuesSettings` | struct | Parsed `aw.json` `work_queue` settings. A pool's omitted `frequency` uses `DefaultFrequency`. |
 | `ProtocolError` | struct | Error carrying a stable protocol error code. |
@@ -56,78 +57,35 @@ For the full queue behavior and operator configuration, see the [work queue refe
 | `DefaultBranch` | `work-queue` | Default queue branch. |
 | `Version`, `PolicyEnvVersion` | `5` | Ledger and policy-environment protocol versions. |
 | `ModeIssue`, `ModeProject` | `issue`, `project` | Tracker modes of `work_queue.mode` and `work_queue.pools.<pool>.mode`; a pool inherits the repository mode and `PoolEnv.Mode` is set only for `project`. Project mode implies `issues` with its defaults; its task Issues carry the pool label `<label>:<pool>` (at most 50 characters). |
-| `PayloadBytes` | 16 KiB | Maximum Work payload. |
 | `OperationsPerCommit` | 256 | Maximum operations per commit. |
-| `GraphNodes` | 4096 | Maximum replayed graph vertices. |
-| `Predecessors` | 64 | Maximum dependencies per Work. |
-| `AssignmentBytes` | 48 KiB | Maximum assignment size. |
-| `EffectsBytes` | 4096 | Maximum canonical Completion effects. |
 | `LedgerBytes` | 64 MiB | Maximum ledger size. |
-| `CheckpointAfterLines` | 512 | Maintenance checkpoint threshold. |
-| `MaxPendingWork` | 4096 | Maximum available plus claimed Work per pool. |
-| `ContinuationMessageBytes` | 16384 | Maximum bytes in a continuation's remaining-work message. |
-| `ContinuationRemainingMax` | 15 | Maximum remaining automatic continuation hops. |
-| `RetainedRequests` | 4096 | Request IDs a Checkpoint keeps for `request_reused` deduplication. |
-| `CASAttempts` | 8 | Maximum compare-and-swap publication attempts. |
-| `Roles` | variable | Closed actor roles. |
-| `ClaimCancellationReasons`, `WorkCancellationReasons`, `ReleaseReasons` | variable | Closed reason sets. |
+| `WorkCancellationReasons`, `ReleaseReasons` | variable | Closed reason sets. |
 | `DefaultFrequency` | `"every 1h"` | Dispatcher schedule used when a pool omits its frequency. |
 
-### Ledger Functions
+### Runtime and Projection Functions
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `Parse` | `func Parse(data []byte) ([]QueueCommit, error)` | Decodes ledger lines. |
-| `Serialize` | `func Serialize(commits []QueueCommit) ([]byte, error)` | Encodes commits as canonical JSONL. |
-| `Replay` | `func Replay(commits []QueueCommit) (Projection, error)` | Validates and replays commits. |
-| `ReplayLog` | `func ReplayLog(data []byte) (Projection, error)` | Parses and replays a ledger file. |
-| `ReplayRaw` | `func ReplayRaw(records []json.RawMessage) (Projection, error)` | Replays raw commit records. |
-| `NewProjection` | `func NewProjection() Projection` | Returns an empty projection. |
-| `AppendCommit` | `func AppendCommit(state Projection, commit QueueCommit) (Projection, error)` | Applies one commit to a cloned projection. |
-| `LedgerProtocol` | `func LedgerProtocol(data []byte) int` | Reports the head line's protocol version. |
-| `SerializeProjection` | `func SerializeProjection(state Projection) ([]byte, error)` | Serializes a projection in the Checkpoint `state` format, unpruned. |
-| `CheckpointCommit` | `func CheckpointCommit(state Projection, actor Actor, at int64) (QueueCommit, error)` | Builds a root Checkpoint commit that carries only records a later commit can read: live Work, its predecessors, terminal Work awaiting its Issue comment, their Claims, Dispatches, creators and gate Observations, and the newest `RetainedRequests` request IDs of the folded log. |
-| `Projection.Clone` | `func (state Projection) Clone() Projection` | Copies projection maps and their top-level work, claim, and dispatch values for speculative appends; nested values such as work payload bytes remain shared. |
-| `Projection.CommittedRequest` | `func (state Projection) CommittedRequest(requestID string) (*QueueCommit, bool)` | Finds the commit for a request id. |
-| `Projection.OpenClaim` | `func (state Projection) OpenClaim(dispatch *DispatchState) *ClaimState` | Returns a dispatch's sole Claim while open, or nil once settled. |
+| `ReplayLog` | `func ReplayLog(ctx context.Context, data []byte) (Projection, error)` | Validates and replays a ledger. |
+| `RenderLog` | `func RenderLog(ctx context.Context, data []byte, pool string) (string, error)` | Renders a pool from ledger bytes. |
+| `ReplaySnapshot` | `func ReplaySnapshot(ctx context.Context, data []byte, finishIntentsPath string, prediction *PredictionRequest) (SnapshotReplay, error)` | Replays a snapshot, optionally predicting dispatch. |
 | `Projection.DispatchOrder` | `func (state Projection) DispatchOrder() []string` | Lists dispatch ids in commit order. |
 | `Projection.DependencyStatus` | `func (state Projection) DependencyStatus(work *WorkState) (bool, string)` | Reports whether a Work's dependencies are satisfied. |
-
-### Request and Identity Functions
-
-| Function | Signature | Description |
-|----------|-----------|-------------|
-| `NewRequest` | `func NewRequest(kind string, actor Actor, parameters any) (Request, error)` | Builds a request with its canonical id. |
-| `CommitID` | `func CommitID(previous *string, requestID string) string` | Computes `q_<sha256>`. |
-| `BuildCommit` | `func BuildCommit(state Projection, actor Actor, request Request, operations []Operation, at int64) QueueCommit` | Builds the next commit. |
-| `Op` | `func Op(value any) (Operation, error)` | Canonically encodes an operation. |
-| `ValidateActor` | `func ValidateActor(actor Actor) error` | Validates actor fields. |
-| `Canonical`, `CanonicalValue` | `func Canonical(data []byte) ([]byte, error)`; `func CanonicalValue(value any) ([]byte, error)` | Canonical JSON encoding. |
-| `ErrorCode` | `func ErrorCode(err error) string` | Extracts a protocol error code. |
-
-### Graph and Scheduling Functions
-
-| Function | Signature | Description |
-|----------|-----------|-------------|
-| `NewWork` | `func NewWork(graphID, nodeKey, pool, profile string, priority int, payload []byte, dependsOn []Dependency) (WorkDefinition, error)` | Builds and validates a Work definition. |
-| `ContinuationChild` | `func ContinuationChild(parent WorkDefinition, continuation WorkContinuation, approval *Resource) (WorkDefinition, error)` | Builds and validates a successor Work item with inherited scheduling context and a parent dependency; an issue-routed continuation also gets an approval gate. |
-| `ValidateWork` | `func ValidateWork(work WorkDefinition) error` | Validates a Work definition. |
-| `NodeID` | `func NodeID(graphID, nodeKey string) string` | Computes a Work id. |
-| `IndependentGraphID` | `func IndependentGraphID(payload []byte) (string, error)` | Default graph id from the canonical payload. |
-| `GateKey` | `func GateKey(resource Resource, condition string) string` | Observation key for an external edge. |
+| `Projection.EligibleWork` | `func (state Projection) EligibleWork(pool string) []*WorkState` | Lists eligible Work in the runtime-provided order. |
 | `FIFOCompare` | `func FIFOCompare(a, b Position) int` | Orders Work by FIFO position. |
-| `ClaimIdentity` | `func ClaimIdentity(requestID, workID string) (claimID, dispatchID, handle string)` | Derives Claim, dispatch, and handle ids. |
-| `PlanDispatch` | `func PlanDispatch(state Projection, parameters DispatchParameters, requestID string) (Decision, error)` | Plans a priority-FIFO `dispatch_next` selection. |
-| `Projection.EligibleWork` | `func (state Projection) EligibleWork(pool string, profiles map[string]DispatchProfile) []*WorkState` | Lists eligible Work in scheduling order. |
-| `Projection.PoolOccupancy` | `func (state Projection) PoolOccupancy(pool string) int` | Counts the pool's occupied slots (open Claims). |
-| `AssignmentForDispatch` | `func AssignmentForDispatch(state Projection, dispatchID string) (Assignment, error)` | Builds a worker assignment. |
+| `ErrorCode` | `func ErrorCode(err error) string` | Extracts a protocol error code. |
+| `WireTypes` | `func WireTypes() map[string]reflect.Type` | Returns the closed wire-record types used by the schema. |
 
 ### Transport and Settings Functions
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `Branch.Read` | `func (b Branch) Read(ctx context.Context) (Snapshot, error)` | Reads and replays the queue branch. |
-| `Branch.Publish` | `func (b Branch) Publish(ctx context.Context, actor Actor, kind string, parameters any, operationsFor OperationsFor) (Publication, error)` | Publishes one request with compare-and-swap retries. |
+| `Branch.Render` | `func (b Branch) Render(ctx context.Context, pool string) (string, error)` | Renders a pool from the queue branch. |
+| `Branch.SubmitWork` | `func (b Branch) SubmitWork(ctx context.Context, actor Actor, work NewWorkRequest) (Publication, error)` | Submits one work item. |
+| `Branch.SubmitGraph` | `func (b Branch) SubmitGraph(ctx context.Context, actor Actor, works []byte) (Publication, error)` | Submits a graph of work items. |
+| `Branch.CancelWork` | `func (b Branch) CancelWork(ctx context.Context, actor Actor, workIDs []string, reason string, availableOnly bool) (Publication, error)` | Cancels work items. |
+| `Branch.Release` | `func (b Branch) Release(ctx context.Context, actor Actor, dispatchID, reason string, attempts MaxAttempts) (Publication, error)` | Releases a dispatch using retry limits. |
 | `Branch.Checkpoint` | `func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (CheckpointResult, error)` | Replaces the log with one Checkpoint commit. |
 | `ParseSettings` | `func ParseSettings(data []byte) (Settings, error)` | Parses a `work_queue` settings object. |
 | `Settings.ResolvedPools` | `func (s Settings) ResolvedPools() map[string]PoolSettings` | Returns declared pools and adds an implicit `default` pool, inheriting global concurrency and retry settings and using `DefaultFrequency` when it is absent. |
@@ -135,15 +93,6 @@ For the full queue behavior and operator configuration, see the [work queue refe
 | `ParsePolicyEnv` | `func ParsePolicyEnv(data []byte) (PolicyEnv, error)` | Parses a policy environment. |
 | `ValidatePolicyEnv` | `func ValidatePolicyEnv(env PolicyEnv) error` | Validates a policy environment. |
 | `PolicyEnv.MarshalJSON` | `func (env PolicyEnv) MarshalJSON() ([]byte, error)` | Canonical policy-environment encoding. |
-
-### Rendering Functions
-
-| Function | Signature | Description |
-|----------|-----------|-------------|
-| `RenderPool` | `func RenderPool(state Projection, pool string) string` | Renders the pool's tasks as a Markdown kanban table with Todo, In progress, Done, and Not planned columns. Cards use FIFO order, with available tasks ordered by priority; each column is capped at `RenderBoardRows` cards with overflow indicated. An empty pool renders `No tasks in pool \`<pool>\`.`. The function is pure and byte-identical to `work_queue_render.cjs`'s `renderPool`. |
-
-The internal method `limitedOutput.Write` enforces bounded subprocess output
-and is excluded from the public API because its receiver is private.
 
 ## Usage Example
 
@@ -159,26 +108,26 @@ data, err := os.ReadFile(workqueue.FileName)
 if err != nil {
 	panic(err)
 }
-state, err := workqueue.ReplayLog(data)
+state, err := workqueue.ReplayLog(ctx, data)
 if err != nil {
 	panic(err)
 }
-fmt.Println(state.Repository, state.Stats.Work)
+fmt.Println(state.Stats.Work)
 ```
 
 ## Design Decisions
 
 The ledger is the durable source of truth; `Projection` is derived state. Replay revalidates every commit, role, and transition instead of trusting a supplied snapshot, and never reads the informational `At` field. Request ids are content hashes, so retrying the same intent is idempotent and a request found on re-read is reported as `Recovered`.
 
-Scheduling is priority then FIFO inside one pool, bounded by pool concurrency; pools are scheduled independently. `PlanDispatch` produces a plan without mutating the projection; replay does not re-plan selection. A Claim owns one attempt; a Completion records the applied effects, and a cancelled Claim returns its Work to the pool. Configuration lives in the compiled policy environment, so changing `aw.json` needs no ledger change. The protocol has no clocks: no deadlines, expiry, or backoff. A Dispatch records the dispatcher run attempt that reserved it (`reserved_by`), and only that attempt may record its launch, so recovery of an unlaunched Dispatch depends on that attempt's run state, not on elapsed time.
+Scheduling is priority then FIFO inside one pool, bounded by pool concurrency; pools are scheduled independently. The runtime plans dispatch without mutating the projection; replay does not re-plan selection. A Claim owns one attempt; a Completion records the applied effects, and a cancelled Claim returns its Work to the pool. Configuration lives in the compiled policy environment, so changing `aw.json` needs no ledger change. The protocol has no clocks: no deadlines, expiry, or backoff. A Dispatch records the dispatcher run attempt that reserved it (`reserved_by`), and only that attempt may record its launch, so recovery of an unlaunched Dispatch depends on that attempt's run state, not on elapsed time.
 
 ## Dependencies
 
-Core serialization and ledger logic use the Go standard library. Settings parsing uses `pkg/parser`. Git transport uses the `git` executable and `github.com/cli/go-gh/v2/pkg/auth` for credentials. Logging and environment helpers use `pkg/logger` and `pkg/envutil`.
+Settings parsing uses `pkg/parser`. Queue operations call the embedded JavaScript runtime from `actions/setup` via `pkg/nodejs`; runtime setup uses `pkg/constants` and `pkg/logger`. Branch operations resolve credentials with `github.com/cli/go-gh/v2/pkg/auth`.
 
 ## Concurrency
 
-`Projection` and its nested maps are mutable caller-visible state. Callers should not mutate a projection concurrently with replay or planning operations; this package does not provide a package-wide synchronization guarantee. Concurrent writers coordinate only through compare-and-swap ref updates on the queue branch.
+`Projection` and its nested maps are mutable caller-visible state. Callers must synchronize concurrent access when mutating a projection; this package does not provide a package-wide synchronization guarantee. Concurrent writers coordinate through compare-and-swap ref updates on the queue branch.
 
 ---
 

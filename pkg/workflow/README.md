@@ -62,7 +62,6 @@ compiler notices and the feature lookup API.
 | `CompileWorkflowData` | `func(*Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath string) error` | Compiles pre-parsed `WorkflowData` |
 | `CompileWorkflowDataWithResult` | `func(*Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error)` | Compiles pre-parsed `WorkflowData` and returns explicit post-compile results |
 | `ParseWorkflowDocument` | `func(*Compiler) ParseWorkflowDocument(document *aw.Document, virtualPath string) (*WorkflowData, error)` | Parses an authored AW document into workflow data for compilation |
-| `SetActionAdvisoryChecker` | `func(*Compiler) SetActionAdvisoryChecker(checker *ActionAdvisoryChecker)` | Enables known-vulnerable-actions checks during compilation; a nil checker leaves the check disabled. |
 | `ResolveEffectiveEngineID` | `func(*Compiler) ResolveEffectiveEngineID(content, markdownPath string) (string, error)` | Resolves the effective engine ID, including imported settings, without validating its model-routing goal. |
 | `PrepareWorkQueuePolicy` | `func(*Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) error` | Applies repository work queue settings, validates the configuration, and compiles the workflow's queue policy. |
 
@@ -84,6 +83,11 @@ compiler notices and the feature lookup API.
 | `WithVersion(string) CompilerOption` | Sets a specific compiler version |
 | `WithDefaultGHHost(string) CompilerOption` | Sets the default GitHub host for this compiler when `GH_HOST` is unset |
 | `WithEngineCatalog(*EngineCatalog) CompilerOption` | Snapshots the base engine registrations; registered engines and definitions must be immutable |
+
+`CompilerOptions.ActionAdvisoryChecker` configures advisory lookup for
+`NewFileCompiler`. A nil checker disables the lookup. The CLI creates a
+checker for compile and lint when advisory checking is enabled; lint also
+prefetches advisory lookups across workflow files.
 
 ### Engine Architecture
 

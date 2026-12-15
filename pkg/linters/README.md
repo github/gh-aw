@@ -439,7 +439,33 @@ _ = typeassertionnil.Analyzer
 
 ## Dependencies
 
+The analyzer table above records Go package names where they differ from
+directory names, including `deferrerrorunchecked`, `osstatignoredeerrorderef`,
+`walkdirignoredeerror`, and `unchecked_deferredclose`. They are documented
+rather than renamed; hyphenated directories cannot be Go package identifiers.
+
 **Internal**:
+- `github.com/github/gh-aw/pkg/linters/blankassigncomma`
+- `github.com/github/gh-aw/pkg/linters/blankassignedcleanuperror`
+- `github.com/github/gh-aw/pkg/linters/bufferresetbeforereuse`
+- `github.com/github/gh-aw/pkg/linters/bufioscannererunchecked`
+- `github.com/github/gh-aw/pkg/linters/closeerrorunchecked`
+- `github.com/github/gh-aw/pkg/linters/deferred-error-unchecked`
+- `github.com/github/gh-aw/pkg/linters/errorsnewerrorstring`
+- `github.com/github/gh-aw/pkg/linters/filepathwalkpreferwalkdir`
+- `github.com/github/gh-aw/pkg/linters/generatedyamlheredoc`
+- `github.com/github/gh-aw/pkg/linters/goroutinemissingrecover`
+- `github.com/github/gh-aw/pkg/linters/goroutineresourceleak`
+- `github.com/github/gh-aw/pkg/linters/jsondecodertrailingdataunchecked`
+- `github.com/github/gh-aw/pkg/linters/jsonunmarshalbytesconversion`
+- `github.com/github/gh-aw/pkg/linters/nilctxpassed`
+- `github.com/github/gh-aw/pkg/linters/reflect-deepequal-usage`
+- `github.com/github/gh-aw/pkg/linters/slicemakezerolength`
+- `github.com/github/gh-aw/pkg/linters/splitindexzero`
+- `github.com/github/gh-aw/pkg/linters/splitlines-on-newline`
+- `github.com/github/gh-aw/pkg/linters/stringsconcatloop`
+- `github.com/github/gh-aw/pkg/linters/timenowsub`
+- `github.com/github/gh-aw/pkg/linters/unchecked-deferred-close`
 - `github.com/github/gh-aw/pkg/linters/appendbytestring` — append-byte-string analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/appendoneelement` — append-one-element analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/bytescomparestring` — bytes-compare-string analyzer subpackage
