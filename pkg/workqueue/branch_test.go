@@ -70,6 +70,14 @@ func (s *fakeLedgerStore) write(_ context.Context, parent, _ string, content []b
 
 func (s *fakeLedgerStore) close() {}
 
+func (s *fakeLedgerStore) defaultBranch(context.Context) (string, error) { return "main", nil }
+
+func (s *fakeLedgerStore) advertisedRef(context.Context, string) (string, error) { return "", nil }
+
+func (s *fakeLedgerStore) deleteRef(context.Context, string, string) error {
+	return errors.New("fake ledger store has no other refs")
+}
+
 func testBranch(store *fakeLedgerStore) Branch {
 	return Branch{Remote: testRepository, Name: DefaultBranch, store: store}
 }

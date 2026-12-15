@@ -239,3 +239,15 @@ func (s *gitLedgerStore) write(ctx context.Context, parent, baseTree string, con
 	}
 	return sha, nil
 }
+
+func (s *gitLedgerStore) defaultBranch(context.Context) (string, error) {
+	return "", errors.New("queue Git default branch discovery is not yet ported")
+}
+
+func (s *gitLedgerStore) advertisedRef(context.Context, string) (string, error) {
+	return "", errors.New("queue Git ref advertisement is not yet ported")
+}
+
+func (s *gitLedgerStore) deleteRef(context.Context, string, string) error {
+	return errors.New("queue Git leased ref deletion is not yet ported")
+}

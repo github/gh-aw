@@ -366,6 +366,25 @@ func init() {
 		f.refs[ref] = fakeString(body["sha"])
 		return http.StatusCreated, map[string]any{"ref": "refs/" + ref}
 	})
+	// Leased ref deletion (test-only ?sha= lease): Claim-branch pruning.
+	registerFakeRoute(http.MethodDelete, repo+`/git/(refs/.+)`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
+		ref := strings.TrimPrefix(request.Match[3], "refs/")
+		if f.refs[ref] == "" || f.refs[ref] != request.Query.Get("sha") {
+			return http.StatusUnprocessableEntity, map[string]any{"message": "stale info"}
+		}
+		delete(f.refs, ref)
+		return http.StatusNoContent, nil
+	})
+	// All advertised branch refs (the scenario harness's ls-remote).
+	registerFakeRoute(http.MethodGet, repo+`/git/matching-refs/heads/?`, true, func(f *fakeGitHub, _ fakeRequest) (int, any) {
+		refs := []any{}
+		for ref, sha := range f.refs {
+			if strings.HasPrefix(ref, "heads/") {
+				refs = append(refs, map[string]any{"ref": "refs/" + ref, "object": map[string]any{"sha": sha}})
+			}
+		}
+		return http.StatusOK, refs
+	})
 	registerFakeRoute(http.MethodPatch, repo+`/git/refs/(.+)`, true, func(f *fakeGitHub, request fakeRequest) (int, any) {
 		ref, _ := url.PathUnescape(request.Match[3])
 		body, _ := request.Body.(map[string]any)
@@ -424,6 +443,25 @@ func (s fakeGitHubLedger) write(_ context.Context, parent, _ string, content []b
 }
 
 func (s fakeGitHubLedger) close() {}
+
+func (s fakeGitHubLedger) defaultBranch(context.Context) (string, error) { return "main", nil }
+
+func (s fakeGitHubLedger) advertisedRef(_ context.Context, ref string) (string, error) {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	return s.f.refs[strings.TrimPrefix(ref, "refs/")], nil
+}
+
+// deleteRef goes through the leased-deletion route JavaScript uses, so both
+// sides record the same write.
+func (s fakeGitHubLedger) deleteRef(_ context.Context, ref, expected string) error {
+	path := "/repos/" + s.f.owner + "/" + s.f.repo + "/git/" + ref + "?sha=" + expected
+	status, headers, body := s.f.serve(http.MethodDelete, path, nil)
+	if status < 200 || status > 299 {
+		return newHTTPError(APIRequest{Method: http.MethodDelete, Path: path}, status, headers, body)
+	}
+	return nil
+}
 
 // nextRunID allocates a workflow run ID for a launched dispatch.
 func (f *fakeGitHub) nextRunID() string {
