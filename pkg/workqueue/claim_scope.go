@@ -103,3 +103,33 @@ func NormalizeAssignment(value any) (object, error) {
 	}
 	return copied.(object), nil
 }
+
+// ClaimIdentityRecord is the immutable identity of one Claim of an assignment.
+type ClaimIdentityRecord struct {
+	DispatchID  string `json:"dispatch_id"`
+	ClaimID     string `json:"claim_id"`
+	WorkID      string `json:"work_id"`
+	ClaimHandle string `json:"claim_handle"`
+}
+
+// ClaimIdentityOf returns the identity of handle in a normalized assignment.
+func ClaimIdentityOf(handle string, assignment object) (ClaimIdentityRecord, error) {
+	if _, err := identity(handle, "claim_handle"); err != nil {
+		return ClaimIdentityRecord{}, err
+	}
+	if assignment == nil {
+		return ClaimIdentityRecord{}, claimScopeError("Claim identity requires its original assignment")
+	}
+	member := assignment["claims"].([]any)[0].(object)
+	if member["handle"] != handle {
+		return ClaimIdentityRecord{}, claimScopeError("Claim identity is foreign to its original assignment")
+	}
+	return ClaimIdentityRecord{DispatchID: assignment["dispatch_id"].(string), ClaimID: member["claim_id"].(string), WorkID: member["work_id"].(string), ClaimHandle: handle}, nil
+}
+
+// ClaimNamespace is the SHA-256 of a Claim identity's canonical JSON; it names
+// the Claim's artifact directory and Claim branches.
+func ClaimNamespace(identity ClaimIdentityRecord) string {
+	data, _ := CanonicalValue(identity)
+	return hashBytes(data)
+}
