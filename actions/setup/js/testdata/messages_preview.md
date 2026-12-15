@@ -439,12 +439,12 @@ Synthetic optimize_token_consumption_context.
 
 
 <details>
-<summary>Copy a debugging prompt</summary>
+<summary>Copy an audit and fix prompt</summary>
 
 After any required manual threat review, paste this into your coding agent:
 
 ```text
-Debug the agentic workflow "synthetic-preview" failure.
+Audit and fix if possible the agentic workflow "synthetic-preview" failure.
 Follow https://raw.githubusercontent.com/github/gh-aw/main/debug.md
 Failed run: https://example.test/synthetic/repository/actions/runs/1000
 ```
@@ -1506,19 +1506,19 @@ To help the agent succeed, please:
 ## Agent Instructions
 
 **Agent:** `agentic-workflows`
-**Task:** Debug and resolve missing data issue
+**Task:** Audit and fix the missing data issue if possible
 
 **Steps:**
 
 1. Invoke skill: `agentic-workflows`
-2. Command: "Debug this missing data issue"
+2. Command: "Audit and fix this missing data issue if possible"
 3. Analyze what data the agent needs and why
 4. Determine the appropriate solution:
    - Add data sources to the workflow configuration
    - Adjust permissions to make data accessible
    - Create APIs or endpoints for data access
    - Clarify requirements if the agent's understanding is incomplete
-5. Implement the fix and validate data is now accessible
+5. If possible, implement the fix and validate data is now accessible; otherwise, report the remaining blocker
 
 ## References
 
@@ -1584,19 +1584,19 @@ Please investigate why these tools are missing and either:
 ## Agent Instructions
 
 **Agent:** `agentic-workflows`
-**Task:** Debug and resolve missing tool issue
+**Task:** Audit and fix the missing tool issue if possible
 
 **Steps:**
 
 1. Invoke skill: `agentic-workflows`
-2. Command: "Debug this missing tool issue"
+2. Command: "Audit and fix this missing tool issue if possible"
 3. Analyze which tools are missing and why they're needed
 4. Determine the appropriate solution:
    - Add missing tools to the workflow configuration
    - Update the workflow to use available alternatives
    - Install required MCP servers or dependencies
    - Document why certain tools are intentionally unavailable
-5. Implement the fix and validate tools are now accessible
+5. If possible, implement the fix and validate tools are now accessible; otherwise, report the remaining blocker
 
 ## References
 

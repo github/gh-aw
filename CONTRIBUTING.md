@@ -175,7 +175,7 @@ Use an agent to analyze the source code, identify root causes, propose fixes, an
 For workflow failures, use this prompt with your agent:
 
 ```markdown
-Please audit and fix this workflow failure if possible:
+Please debug this workflow failure:
 https://github.com/owner/repo/actions/runs/RUN_ID
 
 Follow https://raw.githubusercontent.com/github/gh-aw/main/debug.md and investigate:
@@ -183,7 +183,7 @@ Follow https://raw.githubusercontent.com/github/gh-aw/main/debug.md and investig
 - What tools were missing
 - How to fix the configuration
 
-Generate an investigation report summarizing the root cause, any fixes made, and remaining work.
+Generate an investigation report and a plan to address the issue for an agent.
 ```
 
 The agent will use `gh aw` or the mcp server to analyze the failure. See [`.github/aw/debug-agentic-workflow.md`](.github/aw/debug-agentic-workflow.md) for details.
