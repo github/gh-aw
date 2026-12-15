@@ -39,6 +39,9 @@ engine:
 func TestCompilerHostServices(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("GH_HOST", "")
+	t.Setenv("GITHUB_SERVER_URL", "https://github.com")
+	defer SetDefaultGHHost(getDefaultGHHost())
+	SetDefaultGHHost("")
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	defer SetIsRelease(IsRelease())
 	SetIsRelease(true)
@@ -46,6 +49,7 @@ func TestCompilerHostServices(t *testing.T) {
 	engine := newConfigRenderingEngine(nil)
 	require.NoError(t, registry.Register(engine))
 	catalog := NewEngineCatalog(registry)
+	catalog.Register(&EngineDefinition{ID: "host-engine", RuntimeID: "copilot"})
 	catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: engine.GetID()})
 	first := NewCompiler(WithVersion("v1.2.3"), WithDefaultGHHost("ghe.example.com"), WithEngineCatalog(catalog))
 	second := NewCompiler(WithVersion("v4.5.6"), WithDefaultGHHost("github.com"), WithEngineCatalog(catalog))
@@ -63,7 +67,7 @@ func TestCompilerHostServices(t *testing.T) {
 		c.GetSharedActionResolver().offline = true
 		out := make(chan result, 1)
 		go func() {
-			yaml, err := compileContractHost(c, "string", "test.md", "---\non: workflow_dispatch\nengine: copilot\n---\nSummarize changes.\n")
+			yaml, err := compileContractHost(c, "string", "test.md", "---\non: workflow_dispatch\nengine: host-engine\n---\nSummarize changes.\n")
 			out <- result{yaml, err}
 		}()
 		return out
@@ -83,6 +87,7 @@ func TestCompilerHostServices(t *testing.T) {
 		require.Equal(t, tc.host != "github.com", tc.c.pinServices().pinContext(&WorkflowData{}).SkipHardcodedFallback)
 		cmd := ExecGHContext(tc.c.requestContext(), "auth", "status")
 		require.Equal(t, tc.host != "github.com", strings.Contains(strings.Join(cmd.Environ(), "\n"), "GH_HOST=ghe.example.com"))
+		require.Equal(t, tc.host != "github.com", configuredEnterpriseGitHubHost(tc.c.requestContext()) != "")
 		parsed, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: config-renderer\n---\nRun.\n", "custom.md")
 		require.NoError(t, err)
 		target, err := parsed.engineCatalog.Resolve(engine.GetID(), parsed.EngineConfig)
