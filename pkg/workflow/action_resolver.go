@@ -230,7 +230,10 @@ func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey
 	sha, err := r.lookup(ctx, repo, version)
 	if err != nil {
 		resolverLog.Printf("Failed to resolve %s@%s via GitHub API after %s: %v", repo, version, time.Since(start), err)
-		// Mark this resolution as failed for this compilation run
+		// A canceled gh subprocess may report only an exit error.
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return "", err
+		}
 		r.markFailed(cacheKey)
 		resolverLog.Printf("Marked %s as failed, will not retry in this run", cacheKey)
 		return "", err

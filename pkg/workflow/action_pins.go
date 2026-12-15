@@ -313,6 +313,10 @@ func mapPinnedUsesLine(line string, ctx *actionpins.PinContext) (string, error) 
 		repo, version := pinnedUsesRepoAndSourceVersion(reference)
 		if _, ok := ctx.Mappings[actionpins.FormatCacheKey(repo, version)]; ok {
 			ref, err := actionpins.ResolveActionPin(repo, version, ctx)
+			// A canceled lookup can still return a bundled fallback pin.
+			if ctxErr := ctxutil.OrBackground(ctx.Ctx).Err(); ctxErr != nil {
+				return line, ctxErr
+			}
 			if err != nil || ref == "" {
 				if err == nil {
 					err = errors.New("mapped target has no resolvable pin")
