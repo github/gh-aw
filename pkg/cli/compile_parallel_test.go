@@ -169,7 +169,7 @@ Run.
 		require.Len(t, results, 2)
 		require.False(t, results[1].Valid)
 		require.Len(t, results[1].Errors, 1)
-		require.Contains(t, results[1].Errors[0].Message, "typo-rule")
+		require.Contains(t, results[1].Errors[0].Message, "must name a registered lint rule")
 		if workers == 1 {
 			serial = results[1].Errors
 		} else {
