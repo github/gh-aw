@@ -10,14 +10,17 @@ import (
 )
 
 var (
-	workRequired       = []string{"kind", "work_id", "graph_id", "node_key", "pool", "priority", "worker_profile", "payload", "depends_on"}
-	workOptional       = []string{"subject", "tracker", "replacement_of", "continuation", "deadline"}
-	resourceFields     = []string{"kind", "host", "repository", "repository_id", "resource_id", "number"}
+	workShape          = shapeOf[WorkDefinition]()
+	resourceShape      = shapeOf[Resource]()
+	workEdgeShape      = shapeOf[workEdge]()
+	externalEdgeShape  = shapeOf[externalEdge]()
 	issueConditions    = []string{"completed", "closed", "approved"}
 	pullConditions     = []string{"merged"}
 	observationState   = []string{"ready", "waiting", "failed", "unknown"}
-	continuationFields = []string{"route", "message", "remaining"}
+	continuationShape  = shapeOf[WorkContinuation]()
 	continuationRoutes = []string{"workqueue", "issue"}
+	steeringShape      = shapeOf[WorkSteering]()
+	replacementShape   = shapeOf[Replacement]()
 )
 
 const (
@@ -51,7 +54,7 @@ func conditionsFor(kind string) []string {
 
 // validateResourceValue validates a generic Issue or Pull Request coordinate and returns its typed form.
 func validateResourceValue(value any) (Resource, error) {
-	resource, err := closed(value, resourceFields, nil, "resource", "resource_invalid")
+	resource, err := closed(value, resourceShape.required, resourceShape.optional, "resource", "resource_invalid")
 	if err != nil {
 		return Resource{}, err
 	}
@@ -92,7 +95,7 @@ func validateResourceValue(value any) (Resource, error) {
 // validateTrackerValue validates a Work tracker: an Issue, or a project item
 // identified by its ProjectV2Item node ID and its project number.
 func validateTrackerValue(value any) (Resource, error) {
-	resource, err := closed(value, resourceFields, nil, "tracker", "resource_invalid")
+	resource, err := closed(value, resourceShape.required, resourceShape.optional, "tracker", "resource_invalid")
 	if err != nil {
 		return Resource{}, err
 	}
@@ -139,7 +142,7 @@ func validateTrackerValue(value any) (Resource, error) {
 // validateDependencyValue validates one predecessor edge and returns its edge key.
 func validateDependencyValue(value any) (string, error) {
 	if dependency, ok := value.(map[string]any); ok && dependency["kind"] == "work" {
-		if _, err := closed(dependency, []string{"kind", "work_id"}, nil, "Work edge", "dependency_invalid"); err != nil {
+		if _, err := closed(dependency, workEdgeShape.required, workEdgeShape.optional, "Work edge", "dependency_invalid"); err != nil {
 			return "", err
 		}
 		id, err := identity(dependency["work_id"], "predecessor Work")
@@ -148,7 +151,7 @@ func validateDependencyValue(value any) (string, error) {
 		}
 		return "work:" + id, nil
 	}
-	dependency, err := closed(value, []string{"kind", "resource", "condition"}, nil, "external edge", "dependency_invalid")
+	dependency, err := closed(value, externalEdgeShape.required, externalEdgeShape.optional, "external edge", "dependency_invalid")
 	if err != nil {
 		return "", err
 	}
@@ -172,7 +175,7 @@ func edgeKey(dependency Dependency) string {
 
 // validateWorkValue is the structural validation of one Work operation.
 func validateWorkValue(value any) (object, error) {
-	node, err := closed(value, workRequired, workOptional, "Work", "request_invalid")
+	node, err := closed(value, workShape.required, workShape.optional, "Work", "request_invalid")
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +264,7 @@ func jsSpace(r rune) bool {
 
 // validateContinuationValue is the structural validation of a Work `continuation`.
 func validateContinuationValue(value any) error {
-	continuation, err := closed(value, continuationFields, nil, "continuation", "request_invalid")
+	continuation, err := closed(value, continuationShape.required, continuationShape.optional, "continuation", "request_invalid")
 	if err != nil {
 		return err
 	}
@@ -320,7 +323,7 @@ func validateSteeringValue(value any) error {
 	}
 	seen := map[string]struct{}{}
 	for _, entry := range entries {
-		record, err := closed(entry, []string{"comment_id", "message"}, nil, "checkpoint Work steering", "checkpoint_invalid")
+		record, err := closed(entry, steeringShape.required, steeringShape.optional, "checkpoint Work steering", "checkpoint_invalid")
 		if err != nil {
 			return err
 		}
@@ -379,7 +382,7 @@ func validateWorkReferences(node object, workID string) error {
 		}
 	}
 	if has(node, "replacement_of") {
-		replacement, err := closed(node["replacement_of"], []string{"work_id"}, nil, "replacement", "request_invalid")
+		replacement, err := closed(node["replacement_of"], replacementShape.required, replacementShape.optional, "replacement", "request_invalid")
 		if err != nil {
 			return err
 		}
