@@ -20,7 +20,7 @@ function expectAttribution(body) {
   expect(JSON.parse(markers[0][1])).toMatchObject({ repository: "owner/repo", run_id: "100", run_attempt: "2", run_url: "https://github.com/owner/repo/actions/runs/100", publishing_job: { key: "projector", check_run_id: "7" } });
 }
 const policy = {
-  version: 5,
+  version: 6,
   pending_limit: 30,
   issues: { label: "work", title_prefix: "[work queue]" },
   effect_scope: "owner/repo",
@@ -455,6 +455,21 @@ describe("projectIssues", () => {
     expect(card().state).toBe("open");
   });
 
+  it("closes projector cards for terminal unlinked Work without touching user cards", async () => {
+    const { issues, queue, log, project, as } = setup();
+    const id = work("a").work_id;
+    const body = `<!-- gh-aw-work-queue-issue:${id} -->`;
+    const card = (await queue.githubClient.rest.issues.create({ title: "unlinked", body, labels: ["work"] })).data;
+    const userCard = await as(STRANGER, async () => (await queue.githubClient.rest.issues.create({ title: "user", body, labels: ["work"] })).data);
+    queue.install(ledgerText(commit(log(), producer, "cancel_work", { work_ids: [id], reason: "operator" }, [{ kind: "WorkCancellation", work_id: id, reason: "operator" }])));
+
+    expect(await project()).toMatchObject({ closed: 1, commented: 1, warnings: [] });
+    expect(issues.get(card.number)).toMatchObject({ state: "closed", state_reason: "not_planned" });
+    expect(issues.get(card.number).comments[0].body).toContain(`<!-- gh-aw-work-queue:${id}:cancelled -->`);
+    expect(issues.get(userCard.number).state).toBe("open");
+    expect(await project()).toMatchObject({ closed: 0, commented: 0, warnings: [] });
+  });
+
   it("ignores status markers in other accounts' comments and records its own comment", async () => {
     const { as, state, project, queue, log, claimAndBind, comment, card } = setup();
     const workId = work("a").work_id;
@@ -642,5 +657,69 @@ describe("projectIssues", () => {
     expect(card()).toMatchObject({ state: "closed", state_reason: "not_planned" });
     expect(issues.get(orphan.number)).toMatchObject({ state: "closed", state_reason: "not_planned" });
     for (const issue of issues.values()) expect(issue.status).toBeUndefined();
+  });
+
+  it("closes duplicate open marked Issues in the sweep without touching the tracker, and stays idempotent", async () => {
+    const { issues, queue, project, card } = setup();
+    const id = work("a").work_id;
+    await project();
+    const primary = card();
+    const dup = (await queue.githubClient.rest.issues.create({ title: "dup", body: `<!-- gh-aw-work-queue-issue:${id} -->`, labels: ["work"] })).data;
+
+    const first = await project();
+    expect(first).toMatchObject({ closed: 1, commented: 1, warnings: [] });
+    expect(issues.get(primary.number).state).toBe("open");
+    expect(issues.get(dup.number)).toMatchObject({ state: "closed", state_reason: "not_planned" });
+    expect(issues.get(dup.number).comments).toHaveLength(1);
+    expect(issues.get(dup.number).comments[0].body).toContain(`#${primary.number}`);
+    expect(issues.get(dup.number).comments[0].body).toContain(`<!-- gh-aw-work-queue:${id}:duplicate -->`);
+
+    // Reopening the duplicate and re-running closes it without adding a second comment.
+    issues.get(dup.number).state = "open";
+    const second = await project();
+    expect(second).toMatchObject({ closed: 1, commented: 0, warnings: [] });
+    expect(issues.get(dup.number).comments).toHaveLength(1);
+  });
+
+  it("closes a newly created card in the same run when another projector wins the TrackerLink race", async () => {
+    const { issues, queue, log, project } = setup();
+    const id = work("a").work_id;
+    const origCreate = queue.githubClient.rest.issues.create;
+    let raced = false;
+    queue.githubClient.rest.issues.create = async input => {
+      const created = await origCreate(input);
+      if (!raced && input.body?.includes(`<!-- gh-aw-work-queue-issue:${id} -->`)) {
+        raced = true;
+        // Another projector creates and links a winning card before our TrackerLink commits.
+        const winner = (await origCreate({ ...input, title: "winner" })).data;
+        const tracker = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: String(winner.id), number: String(winner.number) };
+        queue.install(ledgerText(commit(log(), { role: "projector", repository: "owner/repo" }, "tracker_link", { operations: [{ kind: "TrackerLink", work_id: id, tracker }] }, [{ kind: "TrackerLink", work_id: id, tracker }])));
+      }
+      return created;
+    };
+
+    const result = await project();
+    expect(result.warnings).toEqual([]);
+    const markedCards = [...issues.values()].filter(issue => issue.body?.includes(`<!-- gh-aw-work-queue-issue:${id} -->`));
+    expect(markedCards).toHaveLength(2);
+    const openCards = markedCards.filter(issue => issue.state === "open");
+    const closedCards = markedCards.filter(issue => issue.state === "closed");
+    expect(openCards).toHaveLength(1);
+    expect(closedCards).toHaveLength(1);
+    expect(closedCards[0].state_reason).toBe("not_planned");
+    expect(closedCards[0].comments[0].body).toContain(`#${openCards[0].number}`);
+  });
+
+  it("adopts an unlinked marked Issue instead of closing it as a duplicate", async () => {
+    const { issues, queue, log, project } = setup();
+    const id = work("a").work_id;
+    const existing = (await queue.githubClient.rest.issues.create({ title: "adopted", body: `<!-- gh-aw-work-queue-issue:${id} -->`, labels: ["work"] })).data;
+
+    const result = await project();
+    // created: 1 is the pool board Issue; the existing marked card is adopted (not duplicated or closed).
+    expect(result).toMatchObject({ created: 1, closed: 0, warnings: [] });
+    expect(issues.get(existing.number).state).toBe("open");
+    expect(replayTransactions(log()).works.get(id).tracker.number).toBe(String(existing.number));
+    expect([...issues.values()].filter(issue => issue.body?.includes(`<!-- gh-aw-work-queue-issue:${id} -->`))).toHaveLength(1);
   });
 });

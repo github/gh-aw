@@ -10,7 +10,7 @@ const { publishWorkQueueRequest } = require("./work_queue_store.cjs");
 const { releaseOperations } = require("./work_queue_binding.cjs");
 
 const policyWithMaxAttempts = maxAttempts => ({
-  version: 5,
+  version: 6,
   pending_limit: 30,
   issues: false,
   effect_scope: "owner/repo",
@@ -18,7 +18,7 @@ const policyWithMaxAttempts = maxAttempts => ({
   pools: { default: { concurrency: 1, max_attempts: maxAttempts } },
 });
 
-describe("v5 lifecycle without clocks", () => {
+describe("v6 lifecycle without clocks", () => {
   const a = h.work("a");
   const b = h.work("b");
 

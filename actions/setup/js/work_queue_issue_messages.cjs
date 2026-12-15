@@ -414,6 +414,11 @@ function orphanComment(workId) {
   return [paragraph(literal("🧹 This task is no longer in the work queue, so this Issue is closed.")), marker("gh-aw-work-queue", `${workId}:orphaned`)];
 }
 
+/** @param {string} workId @param {string | number} card Issue number of the Work's card */
+function duplicateComment(workId, card) {
+  return [paragraph(literal("🧹 This Issue duplicates "), issueRef(card), literal(", the card of the same task, so it is closed.")), marker("gh-aw-work-queue", `${workId}:duplicate`)];
+}
+
 module.exports = {
   BOARD_LABEL,
   boardContent,
@@ -421,6 +426,7 @@ module.exports = {
   cardDigest,
   claimComment,
   commentMarker,
+  duplicateComment,
   issueBody,
   issueTitle,
   markedBoardPool,

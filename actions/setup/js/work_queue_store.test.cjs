@@ -12,7 +12,7 @@ const target = fake => ({ githubClient: fake.githubClient, owner: "owner", repo:
 const submitA = { kind: "submit", parameters: { work_ids: [h.work("a").work_id] } };
 
 describe("ledger reads", () => {
-  it("treats an absent branch or empty log as an empty v5 queue", async () => {
+  it("treats an absent branch or empty log as an empty v6 queue", async () => {
     for (const fake of [h.fakeQueueGitHub(), h.fakeQueueGitHub("")]) {
       const current = await readWorkQueueLog(target(fake));
       expect(current).toMatchObject({ contents: "", transactions: [] });
@@ -23,10 +23,18 @@ describe("ledger reads", () => {
   it("refuses a v3 head unless the converter asks for it", async () => {
     const v3 = '{"actor":{},"id":"q_1","version":3}\n';
     expect(ledgerProtocol(v3)).toBe(3);
-    expect(ledgerProtocol(h.ledgerText(h.submit([], [h.work("a")])))).toBe(5);
+    expect(ledgerProtocol(h.ledgerText(h.submit([], [h.work("a")])))).toBe(6);
     const fake = h.fakeQueueGitHub(v3);
     await expect(readWorkQueueLog(target(fake))).rejects.toMatchObject({ code: "unsupported_protocol" });
     expect(await readWorkQueueLog({ ...target(fake), allowLegacy: true })).toMatchObject({ protocol: 3, contents: v3, state: null });
+  });
+
+  it("refuses a v5 head unless allowLegacy is set", async () => {
+    const v5 = '{"actor":{},"id":"q_1","version":5}\n';
+    expect(ledgerProtocol(v5)).toBe(5);
+    const fake = h.fakeQueueGitHub(v5);
+    await expect(readWorkQueueLog(target(fake))).rejects.toMatchObject({ code: "unsupported_protocol", message: expect.stringContaining("protocol v6 required") });
+    expect(await readWorkQueueLog({ ...target(fake), allowLegacy: true })).toMatchObject({ protocol: 5, contents: v5, state: null });
   });
 
   it("refuses a v4 head for every reader, including the converter", async () => {

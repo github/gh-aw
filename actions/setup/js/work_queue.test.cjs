@@ -193,7 +193,7 @@ describe("WorkQueue", () => {
   describe("replaySnapshot", () => {
     it("rejects origin role mismatch with snapshot_invalid and sets repository on empty log", () => {
       const mismatch = canonical({
-        version: 5,
+        version: 6,
         sha: null,
         transactionLog: "",
         origin: { role: "dispatcher", repository, workflow: ".github/workflows/dispatcher.lock.yml", run_id: "1", run_attempt: 1 },
@@ -203,7 +203,7 @@ describe("WorkQueue", () => {
       expect(() => WorkQueue.replaySnapshot(mismatch)).toThrow(/snapshot_invalid/);
 
       const emptyValid = canonical({
-        version: 5,
+        version: 6,
         sha: null,
         transactionLog: "",
         origin: { role: "observer", repository, workflow: ".github/workflows/observer.lock.yml", run_id: "1", run_attempt: 1 },

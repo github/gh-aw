@@ -12,6 +12,8 @@ const { normalizeSubmitParameters } = require("./work_queue_intents.cjs");
 const { dispatchQueueIntent, submitIntent } = require("./work_queue_dispatch.cjs");
 const { createCompilerDependencyResolver } = require("./work_queue_control_adapter.cjs");
 const { controlResult } = require("./work_queue_control_receipts.cjs");
+const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
+const { garbageWork } = require("./work_queue_scheduler.cjs");
 
 /**
  * @typedef {import("./work_queue_policy.cjs").PolicyEnv} PolicyEnv
@@ -28,6 +30,8 @@ const { controlResult } = require("./work_queue_control_receipts.cjs");
 /** Claims per tick; leaves observationRefreshBudget its full 128 inside the 256-operation commit bound. */
 const MAX_TICK_CLAIMS = 128;
 const DISPATCHER_FIELDS = wireFields("workflow.WorkQueueDispatcher");
+/** Ordered states of one pool dispatcher tick. */
+const TICK_STATES = Object.freeze(["gc", "dispatch"]);
 
 /** @param {QueueTarget} target @returns {PolicyEnv} */
 function requirePolicy(target) {
@@ -150,6 +154,41 @@ async function removeTasks(target, workIds) {
 }
 
 /**
+ * Cancel expired and unreachable available Work of one pool as `reconciler`.
+ * @param {QueueTarget} target
+ * @param {DispatcherConfig} dispatcher
+ * @param {() => number} [now]
+ * @returns {Promise<{deadline_exceeded: number, dependency_failed: number}>} Work cancelled per reason
+ */
+async function collectGarbage(target, dispatcher, now = Date.now) {
+  const cutoff = now();
+  const queue = { githubClient: target.githubClient, context: target.context, core: target.core, ...branchOption(target), role: "reconciler" };
+  let latest = (await loadQueue({ ...queue, policy: requirePolicy(target) })).state;
+  const counts = { deadline_exceeded: 0, dependency_failed: 0 };
+  /** @param {string[]} workIds @param {"deadline_exceeded" | "dependency_failed"} reason */
+  const cancelBatch = async (workIds, reason) => {
+    for (let offset = 0; offset < workIds.length; offset += OPERATIONS_PER_COMMIT) {
+      const ids = workIds.slice(offset, offset + OPERATIONS_PER_COMMIT);
+      const candidates = new Set(ids);
+      const published = await publishRequest({
+        ...queue,
+        kind: "cancel_work",
+        parameters: { work_ids: ids, reason },
+        operationsFor: state => {
+          const plan = garbageWork(state, dispatcher.pool, cutoff, candidates);
+          return (reason === "deadline_exceeded" ? plan.expired : plan.unreachable).map(work_id => ({ kind: "WorkCancellation", work_id, reason }));
+        },
+      });
+      latest = published.state;
+      counts[reason] += published.commit?.operations.length ?? 0;
+    }
+  };
+  await cancelBatch(garbageWork(latest, dispatcher.pool, cutoff).expired, "deadline_exceeded");
+  await cancelBatch(garbageWork(latest, dispatcher.pool, cutoff).unreachable, "dependency_failed");
+  return counts;
+}
+
+/**
  * One dispatcher tick: claim up to `parallel` Work of the pool (priority, then FIFO)
  * and launch a worker per Dispatch. `retry` bounds attempts of launch_failed releases.
  * Emits one `work_queue.dispatch.run` span of counts only: no Work, Dispatch, or payload.
@@ -225,15 +264,30 @@ async function main(options = {}) {
   };
   const dispatcher = options.dispatcher ?? parseDispatcherConfig(process.env.GH_AW_WORK_QUEUE_DISPATCHER);
   const policy = requirePolicy(target);
-  const receipt = await dispatchTasks({ ...target, policy }, dispatcher);
+  let collected = { deadline_exceeded: 0, dependency_failed: 0 };
+  /** @type {ControlReceipt} */
+  let receipt = { status: "committed", dispatches: 0, launches: [] };
+  for (const state of TICK_STATES) {
+    coreApi.info(`Work queue dispatcher: state ${state}`);
+    if (state === "gc") {
+      try {
+        collected = await collectGarbage({ ...target, policy }, dispatcher);
+      } catch (error) {
+        coreApi.warning(`Work queue garbage collection failed (${queueControlErrorCode(error)}); dispatching without it`);
+      }
+    } else if (state === "dispatch") {
+      receipt = await dispatchTasks({ ...target, policy }, dispatcher);
+    }
+  }
   const dispatches = receipt.dispatches ?? 0;
   // Cards and boards follow the claims this tick made; the projection never fails the job.
   if (policy.issues) await require("./work_queue_issues.cjs").projectIssues({ githubClient: target.githubClient, context: target.context, core: coreApi, policy, ...branchOption(target) });
   const result = controlResult([receipt], Math.min(dispatcher.parallel, MAX_TICK_CLAIMS) - dispatches);
   coreApi.setOutput("work_queue_requests", JSON.stringify(result));
-  coreApi.info(`Work queue dispatcher: pool ${dispatcher.pool} (frequency ${dispatcher.frequency}); ${dispatches} dispatches`);
-  if (coreApi.summary?.addRaw && coreApi.summary?.write) await coreApi.summary.addRaw(result.summary).write();
+  coreApi.info(`Work queue dispatcher: pool ${dispatcher.pool} (frequency ${dispatcher.frequency}); collected ${collected.deadline_exceeded} expired, ${collected.dependency_failed} unreachable; ${dispatches} dispatches`);
+  const gcSummary = collected.deadline_exceeded || collected.dependency_failed ? `Work queue garbage collection: ${collected.deadline_exceeded} expired, ${collected.dependency_failed} unreachable.\n\n` : "";
+  if (coreApi.summary?.addRaw && coreApi.summary?.write) await coreApi.summary.addRaw(gcSummary + result.summary).write();
   return result;
 }
 
-module.exports = { MAX_TICK_CLAIMS, addTasks, dispatchTasks, main, parseDispatcherConfig, readTasks, removeTasks };
+module.exports = { MAX_TICK_CLAIMS, TICK_STATES, addTasks, collectGarbage, dispatchTasks, main, parseDispatcherConfig, readTasks, removeTasks };

@@ -6,21 +6,23 @@ const (
 	FileName      = "work-queue.jsonl"
 	DefaultBranch = "work-queue"
 	// Version is the ledger protocol version; replay rejects every other version.
-	Version = 5
+	Version = 6
 
-	// Protocol v5 bounds shared with the JS runtime.
-	OperationsPerCommit = 256
-	LedgerBytes         = 64 * 1024 * 1024
+	// Protocol v6 bounds shared with the JS runtime.
+	OperationsPerCommit       = 256
+	LedgerBytes               = 64 * 1024 * 1024
+	DeadlineMinutesMax        = 525600
+	ConversionDeadlineMinutes = 4320
 )
 
 // Closed cancellation and release reasons.
 var (
-	WorkCancellationReasons = []string{"attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete"}
+	WorkCancellationReasons = []string{"attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete", "deadline_exceeded", "dependency_failed"}
 	ReleaseReasons          = []string{"launch_failed", "worker_terminated", "run_terminal", "run_missing", "operator"}
 )
 
 // Actor is built from the publishing job's own context; write access to the
-// queue branch is the only authority v5 relies on.
+// queue branch is the only authority v6 relies on.
 type Actor struct {
 	Role       string `json:"role"`
 	Repository string `json:"repository"`
@@ -39,7 +41,7 @@ type Request struct {
 // Operation is the canonical JSON of one closed ledger operation.
 type Operation = json.RawMessage
 
-// QueueCommit is one line of work-queue.jsonl. At is informational only.
+// QueueCommit is one line of work-queue.jsonl. At is read only for Work admission and deadline_exceeded.
 type QueueCommit struct {
 	Version    int         `json:"version"`
 	ID         string      `json:"id"`
@@ -107,6 +109,7 @@ type WorkDefinition struct {
 	Tracker       *Resource         `json:"tracker,omitempty"`
 	ReplacementOf *Replacement      `json:"replacement_of,omitempty"`
 	Continuation  *WorkContinuation `json:"continuation,omitempty"`
+	Deadline      int               `json:"deadline,omitempty"`
 }
 
 type ObservationOperation struct {
@@ -261,6 +264,7 @@ type WorkState struct {
 	State                string          `json:"state"`
 	Position             Position        `json:"position"`
 	Attempts             int             `json:"attempts"`
+	AdmittedAt           int64           `json:"admitted_at"`
 	ClaimID              string          `json:"claim_id,omitempty"`
 	CompletionID         string          `json:"completion_id,omitempty"`
 	Effects              json.RawMessage `json:"effects,omitempty"`

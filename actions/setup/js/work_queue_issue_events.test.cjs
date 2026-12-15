@@ -9,7 +9,7 @@ const projector = require("./work_queue_issues.cjs");
 const { main } = require("./work_queue_issue_events.cjs");
 
 const POLICY = {
-  version: 5,
+  version: 6,
   pending_limit: 30,
   issues: { label: "work", title_prefix: "[WQ]", orphaned_after_days: 30 },
   effect_scope: "owner/repo",

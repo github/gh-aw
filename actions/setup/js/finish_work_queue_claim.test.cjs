@@ -30,7 +30,7 @@ function setup(queueOptions = {}) {
   vi.stubEnv("GH_AW_WORK_QUEUE_FAILURE_NOTES", tempFile("failure-notes.jsonl"));
   const intents = tempFile("finish.jsonl");
   const effects = tempFile("effects.jsonl");
-  const stage = (handle, outcome) => fs.appendFileSync(intents, `${JSON.stringify({ version: 5, claim_handle: handle, outcome })}\n`);
+  const stage = (handle, outcome) => fs.appendFileSync(intents, `${JSON.stringify({ version: 6, claim_handle: handle, outcome })}\n`);
   return { queue, intents, effects, stage, core: core() };
 }
 

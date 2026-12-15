@@ -6,7 +6,7 @@ const { actorFromContext, readWorkQueuePolicyEnv } = require("./work_queue_polic
 const { openClaim } = require("./work_queue_replay.cjs");
 const { publishWorkQueueRequest, readWorkQueueLog } = require("./work_queue_store.cjs");
 
-// Roles whose jobs may write the ledger convert a v3 head before reading it.
+// Roles whose jobs may write the ledger convert a v3 or v5 head before reading it.
 const CONVERTING_ROLES = ["dispatcher", "producer", "administrator", "reconciler"];
 const DEFAULT_MAX_ATTEMPTS = 3;
 
@@ -15,19 +15,24 @@ const DEFAULT_MAX_ATTEMPTS = 3;
  */
 
 /**
- * Load the replayed ledger for a job. A v3 head is converted first when the job's
+ * Load the replayed ledger for a job. A v3 or v5 head is converted first when the job's
  * role may write the ledger; workers, observers and projectors get unsupported_protocol.
  * @param {QueueJobOptions} options
  */
 async function loadQueue({ githubClient, context, role, branch = undefined, core: coreApi = undefined, policy = undefined }) {
   const target = { githubClient, owner: context.repo.owner, repo: context.repo.repo, ...(branch === undefined ? {} : { branch }), core: coreApi };
   let current = await readWorkQueueLog({ ...target, allowLegacy: true });
-  if (current.protocol === 3) {
-    if (!CONVERTING_ROLES.includes(role)) throw queueError("unsupported_protocol", "work queue protocol v5 required; run the v3 converter");
-    const resolved = policy ?? readWorkQueuePolicyEnv();
-    if (!resolved) throw queueError("policy_missing", "v3 conversion requires the compiled work queue policy");
-    const { convertV3Ledger } = require("./work_queue_convert_v3.cjs");
-    await convertV3Ledger({ ...target, actor: actorFromContext(context, "administrator"), policy: resolved });
+  if (current.protocol === 3 || current.protocol === 5) {
+    if (!CONVERTING_ROLES.includes(role)) throw queueError("unsupported_protocol", "work queue protocol v6 required; the next dispatcher, producer or maintenance run converts the ledger");
+    if (current.protocol === 3) {
+      const resolved = policy ?? readWorkQueuePolicyEnv();
+      if (!resolved) throw queueError("policy_missing", "v3 conversion requires the compiled work queue policy");
+      const { convertV3Ledger } = require("./work_queue_convert_v3.cjs");
+      await convertV3Ledger({ ...target, actor: actorFromContext(context, "administrator"), policy: resolved });
+    } else {
+      const { convertV5Ledger } = require("./work_queue_convert_v5.cjs");
+      await convertV5Ledger({ ...target, actor: actorFromContext(context, "administrator") });
+    }
     current = await readWorkQueueLog(target);
   }
   return current;

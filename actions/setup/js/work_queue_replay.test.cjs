@@ -526,4 +526,17 @@ describe("v5 checkpoints", () => {
     expect(canonical(serializeProjection(state))).toBe(before);
     expect(parseTransactionLog(h.ledgerText(log))).toHaveLength(log.length);
   });
+
+  it("records admitted_at from commit.at, preserves deadline and admitted_at across checkpoints, and rejects version 5 commits", () => {
+    const x = h.work("x", { deadline: 30 });
+    const log = h.commit([], h.producer, "submit", { work_ids: [x.work_id] }, [x], 123456);
+    const state = replayTransactions(log);
+    expect(state.works.get(x.work_id)).toMatchObject({ deadline: 30, admitted_at: 123456 });
+
+    const checkpoint = checkpointCommit(state, h.reconciler, 200000);
+    const restored = replayTransactions([checkpoint]);
+    expect(restored.works.get(x.work_id)).toMatchObject({ deadline: 30, admitted_at: 123456 });
+
+    fails(() => replayTransactions([{ ...log[0], version: 5 }]), "unsupported_protocol");
+  });
 });

@@ -93,7 +93,7 @@ function checkCheckpoint(ledger, { dropped, observations }) {
 }
 
 function registerTests({ describe, it }) {
-  describe("shared v5 queue conformance fixtures", () => {
+  describe("shared v6 queue conformance fixtures", () => {
     it("regenerates the shared lifecycle fixture byte for byte", () => assert.equal(canonical(buildFixtures()), canonical(sharedPrefix)));
     it("replays every prefix of the shared lifecycle ledger", () => checkLedger(sharedPrefix));
     it("restores the shared checkpoint to the pruned projection", () => checkCheckpoint(sharedPrefix, { dropped: ["c"], observations: 0 }));
@@ -130,6 +130,18 @@ function registerTests({ describe, it }) {
         error => errorCode(error) === migration.late_migrate.code
       );
     });
+    const deadline = sharedPrefix.deadline;
+    it("replays the shared deadline ledger and checkpoint", () => {
+      assert.equal(serializeTransactionLog(deadline.commits), deadline.canonical);
+      assert.equal(canonical(serializeProjection(replayTransactions(deadline.commits))), canonical(deadline.projection));
+      assert.equal(canonical(serializeProjection(replayTransactions([deadline.checkpoint.commit]))), canonical(deadline.checkpoint.projection));
+    });
+    for (const rejection of deadline.rejections)
+      it(`shared deadline rejection: ${rejection.name}`, () =>
+        assert.throws(
+          () => replayTransactions([...deadline.commits.slice(0, rejection.base), ...rejection.extra, rejection.commit]),
+          error => errorCode(error) === rejection.code
+        ));
     for (const fixture of sharedSelections.cases) it(`shared selection: ${fixture.name}`, () => assert.deepEqual(runSelection(fixture), { keys: fixture.expected, reason: fixture.reason }));
     for (const fixture of sharedReasons.cases)
       it(`shared reason: ${fixture.name}`, () => {

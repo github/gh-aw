@@ -149,10 +149,12 @@ async function readWorkQueueLogImpl({ githubClient, owner, repo, branch = WORK_Q
   if (!contents) return { sha, treeSha, contents, protocol: PROTOCOL_VERSION, transactions: [], state: newState(), branch, logPath: WORK_QUEUE_LOG_PATH };
   const protocol = ledgerProtocol(contents);
   if (protocol !== null && protocol < PROTOCOL_VERSION) {
-    if (allowLegacy && protocol < 4) return { sha, treeSha, contents, protocol, transactions: [], state: null, branch, logPath: WORK_QUEUE_LOG_PATH };
+    if (allowLegacy && (protocol === 3 || protocol === 5)) return { sha, treeSha, contents, protocol, transactions: [], state: null, branch, logPath: WORK_QUEUE_LOG_PATH };
     throw queueError(
       "unsupported_protocol",
-      protocol === 4 ? "the work queue ledger is protocol v4 and v5 has no converter: archive and delete the queue branch, then let producers resubmit" : "work queue protocol v5 required; run the v3 converter"
+      protocol === 4
+        ? "the work queue ledger is protocol v4 and v6 has no converter: archive and delete the queue branch, then let producers resubmit"
+        : "work queue protocol v6 required; the next dispatcher, producer or maintenance run converts the ledger"
     );
   }
   const state = replayTransactionLog(contents);

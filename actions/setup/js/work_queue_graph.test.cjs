@@ -130,6 +130,8 @@ describe("continuation Work", () => {
       continuation: { route: "workqueue", message: "Audit page 2", remaining: 1 },
     });
     expect(continuationChild(parent, { route: "issue", message: "Audit page 2", remaining: 0 }, issue(55)).depends_on).toEqual([after(parent), gate(55, "approved")]);
+    const withDeadline = h.work("deadlined", { deadline: 30 });
+    expect(continuationChild(withDeadline, { route: "workqueue", message: "next", remaining: 1 }).deadline).toBe(30);
   });
 
   it("validates the continuation member and its shared budget", () => {
@@ -154,5 +156,26 @@ describe("continuation Work", () => {
   it("keeps an approved gate distinct from a completed one", () => {
     expect(gateKey(issue(55), "approved")).not.toBe(gateKey(issue(55), "completed"));
     fails(() => validateWork(h.work("plain", { depends_on: [gate(55, "approved")] })), "request_invalid");
+  });
+
+  it("detects failed Work predecessors independently of edge order", () => {
+    const { hasFailedDependency } = require("./work_queue_graph.cjs");
+    const a = h.work("a");
+    const b = h.work("b");
+    const c = h.work("c", { depends_on: [after(a), after(b)] });
+    const stateCancelled = {
+      works: new Map([
+        [a.work_id, { ...a, state: "available" }],
+        [b.work_id, { ...b, state: "cancelled" }],
+      ]),
+    };
+    expect(hasFailedDependency(stateCancelled, c)).toBe(true);
+    const stateCompleted = {
+      works: new Map([
+        [a.work_id, { ...a, state: "available" }],
+        [b.work_id, { ...b, state: "completed" }],
+      ]),
+    };
+    expect(hasFailedDependency(stateCompleted, c)).toBe(false);
   });
 });

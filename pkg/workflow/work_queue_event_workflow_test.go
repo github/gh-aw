@@ -16,7 +16,7 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}, PolicyJSON: `{"version":5}`}},
+		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}, PolicyJSON: `{"version":6}`}},
 		WorkflowDir:       dir,
 	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
@@ -27,7 +27,7 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	require.Contains(t, string(content), "work_queue_issue_events.cjs")
 	require.Contains(t, string(content), "github.event.comment.user.type != 'Bot'")
 	require.Contains(t, string(content), `GH_AW_WORKFLOW_ID: "agentic-workqueue"`)
-	require.Contains(t, string(content), `GH_AW_WORK_QUEUE_POLICY: "{\"version\":5}"`)
+	require.Contains(t, string(content), `GH_AW_WORK_QUEUE_POLICY: "{\"version\":6}"`)
 }
 
 func TestGenerateWorkQueueEventWorkflowRemovesWhenIssueMirroringIsUnused(t *testing.T) {
@@ -46,7 +46,7 @@ func TestGenerateWorkQueueEventWorkflowDoesNotSubscribeToWorkerCompletions(t *te
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: `{"version":5}`}},
+		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: `{"version":6}`}},
 		WorkflowDir:       dir,
 	}))
 	_, err := os.Stat(filepath.Join(dir, workQueueEventWorkflowFilename))
