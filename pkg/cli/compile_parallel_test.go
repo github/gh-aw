@@ -159,7 +159,11 @@ func TestCompileParallelReplay(t *testing.T) {
 
 func TestCompileParallelMultiFeatureParity(t *testing.T) {
 	setupGitRepo(t)
-	prependFakeGH(t, "exit 1\n")
+	prependFakeGH(t, `case "$*" in
+  *"/advisories"*) echo '[]' ;;
+  *) exit 1 ;;
+esac
+`)
 	const dir = ".github/workflows"
 	const cache = ".github/aw/actions-lock.json"
 	const copilot = "---\non: workflow_dispatch\nengine: {id: copilot, cooldown: 0}\n"
@@ -188,7 +192,7 @@ engine:
     auth: {secret: CODEX_API_KEY}
 ---
 `)
-	writePackageTestFile(t, dir, "shared/common.md", "---\ntools:\n  bash: [echo]\n---\nShared instructions.\n")
+	writePackageTestFile(t, dir, "shared/common.md", "---\ntools:\n  bash: false\n---\nShared instructions.\n")
 	writePackageTestFile(t, dir, "d-expire.md", copilot+`safe-outputs:
   create-issue:
     expires: 2d
