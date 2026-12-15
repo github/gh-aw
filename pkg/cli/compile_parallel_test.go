@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -153,6 +156,140 @@ func TestCompileParallelReplay(t *testing.T) {
 	assert.Equal(t, string(want), string(got))
 	assert.Equal(t, wantLocks, locks)
 	assert.Equal(t, wantWarnings, warnings)
+}
+
+func TestCompileParallelMultiFeatureParity(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake gh is not supported on Windows")
+	}
+	setupGitRepo(t)
+	prependFakeGH(t, `case "$*" in
+  *"/advisories"*) echo '[]' ;;
+  *) exit 1 ;;
+esac
+`)
+	const dir = ".github/workflows"
+	const cache = ".github/aw/actions-lock.json"
+	const copilot = "---\non: workflow_dispatch\nengine: {id: copilot, cooldown: 0}\n"
+	// The speculative dispatcher sees a push-only lock. Only replay against
+	// the newly emitted target can pass dispatch validation.
+	writePackageTestFile(t, dir, "a-target.lock.yml", "on: push\n")
+	writePackageTestFile(t, dir, "a-target.md", copilot+"imports: [shared/common.md]\n---\nRun.\n")
+	writePackageTestFile(t, dir, "b-dispatch.md", copilot+`safe-outputs:
+  dispatch-workflow:
+    workflows: [a-target]
+---
+Dispatch the target.
+`)
+	writePackageTestFile(t, dir, "c-custom.md", `---
+on: workflow_dispatch
+imports: [shared/engine.md, shared/common.md]
+---
+Run with the imported engine.
+`)
+	writePackageTestFile(t, dir, "shared/engine.md", `---
+engine:
+  cooldown: 0
+  runtime: {id: codex}
+  provider:
+    id: openai
+    auth: {secret: CODEX_API_KEY}
+---
+`)
+	writePackageTestFile(t, dir, "shared/common.md", "---\ntools:\n  bash: false\n---\nShared instructions.\n")
+	writePackageTestFile(t, dir, "d-expire.md", copilot+`safe-outputs:
+  create-issue:
+    expires: 2d
+---
+Create an issue.
+`)
+	writePackageTestFile(t, dir, "orphan.lock.yml", "on: push\n")
+	writePackageTestFile(t, dir, "aw.json", `{"action_pin_prefixes":{"actions/":"mirror/actions-"}}`)
+	writePackageTestFile(t, ".", cache, `{"entries":{
+  "actions/checkout@v4":{"repo":"actions/checkout","version":"v4","sha":"0123456789012345678901234567890123456789"},
+  "unused/action@v1":{"repo":"unused/action","version":"v1","sha":"abcdef0123456789abcdef0123456789abcdef01"}
+}}`)
+
+	// compiled_file contains absolute paths. Restore the entire repository,
+	// including its git state, at the same path for every compilation.
+	repo := filepath.Join(t.TempDir(), "repo")
+	reset := func(t *testing.T) {
+		t.Helper()
+		require.NoError(t, os.RemoveAll(repo))
+		require.NoError(t, os.CopyFS(repo, os.DirFS(".")))
+		t.Chdir(repo)
+	}
+	type snapshot struct {
+		files            map[string]string
+		json             string
+		buffered, direct []string
+		warnings         int
+	}
+	run := func(workers int) snapshot {
+		t.Helper()
+		config := CompileConfig{Workers: workers, JSONOutput: true, Purge: true, Validate: true}
+		var out snapshot
+		t.Run("compile", func(t *testing.T) {
+			reset(t)
+			var err error
+			stdout, stderr := captureOutput(t, func() error {
+				_, err = CompileWorkflows(t.Context(), config)
+				return nil
+			})
+			require.NoError(t, err, "%s\n%s", stdout, stderr)
+			out.json = stdout
+			var results []ValidationResult
+			require.NoError(t, json.Unmarshal([]byte(stdout), &results))
+			require.Len(t, results, 4)
+			for line := range strings.Lines(stderr) {
+				// The purge notice is printed directly, unlike the worker's
+				// pin mappings and multiline safe-update diagnostics.
+				if strings.Contains(line, "Removed orphaned lock file:") {
+					out.direct = append(out.direct, line)
+				} else {
+					out.buffered = append(out.buffered, line)
+				}
+			}
+			slices.Sort(out.direct)
+			require.GreaterOrEqual(t, strings.Count(stderr, "Action pin mapping applied:"), 2, stderr)
+			require.Contains(t, stderr, "safe update mode detected unapproved changes")
+			paths, err := filepath.Glob(filepath.Join(dir, "*.yml"))
+			require.NoError(t, err)
+			out.files = make(map[string]string)
+			for _, path := range append(paths, cache) {
+				data, err := os.ReadFile(path)
+				require.NoError(t, err)
+				out.files[filepath.Base(path)] = string(data)
+			}
+			require.NotContains(t, out.files, "orphan.lock.yml")
+			require.Contains(t, out.files["a-target.lock.yml"], "mirror/actions-checkout@")
+			require.Contains(t, out.files["b-dispatch.lock.yml"], "a-target")
+			require.Contains(t, out.files["c-custom.lock.yml"], "Install Codex CLI")
+			require.NotEmpty(t, out.files["d-expire.lock.yml"])
+			require.NotEmpty(t, out.files["agentics-maintenance.yml"])
+			require.Contains(t, out.files["actions-lock.json"], "actions/checkout@v4")
+			require.NotContains(t, out.files["actions-lock.json"], "unused/action")
+		})
+		// CompileWorkflows doesn't expose the aggregate count in JSON mode.
+		t.Run("warnings", func(t *testing.T) {
+			reset(t)
+			var stats CompilationStats
+			var results []ValidationResult
+			captureOutput(t, func() error {
+				_, err := compileAllFilesInDirectory(t.Context(), config, dir, &stats, &results)
+				return err
+			})
+			require.Positive(t, stats.Warnings)
+			out.warnings = stats.Warnings
+		})
+		return out
+	}
+	serial, parallel := run(1), run(4)
+	assert.Equal(t, serial.json, parallel.json)
+	assert.Equal(t, serial.warnings, parallel.warnings)
+	assert.Equal(t, serial.buffered, parallel.buffered)
+	assert.Equal(t, serial.direct, parallel.direct)
+	assert.Equal(t, serial.files, parallel.files)
 }
 
 func TestCompileParallelReportsInvalidSuppressionOnce(t *testing.T) {
