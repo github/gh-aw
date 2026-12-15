@@ -199,7 +199,7 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 }
 
 func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
-	workflowData := &WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{StructuralDiffs: true}}}
+	workflowData := &WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: true}}}
 
 	images := collectDockerImages(map[string]any{}, workflowData, ActionModeRelease)
 
@@ -490,6 +490,7 @@ func TestCollectDockerImages_DefaultAlpineContainerPinMapping(t *testing.T) {
 // TestResolveGatewayContainerFromMappings verifies that resolveGatewayContainerFromMappings
 // applies the container_pins redirect without discarding the digest.
 func TestResolveGatewayContainerFromMappings(t *testing.T) {
+	resolveGatewayContainerFromMappings := actionPinServices{}.resolveGatewayContainerFromMappings
 	const digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 	t.Run("mapped image preserves digest for gateway", func(t *testing.T) {

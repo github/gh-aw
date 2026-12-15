@@ -67,7 +67,7 @@ func buildCopilotSettingsContent(workflowData *EngineRun) string {
 		},
 	}
 	if workflowData != nil {
-		manager := NewLSPManager(workflowData.Slices.LSP.AgentServers)
+		manager := NewLSPManager(workflowData.effectiveTools().LSP.AgentServers)
 		settings.LSPServers = manager.CopilotLSPServers()
 	}
 	settingsBytes, err := json.Marshal(settings)

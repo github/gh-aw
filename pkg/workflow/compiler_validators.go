@@ -623,7 +623,7 @@ var experimentalFeatureChecks = []struct {
 		return w.SafeOutputs != nil && (w.SafeOutputs.CreateSecurityAdvisory != nil || w.SafeOutputs.AddSecurityAdvisoryComment != nil)
 	}},
 	{"lsp", func(w *WorkflowData) bool {
-		return w.Slices.LSP.Enabled()
+		return w.effectiveTools().LSP.Enabled()
 	}},
 	{"enclaves", func(w *WorkflowData) bool { return hasCloudHypervisorEnclaves(w) }},
 	{"plugins", func(w *WorkflowData) bool { return isPluginsEnabled(w) }},
@@ -747,7 +747,7 @@ func (c *Compiler) validateGitHubToolsAndPermissions(workflowData *WorkflowData,
 
 func (c *Compiler) validateResourcesAndDispatches(workflowData *WorkflowData, markdownPath string) error {
 	workflowLog.Printf("Validating resources field")
-	for _, r := range workflowData.ParsedFrontmatter.Resources {
+	for _, r := range workflowData.Resources {
 		if strings.Contains(r, "${{") {
 			return formatCompilerError(markdownPath, "error",
 				fmt.Sprintf("resources entry %q contains GitHub Actions expression syntax (${{) which is not allowed; use static paths only", r), nil)
@@ -834,7 +834,7 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := c.getThreatDetectionEngineID(workflowData)
-		detectionData := bundledDetectorSetup(workflowData, engineID)
+		detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorPinNotices())
 		detectionData.Model = inheritedDetectionModel(workflowData, engineID)
 		if workflowData.SafeOutputs.ThreatDetection.Model != "" {
 			detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model
@@ -996,7 +996,7 @@ func (c *Compiler) validateThreatDetectionOpenAIWIFEngineAuth(workflowData *Work
 		return nil
 	}
 	engineID := c.getThreatDetectionEngineID(workflowData)
-	detectionData := bundledDetectorSetup(workflowData, engineID)
+	detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorPinNotices())
 	detectionData.Model = inheritedDetectionModel(workflowData, engineID)
 	if workflowData.SafeOutputs.ThreatDetection.Model != "" {
 		detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model

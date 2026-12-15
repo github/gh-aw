@@ -363,7 +363,7 @@ func (c *Compiler) generateStopMCPGateway(yaml *strings.Builder, data *WorkflowD
 
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/stop_mcp_gateway.sh\" \"$GATEWAY_PID\"\n")
-	if data.Slices.LSP.MCPEnabled() {
+	if data.effectiveTools().LSP.MCPEnabled() {
 		yaml.WriteString("      - name: Remove LSP MCP source snapshot\n")
 		yaml.WriteString("        if: always() && steps.capture_lsp_mcp_snapshot.outcome == 'success'\n")
 		yaml.WriteString("        run: rm -f -- \"" + lspMCPSnapshot + "\"\n")
@@ -867,7 +867,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for redaction")
 	c.generateDurableFileStage(yaml, data)
 	redactionSources := yaml.String()
-	if data.Slices.LSP.StructuralDiffs {
+	if data.effectiveTools().LSP.StructuralDiffs {
 		redactionSources += data.Env
 	}
 	c.generateTrackedSecretRedactionStep(yaml, redactionSources, data, true)

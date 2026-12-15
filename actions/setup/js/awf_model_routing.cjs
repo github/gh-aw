@@ -514,6 +514,20 @@ const MAX_ROUTING_SUBAGENT_ROLE_LENGTH = 128;
 const ROUTING_SUBAGENT_ROLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/;
 const ROUTING_SUBAGENT_PROVIDERS = new Set(["copilot", "openai", "anthropic"]);
 
+/** @param {string} model */
+function sizeAliasObjective(model) {
+  switch (model) {
+    case "small":
+      return "economy";
+    case "medium":
+      return "balanced";
+    case "large":
+      return "robust";
+    default:
+      return null;
+  }
+}
+
 /**
  * Report whether `role` is a valid AWF sub-agent role name (1..128 chars, not
  * reserved `main`, matching `^[A-Za-z0-9][A-Za-z0-9_.:/-]*$`).
@@ -1100,8 +1114,13 @@ async function selectSubagentModelFromAWF(options) {
     if (mismatchedProvider) {
       failPreflight(mismatchedProvider, "model_unavailable", `Sub-agent model '${rawConfigured}' names provider '${mismatchedProvider}', but ${options.engine} is provisioned for '${engineProvider}'.`);
     }
-    if (auto && hasAWFRouterBackedSelector(options.reflectData) && env.GH_AW_MODEL_ROUTING_DISABLED !== "1" && ROUTING_SUBAGENT_PROVIDERS.has(engineProvider)) {
-      auto = { ...auto, objective: "auto" };
+    if (hasAWFRouterBackedSelector(options.reflectData) && env.GH_AW_MODEL_ROUTING_DISABLED !== "1" && ROUTING_SUBAGENT_PROVIDERS.has(engineProvider)) {
+      const objective = sizeAliasObjective(rawConfigured);
+      if (auto) {
+        auto = { ...auto, objective: "auto" };
+      } else if (objective && env.GH_AW_ROUTED_SIZE_ALIASES?.split(",").includes(`${options.role}=${rawConfigured}`)) {
+        auto = { configuredModel: rawConfigured, providerPrefix: "", effortOverride: null, objective };
+      }
     }
   }
   if (!auto) {
@@ -1383,6 +1402,7 @@ module.exports = {
   isReservedRouterModelName,
   isValidRoutingSubagentRole,
   ROUTING_SUBAGENT_PROVIDERS,
+  sizeAliasObjective,
   parseAutomaticModelSelector,
   parseRouterModelSelector,
   getAWFMainModelIntent,

@@ -126,6 +126,15 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 	return resolver.ResolveLLMProvider(data), true
 }
 
+// Detector settings used only for validation, installation or logging do not
+// consult the live pin cache, but their mapping notices still belong to the worker.
+func (c *Compiler) detectorPinNotices() actionPinServices {
+	if c.worker == nil {
+		return actionPinServices{}
+	}
+	return actionPinServices{warnings: c.actionPinWarnings, emitWarning: c.worker.emitPinWarning}
+}
+
 // Installation and provider validation need the detector's setup settings,
 // without execution-only mounts or runtime model fallback expressions.
 func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
@@ -347,6 +356,9 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	}
 	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
+	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(data) {
+		return data.EngineConfig.ModelRouting.sizeAlias
+	}
 	// Cross-engine detection uses built-in aliases, not the main engine's alias definitions.
 	if engineID != detectionEngineID && len(data.Slices.ModelPolicy.Aliases[data.Model]) > 0 {
 		return ""

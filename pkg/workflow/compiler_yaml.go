@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -480,11 +481,15 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		}
 	}
 
-	var pinResolver SHAResolver
-	if c.actionResolver != nil {
-		pinResolver = c.actionResolver
+	pins := c.pinServices()
+	pinCtx := &actionpins.PinContext{
+		Mappings: data.ActionPinMappings, PrefixMappings: data.ActionPinPrefixes,
+		Warnings: pins.warnings, EmitWarning: pins.emitWarning,
 	}
-	bodyContent, err = mapPinnedUsesInYAML(bodyContent, data.ActionPinMappings, data.ActionPinPrefixes, c.GetSharedActionPinWarnings(), pinResolver)
+	if pins.resolver != nil {
+		pinCtx.Resolver = pins.resolver
+	}
+	bodyContent, err = mapPinnedUsesWithContext(bodyContent, pinCtx)
 	if err != nil {
 		return "", nil, nil, err
 	}

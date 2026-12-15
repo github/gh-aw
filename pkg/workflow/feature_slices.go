@@ -18,7 +18,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/graders"
-	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
@@ -84,8 +83,6 @@ type FeatureSlices struct {
 	Network network.Config
 
 	Runner runner.Config
-
-	LSP lsp.Resolved
 
 	Commands commands.Config
 

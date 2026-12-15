@@ -172,7 +172,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 		args = append(args, "--allow-tool", constants.MCPScriptsMCPServerID.String())
 	}
 
-	if workflowData.Slices.LSP.MCPEnabled() {
+	if workflowData.effectiveTools().LSP.MCPEnabled() {
 		for _, tool := range lspMCPTools(workflowData) {
 			args = append(args, "--allow-tool", fmt.Sprintf("%s(%s)", lspMCPServerName, tool))
 		}

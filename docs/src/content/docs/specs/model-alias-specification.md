@@ -602,7 +602,8 @@ AWF ships the following builtin aliases. Workflow frontmatter definitions (and i
 | `small` | `mini` |
 | `mini` | `haiku`, `gpt-5-mini`, `gpt-5-nano`, `gemini-flash-lite` |
 | `detection` | `small`, `copilot/gpt-*-luna`, `openai/gpt-*-luna`, `small-agent`, `agent` |
-| `large` | `sonnet`, `gpt-5`, `gemini-pro` |
+| `medium` | `sonnet`, `gpt-6`, `gpt-5-pro`, `gpt-5`, `gemini-pro` |
+| `large` | `sonnet`, `gpt-6`, `gpt-5-pro`, `gpt-5`, `gemini-pro` |
 | `auto` | `copilot/auto`, `large` |
 | `any` | `copilot/*`, `anthropic/*`, `openai/*`, `google/*`, `gemini/*` |
 | `agent` | `sonnet-6x`, `gpt-5.4`, `gpt-5`, `gemini-pro`, `haiku`, `any` |
@@ -612,6 +613,8 @@ AWF ships the following builtin aliases. Workflow frontmatter definitions (and i
 | `gemini` | `agent`, `gemini-pro`, `gemini-flash`, `any` |
 
 Meta-aliases reference other aliases and are resolved recursively. They allow workflow authors to express capability tiers (`mini`, `large`) without committing to a specific vendor.
+
+For eligible main agents and inline sub-agents, a directly authored bare `small`, `medium`, or `large` MUST select `router/economy`, `router/balanced`, or `router/robust`, respectively. These names are not reserved. An imported or local definition of that name, a query parameter, or an indirect reference (including `detection` referencing `small`) MUST retain normal alias resolution. The table above gives the compatibility chains, not constraints on a routed pick.
 
 `detection` is the builtin lightweight threat-detection default. It prefers small models, then Luna-tier models (`gpt-*-luna`), then `small-agent`, then `agent`, so threat detection selects an available model rather than failing when the catalog has no small model. The Luna patterns end at `luna`, so suffixed variants such as `gpt-5.6-luna-utility` do not match; when several Luna generations are available, the highest version wins (for example `gpt-6-luna` over `gpt-5.6-luna`). `mini` and `small` do not include Luna. For detection-phase automatic selection triggers, see [Automatic Model Selection Specification §8.2](/gh-aw/specs/automatic-model-selection-specification/#82-threat-detection).
 
@@ -725,6 +728,7 @@ At compile time, an implementation MUST:
 - **V-MAF-010**: Detect and report all circular alias references using the DFS algorithm described in Section 8.6.1. Compilation MUST be aborted on any detected cycle.
 - **V-MAF-011**: Emit a warning for unrecognized parameter keys (after applying Section 6 known parameters).
 - **V-MAF-012**: Emit a warning when `effort` is attached to a model known not to support extended reasoning.
+- For `engine.fallback-models`, a primary size alias with an unchanged built-in chain resolves within the configured provider. Its other vendor patterns do not request additional providers. Overrides and retry entries remain subject to same-provider validation.
 - **V-MAF-014**: During `engine.fallback-models` validation, treat an unshadowed automatic primary (`auto`, `copilot/auto`, `github-copilot/auto`, with or without query parameters such as `?effort=...`) as belonging to the resolved backend without expanding it through built-in multi-provider chains (such as `large`), and reject any automatic retry entry (`auto` or `<provider>/auto`, with or without query parameters) independently of the built-in alias table.
 
 At runtime, an implementation MUST:

@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 
 	actionpins "github.com/github/gh-aw/pkg/actionpins"
-	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
@@ -86,6 +84,7 @@ type actionPinServices struct {
 	cache                   *ActionCache
 	resolver                *ActionResolver
 	warnings                map[string]bool
+	emitWarning             func(key, line string)
 	recordGeneratedRef      func(string)
 	recordResolutionFailure func(GHAWManifestResolutionFailure)
 	compiledVersion         string
@@ -179,13 +178,13 @@ func (c *Compiler) getActionPin(repo string) string {
 // mapPinnedUsesInYAML covers standalone generators which build action steps
 // without a Compiler or WorkflowData. Only resolved uses references are changed.
 func mapPinnedUsesInYAML(content string, mappings, prefixes map[string]string, warnings map[string]bool, resolver SHAResolver) (string, error) {
-	if len(mappings) == 0 && len(prefixes) == 0 {
+	return mapPinnedUsesWithContext(content, &actionpins.PinContext{Mappings: mappings, PrefixMappings: prefixes, Warnings: warnings, Resolver: resolver})
+}
+
+func mapPinnedUsesWithContext(content string, ctx *actionpins.PinContext) (string, error) {
+	if len(ctx.Mappings) == 0 && len(ctx.PrefixMappings) == 0 {
 		return content, nil
 	}
-	if warnings == nil {
-		warnings = make(map[string]bool)
-	}
-	ctx := &actionpins.PinContext{Mappings: mappings, PrefixMappings: prefixes, Warnings: warnings, Resolver: resolver}
 	var mappingErr error
 	exactMappedStep := false
 	lines := strings.Split(content, "\n")
@@ -353,13 +352,15 @@ func resolveMCPGatewayContainerImageWithPins(image string, data *WorkflowData, p
 // the provided mappings map, preserving the replacement's digest.
 // When mappings is nil or the image is not present in the map, the original
 // image is returned unchanged.
-func resolveGatewayContainerFromMappings(image string, mappings map[string]string) string {
+func (pins actionPinServices) resolveGatewayContainerFromMappings(image string, mappings map[string]string) string {
 	if len(mappings) == 0 {
 		return image
 	}
-	// Build a minimal PinContext with no warning tracking (deduplication occurs
-	// during pre-download collection; here we only need the redirect).
 	ctx := &actionpins.PinContext{ContainerMappings: mappings}
+	// Preserve standalone rendering, but share worker notices with pre-download.
+	if pins.emitWarning != nil {
+		ctx.Warnings, ctx.EmitWarning = pins.warnings, pins.emitWarning
+	}
 	return actionpins.ApplyContainerPinMapping(image, ctx)
 }
 
@@ -566,18 +567,11 @@ func warnIfOutdatedActionVersionWithPins(actionRepo, rawVersion, latestVersion s
 		return
 	}
 
-	// Deduplicate: only emit the warning once per repo@version within this compilation.
 	cacheKey := "outdated:" + actionpins.FormatCacheKey(actionRepo, rawVersion)
-	if pins.warnings != nil {
-		if pins.warnings[cacheKey] {
-			return
-		}
-		pins.warnings[cacheKey] = true
-	}
-
 	warningMsg := fmt.Sprintf("Action %s@%s is outdated; latest available version is %s.\n  Consider upgrading (update the version tag in your workflow file).",
 		actionRepo, rawVersion, latestVersion)
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+	ctx := actionpins.PinContext{Warnings: pins.warnings, EmitWarning: pins.emitWarning}
+	ctx.WarnOnce(cacheKey, warningMsg)
 	actionPinsLog.Printf("Outdated action version detected: %s@%s (latest: %s)", actionRepo, rawVersion, latestVersion)
 }
 

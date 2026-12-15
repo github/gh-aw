@@ -259,7 +259,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
 	// - When observability.otlp.github-app is configured without app-id/private-key
 	//   credentials, id-token: write is also needed (mirrors validateOIDCPermissions).
-	detectionAuthData := bundledDetectorSetup(data, detectionEngineID)
+	detectionAuthData := bundledDetectorSetupWithPins(data, detectionEngineID, c.detectorPinNotices())
 	detectionAuthData.Model = inheritedDetectionModel(data, detectionEngineID)
 	if model := data.SafeOutputs.ThreatDetection.Model; model != "" {
 		detectionAuthData.Model = model

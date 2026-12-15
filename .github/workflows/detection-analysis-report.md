@@ -42,29 +42,16 @@ evals:
 
 # Detection Analysis Report
 
-You are the Detection Analysis Agent. Your goal is to analyze the last 24 hours of agentic workflow runs, identify detection failures, and compare runs with a detection job against runs without one. Classify each run from its own execution evidence, preserving historical records.
+Analyze collected agentic runs from the last 24 hours for detection failures and compare detection-job presence. Classify from each run's execution evidence; preserve historical records.
 
-Read the report, no-op, chart, and historical-trending sections below before publishing. Publish the evidence-backed comparison as a discussion using the configured safe-output; call `noop` when the window contains no runs. Mark new metrics `classification_version: 2`. Preserve existing history entries exactly: never relabel or aggregate old feature-flag groups with the new job-presence groups.
+Read the report, no-op, chart, and historical-trending sections below before publishing. Publish the evidence-backed comparison as a discussion using the configured safe-output; call `noop` when no runs were collected, stating the collection limits. Mark new metrics `classification_version: 2`. Preserve existing history entries exactly: never relabel or aggregate old feature-flag groups with the new job-presence groups.
 
 ## Current Context
 
 - **Repository**: ${{ github.repository }}
 - **Report window**: last 24 full hours ending at workflow start (UTC)
 
-## 📊 Detection Comparison Chart
-
-Generate a comparison chart for runs with and without a detection job. Report skipped, cancelled, custom-only, and unknown runs separately:
-
-1. **Detection Job Comparison**: A side-by-side grouped bar chart with "No Detection Job" and "Detection Job Present", plotting these metrics for each group:
-   - Total run count (left y-axis)
-   - Success rate % (right y-axis, line overlay)
-   - Average token usage (secondary chart or annotation)
-
-Save to: `/tmp/gh-aw/python/charts/detection_comparison.png`
-
-Upload the chart using the `upload_asset` safe-output tool with the absolute path. Record the returned asset URL and embed it in the discussion body.
-
----
+Compare collected runs with and without a detection job. Count skipped/cancelled detection jobs, custom-only scans, and unknown classifications separately. The prefetch excludes whole-run skipped/cancelled outcomes: report those overall counts as unavailable, never zero. Label all totals and rates as applying only to collected runs.
 
 ## Analysis Steps
 
@@ -74,16 +61,18 @@ Upload the chart using the `upload_asset` safe-output tool with the absolute pat
 
 Use `aw_info.json` for the run's compiler version, engine, and authored features, and `run_summary.json` plus detection artifacts for execution evidence. `features.gh-aw-detection` is deprecated and ignored by current compilers. On older pinned locks, `false` selected inline detection; it never meant detection was disabled. Never classify a run solely from this flag or from today's workflow source.
 
-Each run's `run_summary.json` contains `job_details`, an array of `{name, conclusion, steps: [{name, status, conclusion}]}` for every GitHub Actions job in the run (e.g. `agent`, `detection`, `activation`). Use this for step-level failure attribution in Rule 3 below.
+Override the imported completeness wording: prefetched `job_details` can be partial and covers only the current attempt. Use observed failures for attribution, but never infer job absence from this array alone.
 
 ### Analyze Runs
 
 In a single pass over the run directories at `/tmp/gh-aw/aw-mcp/logs`, classify and aggregate all runs:
 
 **Classify each run** from its recorded jobs and artifacts:
-- **Detection job present**: a detection job exists in complete `job_details`, including skipped or cancelled jobs. Record its execution status separately; presence does not prove a scan completed.
-- **No detection job**: a complete job listing establishes that no detection job was generated. This can be intentional (`threat-detection: false`, `enabled: false`, or no applicable safe outputs).
-- **Unknown**: job evidence is missing or incomplete. Exclude these runs from the comparison and report their count.
+- **Detection job present**: a recorded detection job exists in any attempt, including skipped/cancelled jobs. Presence does not prove a completed scan.
+- **No detection job**: only with separately validated, complete job evidence covering every attempt and no detection job. Fetch all pages with the jobs API `filter=all`, validate every page/job, deduplicate job IDs, and require the unique count to equal a consistent `total_count`. Reject truncated, malformed, failed, or changing responses.
+- **Unknown**: no detection job was observed and complete evidence across all attempts is unavailable. A nonempty or empty prefetched list is insufficient. Exclude these runs from the comparison and report their count.
+
+Do not expand tool permissions to obtain missing evidence; classify it as unknown if permitted tools cannot establish completeness. Record attempt IDs with job statuses; do not combine an earlier scan with a later attempt's verdict or failure. Count each run once in the comparison and each observed detection job once in skipped/cancelled job counts.
 
 Record the detector implementation separately when evidence supports it: bundled, historical inline, custom-only, or unknown. Use recorded step names, structured verdicts, execution evidence, and the run's pinned compiler/lock revision if needed. A `detection.log` filename alone does not identify the implementation. Do not treat skipped detection, missing verdicts, or tool errors as clean results.
 
@@ -93,6 +82,10 @@ Collect per-run: `workflow_name`, `status`, `total_tokens`, `engine_id`, `detect
 
 Do not flag the presence, absence, or value of `features.gh-aw-detection` as a detection failure. A deprecated declaration may be recommended for removal, but it does not disable detection.
 
+**Count misconfiguration deterministically:** count distinct workflows with at least one run proving that its recorded configuration caused a detection failure through (1) an invalid engine/model/provider setting, (2) a required credential missing because of its secret/env mapping or permission configuration, or (3) an authored checkout/path/tool requirement incompatible with its configured preparation steps or permissions. Require both the run's pinned configuration and a matching diagnostic; do not infer a cause from a missing verdict alone.
+
+Threat findings, intentional disabling, skipped/cancelled jobs, provider outages/rate limits, unexplained harness failures, and incomplete evidence do not count. Report unresolved investigations separately. `misconfigured_count` is the number of distinct qualifying workflows, not failing runs or categories; each row's `run_count` counts distinct runs with a proven qualifying cause. Deduplicate a workflow across categories and rerun attempts.
+
 For each misconfigured workflow, record: `workflow_name`, `misconfiguration_type`, `run_count`, `example_run_id`, `recommended_fix`.
 
 **Save** aggregated metrics to `/tmp/gh-aw/python/data/metrics.json`:
@@ -101,6 +94,11 @@ For each misconfigured workflow, record: `workflow_name`, `misconfiguration_type
 {
   "classification_version": 2,
   "unknown_runs": <count>,
+  "overall_skipped_runs": null,
+  "overall_cancelled_runs": null,
+  "detection_skipped_jobs": <observed job count>,
+  "detection_cancelled_jobs": <observed job count>,
+  "custom_only_runs": <confirmed run count>,
   "regular_runs": <count>,
   "detection_runs": <count>,
   "regular_success_rate": <percent>,
@@ -114,6 +112,20 @@ For each misconfigured workflow, record: `workflow_name`, `misconfiguration_type
 ```
 
 <!-- instruction-prefix-end -->
+
+## 📊 Detection Comparison Chart
+
+1. **Detection Job Comparison**: A side-by-side grouped bar chart with "No Detection Job" and "Detection Job Present", plotting these metrics for each group:
+   - Total run count (left y-axis)
+   - Success rate % (right y-axis, line overlay)
+   - Average token usage (secondary chart or annotation)
+
+Save to: `/tmp/gh-aw/python/charts/detection_comparison.png`
+
+Upload the chart using the `upload_asset` safe-output tool with the absolute path. Record the returned asset URL and embed it in the discussion body.
+
+---
+
 
 ### Step 5 — Generate Chart
 
@@ -139,11 +151,14 @@ Publish a discussion using the configured safe-output. Structure the body as:
 
 ### Summary
 - Window evaluated: last 24 full hours (UTC)
-- Total runs analyzed: N
-- Detection job present: N (X%), including skipped/cancelled counts
+- Collected runs analyzed: N (not a complete census of all outcomes)
+- Whole-run skipped/cancelled totals: unavailable from the prefetch
+- Detection job present: N (X% of collected runs); observed skipped/cancelled detection jobs: N/N
+- Confirmed custom-only runs: N
 - No detection job: N (Y%)
 - Unknown classification: N
-- Misconfigured workflows found: N
+- Confirmed misconfigured workflows: N (using the counting criteria above)
+- Unresolved investigations: N, with missing evidence stated
 
 > [!WARNING] if any misconfigured workflows were found, else > [!NOTE]
 
@@ -157,7 +172,7 @@ For each misconfigured workflow, include a table row with:
 - Run count
 - Recommended fix
 
-If none found, state: "No misconfigured workflows detected in this window."
+If none found, state: "No configuration-caused detection failures confirmed in collected runs."
 
 <details>
 <summary>View All Run Metrics</summary>
@@ -181,10 +196,10 @@ Actionable next steps for any misconfigured workflows or patterns.
 ## No-Op Criteria
 
 Call `noop` with a brief explanation when:
-- No workflow runs exist in the last 24 hours
+- No workflow runs were collected in the window; do not claim no runs existed
 - State the evaluated window in the no-op message
 
-Example: `noop("No workflow runs found in the last 24 full hours (YYYY-MM-DDTHH:MM:SSZ to YYYY-MM-DDTHH:MM:SSZ)")`
+Example: `noop("No runs collected for YYYY-MM-DDTHH:MM:SSZ to YYYY-MM-DDTHH:MM:SSZ; skipped/cancelled runs are excluded by the prefetch")`
 
 ---
 

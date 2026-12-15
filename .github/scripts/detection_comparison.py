@@ -85,8 +85,8 @@ def main() -> None:
 
     ax1.set_xticks(x)
     ax1.set_xticklabels(["No Detection Job", "Detection Job Present"], fontsize=12)
-    ax1.set_ylabel("Run Count", fontsize=12)
-    ax1.set_title("Detection Job Comparison — Last 24h", fontsize=14, fontweight="bold")
+    ax1.set_ylabel("Collected Run Count", fontsize=12)
+    ax1.set_title("Detection Jobs — Collected Runs (Last 24h)", fontsize=14, fontweight="bold")
     ax2.set_ylabel("Success Rate (%)", fontsize=12)
     ax2.set_ylim(0, 110)
 

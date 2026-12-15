@@ -32,9 +32,8 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 			var source map[string]any
 			require.NoError(t, yaml.Unmarshal([]byte(tc.on), &source))
 			data := &WorkflowData{
-				Triggers:          summarizeTriggers(source),
-				Slices:            FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tc.roles, Bots: []string{"trusted[bot]"}}},
-				ParsedFrontmatter: &FrontmatterConfig{},
+				Triggers: summarizeTriggers(source),
+				Slices:   FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tc.roles, Bots: []string{"trusted[bot]"}}},
 			}
 			data.Triggers.YAML = tc.on
 			compiler := NewCompiler()
@@ -102,7 +101,7 @@ func TestDryRunWorkflowDispatchPreservesTriggers(t *testing.T) {
 `,
 	} {
 		t.Run(source, func(t *testing.T) {
-			data := &WorkflowData{Triggers: TriggerSummary{YAML: source}, ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{Triggers: TriggerSummary{YAML: source}}
 			var before struct{ On map[string]any }
 			require.NoError(t, yaml.Unmarshal([]byte(source), &before))
 			require.NoError(t, prepareDryRunWorkflowDispatch(data))

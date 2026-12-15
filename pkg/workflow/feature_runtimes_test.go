@@ -105,6 +105,9 @@ func TestDecodeMainRuntimes(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "22", cfg.Entries["node"].Version)
 		assert.Equal(t, 22, fm["runtimes"].(map[string]any)["node"].(map[string]any)["version"])
+		core, err := ParseFrontmatterConfig(fm)
+		require.NoError(t, err)
+		assert.NotContains(t, core.ToMap(), runtimes.FieldName)
 	})
 }
 
@@ -152,7 +155,6 @@ Test workflow body.
 	assert.NotContains(t, data.Slices.Runtimes.Main, "node")
 
 	assert.Equal(t, "22", resolveNodeSetupVersion(data))
-	assert.NotContains(t, data.ParsedFrontmatter.ToMap(), runtimes.FieldName)
 }
 
 func TestParseWorkflowFile_RuntimesRelaxedExternalMarkdownImport(t *testing.T) {

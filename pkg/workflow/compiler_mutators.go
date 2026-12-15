@@ -251,7 +251,7 @@ func (c *Compiler) GetExperimentalWarningCount() int {
 }
 
 func (c *Compiler) recordLowSeverityWarning(path, message string) {
-	c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
+	c.recordDiagnostic(CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
 	c.warningCount++
 	c.lowSeverityWarnings++
 }
@@ -451,7 +451,7 @@ func (c *Compiler) pinServices() actionPinServices {
 	if c.actionPinWarnings == nil {
 		c.actionPinWarnings = make(map[string]bool)
 	}
-	return actionPinServices{
+	services := actionPinServices{
 		ctx:                     c.requestContext(),
 		cache:                   c.actionCache,
 		resolver:                c.actionResolver,
@@ -461,4 +461,8 @@ func (c *Compiler) pinServices() actionPinServices {
 		compiledVersion:         c.compiledVersionForEmission(),
 		allowedDomains:          c.cachedAllowedDomains,
 	}
+	if c.worker != nil {
+		services.emitWarning = c.worker.emitPinWarning
+	}
+	return services
 }

@@ -16,7 +16,7 @@ func HasMCPServers(input engineInput) bool {
 	if workflowData == nil {
 		return false
 	}
-	if usesWebFetchMCP(workflowData) || workflowData.Slices.LSP.MCPEnabled() || cacheMemoryNeedsMCPBootstrap(workflowData) ||
+	if usesWebFetchMCP(workflowData) || workflowData.effectiveTools().LSP.MCPEnabled() || cacheMemoryNeedsMCPBootstrap(workflowData) ||
 		workflowData.safeOutputsEnabled || workflowData.Slices.MCPScripts.Enabled() {
 		return true
 	}
