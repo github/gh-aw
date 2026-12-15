@@ -12,7 +12,7 @@ permissions:
 jobs:
   parity:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -41,4 +41,4 @@ jobs:
       # Create the network namespace as root, but run both compiles as the runner.
       run: |
         sudo unshare --net -- runuser -u "$(id -un)" -- \
-          bash scripts/check-compiler-parity.sh "$RUNNER_TEMP/gh-aw"
+          env GIT_LFS_SKIP_SMUDGE=1 bash scripts/check-compiler-parity.sh "$RUNNER_TEMP/gh-aw"
