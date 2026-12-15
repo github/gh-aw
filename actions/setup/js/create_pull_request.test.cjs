@@ -83,8 +83,10 @@ beforeEach(() => {
   cleanupCanonicalTransports();
   ensureDefaultDisclosureHeaderPrompt();
   process.env.GH_AW_PROMPTS_DIR = promptsSourceDir;
+  vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("a".repeat(40));
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanupCanonicalTransports();
 });
 
@@ -555,7 +557,7 @@ describe("create_pull_request - auto-merge configuration", () => {
     const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(pushedCommitSha);
     try {
       const { main } = require("./create_pull_request.cjs");
-      const handler = await main({ allow_empty: true });
+      const handler = await main({ allow_empty: true, signed_commits: pushedCommitSha !== undefined });
       const result = await handler({ title: "Test PR", body: "Test body" }, {});
       expect(result).toMatchObject({ success: true, revision_status: "unavailable" });
       expect(result).not.toHaveProperty("head_sha");
@@ -4177,21 +4179,29 @@ describe("create_pull_request - patch apply fallback to original base commit", (
     }
   });
 
-  it("does not create a PR when an absent branch has no signed commits to publish", async () => {
+  it.each([true, false])("does not create a PR when an absent branch has no signed commits to publish (preserve name: %s)", async preserveBranchName => {
+    vi.useFakeTimers();
     global.exec = {
       exec: vi.fn().mockResolvedValue(0),
       getExecOutput: vi.fn().mockResolvedValue({ exitCode: 0, stdout: "", stderr: "" }),
     };
-    const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(undefined);
+    const push = vi
+      .spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits")
+      .mockRejectedValueOnce(new Error("Unable to determine if workflow can be created or updated due to timeout; `workflows` scope may be required."))
+      .mockResolvedValue(undefined);
     try {
       const { main } = require("./create_pull_request.cjs");
-      const handler = await main({ preserve_branch_name: true, fallback_as_issue: false });
-      const result = await handler({ title: "Test PR", branch: "preserve-me" }, {});
-      expect(push).toHaveBeenCalledWith(expect.objectContaining({ requireAbsentBranch: true }));
+      const handler = await main({ preserve_branch_name: preserveBranchName, fallback_as_issue: false });
+      const result = await runRetryTimers(handler({ title: "Test PR", branch: "preserve-me" }, {}));
+      expect(push.mock.calls.map(([options]) => [options.expectedRemoteHead, options.requireAbsentBranch])).toEqual([
+        [undefined, true],
+        [undefined, true],
+      ]);
       expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining("No commits were published") });
       expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
     } finally {
       push.mockRestore();
+      vi.useRealTimers();
     }
   });
 
