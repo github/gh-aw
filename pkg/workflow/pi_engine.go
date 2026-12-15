@@ -706,11 +706,7 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *EngineRun, profile universa
 		piLog.Printf("Pi: setting PI_CODING_AGENT_DIR for models.json gateway config")
 	}
 	env["GH_AW_PHASE"] = workflowRunPhase(workflowData)
-	if IsRelease() {
-		env["GH_AW_VERSION"] = GetVersion()
-	} else {
-		env["GH_AW_VERSION"] = "dev"
-	}
+	env["GH_AW_VERSION"] = workflowData.emittedVersion()
 	if firewallEnabled {
 		maps.Copy(env, getGitIdentityEnvVars())
 		env["AWF_REFLECT_ENABLED"] = "1"

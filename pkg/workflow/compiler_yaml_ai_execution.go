@@ -135,55 +135,6 @@ func injectComponentExecutionStarted(step GitHubActionStep, component, filePath 
 	return injected
 }
 
-// enforceEngineExecutionStepName rewrites the "- name:" line of an evals or detection
-// engine execution step so the name satisfies constants.IsEngineExecutionStepName.
-// gh aw audit relies on that contract to find the step, because the jobs API does
-// not expose step ids. A blank name falls back to "Execute <engine display name or id>".
-func enforceEngineExecutionStepName(step GitHubActionStep, engine CodingAgentEngine) GitHubActionStep {
-	for i, line := range step {
-		indent, name, found := strings.Cut(line, "- name: ")
-		if !found || strings.TrimSpace(indent) != "" {
-			continue
-		}
-		quote := ""
-		for _, q := range []string{`"`, "'"} {
-			if inner, ok := strings.CutPrefix(name, q); ok {
-				if unquoted, ok := strings.CutSuffix(inner, q); ok {
-					quote, name = q, unquoted
-					break
-				}
-			}
-		}
-		if constants.IsEngineExecutionStepName(name) {
-			return step
-		}
-		nameLine := indent + "- name: " + quote + constants.EngineExecutionStepName(name) + quote
-		if strings.TrimSpace(name) == "" {
-			fallback := constants.EngineExecutionStepName(engineExecutionStepFallbackName(engine))
-			nameLine = fmt.Sprintf("%s- name: %q", indent, fallback)
-		}
-		rewritten := make(GitHubActionStep, 0, len(step))
-		rewritten = append(rewritten, step[:i]...)
-		rewritten = append(rewritten, nameLine)
-		return append(rewritten, step[i+1:]...)
-	}
-	return step
-}
-
-// engineExecutionStepFallbackName returns the engine's display name, else its id,
-// else "engine", for engine execution steps that have no name.
-func engineExecutionStepFallbackName(engine CodingAgentEngine) string {
-	if engine != nil {
-		if name := strings.TrimSpace(engine.GetDisplayName()); name != "" {
-			return name
-		}
-		if id := strings.TrimSpace(engine.GetID()); id != "" {
-			return id
-		}
-	}
-	return "engine"
-}
-
 // generateEngineExecutionSteps generates the GitHub Actions steps for executing the AI engine
 func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, logFile string) {
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
@@ -718,12 +669,12 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) {
-		generateRestoreInlineSubAgentsStep(yaml, data, c.engineRegistry, c.actionCache)
+		c.generateRestoreInlineSubAgentsStep(yaml, data)
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) || data.Slices.Skills.Enabled() {
-		generateRestoreInlineSkillsStep(yaml, data, c.engineRegistry)
+		c.generateRestoreInlineSkillsStep(yaml, data)
 	}
 
 	// Add pre-agent-steps (if any) after base-branch restore but before MCP setup.

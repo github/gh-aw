@@ -76,6 +76,7 @@ func createAndConfigureCompiler(config CompileConfig, count int) *workflow.Compi
 		ForceRefreshActionPins: config.ForceRefreshActionPins, Approve: config.Approve,
 		RequireDocker: config.ValidateImages, GHESCompat: config.GHESCompat,
 		ActionMode: compileActionMode(config.ActionMode, config.ActionTag), ActionTag: config.ActionTag, ActionsRepo: config.ActionsRepo,
+		DefaultGHHost: &config.defaultGHHost,
 	}
 	if config.TrialMode {
 		o.TrialLogicalRepoSlug = config.TrialLogicalRepoSlug

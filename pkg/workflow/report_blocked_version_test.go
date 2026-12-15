@@ -73,10 +73,10 @@ Test workflow for blocked-version reporting explicitly enabled.
 			testFile := filepath.Join(tmpDir, "test-workflow.md")
 			require.NoError(t, os.WriteFile(testFile, []byte(tt.workflowMD), 0644), "Should write workflow file")
 
+			originalIsRelease := IsRelease()
+			SetIsRelease(true)
+			t.Cleanup(func() { SetIsRelease(originalIsRelease) })
 			compiler := NewCompiler(WithVersion("v1.2.3"))
-			originalIsRelease := isReleaseBuild
-			isReleaseBuild = true
-			t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 			err := compiler.CompileWorkflow(testFile)
 			require.NoError(t, err, "Workflow should compile without errors")

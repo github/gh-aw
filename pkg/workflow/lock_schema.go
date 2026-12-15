@@ -118,6 +118,10 @@ type LockHashInfo struct {
 // GenerateLockMetadata creates a LockMetadata struct for embedding in lock files
 // For release builds, the compiler version is included in the metadata
 func GenerateLockMetadata(hashInfo LockHashInfo, stopTime string, strict bool, agentInfo AgentMetadataInfo) *LockMetadata {
+	return defaultCompilerBuild().lockMetadata(hashInfo, stopTime, strict, agentInfo)
+}
+
+func (b compilerBuild) lockMetadata(hashInfo LockHashInfo, stopTime string, strict bool, agentInfo AgentMetadataInfo) *LockMetadata {
 	lockSchemaLog.Printf("Generating lock metadata: schema=%s, strict=%t, hasStopTime=%t, hasBodyHash=%t", LockSchemaV4, strict, stopTime != "", hashInfo.BodyHash != "")
 
 	metadata := &LockMetadata{
@@ -130,8 +134,8 @@ func GenerateLockMetadata(hashInfo LockHashInfo, stopTime string, strict bool, a
 	}
 
 	// Include compiler version only for release builds
-	if IsRelease() {
-		metadata.CompilerVersion = GetVersion()
+	if b.release {
+		metadata.CompilerVersion = b.version
 		lockSchemaLog.Printf("Including compiler version in lock metadata: %s", metadata.CompilerVersion)
 	}
 

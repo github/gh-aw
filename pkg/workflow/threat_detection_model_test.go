@@ -69,7 +69,7 @@ func TestDetectionModelOverridePrecedence(t *testing.T) {
 						},
 					}
 					for name, build := range map[string]func(*WorkflowData) []string{
-						"inline":   compiler.buildDetectionEngineExecutionStep,
+
 						"external": compiler.buildExternalDetectorExecutionStep,
 					} {
 						t.Run(name, func(t *testing.T) {

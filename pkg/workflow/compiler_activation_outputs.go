@@ -203,11 +203,11 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	}
 	// Include the engine-specific sub-agent staging directory only when inline agents are enabled.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), ctx.data) {
-		subAgentDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "agents")
+		subAgentDir := path.Join(c.engineConfigBaseDir(engineID), "agents")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("            /tmp/gh-aw/%s\n", subAgentDir))
 	}
 	if skillInventoryEnabled {
-		skillDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "skills")
+		skillDir := path.Join(c.engineConfigBaseDir(engineID), "skills")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("            /tmp/gh-aw/%s\n", skillDir))
 		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/skill_inventory.json\n")
 	}
@@ -222,7 +222,7 @@ func hasSkillInventory(data *WorkflowData, useSamples ...bool) bool {
 }
 
 func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContext, engineID string) {
-	skillDir := path.Join(engineConfigBaseDirForRegistry(c.engineRegistry, engineID), "skills")
+	skillDir := path.Join(c.engineConfigBaseDir(engineID), "skills")
 	ctx.steps = append(ctx.steps,
 		"      - name: Inventory installed skills\n",
 		"        if: success() || failure()\n",

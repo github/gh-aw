@@ -86,3 +86,27 @@ func TestRepositoryFeaturesCacheKeyIncludesHost(t *testing.T) {
 		t.Fatal("repository feature cache keys must differ across hosts")
 	}
 }
+
+func TestCompilerRepositoryFeaturesUseInstanceHost(t *testing.T) {
+	t.Setenv("GH_REPO", "owner/repo")
+	t.Setenv("GH_HOST", "")
+	for _, host := range []string{"github.example.com", "github.com"} {
+		c := NewCompiler(WithDefaultGHHost(host))
+		repo, err := c.currentRepositoryDetails()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if repo.name != "owner/repo" || repo.host != host {
+			t.Fatalf("repository = %#v, want owner/repo on %s", repo, host)
+		}
+	}
+	t.Setenv("GH_REPO", "github.example.com/owner/repo")
+	t.Setenv("GH_HOST", "github.com")
+	repo, err := NewCompiler().currentRepositoryDetails()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.host != "github.example.com" {
+		t.Fatalf("repository = %#v, want explicit repository host", repo)
+	}
+}

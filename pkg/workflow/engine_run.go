@@ -25,10 +25,12 @@ import (
 type EngineRun struct {
 	diagnosticSink
 	phase                          string
+	compiledVersion                string
 	Name                           string
 	WorkflowID                     string
 	EngineConfig                   *EngineConfig
 	engineDefinition               *EngineDefinition
+	engineRegistry                 *EngineRegistry
 	Model                          string
 	PromptPath                     string
 	Slices                         engineRunSlices
@@ -105,6 +107,34 @@ func engineSettings(input engineInput) *EngineRun {
 
 func (run *EngineRun) engineSettings() *EngineRun { return run }
 
+func (run *EngineRun) resolvedRuntime() CodingAgentEngine {
+	if run == nil {
+		return nil
+	}
+	id := ResolveEngineID(run)
+	if run.engineRegistry == nil {
+		return builtinEngine(id)
+	}
+	if run.engineDefinition != nil && run.engineDefinition.RuntimeID != "" {
+		id = run.engineDefinition.RuntimeID
+	}
+	if id == "" {
+		return nil
+	}
+	engine, err := run.engineRegistry.GetEngine(id)
+	if err != nil {
+		engine, _ = run.engineRegistry.GetEngineByPrefix(id)
+	}
+	return engine
+}
+
+func (run *EngineRun) emittedVersion() string {
+	if run != nil && run.compiledVersion != "" {
+		return run.compiledVersion
+	}
+	return defaultCompilerBuild().emittedVersion()
+}
+
 func (run *EngineRun) engineVisibleTools() map[string]any {
 	return run.effectiveTools().engineVisibleTools(run.Slices.WorkQueue.Enabled())
 }
@@ -136,6 +166,9 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkQueue: s.WorkQueue,
 		},
 	}
+	if data.engineCatalog != nil {
+		run.engineRegistry = data.engineCatalog.registry
+	}
 	run.Slices.ModelPolicy.AdaptiveRouting = adaptiveRoutingActive(data)
 	if expr := s.Budgets.EffectiveCreditExpression(); expr != "" {
 		run.creditExpression = expr
@@ -155,6 +188,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 	}
 	run.diagnosticSink = pins.diagnosticSink
 	run.agentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
+	run.compiledVersion = pins.compiledVersion
 	if pins.allowedDomains != nil {
 		if domains, ok := pins.allowedDomains(data); ok {
 			run.allowedDomains = &domains
@@ -197,26 +231,18 @@ func (run *EngineRun) effectiveTools() *Tools {
 	return &Tools{}
 }
 
-type detectionPath int
-
-const (
-	inlineDetection detectionPath = iota
-	bundledDetection
-)
-
 // newDetectionEngineRun selects execution policy independently of the main
 // agent. In particular, neither its tool grants nor its MCP servers are inputs.
-func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, path detectionPath) *EngineRun {
+func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine) *EngineRun {
 	id := engine.GetID()
-	run := newDetectorSetup(data, id, path, c.pinServices())
-	if path == bundledDetection {
-		hasDetectorEnv := run.EngineConfig.Env != nil
-		configureBundledDetector(data, run)
-		// Gemini's detector-only execution allowlist includes both installation bindings.
-		if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(data)) == 0 {
-			run.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
-		}
+	run := newDetectorSetup(data, id, c.pinServices())
+	hasDetectorEnv := run.EngineConfig.Env != nil
+	configureBundledDetector(data, run)
+	// Gemini's detector-only execution allowlist includes both installation bindings.
+	if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(data)) == 0 {
+		run.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
 	}
+
 	run.Model = resolveThreatDetectionModel(data, id, engine)
 	originalID := ResolveEngineID(data)
 	if so := data.SafeOutputs; so != nil && so.ThreatDetection != nil {
@@ -224,16 +250,12 @@ func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentE
 			originalID = override.ID
 		}
 	}
-	if originalID == "pi" && (path == inlineDetection || id != "pi") {
+	if originalID == "pi" && id != "pi" {
 		run.Model = extractPiModelID(run.Model)
 	}
 
 	run.Slices.Network.ExplicitlyDefined = true
 	run.Slices.Network.Blocked = slices.Clone(data.Slices.Network.Blocked)
-	run.PromptPath = constants.AwPromptsFile
-	if path == inlineDetection {
-		return run
-	}
 
 	c.resolveDetectorVersion(data, run.EngineConfig)
 	run.PromptPath = constants.ThreatDetectionInputDir
@@ -268,6 +290,7 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	run := &EngineRun{
 		diagnosticSink:       pins.diagnosticSink,
 		phase:                runPhaseDetection,
+		compiledVersion:      pins.compiledVersion,
 		EngineConfig:         &EngineConfig{ID: id},
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
@@ -302,14 +325,9 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	return run
 }
 
-func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins actionPinServices) *EngineRun {
+func newDetectorSetup(data *WorkflowData, id string, pins actionPinServices) *EngineRun {
 	run := newDetectionBase(data, id, pins)
-	var config *EngineConfig
-	if path == bundledDetection {
-		config = bundledDetectorConfig(data, id)
-	} else {
-		config = resolveExternalDetectorEngineConfig(data, id)
-	}
+	config := bundledDetectorConfig(data, id)
 	run.EngineConfig = config
 	config.Env = mergeThreatDetectionEngineEnv(data, id, config.Env)
 	if config.HarnessMaxRetries == "" {
@@ -317,15 +335,6 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	}
 	run.Slices.Budgets = buildDetectionBudgets(data)
 	run.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"*"}}}
-	if path == inlineDetection {
-		retries := config.HarnessMaxRetries
-		resetDetectionEngineTaskSettings(config)
-		config.HarnessMaxRetries = retries
-		if config.APITarget == "" && data.EngineConfig != nil && ResolveEngineID(data) == id {
-			config.APITarget = data.EngineConfig.APITarget
-		}
-		return run
-	}
 
 	if id == "gemini" {
 		run.Tools.Edit = &EditToolConfig{object: true}

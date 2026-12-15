@@ -25,8 +25,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 
 	// When the engine is explicitly disabled and there are no custom steps,
 	// there is nothing to run in the detection job — skip it entirely.
-	// The detection job would only create an empty detection.log and the parser
-	// would correctly fail with "No THREAT_DETECTION_RESULT found".
+	// No scanner could produce a verdict in this configuration.
 	if !IsDetectionJobEnabled(data.SafeOutputs) {
 		threatLog.Print("Threat detection engine disabled with no custom steps, skipping detection job")
 		return nil, nil
@@ -70,17 +69,15 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		if model == "" || (!isExpression(model) && ((qualified && (provider == "" || name == "")) || (!qualified && providerPrefix == ""))) {
 			return nil, fmt.Errorf("imported detection engine %q requires a provider-qualified model in safe-outputs.threat-detection.model or engine.models.default", detectionEngineID)
 		}
-		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			detectionData := c.externalDetectorSetupData(data, detectionEngineID)
-			if imported.behavior() == nil || imported.behavior().Execution == nil || imported.behavior().Execution.CommandName == "" {
-				return nil, fmt.Errorf("imported detection engine %q requires behaviors.execution.command-name", detectionEngineID)
-			}
-			prerequisiteJobs, err := detectorPrerequisiteJobs(data.enginePrerequisites[detectionEngineID], detectionData.EngineConfig.Version, data.Jobs, needs)
-			if err != nil {
-				return nil, fmt.Errorf("imported detection engine %q prerequisites: %w", detectionEngineID, err)
-			}
-			needs = append(needs, prerequisiteJobs...)
+		detectionData := c.externalDetectorSetupData(data, detectionEngineID)
+		if imported.behavior() == nil || imported.behavior().Execution == nil || imported.behavior().Execution.CommandName == "" {
+			return nil, fmt.Errorf("imported detection engine %q requires behaviors.execution.command-name", detectionEngineID)
 		}
+		prerequisiteJobs, err := detectorPrerequisiteJobs(data.enginePrerequisites[detectionEngineID], detectionData.EngineConfig.Version, data.Jobs, needs)
+		if err != nil {
+			return nil, fmt.Errorf("imported detection engine %q prerequisites: %w", detectionEngineID, err)
+		}
+		needs = append(needs, prerequisiteJobs...)
 	}
 
 	var steps []string

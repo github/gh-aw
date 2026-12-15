@@ -502,88 +502,6 @@ func (c *Compiler) emitSandboxRuntimeWarnings(workflowData *WorkflowData, markdo
 	}
 }
 
-func (c *Compiler) emitPiThreatDetectionAuthWarning(workflowData *WorkflowData, markdownPath string) {
-	if !c.shouldEmitPiThreatDetectionAuthWarning(workflowData) {
-		return
-	}
-	message := `Threat detection for engine: pi runs on the GitHub Copilot CLI. This workflow does not grant permissions.copilot-requests: write, so detection requires a COPILOT_GITHUB_TOKEN secret. Without that secret, threat detection will fail with "No authentication information found".`
-	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-	c.IncrementWarningCount()
-}
-
-func (c *Compiler) shouldEmitPiThreatDetectionAuthWarning(workflowData *WorkflowData) bool {
-	if workflowData == nil || workflowData.Permissions.HasCopilotRequestsWrite() ||
-		!IsDetectionJobEnabled(workflowData.SafeOutputs) {
-		return false
-	}
-
-	threatDetection := workflowData.SafeOutputs.ThreatDetection
-	if threatDetection.EngineDisabled {
-		return false
-	}
-
-	configuredEngineID := ResolveEngineID(workflowData)
-	var detectionEnv map[string]string
-	if threatDetection.EngineConfig != nil {
-		if threatDetection.EngineConfig.ID != "" {
-			configuredEngineID = threatDetection.EngineConfig.ID
-		}
-		detectionEnv = threatDetection.EngineConfig.Env
-	}
-	fallback := builtinEnginePolicies[configuredEngineID].detection.inlineFallback
-	if fallback == "" || c.getThreatDetectionEngineID(workflowData) != fallback {
-		return false
-	}
-
-	effectiveEnv := mergeThreatDetectionEngineEnv(workflowData, fallback, detectionEnv)
-	if strings.TrimSpace(effectiveEnv[constants.CopilotGitHubToken]) != "" {
-		return false
-	}
-	return strings.TrimSpace(effectiveEnv[constants.CopilotProviderBaseURL]) == "" &&
-		strings.TrimSpace(effectiveEnv[constants.CopilotProviderAPIKey]) == "" &&
-		strings.TrimSpace(effectiveEnv[constants.CopilotProviderBearerToken]) == ""
-}
-
-// emitCustomEngineThreatDetectionWarning reports when threat detection falls back to a
-// built-in engine because the workflow uses a custom engine that the detection analyzer
-// cannot run. Without this notice the detection job fails at runtime with a config_error
-// while the run stays green (the job is continue-on-error by default).
-func (c *Compiler) emitCustomEngineThreatDetectionWarning(workflowData *WorkflowData, markdownPath string) {
-	if workflowData == nil || !IsDetectionJobEnabled(workflowData.SafeOutputs) {
-		return
-	}
-	threatDetection := workflowData.SafeOutputs.ThreatDetection
-	if threatDetection.EngineDisabled {
-		return
-	}
-	detectionEngineID := c.getThreatDetectionEngineID(workflowData)
-	if threatDetection.EngineConfig != nil && threatDetection.EngineConfig.ID != "" {
-		if requested := threatDetection.EngineConfig.ID; requested != detectionEngineID {
-			message := fmt.Sprintf("Requested safe-outputs.threat-detection.engine %q will run on %q. Check that the detection job has the effective engine's credentials.", requested, detectionEngineID)
-			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-			c.IncrementWarningCount()
-		}
-		return
-	}
-
-	configuredEngineID := ResolveEngineID(workflowData)
-	if configuredEngineID == "" || configuredEngineID == detectionEngineID || isThreatDetectionCapableEngineID(configuredEngineID) {
-		return
-	}
-	// An engine definition that declares its own detection engine ships a working default.
-	if def := c.engineCatalog.Get(configuredEngineID); def != nil && def.DetectionEngine != "" &&
-		slices.Contains(declarableDetectionEngineIDs, def.DetectionEngine) {
-		return
-	}
-
-	message := fmt.Sprintf(
-		"Threat detection does not support the custom engine %q, so it runs on the built-in %q engine instead, which requires that engine's credentials. "+
-			"Set safe-outputs.threat-detection.engine to a built-in engine (or false to skip AI analysis), or declare detection-engine in the engine definition.",
-		configuredEngineID, detectionEngineID)
-	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-	c.IncrementWarningCount()
-}
-
 func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownPath string) {
 	if workflowData.SafeOutputs != nil && workflowData.Triggers.hasDispatchInputs && workflowData.ConcurrencyJobDiscriminator == "" {
 		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
@@ -602,10 +520,8 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 		c.IncrementWarningCount()
 	}
 	c.emitSandboxRuntimeWarnings(workflowData, markdownPath)
-	c.emitPiThreatDetectionAuthWarning(workflowData, markdownPath)
 	c.warnClaudeCopilotDetectionSettingsOverride(workflowData, markdownPath)
 	c.emitContextWindowSupportWarning(workflowData)
-	c.emitCustomEngineThreatDetectionWarning(workflowData, markdownPath)
 	c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
 		workflowData.SafeOutputs.GitHubApp != nil && workflowData.SafeOutputs.AssignToAgent.GitHubToken == "" {

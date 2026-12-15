@@ -605,10 +605,10 @@ func resolveEngineNetworkDomains(network *EngineNetworkDefinition, model string)
 }
 
 // engineDeclaredNetworkDomains returns the declarative default domains for a
-// behavior-defined engine registered in the global engine registry, or nil when the
+// behavior-defined engine in the supplied registry, or nil when the
 // engine is unknown or declares no behaviors.network block.
-func engineDeclaredNetworkDomains(engineID string, model string) ([]string, error) {
-	engine, err := GetGlobalEngineRegistry().GetEngine(strings.ToLower(engineID))
+func engineDeclaredNetworkDomains(registry *EngineRegistry, engineID string, model string) ([]string, error) {
+	engine, err := registry.GetEngine(strings.ToLower(engineID))
 	if err != nil {
 		return nil, nil
 	}
@@ -641,6 +641,10 @@ var engineDefaultDomains = map[constants.EngineName][]string{
 // Falls back to an empty default domain list for unknown engines.
 // Returns an error if the model string is malformed (e.g. a leading slash).
 func GetDefaultDomainsForEngine(engine constants.EngineName, model string) ([]string, error) {
+	return defaultDomainsForEngine(GetGlobalEngineRegistry, engine, model)
+}
+
+func defaultDomainsForEngine(registry func() *EngineRegistry, engine constants.EngineName, model string) ([]string, error) {
 	if engine == constants.PiEngine {
 		return getPiDefaultDomains(model)
 	}
@@ -649,7 +653,7 @@ func GetDefaultDomainsForEngine(engine constants.EngineName, model string) ([]st
 		return domains, nil
 	}
 
-	return engineDeclaredNetworkDomains(string(engine), model)
+	return engineDeclaredNetworkDomains(registry(), string(engine), model)
 }
 
 // GetAllowedDomainsForEngineWithModel merges NetworkPermissions, Playwright
@@ -668,11 +672,11 @@ func GetAllowedDomainsForEngineWithModel(engine constants.EngineName, model stri
 // panics if the model is malformed. It is intended for call sites where the model has
 // already been validated and an error represents an internal invariant violation (BUG).
 func mustGetAllowedDomainsForEngineWithModel(engine constants.EngineName, model string, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) string {
-	result, err := GetAllowedDomainsForEngineWithModel(engine, model, network, tools, entries)
+	_, err := defaultDomainsForEngine(builtinRegistry, engine, model)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: invalid model %q reached domain computation (should have been caught by validation): %v", model, err))
 	}
-	return result
+	return mergeDomainsWithNetworkToolsAndRuntimes(nil, network, tools, entries)
 }
 
 // GetAllowedDomainsForEngine merges NetworkPermissions,
@@ -681,21 +685,6 @@ func mustGetAllowedDomainsForEngineWithModel(engine constants.EngineName, model 
 func GetAllowedDomainsForEngine(engine constants.EngineName, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) string {
 	result, _ := GetAllowedDomainsForEngineWithModel(engine, "", network, tools, entries)
 	return result
-}
-
-// GetThreatDetectionAllowedDomains returns the minimal set of domains allowed for inline Copilot
-// threat detection. Model traffic uses the API proxy, so the "threat-detection" engine
-// domain set excludes direct vendor endpoints, package registries and
-// raw.githubusercontent.com. Excluding direct vendor access adds defense in depth:
-// the detector processes untrusted agent output, so its tools must not bypass proxy controls.
-// The bundled detector stages optional npm metadata on the runner.
-// Detector policy passes nil network permissions; other callers may merge additional entries.
-// Returns a deduplicated, sorted, comma-separated string suitable for AWF's --allow-domains flag.
-func GetThreatDetectionAllowedDomains(network *NetworkPermissions) string {
-	detectionDomains := copyEngineDefaultDomainSet(engineDefaultDomainSets["threat-detection"])
-	// Pass nil tools and runtimes: detection runs with no npm/runtime ecosystem, so
-	// ecosystem domain expansion is intentionally skipped.
-	return mergeDomainsWithNetworkToolsAndRuntimes(detectionDomains, network, nil, nil)
 }
 
 // GetBlockedDomains returns the blocked domains from network permissions
@@ -936,7 +925,7 @@ func validateDomainEngineModel(data *WorkflowData) (string, error) {
 	if data.EngineConfig != nil {
 		model = data.Model
 	}
-	_, err := GetDefaultDomainsForEngine(constants.EngineName(engineID), model)
+	_, err := defaultDomainsForEngine(builtinRegistry, constants.EngineName(engineID), model)
 	return engineID, err
 }
 

@@ -101,7 +101,7 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 
 	// Get the repository from the current git context
 	// This will work when running in a git repository
-	repo, err := getCurrentRepositoryDetails()
+	repo, err := c.currentRepositoryDetails()
 	if err != nil {
 		repositoryFeaturesLog.Printf("Could not determine repository: %v", err)
 		// Don't fail if we can't determine the repository (e.g., not in a git repo)
@@ -171,6 +171,21 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 
 	// Return aggregated errors with formatted output
 	return collector.FormattedError("repository features")
+}
+
+func (c *Compiler) currentRepositoryDetails() (currentRepository, error) {
+	host := requestGHHost(c.requestContext())
+	if host == "" {
+		return getCurrentRepositoryDetails()
+	}
+	repo, err := getCurrentRepositoryUncached()
+	if err != nil {
+		return currentRepository{}, err
+	}
+	if strings.Count(lookupProcessEnv("GH_REPO"), "/") != 2 {
+		repo.host = host
+	}
+	return repo, nil
 }
 
 func getCurrentRepositoryDetails() (currentRepository, error) {

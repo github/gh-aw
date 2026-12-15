@@ -677,13 +677,6 @@ const ThreatDetectionInputDir = TmpGhAwDir + "/threat-detection-inputs"
 // ThreatDetectionResultPath is the staged verdict the host reads after sandboxed detection.
 const ThreatDetectionResultPath = TmpGhAwDir + "/threat-detection/detection_result.json"
 
-// ThreatDetectionStepSummaryPath is the path used as the step-summary target inside the
-// AWF sandbox for the bundled detector. The sandbox cannot write to the
-// runner's real GITHUB_STEP_SUMMARY path (the _runner_file_commands directory is not
-// mounted), so the sandbox uses this file instead.
-// A post-execution host step then appends this file to the real $GITHUB_STEP_SUMMARY.
-const ThreatDetectionStepSummaryPath = TmpGhAwDir + "/step-summary.md"
-
 // TmpProxyLogsDir is the DIFC proxy logs directory (with trailing slash).
 const TmpProxyLogsDir = TmpGhAwDir + "/proxy-logs/"
 
