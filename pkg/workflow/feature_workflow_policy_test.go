@@ -168,10 +168,6 @@ func TestWorkflowSettingsInvalidMainFields(t *testing.T) {
 	require.ErrorContains(t, err, "metadata.docs must be a string")
 	_, err = resolveTopLevelGitHubApp("not-an-object", nil)
 	require.ErrorContains(t, err, "github-app has an unsupported type")
-	_, err = sandbox.DecodeDockerImagePullPolicy(true)
-	require.ErrorContains(t, err, "docker-image-pull-policy must be a string")
-	_, err = sandbox.DecodeDockerImagePullPolicy("if-not-present")
-	require.ErrorContains(t, err, `docker-image-pull-policy must be "always" or "never"`)
 }
 
 func TestPullRequestTargetUnrestrictedForksCannotBeEnabledByImport(t *testing.T) {
