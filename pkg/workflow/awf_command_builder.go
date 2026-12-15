@@ -345,8 +345,10 @@ func appendArcDindMountSettings(expandableArgs, arcDindDockerHostProbe string, i
 		awfArcDindHomePathExpr, awfArcDindHomePathExpr,
 		awfArcDindRootPathExpr+"/sandbox/agent", awfArcDindRootPathExpr+"/sandbox/agent",
 	)
-	arcDindDockerHostProbe += fmt.Sprintf("\nmkdir -p \"%s\" \"%s\"",
-		awfArcDindHomePathExpr,
+	// AWF overlays protected HOME children read-only; a missing child makes the entire HOME bind read-only.
+	arcDindDockerHostProbe += fmt.Sprintf("\nmkdir -p %q %q %q || exit 1",
+		awfArcDindHomePathExpr+"/.docker",
+		awfArcDindHomePathExpr+"/.local",
 		awfArcDindRootPathExpr+"/sandbox/agent",
 	)
 	arcDindDockerHostProbe += fmt.Sprintf("\nif [ -d /tmp/gh-aw/aw-prompts ]; then cp -a /tmp/gh-aw/aw-prompts \"%s/aw-prompts\"; fi",
