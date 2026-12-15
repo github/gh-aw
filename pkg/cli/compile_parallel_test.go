@@ -158,6 +158,63 @@ func TestCompileParallelReplay(t *testing.T) {
 	assert.Equal(t, wantWarnings, warnings)
 }
 
+func TestCompileParallelActionCacheValidation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake gh is not supported on Windows")
+	}
+	// The floating tag has moved upstream, but this batch must use its cached SHA.
+	const pinned = "1111111111111111111111111111111111111111"
+	const latest = "2222222222222222222222222222222222222222"
+	prependFakeGH(t, `case "$*" in
+  *"/advisories"*) echo '[]' ;;
+  *"/repos/example/"*"/git/ref/tags/v1"*) printf '`+latest+`\tcommit\n' ;;
+  *) exit 1 ;;
+esac
+`)
+	run := func(t *testing.T, workers int) []string {
+		t.Helper()
+		files := directoryCompileFixture(t, "a-update", "b-alias")
+		for i, ref := range []string{"example/update@" + pinned + " # v1", "example/tool@v1"} {
+			content := "---\non: workflow_dispatch\nsteps:\n  - uses: " + ref + "\n---\nRun.\n"
+			require.NoError(t, os.WriteFile(files[i], []byte(content), 0o644))
+		}
+		const seed = `{"entries":{
+  "example/tool@v1":{"repo":"example/tool","version":"v1","sha":"` + pinned + `"},
+  "example/tool@v1.2.3":{"repo":"example/tool","version":"v1.2.3","sha":"` + pinned + `"}
+}}`
+		const path = ".github/aw/actions-lock.json"
+		writePackageTestFile(t, ".", path, seed)
+		config := CompileConfig{Workers: workers, Validate: true, JSONOutput: true}
+		var results []ValidationResult
+		stage := compilePipelineStage{compiler: createAndConfigureCompiler(config, len(files)), config: config, stats: &CompilationStats{}, results: &results}
+		_, stderr := captureOutput(t, func() error { return stage.compile(t.Context(), files, false) })
+		require.Equal(t, len(files), stage.successes, "%+v\n%s", results, stderr)
+		require.Contains(t, stderr, "example/update@v1 has a newer SHA available")
+		require.Contains(t, stderr, "To apply updated action SHAs")
+		read := func(path string) string {
+			t.Helper()
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			return string(data)
+		}
+		assert.Equal(t, seed, read(path), "per-file validation must not save the cache")
+		first, second := read(stringutil.MarkdownToLockFile(files[0])), read(stringutil.MarkdownToLockFile(files[1]))
+		assert.Contains(t, second, "uses: example/tool@"+pinned)
+		root, err := os.Getwd()
+		require.NoError(t, err)
+		_, err = stage.finishDirectory(t.Context(), root, filepath.Dir(files[0]), files, nil, nil, nil)
+		require.NoError(t, err)
+		cache := workflow.NewActionCache(root)
+		require.NoError(t, cache.Load())
+		assert.Equal(t, latest, cache.Entries["example/update@v1"].SHA)
+		assert.Equal(t, pinned, cache.Entries["example/tool@v1"].SHA)
+		return []string{first, second, read(path)}
+	}
+	var serial []string
+	t.Run("serial", func(t *testing.T) { serial = run(t, 1) })
+	t.Run("parallel", func(t *testing.T) { assert.Equal(t, serial, run(t, 4)) })
+}
+
 func TestCompileParallelMultiFeatureParity(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fake gh is not supported on Windows")

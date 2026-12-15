@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -381,26 +380,21 @@ jobs:
 		t.Fatalf("Failed to write lock file: %v", err)
 	}
 
-	// Create a cache and pre-populate it with entries
+	// Seed a newer SHA so validation detects an update without a network lookup.
+	const latest = "2222222222222222222222222222222222222222"
 	cache := NewActionCache(testDir)
-	cache.Set("actions/checkout", "v5", "93cb6efe18208431cddfb8368fd83d5badbf9bfd")
+	cache.Set("actions/checkout", "v5", latest)
+	require.NoFileExists(t, cache.GetCachePath())
+	require.NoError(t, ValidateActionSHAsInLockFile(t.Context(), lockFile, cache, false))
+	saved := NewActionCache(testDir)
+	require.NoError(t, saved.Load())
+	require.Equal(t, latest, saved.Entries["actions/checkout@v5"].SHA)
 
-	// Verify cache file doesn't exist before validation
-	cachePath := filepath.Join(testDir, ".github", "aw", CacheFileName)
-	if _, err := os.Stat(cachePath); !os.IsNotExist(err) {
-		os.RemoveAll(filepath.Join(testDir, ".github"))
-	}
-
-	// Run validation - even if no updates are detected, this exercises the code path
-	// In a real scenario with network access, this would detect and save updates
-	err := ValidateActionSHAsInLockFile(context.Background(), lockFile, cache, false)
-	if err != nil {
-		t.Fatalf("Validation failed: %v", err)
-	}
-
-	// The test verifies the code compiles and runs without errors
-	// In CI with gh CLI access, the cache would be saved if updates were found
-	t.Logf("Validation completed successfully")
+	// A failed save is non-fatal, unlike a failed lock file read.
+	unwritable := NewActionCache(lockFile)
+	unwritable.Set("actions/checkout", "v5", latest)
+	require.NoError(t, ValidateActionSHAsInLockFile(t.Context(), lockFile, unwritable, false))
+	require.ErrorIs(t, ValidateActionSHAsInLockFile(t.Context(), lockFile+".missing", cache, false), os.ErrNotExist)
 }
 
 func TestCompiledWorkflowAppliesActionPinPrefixes(t *testing.T) {
