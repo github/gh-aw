@@ -36,7 +36,9 @@ func (c *Compiler) buildConclusionJob(data *WorkflowData, mainJobName string, sa
 	if err := validateConclusionIssueReporting(data); err != nil {
 		return nil, err
 	}
-	data = c.dryRunConclusionData(data)
+	if !c.compileState.dryRunNarrowed {
+		data = c.dryRunWorkflowData(data)
+	}
 	conditionData := data
 	data = withoutConclusionIssueReporting(data)
 	steps, err := c.buildConclusionJobSteps(data, mainJobName, safeOutputJobNames)

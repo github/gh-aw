@@ -20,7 +20,7 @@ func validateDailyAICredits(data *WorkflowData) error {
 // Credits guardrail wiring. The guardrail is enabled by default unless
 // explicitly disabled in the main workflow or compiling in dry-run mode.
 func hasMaxDailyAICGuardrail(data *WorkflowData) bool {
-	if data == nil || data.DryRun {
+	if data == nil {
 		return false
 	}
 	return data.Slices.DailyAICredits.GuardrailEnabled()

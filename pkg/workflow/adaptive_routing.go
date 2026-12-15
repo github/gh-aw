@@ -48,11 +48,14 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 	return RoutingHistoryBranchPrefix + workflowID, true
 }
 
+func (c *Compiler) adaptiveRoutingActive(data *WorkflowData) bool {
+	return !c.effectiveUseSamples(data) && adaptiveRoutingActive(data)
+}
+
 func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
 		data.Slices.ModelPolicy.AdaptiveRouting &&
-		!data.DryRun &&
-		!data.Slices.WorkflowPolicy.UseSamples
+		!data.Slices.WorkflowPolicy.SamplesEnabled()
 }
 
 // adaptiveRoutingIneligibility returns why the workflow cannot keep a routing history,
@@ -374,7 +377,7 @@ func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engi
 }
 
 func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
-	if !adaptiveRoutingActive(data) {
+	if !c.adaptiveRoutingActive(data) {
 		return
 	}
 	yaml.WriteString("      - name: Prepare adaptive routing summary\n")
@@ -410,7 +413,7 @@ func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, dat
 // finalizeAdaptiveRoutingMaxRunTime patches GH_AW_ROUTING_MAX_RUN_TIME_MINUTES in the
 // agent job's prepare step once all workflow jobs and needs edges have been finalized.
 func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
-	if !adaptiveRoutingActive(data) {
+	if !c.adaptiveRoutingActive(data) {
 		return
 	}
 	agentJob, exists := c.jobManager.GetJob(string(constants.AgentJobName))
@@ -428,8 +431,8 @@ func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
 // augmentPermissionsForAdaptiveRouting grants the agent job missing read permissions
 // required by the prepare step without ever overriding explicit
 // denials (permissions: {} or explicit none).
-func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
-	if !adaptiveRoutingActive(data) || permissions.isExplicitEmpty() {
+func (c *Compiler) augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
+	if !c.adaptiveRoutingActive(data) || permissions.isExplicitEmpty() {
 		return
 	}
 	for _, scope := range adaptiveRoutingRequiredReads {
@@ -444,7 +447,7 @@ func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permi
 // and writes through repo-memory's save loop with its own contents: write token.
 // No concurrency group: the save loop converges concurrent writers itself.
 func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
-	if !adaptiveRoutingActive(data) {
+	if !c.adaptiveRoutingActive(data) {
 		return nil
 	}
 	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {

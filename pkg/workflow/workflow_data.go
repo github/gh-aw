@@ -13,11 +13,8 @@ import (
 // decoded-only input) or supply FrontmatterYAML when no document is available.
 type WorkflowData struct {
 	SourceDocument                *aw.Document // Authored source before preprocessing, import merging, or defaults
-	DryRun                        bool         // Disable compiler-managed GitHub mutations while retaining local diagnostics
 	Name                          string
 	WorkflowID                    string            // workflow identifier derived from markdown filename (basename without extension)
-	TrialMode                     bool              // whether the workflow is running in trial mode
-	TrialLogicalRepo              string            // target repository slug for trial mode (owner/repo)
 	FrontmatterName               string            // name field from frontmatter (for code scanning alert driver default)
 	FrontmatterEmoji              string            // emoji field from frontmatter (for display in footers and UI)
 	FrontmatterYAML               string            // raw frontmatter YAML content (rendered as comment in lock file for reference)

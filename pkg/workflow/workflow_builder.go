@@ -97,8 +97,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		NeedsTextOutput:           toolsResult.needsTextOutput,
 		ToolsTimeout:              toolsResult.toolsTimeout,
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
-		TrialMode:                 c.trialMode,
-		TrialLogicalRepo:          c.trialLogicalRepoSlug,
 
 		ThreatDetectionSuppressions: parsedFrontmatter.ThreatDetectionSuppressions,
 		Slices: FeatureSlices{

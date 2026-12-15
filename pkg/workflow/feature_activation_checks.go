@@ -22,7 +22,7 @@ func (c *Compiler) resolveActivationChecks(
 	if err != nil {
 		return err
 	}
-	resolved, warning, err := activationchecks.Resolve(cfg, workflowData.Slices.WorkflowPolicy.Strict())
+	resolved, warning, err := activationchecks.Resolve(cfg, c.workflowStrict(workflowData))
 	if err != nil {
 		return err
 	}
@@ -32,6 +32,13 @@ func (c *Compiler) resolveActivationChecks(
 		c.IncrementWarningCount()
 	}
 	workflowData.Slices.ActivationChecks = resolved
+	return nil
+}
+
+func (c *Compiler) validateActivationChecksForCompile(data *WorkflowData, markdownPath string) error {
+	if _, _, err := activationchecks.Resolve(data.Slices.ActivationChecks, c.workflowStrict(data)); err != nil {
+		return formatCompilerError(markdownPath, "error", err.Error(), err)
+	}
 	return nil
 }
 

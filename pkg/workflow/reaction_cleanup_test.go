@@ -151,7 +151,7 @@ func TestReactionCleanupDryRun(t *testing.T) {
 	data := &WorkflowData{Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}}, SafeOutputs: &SafeOutputsConfig{}}
 	c := NewCompiler()
 	c.dryRun = true
-	dry := c.dryRunConclusionData(data)
+	dry := c.dryRunWorkflowData(data)
 	assert.False(t, dry.Slices.ActivationFeedback.Reaction.RemoveOnComplete)
 	assert.Equal(t, activationfeedback.ReactionNone, dry.Slices.ActivationFeedback.Reaction.Type)
 	assert.Empty(t, c.buildReactionCleanupSteps(dry))

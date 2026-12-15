@@ -217,7 +217,7 @@ func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowDa
 	prLog.Print("PR checkout step configured with GitHub token")
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_TOKEN: " + resolvedToken + "\n")
-	writeDirectPRCheckoutBindings(yaml, data)
+	writeDirectPRCheckoutBindings(yaml, data, activePins.trial)
 	for _, checkout := range data.Slices.Checkout.Entries {
 		if checkout != nil && checkout.PullRequestFloatingHead {
 			yaml.WriteString("          GH_AW_PULL_REQUEST_FLOATING_HEAD: \"true\"\n")
@@ -251,9 +251,13 @@ func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowDa
 	}
 }
 
-func writeDirectPRCheckoutBindings(yaml *strings.Builder, data *WorkflowData) {
+func writeDirectPRCheckoutBindings(yaml *strings.Builder, data *WorkflowData, trials ...trialPolicy) {
 	if data.SafeOutputs == nil || data.SafeOutputs.PushToPullRequestBranch == nil {
 		return
+	}
+	var trial trialPolicy
+	if len(trials) > 0 {
+		trial = trials[0]
 	}
 	push := data.SafeOutputs.PushToPullRequestBranch
 	target := strings.TrimSpace(push.Target)
@@ -262,8 +266,8 @@ func writeDirectPRCheckoutBindings(yaml *strings.Builder, data *WorkflowData) {
 		return
 	}
 	targetRepo := push.TargetRepoSlug
-	if targetRepo == "" && data.TrialLogicalRepo != "" {
-		targetRepo = data.TrialLogicalRepo
+	if targetRepo == "" && trial.LogicalRepo != "" {
+		targetRepo = trial.LogicalRepo
 	}
 	if strings.Contains(targetRepo, "${{") && !directPRRepoExpression.MatchString(targetRepo) {
 		targetRepo = "unresolved"
@@ -273,8 +277,8 @@ func writeDirectPRCheckoutBindings(yaml *strings.Builder, data *WorkflowData) {
 	if len(push.AllowedRepos) > 0 {
 		yaml.WriteString("          GH_AW_DIRECT_PR_MULTIPLE_REPOS: \"true\"\n")
 	}
-	if data.TrialLogicalRepo != "" {
-		yaml.WriteString("          GH_AW_DIRECT_PR_CHECKOUT_REPO: " + strconv.Quote(data.TrialLogicalRepo) + "\n")
+	if trial.LogicalRepo != "" {
+		yaml.WriteString("          GH_AW_DIRECT_PR_CHECKOUT_REPO: " + strconv.Quote(trial.LogicalRepo) + "\n")
 	} else {
 		for _, checkout := range data.Slices.Checkout.Entries {
 			if checkout != nil && checkout.Path == "" && checkout.Repository != "" {

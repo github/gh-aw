@@ -617,9 +617,8 @@ func TestGeneratePRReadyForReviewCheckout_BindsBracketRepoInput(t *testing.T) {
 func TestGeneratePRReadyForReviewCheckout_BindsTrialRepository(t *testing.T) {
 	var yaml strings.Builder
 	writePRReadyForReviewCheckoutAction(&yaml, &WorkflowData{
-		TrialLogicalRepo: "owner/trial",
-		SafeOutputs:      &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{Target: "${{ inputs.pull_request_number }}"}},
-	}, true)
+		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{Target: "${{ inputs.pull_request_number }}"}},
+	}, true, actionPinServices{trial: trialPolicy{Enabled: true, LogicalRepo: "owner/trial"}})
 	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_TARGET_REPO: "owner/trial"`)
 	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_CHECKOUT_REPO: "owner/trial"`)
 }

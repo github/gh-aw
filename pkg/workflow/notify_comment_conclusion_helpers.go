@@ -996,7 +996,7 @@ func (c *Compiler) buildConclusionReportFailedJobsStep(data *WorkflowData, mainJ
 	} else {
 		envVars = append(envVars, "          GH_AW_REPORT_FAILED_JOBS: \"true\"\n")
 	}
-	if adaptiveRoutingActive(data) {
+	if c.adaptiveRoutingActive(data) {
 		reportEvalsFailure := `"false"`
 		if data.Slices.Evals.HasEvals() {
 			reportEvalsFailure = "${{ " + RenderCondition(evalsAgentSucceeded()) + " }}"

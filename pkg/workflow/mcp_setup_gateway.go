@@ -57,7 +57,7 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 			}
 		}
 	}
-	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows)
+	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows, pins.trial)
 	run := pins.settings(workflowData)
 	run.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
 	if err := writeGatewayBootstrap(yaml, run, workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {

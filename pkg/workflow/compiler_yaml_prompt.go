@@ -84,7 +84,7 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	if err := validateSystemPromptMode(data); err != nil {
 		return err
 	}
-	if err := validatePiLazySystemPrompt(data); err != nil {
+	if err := validatePiLazySystemPrompt(data, c.effectiveUseSamples(data)); err != nil {
 		return err
 	}
 	var builtinSections []PromptSection

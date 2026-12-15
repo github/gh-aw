@@ -112,6 +112,16 @@ type Config struct {
 
 	zeroImportedMaxTurns       bool
 	zeroImportedMaxToolDenials bool
+	dryRunExpressionCredits    bool
+}
+
+// EffectiveCreditExpression returns the expression-valued per-run AI credit
+// limit when activated by dry-run narrowing.
+func (c Config) EffectiveCreditExpression() string {
+	if c.dryRunExpressionCredits && c.MaxAICredits.IsExpression() {
+		return c.MaxAICredits.Expression
+	}
+	return ""
 }
 
 // Options carries engine-level overrides that participate in budget resolution
@@ -323,6 +333,7 @@ func (c Config) WithDefaultMaxTurns(defaultMaxTurns string) Config {
 func (c Config) DryRun(daily DailyCreditFallback) (Config, bool) {
 	limit := strings.TrimSpace(daily.Limit)
 	if limit == "" || c.MaxAICredits.HasLimit() {
+		c.dryRunExpressionCredits = c.MaxAICredits.IsExpression()
 		return c, false
 	}
 	if !daily.Explicit {
@@ -334,6 +345,7 @@ func (c Config) DryRun(daily DailyCreditFallback) (Config, bool) {
 	}
 	if actionslanguageservice.IsWholeExpression(limit) {
 		c.MaxAICredits = CreditLimit{Expression: limit}
+		c.dryRunExpressionCredits = true
 		return c, true
 	}
 	if parsed, ok := typeutil.ParseInt64KMSuffix(limit); ok {

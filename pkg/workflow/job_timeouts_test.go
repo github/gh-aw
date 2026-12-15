@@ -436,7 +436,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 		{
 			name:            "samples replay leaves job timeout unpadded without running AWF",
 			timeout:         "timeout-minutes: 60",
-			mutate:          func(d *WorkflowData) { d.Slices.WorkflowPolicy.UseSamples = true },
+			mutate:          func(d *WorkflowData) { d.Slices.WorkflowPolicy.Features = map[string]any{"samples": true} },
 			wantBudget:      "60",
 			wantAgentTO:     0,
 			wantStepTimeout: "60",

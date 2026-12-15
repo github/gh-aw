@@ -232,16 +232,14 @@ func TestCollectMCPEnvironmentVariables_SafeOutputsIncludesCreatePullRequestPoli
 func TestTrialTargetRepoReachesSafeOutputsMCPServer(t *testing.T) {
 	tools := map[string]any{"safe-outputs": map[string]any{}}
 	workflowData := &WorkflowData{
-		Tools:            NewTools(tools),
-		SafeOutputs:      &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
-		TrialMode:        true,
-		TrialLogicalRepo: "owner/side-repo",
+		Tools:       NewTools(tools),
+		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
 	}
-	compiler := &Compiler{}
+	compiler := &Compiler{trialMode: true, trialLogicalRepoSlug: "owner/side-repo"}
 
 	assert.Equal(t, `""`, compiler.buildMainJobEnv(workflowData)["GH_AW_TARGET_REPO_SLUG"])
 
-	envVars := collectMCPEnvironmentVariables(tools, []string{"safe-outputs"}, workflowData, false)
+	envVars := collectMCPEnvironmentVariables(tools, []string{"safe-outputs"}, workflowData, false, compiler.effectiveTrial())
 	assert.Equal(t, "owner/side-repo", envVars["GH_AW_TARGET_REPO_SLUG"])
 
 	var yaml strings.Builder

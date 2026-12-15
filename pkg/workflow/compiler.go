@@ -106,12 +106,10 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
-	policyOptions := c.workflowPolicyOptions()
-	forceStrict := policyOptions.CLIStrict || policyOptions.RepoStrict
 	c.compileState = compileState{
 		active:          true,
+		policy:          c.bindCompilePolicy(workflowData),
 		compiledVersion: c.emittedVersion(),
-		forceStrict:     &forceStrict,
 	}
 
 	c.configureGHESCompatibility()
@@ -123,6 +121,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 // Restore the host's built-ins without reloading the embedded definitions.
 // The path and read recorder remain available for the worker outcome.
 func (c *Compiler) finishRun(host *EngineCatalog) {
+	c.compileState.active = false
 	c.workflowRun = c.newWorkflowRun(host)
 }
 
@@ -239,7 +238,10 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 		return err
 	}
 	c.validatePromptTools(workflowData, markdownPath)
-	if err := c.validateFeatureConfig(workflowData, markdownPath); err != nil {
+	if err := c.validateActivationChecksForCompile(workflowData, markdownPath); err != nil {
+		return err
+	}
+	if err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
 		return err
 	}
 

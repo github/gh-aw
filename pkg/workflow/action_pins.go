@@ -84,6 +84,8 @@ type actionPinServices struct {
 	repositoryPins
 	actionMode                           ActionMode
 	strict, allowRefs, ghes, validateAWF bool
+	useSamples                           bool
+	trial                                trialPolicy
 	ctx                                  context.Context
 	cache                                *ActionCache
 	resolver                             *ActionResolver

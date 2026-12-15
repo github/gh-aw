@@ -16,7 +16,7 @@ import (
 
 // Authored host code cannot be made read-only by staging safe outputs.
 func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
-	if !c.dryRun {
+	if !c.activePolicy(data).DryRun {
 		return nil
 	}
 	var unsupported []string
@@ -117,7 +117,7 @@ func dryRunBuiltinJobEffects(jobs map[string]any) []string {
 }
 
 func (c *Compiler) disableDryRunCustomJobs(data *WorkflowData) {
-	if !c.dryRun {
+	if !c.dryRunEffects().DisableCustomJobs {
 		return
 	}
 	// Reusable calls have no caller-side Outputs map. Capture their consumers'

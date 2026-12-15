@@ -310,7 +310,7 @@ func (c *Compiler) generatePromptInActivationJob(steps *[]string, data *Workflow
 	}
 	if systemPromptMode(data) != "" {
 		outputs["system_prompt_mode"] = "${{ steps.create-system-prompt.outputs.mode }}"
-		if lazySystemPromptSupported(data) {
+		if lazySystemPromptSupported(data, c.effectiveUseSamples(data)) {
 			outputs["system_prompt_manifest_sha256"] = "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"
 		}
 	}

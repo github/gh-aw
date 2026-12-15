@@ -227,6 +227,10 @@ func importedCustomAuthorization(config *SafeOutputsConfig, name string, local *
 }
 
 func resolveSafeOutputAuthorizations(config *SafeOutputsConfig) error {
+	return resolveSafeOutputAuthorizationsForMode(config, false)
+}
+
+func resolveSafeOutputAuthorizationsForMode(config *SafeOutputsConfig, dryRun bool) error {
 	if config == nil {
 		return nil
 	}
@@ -244,7 +248,7 @@ func resolveSafeOutputAuthorizations(config *SafeOutputsConfig) error {
 	if safeOutputAuthorizationEnabled(config) && len(config.Steps) != 0 {
 		return errors.New("safe-outputs.steps pre-output hooks are not supported with authorization; move reviewed steps into an authorized safe-output job")
 	}
-	if safeOutputsAnyAuthorizationNeedsOIDC(config) && config.IDToken != nil && *config.IDToken == "none" {
+	if !dryRun && explicitlyDisablesAuthorizationOIDC(config) {
 		return errors.New("safe-output authorization requires id-token: write; remove safe-outputs.id-token: none")
 	}
 	if err := buildSafeOutputAuthorizationCoverage(config); err != nil {
@@ -346,7 +350,11 @@ func resolveCustomSafeOutputAuthorizations(config *SafeOutputsConfig, seen map[s
 }
 
 func resolveWorkflowSafeOutputAuthorizations(data *WorkflowData) error {
-	if err := resolveSafeOutputAuthorizations(data.SafeOutputs); err != nil {
+	return resolveWorkflowSafeOutputAuthorizationsForMode(data, false)
+}
+
+func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun bool) error {
+	if err := resolveSafeOutputAuthorizationsForMode(data.SafeOutputs, dryRun); err != nil {
 		return err
 	}
 	config := data.SafeOutputs
@@ -394,7 +402,7 @@ func resolveWorkflowSafeOutputAuthorizations(data *WorkflowData) error {
 		}
 		if staged {
 			config.AuthorizationCoverage[name] = "staged"
-		} else if config.IDToken != nil && *config.IDToken == "none" {
+		} else if !dryRun && config.IDToken != nil && *config.IDToken == "none" {
 			return fmt.Errorf("safe-output %q authorization requires id-token: write; remove safe-outputs.id-token: none", name)
 		}
 	}
@@ -498,6 +506,10 @@ func safeOutputsAuthorizationNeedsOIDC(config *SafeOutputsConfig) bool {
 
 func safeOutputsAnyAuthorizationNeedsOIDC(config *SafeOutputsConfig) bool {
 	return safeOutputsAuthorizationNeedsOIDCForExecutor(config, false)
+}
+
+func explicitlyDisablesAuthorizationOIDC(config *SafeOutputsConfig) bool {
+	return config != nil && config.IDToken != nil && *config.IDToken == "none" && safeOutputsAnyAuthorizationNeedsOIDC(config)
 }
 
 func safeOutputsAuthorizationNeedsOIDCForExecutor(config *SafeOutputsConfig, consolidated bool) bool {

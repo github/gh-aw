@@ -235,11 +235,14 @@ func TestBudgetsSlice_AwInfoReadsSlice(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			budgetCfg := budgets.Config{MaxAICredits: tt.limit}
+			if tt.dryRun {
+				budgetCfg, _ = budgetCfg.DryRun(budgets.DailyCreditFallback{})
+			}
 			data := &WorkflowData{
-				DryRun:       tt.dryRun,
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Slices: FeatureSlices{
-					Budgets: budgets.Config{MaxAICredits: tt.limit},
+					Budgets: budgetCfg,
 					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 				},
 			}

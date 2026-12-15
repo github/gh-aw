@@ -140,7 +140,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
 	// that replays the workflow's safe-outputs `samples` frontmatter entries
 	// through the safe-outputs MCP server. The engine is never invoked.
-	if data.Slices.WorkflowPolicy.UseSamples {
+	if c.effectiveUseSamples(data) {
 		compilerYamlLog.Printf("Replacing engine execution with samples replay driver: engine=%s", engine.GetID())
 		c.generateSamplesReplayStep(yaml, data, logFile)
 		return
@@ -157,7 +157,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 		for _, line := range step {
 			if strings.Contains(line, "id: agentic_execution") {
 				step = injectComponentExecutionStarted(step, "agent", agentExecutionEvidencePath)
-				if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
+				if systemPromptMode(data) != "" && lazySystemPromptSupported(data, c.effectiveUseSamples(data)) {
 					envIndex := slices.Index(step, "        env:")
 					if envIndex < 0 {
 						step = append(step, "        env:")
@@ -166,7 +166,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 					step = slices.Insert(step, envIndex+1,
 						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode), "\n"),
 						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest), "\n"),
-						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data)), "\n"))
+						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data, c.effectiveUseSamples(data))), "\n"))
 				}
 				if secrets := connectorAzureReaderSecrets(data); len(secrets) > 0 {
 					for i := range secrets {
@@ -208,7 +208,7 @@ func (c *Compiler) generateLogParsing(yaml *strings.Builder, data *WorkflowData,
 	// GetExecutionSteps. In samples mode GetExecutionSteps is skipped, so the
 	// script is never materialized; suppress the parse step to avoid
 	// MODULE_NOT_FOUND failures.
-	if data.Slices.WorkflowPolicy.UseSamples {
+	if c.effectiveUseSamples(data) {
 		if _, ok := engine.(*BehaviorDefinedEngine); ok {
 			compilerYamlLog.Printf("Skipping log parsing for behavior-defined engine %s in samples mode (script not materialized)", engine.GetID())
 			return
@@ -777,17 +777,17 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 		return nil, "", err
 	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
-	if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
-		generateSystemPromptSkillStep(yaml, data, "install")
+	useSamples := c.effectiveUseSamples(data)
+	if systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples) {
+		generateSystemPromptSkillStep(yaml, data, "install", useSamples)
 	}
 	c.generateEngineExecutionSteps(yaml, data, engine, logFileFull)
-	if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
-		generateSystemPromptSkillStep(yaml, data, "verify-clean")
+	if systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples) {
+		generateSystemPromptSkillStep(yaml, data, "verify-clean", useSamples)
 	}
-
 	c.generateAgentRateLimitSnapshotStep(yaml, data, "end")
 
-	for _, line := range generateNVXAssetCollectionStep(data) {
+	for _, line := range generateNVXAssetCollectionStep(data, useSamples) {
 		yaml.WriteString(line + "\n")
 	}
 

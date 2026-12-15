@@ -105,6 +105,27 @@ func TestSafeOutputAuthorizationRepoStagingAndValidation(t *testing.T) {
 	}
 }
 
+func TestSafeOutputAuthorizationDryRunWithoutOIDC(t *testing.T) {
+	root := t.TempDir()
+	writeAWJSON(t, root, `{"safe_output_authorization":true}`)
+	dry := NewFileCompiler(CompilerOptions{DryRun: true, Approve: true, NoEmit: true})
+	dry.gitRoot = root
+	file := filepath.Join(root, "workflow.md")
+	source := "---\non: workflow_dispatch\nengine: copilot\nsafe-outputs:\n  id-token: none\n  add-comment:\n---\nStage the comment.\n"
+	data, err := dry.ParseWorkflowString(source, file)
+	require.NoError(t, err)
+	compiled, err := dry.CompileToYAML(data, file)
+	require.NoError(t, err)
+	require.Contains(t, compiled, `\"add_comment\":\"staged\"`)
+	require.Nil(t, data.SafeOutputs.Staged)
+	require.Equal(t, "manager", data.SafeOutputs.AuthorizationCoverage["add_comment"])
+
+	live := NewFileCompiler(CompilerOptions{NoEmit: true})
+	live.gitRoot = root
+	_, err = live.CompileToYAML(data, file)
+	require.ErrorContains(t, err, "safe-output authorization requires id-token: write")
+}
+
 func TestSafeOutputAuthorizationInvalidRepoConfigCannotCompile(t *testing.T) {
 	for _, setting := range []string{
 		`{"safe_output_authorization":}`,

@@ -266,6 +266,8 @@ func (c *Compiler) pinServices() actionPinServices {
 	services.allowRefs = c.allowActionRefs
 	services.ghes = c.ghesArtifactCompat
 	services.validateAWF = !c.skipValidation
+	services.useSamples = c.effectiveUseSamples(nil)
+	services.trial = c.effectiveTrial()
 	services.ctx = c.requestContext()
 	services.cache = c.actionCache
 	services.resolver = c.actionResolver

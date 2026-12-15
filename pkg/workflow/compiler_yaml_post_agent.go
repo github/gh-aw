@@ -46,7 +46,7 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
 		paths = append(paths, constants.TmpGhAwDirSlash+"agent/durable-session.jsonl")
 	}
-	if hasSkillInventory(data) {
+	if hasSkillInventory(data, c.effectiveUseSamples(data)) {
 		paths = append(paths, constants.TmpGhAwDirSlash+"skill_inventory.json")
 	}
 

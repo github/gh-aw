@@ -137,14 +137,6 @@ func (c *Compiler) withInstalledEngineVersion(data *WorkflowData) *WorkflowData 
 func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.Name)
 
-	// Build all jobs
-	if err := c.validateDryRunEffects(data); err != nil {
-		return err
-	}
-	data, err := c.prepareDryRunWorkflowData(data)
-	if err != nil {
-		return err
-	}
 	if err := c.buildJobs(data, markdownPath); err != nil {
 		compilerYamlLog.Printf("Failed to build jobs: %v", err)
 		return fmt.Errorf("job generation could not complete; check that each configured job has valid step fields such as run, uses, and with: %w", err)
@@ -232,7 +224,7 @@ func (c *Compiler) generateWorkflowPreamble(yaml *strings.Builder, data *Workflo
 	yaml.WriteString("# Jobs receive only their explicitly declared permissions.\n")
 	yaml.WriteString("permissions: {}\n\n")
 
-	if data.DryRun && !c.ghesArtifactCompat {
+	if c.dryRunEffects().ReadOnlyCacheMode && !c.ghesArtifactCompat {
 		yaml.WriteString("cache-mode: read\n\n")
 	}
 
@@ -269,7 +261,7 @@ type workflowHashes struct {
 // computeWorkflowHashes computes the workflow's source fingerprints without mutating data.
 func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string) (workflowHashes, error) {
 	var hashes workflowHashes
-	adaptiveActive := !c.dryRun && adaptiveRoutingActive(data)
+	adaptiveActive := !c.activePolicy(data).DryRun && c.adaptiveRoutingActive(data)
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
 		cache := c.getSharedImportCache()
@@ -455,15 +447,20 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		copied.BodyHash = hashes.body
 		renderData = &copied
 	}
-	adaptiveActive := !c.dryRun && adaptiveRoutingActive(renderData)
+	adaptiveActive := !c.activePolicy(renderData).DryRun && c.adaptiveRoutingActive(renderData)
 	if adaptiveActive && routingGenerationHash(renderData) == "" {
 		return "", nil, nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
 	}
 	renderData = workflowDataWithArtifactRetention(renderData, repoConfig)
+	if err := c.validateDryRunEffects(renderData); err != nil {
+		return "", nil, nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
+	}
+	renderData = c.applyCompileTimeSamplesPolicy(renderData)
 	renderData, err = c.prepareDryRunWorkflowData(renderData)
 	if err != nil {
 		return "", nil, nil, err
 	}
+	c.compileState.dryRunNarrowed = c.activePolicy(renderData).DryRun
 	renderData = cloneRenderSafeOutputs(renderData)
 
 	// Build all jobs and validate dependencies
@@ -511,7 +508,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, err
 	}
 	var dryRunEnvPrefix string
-	if c.dryRun {
+	if c.dryRunEffects().StripTelemetry {
 		dryRunEnvPrefix, jobsBodyContent, err = rewriteDryRunTelemetryEnvWithPrefix(jobsBodyContent, dryRunTelemetryOptOuts)
 		if err != nil {
 			return "", nil, nil, err

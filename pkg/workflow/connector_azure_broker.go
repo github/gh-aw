@@ -99,7 +99,7 @@ func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, t
 					"        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" stop\n")
 				continue
 			}
-			timeout := resolveAgentJobTimeoutValue(data)
+			timeout := resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data))
 			if phase == "safe-output" {
 				timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
 				if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {

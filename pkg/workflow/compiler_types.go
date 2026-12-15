@@ -155,7 +155,8 @@ type CompileResult struct {
 // a single compilation and are reset at the start of every compile.
 type compileState struct {
 	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
-	forceStrict               *bool                           // CLI or repo override from the public compile entry point
+	policy                    compilePolicy                   // effective host compilation policy bound for this compile run
+	dryRunNarrowed            bool                            // true once original declarations validated and semantic dry-run narrowing ran
 	hashesReady               bool                            // true when source fingerprints were computed before rendering
 	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable

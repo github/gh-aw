@@ -123,7 +123,7 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 }
 
 func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
-	return c.withStrictMode(ctx.workflowData.Slices.WorkflowPolicy.Strict(), func() error {
+	return c.withStrictMode(c.workflowStrict(ctx.workflowData), func() error {
 		cfg := ctx.workflowData.EngineConfig
 		if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
 			// Top-level env was already checked before imports were merged.

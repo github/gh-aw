@@ -245,7 +245,6 @@ func TestAdmissionComponentBudgetOutputs(t *testing.T) {
 			assert.Equal(t, "${{ needs.activation.outputs.admission-result }}", env["GH_AW_ADMISSION_RESULT"])
 			for _, disabled := range []*EngineRun{
 				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}}),
-				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}}, DryRun: true}),
 				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}.DryRun()}}),
 			} {
 				env := map[string]string{}
@@ -275,12 +274,15 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex", "pi"} {
 		for _, dryRun := range []bool{false, true} {
 			t.Run(engine+"/dry-run="+strconv.FormatBool(dryRun), func(t *testing.T) {
+				runGating := rungating.Resolved{Admission: true}
+				if dryRun {
+					runGating = runGating.DryRun()
+				}
 				data := &WorkflowData{
 					Slices: FeatureSlices{
-						RunGating: rungating.Resolved{Admission: true},
+						RunGating: runGating,
 						Budgets:   budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
 					},
-					DryRun:       dryRun,
 					EngineConfig: &EngineConfig{ID: engine},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
