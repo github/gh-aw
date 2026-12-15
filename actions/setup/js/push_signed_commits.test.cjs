@@ -334,6 +334,29 @@ describe("push_signed_commits integration tests", () => {
     vi.unstubAllEnvs();
   });
 
+  it("refuses an already-identical branch instead of treating an up-to-date push as creation", async () => {
+    const branch = "new-pr";
+    execGit(["checkout", "-b", branch], { cwd: workDir });
+    execGit(["commit", "--allow-empty", "-m", "New change"], { cwd: workDir });
+    const original = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+    execGit(["push", "origin", branch], { cwd: workDir });
+    global.exec = makeRealExec(workDir);
+    await expect(pushSignedCommits({ githubClient: makeMockGithubClient(), owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, signedCommits: false, requireAbsentBranch: true })).rejects.toThrow(
+      "not created by this push"
+    );
+    expect(execGit(["rev-parse", `refs/heads/${branch}`], { cwd: bareDir }).stdout.trim()).toBe(original);
+  });
+
+  it("creates an absent branch with an unsigned push", async () => {
+    const branch = "new-pr";
+    execGit(["checkout", "-b", branch], { cwd: workDir });
+    execGit(["commit", "--allow-empty", "-m", "New change"], { cwd: workDir });
+    const head = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+    global.exec = makeRealExec(workDir);
+    await expect(pushSignedCommits({ githubClient: makeMockGithubClient(), owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, signedCommits: false, requireAbsentBranch: true })).resolves.toBe(head);
+    expect(execGit(["rev-parse", `refs/heads/${branch}`], { cwd: bareDir }).stdout.trim()).toBe(head);
+  });
+
   describe("replacing an existing PR branch", () => {
     const branch = "reusable-pr";
     const ref = `refs/heads/${branch}`;

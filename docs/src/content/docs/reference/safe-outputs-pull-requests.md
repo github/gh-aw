@@ -144,6 +144,8 @@ safe-outputs:
 
 By default, a random hex suffix is appended to the agent-provided branch name to avoid collisions. Set `preserve-branch-name: true` to omit it, for example in repositories that enforce naming conventions such as Jira keys. With `recreate-ref: true`, an existing branch is replaced in place only if its head has not changed since the collision check. A rejected push leaves the branch and its open pull request intact. After a successful replacement, the handler reuses an open pull request with the same head and base. Repository rules must permit the update and, for signed pushes, creation of a temporary branch.
 
+Before replacement, an existing pull request must match the configured draft state. When independent review is required, replacement is refused if auto-merge is enabled, approvals exist, or those conditions cannot be verified. Protected changes configured to fall back to an issue use an artifact instead of replacing an existing branch. Reused pull requests receive the current title and body.
+
 ### Patch limits
 
 `excluded-files` strips matching files from the patch before the commit is created. Excluded files are also exempt from `allowed-files` and `protected-files` checks. `max-patch-files` (default `100`) and `max-patch-size` (default `4096` KB) guard against unexpectedly large commits. Raise them when the workflow intentionally generates many or large files.

@@ -359,6 +359,7 @@ async function lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken
 async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, assertTransportUnchanged, requireExistingBranch, expectedRemoteHead, requireAbsentBranch, beforeBranchUpdate }) {
   const pushOnce = async () => {
     const pushArgs = ["push"];
+    if (requireAbsentBranch) pushArgs.push("--porcelain");
     if (expectedRemoteHead) {
       pushArgs.push(`--force-with-lease=refs/heads/${branch}:${expectedRemoteHead}`);
     } else if (requireAbsentBranch) {
@@ -384,6 +385,9 @@ async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl
       const secrets = [pushToken, process.env.GH_TOKEN, process.env.GITHUB_TOKEN, process.env.GITHUB_APP_TOKEN].filter(secret => typeof secret === "string");
       const detail = redactDiagnosticSecrets(output, secrets).content;
       throw new Error(`${ERR_SYSTEM}: git push failed (exit code ${result.exitCode}): ${detail}${getWorkflowPermissionHint(detail)}`);
+    }
+    if (requireAbsentBranch && !result.stdout.split("\n").some(line => line.startsWith("*\t") && line.split("\t")[1]?.endsWith(`:refs/heads/${branch}`))) {
+      throw new Error(`${ERR_API}: Branch ${branch} was not created by this push; refusing to reuse it`);
     }
     return resolveLocalHeadSha(cwd);
   };
