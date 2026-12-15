@@ -354,7 +354,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 
 	if needsBrokerRunnerCheck {
 		if jobs := tokenBrokerSelfHostedJobs(parsedWorkflow); len(jobs) > 0 {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(tokenBrokerSelfHostedWarning(jobs)))
+			c.emitDiagnostic(console.FormatWarningMessageStderr(tokenBrokerSelfHostedWarning(jobs)))
 			c.IncrementWarningCount()
 		}
 	}
@@ -425,7 +425,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		if err := c.validateContainerImages(workflowData); err != nil {
 			// Treat container image validation failures as warnings, not errors
 			// This is because validation may fail due to auth issues locally (e.g., private registries)
-			fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", fmt.Sprintf("container image validation failed: %v", err)))
+			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", fmt.Sprintf("container image validation failed: %v", err)))
 			c.IncrementWarningCount()
 		}
 
@@ -447,7 +447,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 			return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
 		}
 	} else if c.verbose {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr("Schema validation available but skipped (use SetSkipValidation(false) to enable)"))
+		c.emitDiagnostic(console.FormatWarningMessageStderr("Schema validation available but skipped (use SetSkipValidation(false) to enable)"))
 		c.IncrementWarningCount()
 	}
 
@@ -473,7 +473,10 @@ func (out *memoryWorkflowOutput) writeLock(_ string, yamlContent string) (string
 
 func (*memoryWorkflowOutput) writeInvalid(_, _, _ string) {}
 
-type fileWorkflowOutput struct{ changed bool }
+type fileWorkflowOutput struct {
+	diagnosticSink
+	changed bool
+}
 
 func (out *fileWorkflowOutput) writeLock(lockFile, yamlContent string) (string, error) {
 	workflowLog.Printf("Writing output to: %s", lockFile)
@@ -496,18 +499,18 @@ func (out *fileWorkflowOutput) writeLock(lockFile, yamlContent string) (string, 
 	size := console.FormatFileSize(info.Size())
 	if info.Size() > MaxLockFileSize {
 		warningMsg := fmt.Sprintf("Generated lock file size (%s) exceeds recommended maximum size (%s)", size, console.FormatFileSize(MaxLockFileSize))
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warningMsg))
+		out.emitDiagnostic(console.FormatWarningMessageStderr(warningMsg))
 	}
 	return size, nil
 }
 
-func (fileWorkflowOutput) writeInvalid(lockFile, yamlContent, message string) {
+func (out fileWorkflowOutput) writeInvalid(lockFile, yamlContent, message string) {
 	invalidFile := strings.TrimSuffix(lockFile, ".lock.yml") + ".invalid.yml"
 	if err := os.WriteFile(invalidFile, []byte(yamlContent), constants.FilePermPublic); err != nil {
 		workflowLog.Printf("Failed to write invalid workflow YAML: %v", err)
 		return
 	}
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(message+console.ToRelativePath(invalidFile)))
+	out.emitDiagnostic(console.FormatWarningMessageStderr(message + console.ToRelativePath(invalidFile)))
 }
 
 func (c *Compiler) workflowOutput() workflowOutput {
@@ -517,7 +520,7 @@ func (c *Compiler) workflowOutput() workflowOutput {
 	if c.noEmit {
 		return &memoryWorkflowOutput{}
 	}
-	return &fileWorkflowOutput{}
+	return &fileWorkflowOutput{diagnosticSink: c.diagnosticSink}
 }
 
 func (c *Compiler) writeWorkflowOutput(output workflowOutput, lockFile, yamlContent, markdownPath string) error {
@@ -533,7 +536,7 @@ func (c *Compiler) writeWorkflowOutput(output workflowOutput, lockFile, yamlCont
 		if size != "" {
 			message += " (" + size + ")"
 		}
-		fmt.Fprintln(os.Stderr, console.FormatSuccessMessageStderr(message))
+		c.emitDiagnostic(console.FormatSuccessMessageStderr(message))
 	}
 	return nil
 }
@@ -633,7 +636,7 @@ func (c *Compiler) rememberPriorManifest(lockFile string, manifest *GHAWManifest
 	}
 	c.priorManifests[lockFile] = manifest
 	if c.worker != nil {
-		c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+		c.worker.enqueue(func(parent *Compiler) {
 			parent.rememberPriorManifest(lockFile, manifest)
 		})
 	}
@@ -813,12 +816,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 		}); enforceErr != nil {
 			warningMsg := buildSafeUpdateWarningPrompt(enforceErr.Error())
 			c.AddSafeUpdateWarning(warningMsg)
-			line := formatCompilerMessage(markdownPath, "warning", enforceErr.Error())
-			if c.worker != nil {
-				c.worker.replay = append(c.worker.replay, func(*Compiler) { fmt.Fprintln(os.Stderr, line) })
-			} else {
-				fmt.Fprintln(os.Stderr, line)
-			}
+			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", enforceErr.Error()))
 			c.IncrementWarningCount()
 		}
 	}

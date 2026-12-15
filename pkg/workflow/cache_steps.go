@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -12,7 +11,7 @@ import (
 )
 
 // generateCacheSteps generates cache steps for the workflow based on cache configuration
-func generateCacheSteps(builder *strings.Builder, data *WorkflowData, verbose bool) {
+func generateCacheSteps(sink diagnosticSink, builder *strings.Builder, data *WorkflowData, verbose bool) {
 	if data.Cache == "" {
 		return
 	}
@@ -22,7 +21,7 @@ func generateCacheSteps(builder *strings.Builder, data *WorkflowData, verbose bo
 	caches, err := parseCacheStepConfigs(data.Cache)
 	if err != nil {
 		if verbose {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to parse cache configuration: %v", err)))
+			sink.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("Failed to parse cache configuration: %v", err)))
 		}
 		return
 	}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -59,7 +58,7 @@ func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath 
 		// so they are counted and consistently formatted with all other warnings.
 		for _, w := range subAgentWarnings {
 			expressionValidationLog.Printf("%s", w)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(w))
+			c.emitDiagnostic(console.FormatWarningMessageStderr(w))
 			c.IncrementWarningCount()
 		}
 		if err != nil {
@@ -152,7 +151,7 @@ func warnPromptTmpPaths(content string) string {
 // references /tmp/ or /tmp/gh-aw/ instead of the recommended /tmp/gh-aw/agent/ root.
 func (c *Compiler) validatePromptTmpPaths(workflowData *WorkflowData, markdownPath string) {
 	if msg := warnPromptTmpPaths(workflowData.MarkdownContent); msg != "" {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", msg))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", msg))
 		c.IncrementWarningCount()
 	}
 }
@@ -178,7 +177,7 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if message := codexDaybreakBlueAWFVersionWarning(workflowData); message != "" {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
 	}
 
@@ -187,7 +186,7 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 			if c.batchMode {
 				c.featureUsage[DetectionFlagDeprecationWarning]++
 			} else {
-				fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
+				c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
 			}
 			c.recordLowSeverityWarning(markdownPath, DetectionFlagDeprecationWarning)
 			break
@@ -331,7 +330,7 @@ func (c *Compiler) warnLegacyBehaviorInstallationCooldown(workflowData *Workflow
 		"engine definition %q uses deprecated behaviors.installation.cooldown, which is ignored; set workflow engine.cooldown instead (0 disables cooldown, including in strict mode)",
 		definition.ID,
 	)
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 	c.IncrementWarningCount()
 }
 
@@ -388,7 +387,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		if c.effectiveStrictMode() {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", err.Error()))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", err.Error()))
 		c.IncrementWarningCount()
 	}
 	workflowLog.Printf("Validating BYOK provider host firewall coverage")
@@ -414,7 +413,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 
 func (c *Compiler) validateStaticEnclaveGitHubScopeOverrideWarning(workflowData *WorkflowData) {
 	if warning := staticEnclaveGitHubScopeOverrideWarning(workflowData); warning != "" {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
+		c.emitDiagnostic(console.FormatWarningMessageStderr(warning))
 		c.IncrementWarningCount()
 	}
 }
@@ -494,7 +493,7 @@ func (c *Compiler) validateWorkflowConcurrency(workflowData *WorkflowData, markd
 // configurations the compiler cannot honour.
 func (c *Compiler) emitSandboxRuntimeWarnings(workflowData *WorkflowData, markdownPath string) {
 	if declaresIgnoredFilesystemAllowWrite(workflowData) {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 			"sandbox.agent.config.filesystem.allow-write is ignored for this runtime and was not written to the AWF config. "+
 				"Only sandbox.agent.runtime: cloud-hypervisor enforces the policy without breaking the agent container: "+
 				"the Docker runtimes narrow AWF's own writable bind mounts (including its internal /tmp/awf-init mount) "+
@@ -505,13 +504,13 @@ func (c *Compiler) emitSandboxRuntimeWarnings(workflowData *WorkflowData, markdo
 
 func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownPath string) {
 	if workflowData.SafeOutputs != nil && workflowData.Triggers.hasDispatchInputs && workflowData.ConcurrencyJobDiscriminator == "" {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 			"workflow_dispatch workflow has no concurrency.job-discriminator; the generated conclusion concurrency group is shared by all dispatches of this workflow. "+
 				"Set a discriminator (for example, `${{ github.run_id }}`) to give each dispatch its own slot."))
 		c.IncrementWarningCount()
 	}
 	if workflowData.Concurrency != "" && strings.Contains(workflowData.Concurrency, "cancel-in-progress: true") && hasBotSelfCancelRisk(workflowData) {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 			"Custom workflow-level concurrency with cancel-in-progress: true may cause self-cancellation.\n"+
 				"safe-outputs.github-app can post comments that re-trigger this workflow via issue_comment,\n"+
 				"and those passive bot-authored runs can collide with the primary run's concurrency group.\n"+
@@ -526,22 +525,22 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 	c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
 		workflowData.SafeOutputs.GitHubApp != nil && workflowData.SafeOutputs.AssignToAgent.GitHubToken == "" {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(
-			"assign-to-agent does not support GitHub App tokens. "+
-				"The Copilot assignment API requires a fine-grained PAT. "+
-				"The token fallback chain (GH_AW_AGENT_TOKEN || GH_AW_GITHUB_TOKEN || GITHUB_TOKEN) will be used automatically. "+
+		c.emitDiagnostic(console.FormatWarningMessageStderr(
+			"assign-to-agent does not support GitHub App tokens. " +
+				"The Copilot assignment API requires a fine-grained PAT. " +
+				"The token fallback chain (GH_AW_AGENT_TOKEN || GH_AW_GITHUB_TOKEN || GITHUB_TOKEN) will be used automatically. " +
 				"Add github-token: to your assign-to-agent config to specify a different token."))
 		c.IncrementWarningCount()
 	}
 
 	c.emitExperimentalFeatureWarnings(workflowData)
 	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.Slices.Memory.Repo) {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", warning))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", warning))
 		c.IncrementWarningCount()
 	}
 	c.emitSamplesCoverageWarnings(workflowData, markdownPath)
 	if workflowData.Slices.Commands.Slash.Enabled() && len(workflowData.Slices.TriggerAccess.Bots) > 0 {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 			"Both slash_command and bots triggers are configured. If a bot listed in bots: "+
 				"posts a comment that starts with the slash command text (e.g., /command-name), "+
 				"it will trigger the workflow and occupy the concurrency slot, potentially "+
@@ -550,12 +549,12 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 		c.IncrementWarningCount()
 	}
 	if workflowData.Redirect != "" {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "info", "workflow redirect configured: updates move to "+workflowData.Redirect))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "info", "workflow redirect configured: updates move to "+workflowData.Redirect))
 	}
 }
 
 func (c *Compiler) emitExperimentalFeatureWarnings(workflowData *WorkflowData) {
-	c.emitExperimentalFeatureWarningsTo(workflowData, os.Stderr)
+	c.emitExperimentalFeatureWarningsTo(workflowData, c.destination())
 }
 
 // experimentalFeatureChecks maps experimental feature IDs from data/experimental_features.json
@@ -696,8 +695,8 @@ func (c *Compiler) validateGitHubToolsAndPermissions(workflowData *WorkflowData,
 		}
 		originalToolsets := workflowData.Tools.GitHub.Toolset.ToStringSlice()
 		if slices.Contains(originalToolsets, "projects") {
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("The 'projects' toolset requires additional authentication."))
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("See: https://github.github.com/gh-aw/reference/auth-projects/"))
+			c.emitDiagnostic(console.FormatInfoMessageStderr("The 'projects' toolset requires additional authentication."))
+			c.emitDiagnostic(console.FormatInfoMessageStderr("See: https://github.github.com/gh-aw/reference/auth-projects/"))
 		}
 	}
 	workflowLog.Printf("Validating permissions for agentic-workflows tool")
@@ -1116,7 +1115,7 @@ func (c *Compiler) emitSamplesCoverageWarnings(workflowData *WorkflowData, markd
 	if len(missing) == 0 {
 		return
 	}
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 		fmt.Sprintf("samples replay is enabled but no samples are configured for: %s. "+
 			"These safe outputs will not be exercised — the replay driver replaces the agent, "+
 			"so the run succeeds without producing any output for them. "+

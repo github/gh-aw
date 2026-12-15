@@ -3,7 +3,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -205,7 +204,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 							"this expression will silently evaluate to an empty string at runtime.",
 						builtinJobName,
 					)
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+					c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 					c.IncrementWarningCount()
 				}
 			}

@@ -14,7 +14,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 
@@ -109,7 +108,7 @@ func (c *Compiler) validateStepShellScriptsSection(frontmatter map[string]any, s
 		return fmt.Errorf("strict mode: %s", message)
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(message))
+	c.emitDiagnostic(console.FormatWarningMessage(message))
 	c.IncrementWarningCount()
 	return nil
 }

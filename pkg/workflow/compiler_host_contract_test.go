@@ -176,6 +176,38 @@ safe-outputs:
 	golden.RequireEqual(t, baseline.String())
 }
 
+func TestCompilerHostDiagnosticSink(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+  copilot-requests: none
+---
+@include? missing.md
+Summarize changes.
+`
+	compile := func(c *Compiler) string {
+		return testutil.CaptureStderr(t, func() {
+			_, err := compileContractHost(c, "string", "example.md", source)
+			require.NoError(t, err)
+		})
+	}
+	cli := newHostContractCompiler(t, "string", "example.md")
+	want := compile(cli)
+	require.Contains(t, want, "Deprecated syntax")
+	require.Contains(t, want, "Could not validate engine.cooldown")
+
+	var sink strings.Builder
+	host := newHostContractCompiler(t, "string", "example.md", WithDiagnosticSink(&sink))
+	require.Empty(t, compile(host))
+	require.Equal(t, want, sink.String())
+	wantReport, gotReport := cli.BatchReport(), host.BatchReport()
+	require.Equal(t, wantReport.WarningCount, gotReport.WarningCount)
+	require.Equal(t, wantReport.Diagnostics, gotReport.Diagnostics)
+}
+
 func TestCompilerHostInvalidOutput(t *testing.T) {
 	body := strings.Repeat("x", MaxExpressionSize+1)
 	source := "---\non: workflow_dispatch\nengine: copilot\nstrict: false\ninlined-imports: true\n---\n# Oversized\n\n" + body + "\n"
@@ -262,12 +294,12 @@ func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, sour
 	require.Equal(t, want, hostContractTree(t))
 }
 
-func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
+func newHostContractCompiler(t *testing.T, host, path string, options ...CompilerOption) *Compiler {
 	var c *Compiler
 	if host == "verification" {
 		c = NewAuthorizationVerificationCompiler(".")
 	} else {
-		c = NewCompiler(WithWorkflowIdentifier(filepath.ToSlash(path)))
+		c = NewCompiler(append(options, WithWorkflowIdentifier(filepath.ToSlash(path)))...)
 		c.noEmit = host == "no-emit"
 		c.gitRoot = "."
 		c.GetSharedActionResolver().offline = true

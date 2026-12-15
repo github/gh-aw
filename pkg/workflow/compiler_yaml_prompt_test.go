@@ -973,7 +973,7 @@ func TestExtractPromptChunksFromMarkdown(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			chunks, mappings, err := extractPromptChunksFromMarkdown(tt.body)
+			chunks, mappings, err := extractPromptChunksFromMarkdown(diagnosticSink{}, tt.body)
 			require.NoError(t, err)
 			if len(chunks) != tt.wantChunks {
 				t.Errorf("extractPromptChunksFromMarkdown() got %d chunks, want %d", len(chunks), tt.wantChunks)

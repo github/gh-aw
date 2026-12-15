@@ -1,9 +1,6 @@
 package workflow
 
 import (
-	"fmt"
-	"os"
-
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
@@ -31,7 +28,7 @@ func (c *Compiler) resolveActivationChecks(
 	}
 	if warning != "" {
 		activationChecksLog.Print("check-for-updates: false detected in non-strict mode")
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warning))
+		c.emitDiagnostic(console.FormatWarningMessage(warning))
 		c.IncrementWarningCount()
 	}
 	workflowData.Slices.ActivationChecks = resolved

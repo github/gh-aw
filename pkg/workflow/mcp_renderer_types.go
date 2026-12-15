@@ -54,6 +54,7 @@ type MCPToolRenderers struct {
 
 // JSONMCPConfigOptions defines configuration for JSON-based MCP config rendering
 type JSONMCPConfigOptions struct {
+	diagnosticSink
 	// ConfigPath is the file path for the MCP config (e.g., "${RUNNER_TEMP}/gh-aw/mcp-config/mcp-servers.json")
 	ConfigPath string
 	// Renderers contains engine-specific rendering functions for each tool

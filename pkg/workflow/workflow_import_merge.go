@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
@@ -123,7 +122,7 @@ func (c *Compiler) processAndMergeServices(frontmatter map[string]any, workflowD
 		workflowData.ServicePortExpressions = expressions
 		for _, w := range warnings {
 			workflowImportMergeLog.Printf("Warning: %s", w)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(w))
+			c.emitDiagnostic(console.FormatWarningMessage(w))
 			c.IncrementWarningCount()
 		}
 		if expressions != "" {

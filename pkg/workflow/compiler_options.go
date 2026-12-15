@@ -2,11 +2,18 @@ package workflow
 
 import (
 	"context"
+	"io"
 	"maps"
 )
 
 // CompilerOption is a functional option for configuring a Compiler
 type CompilerOption func(*CompilerOptions)
+
+// WithDiagnosticSink redirects formatted compiler messages, including their
+// trailing newlines. A nil writer uses the current standard error stream.
+func WithDiagnosticSink(w io.Writer) CompilerOption {
+	return func(c *CompilerOptions) { c.DiagnosticSink = w }
+}
 
 // WithVerbose sets the verbose logging flag
 func WithVerbose(verbose bool) CompilerOption {
@@ -65,6 +72,7 @@ type CompilerOptions struct {
 	FileTracker                                                          FileCreationTracker
 	ActionAdvisoryChecker                                                *ActionAdvisoryChecker
 	ConfiguredModelValidator                                             func(*WorkflowData) []string
+	DiagnosticSink                                                       io.Writer // nil uses the current standard error stream
 }
 
 // NewCompiler keeps the functional constructor for callers with a few overrides.
@@ -87,7 +95,8 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 	prior := make(map[string]*GHAWManifest, len(o.PriorManifests))
 	maps.Copy(prior, o.PriorManifests)
 	return &Compiler{
-		ctx: context.Background(), gitRoot: findGitRoot(),
+		diagnosticSink: diagnosticSink{writer: o.DiagnosticSink},
+		ctx:            context.Background(), gitRoot: findGitRoot(),
 		workflowRun: newWorkflowRun(nil, false), batchState: newBatchState(),
 		actionPinWarnings: make(map[string]bool), priorManifests: prior,
 		ownerTypeCache:         &ownerTypeCache{entries: make(map[string]string)},

@@ -167,7 +167,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 			IsFile:  true,
 		})
 		// Per-tool sections: opening tag + tools list (inline), tool instruction files, closing tag
-		safeOutputsSections := buildSafeOutputsSections(data.SafeOutputs, data.Slices.Memory.Comment, data.Slices.Memory.Ledger)
+		safeOutputsSections := buildSafeOutputsSections(c.diagnosticSink, data.SafeOutputs, data.Slices.Memory.Comment, data.Slices.Memory.Ledger)
 		if githubCLIOnly || isGitHubCLIModeEnabled(data) {
 			for i := range safeOutputsSections {
 				if safeOutputsSections[i].IsFile && safeOutputsSections[i].Content == safeOutputsSteeringIssueFile {
@@ -216,7 +216,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 
 		// Extract expressions from the combined content (includes any new expressions
 		// introduced by the checkout list, e.g. ${{ github.repository }}).
-		extractor := NewExpressionExtractor()
+		extractor := newExpressionExtractor(c.diagnosticSink)
 		expressionMappings, err := extractor.ExtractExpressions(combinedPromptText)
 		if err == nil && len(expressionMappings) > 0 {
 			modifiedPromptText := extractor.ReplaceExpressionsWithEnvVars(combinedPromptText)
@@ -575,7 +575,7 @@ func appendHandlerPrompt(sections []PromptSection, cfg *SafeOutputsConfig, h saf
 //
 // The static intro (gh CLI warning, temporary ID rules, noop note) lives in
 // actions/setup/md/safe_outputs_prompt.md and is included by the caller before these sections.
-func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *CommentMemoryConfig, ledgerConfig *LedgerToolConfig) []PromptSection { //nolint:largefunc // Explicit tool checks keep the agent-facing list aligned with safe-output configuration.
+func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfig, commentMemory *CommentMemoryConfig, ledgerConfig *LedgerToolConfig) []PromptSection { //nolint:largefunc // Explicit tool checks keep the agent-facing list aligned with safe-output configuration.
 	if safeOutputs == nil {
 		safeOutputs = &SafeOutputsConfig{}
 	}
@@ -669,7 +669,7 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 		toolsContent += "Shared budgets: " + strings.Join(sharedBudgets, "; ")
 	}
 	envVars := make(map[string]string)
-	extractor := NewExpressionExtractor()
+	extractor := newExpressionExtractor(sink)
 	exprMappings, err := extractor.ExtractExpressions(toolsContent)
 	if err == nil && len(exprMappings) > 0 {
 		safeOutputsPromptLog.Printf("Extracted %d expression(s) from safe-output-tools block", len(exprMappings))
@@ -690,7 +690,7 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 	sections = appendHandlerPrompt(sections, safeOutputs, createPullRequestHandler)
 	if isSteeringIssueEnabled(&WorkflowData{SafeOutputs: safeOutputs}) {
 		steeringContent := "<issue-steering>\nThe steering issue for this run is #${{ needs.activation.outputs.steering_issue_number }}.\n"
-		extractor := NewExpressionExtractor()
+		extractor := newExpressionExtractor(sink)
 		envVars := map[string]string{}
 		if mappings, err := extractor.ExtractExpressions(steeringContent); err == nil {
 			steeringContent = extractor.ReplaceExpressionsWithEnvVars(steeringContent)

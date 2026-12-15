@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -84,7 +83,7 @@ func processIncludeDirectiveWithMode(
 	visited map[string]struct{},
 	cache *ImportCache,
 ) (string, bool, error) {
-	emitIncludeDirectiveDeprecationWarning(directive)
+	emitIncludeDirectiveDeprecationWarning(directive, cache)
 	resolution, shouldSkip, err := resolveDirectiveWithMode(directive, baseDir, mode, visited, cache)
 	if err != nil || shouldSkip {
 		return "", shouldSkip, err
@@ -120,7 +119,7 @@ type includeDirectiveResolution struct {
 	fullPath    string
 }
 
-func emitIncludeDirectiveDeprecationWarning(directive *ImportDirectiveMatch) {
+func emitIncludeDirectiveDeprecationWarning(directive *ImportDirectiveMatch, cache *ImportCache) {
 	if !directive.IsLegacy {
 		return
 	}
@@ -140,7 +139,7 @@ func emitIncludeDirectiveDeprecationWarning(directive *ImportDirectiveMatch) {
 			optionalMarker,
 			directive.Path)
 	}
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Deprecated syntax: %q. %s",
+	cache.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("Deprecated syntax: %q. %s",
 		directive.Original,
 		suggestion)))
 }
@@ -158,7 +157,7 @@ func resolveDirectiveWithMode(
 		includeLog.Printf("Failed to resolve include path '%s': %v", filePath, err)
 		if directive.IsOptional {
 			if mode == includeMarkdown {
-				fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Optional include file not found: %s. You can create this file to configure the workflow.", filePath)))
+				cache.emitDiagnostic(console.FormatInfoMessage(fmt.Sprintf("Optional include file not found: %s. You can create this file to configure the workflow.", filePath)))
 			}
 			return includeDirectiveResolution{}, true, nil
 		}
@@ -168,7 +167,7 @@ func resolveDirectiveWithMode(
 	if setutil.Contains(visited, fullPath) {
 		includeLog.Printf("Skipping already included file: %s", fullPath)
 		if mode == includeMarkdown {
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Already included: %s, skipping", filePath)))
+			cache.emitDiagnostic(console.FormatInfoMessage(fmt.Sprintf("Already included: %s, skipping", filePath)))
 		}
 		return includeDirectiveResolution{}, true, nil
 	}
@@ -217,7 +216,7 @@ func processIncludedFileWithModeAndCache(
 	includeLog.Printf("Read %d bytes from included file: %s", len(content), filePath)
 	content = []byte(RemoveConnectorDocumentation(string(content)))
 
-	result, validationErr, isWorkflowFile, isAgentFile, err := parseAndValidateIncludedFrontmatter(filePath, content)
+	result, validationErr, isWorkflowFile, isAgentFile, err := parseAndValidateIncludedFrontmatter(filePath, content, cache)
 	if err != nil {
 		return "", err
 	}
@@ -235,7 +234,7 @@ func processIncludedFileWithModeAndCache(
 	return extractIncludedMarkdownContent(filePath, sectionName, content, visited, false, cache)
 }
 
-func parseAndValidateIncludedFrontmatter(filePath string, content []byte) (*FrontmatterResult, error, bool, bool, error) {
+func parseAndValidateIncludedFrontmatter(filePath string, content []byte, cache *ImportCache) (*FrontmatterResult, error, bool, bool, error) {
 	result, err := extractIncludedFrontmatter(filePath, content)
 	if err != nil {
 		return nil, nil, false, false, fmt.Errorf("failed to extract frontmatter from included file %s: %w", filePath, err)
@@ -246,7 +245,7 @@ func parseAndValidateIncludedFrontmatter(filePath string, content []byte) (*Fron
 
 	isWorkflowFile := isUnderWorkflowsDirectory(filePath)
 	isAgentFile := isCustomAgentFile(filePath)
-	validationErr := validateIncludedFrontmatterWithFallback(filePath, result.Frontmatter, isWorkflowFile, isAgentFile)
+	validationErr := validateIncludedFrontmatterWithFallback(filePath, result.Frontmatter, isWorkflowFile, isAgentFile, cache)
 	if validationErr != nil && isWorkflowFile {
 		includeLog.Printf("Validation failed for workflow file %s: %v", filePath, validationErr)
 		return nil, nil, false, false, fmt.Errorf("invalid frontmatter in included file %s: %w", filePath, validationErr)
@@ -262,7 +261,7 @@ func extractIncludedFrontmatter(filePath string, content []byte) (*FrontmatterRe
 	return ExtractFrontmatterFromContent(string(content))
 }
 
-func validateIncludedFrontmatterWithFallback(filePath string, frontmatter map[string]any, isWorkflowFile, isAgentFile bool) error {
+func validateIncludedFrontmatterWithFallback(filePath string, frontmatter map[string]any, isWorkflowFile, isAgentFile bool, cache *ImportCache) error {
 	if isAgentFile || strings.HasPrefix(filePath, BuiltinPathPrefix) {
 		return nil
 	}
@@ -272,17 +271,17 @@ func validateIncludedFrontmatterWithFallback(filePath string, frontmatter map[st
 	}
 
 	includeLog.Printf("Validation failed for non-workflow file %s, applying relaxed validation", filePath)
-	applyRelaxedIncludedFrontmatterValidation(filePath, frontmatter, isAgentFile)
+	applyRelaxedIncludedFrontmatterValidation(filePath, frontmatter, isAgentFile, cache)
 	return validationErr
 }
 
-func applyRelaxedIncludedFrontmatterValidation(filePath string, frontmatter map[string]any, isAgentFile bool) {
+func applyRelaxedIncludedFrontmatterValidation(filePath string, frontmatter map[string]any, isAgentFile bool, cache *ImportCache) {
 	if len(frontmatter) == 0 {
 		return
 	}
 	unexpectedFields := collectUnexpectedIncludedFrontmatterFields(frontmatter)
 	if len(unexpectedFields) > 0 {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+		cache.emitDiagnostic(console.FormatWarningMessage(
 			fmt.Sprintf("Ignoring unexpected frontmatter fields in %s: %s",
 				filePath, strings.Join(unexpectedFields, ", "))))
 	}
@@ -290,7 +289,7 @@ func applyRelaxedIncludedFrontmatterValidation(filePath string, frontmatter map[
 	filteredFrontmatter := filterIncludedFrontmatterForRelaxedValidation(frontmatter, isAgentFile)
 	if len(filteredFrontmatter) > 0 {
 		if err := ValidateIncludedFileFrontmatterWithSchemaAndLocation(filteredFrontmatter, filePath); err != nil {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+			cache.emitDiagnostic(console.FormatWarningMessage(
 				fmt.Sprintf("Invalid configuration in %s: %v", filePath, err)))
 		}
 	}

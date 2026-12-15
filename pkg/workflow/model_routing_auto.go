@@ -12,7 +12,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -178,7 +177,7 @@ func (c *Compiler) reportAutoModelRouting(data *WorkflowData, markdownPath strin
 		Message: message,
 	})
 	c.IncrementWarningCount()
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+	c.emitDiagnostic(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 }
 
