@@ -166,14 +166,15 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 			},
 		},
 	}
-	require.NoError(t, NewCompiler().processAndMergeSteps(nil, data, imports))
-	require.True(t, data.sandboxedRunStepSections["steps"])
+	c := NewCompiler()
+	require.NoError(t, c.processAndMergeSteps(nil, data, imports))
+	require.True(t, c.sandboxedSteps.sections["steps"])
 	var wrapper map[string][]map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte(data.CustomSteps), &wrapper))
 	require.Len(t, wrapper["steps"], 1)
 	assert.Equal(t, sandboxedRunStepShell(), wrapper["steps"][0]["shell"])
 	assert.NotContains(t, wrapper["steps"][0], "network")
-	require.NoError(t, injectSandboxedRunAWFInstall(data))
+	require.NoError(t, c.sandboxedSteps.injectSandboxedRunAWFInstall(data))
 	assert.Contains(t, data.CustomSteps, "Install AWF binary for sandboxed run steps")
 }
 

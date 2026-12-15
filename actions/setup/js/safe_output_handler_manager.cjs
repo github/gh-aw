@@ -18,7 +18,7 @@ const { ERR_CONFIG, ERR_PARSE, ERR_SYSTEM, ERR_VALIDATION, SAFE_OUTPUT_CONTRACT_
 const { classifySafeOutputResult, computeSafeOutputsStatus, isFailedProcessingResult, isReportOnlyFailureType, isSafeOutputContractError } = require("./safe_outputs_status.cjs");
 const { buildSafeOutputDependencyPlan, checkSafeOutputDependencies } = require("./safe_output_dependencies.cjs");
 const { projectSafeOutputData, finalizeBufferedReviewExecutions, withSafeOutputInvocation, currentSafeOutputInvocation, projectAuthorization } = require("./safe_output_execution.cjs");
-const { hasUnresolvedTemporaryIds, replaceTemporaryIdReferences, replaceArtifactUrlReferences, normalizeTemporaryId, isTemporaryId, resolveIssueNumber, resolveNumberFromTemporaryId } = require("./temporary_id.cjs");
+const { hasUnresolvedTemporaryIds, replaceTemporaryIdReferences, replaceArtifactUrlReferences, normalizeTemporaryId, isTemporaryId, resolveIssueNumber, resolveNumberFromTemporaryId, ISSUE_TARGET_ALIASES } = require("./temporary_id.cjs");
 const { generateMissingInfoSections } = require("./missing_info_formatter.cjs");
 const { setCollectedMissings } = require("./missing_messages_helper.cjs");
 const { writeSafeOutputSummaries } = require("./safe_output_summary.cjs");
@@ -200,14 +200,14 @@ const REPOSITORY_SELECTOR_TYPES = new Set([
 ]);
 const TEMPORARY_TARGET_FIELDS_BY_TYPE = {
   add_comment: ["item_number", "issue_number", "pr-number"],
-  add_labels: ["item_number", "issue_number", "pr_number", "pull_number"],
+  add_labels: ISSUE_TARGET_ALIASES,
   assign_milestone: ["issue_number"],
   close_issue: ["issue_number"],
   close_pull_request: ["pull_request_number"],
   create_issue_artifact: ["issue_number"],
   merge_pull_request: ["pull_request_number"],
-  remove_labels: ["item_number", "issue_number", "pr_number", "pull_number"],
-  replace_label: ["item_number", "issue_number", "pr_number", "pull_number"],
+  remove_labels: ISSUE_TARGET_ALIASES,
+  replace_label: ISSUE_TARGET_ALIASES,
   set_issue_field: ["issue_number"],
   set_issue_type: ["issue_number"],
   set_issue_status: ["issue_number"],
@@ -1498,6 +1498,14 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
                   ? "work_queue_code_coverage.cjs"
                   : HANDLER_MAP[type] || "safe_output_action_handler.cjs"
             );
+    const implementationPaths = [implementationPath];
+    if (phase === "primary" && !preparedAdapter && !scriptTypes.has(type) && !actionTypes.has(type) && ["add_labels", "remove_labels", "replace_label"].includes(type)) {
+      implementationPaths.push(nodePath.join(__dirname, "label_target_helpers.cjs"));
+    }
+    const implementationDigest = () => {
+      const digests = implementationPaths.map(path => require("node:crypto").createHash("sha256").update(fs.readFileSync(path)).digest("hex"));
+      return digests.length === 1 ? digests[0] : protocol.canonicalDigest(digests);
+    };
     const caller = protocol.buildAuthorizationCaller();
     const targetKind = TARGET_SELECTOR_KINDS[type];
     const isNativeDiscussion = ["update_discussion", "close_discussion"].includes(type) && !scriptTypes.has(type) && !actionTypes.has(type) && !preparedAdapter;
@@ -1557,7 +1565,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
         type,
         name: phase === "primary" ? descriptor._authorizationName || type : `${descriptor._authorizationName || type}:${phase}`,
         executor: descriptor.authorization_executor || (scriptTypes.has(type) ? "script" : "manager"),
-        implementation_digest: require("node:crypto").createHash("sha256").update(fs.readFileSync(implementationPath)).digest("hex"),
+        implementation_digest: implementationDigest(),
       },
       normalizedInputs: boundInputs,
       batchDigest: invocationBatchDigest,
@@ -1599,7 +1607,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       // Recheck the live Claim after the remote authority wait. Both gates apply.
       await assertClaimAuthorized(preparedMessage);
       if (!deferredGate) protocol.assertAuthorizationFresh({ authorization });
-      if (require("node:crypto").createHash("sha256").update(fs.readFileSync(implementationPath)).digest("hex") !== invocation.output.implementation_digest) {
+      if (implementationDigest() !== invocation.output.implementation_digest) {
         throw new Error("Safe-output implementation changed after preparation");
       }
       const result = await withSafeOutputInvocation(invocationState, () => handler(structuredClone(boundInputs.message), boundInputs.resolvedTemporaryIds, new BoundTemporaryIdMap(boundInputs.resolvedTemporaryIds, temporaryIdMap)));

@@ -60,6 +60,7 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 		return nil, "", errors.New("protected verification requires an absolute or expression stop-after value")
 	}
 	var output memoryWorkflowOutput
+	defer c.finishRun(c.engineCatalog)
 	result, err := c.compileWorkflowData(data, path, &output)
 	if err != nil {
 		return nil, "", err

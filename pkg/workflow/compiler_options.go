@@ -72,8 +72,6 @@ func NewCompiler(opts ...CompilerOption) *Compiler {
 	// This ensures actions-lock.json is created at repo root regardless of CWD
 	gitRoot := findGitRoot()
 
-	engineRegistry := NewEngineRegistry()
-
 	// Create compiler with defaults
 	c := &Compiler{
 		ctx:                    context.Background(), // Default context; override with SetContext
@@ -81,11 +79,7 @@ func NewCompiler(opts ...CompilerOption) *Compiler {
 		engineOverride:         "",
 		version:                version,
 		skipValidation:         true, // Skip validation by default for now since existing workflows don't fully comply
-		jobManager:             NewJobManager(),
-		engineRegistry:         engineRegistry,
-		engineCatalog:          NewEngineCatalog(engineRegistry),
-		stepOrderTracker:       NewStepOrderTracker(),
-		artifactManager:        NewArtifactManager(),
+		workflowRun:            newWorkflowRun(nil, false),
 		actionPinWarnings:      make(map[string]bool), // Initialize warning cache
 		priorManifests:         make(map[string]*GHAWManifest),
 		ownerTypeCache:         &ownerTypeCache{entries: make(map[string]string)},

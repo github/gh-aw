@@ -345,8 +345,12 @@ func appendArcDindMountSettings(expandableArgs, arcDindDockerHostProbe string, i
 		awfArcDindHomePathExpr, awfArcDindHomePathExpr,
 		awfArcDindRootPathExpr+"/sandbox/agent", awfArcDindRootPathExpr+"/sandbox/agent",
 	)
-	arcDindDockerHostProbe += fmt.Sprintf("\nmkdir -p \"%s\" \"%s\"",
-		awfArcDindHomePathExpr,
+	// AWF v0.29.30 protects executable roots under .docker and .local; missing children
+	// make the entire HOME bind read-only. Other environment-dependent roots may also apply.
+	// https://github.com/github/gh-aw-firewall/blob/v0.29.30/src/services/agent-volumes/host-executables.ts
+	arcDindDockerHostProbe += fmt.Sprintf("\nmkdir -p \"%s\" \"%s\" \"%s\" || exit 1",
+		awfArcDindHomePathExpr+"/.docker",
+		awfArcDindHomePathExpr+"/.local",
 		awfArcDindRootPathExpr+"/sandbox/agent",
 	)
 	arcDindDockerHostProbe += fmt.Sprintf("\nif [ -d /tmp/gh-aw/aw-prompts ]; then cp -a /tmp/gh-aw/aw-prompts \"%s/aw-prompts\"; fi",

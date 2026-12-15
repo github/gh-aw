@@ -301,7 +301,7 @@ func (c *Compiler) buildPrepareDetectionFilesStep(data *WorkflowData) []string {
 		"        id: detection_prepare\n",
 		fmt.Sprintf("        if: %s\n", detectionStepCondition),
 	}
-	if !data.activationJobOmitted {
+	if !c.compileState.activationJobOmitted {
 		steps = append(steps,
 			"        env:\n",
 			"          ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps."+detectionActivationDownloadID+".outcome }}\n",
@@ -313,7 +313,7 @@ func (c *Compiler) buildPrepareDetectionFilesStep(data *WorkflowData) []string {
 		steps = append(steps, fmt.Sprintf("          %s: ${{ %s }}\n", mapping.EnvVar, mapping.Content))
 	}
 	activationDir := "\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\""
-	if data.activationJobOmitted {
+	if c.compileState.activationJobOmitted {
 		activationDir = "--no-activation"
 	}
 	var command strings.Builder

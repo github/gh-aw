@@ -845,6 +845,9 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	// This ensures the gateway process is properly cleaned up
 	// The MCP gateway is always enabled, even when agent sandbox is disabled
 	c.generateStopMCPGateway(yaml, data)
+	if usesArcDindSafeOutputsExchange(data) {
+		writeArcDindSafeOutputsHandoff(yaml)
+	}
 
 	protectedSessionCapture := protectedSessionCaptureParserID(engine) != ""
 	if protectedSessionCapture {

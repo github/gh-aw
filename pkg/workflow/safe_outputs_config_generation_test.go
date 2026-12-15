@@ -289,7 +289,6 @@ func TestGenerateSafeOutputsConfigNeutralizesAllUnresolvableNeedsForms(t *testin
 
 func TestGenerateSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing.T) {
 	data := &WorkflowData{
-		AgentJobNeeds: []string{"setup"},
 		SafeOutputs: &SafeOutputsConfig{
 			Needs: []string{"setup", "approval_allowlist"},
 			UpdatePullRequests: &UpdatePullRequestsConfig{
@@ -305,7 +304,7 @@ func TestGenerateSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing
 		},
 	}
 
-	result, err := generateSafeOutputsConfig(data)
+	result, err := generateSafeOutputsConfig(data, "setup")
 	require.NoError(t, err)
 	assert.Contains(t, result, "needs.setup.outputs.pull_request_number")
 	assert.NotContains(t, result, "needs.approval_allowlist")

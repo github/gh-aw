@@ -106,7 +106,12 @@ func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
 
 	var extraMounts []string
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadAssets != nil {
-		extraMounts = []string{safeOutputsMount}
+		extraMounts = append(extraMounts, safeOutputsMount)
+	}
+	if usesArcDindSafeOutputsExchange(workflowData) {
+		// Make the daemon-shared source visible at the same path to the gateway.
+		// The gateway uses its configured mounts to build the host-path allowlist.
+		extraMounts = append(extraMounts, arcDindSafeOutputsExchangeDir+":"+arcDindSafeOutputsExchangeDir+":rw")
 	}
 	workflowData.Slices.Sandbox = sandboxWithGatewayDefaults(workflowData.engineSettings(), extraMounts...)
 }

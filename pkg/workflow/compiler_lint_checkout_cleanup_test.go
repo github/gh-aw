@@ -173,7 +173,7 @@ Maintain the repository.
 	compiler.gitRoot = dir
 	compiler.SetReadOnly(true)
 	compiler.SetSkipValidation(true)
-	require.NoError(t, compiler.CompileWorkflow(path))
+	require.NoError(t, compiler.compileWorkflow(path))
 	require.Zero(t, compiler.GetWarningCount())
 	job, ok := compiler.jobManager.GetJob("agent")
 	require.True(t, ok)
@@ -196,7 +196,7 @@ Maintain the repository.
 	require.NoError(t, compiler.CompileWorkflow(path))
 	require.Equal(t, 1, compiler.GetWarningCount(), "the authored checkout copy still warns")
 	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ncheckout: false\ntools:\n  github: false\n---\nNo checkout.\n"), 0o600))
-	require.NoError(t, compiler.CompileWorkflow(path))
+	require.NoError(t, compiler.compileWorkflow(path))
 	job, ok = compiler.jobManager.GetJob("agent")
 	require.True(t, ok)
 	require.Empty(t, job.emittedCheckoutOrigins, "compiler reuse must discard previous checkout provenance")
