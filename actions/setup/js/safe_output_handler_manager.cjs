@@ -18,7 +18,7 @@ const { ERR_CONFIG, ERR_PARSE, ERR_SYSTEM, ERR_VALIDATION, SAFE_OUTPUT_CONTRACT_
 const { classifySafeOutputResult, computeSafeOutputsStatus, isFailedProcessingResult, isReportOnlyFailureType, isSafeOutputContractError } = require("./safe_outputs_status.cjs");
 const { buildSafeOutputDependencyPlan, checkSafeOutputDependencies } = require("./safe_output_dependencies.cjs");
 const { projectSafeOutputData, finalizeBufferedReviewExecutions, withSafeOutputInvocation, currentSafeOutputInvocation, projectAuthorization } = require("./safe_output_execution.cjs");
-const { hasUnresolvedTemporaryIds, replaceTemporaryIdReferences, replaceArtifactUrlReferences, normalizeTemporaryId, isTemporaryId, resolveIssueNumber, resolveNumberFromTemporaryId } = require("./temporary_id.cjs");
+const { hasUnresolvedTemporaryIds, replaceTemporaryIdReferences, replaceArtifactUrlReferences, normalizeTemporaryId, isTemporaryId, resolveIssueNumber, resolveNumberFromTemporaryId, ISSUE_TARGET_ALIASES } = require("./temporary_id.cjs");
 const { generateMissingInfoSections } = require("./missing_info_formatter.cjs");
 const { setCollectedMissings } = require("./missing_messages_helper.cjs");
 const { writeSafeOutputSummaries } = require("./safe_output_summary.cjs");
@@ -200,14 +200,14 @@ const REPOSITORY_SELECTOR_TYPES = new Set([
 ]);
 const TEMPORARY_TARGET_FIELDS_BY_TYPE = {
   add_comment: ["item_number", "issue_number", "pr-number"],
-  add_labels: ["item_number", "issue_number", "pr_number", "pull_number"],
+  add_labels: ISSUE_TARGET_ALIASES,
   assign_milestone: ["issue_number"],
   close_issue: ["issue_number"],
   close_pull_request: ["pull_request_number"],
   create_issue_artifact: ["issue_number"],
   merge_pull_request: ["pull_request_number"],
-  remove_labels: ["item_number", "issue_number", "pr_number", "pull_number"],
-  replace_label: ["item_number", "issue_number", "pr_number", "pull_number"],
+  remove_labels: ISSUE_TARGET_ALIASES,
+  replace_label: ISSUE_TARGET_ALIASES,
   set_issue_field: ["issue_number"],
   set_issue_type: ["issue_number"],
   set_issue_status: ["issue_number"],
