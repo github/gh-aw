@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -115,12 +116,32 @@ func workRead(cmd *cobra.Command) (workqueue.Projection, error) {
 	if err != nil {
 		return workqueue.Projection{}, err
 	}
-	state := snapshot.State
+	return workProjection(cmd, snapshot.State), nil
+}
+
+// workReadAt replays the ledger blob at one queue-branch commit.
+func workReadAt(cmd *cobra.Command, sha string) (workqueue.Projection, error) {
+	snapshot, err := workBranch(cmd).ReadAt(cmd.Context(), sha)
+	if err != nil {
+		return workqueue.Projection{}, err
+	}
+	state := workqueue.NewProjection()
+	if len(snapshot.Data) > 0 {
+		if state, err = workqueue.ReplayLedger(snapshot.Data); err != nil {
+			return workqueue.Projection{}, err
+		}
+	}
+	return workProjection(cmd, state), nil
+}
+
+func workProjection(cmd *cobra.Command, state workqueue.Projection) workqueue.Projection {
 	if state.Repository == "" {
 		state.Repository, _ = cmd.Flags().GetString("repo")
 	}
-	return state, nil
+	return state
 }
+
+var workQueueCommitSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // workMaxAttempts resolves each pool's compiled max_attempts from the checkout's
 // .github/workflows/aw.json (the source of the compiled policy environment).
@@ -174,13 +195,18 @@ func workReadInput(cmd *cobra.Command) (data []byte, retErr error) {
 func workReplayCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "replay", Aliases: []string{"read"}, Short: "Validate the queue ledger and list Work states",
-		Long: "Replay the live ledger, or use --run-id to download an exact Actions activation\n" +
-			"snapshot (--file accepts an already downloaded snapshot). Artifact replay is\n" +
-			"read-only; --pool predicts the next dispatch from the captured ledger.",
+		Long: "Replay the live ledger (--sha replays the ledger at one queue-branch commit),\n" +
+			"or use --run-id to download an exact Actions activation snapshot (--file accepts\n" +
+			"an already downloaded snapshot). Artifact replay is read-only; --pool predicts\n" +
+			"the next dispatch from the captured ledger.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			runID, _ := cmd.Flags().GetInt64("run-id")
 			file, _ := cmd.Flags().GetString("file")
+			sha, _ := cmd.Flags().GetString("sha")
+			if cmd.Flags().Changed("sha") && (cmd.Flags().Changed("run-id") || cmd.Flags().Changed("file")) {
+				return errors.New("artifact_replay_invalid: --sha replays the queue branch; it cannot be combined with --run-id or --file")
+			}
 			if cmd.Flags().Changed("run-id") || cmd.Flags().Changed("file") {
 				return workReplayArtifact(cmd, runID, file)
 			}
@@ -189,7 +215,16 @@ func workReplayCommand() *cobra.Command {
 					return errors.New("artifact_replay_invalid: scheduling predictions require --run-id or --file")
 				}
 			}
-			projection, err := workRead(cmd)
+			var projection workqueue.Projection
+			var err error
+			if cmd.Flags().Changed("sha") {
+				if !workQueueCommitSHA.MatchString(sha) {
+					return errors.New("request_invalid: --sha must be a 40-character hexadecimal commit SHA")
+				}
+				projection, err = workReadAt(cmd, sha)
+			} else {
+				projection, err = workRead(cmd)
+			}
 			if err != nil {
 				return err
 			}
@@ -214,6 +249,7 @@ func workReplayCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().Int64("run-id", 0, "Replay the activation snapshot from this exact Actions run (read only)")
+	cmd.Flags().String("sha", "", "Replay the ledger at this queue-branch commit instead of the head (read only)")
 	cmd.Flags().String("file", "", "Replay a downloaded work-queue.snapshot.json (read only)")
 	cmd.Flags().String("pool", "", "Predict the next dispatch from the captured ledger without writes or launches")
 	cmd.Flags().Int("max-claims", 1, "Predicted Claim budget")
