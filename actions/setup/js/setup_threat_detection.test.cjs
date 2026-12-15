@@ -155,6 +155,20 @@ describe("setup_threat_detection", () => {
     expect(artifacts.patches.info).toContain(`claims/${"a".repeat(64)}/aw-test.${extension}`);
   });
 
+  it("does not accept a symlink as claim patch context", async () => {
+    setupCoreMocks();
+    process.env.HAS_PATCH = "true";
+    process.env.GH_AW_DETECTION_CONTINUE_ON_ERROR = "false";
+    const claimDir = path.join(testRoot, "gh-aw", "threat-detection", "claims", "a".repeat(64));
+    fs.mkdirSync(claimDir, { recursive: true });
+    fs.symlinkSync(path.join(testRoot, "gh-aw", "threat-detection", "agent_output.json"), path.join(claimDir, "aw-test.patch"));
+
+    const module = await import("./setup_threat_detection.cjs");
+    await module.main();
+
+    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Patch/bundle file(s) expected but not found"));
+  });
+
   it("writes the rendered prompt to the step summary by default", async () => {
     setupCoreMocks();
 

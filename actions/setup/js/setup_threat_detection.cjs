@@ -142,7 +142,8 @@ async function main() {
   const patchFiles = [];
   try {
     for (const entry of require("./threat_artifacts.cjs").listPatchFiles(threatDetectionDir)) {
-      patchFiles.push(path.join(threatDetectionDir, entry));
+      const file = path.join(threatDetectionDir, entry);
+      if (fs.lstatSync(file).isFile()) patchFiles.push(file);
     }
   } catch {
     // Directory may not exist or be readable — ignored, no patch files.
