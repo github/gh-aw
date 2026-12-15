@@ -4,7 +4,9 @@ package workflow
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -235,12 +237,24 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 
 	command := BuildAWFCommand(config)
 
-	// Verify mount source directories are pre-created before AWF invocation
-	assert.Contains(t, command, `mkdir -p "${RUNNER_TEMP}/gh-aw/home" "${RUNNER_TEMP}/gh-aw/sandbox/agent"`,
-		"should pre-create rw mount source directories for arc-dind")
+	const homeMount = `--mount "${RUNNER_TEMP}/gh-aw/home:${RUNNER_TEMP}/gh-aw/home:rw"`
+	beforeMount, _, found := strings.Cut(command, homeMount)
+	require.True(t, found, "the HOME bind should remain writable")
+	_, setup := appendArcDindMountSettings("", "", true)
+	require.Contains(t, beforeMount, setup, "mount source directories must be created before AWF starts")
+
+	runnerTemp := filepath.Join(t.TempDir(), "runner temp")
+	cmd := exec.Command("bash", "-ec", setup)
+	cmd.Env = append(os.Environ(), "RUNNER_TEMP="+runnerTemp)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	for _, dir := range []string{"home/.docker", "home/.local", "sandbox/agent"} {
+		info, err := os.Lstat(filepath.Join(runnerTemp, "gh-aw", dir))
+		require.NoError(t, err)
+		assert.True(t, info.IsDir(), "%s should be a real directory", dir)
+	}
 
 	// Verify the mounts themselves are present
-	assert.Contains(t, command, `--mount "${RUNNER_TEMP}/gh-aw/home:${RUNNER_TEMP}/gh-aw/home:rw"`)
 	assert.Contains(t, command, `--mount "${RUNNER_TEMP}/gh-aw/sandbox/agent:${RUNNER_TEMP}/gh-aw/sandbox/agent:rw"`)
 	assert.Contains(t, command, `export GH_AW_HARNESS_TELEMETRY_DIR="${RUNNER_TEMP}/gh-aw/sandbox/agent"`)
 	assert.NotContains(t, command, "base/copilot-agents")
@@ -250,4 +264,8 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 	assert.Contains(t, command, `cp -a "/tmp/gh-aw/base/copilot-agents/." "${RUNNER_TEMP}/gh-aw/base/copilot-agents/"`)
 	assert.Contains(t, command, `--mount "${RUNNER_TEMP}/gh-aw/base/copilot-agents:/tmp/gh-aw/base/copilot-agents:ro"`)
 	assert.Contains(t, command, `--mount "${RUNNER_TEMP}/gh-aw/.github/agents:/tmp/gh-aw/.github/agents:ro"`)
+
+	config.Run.Slices.Runner.Topology = ""
+	command = BuildAWFCommand(config)
+	assert.NotContains(t, command, "${RUNNER_TEMP}/gh-aw/home/")
 }

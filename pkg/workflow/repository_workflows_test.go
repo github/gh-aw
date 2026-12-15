@@ -75,7 +75,7 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 			WithNoEmit(true),
 		)
 		compiler.SetQuiet(true)
-		require.NoError(t, compiler.CompileWorkflow(filepath.Join(".github", "workflows", name+".md")))
+		require.NoError(t, compiler.compileWorkflow(filepath.Join(".github", "workflows", name+".md")))
 		compilers[name] = compiler
 	}
 

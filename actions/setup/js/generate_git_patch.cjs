@@ -18,6 +18,7 @@ const {
   sanitizeRepoSlugForPatch,
   getPatchPathForBranch,
   getPatchPathForBranchInRepo,
+  transportWritePath,
   buildExcludePathspecs,
   computeIncrementalDiffSize,
   isAncestorCommit,
@@ -129,7 +130,8 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
   function excludeArgs() {
     return excludeArgsArr;
   }
-  const patchPath = options.repoSlug ? getPatchPathForBranchInRepo(branchName, options.repoSlug, options.artifactId) : getPatchPathForBranch(branchName, options.artifactId);
+  const canonicalPath = options.repoSlug ? getPatchPathForBranchInRepo(branchName, options.repoSlug, options.artifactId) : getPatchPathForBranch(branchName, options.artifactId);
+  const patchPath = transportWritePath(canonicalPath);
 
   if (options.workspacePath !== undefined && options.workspacePath !== null && String(options.workspacePath).trim() !== "") {
     const root = path.resolve(workspaceRoot);

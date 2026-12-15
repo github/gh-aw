@@ -397,6 +397,8 @@ The current Go implementation (`pkg/parser/frontmatter_hash.go`) uses a **text-b
 - **Actual behavior**: The entire normalized frontmatter text is hashed as a single opaque string (`frontmatter-text` key in the canonical JSON), alongside a sorted list of imported file paths and their normalized texts. This means _all_ frontmatter fields — including excluded ones such as comments — affect the hash value.
 - **Specified behavior**: The specification calls for selecting individual named fields and merging them by type (replace, deep-merge, append, union).
 
+Both implementations ignore inline YAML comments when extracting direct and nested import paths. The original comments still contribute to the hash as part of the normalized frontmatter text.
+
 **Implication**: The text-based approach is more conservative (any frontmatter change invalidates the hash, including whitespace-only changes after normalization) and simpler to implement cross-language. The trade-off is that it cannot support selective field exclusion without modifying the text normalization step.
 
 **Sync status** (verified 2026-05-06): The Go implementation is consistent with the JavaScript implementation in `actions/setup/js/` for the text-based approach. Both produce identical hashes for the same input. The field-selection model in Section 2 documents the _logical_ intent; the text-based implementation is the authoritative runtime behavior until a future revision aligns them.

@@ -64,7 +64,6 @@ type WorkflowData struct {
 	GeneratedPreSteps             string                         // compiler-owned pre-steps, kept separate from authored/imported steps for effect validation
 	PreAgentSteps                 string                         // steps to run immediately before the agent execution step
 	enginePrerequisites           map[string]enginePrerequisites // definition-local runtimes and pinned pre-agent-steps
-	activationJobOmitted          bool                           // set when compilation emits no activation job; detection then has no trusted prompt
 	PostSteps                     string                         // steps to run after AI execution
 	RunsOn                        string
 	AgentImageRunner              string       // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
@@ -77,10 +76,10 @@ type WorkflowData struct {
 	CompiledPromptMarkdown        []string               // Actual compiler-substituted prompt templates for runtime metadata provenance
 	SubAgentModels                []parser.SubAgentModel // models declared by inline and imported sub-agents
 	SubAgents                     []parser.InlineSubAgent
-	Model                         string          // Top-level LLM model override (from frontmatter model: field or imports)
-	EngineConfig                  *EngineConfig   // Extended engine configuration
-	sandboxedRunStepSections      map[string]bool // Step sections containing run steps sandboxed by step-level network/sandbox
-	sandboxedRunStepCounter       int
+	Model                         string                  // Top-level LLM model override (from frontmatter model: field or imports)
+	EngineConfig                  *EngineConfig           // Extended engine configuration
+	sandboxedAgentStepCount       int                     // Number of already numbered steps in the parsed agent sections.
+	engineCatalog                 *EngineCatalog          // Read-only after parse, including imported detector runtimes.
 	engineDefinition              *EngineDefinition       // Per-workflow metadata, retained across batch compiler registry resets
 	webFetchFallback              bool                    // Resolved engine preference for MCP detection and manifest generation
 	AgentFile                     string                  // Path to custom agent file (from imports)
@@ -88,7 +87,6 @@ type WorkflowData struct {
 	RepositoryImports             []string                // Repository-only imports (format: "owner/repo@ref") for .github folder merging
 	Slices                        FeatureSlices           // resolved per-feature slice configurations
 	Jobs                          map[string]any          // custom job configurations with dependencies
-	AgentJobNeeds                 []string                // resolved direct dependencies of the agent job
 	Cache                         string                  // cache configuration
 	NeedsTextOutput               bool                    // whether the workflow uses ${{ needs.task.outputs.text }}
 	SafeOutputs                   *SafeOutputsConfig      // output configuration for automatic output routes

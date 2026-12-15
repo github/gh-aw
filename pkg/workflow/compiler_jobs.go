@@ -366,7 +366,7 @@ func (c *Compiler) buildActivationAndMainJobs(data *WorkflowData, lockFilename s
 	if err != nil {
 		return false, err
 	}
-	data.activationJobOmitted = !activationJobCreated
+	c.compileState.activationJobOmitted = !activationJobCreated
 
 	if err := c.buildMainJobWrapper(data, activationJobCreated); err != nil {
 		return false, err

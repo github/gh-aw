@@ -69,15 +69,20 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "actionAdvisories", "actionCache", "actionResolver", "ownerTypeCache", "engineReleaseCache", "engineReleaseClient":
 			require.False(t, a.IsNil(), "unprepared service %s", name)
 			require.True(t, a.Equal(b), "not sharing synchronized service %s", name)
-		case "jobManager", "engineRegistry", "engineCatalog", "stepOrderTracker", "artifactManager",
-			"importCache", "priorManifests", "actionPinWarnings", "tipsShown", "featureUsage",
+		case "workflowRun":
+			require.NotSame(t, parent.engineCatalog, worker.engineCatalog)
+			require.NotSame(t, parent.engineRegistry, worker.engineRegistry)
+			require.NotSame(t, parent.jobManager, worker.jobManager)
+			require.NotSame(t, parent.stepOrderTracker, worker.stepOrderTracker)
+			require.NotSame(t, parent.artifactManager, worker.artifactManager)
+		case "importCache", "priorManifests", "actionPinWarnings", "tipsShown", "featureUsage",
 			"permissionWarningShown", "allowedDomainsCache", "worker":
 			require.False(t, b.IsNil(), "missing private state %s", name)
 			require.NotEqual(t, a.Pointer(), b.Pointer(), "shared mutable state %s", name)
 		case "markdownPath", "fileTracker", "warningCount", "experimentalWarnings", "lowSeverityWarnings",
-			"workflowIdentifier", "scheduleWarnings", "safeUpdateWarnings", "scheduleFriendlyFormats",
-			"scheduleSources", "copilotTipNeeded", "defaultRoutingCount", "wildcardAppTokenSteps",
-			"engineReleaseWarnings", "engineReleaseDetails", "diagnostics", "workflowReads", "compileState",
+			"workflowIdentifier", "scheduleWarnings", "safeUpdateWarnings",
+			"copilotTipNeeded", "defaultRoutingCount",
+			"engineReleaseWarnings", "engineReleaseDetails", "diagnostics", "workflowReads",
 			"engineReleaseMetadataWarnings":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
@@ -282,6 +287,18 @@ func TestCompilerWorkerFailureReplay(t *testing.T) {
 	w := parent.CloneForWorker()
 	require.ErrorContains(t, w.CompileWorkflow("caller.md"), "not found")
 	require.True(t, w.WorkerOutcome().ReadOtherWorkflow)
+
+	dir := filepath.Join(".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	writeWorkflowFile(t, dir, "stale.md", "---\non: workflow_dispatch\n---\nWorker.\n")
+	writeWorkflowFile(t, dir, "stale.lock.yml", "on: push\n")
+	writeWorkflowFile(t, dir, "dispatch.md", "---\non: workflow_dispatch\nsafe-outputs:\n  dispatch-workflow:\n    workflows: [stale]\n---\nRun.\n")
+	w = parent.CloneForWorker()
+	require.ErrorContains(t, w.CompileWorkflow(filepath.Join(dir, "dispatch.md")), "does not support workflow_dispatch")
+	require.True(t, w.WorkerOutcome().ReadOtherWorkflow)
+	standalone := parent.CloneForWorker()
+	require.NoError(t, standalone.CompileWorkflow(filepath.Join(dir, "stale.md")))
+	require.False(t, standalone.WorkerOutcome().ReadOtherWorkflow)
 
 	body := strings.Repeat("x", MaxExpressionSize+1)
 	writeWorkflowFile(t, ".", "bad.md", "---\non: workflow_dispatch\nengine: copilot\nstrict: false\ninlined-imports: true\n---\n# Oversized\n\n"+body+"\n")

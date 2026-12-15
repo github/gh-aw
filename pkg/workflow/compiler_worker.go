@@ -31,10 +31,6 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w.worker = &deferredWorkflowOutput{}
 	w.resetForParse("")
 	w.workflowIdentifier = ""
-	w.jobManager = NewJobManager()
-	w.stepOrderTracker = NewStepOrderTracker()
-	w.artifactManager = NewArtifactManager()
-	w.wildcardAppTokenSteps = nil
 	w.fileTracker = nil // Only the parent runs post-processing generators.
 	w.allowedDomainsCache = make(map[string]allowedDomain)
 	w.permissionWarningShown = make(map[string]string)

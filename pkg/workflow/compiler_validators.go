@@ -482,41 +482,12 @@ func (c *Compiler) validateWorkflowConcurrency(workflowData *WorkflowData, markd
 	if err := validateConcurrencyQueueConfiguration(workflowData.Concurrency); err != nil {
 		return formatCompilerError(markdownPath, "error", "workflow-level concurrency validation failed: "+err.Error(), err)
 	}
-	if err := c.validateCachedConcurrencyGroupExpr(workflowData); err != nil {
-		return formatCompilerError(markdownPath, "error", "workflow-level concurrency validation failed: "+err.Error(), err)
+	if group := extractConcurrencyGroupFromYAML(workflowData.Concurrency); group != "" {
+		if err := validateConcurrencyGroupExpression(group); err != nil {
+			return formatCompilerError(markdownPath, "error", "workflow-level concurrency validation failed: "+err.Error(), err)
+		}
 	}
 	return nil
-}
-
-func (c *Compiler) validateCachedConcurrencyGroupExpr(workflowData *WorkflowData) error {
-	if c != nil && workflowData != nil && c.compileState.concurrencyData == workflowData {
-		return c.compileState.concurrencyGroupExprErr
-	}
-	groupExpr := extractConcurrencyGroupFromYAML(workflowData.Concurrency)
-	var groupErr error
-	if groupExpr != "" {
-		groupErr = validateConcurrencyGroupExpression(groupExpr)
-	}
-	if c != nil && workflowData != nil {
-		c.compileState.concurrencyData = workflowData
-		c.compileState.concurrencyGroupExprErr = groupErr
-	}
-	return groupErr
-}
-
-func (c *Compiler) cachedParsedGitHubToolsets(workflowData *WorkflowData) []string {
-	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
-		return nil
-	}
-	if c != nil && c.compileState.parsedToolsetsData == workflowData {
-		return c.compileState.parsedToolsets
-	}
-	parsed := ParseGitHubToolsets(workflowData.Tools.GitHub.GetToolsets())
-	if c != nil {
-		c.compileState.parsedToolsetsData = workflowData
-		c.compileState.parsedToolsets = parsed
-	}
-	return parsed
 }
 
 // emitSandboxRuntimeWarnings warns about deprecated sandbox runtime choices or
@@ -804,7 +775,7 @@ func (c *Compiler) validateGitHubToolsAndPermissions(workflowData *WorkflowData,
 	workflowLog.Printf("Validating GitHub tools against enabled toolsets")
 	if workflowData.Tools != nil && workflowData.Tools.GitHub != nil {
 		allowedTools := workflowData.Tools.GitHub.Allowed.ToStringSlice()
-		enabledToolsets := c.cachedParsedGitHubToolsets(workflowData)
+		enabledToolsets := ParseGitHubToolsets(workflowData.Tools.GitHub.GetToolsets())
 		if err := ValidateGitHubToolsAgainstToolsets(allowedTools, enabledToolsets); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}

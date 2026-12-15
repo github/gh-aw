@@ -326,7 +326,7 @@ func TestTokenBrokerRequestOnlyPreservesTaskCredentials(t *testing.T) {
 			source := "---\non: workflow_dispatch\nstrict: false\nengine: claude\ntoken-broker:\n  copilot-request: true\nsafe-outputs:\n  threat-detection: false\n" + tc.handler + "---\nTest."
 			data, err := compiler.ParseWorkflowString(source, "broker.md")
 			require.NoError(t, err)
-			_, err = compiler.CompileToYAML(data, "broker.md")
+			_, err = compiler.compileToYAML(data, "broker.md")
 			require.NoError(t, err)
 			job, exists := compiler.jobManager.GetJob("safe_outputs")
 			require.True(t, exists)
@@ -445,7 +445,7 @@ func TestTokenBrokerDoesNotGrantOIDCToCustomJobs(t *testing.T) {
 	source := "---\non: workflow_dispatch\nstrict: false\nengine: claude\ntoken-broker:\n  copilot-task: true\nsafe-outputs:\n  assign-to-agent:\n  threat-detection: false\njobs:\n  custom:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo custom\n        env:\n          GH_AW_TOKEN_BROKER_URL: ${{ secrets.GH_AW_TOKEN_BROKER_URL }}\n---\nTest."
 	data, err := compiler.ParseWorkflowString(source, "broker.md")
 	require.NoError(t, err)
-	_, err = compiler.CompileToYAML(data, "broker.md")
+	_, err = compiler.compileToYAML(data, "broker.md")
 	require.NoError(t, err)
 	job, exists := compiler.jobManager.GetJob("custom")
 	require.True(t, exists)
@@ -457,7 +457,7 @@ func TestTokenBrokerSupportsDetectionInference(t *testing.T) {
 	source := "---\non: workflow_dispatch\nstrict: false\ntoken-broker:\n  copilot-request: true\nengine: claude\nsafe-outputs:\n  noop:\n  threat-detection:\n    engine: copilot\n---\nTest."
 	data, err := compiler.ParseWorkflowString(source, "broker.md")
 	require.NoError(t, err)
-	output, err := compiler.CompileToYAML(data, "broker.md")
+	output, err := compiler.compileToYAML(data, "broker.md")
 	require.NoError(t, err)
 	assert.Contains(t, output, "name: detection")
 	assert.Contains(t, output, "id-token: write")

@@ -13,18 +13,17 @@ type TriggerSummary struct {
 	HasDispatchItemNumber bool
 	scheduleSources       []scheduleSource
 
-	hasOn                   bool
-	dispatchOnly            bool
-	safeEventsOnly          bool
-	workflowRun             bool
-	hasPullRequest          bool
-	hasPullRequestTarget    bool
-	target                  pullRequestTargetPolicy
-	pullRequestTargetWarned bool
-	headSHAExpression       string
-	LabelNames              []string
-	labelFilters            []labelFilter
-	IssueStatusFilter       *IssueStatusFilterConfig
+	hasOn                bool
+	dispatchOnly         bool
+	safeEventsOnly       bool
+	workflowRun          bool
+	hasPullRequest       bool
+	hasPullRequestTarget bool
+	target               pullRequestTargetPolicy
+	headSHAExpression    string
+	LabelNames           []string
+	labelFilters         []labelFilter
+	IssueStatusFilter    *IssueStatusFilterConfig
 }
 
 type triggerInput struct {
