@@ -1,0 +1,17 @@
+{"ok":true,"value":{"state":"waiting","state_reason":"reopened"}}
+{"ok":true,"value":{"state":"ready","state_reason":"completed"}}
+{"ok":true,"value":{"state":"failed","state_reason":"not_planned"}}
+{"ok":true,"value":{"state":"ready"}}
+{"ok":true,"value":{"state":"ready","state_reason":"not_planned"}}
+{"ok":true,"value":{"state":"unknown"}}
+{"ok":true,"value":{"state":"unknown"}}
+{"ok":true,"value":{"state":"unknown"}}
+{"code":"Error: external_resource_type_mismatch","ok":false}
+{"ok":true,"value":{"merge_commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged":true,"state":"ready"}}
+{"ok":true,"value":{"merged":true,"state":"unknown"}}
+{"ok":true,"value":{"merged":true,"state":"unknown"}}
+{"ok":true,"value":{"merged":false,"state":"failed"}}
+{"ok":true,"value":{"merged":false,"state":"waiting"}}
+{"ok":true,"value":{"merged":false,"state":"unknown"}}
+{"ok":true,"value":{"state":"unknown"}}
+{"ok":true,"value":{"state":"unknown"}}
