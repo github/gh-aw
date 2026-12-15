@@ -121,6 +121,18 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 	return result
 }
 
+// Installation can select a default version that earlier steps must not see.
+func (c *Compiler) withInstalledEngineVersion(data *WorkflowData) *WorkflowData {
+	version := c.compileState.installedEngineVersion
+	if version == "" || data.EngineConfig == nil || data.EngineConfig.Version == version {
+		return data
+	}
+	copied, cfg := *data, *data.EngineConfig
+	cfg.Version = version
+	copied.EngineConfig = &cfg
+	return &copied
+}
+
 // buildJobsAndValidate builds all workflow jobs and validates their dependencies.
 func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.Name)
@@ -457,6 +469,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err := c.buildJobsAndValidate(renderData, markdownPath); err != nil {
 		return "", nil, nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 	}
+	renderData = c.withInstalledEngineVersion(renderData)
 	if renderData.SafeOutputs != nil && len(renderData.SafeOutputs.Actions) > 0 {
 		c.compileState.resolvedSafeOutputActions = renderData.SafeOutputs.Actions
 	}

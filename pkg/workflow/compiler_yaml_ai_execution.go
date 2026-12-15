@@ -543,6 +543,10 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		installRun.Slices.Sandbox = resolvedMCPGatewaySandbox(data)
 	}
 	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins)
+	if installRun.EngineConfig != nil {
+		c.compileState.installedEngineVersion = installRun.EngineConfig.Version
+		data = c.withInstalledEngineVersion(data)
+	}
 	c.compileState.durableExecutionPlan = nil
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)

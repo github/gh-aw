@@ -309,15 +309,11 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 		return fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
 	}
 
-	_, activationJobCreated, err := c.buildPreActivationAndActivationJobs(data, lockFilename)
+	activationJobCreated, err := c.buildActivationAndMainJobs(data, lockFilename)
 	if err != nil {
 		return err
 	}
-	c.compileState.activationJobOmitted = !activationJobCreated
-	data = withGeminiInstallVersion(data)
-	if err := c.buildMainJobWrapper(data, activationJobCreated); err != nil {
-		return err
-	}
+	data = c.withInstalledEngineVersion(data)
 	if err := c.addWorkQueueScheduleJob(data); err != nil {
 		return err
 	}
@@ -365,20 +361,19 @@ func (c *Compiler) resolveSafeOutputActionSchemas(data *WorkflowData, markdownPa
 	return nil
 }
 
-// The installed default is visible to agent and later jobs, not to activation.
-func withGeminiInstallVersion(data *WorkflowData) *WorkflowData {
-	cfg := data.EngineConfig
-	if cfg == nil || cfg.Command != "" || cfg.Version != "" {
-		return data
+// buildActivationAndMainJobs builds the activation chain and the primary agent job.
+func (c *Compiler) buildActivationAndMainJobs(data *WorkflowData, lockFilename string) (bool, error) {
+	_, activationJobCreated, err := c.buildPreActivationAndActivationJobs(data, lockFilename)
+	if err != nil {
+		return false, err
 	}
-	runtime := data.engineSettings().resolvedRuntime()
-	if runtime == nil || runtime.GetID() != string(constants.GeminiEngine) {
-		return data
+	c.compileState.activationJobOmitted = !activationJobCreated
+
+	if err := c.buildMainJobWrapper(data, activationJobCreated); err != nil {
+		return false, err
 	}
-	renderData, renderConfig := *data, *cfg
-	renderConfig.Version = string(constants.DefaultGeminiVersion)
-	renderData.EngineConfig = &renderConfig
-	return &renderData
+
+	return activationJobCreated, nil
 }
 
 // buildSafeOutputsAndEvalsJobs builds optional post-agent evaluation/output jobs.
