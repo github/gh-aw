@@ -275,6 +275,11 @@ func extractEpisodeArtifact(ctx context.Context, data []byte, dir string) error 
 	if err != nil {
 		return fmt.Errorf("open compact artifact archive: %w", err)
 	}
+	// A 64 MiB archive can hold hundreds of thousands of empty entries; bound
+	// the file count like unzipFile does for downloaded run logs.
+	if len(reader.File) > maxZipEntryCount {
+		return fmt.Errorf("compact artifact contains too many entries (max %d)", maxZipEntryCount)
+	}
 	var total uint64
 	for _, file := range reader.File {
 		if err := ctx.Err(); err != nil {
