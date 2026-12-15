@@ -39,6 +39,10 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 		return "", err
 	}
 
+	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
+		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
+	}
+
 	var output memoryWorkflowOutput
 	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile, &output)
 	if err != nil {

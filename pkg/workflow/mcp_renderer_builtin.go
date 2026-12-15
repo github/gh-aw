@@ -189,9 +189,7 @@ func (r *MCPConfigRendererUnified) renderSafeOutputsTOML(yaml *strings.Builder, 
 		"GITHUB_TOKEN", "GITHUB_WORKSPACE", "RUNNER_TEMP",
 	}
 	safeOutputsEnvVars = append(safeOutputsEnvVars, objectPackLimitEnvNames...)
-	if workflowData != nil {
-		safeOutputsEnvVars = append(safeOutputsEnvVars, sliceutil.SortedKeys(workflowData.SafeOutputsInputEnvVars)...)
-	}
+	safeOutputsEnvVars = append(safeOutputsEnvVars, sliceutil.SortedKeys(r.options.actionPins.safeOutputsInputEnvVars)...)
 	quoted := make([]string, 0, len(safeOutputsEnvVars))
 	for _, v := range safeOutputsEnvVars {
 		quoted = append(quoted, "\""+v+"\"")
@@ -405,14 +403,12 @@ func renderSafeOutputsMCPConfigWithOptions(yaml *strings.Builder, isLast bool, i
 
 	// Append GH_AW_INPUT_* vars referenced by the safe-outputs config so the nested
 	// container can resolve ${GH_AW_INPUT_…} shell-style placeholders at runtime.
-	if workflowData != nil {
-		for _, name := range sliceutil.SortedKeys(workflowData.SafeOutputsInputEnvVars) {
-			envVars = append(envVars, struct {
-				name      string
-				value     string
-				isLiteral bool
-			}{name, name, false})
-		}
+	for _, name := range sliceutil.SortedKeys(pins.safeOutputsInputEnvVars) {
+		envVars = append(envVars, struct {
+			name      string
+			value     string
+			isLiteral bool
+		}{name, name, false})
 	}
 
 	for i, envVar := range envVars {

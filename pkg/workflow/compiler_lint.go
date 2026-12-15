@@ -233,7 +233,11 @@ func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]st
 	}
 	if data.SafeOutputs != nil {
 		removeAuthoredStepActionRefs(generated, data.SafeOutputs.Steps)
-		for _, action := range data.SafeOutputs.Actions {
+		actions := c.compileState.resolvedSafeOutputActions
+		if len(actions) == 0 {
+			actions = data.SafeOutputs.Actions
+		}
+		for _, action := range actions {
 			reference := action.ResolvedRef
 			if reference == "" {
 				reference = action.Uses

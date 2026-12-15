@@ -45,7 +45,7 @@ func applyTraceContextEnvToMap(env map[string]string) {
 
 // applySafeOutputEnvToMap adds safe-output related environment variables to an env map
 // This extracts the duplicated safe-output env setup logic across all engines (copilot, codex, claude, custom)
-func applySafeOutputEnvToMap(env map[string]string, data *WorkflowData) {
+func applySafeOutputEnvToMap(env map[string]string, data *WorkflowData, safeOutputsInputEnvVars map[string]string) {
 	if data.SafeOutputs == nil {
 		return
 	}
@@ -82,7 +82,7 @@ func applySafeOutputEnvToMap(env map[string]string, data *WorkflowData) {
 	// target-repo value (e.g. "${{ inputs.owner }}/${{ inputs.repo }}") to survive
 	// unexpanded as the patch filename. The consumer's lookup then fails to match,
 	// silently dropping the pull-request creation.
-	maps.Copy(env, data.SafeOutputsInputEnvVars)
+	maps.Copy(env, safeOutputsInputEnvVars)
 }
 
 // buildWorkflowMetadataEnvVars builds workflow name and source environment variables

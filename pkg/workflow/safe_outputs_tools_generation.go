@@ -540,7 +540,9 @@ func generateToolsMetaJSON(reads *workflowReadRecorder, data *WorkflowData, mark
 		return string(result), nil
 	}
 	if data.SafeOutputs == nil {
-		data.SafeOutputs = &SafeOutputsConfig{}
+		copied := *data
+		copied.SafeOutputs = &SafeOutputsConfig{}
+		data = &copied
 	}
 
 	safeOutputsConfigLog.Print("Generating tools meta JSON for workflow")

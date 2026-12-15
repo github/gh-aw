@@ -106,11 +106,14 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 		mcpSetupGeneratorLog.Printf("Collected %d MCP tools: %v", len(mcpTools), mcpTools)
 	}
 
-	// Ensure MCP gateway config has defaults set before collecting Docker images
-	ensureDefaultMCPGatewayConfig(workflowData)
+	// Resolve MCP gateway defaults on a local EngineRun before collecting Docker images
+	// without mutating workflowData.Slices.Sandbox.
+	pins := c.pinServices()
+	dockerRun := pins.settings(workflowData)
+	dockerRun.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
 
 	// Collect all Docker images that will be used and generate download step
-	dockerImages := collectDockerImagesWithPins(tools, workflowData, c.GetActionMode(), c.pinServices())
+	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.GetActionMode(), pins)
 	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData))
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.
@@ -151,8 +154,9 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	// containerised MCP server cannot resolve, causing failures such as
 	// "No remote refs available for merge-base calculation" when using a
 	// dynamic base-branch.
-	workflowData.SafeOutputsInputEnvVars = extractSafeOutputsInputEnvVars(safeOutputConfig)
-	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, workflowData.SafeOutputsInputEnvVars, c.pinServices())
+	safeOutputsInputEnvVars := extractSafeOutputsInputEnvVars(safeOutputConfig)
+	c.compileState.safeOutputsInputEnvVars = safeOutputsInputEnvVars
+	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, safeOutputsInputEnvVars, c.pinServices())
 }
 
 func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowData) map[string]any {

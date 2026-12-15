@@ -174,13 +174,15 @@ func TestDetectionCheckoutStepIDsAreStableAcrossSections(t *testing.T) {
 		CustomSteps:   "steps:\n  - uses: actions/checkout@v7\n",
 		PreAgentSteps: "pre-agent-steps:\n  - id: existing\n    uses: actions/checkout@v7\n",
 	}
-	require.NoError(t, prepareDetectionCheckoutStepIDs(data))
-	prepared := []string{data.PreSteps, data.CustomSteps, data.PreAgentSteps}
-	require.Contains(t, prepared[0], "id: gh-aw-captured-checkout-0")
-	require.Contains(t, prepared[0], "# checkout version")
-	require.Contains(t, prepared[1], "id: gh-aw-captured-checkout-1")
-	require.Contains(t, prepared[2], "id: existing")
-	require.NoError(t, prepareDetectionCheckoutStepIDs(data))
-	repeated := []string{data.PreSteps, data.CustomSteps, data.PreAgentSteps}
+	orig := *data
+	prepared, err := prepareDetectionCheckoutStepSections(data)
+	require.NoError(t, err)
+	require.Equal(t, orig, *data, "preparing checkout step IDs must not mutate WorkflowData")
+	require.Contains(t, prepared.preSteps, "id: gh-aw-captured-checkout-0")
+	require.Contains(t, prepared.preSteps, "# checkout version")
+	require.Contains(t, prepared.customSteps, "id: gh-aw-captured-checkout-1")
+	require.Contains(t, prepared.preAgentSteps, "id: existing")
+	repeated, err := prepareDetectionCheckoutStepSections(data)
+	require.NoError(t, err)
 	require.Equal(t, prepared, repeated)
 }

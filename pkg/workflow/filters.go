@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 )
@@ -195,31 +194,36 @@ func (c *Compiler) applyPullRequestStackFilter(data *WorkflowData, frontmatter m
 		data.If = RenderCondition(conditionTree)
 	} else {
 		// For max-stack: N > 1, GitHub Actions expressions do not support arithmetic
-		// operators (+, -, etc.), so we inject a PreStep that uses bash arithmetic instead.
-		// The step exits 1 if this PR is not in the top N layers, stopping all subsequent
-		// default-condition steps from running (they use if: success() by default).
-		stackGateStep := fmt.Sprintf(
-			"- name: \"Stack position gate (max-stack: %d)\"\n"+
-				"  if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && github.event.pull_request.stack != null\n"+
-				"  env:\n"+
-				"    STACK_POSITION: ${{ github.event.pull_request.stack.position }}\n"+
-				"    STACK_SIZE: ${{ github.event.pull_request.stack.size }}\n"+
-				"  run: |\n"+
-				"    max_stack=%d\n"+
-				"    if (( STACK_POSITION + max_stack <= STACK_SIZE )); then\n"+
-				"      printf '## Stack gate\\n\\nRun skipped: stack position %%s is not in the top %%s of %%s.\\n' \\\n"+
-				"        \"$STACK_POSITION\" \"$max_stack\" \"$STACK_SIZE\" >> \"$GITHUB_STEP_SUMMARY\"\n"+
-				"      exit 1\n"+
-				"    fi\n",
-			maxStack, maxStack,
-		)
-
-		if data.GeneratedPreSteps == "" {
-			data.GeneratedPreSteps = "pre-steps:\n" + stackGateStep
-		} else {
-			data.GeneratedPreSteps = strings.TrimRight(data.GeneratedPreSteps, "\n") + "\n" + stackGateStep
-		}
+		// operators (+, -, etc.), so emission injects a PreStep that uses bash arithmetic
+		// instead. Record the resolved max-stack limit on Triggers so pre-steps are
+		// rendered during job building without storing generated YAML on WorkflowData.
+		data.Triggers.pullRequestMaxStack = maxStack
 	}
+}
+
+// generatedPreSteps builds compiler-owned pre-steps for the current workflow during
+// emission so WorkflowData carries only resolved trigger settings, never generated YAML.
+func generatedPreSteps(data *WorkflowData) string {
+	if data == nil || data.Triggers.pullRequestMaxStack <= 1 {
+		return ""
+	}
+	maxStack := data.Triggers.pullRequestMaxStack
+	stackGateStep := fmt.Sprintf(
+		"- name: \"Stack position gate (max-stack: %d)\"\n"+
+			"  if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && github.event.pull_request.stack != null\n"+
+			"  env:\n"+
+			"    STACK_POSITION: ${{ github.event.pull_request.stack.position }}\n"+
+			"    STACK_SIZE: ${{ github.event.pull_request.stack.size }}\n"+
+			"  run: |\n"+
+			"    max_stack=%d\n"+
+			"    if (( STACK_POSITION + max_stack <= STACK_SIZE )); then\n"+
+			"      printf '## Stack gate\\n\\nRun skipped: stack position %%s is not in the top %%s of %%s.\\n' \\\n"+
+			"        \"$STACK_POSITION\" \"$max_stack\" \"$STACK_SIZE\" >> \"$GITHUB_STEP_SUMMARY\"\n"+
+			"      exit 1\n"+
+			"    fi\n",
+		maxStack, maxStack,
+	)
+	return "pre-steps:\n" + stackGateStep
 }
 
 func hasStackFilterTrigger(onValue any) bool {

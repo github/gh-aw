@@ -17,7 +17,8 @@ type detectionCheckout struct {
 // Describe the checkouts in agent execution order. Authored checkout actions are
 // replayed as checkouts, without copying arbitrary setup commands into detection.
 func (c *Compiler) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
-	if err := prepareDetectionCheckoutStepIDs(data); err != nil {
+	sections, err := prepareDetectionCheckoutStepSections(data)
+	if err != nil {
 		return nil, err
 	}
 	manager := NewCheckoutManager(data.Slices.Checkout.Entries)
@@ -29,7 +30,7 @@ func (c *Compiler) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, 
 		nextIndex += len(authored)
 		return err
 	}
-	if err := addAuthored(data.PreSteps); err != nil {
+	if err := addAuthored(sections.preSteps); err != nil {
 		return nil, err
 	}
 	if c.shouldAddCheckoutStep(data) {
@@ -48,7 +49,7 @@ func (c *Compiler) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, 
 			entries = append(entries, detectionCheckout{key: fmt.Sprintf("checkout_%d", index), index: index, entry: entry})
 		}
 	}
-	for _, section := range []string{data.CustomSteps, data.PreAgentSteps} {
+	for _, section := range []string{sections.customSteps, sections.preAgentSteps} {
 		if err := addAuthored(section); err != nil {
 			return nil, err
 		}

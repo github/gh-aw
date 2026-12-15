@@ -335,7 +335,7 @@ func compileContractHost(c *Compiler, host, path, source string) (string, error)
 		}
 		return c.CompileToYAML(data, path)
 	default:
-		_, output, err := c.CompileAuthorizationSnapshot(path)
+		_, output, _, err := c.CompileAuthorizationSnapshot(path)
 		return output, err
 	}
 }

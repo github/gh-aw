@@ -54,14 +54,14 @@ func (c *Compiler) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, wo
 	for _, content := range []string{data.MarkdownContent, data.MainWorkflowMarkdown, data.ImportedMarkdown} {
 		scan(content, "artifact")
 	}
-	for _, content := range data.CompiledPromptMarkdown {
+	for _, content := range c.compileState.compiledPromptMarkdown {
 		scan(content, "artifact")
 	}
 	for _, agent := range data.SubAgents {
 		scan(agent.Content, "artifact")
 	}
 	root := markdownMetadataRoot(c.markdownPath)
-	scanRuntimeImportMetadata(&c.workflowReads, root, data, scan)
+	scanRuntimeImportMetadata(&c.workflowReads, root, data, c.compileState.compiledPromptMarkdown, scan)
 	scanImportedDocumentMetadata(&c.workflowReads, root, c.markdownPath, data, scan)
 	workflow = sortedMarkdownMetadata(records)
 	// Records are keyed by kind and digest and the first entry wins, so adding
@@ -193,7 +193,7 @@ func markdownMetadataRoot(markdownPath string) string {
 	return root
 }
 
-func scanRuntimeImportMetadata(reads *workflowReadRecorder, root string, data *WorkflowData, scan func(string, string)) {
+func scanRuntimeImportMetadata(reads *workflowReadRecorder, root string, data *WorkflowData, compiledPrompts []string, scan func(string, string)) {
 	var scanRuntimeImports func(string)
 	seenImports := map[string]struct{}{}
 	scanRuntimeImports = func(content string) {
@@ -231,7 +231,7 @@ func scanRuntimeImportMetadata(reads *workflowReadRecorder, root string, data *W
 			}
 		}
 	}
-	for _, content := range append([]string{data.RawMarkdown, data.MarkdownContent, data.MainWorkflowMarkdown, data.ImportedMarkdown}, data.CompiledPromptMarkdown...) {
+	for _, content := range append([]string{data.RawMarkdown, data.MarkdownContent, data.MainWorkflowMarkdown, data.ImportedMarkdown}, compiledPrompts...) {
 		scanRuntimeImports(content)
 	}
 }
