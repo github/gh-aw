@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -368,14 +369,23 @@ func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 	if len(servers[0].Tools) != 1 || servers[0].Tools[0] != "work_queue_read" {
 		t.Fatalf("expected only the observer read tool, got %#v", servers[0].Tools)
 	}
-	for _, participant := range []*WorkflowData{
-		{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}},
-		{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
+	for _, participant := range []struct {
+		data      *WorkflowData
+		wantTools []string
+	}{
+		{
+			data:      &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}},
+			wantTools: []string{"work_queue_claim_finish", "work_queue_dispatch_next", "work_queue_read", "work_queue_submit"},
+		},
+		{
+			data:      &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
+			wantTools: []string{"work_queue_claim_finish", "work_queue_dispatch_next", "work_queue_idle", "work_queue_read", "work_queue_submit"},
+		},
 	} {
-		servers := participant.manifestInventory()
+		servers := participant.data.manifestInventory()
 		found := false
 		for _, server := range servers {
-			if server.Name == "work-queue" && len(server.Tools) == 4 {
+			if server.Name == "work-queue" && slices.Equal(server.Tools, participant.wantTools) {
 				found = true
 			}
 		}
