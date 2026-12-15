@@ -198,13 +198,9 @@ func resolveThreatDetectionCACert(data *WorkflowData, engineID string) string {
 	return extractAPIProxyCACert(data)
 }
 
-// buildThreatDetectionContainerImages translates AWF container pin redirects into
+// buildThreatDetectionContainerImagesWithPins translates AWF container pin redirects into
 // the closed runtime manifest expected by AWF. A complete manifest is emitted only
 // when at least one required AWF role is redirected.
-func buildThreatDetectionContainerImages(data *WorkflowData) map[string]string {
-	return buildThreatDetectionContainerImagesWithPins(data, actionPinServices{})
-}
-
 func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionPinServices) map[string]string {
 	data := pins.settings(input)
 	if len(data.ContainerPinMappings) == 0 {

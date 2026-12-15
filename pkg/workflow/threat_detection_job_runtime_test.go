@@ -936,7 +936,7 @@ func TestBuildThreatDetectionContainerImagesRequiresPinnedOptionalRoles(t *testi
 	}}}
 
 	if images := buildThreatDetectionContainerImagesWithPins(data, pins); images != nil {
-		t.Errorf("buildThreatDetectionContainerImages() = %v, want nil for unpinned buildTools role", images)
+		t.Errorf("got %v, want nil for unpinned buildTools role", images)
 	}
 }
 
