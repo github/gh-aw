@@ -202,6 +202,47 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	}
 }
 
+func TestLocalZizmorPassesUntrustedPathsAsArguments(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test scanner uses a POSIX shell")
+	}
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+
+	dir := t.TempDir()
+	argsFile := filepath.Join(dir, "args")
+	scanner := filepath.Join(dir, "zizmor")
+	script := `#!/bin/sh
+if [ "$1" = "--version" ]; then
+  printf '%s\n' 'zizmor 1.33.1'
+else
+  printf '%s\n' "$@" > "$GH_AW_TEST_ZIZMOR_ARGS"
+fi
+`
+	if err := os.WriteFile(scanner, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv(localScannerTrustEnv, "true")
+	t.Setenv("GH_AW_TEST_ZIZMOR_ARGS", argsFile)
+
+	lockPath := "--help;echo unexpected.lock.yml"
+	cmd, _, _, err := buildZizmorCommand([]string{filepath.Join(root, lockPath)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--persona", "auditor", "--format", "json", "./" + lockPath}
+	if got := readScannerArgs(t, argsFile); !slices.Equal(got, want) {
+		t.Fatalf("local zizmor argv = %q, want %q", got, want)
+	}
+}
+
 func TestPrepareDockerImagesUsesLocalScanners(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test binaries use a POSIX shell")
