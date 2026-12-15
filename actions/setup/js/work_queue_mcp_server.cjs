@@ -12,7 +12,7 @@ const { dependencyStatus } = require("./work_queue_graph.cjs");
 const { eligibleWork, fifoCompare } = require("./work_queue_scheduler.cjs");
 const { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, closed, identity, integer, parseStrictJSON, utf8Compare } = require("./work_queue_codec.cjs");
 const { fields: wireFields } = require("./wire_shapes.cjs");
-const { INTENT_VERSION, normalizeDispatchParameters, stageFinishIntent, stageIntent, validateStagedNode, workerSubmitAllowed } = require("./work_queue_intents.cjs");
+const { INTENT_VERSION, NODE_SCHEMA, normalizeDispatchParameters, stageFinishIntent, stageIntent, validateStagedNode, workerSubmitAllowed } = require("./work_queue_intents.cjs");
 const { normalizeAssignment } = require("./work_queue_claim_scope.cjs");
 const { sanitizeContinuationMessage } = require("./request_continuation_routes.cjs");
 
@@ -256,7 +256,7 @@ function createWorkQueueSubmitTool(snapshot, options = {}) {
       "Stage a bounded graph of immutable Work payloads. Omitted graph/node IDs default to the canonical payload hash and root; use explicit IDs for distinct nodes. Workers' children default to their own Work's graph, pool and priority. Trusted ingestion resolves dependencies and pool limits; staging grants no authority.",
     inputSchema: {
       type: "object",
-      properties: { nodes: { type: "array", minItems: 1, maxItems: 256, items: { type: "object" } }, claim_handle: { type: "string", minLength: 1, maxLength: 256 } },
+      properties: { nodes: { type: "array", minItems: 1, maxItems: 256, items: NODE_SCHEMA }, claim_handle: { type: "string", minLength: 1, maxLength: 256 } },
       required: ["nodes"],
       additionalProperties: false,
     },

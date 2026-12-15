@@ -214,6 +214,17 @@ describe("work queue MCP server", () => {
     expect(() => loadWorkQueueSnapshot(test.snapshotPath)).toThrow(/role_conflict/);
   });
 
+  it("advertises the closed Work schema and identifies missing and unknown fields without values", () => {
+    const { snapshot, intentPath } = setup();
+    const submit = createWorkQueueSubmitTool(snapshot, { intentPath });
+    const schema = submit.inputSchema.properties.nodes.items;
+    expect(schema).toMatchObject({ required: ["payload"], additionalProperties: false, properties: { payload: { type: "object" }, priority: { minimum: 1, maximum: 5 } } });
+    expect(Object.keys(schema.properties)).toEqual(["payload", "graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"]);
+    const invalid = () => submit.handler({ nodes: [{ data: "private", expires_at: 1 }] });
+    expect(invalid).toThrow(/missing: payload; unknown: \["data","expires_at"\]; allowed: payload, graph_id/);
+    expect(invalid).not.toThrow(/private/);
+  });
+
   it("stages dispatch_next and submit intents without Work selectors", () => {
     const test = setup();
     const dispatch = createWorkQueueDispatchTool(test.snapshot, { intentPath: test.intentPath, createIntentId: () => "intent1" });
