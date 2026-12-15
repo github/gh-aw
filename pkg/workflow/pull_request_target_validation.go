@@ -144,7 +144,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 			"If you only need to react to PR events without write access, use pull_request instead.\n" +
 			"To acknowledge this risk only, set on.pull_request_target.acknowledge-risk: true.\n" +
 			"See: https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/"
-		if _, err := c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
+		if _, err := fmt.Fprintln(c.destination(), formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
 			return fmt.Errorf("write pull_request_target warning: %w", err)
 		}
 		c.compileState.pullRequestTargetWarned = true
