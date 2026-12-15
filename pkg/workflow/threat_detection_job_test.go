@@ -659,11 +659,11 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 func TestDetectionJobWithoutActivationJob(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Name:                 "test-workflow",
-		EngineConfig:         &EngineConfig{ID: "copilot"},
-		SafeOutputs:          &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-		activationJobOmitted: true,
+		Name:         "test-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
+	compiler.compileState.activationJobOmitted = true
 
 	job, err := compiler.buildDetectionJob(data)
 	if err != nil {

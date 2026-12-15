@@ -20,6 +20,7 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 	if !c.lint {
 		return nil
 	}
+	defer func() { c.compileState.pullRequestTargetWarned = false }()
 	workflowLog.Print("Linting generated Actions graph and authored AW document")
 	graph, err := actions.Parse([]byte(content))
 	if err != nil {
@@ -45,7 +46,7 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 		failures = append(failures, checkoutErr)
 	}
 	for _, diagnostic := range diagnostics {
-		if c.omitCompilerLintWarning(data, diagnostic, checkouts) {
+		if c.omitCompilerLintWarning(diagnostic, checkouts) {
 			continue
 		}
 		message := fmt.Sprintf("[%s] %s at %s (script line %d)",
@@ -101,13 +102,13 @@ func (c *Compiler) warnAdvisoryUnavailable(err error) {
 	}
 }
 
-func (c *Compiler) omitCompilerLintWarning(data *WorkflowData, diagnostic workflowlint.Diagnostic, checkouts map[string]struct{}) bool {
+func (c *Compiler) omitCompilerLintWarning(diagnostic workflowlint.Diagnostic, checkouts map[string]struct{}) bool {
 	if diagnostic.Severity != workflowlint.Warning {
 		return false
 	}
 	// Deduplicate CTR-008 only when validation emitted the equivalent warning.
 	if diagnostic.RuleID == "dangerous-triggers" && diagnostic.ThreatRuleID == "CTR-008" &&
-		data.Triggers.pullRequestTargetWarned {
+		c.compileState.pullRequestTargetWarned {
 		return true
 	}
 	_, exemptCheckout := checkouts[diagnostic.Path]

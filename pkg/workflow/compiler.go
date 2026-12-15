@@ -83,17 +83,8 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 func (c *Compiler) resetForParse(markdownPath string) {
 	c.workflowReads = workflowReadRecorder{}
 	c.markdownPath = markdownPath
-	c.compileState = compileState{}
+	c.workflowRun = newWorkflowRun(nil, c.verifyAuthorization)
 	c.configureGHESCompatibility()
-
-	// Behavior-defined engines are contributed by a workflow's imports, so their
-	// registry and catalog must not affect subsequent compilations.
-	c.engineRegistry = NewEngineRegistry()
-	c.engineCatalog = NewEngineCatalog(c.engineRegistry)
-	c.engineCatalog.offline = c.verifyAuthorization
-
-	c.scheduleFriendlyFormats = nil
-	c.scheduleSources = nil
 }
 
 // resetForCompile resets per-workflow compile state while keeping parse results
@@ -104,6 +95,8 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	if c.worker == nil {
 		c.workflowReads = workflowReadRecorder{}
 	}
+	c.workflowRun = newWorkflowRun(workflowData.engineCatalog, c.verifyAuthorization)
+	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
 	policyOptions := c.workflowPolicyOptions()
@@ -113,38 +106,16 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 		compiledVersion: GetCompiledVersionForEmission(c.version),
 		forceStrict:     &forceStrict,
 	}
-	c.stepOrderTracker = NewStepOrderTracker()
-	c.wildcardAppTokenSteps = nil
-	c.scheduleFriendlyFormats = nil
-	c.scheduleSources = nil
-
-	if c.artifactManager == nil {
-		c.artifactManager = NewArtifactManager()
-	} else {
-		c.artifactManager.Reset()
-	}
 
 	c.configureGHESCompatibility()
 	if c.ghesArtifactCompat {
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
-	if workflowData != nil {
-		workflowData.GHES = c.ghesArtifactCompat
-	}
+	workflowData.GHES = c.ghesArtifactCompat
 }
 
 func (c *Compiler) clearCompileState() {
-	c.compileState = compileState{}
-}
-
-func (c *Compiler) resetJobBuildCompileState() {
-	c.compileState.generatedActionRefs = nil
-	c.compileState.clearEmitScratch()
-	if !c.compileState.active {
-		c.compileState.actionResolutionFailures = nil
-		c.compileState.runtimeRequirements = nil
-		c.compileState.runtimeRequirementsData = nil
-	}
+	c.workflowRun = newWorkflowRun(nil, c.verifyAuthorization)
 }
 
 func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
@@ -291,10 +262,7 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 // the output size and format.
 func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) { //nolint:largefunc // Existing YAML generation and validation remains centralized.
 	if !c.compileState.active {
-		c.compileState = compileState{
-			active:          true,
-			compiledVersion: GetCompiledVersionForEmission(c.version),
-		}
+		c.resetForCompile(workflowData, markdownPath)
 		defer c.clearCompileState()
 	}
 	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()

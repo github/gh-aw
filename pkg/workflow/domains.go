@@ -827,7 +827,7 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 }
 
 func (c *Compiler) cachedAllowedDomains(data *WorkflowData) (string, bool) {
-	if c == nil || data == nil || c.compileState.allowedDomainsData != data {
+	if c == nil || data == nil || !c.compileState.active || !c.compileState.allowedDomainsReady {
 		return "", false
 	}
 	return c.compileState.allowedDomains, true
@@ -843,8 +843,6 @@ func (c *Compiler) cachedAllowedDomains(data *WorkflowData) (string, bool) {
 // Returns an error if the engine's model is malformed (e.g. a leading slash).
 func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string, error) {
 	// Return cached result if available (engine/network/tools/runtimes do not change during compilation).
-	// Keying by data pointer distinguishes a legitimately empty domain list from "not yet computed"
-	// and prevents cross-workflow reuse when helpers are invoked on different WorkflowData instances.
 	if cached, ok := c.cachedAllowedDomains(data); ok {
 		return cached, nil
 	}
@@ -853,7 +851,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	// A cached entry is reusable only when the current frontmatter hash matches.
 	if c.markdownPath != "" && data.FrontmatterHash != "" {
 		if cached, ok := c.allowedDomainsCache[c.markdownPath]; ok && cached.frontmatterHash == data.FrontmatterHash {
-			c.compileState.allowedDomainsData = data
+			c.compileState.allowedDomainsReady = true
 			c.compileState.allowedDomains = cached.domains
 			return cached.domains, nil
 		}
@@ -882,7 +880,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	}
 
 	// Cache the result for subsequent calls during the same compilation.
-	c.compileState.allowedDomainsData = data
+	c.compileState.allowedDomainsReady = true
 	c.compileState.allowedDomains = base
 
 	// Populate the Compiler-level cache so subsequent compilations of the same
