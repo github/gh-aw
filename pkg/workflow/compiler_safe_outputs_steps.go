@@ -167,8 +167,8 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 		steps = append(steps, "          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n")
 		steps = append(steps, "          GH_AW_WORK_QUEUE_EFFECTS: "+constants.WorkQueueEffectsPath+"\n")
 		// Effect authorization resolves the Claim's effect_scope from the compiled policy.
-		if data.Slices.WorkQueue.HasPolicy() && data.Slices.WorkQueue.PolicyJSON != "" {
-			steps = append(steps, workQueuePolicyJSONEnvironment(data.Slices.WorkQueue.PolicyJSON)...)
+		if data.Slices.WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+			steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 		}
 	}
 	if err := c.addSafeOutputCoreEnvVars(&steps, data); err != nil {

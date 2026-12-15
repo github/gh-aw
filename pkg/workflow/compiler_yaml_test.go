@@ -1300,7 +1300,7 @@ Test content.`
 	}
 
 	// Add ANSI codes to stop-time and manual-approval
-	workflowData.Slices.RunGating.StopTime = "2026-12-31\x1b[31mT23:59:59Z\x1b[0m"
+	workflowData.Slices.RunGating.StopAfter = "2026-12-31\x1b[31mT23:59:59Z\x1b[0m"
 	workflowData.Slices.RunGating.ManualApproval = "production-\x1b[1menv\x1b[0m"
 
 	// Compile with the modified data

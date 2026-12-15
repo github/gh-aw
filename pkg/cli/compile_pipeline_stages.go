@@ -16,6 +16,7 @@ type compilePipelineStage struct {
 	stats             *CompilationStats
 	results           *[]ValidationResult
 	workflows         []*workflow.WorkflowData
+	policies          workflow.WorkQueuePolicies
 	resultIndexes     []int
 	compiledLockFiles []string
 	batch             batchToolsOptions
@@ -106,6 +107,9 @@ func (stage *compilePipelineStage) recordFile(file string, result compileWorkflo
 	stage.stats.Succeeded++
 	if result.workflowData != nil {
 		stage.workflows = append(stage.workflows, result.workflowData)
+		if compiled := result.validationResult.compileResult; compiled != nil {
+			stage.policies = append(stage.policies, compiled.WorkQueue)
+		}
 		stage.resultIndexes = append(stage.resultIndexes, len(*stage.results))
 	}
 	if stage.config.NoEmit || result.lockFile == "" {

@@ -169,6 +169,7 @@ func (c *Compiler) buildCompileResult(data *WorkflowData) *CompileResult {
 	failures := c.allActionResolutionFailures(data)
 	slices.SortFunc(failures, compareResolutionFailures)
 	return &CompileResult{
+		WorkQueue:                c.compileState.features.queue,
 		DynamicSecretReferences:  slices.Clone(c.compileState.dynamicSecretReferences),
 		ActionResolutionFailures: failures,
 		CompiledVersion:          c.compiledVersionForEmission(),
@@ -212,9 +213,11 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 	if err := validateReservedWorkflowInputs(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.PrepareWorkQueuePolicy(workflowData, markdownPath); err != nil {
+	queue, err := c.PrepareWorkQueuePolicy(workflowData, markdownPath)
+	if err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
+	c.compileState.features.queue = queue
 	if err := c.validateWorkQueueTargets(workflowData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}

@@ -179,7 +179,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 			supportedEfforts = modelRoutingEngineSupportedEffortsForWorkflow(config.EngineName, config.Run)
 		}
 		var adaptiveSummaryFile string
-		if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveRouting {
+		if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveSetting.Enabled {
 			adaptiveSummaryFile = awfAdaptiveRoutingSummaryRuntimePathExpr
 		}
 		apiProxy.Routing = &AWFModelRoutingConfig{

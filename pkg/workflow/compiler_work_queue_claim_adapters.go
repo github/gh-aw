@@ -172,8 +172,8 @@ func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name s
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_CONFIG: %q\n", string(configuration)),
 		"          GH_AW_CLAIM_ADAPTER_INDEX: \"0\"\n",
 	)
-	if data.Slices.WorkQueue.HasPolicy() && data.Slices.WorkQueue.PolicyJSON != "" {
-		steps = append(steps, workQueuePolicyJSONEnvironment(data.Slices.WorkQueue.PolicyJSON)...)
+	if data.Slices.WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
 	steps = append(steps,
 		"        with:\n",

@@ -60,8 +60,8 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	if data.Slices.WorkQueue.HasBackoff() {
 		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.Slices.WorkQueue.Backoff.Env))
 	}
-	if data.Slices.WorkQueue.HasPolicy() && data.Slices.WorkQueue.PolicyJSON != "" {
-		steps = append(steps, workQueuePolicyJSONEnvironment(data.Slices.WorkQueue.PolicyJSON)...)
+	if data.Slices.WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
 	var staged *TemplatableBool
 	if data.SafeOutputs != nil {

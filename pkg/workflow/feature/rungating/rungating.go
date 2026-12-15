@@ -31,47 +31,38 @@ var (
 	ordinalPattern        = regexp.MustCompile(`\b(\d+)(st|nd|rd|th)\b`)
 )
 
-// Config holds decoded run-gating settings from a workflow's on: section.
-// Its zero value means no run gates are configured.
-type Config struct {
-	StopAfter         string
-	StopAfterDeclared bool
-	Cooldown          time.Duration
-	ManualApproval    string
-	Admission         bool
+// Resolved contains only the authored gate declarations.
+type Resolved struct {
+	StopAfter                 string
+	StopAfterDeclared         bool
+	AuthoredRelativeStopAfter bool
+	Cooldown                  time.Duration
+	ManualApproval            string
+	Admission                 bool
 }
 
 // NeedsLockStopTime reports whether resolving this config's stop-after value
 // may reuse an existing lock file stop time when refresh is not requested.
-func (c Config) NeedsLockStopTime() bool {
+func (c Resolved) NeedsLockStopTime() bool {
 	return c.StopAfter != "" && !actionslanguageservice.IsWholeExpression(c.StopAfter)
 }
 
-// ResolveOptions supplies compiler-owned inputs needed to resolve run-gating
+// BindInputs supplies compiler-owned inputs needed to resolve run-gating
 // settings without performing file I/O inside the slice.
-type ResolveOptions struct {
+type BindInputs struct {
 	Now                   time.Time
 	ExistingLockStopTime  string
 	RefreshStopTime       bool
 	RepoAdmissionOverride *bool
 }
 
-// Resolved holds resolved run-gating settings stored on WorkflowData.
-// Its zero value means no run gates are configured.
-type Resolved struct {
-	StopTime                       string
-	StopAfterDeclared              bool
-	AuthoredRelativeStopAfter      bool
-	Cooldown                       time.Duration
-	ManualApproval                 string
-	Admission                      bool
-	AdmissionBudgetOutputsDisabled bool
+// Bound is the effective gate for one compilation.
+type Bound struct {
+	Resolved
+	StopTime string
 }
 
-// HasStopTime reports whether an effective stop-time check is active.
-func (r Resolved) HasStopTime() bool {
-	return r.StopTime != ""
-}
+func (r Resolved) HasStopTime() bool { return r.StopAfter != "" }
 
 // HasCooldown reports whether a workflow cooldown check is active.
 func (r Resolved) HasCooldown() bool {
@@ -92,60 +83,45 @@ func (r Resolved) HasManualApproval() bool {
 	return r.ManualApproval != ""
 }
 
-// AdmissionBudgetOutputsEnabled reports whether downstream agent, detection,
-// and evals jobs should receive admission budget output environment variables.
-func (r Resolved) AdmissionBudgetOutputsEnabled() bool {
-	return r.Admission && !r.AdmissionBudgetOutputsDisabled
-}
-
-// DryRun returns a copy of r with admission budget outputs disabled while
-// keeping Admission enabled so activation and conclusion still record
-// admission metadata in dry-run workflows.
-func (r Resolved) DryRun() Resolved {
-	if r.Admission {
-		r.AdmissionBudgetOutputsDisabled = true
-	}
-	return r
-}
-
 // Decode decodes on.stop-after, on.cooldown, on.manual-approval, and
 // on.admission from a workflow's on: section. Nil, string, and list trigger
-// forms have no run-gating keys and return the zero Config.
-func Decode(on any) (Config, error) {
+// forms have no run-gating keys and return the zero Resolved.
+func Decode(on any) (Resolved, error) {
 	onMap, ok, err := slicedecode.OnMap(on)
 	if err != nil {
-		return Config{}, fmt.Errorf("invalid on: section format, got %T. Expected string or object. Example: on: push or on:\n  push:\n    branches: [main]", on)
+		return Resolved{}, fmt.Errorf("invalid on: section format, got %T. Expected string or object. Example: on: push or on:\n  push:\n    branches: [main]", on)
 	}
 	if !ok {
-		return Config{}, nil
+		return Resolved{}, nil
 	}
 	return decodeOnMap(onMap)
 }
 
-func decodeOnMap(onMap map[string]any) (Config, error) {
-	var cfg Config
+func decodeOnMap(onMap map[string]any) (Resolved, error) {
+	var cfg Resolved
 	var err error
 
 	if raw, exists := onMap["stop-after"]; exists {
 		str, ok := raw.(string)
 		if !ok {
-			return Config{}, fmt.Errorf("stop-after value must be a string, got %T. Example: stop-after: \"+1d\"", raw)
+			return Resolved{}, fmt.Errorf("stop-after value must be a string, got %T. Example: stop-after: \"+1d\"", raw)
 		}
 		cfg.StopAfter = str
+		cfg.AuthoredRelativeStopAfter = strings.HasPrefix(str, "+")
 		cfg.StopAfterDeclared = true
 	}
 
 	if raw, exists := onMap["cooldown"]; exists {
 		cfg.Cooldown, err = decodeCooldown(raw)
 		if err != nil {
-			return Config{}, err
+			return Resolved{}, err
 		}
 	}
 
 	if raw, exists := onMap["manual-approval"]; exists {
 		str, ok := raw.(string)
 		if !ok {
-			return Config{}, fmt.Errorf("manual-approval value must be a string, got %T. Example: manual-approval: \"production\"", raw)
+			return Resolved{}, fmt.Errorf("manual-approval value must be a string, got %T. Example: manual-approval: \"production\"", raw)
 		}
 		cfg.ManualApproval = str
 	}
@@ -153,7 +129,7 @@ func decodeOnMap(onMap map[string]any) (Config, error) {
 	if raw, exists := onMap["admission"]; exists {
 		enabled, ok := raw.(bool)
 		if !ok {
-			return Config{}, fmt.Errorf("on.admission must be a boolean, got %T", raw)
+			return Resolved{}, fmt.Errorf("on.admission must be a boolean, got %T", raw)
 		}
 		cfg.Admission = enabled
 	}
@@ -161,57 +137,46 @@ func decodeOnMap(onMap map[string]any) (Config, error) {
 	return cfg, nil
 }
 
-// Resolve applies compilation-time stop-after resolution (honoring lock-file
-// preservation and refresh) and repository-level aw.json admission precedence.
-// It returns the resolved settings and an optional informational message about
-// stop-after resolution for verbose compiler output.
-func Resolve(cfg Config, opts ResolveOptions) (Resolved, string, error) {
-	stopTime, authoredRelative, infoMsg, err := resolveStopAfter(cfg.StopAfter, opts)
+// Bind preserves a previous deadline before attempting to parse a new one.
+func Bind(r Resolved, opts BindInputs) (Bound, string, error) {
+	stopTime, info, err := resolveStopAfter(r.StopAfter, opts)
 	if err != nil {
-		return Resolved{}, "", err
+		return Bound{}, "", err
 	}
-	admission := cfg.Admission
 	if opts.RepoAdmissionOverride != nil {
-		admission = *opts.RepoAdmissionOverride
+		r.Admission = *opts.RepoAdmissionOverride
 	}
-	return Resolved{
-		StopTime:                  stopTime,
-		StopAfterDeclared:         cfg.StopAfterDeclared,
-		AuthoredRelativeStopAfter: authoredRelative,
-		Cooldown:                  cfg.Cooldown,
-		ManualApproval:            cfg.ManualApproval,
-		Admission:                 admission,
-	}, infoMsg, nil
+	return Bound{Resolved: r, StopTime: stopTime}, info, nil
 }
 
-func resolveStopAfter(raw string, opts ResolveOptions) (stopTime string, authoredRelative bool, infoMsg string, err error) {
+func resolveStopAfter(raw string, opts BindInputs) (stopTime string, infoMsg string, err error) {
 	if raw == "" {
-		return "", false, "", nil
+		return "", "", nil
 	}
 	if actionslanguageservice.IsWholeExpression(raw) {
-		return raw, false, "Stop-after is a GitHub Actions expression, resolved at runtime: " + raw, nil
+		return raw, "Stop-after is a GitHub Actions expression, resolved at runtime: " + raw, nil
 	}
 
-	authoredRelative = strings.HasPrefix(raw, "+")
+	authoredRelative := strings.HasPrefix(raw, "+")
 	if !opts.RefreshStopTime && opts.ExistingLockStopTime != "" {
-		return opts.ExistingLockStopTime, authoredRelative, "Preserving existing stop time from lock file: " + opts.ExistingLockStopTime, nil
+		return opts.ExistingLockStopTime, "Preserving existing stop time from lock file: " + opts.ExistingLockStopTime, nil
 	}
 
 	var resolved string
 	if authoredRelative {
 		delta, parseErr := parseStopAfterDelta(raw)
 		if parseErr != nil {
-			return "", false, "", fmt.Errorf("invalid stop-after format, expected a relative delta such as \"+25h\" or an absolute timestamp such as \"2025-01-15 14:30:00\": %w", parseErr)
+			return "", "", fmt.Errorf("invalid stop-after format, expected a relative delta such as \"+25h\" or an absolute timestamp such as \"2025-01-15 14:30:00\": %w", parseErr)
 		}
 		resolved = applyStopAfterDelta(delta, opts.Now)
 	} else {
 		var parseErr error
 		resolved, parseErr = parseAbsoluteDateTime(raw)
 		if parseErr != nil {
-			return "", false, "", fmt.Errorf("invalid stop-after format, expected a relative delta such as \"+25h\" or an absolute timestamp such as \"2025-01-15 14:30:00\": %w", parseErr)
+			return "", "", fmt.Errorf("invalid stop-after format, expected a relative delta such as \"+25h\" or an absolute timestamp such as \"2025-01-15 14:30:00\": %w", parseErr)
 		}
 	}
-	return resolved, authoredRelative, formatStopAfterInfo(raw, resolved, authoredRelative, opts.RefreshStopTime), nil
+	return resolved, formatStopAfterInfo(raw, resolved, authoredRelative, opts.RefreshStopTime), nil
 }
 
 func formatStopAfterInfo(original, resolved string, isRelative, refreshed bool) string {

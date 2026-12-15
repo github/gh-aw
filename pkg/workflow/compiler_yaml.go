@@ -430,7 +430,10 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, err
 	}
 
-	renderData := data
+	renderData, err := c.bindRenderFeatures(data, markdownPath, repoConfig)
+	if err != nil {
+		return "", nil, nil, err
+	}
 	hashes := workflowHashes{
 		frontmatter:        data.FrontmatterHash,
 		routingFrontmatter: data.RoutingFrontmatterHash,

@@ -49,18 +49,21 @@ func (c *Compiler) addWorkQueueProjectorToken(steps *[]string, data *WorkflowDat
 	*steps = append(*steps, fmt.Sprintf("          github-token: %s\n", token))
 }
 
-func workQueueIssuesConfig(data *WorkflowData) *workqueueslice.IssuesConfig {
-	if data == nil {
-		return nil
+func (c *Compiler) workQueueIssuesEnabled(data *WorkflowData) bool {
+	if !isWorkQueueEnabled(data) {
+		return false
 	}
-	return data.Slices.WorkQueue.EffectiveIssues()
+	return c.compileState.features.queue.Issues != nil || data.Slices.WorkQueue.EffectiveIssues() != nil
 }
 
-// WorkQueueIssueMirroringEnabled reports whether any compiled workflow enables
+// WorkQueuePolicies holds bound policies in workflow order for repository generators.
+type WorkQueuePolicies []workqueueslice.Bound
+
+// IssueMirroringEnabled reports whether any compiled workflow enables
 // work queue Issue mirroring.
-func WorkQueueIssueMirroringEnabled(workflowDataList []*WorkflowData) bool {
-	for _, data := range workflowDataList {
-		if workQueueIssuesConfig(data) != nil {
+func (policies WorkQueuePolicies) IssueMirroringEnabled() bool {
+	for _, policy := range policies {
+		if policy.Issues != nil {
 			return true
 		}
 	}

@@ -67,7 +67,7 @@ func (c *Compiler) buildWorkQueueFinishStep(data *WorkflowData) []string {
 		"        id: work_queue_finish\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 	}
-	env := workQueuePolicyEnvironment(data)
+	env := c.workQueuePolicyEnvironment(data)
 	if len(env) == 0 {
 		env = append(env, "        env:\n")
 	}
@@ -122,7 +122,7 @@ func (c *Compiler) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]st
 		"        id: work_queue_controls\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 	}
-	env := workQueuePolicyEnvironment(data)
+	env := c.workQueuePolicyEnvironment(data)
 	env = append(env, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
 	var staged *TemplatableBool
 	if data.SafeOutputs != nil {

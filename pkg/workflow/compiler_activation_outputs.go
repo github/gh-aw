@@ -258,7 +258,7 @@ func (c *Compiler) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 		"        id: work_queue_snapshot\n",
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
 	)
-	ctx.steps = append(ctx.steps, workQueuePolicyEnvironment(ctx.data)...)
+	ctx.steps = append(ctx.steps, c.workQueuePolicyEnvironment(ctx.data)...)
 	if workQueueRequiresAssignment(ctx.data) {
 		var staged *TemplatableBool
 		if ctx.data.SafeOutputs != nil {

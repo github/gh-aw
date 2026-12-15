@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"net/http"
 	"time"
 
@@ -145,6 +146,7 @@ func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
 // CompileResult holds post-compile results returned explicitly to callers
 // rather than written back onto WorkflowData.
 type CompileResult struct {
+	WorkQueue                workqueueslice.Bound
 	DynamicSecretReferences  []string
 	ActionResolutionFailures []GHAWManifestResolutionFailure
 	CompiledVersion          string
@@ -154,6 +156,7 @@ type CompileResult struct {
 // compileState holds per-compile scratch state and caches that exist only during
 // a single compilation and are reset at the start of every compile.
 type compileState struct {
+	features                  featureBindings
 	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
 	policy                    compilePolicy                   // effective host compilation policy bound for this compile run
 	dryRunNarrowed            bool                            // true once original declarations validated and semantic dry-run narrowing ran

@@ -374,21 +374,14 @@ func TestResolveBackoff(t *testing.T) {
 func TestApplyRepoIssuesAndDryRun(t *testing.T) {
 	t.Run("ApplyRepoIssues sets issues immutably and rejects workflow conflict", func(t *testing.T) {
 		orig := FromConfig(Config{Enabled: true}, ParseFacts{})
-		updated, err := orig.ApplyRepoIssues(map[string]any{"label": "cookie"}, ".github/workflows/aw.json")
+		updated, err := Bind(orig, map[string]any{"label": "cookie"}, ".github/workflows/aw.json")
 		require.NoError(t, err)
 		assert.Nil(t, orig.EffectiveIssues())
-		assert.False(t, orig.RepoIssuesConfigured)
-		require.Equal(t, &IssuesConfig{Label: "cookie", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, updated.EffectiveIssues())
-		assert.True(t, updated.RepoIssuesConfigured)
-
-		// Second call is idempotent.
-		again, err := updated.ApplyRepoIssues(map[string]any{"label": "other"}, ".github/workflows/aw.json")
-		require.NoError(t, err)
-		assert.Equal(t, updated, again)
+		require.Equal(t, &IssuesConfig{Label: "cookie", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, updated.Issues)
 
 		// Workflow-level issues declaration conflicts even if false.
 		withLocal := FromConfig(Config{Enabled: true, WorkflowIssuesDeclared: true}, ParseFacts{})
-		_, err = withLocal.ApplyRepoIssues(true, ".github/workflows/aw.json")
+		_, err = Bind(withLocal, true, ".github/workflows/aw.json")
 		require.ErrorContains(t, err, "tools.work-queue.issues conflicts with .github/workflows/aw.json work_queue.issues")
 	})
 
@@ -400,7 +393,6 @@ func TestApplyRepoIssuesAndDryRun(t *testing.T) {
 				Issues:  &IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
 			},
 			PolicyResolved: true,
-			PolicyJSON:     `{"version":5}`,
 			Backoff:        &Backoff{Size: 2, Schedules: []string{"1 2 */2 * *"}, Env: `{"size":2}`},
 		}
 		suppressed := orig.DryRun()
@@ -413,13 +405,11 @@ func TestApplyRepoIssuesAndDryRun(t *testing.T) {
 		assert.NotNil(t, orig.EffectiveIssues())
 
 		// Suppressed copy disables all queue behavior.
-		assert.True(t, suppressed.DryRunSuppressed)
 		assert.False(t, suppressed.Enabled())
 		assert.False(t, suppressed.IsWorker())
 		assert.False(t, suppressed.RequiresAssignment())
 		assert.False(t, suppressed.IsParticipant(true))
 		assert.False(t, suppressed.HasPolicy())
-		assert.Empty(t, suppressed.PolicyJSON)
 		assert.False(t, suppressed.HasBackoff())
 		assert.Nil(t, suppressed.Backoff)
 		assert.Nil(t, suppressed.EffectiveIssues())

@@ -46,7 +46,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				data, err := compiler.ParseWorkflowString(source, filepath.Join(root, "workflow.md"))
 				require.NoError(t, err)
 				enabled := repo == "true" || (repo != "false" && workflow == "true")
-				require.Equal(t, enabled, data.Slices.RunGating.Admission)
+				require.Equal(t, workflow == "true", data.Slices.RunGating.Admission)
 				assert.Zero(t, compiler.BatchReport().WarningCount)
 				output, err := compiler.compileToYAML(data, filepath.Join(root, "workflow.md"))
 				require.NoError(t, err)

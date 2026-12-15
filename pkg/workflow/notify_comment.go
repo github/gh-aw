@@ -88,7 +88,7 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 	if isSteeringIssueEnabled(data) {
 		return errors.New("safe-outputs.report-issues: false is incompatible with safe-outputs.steer; disable steering or enable issue reporting")
 	}
-	if workQueueRequiresAssignment(data) && workQueueIssuesConfig(data) != nil {
+	if workQueueRequiresAssignment(data) && c.workQueueIssuesEnabled(data) {
 		return errors.New("safe-outputs.report-issues: false is incompatible with issue-backed work queue workers; disable work-queue.issues or enable issue reporting")
 	}
 	if reactionCleanupEnabled(data) {
@@ -236,12 +236,12 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 	steps = append(steps, buildUsageArtifactCollectionStep(mainJobName)...)
 	// Admission still runs in dry-run mode; record its decision without applying
 	// its budget to agent, detection, or evals execution.
-	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.Slices.RunGating.Admission, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.effectiveTools().LSP.StructuralDiffs, data.structuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
+	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", c.admissionEnabled(data), hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.effectiveTools().LSP.StructuralDiffs, data.structuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
 	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
 	if !c.ghesArtifactCompat {
 		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
 	}
-	if data.Slices.RunGating.Admission {
+	if c.admissionEnabled(data) {
 		if err := validateAdmissionWorkflowHashes(data); err != nil {
 			return nil, err
 		}
@@ -284,7 +284,7 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 		conclusionPerms.Set(PermissionActions, PermissionRead)
 		if workQueueRequiresAssignment(data) {
 			conclusionPerms.Set(PermissionContents, PermissionWrite)
-			if workQueueIssuesConfig(data) != nil {
+			if c.workQueueIssuesEnabled(data) {
 				conclusionPerms.Set(PermissionIssues, PermissionWrite)
 			}
 		}

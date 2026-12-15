@@ -99,7 +99,7 @@ func TestWorkQueueIssuesConfiguration(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			config := workQueueIssuesConfig(&WorkflowData{Slices: FeatureSlices{WorkQueue: wq}})
+			config := wq.EffectiveIssues()
 			if test.label == "" {
 				require.Nil(t, config)
 				return
@@ -128,7 +128,7 @@ func TestWorkQueueIssuesImportedOrphanedAge(t *testing.T) {
 	data, err := NewCompiler().ParseWorkflowFile(main)
 	require.NoError(t, err)
 	require.NoError(t, data.Slices.WorkQueue.DecodeError())
-	config := workQueueIssuesConfig(data)
+	config := data.Slices.WorkQueue.EffectiveIssues()
 	require.NotNil(t, config)
 	require.Equal(t, 7, config.OrphanedAfterDays)
 }

@@ -1282,7 +1282,7 @@ func TestRecompileDefaultModelRouting_EligibleLocksOnly(t *testing.T) {
 		name := filepath.Base(sourcePath)
 		mainPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
 		require.NoError(t, mainPolicy.Validate())
-		resolvedPolicy, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
+		resolvedPolicy, _, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
 		require.NoError(t, err)
 		mainEngine := NewCompiler().decodeMainEngine(result.Frontmatter, mainPolicy.Model)
 		explicitChoice := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, "", nil, "", false, resolvedPolicy)
