@@ -3050,22 +3050,34 @@ ranked: 2026-12-15
 why: Encoding/evidence raised: the trace wire from the [/tdd] comment to skill.invoked tdd carries the message, and 'REAL WORKFLOW · SYNTHETIC PULL REQUEST' plus commit pins are visible.
 fix: Trace across panels: keep the wire as the peak and accent only the tdd row and comment, muting the other four skills; title "Every review comment traces back to the skill that wrote it"
 
-### Skills in review {#skills-in-review}
+### Nearly half of skill-tagged review comments got a follow-up {#skills-in-review}
 
 #### Summary
 
-Because every review comment cites its skill, a skills reviewer's history can be measured: comments by skill week by week, what authors and Copilot did next, and skill inventory and conflict events exported to OpenTelemetry.
+Measured on gh-aw's own pull requests: 46% of the skills reviewer's 7,696 skill-tagged inline comments got a reply, a code change after, or a resolved thread; the signals overlap, and most replies came from Copilot because every comment asks it to act.
 
 #### Keywords
 
-skills reviewer, metrics, OpenTelemetry, inventory, conflicts, show evidence
+skills reviewer, review comments, follow-up, outcomes, Copilot replies, resolved threads, skill tag, unit chart, measured, OpenTelemetry, skill.invoked, show evidence
 
 #### Captions
 
-- Following up on skills, analysts can now grade the reviewer itself.
-- Because every review comment cites its skill, you can track comments by skill week by week.
-- Can you also see what happened after a comment landed?
-- Yes, what authors and Copilot did next, plus skill inventory and conflict events exported to OpenTelemetry.
+- The skills reviewer leaves thousands of tagged comments. Did any of them actually lead somewhere?
+- We counted. Of 7,696 skill-tagged comments, about a third got a reply, mostly from Copilot, because every comment asks it to act.
+- And beyond replies? Did code change or threads close?
+- Code changed after 27% and 14% were resolved. These overlap, so the Peak is the union: 46% got at least one follow-up.
+- So why trust the skill tag rather than session telemetry?
+- Because skill.invoked fired in one of 419 runs; the agent reads skill files directly. The tag on each comment is the reliable usage signal.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole
+narrative-pattern: reveal
+techniques: unit-chart, bar-chart, sparkline
+composition: sequential
+animation: progressive-reveal
+devices: highlight, direct-labels, annotation, evidence-drill
 
 #### Rank
 
