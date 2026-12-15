@@ -78,32 +78,6 @@ func ReadPolicyEnv(env map[string]string) (*PolicyEnv, error) {
 	return &policy, nil
 }
 
-// PoolEnvOf returns the configured pool of policy.
-func PoolEnvOf(policy *PolicyEnv, name string) (PoolEnv, error) {
-	if policy != nil {
-		if pool, ok := policy.Pools[name]; ok {
-			return pool, nil
-		}
-	}
-	return PoolEnv{}, queueError("pool_invalid", "pool %s is not configured", name)
-}
-
-// PolicyAllowsWorker reports whether policy still routes pool to worker id.
-func PolicyAllowsWorker(policy *PolicyEnv, pool, id string) bool {
-	if policy == nil {
-		return false
-	}
-	if _, ok := policy.Pools[pool]; !ok {
-		return false
-	}
-	for _, worker := range policy.Workers {
-		if worker == id {
-			return true
-		}
-	}
-	return false
-}
-
 // Actor builds the publishing actor of role from the job's own context. No API
 // call proves it: write access to the queue branch is the only authority.
 func (r *Runtime) Actor(role string) (Actor, error) {
