@@ -40,7 +40,7 @@ safe-outputs:
     auto-close-issue: false       # don't auto-add "Fixes #N" to PR description (default: true)
     normalize-closing-keywords: true # strip backticks around recognized issue-closing keywords in PR body text
     preserve-branch-name: true    # omit random salt suffix from branch name (default: false)
-    recreate-ref: true            # force-recreate remote branch when it already exists (requires preserve-branch-name; default: false)
+    recreate-ref: true            # replace an existing remote branch in place (requires preserve-branch-name; default: false)
     exclude-lock-yml: true        # omit compiled workflow locks (default: false)
     excluded-files:               # strip these files from the patch entirely
       - "**/*.lock"
@@ -142,7 +142,9 @@ safe-outputs:
 
 ### Branch naming
 
-By default, a random hex suffix is appended to the agent-provided branch name to avoid collisions. Set `preserve-branch-name: true` to omit it, for example in repositories that enforce naming conventions such as Jira keys. If the branch already exists on the remote, `recreate-ref: true` (which requires `preserve-branch-name`) force-deletes and recreates it. Use this for long-lived branches whose previous PR was merged.
+By default, a random hex suffix is appended to the agent-provided branch name to avoid collisions. Set `preserve-branch-name: true` to omit it, for example in repositories that enforce naming conventions such as Jira keys. With `recreate-ref: true`, an existing branch is replaced in place only if its head has not changed since the collision check. A rejected push leaves the branch and its open pull request intact. After a successful replacement, the handler reuses an open pull request with the same head and base. Repository rules must permit the update and, for signed pushes, creation of a temporary branch.
+
+Before replacement, an existing pull request must match the configured draft state. When independent review is required, replacement is refused if auto-merge is enabled, approvals exist, or those conditions cannot be verified. Protected changes configured to fall back to an issue use an artifact instead of replacing an existing branch. Reused pull requests receive the current title and body.
 
 ### Patch limits
 
