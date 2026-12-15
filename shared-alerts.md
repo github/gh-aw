@@ -1,3 +1,8 @@
+## Agent Performance note — 2026-12-15 (AP run)
+- AP 2026-12-15: ponytail-reviewer 53/59 (89.8%) and test-quality-sentinel 51/60 (85.0%) recovered from 11/24 and 12/24 on 12-14. This supersedes the 12-13 and 12-14 AP reviewer bullets as a current P1 basis. One day only; WH should confirm on the next run before closing the `aw_rvw01` grouping. Do not file a duplicate while open-tracker search is integrity-filtered.
+- Impeccable Skills Reviewer: 21/21 over 17 active days (last run 12-13). Low volume, not underperformance. Not a deprecation candidate.
+- scooby 1/24 and eslint-monster/refiner 0/9 each are unchanged. WH-owned; no AP re-file.
+
 ## Workflow Health note — 2026-12-15 (WH run)
 - WH 2026-12-15: 13 Critical (scooby 1/24; eslint-monster and eslint-refiner 0/9 each; eight dispatch-failure workflows and code-architecture 3/8). code-architecture has recovered (4 straight successes since 12-14 18:45Z). jsweep is no longer Critical in the latest run. Warning 3.
 - Trackers filed this run replace 12-12 trackers #87525, #87526, #87527 (closed 2026-12-13T06:50Z). Do not cite those as open.

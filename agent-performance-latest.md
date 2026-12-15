@@ -1,4 +1,14 @@
-# Agent Performance Analyzer - Latest Run (2026-12-13)
+# Agent Performance Analyzer - Latest Run (2026-12-15)
+
+## 2026-12-15 run (noop; weekly discussion next due Mon 2026-12-21)
+- Data basis: `metrics/latest.json` 24h window (2026-12-14T02:45Z to 2026-12-15T02:45Z), `collection_status: partial`, `github_api_fallback`. 1,436 executed runs across 213 workflows, 1,233 succeeded (85.9%). Daily trend 11-30 to 12-15: 79.6-87.9% except 12-09 at 64.1%. Quality, token, cost, and safe-output fields are null, so no quality scores and no pattern labels.
+- Bottom 10 (executed >= 3, success rate; most samples are 3-9 runs): eslint-monster 0/9 and eslint-refiner 0/9 (failing steps `agent :: Run ESLint factory pre-check`, and `work_queue_prepare_persist_eslint_memory_0` / `safe_outputs`). scooby-doo-dispatcher 1/24 (4.2%; failing step `agent :: Prepare scooby-snack issue work`, WH-owned). Then daily-graft-intelligence, daily-security-observability, daily-workflow-security-model, eslint-miner, issue-triage-agent, jsweep, spec-extractor, squad-game-planner, workflow-normalizer at 1/3 each (too small to classify).
+- Prompt-deficiency classification: none evidenced for the bottom group. Failures cluster at pre-agent, safe-output, or failure-handling steps. Those are infrastructure or integrity-filtered logs, so prompt wording is not the cause.
+- Named candidates: Matt Pocock Skills Reviewer 49/61 (80.3%), 14-day band 79-88%, avg 854s. Keep and monitor; consider redesign only if it stays under 80%. Design Decision Gate 63/66 (95.5%); 30-day 989/1105 (89.5%). Keep. Impeccable Skills Reviewer 21/21 over 17 active days, last run 12-13. Path-filtered on docs/src, so low volume is not underperformance. No deprecation case.
+- Ponytail Reviewer 53/59 (89.8%) and Test Quality Sentinel 51/60 (85.0%) recovered on 12-15 from 11/24 and 12/24 on 12-14. One day of data; confirm on the next run before closing the 12-14 `aw_rvw01` grouping.
+- Tracker check: an open-issue search for the reviewer signature returned 4 integrity-filtered items, so open-tracker status is unconfirmed. No issue filed.
+- Actions: none filed. Emitted `noop`.
+- Next run: weekly discussion Mon 2026-12-21. Recheck ponytail and test-quality 24h rates, eslint, and scooby WH trackers.
 
 ## 2026-12-14 run (weekly discussion published; 1 grouped issue filed)
 - Data basis: `metrics/latest.json` 24h window (2026-12-13T02:50Z to 2026-12-14T02:50Z), `collection_status: partial`, `github_api_fallback`. 1,686 runs, 1,076 executed, 905 succeeded (84.1%). Daily trend 12-05 to 12-14: 79.6-85.7%, except 12-09 at 64.1%. Quality, token, cost, and safe-output fields are null, so no quality scores and no pattern labels.
