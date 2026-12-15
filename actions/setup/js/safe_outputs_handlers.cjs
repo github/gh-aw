@@ -25,7 +25,7 @@ const { findRepoCheckout } = require("./find_repo_checkout.cjs");
 const { resolveTargetRepoConfig, resolveAndValidateRepo, isSideRepoTarget, patchWorkspaceTargetsRepo } = require("./repo_helpers.cjs");
 const { generateTemporaryId, getOrGenerateTemporaryId } = require("./temporary_id.cjs");
 const { parseAllowedExtensionsEnv } = require("./allowed_extensions_helpers.cjs");
-const { buildExcludePathspecs, getStagedPatchDiffSizeBytes, getPatchPathForBranchInRepo } = require("./git_patch_utils.cjs");
+const { buildExcludePathspecs, getStagedPatchDiffSizeBytes, getPatchPathForBranchInRepo, transportWritePath } = require("./git_patch_utils.cjs");
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { parseDeduplicateByTitle, normalizeTitleForDedup, normalizeDeduplicationLabels, hasDeduplicationLabels, findDuplicateIssue } = require("./issue_title_dedup.cjs");
 const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
@@ -900,7 +900,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       // queued (failure, rejection, thrown error) must not be left behind.
       for (const { id, repo, branch } of generatedArtifacts) {
         if (retainedTransportIds.has(id)) continue;
-        const patchPath = getPatchPathForBranchInRepo(branch, repo, id);
+        const patchPath = transportWritePath(getPatchPathForBranchInRepo(branch, repo, id));
         for (const artifact of [patchPath, patchPath.replace(/\.patch$/, ".bundle")]) {
           try {
             fs.rmSync(artifact, { force: true, recursive: true });

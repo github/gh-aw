@@ -146,6 +146,15 @@ describe("offline object-pack recovery", () => {
     expect(calls).toHaveBeenCalled();
   });
 
+  it("stages both the recovery preview and object pack in the ARC/DinD exchange", () => {
+    process.env.GH_AW_PR_TRANSPORT_EXCHANGE = "1";
+    const { artifact } = packageObjects();
+    expect(path.dirname(artifact.patchPath)).toBe("/tmp/gh-aw-safeoutputs-exchange");
+    expect(path.dirname(artifact.bundlePath)).toBe("/tmp/gh-aw-safeoutputs-exchange");
+    expect(fs.readFileSync(artifact.patchPath, "utf8")).toContain("agent content");
+    expect(isObjectPack(fs.readFileSync(artifact.bundlePath))).toBe(true);
+  });
+
   it("exports when the artifact directory and Git object database are on different filesystems", () => {
     const original = childProcess.spawnSync;
     const packs = [];
