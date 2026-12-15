@@ -6,6 +6,29 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
+func buildMemoryPromptSections(config memory.Config) []PromptSection {
+	var sections []PromptSection
+	if section := buildCacheMemoryPromptSection(config.Cache); section != nil {
+		sections = append(sections, *section)
+	}
+	if section := buildDriveMemoryPromptSection(config.Drive); section != nil {
+		sections = append(sections, *section)
+	}
+	if section := buildLedgerPromptSection(config.Ledger); section != nil {
+		sections = append(sections, *section)
+	}
+	if section := buildRepoMemoryPromptSection(config.Repo); section != nil {
+		sections = append(sections, *section)
+	}
+	if config.Repo.LedgerEntry() != nil {
+		sections = append(sections, PromptSection{
+			Content: "Use `ledger_append`, `ledger_query`, `ledger_get`, and `ledger_status` to record and inspect structured events. " +
+				"Do not edit ledger storage directly.",
+		})
+	}
+	return sections
+}
+
 func extractMemorySection(tools map[string]any) memory.Section {
 	if tools == nil {
 		return memory.Section{}
