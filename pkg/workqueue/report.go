@@ -3,6 +3,7 @@ package workqueue
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"regexp"
 	"slices"
@@ -1117,8 +1118,17 @@ func writeReportData(out *strings.Builder, value any) {
 	}
 }
 
-// writeJSString writes a JSON string literal as JSON.stringify does.
-func writeJSString(out *strings.Builder, value string) {
+// jsStringWriter is a strings.Builder or bytes.Buffer.
+type jsStringWriter interface {
+	io.Writer
+	WriteByte(byte) error
+	WriteRune(rune) (int, error)
+	WriteString(string) (int, error)
+}
+
+// writeJSString writes a JSON string literal as JSON.stringify does: quotes,
+// backslashes and C0 controls only.
+func writeJSString(out jsStringWriter, value string) {
 	out.WriteByte('"')
 	for _, char := range value {
 		switch char {

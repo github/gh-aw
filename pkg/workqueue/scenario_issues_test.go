@@ -224,12 +224,9 @@ func issueScenarioPolicy() map[string]any {
 	}
 }
 
-// issueScenarioEnv is the publication environment of a projector step. It has no
-// step summary: the per-commit queue update summary (writeWorkQueueUpdateSummary)
-// belongs to the step-summary renderer, compared by its own scenarios.
+// issueScenarioEnv is the publication environment of a projector step.
 func issueScenarioEnv(extra map[string]string) map[string]string {
 	env := map[string]string{
-		"GITHUB_STEP_SUMMARY":  "",
 		"GITHUB_REPOSITORY_ID": "1", "GITHUB_WORKFLOW": "Queue events", "GITHUB_JOB": "issue_events", "GH_AW_WORKFLOW_ID": "queue-events",
 		"GH_AW_JOB_CHECK_RUN_ID": "7", "GH_AW_TMP_DIR": "$DIR/tmp",
 	}

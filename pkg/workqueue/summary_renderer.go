@@ -32,33 +32,15 @@ var (
 	summaryHostPattern       = regexp.MustCompile(`^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])$`)
 	summaryControlPattern    = regexp.MustCompile("[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 	summaryEscaper           = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;", "`", "&#96;", "|", "&#124;")
-	// summaryCredentialPatterns are the built-in credential patterns of redact_secrets.cjs.
-	summaryCredentialPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`ghp_[0-9a-zA-Z]{36}`),
-		regexp.MustCompile(`ghs_[0-9A-Za-z._-]{36,}`),
-		regexp.MustCompile(`gho_[0-9a-zA-Z]{36}`),
-		regexp.MustCompile(`ghu_[0-9a-zA-Z]{36}`),
-		regexp.MustCompile(`github_pat_[0-9a-zA-Z_]{82}`),
-		regexp.MustCompile(`ghr_[0-9a-zA-Z]{36}`),
-		regexp.MustCompile(`AccountKey=[a-zA-Z0-9+/]{86}==`),
-		regexp.MustCompile(`\?sv=[0-9-]{1,20}&s[rts]=[\w\-]{1,20}&sig=[A-Za-z0-9%+/=]{1,200}`),
-		regexp.MustCompile(`AIzaSy[0-9A-Za-z_-]{33}`),
-		regexp.MustCompile(`ya29\.[0-9A-Za-z_-]{1,800}`),
-		regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
-		regexp.MustCompile(`sk-[a-zA-Z0-9]{48}`),
-		regexp.MustCompile(`sk-proj-[a-zA-Z0-9]{48,64}`),
-		regexp.MustCompile(`sk-ant-api03-[a-zA-Z0-9_-]{95}`),
-		regexp.MustCompile(`lin_api_[0-9A-Za-z]{40}`),
-		regexp.MustCompile(`glc_[0-9A-Za-z+/=_-]{20,}`),
-	}
-	updateSummaryCounts sync.Map
+	updateSummaryCounts      sync.Map
 )
 
 // summaryStatus are the task status words of the step summary.
 var summaryStatus = map[string]string{"available": "Pending", "claimed": "Running", "completed": "Completed", "cancelled": "Cancelled"}
 
-// summaryReasons explain cancellation and release reasons.
-var summaryReasons = map[string]string{
+// reasonPhrases explain cancellation and release reasons in task words (summaries
+// and Issue comments).
+var reasonPhrases = map[string]string{
 	"attempts_exhausted":       "it used all of its attempts",
 	"tracker_closed":           "its tracking issue was closed",
 	"worker_contract_obsolete": "its worker definition changed, so the task is obsolete",
@@ -97,7 +79,7 @@ var summaryHeadlines = map[string]summaryHeadline{
 	"Release":           {taskHeadline("task %s taken back from its worker"), pluralHeadline("%d tasks taken back from their workers")},
 	"WorkCancellation": {func(task string, operation map[string]any) string {
 		reason, _ := operation["reason"].(string)
-		if phrase, ok := summaryReasons[reason]; ok {
+		if phrase, ok := reasonPhrases[reason]; ok {
 			return "task " + task + " cancelled: " + phrase
 		}
 		return "task " + task + " cancelled"
@@ -109,41 +91,9 @@ var summaryHeadlines = map[string]summaryHeadline{
 
 var unknownHeadline = summaryHeadline{func(string, map[string]any) string { return "ledger change recorded" }, pluralHeadline("%d ledger changes recorded")}
 
-// summaryRedact replaces built-in credential patterns with [redacted].
-func summaryRedact(content string) string {
-	var spans [][2]int
-	for _, pattern := range summaryCredentialPatterns {
-		for _, match := range pattern.FindAllStringIndex(content, -1) {
-			spans = append(spans, [2]int{match[0], match[1]})
-		}
-	}
-	if len(spans) == 0 {
-		return content
-	}
-	slices.SortFunc(spans, func(a, b [2]int) int {
-		if a[0] != b[0] {
-			return a[0] - b[0]
-		}
-		return b[1] - a[1]
-	})
-	var out strings.Builder
-	cursor := 0
-	for _, span := range spans {
-		if span[0] < cursor {
-			cursor = max(cursor, span[1])
-			continue
-		}
-		out.WriteString(content[cursor:span[0]])
-		out.WriteString("[redacted]")
-		cursor = span[1]
-	}
-	out.WriteString(content[cursor:])
-	return out.String()
-}
-
 // summaryText is redacted, control-stripped, truncated, HTML-escaped display text.
 func summaryText(value string, limit int) string {
-	content := summaryControlPattern.ReplaceAllString(summaryRedact(value), " ")
+	content := summaryControlPattern.ReplaceAllString(redactArtifactText(value, "[redacted]"), " ")
 	if utf8.RuneCountInString(content) > limit {
 		content = string([]rune(content)[:limit]) + "..."
 	}
@@ -450,7 +400,7 @@ func reasonText(operation map[string]any) string {
 		return ""
 	}
 	reason := summaryString(value)
-	if phrase, ok := summaryReasons[reason]; ok {
+	if phrase, ok := reasonPhrases[reason]; ok {
 		return ": " + phrase + " (" + summaryCode(reason, 48) + ")"
 	}
 	return " (" + summaryCode(reason, 48) + ")"

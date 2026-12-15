@@ -35,21 +35,6 @@ const (
 	issueCommentsTitle = "Work queue status"
 )
 
-// issueReasonPhrases are ledger cancellation reasons in task words.
-var issueReasonPhrases = map[string]string{
-	"attempts_exhausted":       "it used all of its attempts",
-	"tracker_closed":           "its tracking issue was closed",
-	"worker_contract_obsolete": "its worker definition changed, so the task is obsolete",
-	"operator":                 "a maintainer or operator requested it",
-	"deadline_exceeded":        "its deadline passed",
-	"dependency_failed":        "a task it depends on was cancelled",
-	"worker_failed":            "the worker did not report the task completed",
-	"worker_terminated":        "the worker run was stopped",
-	"launch_failed":            "the worker run could not be started",
-	"run_terminal":             "the worker run ended without finishing it",
-	"run_missing":              "the worker run could not be found",
-}
-
 // issueText renders untrusted ledger text for Issues: the sanitizer's allowed
 // domains come from the job environment.
 type issueText struct{ domains []string }
@@ -292,7 +277,7 @@ func issueFinishedOn(work *WorkState) string {
 }
 
 func (t issueText) reasonPhrase(reason string) *reportNode {
-	if phrase, ok := issueReasonPhrases[reason]; ok {
+	if phrase, ok := reasonPhrases[reason]; ok {
 		return issueLiteral(phrase)
 	}
 	if reason == "" {
