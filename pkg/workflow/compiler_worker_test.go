@@ -291,19 +291,30 @@ func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
 	parent.SetContext(ctx)
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
-	parent.repositoryPins.actions = map[string]string{"source/action@v1": "mirror/action@v2"}
+	parent.repositoryPins.actions = map[string]string{"source/action@v1": "actions/checkout@main"}
 	var lookupErr error
-	parent.GetSharedActionResolver().lookup = func(ctx context.Context, _, _ string) (string, error) {
+	resolver := parent.GetSharedActionResolver()
+	resolver.lookup = func(ctx context.Context, _, _ string) (string, error) {
 		cancel()
 		lookupErr = ctx.Err()
-		return "", lookupErr
+		return "", errors.New("signal: killed")
 	}
+	const input = "        uses: source/action@0123456789012345678901234567890123456789 # v1\n"
 	doc := yamlFinalization{
 		compiler: parent.CloneForWorker(),
-		content:  "        uses: source/action@0123456789012345678901234567890123456789 # v1\n",
+		content:  input,
 	}
-	require.Error(t, doc.mapPinsAndCollectActions())
+	err := doc.mapPinsAndCollectActions()
 	require.ErrorIs(t, lookupErr, context.Canceled)
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, input, doc.content, "must not accept a bundled checkout pin after cancellation")
+
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
+	parent.SetContext(t.Context())
+	retry := yamlFinalization{compiler: parent, content: input}
+	require.NoError(t, retry.mapPinsAndCollectActions())
+	require.Contains(t, retry.content, "actions/checkout@"+sha)
 }
 
 func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
