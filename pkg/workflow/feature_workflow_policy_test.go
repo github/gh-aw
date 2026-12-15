@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,63 +24,40 @@ func TestResolveWorkflowPolicy_RepoStrictOverridesFrontmatterAndMergesImports(t 
 	compiler.gitRoot = gitRoot
 
 	frontmatter := map[string]any{
-		"strict":                   false,
-		"inlined-imports":          true,
-		"docker-image-pull-policy": "never",
+		"strict": false,
 		"features": map[string]any{
 			"main-flag":   true,
 			"shared-flag": "from-main",
 		},
 	}
-	importsResult := &parser.ImportsResult{
-		Frontmatters: []parser.ImportedFrontmatter{
-			{
-				Path: "shared/first.md",
-				Frontmatter: map[string]any{
-					"features": map[string]any{
-						"shared-flag":   "from-first",
-						"imported-flag": true,
-						"samples":       true,
-					},
-					"metadata": map[string]any{
-						"docs": "https://docs.example.com/first",
-					},
-					"github-app": map[string]any{
-						"client-id":   "${{ vars.FIRST_APP_ID }}",
-						"private-key": "${{ secrets.FIRST_APP_KEY }}",
-					},
+	imports := []parser.ImportedFrontmatter{
+		{
+			Path: "shared/first.md",
+			Frontmatter: map[string]any{
+				"features": map[string]any{
+					"shared-flag":   "from-first",
+					"imported-flag": true,
+					"samples":       true,
 				},
 			},
-			{
-				Path: "shared/second.md",
-				Frontmatter: map[string]any{
-					"features": map[string]any{
-						"imported-flag": false,
-						"second-flag":   "ok",
-					},
-					"metadata": map[string]any{
-						"docs": "https://docs.example.com/second",
-					},
-					"github-app": map[string]any{
-						"client-id":   "${{ vars.SECOND_APP_ID }}",
-						"private-key": "${{ secrets.SECOND_APP_KEY }}",
-					},
+		},
+		{
+			Path: "shared/second.md",
+			Frontmatter: map[string]any{
+				"features": map[string]any{
+					"imported-flag": false,
+					"second-flag":   "ok",
 				},
 			},
 		},
 	}
 
-	policy, err := compiler.resolveWorkflowPolicy(frontmatter, importsResult)
+	policy, err := resolveWorkflowPolicy(frontmatter, imports)
 	require.NoError(t, err)
 
 	assert.False(t, policy.Strict(), "workflowpolicy.Resolve must preserve pure authored strict: false")
 	assert.True(t, compiler.workflowStrict(&WorkflowData{Slices: FeatureSlices{WorkflowPolicy: policy}}), "aw.json strict: true must override frontmatter strict: false at compile time")
-	assert.True(t, policy.InlinedImports)
-	assert.Equal(t, workflowpolicy.DockerImagePullPolicyNever, policy.DockerImagePullPolicy)
-	assert.Equal(t, "https://docs.example.com/first", policy.Docs)
 	assert.True(t, policy.SamplesEnabled())
-	require.NotNil(t, policy.GitHubApp)
-	assert.Equal(t, "${{ vars.FIRST_APP_ID }}", policy.GitHubApp.AppID)
 
 	assert.Equal(t, map[string]any{
 		"main-flag":   true,
@@ -126,17 +103,75 @@ metadata:
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Equal(t, "https://docs.example.com/main", data.Slices.WorkflowPolicy.Docs)
-	assert.Nil(t, data.Slices.WorkflowPolicy.GitHubApp)
+	assert.Equal(t, "https://docs.example.com/main", data.Metadata.Docs)
+	assert.Nil(t, data.GitHubApp)
 }
 
-func TestResolveWorkflowPolicy_RejectsInvalidMainPolicyFields(t *testing.T) {
-	compiler := NewCompiler()
-	_, err := compiler.resolveWorkflowPolicy(map[string]any{
-		"docker-image-pull-policy": "if-not-present",
-	}, nil)
-	require.Error(t, err)
-	assert.ErrorContains(t, err, `docker-image-pull-policy must be "always" or "never"`)
+func TestWorkflowSettingsImportPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte(`---
+metadata:
+  docs: https://docs.example.com/shared
+inlined-imports: true
+docker-image-pull-policy: always
+---
+Shared instructions.
+`), 0o600))
+	for _, tc := range []struct {
+		name, settings, docs string
+		inlined              bool
+		pull                 sandbox.DockerImagePullPolicy
+	}{
+		{"imported docs only", "", "https://docs.example.com/shared", false, sandbox.DockerImagePullPolicyDefault},
+		{"main settings", "metadata:\n  docs: '  https://docs.example.com/main  '\ninlined-imports: true\ndocker-image-pull-policy: never\n", "https://docs.example.com/main", true, sandbox.DockerImagePullPolicyNever},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(dir, "workflow.md")
+			source := "---\non: workflow_dispatch\nimports: [shared.md]\n" + tc.settings + "---\nRun task.\n"
+			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+			data, err := NewCompiler().ParseWorkflowFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, tc.docs, data.Metadata.Docs)
+			assert.Equal(t, tc.inlined, data.Prompt.InlinedImports)
+			assert.Equal(t, tc.pull, data.Slices.Sandbox.WithAgentMounts("extra").DockerImagePullPolicy)
+		})
+	}
+}
+
+func TestWorkflowSettingsFirstUsableImport(t *testing.T) {
+	imports := []parser.ImportedFrontmatter{
+		{Frontmatter: map[string]any{"metadata": "unrelated", "github-app": map[string]any{"client-id": "incomplete"}}},
+		{Frontmatter: map[string]any{
+			"metadata":   map[string]string{"docs": "  first  "},
+			"github-app": map[string]string{"app-id": "12345", "private-key": "example"},
+		}},
+		{Frontmatter: map[string]any{
+			"metadata":   map[string]any{"docs": "second"},
+			"github-app": map[string]any{"client-id": "second", "private-key": "example"},
+		}},
+	}
+	metadata, err := resolveWorkflowMetadata(map[string]any{"docs": "  "}, imports)
+	require.NoError(t, err)
+	assert.Equal(t, "first", metadata.Docs)
+	app, err := resolveTopLevelGitHubApp(map[string]any{"client-id": "incomplete"}, imports)
+	require.NoError(t, err)
+	require.NotNil(t, app)
+	assert.Equal(t, "12345", app.AppID)
+}
+
+func TestWorkflowSettingsInvalidMainFields(t *testing.T) {
+	_, err := decodePromptConfig("true")
+	require.ErrorContains(t, err, "inlined-imports must be a boolean")
+	_, err = resolveWorkflowMetadata([]string{"docs"}, nil)
+	require.ErrorContains(t, err, "metadata must be an object")
+	_, err = resolveWorkflowMetadata(map[string]any{"docs": 42}, nil)
+	require.ErrorContains(t, err, "metadata.docs must be a string")
+	_, err = resolveTopLevelGitHubApp("not-an-object", nil)
+	require.ErrorContains(t, err, "github-app has an unsupported type")
+	_, err = sandbox.DecodeDockerImagePullPolicy(true)
+	require.ErrorContains(t, err, "docker-image-pull-policy must be a string")
+	_, err = sandbox.DecodeDockerImagePullPolicy("if-not-present")
+	require.ErrorContains(t, err, `docker-image-pull-policy must be "always" or "never"`)
 }
 
 func TestPullRequestTargetUnrestrictedForksCannotBeEnabledByImport(t *testing.T) {

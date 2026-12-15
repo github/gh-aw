@@ -64,11 +64,11 @@ This workflow imports the top-level github-app from the shared workflow.
 	require.NoError(t, err)
 
 	// The top-level github-app from the shared workflow should be resolved
-	require.NotNil(t, data.Slices.WorkflowPolicy.GitHubApp, "WorkflowPolicy.GitHubApp should be populated from import")
-	assert.Equal(t, "${{ vars.SHARED_APP_ID }}", data.Slices.WorkflowPolicy.GitHubApp.AppID,
-		"WorkflowPolicy.GitHubApp.AppID should come from the shared workflow")
-	assert.Equal(t, "${{ secrets.SHARED_APP_SECRET }}", data.Slices.WorkflowPolicy.GitHubApp.PrivateKey,
-		"WorkflowPolicy.GitHubApp.PrivateKey should come from the shared workflow")
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated from import")
+	assert.Equal(t, "${{ vars.SHARED_APP_ID }}", data.GitHubApp.AppID,
+		"GitHubApp.AppID should come from the shared workflow")
+	assert.Equal(t, "${{ secrets.SHARED_APP_SECRET }}", data.GitHubApp.PrivateKey,
+		"GitHubApp.PrivateKey should come from the shared workflow")
 
 	// The fallback should also propagate to safe-outputs (since safe-outputs has no explicit github-app)
 	require.NotNil(t, data.SafeOutputs, "SafeOutputs should be populated")
@@ -130,10 +130,10 @@ This workflow's own top-level github-app takes precedence over the imported one.
 	require.NoError(t, err)
 
 	// The current workflow's top-level github-app should win
-	require.NotNil(t, data.Slices.WorkflowPolicy.GitHubApp, "WorkflowPolicy.GitHubApp should be populated")
-	assert.Equal(t, "${{ vars.LOCAL_APP_ID }}", data.Slices.WorkflowPolicy.GitHubApp.AppID,
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated")
+	assert.Equal(t, "${{ vars.LOCAL_APP_ID }}", data.GitHubApp.AppID,
 		"Current workflow's github-app should take precedence over the imported one")
-	assert.Equal(t, "${{ secrets.LOCAL_APP_SECRET }}", data.Slices.WorkflowPolicy.GitHubApp.PrivateKey,
+	assert.Equal(t, "${{ secrets.LOCAL_APP_SECRET }}", data.GitHubApp.PrivateKey,
 		"Current workflow's github-app should take precedence over the imported one")
 }
 
@@ -179,7 +179,7 @@ When tools.github.github-token is set, the top-level github-app fallback should 
 	require.NoError(t, err)
 
 	// The top-level github-app should be resolved at the top level
-	require.NotNil(t, data.Slices.WorkflowPolicy.GitHubApp, "WorkflowPolicy.GitHubApp should be populated")
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated")
 
 	// But it must NOT be injected into tools.github because github-token takes precedence
 	require.NotNil(t, data.Tools, "Tools should be populated")
@@ -228,7 +228,7 @@ When tools.github is set to false, the top-level github-app fallback should NOT 
 	require.NoError(t, err)
 
 	// The top-level github-app should be resolved at the top level
-	require.NotNil(t, data.Slices.WorkflowPolicy.GitHubApp, "WorkflowPolicy.GitHubApp should be populated")
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated")
 
 	// tools.github should remain disabled — applyDefaultTools removes the key when false.
 	// After compilation, Tools.GitHub should be nil (no GitHub MCP tool enabled).
@@ -332,9 +332,9 @@ When on.github-app is explicitly set, it takes precedence over the top-level git
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.NotNil(t, data.Slices.WorkflowPolicy.GitHubApp, "WorkflowPolicy.GitHubApp should be populated")
-	assert.Equal(t, "${{ vars.TOP_LEVEL_APP_ID }}", data.Slices.WorkflowPolicy.GitHubApp.AppID,
-		"WorkflowPolicy.GitHubApp should hold the top-level app")
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated")
+	assert.Equal(t, "${{ vars.TOP_LEVEL_APP_ID }}", data.GitHubApp.AppID,
+		"GitHubApp should hold the top-level app")
 
 	// on.github-app should win over the top-level fallback
 	require.NotNil(t, data.Slices.ActivationCredentials.GitHubApp, "ActivationCredentials.GitHubApp should be populated")
@@ -384,7 +384,7 @@ When on.github-token is set, the top-level github-app must NOT be applied to act
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.NotNil(t, data.Slices.WorkflowPolicy.GitHubApp, "WorkflowPolicy.GitHubApp should be populated")
+	require.NotNil(t, data.GitHubApp, "GitHubApp should be populated")
 	assert.Equal(t, "${{ secrets.CUSTOM_ACTIVATION_TOKEN }}", data.Slices.ActivationCredentials.GitHubToken,
 		"ActivationCredentials.GitHubToken should be preserved")
 	assert.Nil(t, data.Slices.ActivationCredentials.GitHubApp,

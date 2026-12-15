@@ -268,7 +268,7 @@ func TestEffectiveGitHubAppFallbackDoesNotInheritPermissions(t *testing.T) {
 	permissions := map[string]string{"issues": "write"}
 	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}", Permissions: permissions}
 	data := &WorkflowData{Tools: NewTools(map[string]any{"github": true})}
-	data.Slices.WorkflowPolicy.GitHubApp = app
+	data.GitHubApp = app
 
 	applyTopLevelGitHubAppFallbacks(data)
 

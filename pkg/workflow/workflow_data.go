@@ -8,32 +8,42 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
+type WorkflowMetadata struct {
+	Docs string
+}
+
+type PromptConfig struct {
+	InlinedImports bool
+}
+
 // WorkflowData holds resolved workflow settings. Programmatic callers providing
 // authored frontmatter for validation should set SourceDocument (including for
 // decoded-only input) or supply FrontmatterYAML when no document is available.
 type WorkflowData struct {
 	SourceDocument                *aw.Document // Authored source before preprocessing, import merging, or defaults
 	Name                          string
-	WorkflowID                    string            // workflow identifier derived from markdown filename (basename without extension)
-	FrontmatterName               string            // name field from frontmatter (for code scanning alert driver default)
-	FrontmatterEmoji              string            // emoji field from frontmatter (for display in footers and UI)
-	FrontmatterYAML               string            // raw frontmatter YAML content (rendered as comment in lock file for reference)
-	ResolvedFrontmatterYAML       string            // self-contained frontmatter for reparsing imported constant aliases
-	FrontmatterHash               string            // SHA-256 hash of frontmatter (computed before job building, used to derive stable heredoc delimiters)
-	RoutingFrontmatterHash        string            // SHA-256 hash of task-defining frontmatter excluding routing tier, goal, and adaptive settings
-	BodyHash                      string            // SHA-256 hash of the markdown body (computed before job building)
-	FrontmatterFieldLines         map[string]int    // absolute 1-based line numbers of top-level frontmatter keys in the source file (populated by parser)
-	RawMarkdown                   string            // raw markdown body before include expansion, used for frontmatter hash computation without re-reading the file
-	Description                   string            // optional description rendered as comment in lock file
-	Intent                        string            // optional intent (durable outcome the workflow exists to achieve) rendered as comment in lock file
-	Source                        string            // optional source field (owner/repo@ref/path) rendered as comment in lock file
-	Redirect                      string            // optional redirect field describing a moved workflow location
-	TrackerID                     string            // optional tracker identifier for created assets (min 8 chars, alphanumeric + hyphens/underscores)
-	Labels                        []string          // Workflow categories, not labels applied by safe outputs
+	WorkflowID                    string         // workflow identifier derived from markdown filename (basename without extension)
+	FrontmatterName               string         // name field from frontmatter (for code scanning alert driver default)
+	FrontmatterEmoji              string         // emoji field from frontmatter (for display in footers and UI)
+	FrontmatterYAML               string         // raw frontmatter YAML content (rendered as comment in lock file for reference)
+	ResolvedFrontmatterYAML       string         // self-contained frontmatter for reparsing imported constant aliases
+	FrontmatterHash               string         // SHA-256 hash of frontmatter (computed before job building, used to derive stable heredoc delimiters)
+	RoutingFrontmatterHash        string         // SHA-256 hash of task-defining frontmatter excluding routing tier, goal, and adaptive settings
+	BodyHash                      string         // SHA-256 hash of the markdown body (computed before job building)
+	FrontmatterFieldLines         map[string]int // absolute 1-based line numbers of top-level frontmatter keys in the source file (populated by parser)
+	RawMarkdown                   string         // raw markdown body before include expansion, used for frontmatter hash computation without re-reading the file
+	Description                   string         // optional description rendered as comment in lock file
+	Intent                        string         // optional intent (durable outcome the workflow exists to achieve) rendered as comment in lock file
+	Source                        string         // optional source field (owner/repo@ref/path) rendered as comment in lock file
+	Redirect                      string         // optional redirect field describing a moved workflow location
+	TrackerID                     string         // optional tracker identifier for created assets (min 8 chars, alphanumeric + hyphens/underscores)
+	Labels                        []string       // Workflow categories, not labels applied by safe outputs
+	Metadata                      WorkflowMetadata
 	Resources                     []string          // Additional files fetched alongside the workflow
 	ImportedFiles                 []string          // list of files imported via imports field (rendered as comment in lock file)
 	ImportedMetadataDocuments     map[string]string // compiler-resolved raw imports for JSON metadata generation
 	routingHashImports            []parser.RoutingHashImport
+	Prompt                        PromptConfig
 	ImportedMarkdown              string   // Only imports WITH inputs (for compile-time substitution)
 	ImportPaths                   []string // Import file paths for runtime-import macro generation (imports without inputs)
 	PromptImports                 []parser.PromptImportEntry
@@ -44,7 +54,8 @@ type WorkflowData struct {
 	Triggers                      TriggerSummary
 	Connectors                    ConnectorState // Compiler-resolved connector plans, webhook subscriptions, and inference-auth provenance
 	Permissions                   *Permissions
-	Concurrency                   string // workflow-level concurrency configuration
+	GitHubApp                     *GitHubAppConfig // Fallback for sections without their own credentials
+	Concurrency                   string           // workflow-level concurrency configuration
 	RunName                       string
 	Env                           string
 	EnvSources                    map[string]string // env var name → source ("(main workflow)" or import file path) for lock file header

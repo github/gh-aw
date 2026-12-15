@@ -236,7 +236,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", c.workflowStrict(data))
 	// When a workflow_call trigger is present, pass the target_repo resolved by the
 	// resolve-host-repo step so it can be stored in aw_info.json for observability.
-	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Slices.WorkflowPolicy.InlinedImports {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Prompt.InlinedImports {
 		yaml.WriteString("          GH_AW_INFO_WORKFLOW_INPUTS: ${{ toJSON(inputs) }}\n")
 		yaml.WriteString("          GH_AW_INFO_TARGET_REPO: ${{ steps.resolve-host-repo.outputs.target_repo }}\n")
 	}

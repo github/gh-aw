@@ -11,7 +11,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -109,7 +108,7 @@ Visible approved instruction.
 						ImportedMarkdown: result.MergedMarkdown,
 						ImportPaths:      result.ImportPaths,
 						ImportInputs:     result.ImportInputs,
-						Slices:           FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: mode.inline}},
+						Prompt:           PromptConfig{InlinedImports: mode.inline},
 					}
 					if mode.legacy {
 						data.PromptImports = nil

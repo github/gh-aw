@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,11 +40,8 @@ func TestDetectionExecutionDecisionCoverage(t *testing.T) {
 	}
 	var execution []string
 	for _, entry := range authoredWorkflowFields {
-		for key := range strings.FieldsSeq(entry.keys) {
-			// Image pulls still live in the mixed workflow policy slice.
-			if entry.domain == "execution" || key == "docker-image-pull-policy" {
-				execution = append(execution, key)
-			}
+		if entry.domain == "execution" {
+			execution = append(execution, strings.Fields(entry.keys)...)
 		}
 	}
 	assert.ElementsMatch(t, execution, slices.Concat(inherit, override, exclude),
@@ -159,10 +157,9 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		Slices: FeatureSlices{
 			WorkflowPolicy: workflowpolicy.Resolved{
-				DockerImagePullPolicy: workflowpolicy.DockerImagePullPolicyNever,
-				Features:              map[string]any{string(constants.GHAWDetectionFeatureFlag): true},
+				Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): true},
 			},
-			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}, DockerImagePullPolicy: sandbox.DockerImagePullPolicyNever},
 		},
 	}
 	steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
@@ -175,7 +172,7 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 		t.Fatalf("deprecated-flag detection download step missing local-only policy: %s", steps)
 	}
 
-	data.Slices.WorkflowPolicy.DockerImagePullPolicy = workflowpolicy.DockerImagePullPolicyAlways
+	data.Slices.Sandbox.DockerImagePullPolicy = sandbox.DockerImagePullPolicyAlways
 	for _, featureEnabled := range []bool{true, false} {
 		data.Slices.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = featureEnabled
 		steps = strings.Join(NewCompiler().buildDetectionJobSteps(data), "")

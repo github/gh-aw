@@ -132,7 +132,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflow
 	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{}
 
-	policy, err := compiler.resolveWorkflowPolicy(map[string]any{"strict": true}, nil)
+	policy, err := resolveWorkflowPolicy(map[string]any{"strict": true}, nil)
 	if err != nil {
 		t.Fatalf("resolveWorkflowPolicy() error = %v", err)
 	}
@@ -171,7 +171,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepWhenCLIStrictFlag
 	compiler.repoConfig = &RepoConfig{}
 	compiler.strictMode = true
 
-	policy, err := compiler.resolveWorkflowPolicy(map[string]any{"strict": false}, nil)
+	policy, err := resolveWorkflowPolicy(map[string]any{"strict": false}, nil)
 	if err != nil {
 		t.Fatalf("resolveWorkflowPolicy() error = %v", err)
 	}

@@ -8,7 +8,6 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 var workflowBuilderLog = logger.New("workflow:workflow_builder")
@@ -21,7 +20,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	toolsResult *toolsProcessingResult,
 	engineSetup *engineSetupResult,
 	importsResult *parser.ImportsResult,
-	policy workflowpolicy.Resolved,
+	prompt PromptConfig,
 ) (*WorkflowData, error) {
 	workflowBuilderLog.Print("Building initial workflow data")
 	_, subAgents, err := parser.ExtractInlineSubAgents(result.Markdown)
@@ -44,7 +43,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	// Clear AgentFile/AgentImportSpec so engines don't read it from disk separately at runtime.
 	agentFile := importsResult.AgentFile
 	agentImportSpec := importsResult.AgentImportSpec
-	if policy.InlinedImports {
+	if prompt.InlinedImports {
 		agentFile = ""
 		agentImportSpec = ""
 	}
@@ -79,7 +78,8 @@ func (c *Compiler) buildInitialWorkflowData(
 		routingHashImports:        importsResult.RoutingHashImports,
 		ImportedMarkdown:          toolsResult.importedMarkdown, // Only imports WITH inputs
 		ImportPaths:               toolsResult.importPaths,      // Import paths for runtime-import macros (imports without inputs)
-		PromptImports:             toolsResult.promptImports,    // Ordered prompt contributions from imports
+		Prompt:                    prompt,
+		PromptImports:             toolsResult.promptImports, // Ordered prompt contributions from imports
 		MainWorkflowMarkdown:      toolsResult.mainWorkflowMarkdown,
 		PromptMarkdown:            toolsResult.promptMarkdown,
 		IncludedFiles:             toolsResult.allIncludedFiles,
@@ -100,15 +100,14 @@ func (c *Compiler) buildInitialWorkflowData(
 
 		ThreatDetectionSuppressions: parsedFrontmatter.ThreatDetectionSuppressions,
 		Slices: FeatureSlices{
-			WorkflowPolicy: policy,
-			Network:        engineSetup.networkSlice,
-			Sandbox:        resolvedSandbox,
-			Runner:         runnerCfg,
-			Enclaves:       enclavesCfg,
-			ModelPolicy:    engineSetup.modelPolicy,
-			Budgets:        engineSetup.budgetsSlice,
-			WorkQueue:      workQueueCfg,
-			Runtimes:       toolsResult.runtimes,
+			Network:     engineSetup.networkSlice,
+			Sandbox:     resolvedSandbox,
+			Runner:      runnerCfg,
+			Enclaves:    enclavesCfg,
+			ModelPolicy: engineSetup.modelPolicy,
+			Budgets:     engineSetup.budgetsSlice,
+			WorkQueue:   workQueueCfg,
+			Runtimes:    toolsResult.runtimes,
 		},
 	}
 

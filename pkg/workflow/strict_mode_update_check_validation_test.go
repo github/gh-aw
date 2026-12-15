@@ -68,7 +68,7 @@ func TestValidateUpdateCheck(t *testing.T) {
 			compiler.gitRoot = t.TempDir()
 
 			initialWarnings := compiler.BatchReport().WarningCount
-			policy, err := compiler.resolveWorkflowPolicy(tt.frontmatter, nil)
+			policy, err := resolveWorkflowPolicy(tt.frontmatter, nil)
 			require.NoError(t, err)
 			data := &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: policy}}
 			err = compiler.resolveActivationChecks(tt.frontmatter, data)

@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/goccy/go-yaml"
 )
@@ -119,41 +120,51 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 			return err
 		}
 	}
-	workflowPolicy, err := c.resolveWorkflowPolicy(ctx.frontmatter.Frontmatter, engineSetup.importsResult)
+	frontmatter := ctx.frontmatter.Frontmatter
+	imports := engineSetup.importsResult.Frontmatters
+	workflowPolicy, err := resolveWorkflowPolicy(frontmatter, imports)
 	if err != nil {
-		var fcErr *frontmatterConfigError
-		if errors.As(err, &fcErr) {
-			return formatFrontmatterConfigError(ctx, fcErr)
-		}
-		return c.formatToolsProcessingError(ctx.cleanPath, err)
+		return c.formatWorkflowSettingsError(ctx, err)
+	}
+	prompt, err := decodePromptConfig(frontmatter["inlined-imports"])
+	if err != nil {
+		return c.formatWorkflowSettingsError(ctx, err)
+	}
+	metadata, err := resolveWorkflowMetadata(frontmatter["metadata"], imports)
+	if err != nil {
+		return c.formatWorkflowSettingsError(ctx, err)
+	}
+	pullPolicy, err := sandbox.DecodeDockerImagePullPolicy(frontmatter["docker-image-pull-policy"])
+	if err != nil {
+		return formatFrontmatterConfigError(ctx, &frontmatterConfigError{field: "docker-image-pull-policy", cause: err})
+	}
+	app, err := resolveTopLevelGitHubApp(frontmatter["github-app"], imports)
+	if err != nil {
+		return c.formatWorkflowSettingsError(ctx, err)
 	}
 	toolsResult, err := c.processToolsAndMarkdown(
 		ctx.frontmatter,
 		ctx.cleanPath,
 		ctx.markdownDir,
 		engineSetup,
-		workflowPolicy.InlinedImports,
+		prompt.InlinedImports,
 	)
 	if err != nil {
-		var fcErr *frontmatterConfigError
-		if errors.As(err, &fcErr) {
-			return formatFrontmatterConfigError(ctx, fcErr)
-		}
-		return c.formatToolsProcessingError(ctx.cleanPath, err)
+		return c.formatWorkflowSettingsError(ctx, err)
 	}
 	ctx.engineSetup = engineSetup
 	ctx.toolsResult = toolsResult
-	ctx.workflowData, err = c.buildInitialWorkflowData(ctx.frontmatter, toolsResult, engineSetup, engineSetup.importsResult, workflowPolicy)
+	ctx.workflowData, err = c.buildInitialWorkflowData(ctx.frontmatter, toolsResult, engineSetup, engineSetup.importsResult, prompt)
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
+	ctx.workflowData.Slices.WorkflowPolicy = workflowPolicy
+	ctx.workflowData.Metadata = metadata
+	ctx.workflowData.Slices.Sandbox.DockerImagePullPolicy = pullPolicy
+	ctx.workflowData.GitHubApp = app
 	ctx.workflowData.Slices.Skills = ctx.skills
 	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, engineSetup.importsResult); err != nil {
-		var fcErr *frontmatterConfigError
-		if errors.As(err, &fcErr) {
-			return formatFrontmatterConfigError(ctx, fcErr)
-		}
-		return c.formatToolsProcessingError(ctx.cleanPath, err)
+		return c.formatWorkflowSettingsError(ctx, err)
 	}
 	if err := c.validateCopilotWebToolsSupport(engineSetup.agenticEngine, ctx.workflowData); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
@@ -195,6 +206,14 @@ func (c *Compiler) formatToolsProcessingError(cleanPath string, err error) error
 		return err
 	}
 	return formatCompilerError(cleanPath, "error", err.Error(), err)
+}
+
+func (c *Compiler) formatWorkflowSettingsError(ctx *workflowBuildContext, err error) error {
+	var fcErr *frontmatterConfigError
+	if errors.As(err, &fcErr) {
+		return formatFrontmatterConfigError(ctx, fcErr)
+	}
+	return c.formatToolsProcessingError(ctx.cleanPath, err)
 }
 
 func formatFrontmatterConfigError(ctx *workflowBuildContext, fcErr *frontmatterConfigError) error {
@@ -293,7 +312,7 @@ func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData
 }
 
 func (c *Compiler) validateWorkflowToolConfigurations(ctx *workflowBuildContext) error {
-	if ctx.workflowData.Slices.WorkflowPolicy.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
+	if ctx.workflowData.Prompt.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
 		return formatCompilerError(ctx.cleanPath, "error",
 			fmt.Sprintf("inlined-imports cannot be used with agent file imports: '%s'. "+
 				"Agent files require runtime access and will not be resolved without sources. "+

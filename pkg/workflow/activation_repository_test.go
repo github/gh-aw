@@ -12,7 +12,6 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +38,7 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 			data := &WorkflowData{
 				Name:         "repository-checkout",
 				Triggers:     TriggerSummary{YAML: "on:\n  workflow_call:\n"},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: inlined}},
+				Prompt:       PromptConfig{InlinedImports: inlined},
 				EngineConfig: &EngineConfig{ID: "copilot"},
 			}
 			activation, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
@@ -71,7 +70,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 	data := &WorkflowData{
 		Name:         "inlined-repository-fallbacks",
 		Triggers:     TriggerSummary{YAML: "on:\n  workflow_call:\n"},
-		Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
+		Prompt:       PromptConfig{InlinedImports: true},
 		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp:        app,
