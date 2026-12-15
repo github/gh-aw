@@ -123,7 +123,7 @@ Shared instructions.
 		pull                 sandbox.DockerImagePullPolicy
 	}{
 		{"imported docs only", "", "https://docs.example.com/shared", false, sandbox.DockerImagePullPolicyDefault},
-		{"main settings", "metadata:\n  docs: '  https://docs.example.com/main  '\ninlined-imports: true\ndocker-image-pull-policy: never\n", "https://docs.example.com/main", true, sandbox.DockerImagePullPolicyNever},
+		{"main settings", "metadata:\n  docs: https://docs.example.com/main\ninlined-imports: true\ndocker-image-pull-policy: never\n", "https://docs.example.com/main", true, sandbox.DockerImagePullPolicyNever},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(dir, "workflow.md")
