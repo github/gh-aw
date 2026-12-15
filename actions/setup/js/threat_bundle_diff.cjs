@@ -78,7 +78,7 @@ function readBundleDiff(file, workspace = process.env.GITHUB_WORKSPACE) {
       try {
         objects = checkoutObjectDirectories(workspace);
       } catch (error) {
-        if (error?.code !== "ENOENT") throw error;
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
         throw new MissingBundlePrerequisiteError("Cannot inspect incremental bundle: replayed checkout is missing", { cause: error });
       }
       fs.writeFileSync(path.join(repo, "objects/info/alternates"), objects.join("\n") + "\n", { flag: "wx" });
