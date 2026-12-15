@@ -1,0 +1,13 @@
+{"ok":true,"value":"o/r"}
+{"ok":true,"value":"o/r"}
+{"ok":true,"value":"o/r"}
+{"code":"Error: Claim effects cannot use an unapproved API origin","ok":false}
+{"ok":true,"value":"a/b"}
+{"code":"Error: Claim effect has no independently resolved repository target","ok":false}
+{"code":"Error: Claim effect has no independently resolved repository target","ok":false}
+{"ok":true,"value":"a/b"}
+{"ok":true,"value":"o/x"}
+{"code":"Error: Claim native target has malformed path encoding","ok":false}
+{"ok":true,"value":"o/r"}
+{"ok":true,"value":"o/r"}
+{"ok":true,"value":"o/r"}

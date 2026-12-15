@@ -1,0 +1,18 @@
+{"ok":true,"value":{"repository":"o/r"}}
+{"ok":true,"value":{"comment_id":"3","host":"github.com","kind":"issue","number":"5","path":"a/b.txt","ref":"refs/heads/x","repository":"o/r","repository_id":"1","resource_id":"2","run_id":"4"}}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"ok":true,"value":{"host":"ghe.example.com","repository":"o/r"}}
+{"code":"Error: Work queue requires a valid GITHUB_SERVER_URL","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"claim_scope_invalid","ok":false}

@@ -1,0 +1,11 @@
+{"ok":true,"value":{"kind":"issue","number":"5","repository":"o/r","resource_id":"7"}}
+{"ok":true,"value":{"comment_id":"9","repository":"o/r"}}
+{"code":"Error: Claim effect target contains conflicting native identities","ok":false}
+{"ok":true,"value":{"repository":"o/r","run_id":"12"}}
+{"ok":true,"value":{"repository":"o/r"}}
+{"code":"claim_scope_invalid","ok":false}
+{"code":"Error: Unsupported Claim effect target field: branch","ok":false}
+{"code":"Error: Claim effect target requires a lossless positive native identity","ok":false}
+{"code":"Error: Claim effect target requires a lossless positive native identity","ok":false}
+{"code":"Error: Claim effect target requires a lossless positive native identity","ok":false}
+{"code":"Error: Claim effect target requires an independently resolved resource","ok":false}

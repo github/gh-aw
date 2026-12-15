@@ -1,6 +1,13 @@
 package workqueue
 
-import "slices"
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
 
 // maxAssignmentBytes bounds a snapshot assignment: its Claim's payload plus
 // predecessor effects.
@@ -15,7 +22,20 @@ var (
 // claimScopeError is a claim-scope violation; its message carries the
 // ERR_WORK_QUEUE_CLAIM_SCOPE catalog prefix.
 func claimScopeError(message string) error {
-	return &ProtocolError{Code: "claim_scope_invalid", Message: "ERR_WORK_QUEUE_CLAIM_SCOPE: work_queue_claim_scope: " + message}
+	return codedError("claim_scope_invalid", "ERR_WORK_QUEUE_CLAIM_SCOPE: work_queue_claim_scope: "+message)
+}
+
+// jsCodedError is a JavaScript Error carrying an own code property: unlike a
+// queueError, its message does not repeat the code.
+type jsCodedError struct{ ProtocolError }
+
+func (e *jsCodedError) Error() string { return e.Message }
+
+// Unwrap exposes the protocol code to ErrorCode.
+func (e *jsCodedError) Unwrap() error { return &e.ProtocolError }
+
+func codedError(code, message string) error {
+	return &jsCodedError{ProtocolError{Code: code, Message: message}}
 }
 
 // NormalizeAssignment validates a snapshot assignment {dispatch_id, claims:[one
@@ -132,4 +152,302 @@ func ClaimIdentityOf(handle string, assignment object) (ClaimIdentityRecord, err
 func ClaimNamespace(identity ClaimIdentityRecord) string {
 	data, _ := CanonicalValue(identity)
 	return hashBytes(data)
+}
+
+// claimAuthorityFields are message fields only trusted runtime context may set.
+var claimAuthorityFields = []string{"work_queue_claim", "work_queue_assignment", "assignment", "run_id", "run_attempt", "authorized"}
+
+// suppressedClaimStates are proof states that suppress a Claim's outputs instead
+// of failing them.
+var suppressedClaimStates = []string{"cancelled", "completed", "failed"}
+
+// observerControlTypes are queue-control outputs a protected observer cannot emit.
+var observerControlTypes = []string{"work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish"}
+
+// assignmentMember is the sole Claim of a normalized assignment.
+func assignmentMember(assignment object) object {
+	return assignment["claims"].([]any)[0].(object)
+}
+
+// NormalizeClaimScope binds a safe-output message to the Claim of assignment:
+// any claim_handle, claim_id or work_id it names must be the Claim's own, and it
+// cannot carry trusted authority fields.
+func NormalizeClaimScope(message any, assignment any) (object, error) {
+	record, ok := message.(object)
+	if !ok {
+		return nil, claimScopeError("safe-output message must be an object")
+	}
+	normalized, err := NormalizeAssignment(assignment)
+	if err != nil {
+		return nil, err
+	}
+	member := assignmentMember(normalized)
+	if has(record, "claim_handle") {
+		handle, err := identity(record["claim_handle"], "claim_handle")
+		if err != nil {
+			return nil, err
+		}
+		if handle != member["handle"] {
+			return nil, claimScopeError("claim_handle is foreign to this assignment")
+		}
+	}
+	for _, field := range []string{"claim_id", "work_id"} {
+		if !has(record, field) {
+			continue
+		}
+		if value, ok := record[field].(string); !ok || value != member[field] {
+			return nil, claimScopeError("explicit " + field + " conflicts with claim_handle")
+		}
+	}
+	for _, field := range claimAuthorityFields {
+		// This handler's run_id identifies its target, not the worker's run binding.
+		if field == "run_id" && record["type"] == "approve_workflow_run" {
+			continue
+		}
+		if has(record, field) {
+			return nil, claimScopeError("agent-supplied " + field + " cannot replace trusted authority")
+		}
+	}
+	result := make(object, len(record)+1)
+	for key, value := range record {
+		result[key] = value
+	}
+	result["claim_handle"] = member["handle"]
+	return result, nil
+}
+
+// normalizeSafeOutputName resolves historical diagnostic output names.
+func normalizeSafeOutputName(name string) string {
+	switch name {
+	case "missing_tool":
+		return "report_missing_tool"
+	case "missing_data":
+		return "report_missing_data"
+	}
+	return name
+}
+
+// ClaimSnapshotSummary is what message normalization needs of an activation
+// snapshot: whether it is the absent-ledger dispatcher snapshot.
+type ClaimSnapshotSummary struct {
+	SHA            *string  `json:"sha"`
+	EmptyLog       bool     `json:"empty_log"`
+	WorkerNull     bool     `json:"worker_null"`
+	VisibleWorkIDs []string `json:"visible_work_ids,omitempty"`
+}
+
+// ClaimScope is the trusted Claim context of a process: the snapshot's
+// assignment (nil for a settled worker or a dispatcher) and its snapshot.
+type ClaimScope struct {
+	Role       string
+	Assignment object
+	Snapshot   ClaimSnapshotSummary
+	// TransactionLog is the snapshot's ledger.
+	TransactionLog string
+}
+
+// NormalizeRuntimeMessage normalizes one safe-output message against the trusted
+// Claim scope (nil when the queue is disabled or the process is an observer).
+// executionHandle is the handle of the enclosing per-Claim execution, if any.
+// enabled and configuredRole are GH_AW_WORK_QUEUE_ENABLED and GH_AW_WORK_QUEUE_ROLE.
+func NormalizeRuntimeMessage(message any, scope *ClaimScope, executionHandle string, enabled bool, configuredRole string) (any, error) {
+	if record, ok := message.(object); ok {
+		if kind, ok := record["type"].(string); ok && normalizeSafeOutputName(kind) != kind {
+			copied := make(object, len(record))
+			for key, value := range record {
+				copied[key] = value
+			}
+			copied["type"] = normalizeSafeOutputName(kind)
+			message = copied
+		}
+	}
+	kind := ""
+	if record, ok := message.(object); ok {
+		kind, _ = record["type"].(string)
+	}
+	if scope == nil {
+		if enabled && configuredRole == "observer" && slices.Contains(observerControlTypes, kind) {
+			return nil, claimScopeError("protected observers cannot emit queue-control operations")
+		}
+		return message, nil
+	}
+	if scope.Assignment == nil {
+		absentDispatcher := scope.Snapshot.SHA == nil && scope.Snapshot.EmptyLog && scope.Snapshot.WorkerNull
+		if absentDispatcher && kind == "noop" {
+			return message, nil
+		}
+		return nil, claimScopeError("unassigned dispatcher cannot emit worker safe outputs")
+	}
+	normalized, err := NormalizeClaimScope(message, scope.Assignment)
+	if err != nil {
+		return nil, err
+	}
+	if executionHandle != "" && normalized["claim_handle"] != executionHandle {
+		return nil, claimScopeError("message cannot escape its trusted per-Claim execution context")
+	}
+	return normalized, nil
+}
+
+// writesProhibited reports whether a Work payload's effect_contract forbids
+// resource writes.
+func writesProhibited(work any) bool {
+	record, ok := work.(object)
+	if !ok {
+		return false
+	}
+	contract, ok := record["effect_contract"].(object)
+	return ok && (contract["kind"] == "none" || contract["no_writes"] == true)
+}
+
+// ClaimProof is the trusted per-Claim authorization of one output or effect.
+type ClaimProof struct {
+	ClaimHandle string `json:"claim_handle"`
+	ClaimID     string `json:"claim_id"`
+	WorkID      string `json:"work_id"`
+	RunID       string `json:"run_id"`
+	RunAttempt  int    `json:"run_attempt"`
+	EffectScope string `json:"effect_scope,omitempty"`
+	Authorized  bool   `json:"authorized"`
+	Suppressed  *bool  `json:"suppressed,omitempty"`
+	State       string `json:"state"`
+}
+
+// ClaimDeniedError is a refused Claim proof; suppressed denials skip the output
+// instead of failing it.
+type ClaimDeniedError struct {
+	jsCodedError
+	State      string
+	Suppressed bool
+}
+
+// RPCFields carries the proof state to the JavaScript caller.
+func (e *ClaimDeniedError) RPCFields() map[string]any {
+	return map[string]any{"state": e.State, "suppressed": e.Suppressed}
+}
+
+// checkClaimProof is the decision of assertClaimAuthorized on a proof for handle.
+func checkClaimProof(proof ClaimProof, handle string) error {
+	suppressed := proof.Suppressed != nil && *proof.Suppressed
+	if suppressed && !slices.Contains(suppressedClaimStates, proof.State) {
+		return claimScopeError("trusted per-Claim proof cannot suppress an open Claim")
+	}
+	if proof.Authorized && suppressed {
+		return claimScopeError("trusted per-Claim proof cannot authorize a suppressed Claim")
+	}
+	if proof.ClaimHandle == handle && !proof.Authorized {
+		reason, code := "same-Claim run binding is not authorized: the Claim is not open and bound to this run attempt", "claim_not_authorized"
+		switch proof.State {
+		case "cancelled":
+			reason, code = "Claim was cancelled; scoped outputs are suppressed", "claim_cancelled"
+		case "completed":
+			reason, code = "Claim already completed; scoped effects cannot be replayed", "claim_already_settled"
+		case "failed":
+			reason, code = "Claim finish intent is not completed; scoped effects are suppressed", "claim_failed"
+		}
+		scoped := claimScopeError(reason).(*jsCodedError)
+		return &ClaimDeniedError{jsCodedError: jsCodedError{ProtocolError{Code: code, Message: scoped.Message}}, State: proof.State, Suppressed: suppressed}
+	}
+	if !proof.Authorized || proof.ClaimHandle != handle {
+		return claimScopeError("same-Claim ownership, run binding, or repository scope is not authorized")
+	}
+	return nil
+}
+
+// ClaimArtifactPath is the Claim's private artifact directory under base.
+func ClaimArtifactPath(base, handle string, assignment object) (string, error) {
+	identity, err := ClaimIdentityOf(handle, assignment)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "claims", ClaimNamespace(identity)), nil
+}
+
+// scopedArtifactFilename moves filename into the Claim's artifact directory of
+// its own directory; without a Claim it is unchanged.
+func scopedArtifactFilename(filename, handle string, assignment object) (string, error) {
+	if handle == "" {
+		return filename, nil
+	}
+	directory, err := ClaimArtifactPath(filepath.Dir(filename), handle, assignment)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(directory, filepath.Base(filename)), nil
+}
+
+// realpathError mirrors Node's realpathSync failure.
+func realpathError(path string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return codedError("ENOENT", "ENOENT: no such file or directory, realpath '"+path+"'")
+	}
+	return err
+}
+
+func realpath(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", realpathError(path, err)
+	}
+	return filepath.Abs(resolved)
+}
+
+// AssertClaimArtifactDirectory checks that directory is the Claim's own artifact
+// namespace and that no link redirects it.
+func AssertClaimArtifactDirectory(directory, handle string, assignment object) (string, error) {
+	root, err := filepath.Abs(directory)
+	if err != nil {
+		return "", err
+	}
+	namespace, err := ClaimArtifactPath("", handle, assignment)
+	if err != nil {
+		return "", err
+	}
+	if filepath.Base(filepath.Dir(root)) != "claims" || filepath.Base(root) != filepath.Base(namespace) {
+		return "", claimScopeError("artifact directory is outside its original Claim namespace")
+	}
+	base, err := realpath(filepath.Dir(filepath.Dir(root)))
+	if err != nil {
+		return "", err
+	}
+	actual, err := realpath(root)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Lstat(root)
+	if err != nil {
+		return "", err
+	}
+	if actual != filepath.Join(base, "claims", filepath.Base(root)) || !info.IsDir() {
+		return "", claimScopeError("artifact directory redirects its original Claim namespace")
+	}
+	return root, nil
+}
+
+// AssertClaimArtifactFile checks that filename lies inside the Claim's artifact
+// directory without a redirecting link.
+func AssertClaimArtifactFile(filename, directory, handle string, assignment object) error {
+	root, err := AssertClaimArtifactDirectory(directory, handle, assignment)
+	if err != nil {
+		return err
+	}
+	absolute, err := filepath.Abs(filename)
+	if err != nil {
+		return err
+	}
+	relative, err := filepath.Rel(root, absolute)
+	if err != nil || relative == "." || strings.HasPrefix(relative, "..") || filepath.IsAbs(relative) {
+		return claimScopeError("artifact file redirects or escapes its original Claim namespace")
+	}
+	actual, err := realpath(filename)
+	if err != nil {
+		return err
+	}
+	resolvedRoot, err := realpath(root)
+	if err != nil {
+		return err
+	}
+	if actual != filepath.Join(resolvedRoot, relative) {
+		return claimScopeError("artifact file redirects or escapes its original Claim namespace")
+	}
+	return nil
 }
