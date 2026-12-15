@@ -12,7 +12,7 @@ const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { generateGitPatch, getGitPatchFailureMessage } = require("./generate_git_patch.cjs");
 const { hasLocalOriginRemoteTrackingRef, execLocalGitSync: execGitSync } = require("./git_helpers.cjs");
-const { isAncestorCommit, describeGitFailure, sanitizeBranchNameForPatch, getPatchPathForBranch, getPatchPathForBranchInRepo } = require("./git_patch_utils.cjs");
+const { isAncestorCommit, describeGitFailure, sanitizeBranchNameForPatch, getPatchPathForBranch, getPatchPathForBranchInRepo, transportWritePath } = require("./git_patch_utils.cjs");
 const { normalizeCommitSHA } = require("./commit_sha_helpers.cjs");
 const { ERR_SYSTEM } = require("./error_codes.cjs");
 
@@ -121,7 +121,8 @@ async function generateGitBundle(branchName, baseBranch, options = {}) {
   // Support custom cwd for multi-repo scenarios
   const cwd = options.cwd || process.env.GITHUB_WORKSPACE || process.cwd();
 
-  const bundlePath = options.repoSlug ? getBundlePathForBranchInRepo(branchName, options.repoSlug, options.artifactId) : getBundlePathForBranch(branchName, options.artifactId);
+  const canonicalPath = options.repoSlug ? getBundlePathForBranchInRepo(branchName, options.repoSlug, options.artifactId) : getBundlePathForBranch(branchName, options.artifactId);
+  const bundlePath = transportWritePath(canonicalPath);
 
   // Filtered patches contain the resolved base-to-tip tree, including merge
   // resolutions, rather than a replay of the branch's non-merge commits.

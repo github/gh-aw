@@ -141,11 +141,9 @@ async function main() {
   const hasPatch = process.env.HAS_PATCH === "true";
   const patchFiles = [];
   try {
-    const dirEntries = fs.readdirSync(threatDetectionDir);
-    for (const entry of dirEntries) {
-      if (/^aw-.+\.(patch|bundle)$/.test(entry)) {
-        patchFiles.push(path.join(threatDetectionDir, entry));
-      }
+    for (const entry of require("./threat_artifacts.cjs").listPatchFiles(threatDetectionDir)) {
+      const file = path.join(threatDetectionDir, entry);
+      if (fs.lstatSync(file).isFile()) patchFiles.push(file);
     }
   } catch {
     // Directory may not exist or be readable — ignored, no patch files.

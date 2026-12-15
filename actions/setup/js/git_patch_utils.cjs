@@ -84,6 +84,11 @@ function validateArtifactId(artifactId) {
   return artifactId;
 }
 
+/** @param {string} canonicalPath */
+function transportWritePath(canonicalPath) {
+  return process.env.GH_AW_PR_TRANSPORT_EXCHANGE === "1" ? canonicalPath.replace(/^\/tmp\/gh-aw\//, "/tmp/gh-aw-safeoutputs-exchange/") : canonicalPath;
+}
+
 /**
  * Get the patch file path for a given branch name
  *
@@ -483,6 +488,7 @@ module.exports = {
   sanitizeRepoSlugForPatch,
   getPatchPathForBranch,
   getPatchPathForBranchInRepo,
+  transportWritePath,
   buildExcludePathspecs,
   computeIncrementalDiffSize,
   getPatchDiffSizeBytes,
