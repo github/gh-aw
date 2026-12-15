@@ -144,7 +144,8 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	}
 
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
-	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows, workflowData)
+	// A queue agent job already installed the binary before any user-authored step.
+	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows && !isWorkQueueEnabled(workflowData), workflowData)
 
 	if err := generateSafeOutputsSetup(c, yaml, safeOutputConfig, workflowData); err != nil {
 		return err

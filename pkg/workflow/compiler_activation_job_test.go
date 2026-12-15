@@ -182,7 +182,7 @@ func TestWorkQueueSnapshotIsPreparedAndUploaded(t *testing.T) {
 
 	steps := strings.Join(job.Steps, "")
 	snapshotStep := extractWorkflowStepByName(t, steps, "Snapshot work queue state")
-	assert.Contains(t, snapshotStep, "write_work_queue_snapshot.cjs")
+	assert.Contains(t, snapshotStep, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step snapshot`)
 	uploadStep := extractWorkflowStepByName(t, steps, "Upload activation artifact")
 	assert.Contains(t, uploadStep, "/tmp/gh-aw/work-queue.snapshot.json")
 	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: read")

@@ -120,9 +120,11 @@ func (c *Compiler) calculatePreambleInsertIndex(steps []string, data *WorkflowDa
 	}
 
 	insertIndex := 0
+	workQueueCLI := false
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" {
-		insertIndex += len(c.generateCheckoutActionsFolder(data))
+		workQueueCLI = isWorkQueueEnabled(data)
+		insertIndex += len(c.generateCheckoutActionsFolderForJob(data, workQueueCLI))
 		countTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		countParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
 		insertIndex += len(c.generateSetupStep(data, setupActionRef, SetupActionDestination, data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil, countTraceID, countParentSpanID))
@@ -132,6 +134,10 @@ func (c *Compiler) calculatePreambleInsertIndex(steps []string, data *WorkflowDa
 	}
 	if isOTLPAttributesPresent(data) {
 		insertIndex += strings.Count(generateOTLPAttributesMaskStep(), stepNameLinePrefix)
+	}
+	if workQueueCLI {
+		// generateWorkQueueCLIInstallSteps returns its steps as one entry.
+		insertIndex++
 	}
 	insertIndex += len(buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin))
 	if usesSafeOutputsArtifactStaging(data.SafeOutputs) {
