@@ -2,13 +2,13 @@ package workflow
 
 import (
 	"context"
-	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"net/http"
 	"time"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/scanfindings"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
 var logTypes = logger.New("workflow:compiler_types")
