@@ -606,7 +606,11 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 			if data == nil {
 				data = &WorkflowData{}
 			}
-			data.Tools = NewTools(tt.tools)
+			tools := NewTools(tt.tools)
+			if data.Tools != nil {
+				tools.WorkQueue = data.Tools.WorkQueue
+			}
+			data.Tools = tools
 			data.SafeOutputs = tt.safeOutputs
 			if tt.mcpScripts != nil {
 				data.MCPScripts = *tt.mcpScripts
