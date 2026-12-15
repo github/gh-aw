@@ -253,7 +253,15 @@ engine:
     auth: {secret: CODEX_API_KEY}
 ---
 `)
-	writePackageTestFile(t, dir, "shared/common.md", "---\ntools:\n  bash: false\n---\nShared instructions.\n")
+	writePackageTestFile(t, dir, "shared/common.md", `---
+tools:
+  bash: false
+mcp-servers:
+  analyzer:
+    container: ghcr.io/example/analyzer:v1
+---
+Shared instructions.
+`)
 	writePackageTestFile(t, dir, "d-expire.md", copilot+`safe-outputs:
   create-issue:
     expires: 2d
@@ -261,7 +269,11 @@ engine:
 Create an issue.
 `)
 	writePackageTestFile(t, dir, "orphan.lock.yml", "on: push\n")
-	writePackageTestFile(t, dir, "aw.json", `{"action_pin_prefixes":{"actions/":"mirror/actions-"}}`)
+	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	writePackageTestFile(t, dir, "aw.json", `{
+  "action_pin_prefixes":{"actions/":"mirror/actions-"},
+  "container_pins":{"ghcr.io/example/analyzer:v1":{"image":"mirror.example.com/analyzer:v1","digest":"`+digest+`"}}
+}`)
 	writePackageTestFile(t, ".", cache, `{"entries":{
   "actions/checkout@v4":{"repo":"actions/checkout","version":"v4","sha":"0123456789012345678901234567890123456789"},
   "unused/action@v1":{"repo":"unused/action","version":"v1","sha":"abcdef0123456789abcdef0123456789abcdef01"}
@@ -309,6 +321,7 @@ Create an issue.
 			}
 			slices.Sort(out.direct)
 			require.GreaterOrEqual(t, strings.Count(stderr, "Action pin mapping applied:"), 2, stderr)
+			require.Equal(t, 1, strings.Count(stderr, "Container pin mapping applied: ghcr.io/example/analyzer:v1"), stderr)
 			require.Contains(t, stderr, "safe update mode detected unapproved changes")
 			paths, err := filepath.Glob(filepath.Join(dir, "*.yml"))
 			require.NoError(t, err)
@@ -322,6 +335,9 @@ Create an issue.
 			require.Contains(t, out.files["a-target.lock.yml"], "mirror/actions-checkout@")
 			require.Contains(t, out.files["b-dispatch.lock.yml"], "a-target")
 			require.Contains(t, out.files["c-custom.lock.yml"], "Install Codex CLI")
+			for _, name := range []string{"a-target.lock.yml", "c-custom.lock.yml"} {
+				require.Contains(t, out.files[name], "mirror.example.com/analyzer:v1@"+digest)
+			}
 			require.NotEmpty(t, out.files["d-expire.lock.yml"])
 			require.NotEmpty(t, out.files["agentics-maintenance.yml"])
 			require.Contains(t, out.files["actions-lock.json"], "actions/checkout@v4")
