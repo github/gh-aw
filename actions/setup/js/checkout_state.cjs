@@ -9,12 +9,18 @@ const { workspacePath, validateSingleRepository } = require("./checkout_dynamic.
 /** @typedef {{name: string, sha: string}} CheckoutRef */
 /** @typedef {{repository: string, path: string, sha: string, refs?: CheckoutRef[]}} CheckoutState */
 
+const MAX_STATE_BYTES = 128 * 1024;
+const MAX_REF_LIST_BYTES = 64 * 1024 * 1024;
+const VALID_REF_NAME = /^refs\/(remotes|tags)\//;
+const INVALID_REF_CHARS = /[\s\x00-\x1f\x7f:]/;
+const COMMIT_SHA = /^[a-f0-9]{40}$/;
+
 /** @param {string | undefined} input
  * @returns {Record<string, CheckoutState[]>}
  */
 function validate(input) {
   if (!input) throw new Error("Missing pre-agent checkout state");
-  if (Buffer.byteLength(input) > 128 * 1024) throw new Error("Pre-agent checkout state exceeds 128 KiB; reduce checkout.fetch or split the repository selection across workflows");
+  if (Buffer.byteLength(input) > MAX_STATE_BYTES) throw new Error("Pre-agent checkout state exceeds 128 KiB; reduce checkout.fetch or split the repository selection across workflows");
   let state;
   try {
     state = JSON.parse(input);
@@ -27,13 +33,10 @@ function validate(input) {
     for (const entry of entries) {
       if (!entry || typeof entry !== "object") throw new Error("Invalid checkout state entry");
       validateSingleRepository(entry.repository);
-      if (
-        entry.refs !== undefined &&
-        (!Array.isArray(entry.refs) || entry.refs.some(ref => !ref || typeof ref.name !== "string" || !/^refs\/(remotes|tags)\//.test(ref.name) || /[\s\x00-\x1f\x7f:]/.test(ref.name) || !/^[a-f0-9]{40}$/.test(ref.sha)))
-      ) {
+      if (entry.refs !== undefined && (!Array.isArray(entry.refs) || entry.refs.some(ref => !ref || typeof ref.name !== "string" || !VALID_REF_NAME.test(ref.name) || INVALID_REF_CHARS.test(ref.name) || !COMMIT_SHA.test(ref.sha)))) {
         throw new Error("Invalid recorded checkout refs");
       }
-      if (typeof entry.sha !== "string" || !/^[a-f0-9]{40}$/.test(entry.sha)) throw new Error("Checkout state requires an immutable commit SHA");
+      if (typeof entry.sha !== "string" || !COMMIT_SHA.test(entry.sha)) throw new Error("Checkout state requires an immutable commit SHA");
       if (
         typeof entry.path !== "string" ||
         path.isAbsolute(entry.path) ||
@@ -49,6 +52,69 @@ function validate(input) {
   return state;
 }
 
+/** @param {string} output
+ * @returns {CheckoutRef[]}
+ */
+function parseRefLines(output) {
+  return output
+    .split("\n")
+    .filter(Boolean)
+    .map(line => {
+      const [name, sha] = line.split(" ");
+      return { name, sha };
+    });
+}
+
+/** @param {(args: string[], overrides?: Partial<import('child_process').ExecFileSyncOptionsWithStringEncoding>) => string} git
+ * @returns {boolean}
+ */
+function isFullHistoryCheckout(git) {
+  try {
+    return git(["rev-parse", "--is-shallow-repository"]) === "false";
+  } catch {
+    return false;
+  }
+}
+
+/** Keep only default/active workflow refs when a full-history checkout has too many refs
+ * to serialize into a 128 KiB job output. Detection replays fetch-depth: 0 with full
+ * history, so its object store already contains all branch ancestors; threat_bundle_diff
+ * still fails closed if any bundle prerequisite is missing.
+ * @param {(args: string[], overrides?: Partial<import('child_process').ExecFileSyncOptionsWithStringEncoding>) => string} git
+ * @param {CheckoutRef[] | null} allRefs
+ * @returns {CheckoutRef[]}
+ */
+function selectPriorityRefs(git, allRefs) {
+  /** @type {Set<string>} */
+  const wanted = new Set(["refs/remotes/origin/HEAD"]);
+  try {
+    const headTarget = git(["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]);
+    if (headTarget) wanted.add(headTarget);
+  } catch {
+    /* Checkout may not have origin/HEAD configured. */
+  }
+  for (const name of [process.env.GITHUB_BASE_REF, process.env.GITHUB_HEAD_REF, process.env.GITHUB_REF_NAME]) {
+    if (!name || INVALID_REF_CHARS.test(name)) continue;
+    wanted.add(`refs/remotes/origin/${name}`);
+    wanted.add(`refs/tags/${name}`);
+  }
+  if (allRefs !== null) {
+    return allRefs.filter(ref => wanted.has(ref.name));
+  }
+  /** @type {CheckoutRef[]} */
+  const resolved = [];
+  for (const name of wanted) {
+    if (!VALID_REF_NAME.test(name) || INVALID_REF_CHARS.test(name)) continue;
+    try {
+      const sha = git(["rev-parse", "--verify", "--quiet", `${name}^{object}`]);
+      if (COMMIT_SHA.test(sha)) resolved.push({ name, sha });
+    } catch {
+      /* Candidate ref does not exist in this checkout. */
+    }
+  }
+  return resolved;
+}
+
 function capture() {
   const workspace = process.env.GITHUB_WORKSPACE;
   const runnerTemp = process.env.RUNNER_TEMP;
@@ -57,6 +123,8 @@ function capture() {
   if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid checkout capture count");
   /** @type {Record<string, CheckoutState[]>} */
   const state = {};
+  /** @type {Map<CheckoutState, (args: string[], overrides?: Partial<import('child_process').ExecFileSyncOptionsWithStringEncoding>) => string>} */
+  const checkoutGit = new Map();
   for (let i = 0; i < count; i++) {
     const prefix = `GH_AW_CHECKOUT_STATE_${i}_`;
     const key = process.env[`${prefix}KEY`] || "";
@@ -80,10 +148,10 @@ function capture() {
           const options = {
             encoding: "utf8",
             timeout: 10000,
-            maxBuffer: 128 * 1024,
+            maxBuffer: MAX_STATE_BYTES,
             env: { PATH: process.env.PATH, HOME: runnerTemp, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1" },
           };
-          const git = (/** @type {string[]} */ args) => execGitFileSync(["-C", dir, ...args], options).trim();
+          const git = (/** @type {string[]} */ args, /** @type {Partial<import('child_process').ExecFileSyncOptionsWithStringEncoding>} */ overrides = {}) => execGitFileSync(["-C", dir, ...args], { ...options, ...overrides }).trim();
           // A later authored checkout may have replaced a configured repository at
           // the same path. Only its matching descriptor can supply replay credentials.
           let origin = "";
@@ -95,26 +163,54 @@ function capture() {
           const originRepo = origin.match(/[:/]([^/:]+\/[^/]+?)(?:\.git)?$/)?.[1];
           if (originRepo && originRepo.toLowerCase() !== entry.repository.toLowerCase()) return null;
           const sha = git(["rev-parse", "--verify", "HEAD^{commit}"]);
-          const refs = git(["for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/", "refs/tags/"])
-            .split("\n")
-            .filter(Boolean)
-            .map(line => {
-              const [name, sha] = line.split(" ");
-              return { name, sha };
-            });
+          /** @type {CheckoutRef[]} */
+          let refs;
+          try {
+            refs = parseRefLines(git(["for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/", "refs/tags/"], { maxBuffer: MAX_REF_LIST_BYTES }));
+          } catch (error) {
+            if (error && typeof error === "object" && "code" in error && error.code === "ENOBUFS" && isFullHistoryCheckout(git)) {
+              refs = selectPriorityRefs(git, null);
+            } else {
+              throw error;
+            }
+          }
           const checkoutPath = relative === "./" ? "." : relative;
           // Keep only the final occupant of each destination, including root aliases.
           for (const entries of Object.values(state)) {
-            for (let n = entries.length - 1; n >= 0; n--) if (entries[n].path === checkoutPath) entries.splice(n, 1);
+            for (let n = entries.length - 1; n >= 0; n--) {
+              if (entries[n].path === checkoutPath) {
+                checkoutGit.delete(entries[n]);
+                entries.splice(n, 1);
+              }
+            }
           }
-          return { repository: entry.repository, path: checkoutPath, sha, refs };
+          /** @type {CheckoutState} */
+          const recorded = { repository: entry.repository, path: checkoutPath, sha, refs };
+          checkoutGit.set(recorded, git);
+          return recorded;
         })
         .filter(Boolean);
     } catch (cause) {
       throw new Error(`Unable to record prepared checkout ${key} for detection`, { cause });
     }
   }
-  return validate(JSON.stringify(state));
+  let serialized = JSON.stringify(state);
+  if (Buffer.byteLength(serialized) > MAX_STATE_BYTES) {
+    /** @type {CheckoutState[]} */
+    const fullHistoryEntries = [];
+    for (const [recorded, git] of checkoutGit.entries()) {
+      if (!recorded.refs || recorded.refs.length === 0) continue;
+      if (!isFullHistoryCheckout(git)) continue;
+      fullHistoryEntries.push(recorded);
+      recorded.refs = selectPriorityRefs(git, recorded.refs);
+    }
+    serialized = JSON.stringify(state);
+    if (Buffer.byteLength(serialized) > MAX_STATE_BYTES) {
+      for (const recorded of fullHistoryEntries) recorded.refs = [];
+      serialized = JSON.stringify(state);
+    }
+  }
+  return validate(serialized);
 }
 
 module.exports = { capture, validate, restoreRefs: require("./checkout_state_restore.cjs").restoreRefs };

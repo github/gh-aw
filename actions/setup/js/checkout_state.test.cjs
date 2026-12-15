@@ -172,3 +172,141 @@ it.each(["skipped", "failure", "cancelled", ""])("ignores an authored checkout w
     fs.rmSync(temp, { recursive: true, force: true });
   }
 });
+
+it("trims oversized ref lists on full-history checkouts to priority refs without ENOBUFS", () => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-many-refs-")));
+  try {
+    fs.mkdirSync(path.join(temp, ".git"));
+    vi.stubEnv("GITHUB_WORKSPACE", temp);
+    vi.stubEnv("RUNNER_TEMP", temp);
+    vi.stubEnv("GITHUB_BASE_REF", "release");
+    vi.stubEnv("GITHUB_HEAD_REF", "");
+    vi.stubEnv("GITHUB_REF_NAME", "main");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_COUNT", "1");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_KEY", "root");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_PATH", ".");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_REPOSITORY", "org/large-repo");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_DYNAMIC", "");
+
+    const headSha = "a".repeat(40);
+    const mainSha = "b".repeat(40);
+    const releaseSha = "c".repeat(40);
+    const branchLines = [
+      `refs/remotes/origin/HEAD ${mainSha}`,
+      `refs/remotes/origin/main ${mainSha}`,
+      `refs/remotes/origin/release ${releaseSha}`,
+      ...Array.from({ length: 1600 }, (_, i) => `refs/remotes/origin/self-care/feature-branch-${String(i).padStart(4, "0")} ${headSha}`),
+    ];
+    const refOutput = branchLines.join("\n") + "\n";
+    expect(Buffer.byteLength(refOutput)).toBeGreaterThan(128 * 1024);
+
+    let observedMaxBuffer = 0;
+    vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args, options) => {
+      if (args.includes("config")) return "https://github.com/org/large-repo.git\n";
+      if (args.includes("--is-shallow-repository")) return "false\n";
+      if (args.includes("symbolic-ref")) return "refs/remotes/origin/main\n";
+      if (args.includes("rev-parse")) return `${headSha}\n`;
+      if (args.includes("for-each-ref")) {
+        observedMaxBuffer = Number(options?.maxBuffer || 0);
+        return refOutput;
+      }
+      throw new Error(`Unexpected Git command: ${args.join(" ")}`);
+    });
+
+    const state = capture();
+    expect(observedMaxBuffer).toBeGreaterThan(128 * 1024);
+    expect(state.root).toEqual([
+      {
+        repository: "org/large-repo",
+        path: ".",
+        sha: headSha,
+        refs: [
+          { name: "refs/remotes/origin/HEAD", sha: mainSha },
+          { name: "refs/remotes/origin/main", sha: mainSha },
+          { name: "refs/remotes/origin/release", sha: releaseSha },
+        ],
+      },
+    ]);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it("still rejects oversized ref lists on shallow checkouts with the 128 KiB guidance", () => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-shallow-many-refs-")));
+  try {
+    fs.mkdirSync(path.join(temp, ".git"));
+    vi.stubEnv("GITHUB_WORKSPACE", temp);
+    vi.stubEnv("RUNNER_TEMP", temp);
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_COUNT", "1");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_KEY", "root");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_PATH", ".");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_REPOSITORY", "org/large-repo");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_DYNAMIC", "");
+
+    const sha = "a".repeat(40);
+    const refOutput = Array.from({ length: 1600 }, (_, i) => `refs/remotes/origin/branch-${String(i).padStart(4, "0")} ${sha}`).join("\n") + "\n";
+
+    vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args) => {
+      if (args.includes("config")) return "https://github.com/org/large-repo.git\n";
+      if (args.includes("--is-shallow-repository")) return "true\n";
+      if (args.includes("rev-parse")) return `${sha}\n`;
+      if (args.includes("for-each-ref")) return refOutput;
+      throw new Error(`Unexpected Git command: ${args.join(" ")}`);
+    });
+
+    expect(() => capture()).toThrow(/exceeds 128 KiB; reduce checkout\.fetch/);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it("falls back to priority ref resolution if for-each-ref hits ENOBUFS on a full-history checkout", () => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-enobufs-")));
+  try {
+    fs.mkdirSync(path.join(temp, ".git"));
+    vi.stubEnv("GITHUB_WORKSPACE", temp);
+    vi.stubEnv("RUNNER_TEMP", temp);
+    vi.stubEnv("GITHUB_BASE_REF", "");
+    vi.stubEnv("GITHUB_HEAD_REF", "");
+    vi.stubEnv("GITHUB_REF_NAME", "main");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_COUNT", "1");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_KEY", "root");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_PATH", ".");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_REPOSITORY", "org/huge-repo");
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_0_DYNAMIC", "");
+
+    const headSha = "a".repeat(40);
+    const mainSha = "b".repeat(40);
+
+    vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args) => {
+      if (args.includes("config")) return "https://github.com/org/huge-repo.git\n";
+      if (args.includes("--is-shallow-repository")) return "false\n";
+      if (args.includes("symbolic-ref")) return "refs/remotes/origin/main\n";
+      if (args.includes("HEAD^{commit}")) return `${headSha}\n`;
+      if (args.includes("refs/remotes/origin/HEAD^{object}") || args.includes("refs/remotes/origin/main^{object}")) return `${mainSha}\n`;
+      if (args.includes("rev-parse")) throw new Error("missing ref");
+      if (args.includes("for-each-ref")) {
+        const err = new Error("spawnSync git ENOBUFS");
+        err.code = "ENOBUFS";
+        throw err;
+      }
+      throw new Error(`Unexpected Git command: ${args.join(" ")}`);
+    });
+
+    const state = capture();
+    expect(state.root).toEqual([
+      {
+        repository: "org/huge-repo",
+        path: ".",
+        sha: headSha,
+        refs: [
+          { name: "refs/remotes/origin/HEAD", sha: mainSha },
+          { name: "refs/remotes/origin/main", sha: mainSha },
+        ],
+      },
+    ]);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
