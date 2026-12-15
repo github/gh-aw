@@ -1010,6 +1010,8 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
     fs.writeFileSync(path.join(repoDir, "agent-fix.txt"), "small fix by agent\n");
     execSync("git add agent-fix.txt", { cwd: repoDir });
     execSync('git commit -m "agent: small fix"', { cwd: repoDir });
+    fs.writeFileSync(path.join(repoDir, ".git", "info", "attributes"), "agent-fix.txt diff=blank\n");
+    execSync('git config diff.blank.textconv "printf empty"', { cwd: repoDir });
 
     // Verify setup: origin/pr-branch still points to the old PR head (P2)
     const remotePrHead = execSync("git rev-parse refs/remotes/origin/pr-branch", { cwd: repoDir }).toString().trim();
@@ -1031,6 +1033,7 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
 
     const preview = fs.readFileSync(result.patchPath, "utf8");
     expect(preview).toContain("agent-fix.txt");
+    expect(preview).toContain("small fix by agent");
     expect(preview).not.toContain("upstream-big.txt");
 
     // Unlike the bundle preview, git am must carry the net upstream changes.

@@ -829,7 +829,7 @@ async function main(config = {}) {
       }
     }
 
-    core.info("Patch content validation passed");
+    core.info(isStaged && hasBundleFile ? "Patch preview validation passed; bundle history has not been validated" : "Patch content validation passed");
     core.info(`Target configuration: ${target}`);
 
     // If in staged mode, emit 🎭 Staged Mode Preview via generateStagedPreview
@@ -837,7 +837,9 @@ async function main(config = {}) {
       trace("stag");
       await generateStagedPreview({
         title: "Push to PR Branch",
-        description: "The following changes would be pushed if staged mode was disabled:",
+        description: hasBundleFile
+          ? "The following changes would be pushed if staged mode was disabled. Bundle history and file protection have not been fully validated; a live push may be rejected."
+          : "The following changes would be pushed if staged mode was disabled:",
         items: [{ target, commit_message: message.commit_message }],
         renderItem: item => {
           let content = `**Target:** ${item.target}\n\n`;

@@ -4131,6 +4131,18 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
   // ──────────────────────────────────────────────────────
 
   describe("staged mode", () => {
+    it("labels bundle previews as not fully validated", async () => {
+      process.env.GH_AW_SAFE_OUTPUTS_STAGED = "true";
+      const branch = "staged-bundle-preview";
+      createPatchFile(branch, `${BUNDLE_PREVIEW_HEADER}\n`);
+      fs.writeFileSync(canonicalBundlePath(branch), "bundle content");
+      const module = await loadModule();
+      const handler = await module.main({});
+      expect(await handler({ branch }, {})).toMatchObject({ success: true, staged: true });
+      expect(mockCore.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining("Bundle history and file protection have not been fully validated"));
+      expect(mockExec.exec).not.toHaveBeenCalled();
+    });
+
     it("should generate preview instead of pushing in staged mode", async () => {
       process.env.GH_AW_SAFE_OUTPUTS_STAGED = "true";
       const patchPath = createPatchFile("should-generate-preview-instead-of-pushing-in-staged-mode");

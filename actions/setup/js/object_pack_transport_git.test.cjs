@@ -499,7 +499,7 @@ describe("object-pack packaging and application with real Git", { timeout: 60000
     if (format === "bundle") expect(git(destination, ["show", "-s", "--format=%P", "HEAD"])).toBe(parents);
   });
 
-  it("aborts an unsupported unfiltered am merge replay without publishing partial commits", async () => {
+  it("applies an unfiltered am merge as the resolved tree", async () => {
     fixture("complete");
     git(author, ["checkout", "-qb", "side", baseline]);
     write(author, "text.txt", "conflicting side branch edit\n");
@@ -508,16 +508,12 @@ describe("object-pack packaging and application with real Git", { timeout: 60000
     expect(runGit(author, ["merge", "--no-ff", "side", "-m", "resolved merge"]).exitCode).toBe(1);
     write(author, "text.txt", "resolved merge contents\n");
     tip = commit(author, "resolved merge");
-    const before = state(remote);
+    expectedTree = git(author, ["rev-parse", "HEAD^{tree}"]);
     redirectRecoveryFetch();
     const { paths, transport } = packageObjects();
     await recoverObjectPack(transport, paths, options());
-    await expect(apply(transport, paths, "am")).rejects.toThrow("Failed to merge");
-    await transport.cleanup();
-    expect(git(destination, ["rev-parse", "HEAD"])).toBe(baseline);
-    expect(git(destination, ["status", "--porcelain"])).toBe("");
-    expect(fs.existsSync(path.join(destination, ".git/rebase-apply"))).toBe(false);
-    expect(state(remote)).toEqual(before);
+    await apply(transport, paths, "am");
+    expect(fs.readFileSync(path.join(destination, "text.txt"), "utf8")).toBe("resolved merge contents\n");
   });
 
   it.each(["bundle", "am"])("applies exclusions to the recovered %s tree, not just its preview", async format => {

@@ -258,7 +258,7 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
         // drivers from the agent checkout. The privileged job validates the
         // actual bundle against its own refs, not this local tracking ref.
         const upstream = hasLocalOriginRemoteTrackingRef(defaultBranch, { cwd, suppressLogs: true }) ? [`^refs/remotes/origin/${defaultBranch}`] : [];
-        const preview = execGitSync(["log", "--format=", "--patch", "--binary", "--no-color", "--no-renames", "--diff-merges=combined", range, ...upstream], { cwd });
+        const preview = execGitSync(["log", "--format=", "--patch", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--diff-merges=combined", range, ...upstream], { cwd });
         return `${BUNDLE_PREVIEW_HEADER}\n${preview}`;
       }
       // git am requires an applicable delta from the old PR head. Use the
