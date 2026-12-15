@@ -104,6 +104,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		"AgentImportSpec", "RepositoryImports", "EnvSources", "ActionPinSourceVersions",
 	}
 	derived := []string{
+		"engineCatalog", "sandboxedAgentStepCount",
 		"Name", "WorkflowID", "ImportedMarkdown", "ImportPaths", "PromptImports", "MainWorkflowMarkdown",
 		"PromptMarkdown", "MarkdownContent", "SubAgentModels", "SubAgents", "AgentFile", "enginePrerequisites",
 		"AgentImageRunner", "webFetchFallback", "NeedsTextOutput", "ServicePortExpressions", "KnownActionCredentialEnvVars",
@@ -114,8 +115,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 			"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
 		},
 		"run": {
-			"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
-			"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
+			"GeneratedPreSteps", "engineDefinition", "SafeOutputsInputEnvVars",
 		},
 		"result": {"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures"},
 	}

@@ -15,24 +15,25 @@ func TestDetectRuntimeRequirementsCached_NilWorkflowData(t *testing.T) {
 
 func TestDetectRuntimeRequirementsCached_EmptyRequirements(t *testing.T) {
 	compiler := NewCompiler()
+	compiler.compileState.active = true
 	workflowData := &WorkflowData{}
 
 	result := compiler.detectRuntimeRequirementsCached(workflowData)
 
 	require.Empty(t, result, "workflow without runtime inputs should produce no runtime requirements")
-	require.Same(t, workflowData, compiler.compileState.runtimeRequirementsData, "empty detection result should still mark the cache as populated")
+	require.True(t, compiler.compileState.runtimeRequirementsReady, "empty detection result should still mark the cache as populated")
 	require.Nil(t, compiler.compileState.runtimeRequirements, "empty detection result should be cached as nil requirements")
 }
 
 func TestDetectRuntimeRequirementsCached_CacheMissReturnsIndependentCopy(t *testing.T) {
 	compiler := NewCompiler()
+	compiler.compileState.active = true
 	workflowData := &WorkflowData{
 		CustomSteps: "run: node --version",
 	}
 
 	first := compiler.detectRuntimeRequirementsCached(workflowData)
 	require.NotEmpty(t, first, "cache miss should still return detected runtime requirements")
-	require.Same(t, workflowData, compiler.compileState.runtimeRequirementsData, "cache miss should populate the runtime requirement cache")
 
 	first[0].Version = "mutated-version"
 	require.NotEqual(t, "mutated-version", compiler.compileState.runtimeRequirements[0].Version, "mutating the first cache-miss result must not corrupt the cached requirements")
@@ -54,7 +55,8 @@ func TestDetectRuntimeRequirementsCached_CacheHitReturnsDeepCopy(t *testing.T) {
 			},
 		},
 	}
-	compiler.compileState.runtimeRequirementsData = workflowData
+	compiler.compileState.active = true
+	compiler.compileState.runtimeRequirementsReady = true
 
 	first := compiler.detectRuntimeRequirementsCached(workflowData)
 	require.Len(t, first, 1, "cache hit should return the cached runtime requirements")
@@ -73,12 +75,7 @@ func TestDetectRuntimeRequirementsCached_CacheHitReturnsDeepCopy(t *testing.T) {
 	require.Equal(t, "npm", second[0].ExtraFields["cache"], "subsequent cache hits should return a deep-cloned extra-fields map")
 	require.Equal(t, "node", second[0].Runtime.Commands[0])
 
-	// A distinct WorkflowData (for example original vs dry-run copy) must neither
-	// inherit nor overwrite the rendered workflow's cached requirements.
-	other := &WorkflowData{CustomSteps: "run: python3 --version"}
-	otherReqs := compiler.detectRuntimeRequirementsCached(other)
-	require.Len(t, otherReqs, 1)
-	require.Equal(t, "python", otherReqs[0].Runtime.ID)
-	require.Same(t, workflowData, compiler.compileState.runtimeRequirementsData, "distinct WorkflowData miss must not overwrite rendered cache")
+	compiler.dryRun = true
+	require.NoError(t, compiler.validateRuntimePackages(&WorkflowData{CustomSteps: "run: python3 --version"}))
 	require.Equal(t, "node", compiler.compileState.runtimeRequirements[0].Runtime.ID)
 }

@@ -121,7 +121,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 	if !data.effectiveTools().LSP.StructuralDiffs {
 		return nil
 	}
-	if data.activationJobOmitted || data.SafeOutputs == nil || isWorkQueueParticipant(data) {
+	if c.compileState.activationJobOmitted || data.SafeOutputs == nil || isWorkQueueParticipant(data) {
 		return errors.New("structural diff capture requires a workflow with activation and unified-session publication")
 	}
 	languages, err := structuralDiffLanguages(data)

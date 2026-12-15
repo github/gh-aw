@@ -62,6 +62,11 @@ var githubWorkflowSchema string
 // This is the main entry point for compiling workflows from disk. For compiling
 // pre-parsed workflow data, use CompileWorkflowData instead.
 func (c *Compiler) CompileWorkflow(markdownPath string) error {
+	defer c.finishRun(c.engineCatalog)
+	return c.compileWorkflow(markdownPath)
+}
+
+func (c *Compiler) compileWorkflow(markdownPath string) error {
 	// Parse the markdown file
 	workflowLog.Printf("Parsing workflow file")
 	workflowData, err := c.ParseWorkflowFile(markdownPath)
@@ -75,7 +80,8 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
-	return c.CompileWorkflowData(workflowData, markdownPath)
+	_, err = c.compileWorkflowData(workflowData, markdownPath, c.workflowOutput())
+	return err
 }
 
 // resetForParse resets per-workflow parse state while preserving long-lived
@@ -83,17 +89,8 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 func (c *Compiler) resetForParse(markdownPath string) {
 	c.workflowReads = workflowReadRecorder{}
 	c.markdownPath = markdownPath
-	c.compileState = compileState{}
+	c.workflowRun = newWorkflowRun(nil, c.verifyAuthorization)
 	c.configureGHESCompatibility()
-
-	// Behavior-defined engines are contributed by a workflow's imports, so their
-	// registry and catalog must not affect subsequent compilations.
-	c.engineRegistry = NewEngineRegistry()
-	c.engineCatalog = NewEngineCatalog(c.engineRegistry)
-	c.engineCatalog.offline = c.verifyAuthorization
-
-	c.scheduleFriendlyFormats = nil
-	c.scheduleSources = nil
 }
 
 // resetForCompile resets per-workflow compile state while keeping parse results
@@ -104,6 +101,8 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	if c.worker == nil {
 		c.workflowReads = workflowReadRecorder{}
 	}
+	c.workflowRun = newWorkflowRun(workflowData.engineCatalog, c.verifyAuthorization)
+	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
 	policyOptions := c.workflowPolicyOptions()
@@ -113,38 +112,18 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 		compiledVersion: GetCompiledVersionForEmission(c.version),
 		forceStrict:     &forceStrict,
 	}
-	c.stepOrderTracker = NewStepOrderTracker()
-	c.wildcardAppTokenSteps = nil
-	c.scheduleFriendlyFormats = nil
-	c.scheduleSources = nil
-
-	if c.artifactManager == nil {
-		c.artifactManager = NewArtifactManager()
-	} else {
-		c.artifactManager.Reset()
-	}
 
 	c.configureGHESCompatibility()
 	if c.ghesArtifactCompat {
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
-	if workflowData != nil {
-		workflowData.GHES = c.ghesArtifactCompat
-	}
+	workflowData.GHES = c.ghesArtifactCompat
 }
 
-func (c *Compiler) clearCompileState() {
-	c.compileState = compileState{}
-}
-
-func (c *Compiler) resetJobBuildCompileState() {
-	c.compileState.generatedActionRefs = nil
-	c.compileState.clearEmitScratch()
-	if !c.compileState.active {
-		c.compileState.actionResolutionFailures = nil
-		c.compileState.runtimeRequirements = nil
-		c.compileState.runtimeRequirementsData = nil
-	}
+// Restore the host's built-ins without reloading the embedded definitions.
+// The path and read recorder remain available for the worker outcome.
+func (c *Compiler) finishRun(host *EngineCatalog) {
+	c.workflowRun = newWorkflowRun(host, c.verifyAuthorization)
 }
 
 func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
@@ -291,11 +270,8 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 // the output size and format.
 func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) { //nolint:largefunc // Existing YAML generation and validation remains centralized.
 	if !c.compileState.active {
-		c.compileState = compileState{
-			active:          true,
-			compiledVersion: GetCompiledVersionForEmission(c.version),
-		}
-		defer c.clearCompileState()
+		defer c.finishRun(c.engineCatalog)
+		c.resetForCompile(workflowData, markdownPath)
 	}
 	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()
 	if err != nil {
@@ -689,6 +665,7 @@ func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath 
 // and returns the post-compile results needed by downstream callers (safe update,
 // authorization verification, and SBOM export) without writing them onto workflowData.
 func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) {
+	defer c.finishRun(c.engineCatalog)
 	return c.compileWorkflowData(workflowData, markdownPath, c.workflowOutput())
 }
 
@@ -700,7 +677,6 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	}()
 
 	c.resetForCompile(workflowData, markdownPath)
-	defer c.clearCompileState()
 
 	// Direct callers can reuse WorkflowData and change RunsOn between compiles.
 	// Parsed workflows already distinguish explicit runners from defaults.
