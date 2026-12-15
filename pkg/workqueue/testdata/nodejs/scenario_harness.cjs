@@ -78,9 +78,7 @@ async function claimScenario(fn, options) {
   const effects = [];
   let result;
   try {
-    result = await scope.withClaimExecution({ assignment, claim_handle: assignment.claims[0].handle, effects, ...(options.staged ? { staged: true } : {}) }, () =>
-      scope.withClaimOutputType(options.output_type, () => fn(scope))
-    );
+    result = await scope.withClaimExecution({ assignment, claim_handle: assignment.claims[0].handle, effects, ...(options.staged ? { staged: true } : {}) }, () => scope.withClaimOutputType(options.output_type, () => fn(scope)));
   } catch (error) {
     result = claimFailure(error);
   }
