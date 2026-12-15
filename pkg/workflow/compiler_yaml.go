@@ -430,7 +430,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, err
 	}
 
-	renderData, err := c.bindRenderFeatures(data, markdownPath, repoConfig)
+	renderData, err := c.bindRenderFeatures(data, markdownPath)
 	if err != nil {
 		return "", nil, nil, err
 	}

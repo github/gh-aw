@@ -109,6 +109,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	c.compileState = compileState{
 		active:          true,
 		policy:          c.bindCompilePolicy(workflowData),
+		features:        featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
 		compiledVersion: c.emittedVersion(),
 	}
 

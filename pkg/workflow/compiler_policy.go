@@ -14,23 +14,29 @@ type featureBindings struct {
 	queue     workqueueslice.Bound
 }
 
-// Queue policy is already bound at its validation boundary. Project the other
-// policies onto a render copy so a later compilation can use a different host.
-func (c *Compiler) bindRenderFeatures(data *WorkflowData, path string, repo *RepoConfig) (*WorkflowData, error) {
-	gates, _, err := c.bindRunGating(data.Slices.RunGating, path)
-	if err != nil {
-		return nil, err
-	}
-	adaptive := modelpolicy.Bind(data.Slices.ModelPolicy, repo != nil && repo.AdaptiveRouting)
+// Routing must be bound before computing the generation hash, not just before
+// job assembly. Explicit choices already passed declaration validation.
+func (c *Compiler) bindAdaptiveRouting(data *WorkflowData) modelpolicy.AdaptiveSetting {
+	repo, err := c.loadRepoConfig()
+	adaptive := modelpolicy.Bind(data.Slices.ModelPolicy, err == nil && repo != nil && repo.AdaptiveRouting)
 	if adaptive.Enabled && !adaptive.Explicit {
 		if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
 			adaptiveRoutingLog.Printf("Repository default model-routing.adaptive skipped for %s: %s", data.WorkflowID, reason)
 			adaptive.Enabled = false
 		}
 	}
+	return adaptive
+}
+
+// Project the bound features onto a render copy so a later compilation can
+// use a different host.
+func (c *Compiler) bindRenderFeatures(data *WorkflowData, path string) (*WorkflowData, error) {
+	gates, _, err := c.bindRunGating(data.Slices.RunGating, path)
+	if err != nil {
+		return nil, err
+	}
 	features := &c.compileState.features
 	features.gates = gates
-	features.adaptive = adaptive
 	features.telemetry = observability.Bind(data.Slices.Observability, c.compileState.policy.DryRun)
 	render := *data
 	render.Slices.RunGating.Admission = features.gates.Admission
