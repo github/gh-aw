@@ -49,11 +49,11 @@ func (c *Compiler) addWorkQueueProjectorToken(steps *[]string, data *WorkflowDat
 	*steps = append(*steps, fmt.Sprintf("          github-token: %s\n", token))
 }
 
-func (c *Compiler) workQueueIssuesEnabled(data *WorkflowData) bool {
-	if !isWorkQueueEnabled(data) {
-		return false
+func workQueueIssuesConfig(data *WorkflowData) *workqueueslice.IssuesConfig {
+	if data == nil {
+		return nil
 	}
-	return c.compileState.features.queue.Issues != nil || data.Slices.WorkQueue.EffectiveIssues() != nil
+	return data.Slices.WorkQueue.EffectiveIssues()
 }
 
 // WorkQueuePolicies holds bound policies in workflow order for repository generators.

@@ -8,7 +8,7 @@ func (c *Compiler) buildWorkQueueTerminationStep(data *WorkflowData) []string {
 	if !workQueueRequiresAssignment(data) {
 		return nil
 	}
-	issues := c.workQueueIssuesEnabled(data)
+	issues := workQueueIssuesConfig(data) != nil
 	var steps []string
 	if issues {
 		steps = append(steps, c.workQueueProjectorTokenSteps(data, "conclusion")...)

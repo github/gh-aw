@@ -35,6 +35,9 @@ func (c *Compiler) bindRenderFeatures(data *WorkflowData, path string, repo *Rep
 	render := *data
 	render.Slices.RunGating.Admission = features.gates.Admission
 	render.Slices.ModelPolicy.AdaptiveSetting = features.adaptive
+	if features.queue.Issues != nil {
+		render.Slices.WorkQueue.Config.Issues = features.queue.Issues
+	}
 	return &render, nil
 }
 

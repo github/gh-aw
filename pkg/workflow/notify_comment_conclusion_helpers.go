@@ -753,7 +753,7 @@ func (c *Compiler) buildConclusionSafeOutputPolicyEnvVars(data *WorkflowData) []
 
 // buildConclusionJobCondition builds the condition guarding the conclusion job.
 func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName string, safeOutputJobNames []string) ConditionNode {
-	if workQueueRequiresAssignment(data) || c.workQueueIssuesEnabled(data) && isWorkQueueParticipant(data) {
+	if workQueueRequiresAssignment(data) || workQueueIssuesConfig(data) != nil && isWorkQueueParticipant(data) {
 		return BuildFunctionCall("always")
 	}
 	// 1. always() - run even if agent fails

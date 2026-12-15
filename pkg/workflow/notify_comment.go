@@ -88,7 +88,7 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 	if isSteeringIssueEnabled(data) {
 		return errors.New("safe-outputs.report-issues: false is incompatible with safe-outputs.steer; disable steering or enable issue reporting")
 	}
-	if workQueueRequiresAssignment(data) && c.workQueueIssuesEnabled(data) {
+	if workQueueRequiresAssignment(data) && workQueueIssuesConfig(data) != nil {
 		return errors.New("safe-outputs.report-issues: false is incompatible with issue-backed work queue workers; disable work-queue.issues or enable issue reporting")
 	}
 	if reactionCleanupEnabled(data) {
@@ -284,7 +284,7 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 		conclusionPerms.Set(PermissionActions, PermissionRead)
 		if workQueueRequiresAssignment(data) {
 			conclusionPerms.Set(PermissionContents, PermissionWrite)
-			if c.workQueueIssuesEnabled(data) {
+			if workQueueIssuesConfig(data) != nil {
 				conclusionPerms.Set(PermissionIssues, PermissionWrite)
 			}
 		}
