@@ -119,7 +119,11 @@ func langGraphHarnessCommand(t *testing.T, dir string, args ...string) *exec.Cmd
 	encodedPath, err := json.Marshal(reflectPath)
 	require.NoError(t, err)
 	source := "module.exports = { ...require(" + string(encodedPath) + `),
-fetchAWFReflect: async () => JSON.parse(process.env.LANGGRAPH_TEST_REFLECT) };`
+fetchAWFReflect: async options => {
+  const response = JSON.parse(process.env.LANGGRAPH_TEST_REFLECT);
+  if (options.outputPath) require("node:fs").writeFileSync(options.outputPath, JSON.stringify(response.reflectData));
+  return response;
+} };`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(source), 0o600))
 	cmd := nodejstest.Command(t, harness, args...)
 	cmd.Env = append(os.Environ(),
@@ -201,6 +205,7 @@ func TestLangGraphHarnessFailures(t *testing.T) {
 func TestLangGraphHarnessEnvironment(t *testing.T) {
 	cmd := langGraphHarnessCommand(t, t.TempDir(), "node", "-e", `console.log(JSON.stringify(process.env))`)
 	cmd.Env = append(cmd.Env,
+		"GH_AW_PHASE=agent", "GH_AW_LANGGRAPH_TRAJECTORY=/tmp/gh-aw/agent/langgraph.traj.json",
 		"AWF_CLI_PROXY_URL=http://cli-proxy:11000",
 		"GH_TOKEN=do-not-inherit", "OPENAI_API_KEY=do-not-inherit", "LANGSMITH_API_KEY=do-not-inherit",
 		"FUTURE_SECRET=do-not-inherit", "PYTHONPATH=do-not-inherit")
@@ -209,6 +214,7 @@ func TestLangGraphHarnessEnvironment(t *testing.T) {
 	var env map[string]string
 	require.NoError(t, json.Unmarshal(output, &env))
 	assert.Equal(t, "http://cli-proxy:11000", env["AWF_CLI_PROXY_URL"])
+	assert.Equal(t, "/tmp/gh-aw/agent/langgraph.traj.json", env["GH_AW_LANGGRAPH_TRAJECTORY"])
 	for _, name := range []string{"GH_TOKEN", "OPENAI_API_KEY", "LANGSMITH_API_KEY", "FUTURE_SECRET", "PYTHONPATH"} {
 		assert.NotContains(t, env, name)
 	}

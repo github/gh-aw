@@ -105,7 +105,7 @@ jobs:
     - name: Run LangGraph regression smoke
       env:
         GH_AW_LANGGRAPH_REAL_SMOKE: "1"
-      run: go test ./pkg/workflow -run '^TestLangGraphPinnedPackageSmoke$' -count=1 -timeout=10m
+      run: go test ./pkg/workflow -run '^TestLangGraph(PinnedPackageSmoke|DetectionScratch)$' -count=1 -timeout=10m
   test-pageindex-workflow:
     name: PageIndex hash-locked install and tests
     runs-on: ubuntu-latest
