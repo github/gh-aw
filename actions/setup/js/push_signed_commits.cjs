@@ -17,7 +17,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
 const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
 const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
-const { createClaimEffectBatch, withClaimEffectBatch, discardClaimEffectBatch } = require("./work_queue_claim_scope.cjs");
+const { currentClaimHandle, readClaimScopeContext, createClaimEffectBatch, withClaimEffectBatch, discardClaimEffectBatch } = require("./work_queue_claim_scope.cjs");
 const ERROR_CODE_PREFIX_RE = /^(?:ERR_[A-Z_]+|E\d{3}):\s*/;
 
 /**
@@ -625,12 +625,6 @@ async function pushSignedCommits({
     return undefined;
   }
 
-  if (requireAbsentBranch) {
-    const { data } = await githubClient.rest.repos.get({ owner, repo });
-    repositoryId = data.node_id;
-    if (!repositoryId) throw new Error(`${ERR_API}: Could not resolve the repository node ID for creating branch '${branch}'`);
-  }
-
   let remoteHeadOid;
   if (!expectedRemoteHead && !requireAbsentBranch) {
     try {
@@ -778,7 +772,7 @@ async function pushSignedCommits({
 
   core.info(`pushSignedCommits: replaying ${shas.length} commit(s) via GraphQL createCommitOnBranch (branch: ${branch}, repo: ${owner}/${repo})`);
 
-  const stagedReplay = expectedRemoteHead !== undefined || requireAbsentBranch;
+  const stagedReplay = expectedRemoteHead !== undefined;
   const replayBranch = stagedReplay ? `gh-aw-recreate-${randomUUID()}` : branch;
   let stagingHead;
   const updateRefWithLease = (refBranch, beforeOid, afterOid) =>
@@ -920,6 +914,13 @@ async function pushSignedCommits({
       deletionsMap.set(sha, deletions);
     }
 
+    if (stagedReplay && (currentClaimHandle() || readClaimScopeContext())) {
+      const replacementPaths = new Set([...additionsMap.values(), ...deletionsMap.values()].flat().map(file => file.path));
+      if (replacementPaths.size > 4096) {
+        throw new PushSignedCommitsPolicyViolation(`${ERR_VALIDATION}: signed replacement exceeds the 4096 distinct Claim resource path bound`);
+      }
+    }
+
     // All commits passed the mode checks. Replay via GraphQL.
     /** @type {string | undefined} */
     let lastOid;
@@ -946,7 +947,7 @@ async function pushSignedCommits({
         core.info(`pushSignedCommits: using chained OID from previous mutation: ${expectedHeadOid}`);
       } else {
         // First commit: check whether the branch already exists on the remote.
-        const oidResult = stagedReplay ? undefined : await lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken);
+        const oidResult = stagedReplay || requireAbsentBranch ? undefined : await lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken);
         expectedHeadOid = oidResult || "";
         if (!expectedHeadOid) {
           if (requireExistingBranch && !expectedRemoteHead) throw new Error(`${ERR_API}: Branch ${branch} no longer exists; refusing to recreate it`);
@@ -974,7 +975,7 @@ async function pushSignedCommits({
               if (stagedReplay) stagingHead = expectedHeadOid;
             } catch (createRefError) {
               assertTransportUnchanged?.();
-              if (stagedReplay) throw createRefError;
+              if (stagedReplay || requireAbsentBranch) throw createRefError;
               /** @type {any} */
               const err = createRefError;
               const status = err && typeof err === "object" ? err.status : undefined;
@@ -1054,7 +1055,7 @@ async function pushSignedCommits({
               const message = err && typeof err === "object" ? String(err.message || "") : "";
               // If the branch was created concurrently between our ls-remote check and this call,
               // GitHub returns 422 "Reference refs/heads/<branch> already exists". Treat that as success and continue.
-              if (!stagedReplay && status === 422 && /reference.*already exists/i.test(message)) {
+              if (!stagedReplay && !requireAbsentBranch && status === 422 && /reference.*already exists/i.test(message)) {
                 core.info(`pushSignedCommits: remote branch ${branch} was created concurrently (422 Reference already exists); continuing with signed commits`);
                 let refreshedOid;
                 try {
@@ -1149,7 +1150,7 @@ async function pushSignedCommits({
     if (err instanceof PushSignedCommitsBaseMoved) {
       throw err;
     }
-    if (allowGitPushFallback === false || expectedRemoteHead) {
+    if (allowGitPushFallback === false || expectedRemoteHead || requireAbsentBranch) {
       const detail = getErrorMessage(err);
       throw new Error(`${ERR_API}: pushSignedCommits: signed commit push failed for branch '${branch}' and git push fallback is disabled: ${detail}${getWorkflowPermissionHint(detail)}`, { cause: err });
     }

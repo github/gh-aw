@@ -73,6 +73,7 @@ describe.each(["create_pull_request", "push_to_pull_request_branch"])("%s transp
     global.exec = {
       exec: vi.fn().mockResolvedValue(0),
       getExecOutput: vi.fn(async (_command, args) => {
+        if (args[0] === "rev-parse" && args[1] === "--verify" && args[2] === "origin/main^{commit}") return { exitCode: 0, stdout: "c".repeat(40), stderr: "" };
         if (args[0] === "rev-parse" && args[1] === "HEAD") return { exitCode: 0, stdout: "b".repeat(40), stderr: "" };
         if (args[0] === "diff" && args.includes("--name-only")) return { exitCode: 0, stdout: "file.txt\0", stderr: "" };
         if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"b".repeat(40)} refs/heads/feature\n`, stderr: "" };

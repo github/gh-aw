@@ -15,6 +15,7 @@ const promptsSourceDir = path.resolve(path.dirname(fileURLToPath(import.meta.url
 const { getPatchPathForBranch, getPatchPathForBranchInRepo } = require("./git_patch_utils.cjs");
 const { getBundlePathForBranch, getBundlePathForBranchInRepo } = require("./generate_git_bundle.cjs");
 const { OBJECT_PACK_PREVIEW_HEADER } = require("./object_pack_transport.cjs");
+const PINNED_BUNDLE_BASE_SHA = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
 
 // The privileged handler derives patch/bundle paths from `branch` (and `repo`)
 // via resolveTransportPaths, so tests must write transport files at the
@@ -160,7 +161,12 @@ describe("create_pull_request - draft policy enforcement", () => {
     };
     global.exec = {
       exec: vi.fn().mockResolvedValue(0),
-      getExecOutput: vi.fn().mockResolvedValue({ exitCode: 0, stdout: "", stderr: "" }),
+      getExecOutput: vi.fn().mockImplementation(async (cmd, args) => {
+        if (cmd === "git" && args?.[0] === "rev-parse" && args?.[1] === "--verify" && args?.[2]?.startsWith("origin/")) {
+          return { exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" };
+        }
+        return { exitCode: 0, stdout: "", stderr: "" };
+      }),
     };
 
     // Clear module cache so globals are picked up fresh
@@ -596,6 +602,7 @@ new file mode 100644
       data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
     });
     global.exec.getExecOutput.mockImplementation(async (_command, args) => {
+      if (args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return { exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" };
       if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${commitSha} HEAD\n`, stderr: "" };
       if (args[0] === "rev-parse" && args[1] === "HEAD") return { exitCode: 0, stdout: `${commitSha}\n`, stderr: "" };
       if (args[0] === "diff" && args[1] === "--cached") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
@@ -716,6 +723,9 @@ describe("create_pull_request - bundle transport shallow checkout", () => {
     global.exec = {
       exec: vi.fn().mockResolvedValue(0),
       getExecOutput: vi.fn().mockImplementation((cmd, args) => {
+        if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) {
+          return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
+        }
         if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
           return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
         }
@@ -794,6 +804,9 @@ index 0000000..abc1234
     const prereq = "a".repeat(40);
     let prereqFetched = false;
     global.exec.getExecOutput = vi.fn().mockImplementation((cmd, args) => {
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) {
+        return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
+      }
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
         return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
       }
@@ -977,6 +990,9 @@ index 0000000..abc1234
 
     let revParseHeadCallCount = 0;
     global.exec.getExecOutput.mockImplementation((cmd, args) => {
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) {
+        return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
+      }
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
         return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
       }
@@ -1014,6 +1030,7 @@ index 0000000..abc1234
     expect(global.exec.exec).toHaveBeenCalledWith("git", ["reset", "--soft", "origin/main"]);
     expect(result.execution_trace).toBe("init_bund_push_sign_publ_capt_done");
     expect(global.exec.exec).toHaveBeenCalledWith("git", ["commit", "-m", "bundle merge headline"]);
+    expect(global.exec.getExecOutput.mock.calls.filter(([cmd, args]) => cmd === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames")).toHaveLength(2);
     expect(global.github.rest.issues.create).not.toHaveBeenCalled();
   });
 
@@ -1041,6 +1058,7 @@ index 0000000..abc1234
     fs.writeFileSync(bundlePath, "bundle content");
 
     global.exec.getExecOutput.mockImplementation((cmd, args, options) => {
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
         return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
       }
@@ -1097,6 +1115,7 @@ index 0000000..abc1234
     fs.writeFileSync(bundlePath, "bundle content");
 
     global.exec.getExecOutput.mockImplementation((cmd, args, options) => {
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
         return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
       }
@@ -1170,6 +1189,7 @@ index 0000000..abc1234
     const featureBranchTip = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
 
     global.exec.getExecOutput.mockImplementation((cmd, args, options) => {
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
         return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
       }
@@ -1236,6 +1256,7 @@ index 0000000..abc1234
     const featureBranchTip = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
 
     global.exec.getExecOutput.mockImplementation((cmd, args, options) => {
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
         return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
       }
@@ -1305,6 +1326,7 @@ index 0000000..abc1234
     // Real @actions/exec.exec only throws "The process '...' failed with exit code 1" — not the
     // git error text — so the recovery path must read stderr from getExecOutput instead.
     global.exec.getExecOutput.mockImplementation((cmd, args, options) => {
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
         return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
       }
@@ -1359,6 +1381,7 @@ index 0000000..abc1234
     const missingSha1 = "256f08b38d9ce40cfa5d46385551caba8642a9df";
     const missingSha2 = "aabbccddee1122334455667788990011aabbccdd";
     global.exec.getExecOutput.mockImplementation((cmd, args, options) => {
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
         return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
       }
@@ -1411,6 +1434,7 @@ index 0000000..abc1234
 
     const missingSha = "256f08b38d9ce40cfa5d46385551caba8642a9df";
     global.exec.getExecOutput.mockImplementation((cmd, args, options) => {
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
         return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
       }
@@ -1469,6 +1493,7 @@ index 0000000..abc1234
 
     const missingSha = "256f08b38d9ce40cfa5d46385551caba8642a9df";
     global.exec.getExecOutput.mockImplementation((cmd, args, options) => {
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--is-shallow-repository") {
         return Promise.resolve({ exitCode: 0, stdout: "true\n", stderr: "" });
       }
@@ -2358,7 +2383,10 @@ describe("create_pull_request - allowed-files strict allowlist", () => {
     };
     global.exec = {
       exec: vi.fn().mockResolvedValue(0),
-      getExecOutput: vi.fn().mockImplementation((_cmd, args) => Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "abc123\n", stderr: "" })),
+      getExecOutput: vi.fn().mockImplementation((_cmd, args) => {
+        if (args?.[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return Promise.resolve({ exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" });
+        return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "abc123\n", stderr: "" });
+      }),
     };
     const pushSignedCommitsModule = require("./push_signed_commits.cjs");
     pushSignedSpy = vi.spyOn(pushSignedCommitsModule, "pushSignedCommits").mockResolvedValue("bundle-tip");
@@ -2878,6 +2906,88 @@ ${diffs}
     expect(createCall.body).toContain("/compare/main...");
     expect(createCall.body).not.toContain("gh run download");
     expect(createCall.body).not.toContain("git am --3way");
+  });
+
+  it("uses the artifact fallback for merge-only protected bundle changes before replacing an existing branch", async () => {
+    const oldHead = "b".repeat(40);
+    writePatch("feature/protected", createPatchWithFiles("safe.txt"));
+    const bundlePath = canonicalBundlePath("feature/protected");
+    fs.writeFileSync(bundlePath, "bundle content");
+    const promptsDir = path.join(tempDir, "prompts");
+    fs.mkdirSync(promptsDir, { recursive: true });
+    copyPromptTemplate(promptsDir, "manifest_protection_create_pr_fallback.md");
+    copyPromptTemplate(promptsDir, "manifest_protection_push_failed_fallback.md");
+    copyPromptTemplate(promptsDir, "safe_outputs_disclosure_header.md");
+    process.env.GH_AW_PROMPTS_DIR = promptsDir;
+    global.github.rest.issues = {
+      create: vi.fn().mockResolvedValue({ data: { number: 80, html_url: "https://github.com/test-owner/test-repo/issues/80" } }),
+      update: vi.fn().mockResolvedValue({ data: {} }),
+    };
+    global.exec.getExecOutput.mockImplementation(async (cmd, args) => {
+      if (cmd === "git" && args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"a".repeat(40)} HEAD\n`, stderr: "" };
+      if (cmd === "git" && args[0] === "ls-remote") return { exitCode: 0, stdout: `${oldHead}\trefs/heads/feature/protected\n`, stderr: "" };
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2] === "origin/main^{commit}") return { exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" };
+      if (cmd === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames") return { exitCode: 0, stdout: ".github/aw/instructions.md\n", stderr: "" };
+      return { exitCode: 0, stdout: "", stderr: "" };
+    });
+
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({
+      preserve_branch_name: true,
+      recreate_ref: true,
+      fallback_as_issue: false,
+      protected_path_prefixes: [".github/"],
+      protected_files_policy: "fallback-to-issue",
+    });
+    const result = await handler({ title: "Test PR", body: "Test body", branch: "feature/protected" }, {});
+
+    expect(result).toMatchObject({ success: true, fallback_used: true, issue_number: 80 });
+    expect(pushSignedSpy).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.create.mock.calls[0][0].body).toContain("gh run download");
+    expect(global.github.rest.issues.create.mock.calls[0][0].body).not.toContain("/compare/main...");
+  });
+
+  it("refuses a bundle replacement when merge-only protected changes retain an approval", async () => {
+    const oldHead = "b".repeat(40);
+    writePatch("feature/review-protected", createPatchWithFiles("safe.txt"));
+    const bundlePath = canonicalBundlePath("feature/review-protected");
+    fs.writeFileSync(bundlePath, "bundle content");
+    global.exec.getExecOutput.mockImplementation(async (cmd, args) => {
+      if (cmd === "git" && args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"a".repeat(40)} HEAD\n`, stderr: "" };
+      if (cmd === "git" && args[0] === "ls-remote") return { exitCode: 0, stdout: `${oldHead}\trefs/heads/feature/review-protected\n`, stderr: "" };
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2] === "origin/main^{commit}") return { exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" };
+      if (cmd === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames") return { exitCode: 0, stdout: ".github/aw/instructions.md\n", stderr: "" };
+      return { exitCode: 0, stdout: "", stderr: "" };
+    });
+    const existingPr = {
+      number: 81,
+      state: "open",
+      draft: true,
+      auto_merge: null,
+      head: { sha: oldHead, ref: "feature/review-protected", repo: { full_name: "test-owner/test-repo" } },
+      base: { ref: "main" },
+    };
+    global.github.rest.pulls.list = vi.fn().mockResolvedValue({ data: [existingPr] });
+    global.github.rest.pulls.get = vi.fn().mockResolvedValue({ data: existingPr });
+    global.github.rest.pulls.update = vi.fn();
+    global.github.rest.pulls.listReviews = vi.fn().mockResolvedValue({
+      data: [{ id: 1, state: "APPROVED", user: { login: "reviewer" }, submitted_at: "2026-01-01T00:00:00Z" }],
+    });
+
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({
+      preserve_branch_name: true,
+      recreate_ref: true,
+      fallback_as_issue: false,
+      protected_path_prefixes: [".github/"],
+      protected_files_policy: "request_review",
+    });
+    const result = await handler({ title: "Test PR", body: "Test body", branch: "feature/review-protected" }, {});
+
+    expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining("retained approvals") });
+    expect(pushSignedSpy).not.toHaveBeenCalled();
+    expect(global.github.rest.pulls.update).not.toHaveBeenCalled();
+    expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
   });
 
   it("should give patch-based manual recovery instructions for protected-files push-failure fallback (patch transport)", async () => {

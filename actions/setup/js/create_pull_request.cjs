@@ -303,7 +303,7 @@ async function applyBundleToBranch(bundleFilePath, branchName, originalAgentBran
  * @param {string} [bundleFilePath] - Optional path to the bundle file; used to extract the
  *   precise base commit the agent worked from.
  * @param {{ excludedFiles?: string[], gitOpts?: Object }} [options]
- * @returns {Promise<void>}
+ * @returns {Promise<string>}
  */
 async function rewriteBundleBranchAsSingleCommit(baseBranch, execApi, bundleFilePath, options = {}) {
   const fallbackBaseRef = `origin/${baseBranch}`;
@@ -352,6 +352,11 @@ async function rewriteBundleBranchAsSingleCommit(baseBranch, execApi, bundleFile
 
   core.warning(`Rewriting bundled commits to a single linear commit for signed push compatibility (base: ${baseRef})`);
   const gitArgs = options.gitOpts ? [options.gitOpts] : [];
+  const { exitCode: baseExitCode, stdout: baseCommitOut } = await execApi.getExecOutput("git", ["rev-parse", "--verify", `${baseRef}^{commit}`], ...gitArgs);
+  const selectedParent = baseCommitOut.trim();
+  if (baseExitCode !== 0 || !/^[a-f0-9]{40,64}$/i.test(selectedParent)) {
+    throw new Error(`Could not resolve the selected bundle rewrite parent '${baseRef}'`);
+  }
   const { stdout: originalHeadOut } = await execApi.getExecOutput("git", ["rev-parse", "HEAD"], ...gitArgs);
   const releaseRewriteCleanup = execApi.registerRewriteCleanup?.(originalHeadOut.trim(), options.gitOpts || { cwd: process.cwd() });
   const newHead = await linearizeRangeAsCommit(baseRef, commitHeadline, execApi, {
@@ -361,6 +366,7 @@ async function rewriteBundleBranchAsSingleCommit(baseBranch, execApi, bundleFile
   });
   releaseRewriteCleanup?.();
   core.info(`Bundle rewrite completed (new HEAD: ${newHead})`);
+  return selectedParent;
 }
 
 // NOTE: isLabelTransientError, LABEL_MAX_RETRIES, LABEL_INITIAL_DELAY_MS, LABEL_MAX_DELAY_MS,
@@ -1845,6 +1851,34 @@ async function main(config = {}) {
       /** @type {{branch: string, expectedRemoteHead?: string} | undefined} */
       let pushTarget;
       let existingPullRequest;
+      let bundleProtectionBaseCommit;
+      const checkAppliedBundleProtection = async baseCommit => {
+        if (!baseCommit) throw new Error(`${SAFE_OUTPUT_CONTRACT_FILE_PROTECTION}: Cannot verify bundle file protection without a pinned base commit`);
+        const diffResult = await exec.getExecOutput("git", ["diff", "--name-only", "--no-renames", `${baseCommit}..HEAD`]);
+        if (diffResult.exitCode !== 0 || typeof diffResult.stdout !== "string") {
+          throw new Error(`${SAFE_OUTPUT_CONTRACT_FILE_PROTECTION}: Could not verify bundle file-protection changes against ${baseCommit}`);
+        }
+        const actualFiles = diffResult.stdout
+          .split("\n")
+          .map(file => file.trim())
+          .filter(Boolean);
+        if (actualFiles.length === 0) return;
+        const protection = checkFileProtectionPostApply(actualFiles, {
+          ...config,
+          protected_files_policy: config.protected_files_policy ?? "request_review",
+        });
+        if (protection.action === "deny") {
+          throw new Error(`SECURITY: Bundle file-protection check denied changes: ${protection.files.join(", ")}`);
+        }
+        if (protection.action === "fallback") {
+          manifestProtectionFallback = [...new Set([...(manifestProtectionFallback || []), ...protection.files])];
+          core.warning(`Post-apply bundle protection triggered (fallback-to-issue): ${protection.files.join(", ")}`);
+        }
+        if (protection.action === "request_review") {
+          manifestProtectionRequestReview = [...new Set([...(manifestProtectionRequestReview || []), ...protection.files])];
+          core.warning(`Post-apply bundle protection triggered (request_review): ${protection.files.join(", ")}`);
+        }
+      };
       const checkExistingPullRequest = async (expectedRemoteHead, previousRemoteHead) =>
         findReusablePullRequest({
           githubClient,
@@ -1925,6 +1959,15 @@ async function main(config = {}) {
         }
       }
       await exec.exec("git", fetchArgs);
+      if (hasBundleFile) {
+        const baseResult = await exec.getExecOutput("git", ["rev-parse", "--verify", `origin/${baseBranch}^{commit}`]);
+        bundleProtectionBaseCommit = baseResult.stdout.trim();
+        if (baseResult.exitCode !== 0 || !/^[a-f0-9]{40,64}$/i.test(bundleProtectionBaseCommit)) {
+          const error = `Could not pin destination base '${baseBranch}' for bundle file-protection validation`;
+          core.error(error);
+          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, error };
+        }
+      }
 
       // Apply the patch/bundle using git CLI (skip if empty)
       // Track number of new commits pushed so we can restrict the extra empty commit
@@ -1945,6 +1988,13 @@ async function main(config = {}) {
           transport.assertUnchanged();
           core.error(`Failed to apply bundle: ${getErrorMessage(bundleError)}`);
           return { success: false, error: `Failed to apply bundle: ${getErrorMessage(bundleError)}` };
+        }
+        try {
+          await checkAppliedBundleProtection(bundleProtectionBaseCommit);
+        } catch (protectionError) {
+          const error = getErrorMessage(protectionError);
+          core.error(error);
+          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, error };
         }
 
         // Push the commits from the bundle to the remote branch
@@ -1979,9 +2029,10 @@ async function main(config = {}) {
               trace("sign");
               core.warning("Signed push rejected merge commit topology from bundle; rewriting branch and retrying signed push");
               try {
-                await rewriteBundleBranchAsSingleCommit(baseBranch, exec, bundleFilePath, {
+                const selectedParent = await rewriteBundleBranchAsSingleCommit(baseBranch, exec, bundleFilePath, {
                   excludedFiles: getExcludedFiles(config),
                 });
+                await checkAppliedBundleProtection(selectedParent);
                 pushedCommitSha = await runBranchPush();
                 core.info("Changes pushed to branch after bundle rewrite retry");
 
