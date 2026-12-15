@@ -110,7 +110,7 @@ func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, 
 		}
 		reason := modelRoutingValidationFailure(c, candidate, conciseValidationReason)
 		if reason != "" {
-			modelRoutingAutoLog.Printf("Model %q rolled back to existing auto behavior in %s: %s", authored, workflowFile, reason)
+			modelRoutingAutoLog.Printf("Model %q kept existing auto behavior in %s: %s", authored, workflowFile, reason)
 		}
 		return reason
 	}); reason != "" {

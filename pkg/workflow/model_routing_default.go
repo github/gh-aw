@@ -399,8 +399,10 @@ func argsMayChooseModel(args []string) bool {
 }
 
 // tryModelRouting publishes only the routing fields of an accepted candidate,
-// preserving the shared engine config pointer. Resolution must treat other
-// fields shared by the shallow copies as read-only.
+// preserving the shared engine config pointer. The resolver may assign only
+// candidate.Model, candidate.EngineConfig.LLMProvider, and
+// candidate.EngineConfig.ModelRouting. All other fields, including values
+// reachable through shared pointers, maps, or slices, must remain read-only.
 func tryModelRouting(data *WorkflowData, resolve func(*WorkflowData) string) string {
 	candidate := *data
 	config := *data.EngineConfig
