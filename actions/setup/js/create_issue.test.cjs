@@ -1602,6 +1602,46 @@ describe("create_issue", () => {
 
   describe("parent issue relationships", () => {
     it.each([
+      { applied: true, artifactFails: false },
+      { applied: false, artifactFails: false },
+      { applied: false, artifactFails: true },
+    ])("verifies the enforced Draft status on a new group parent ($applied, artifact failure: $artifactFails)", async ({ applied, artifactFails }) => {
+      vi.stubEnv("RUNNER_TEMP", "fixture-runner");
+      const fs = require("fs");
+      const template = fs.readFileSync(new URL("../md/issue_group_parent.md", import.meta.url), "utf8");
+      const originalReadFileSync = fs.readFileSync.bind(fs);
+      const readFileSpy = vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => {
+        if (String(file) === "fixture-runner/gh-aw/prompts/issue_group_parent.md") return template;
+        return originalReadFileSync(file, ...args);
+      });
+      const draft = { id: 0, name: "Draft", category: "backlog" };
+      mockGithub.request.mockImplementation(async route => {
+        if (route.startsWith("POST ")) throw new Error("Artifact publication failed");
+        return { data: [draft] };
+      });
+      mockGithub.rest.issues.create
+        .mockResolvedValueOnce({ data: { id: 100, number: 42, node_id: "I_child", html_url: "https://github.com/test-owner/test-repo/issues/42", state: "open", status: draft } })
+        .mockResolvedValueOnce({ data: { id: 101, number: 43, node_id: "I_parent", html_url: "https://github.com/test-owner/test-repo/issues/43", state: "open", status: applied ? draft : null } });
+      try {
+        const handler = await main({ group: true, draft: true, allow_draft: true, allowed_statuses: ["Draft"] });
+        const result = await handler({ title: "Grouped child", body: "Child content", ...(artifactFails ? { artifacts: [{ name: "Plan", body: "Content" }] } : {}) });
+        expect(mockGithub.rest.issues.create).toHaveBeenCalledTimes(2);
+        for (const [request] of mockGithub.rest.issues.create.mock.calls) {
+          expect(request).toMatchObject({ status: "Draft", headers: { "X-GitHub-Api-Version": "2026-03-10" } });
+        }
+        if (applied) {
+          expect(result.success).toBe(true);
+        } else {
+          expect(result).toMatchObject({ success: false, number: 42, error: expect.stringContaining("Parent issue test-owner/test-repo#43 was created, but its planning status was not applied") });
+          if (artifactFails) expect(result.error).toContain("Artifact publication failed");
+          expect(mockGithub.graphql).not.toHaveBeenCalled();
+        }
+      } finally {
+        readFileSpy.mockRestore();
+      }
+    });
+
+    it.each([
       { name: "default footer", footer: undefined, customFooter: undefined },
       { name: "disabled footer", footer: false, customFooter: undefined },
       { name: "custom messages.footer", footer: undefined, customFooter: "Custom grouped issue attribution" },
