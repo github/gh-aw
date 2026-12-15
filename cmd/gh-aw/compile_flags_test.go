@@ -4,12 +4,48 @@ package main
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/cli"
 	"github.com/spf13/cobra"
 )
+
+func TestCompileWorkersFlag(t *testing.T) {
+	t.Parallel()
+	flag := compileCmd.Flags().Lookup("workers")
+	if flag == nil || flag.DefValue != "0" {
+		t.Fatal("expected --workers to default to automatic concurrency")
+	}
+	for _, tc := range []struct {
+		args []string
+		want int
+	}{
+		{nil, runtime.GOMAXPROCS(0)},
+		{[]string{"--workers=0"}, runtime.GOMAXPROCS(0)},
+		{[]string{"--workers=1"}, 1},
+		{[]string{"--workers=4"}, 4},
+	} {
+		cmd := &cobra.Command{}
+		cmd.Flags().Int("workers", 0, "")
+		if err := cmd.ParseFlags(tc.args); err != nil {
+			t.Fatal(err)
+		}
+		options := getCompileCmdOptions(cmd)
+		if got := options.toCompileConfig(nil).Workers; got != tc.want {
+			t.Fatalf("%v: got %d workers, want %d", tc.args, got, tc.want)
+		}
+	}
+	badCmd := &cobra.Command{}
+	badCmd.Flags().Int("workers", 0, "")
+	if err := badCmd.ParseFlags([]string{"--workers=-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCompileCmd(badCmd, nil); err == nil || !strings.Contains(err.Error(), "--workers") {
+		t.Fatalf("expected --workers validation error, got %v", err)
+	}
+}
 
 func TestCompileCommandShortFlags(t *testing.T) {
 	t.Parallel()

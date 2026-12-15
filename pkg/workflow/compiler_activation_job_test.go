@@ -1672,6 +1672,19 @@ func TestResolveSymlinkExtraPaths(t *testing.T) {
 		}
 		assert.Equal(t, 1, count, "already-present path should not be duplicated")
 	})
+
+	t.Run("records missing generated lock symlink targets as workflow reads", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".github", "prompts"), 0o755))
+		if err := os.Symlink(filepath.Join("..", "..", "ci", "a.lock.yml"), filepath.Join(dir, ".github", "prompts", "ref")); err != nil {
+			t.Skipf("symlinks not supported: %v", err)
+		}
+
+		var reads workflowReadRecorder
+		result := resolveSymlinkExtraPathsWithReads(&reads, dir, nil)
+		assert.Contains(t, result, "ci/a.lock.yml")
+		assert.True(t, reads.read, "symlink targeting a generated lock must mark a cross-workflow read even before the lock exists")
+	})
 }
 
 func TestActivationEventSet(t *testing.T) {

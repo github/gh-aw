@@ -56,7 +56,11 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		switch name {
 		case "diagnosticSink":
 			require.Same(t, worker.worker, worker.destination())
-		case "ctx", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "version",
+		case "ctx":
+			require.Equal(t, parent.ctx.Done(), worker.ctx.Done())
+			require.Nil(t, parent.ctx.Value(actionUsageKey{}))
+			require.Same(t, &worker.worker.actionUsage, worker.ctx.Value(actionUsageKey{}))
+		case "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "version",
 			"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode",
 			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
 			"trialLogicalRepoSlug", "useSamples", "refreshStopTime", "forceRefreshActionPins", "failFast",
@@ -277,6 +281,34 @@ func TestCompilerWorkerPermissionWarningReplay(t *testing.T) {
 	}
 	require.NoError(t, parent.CompileWorkflow("test.md"))
 	require.Equal(t, 1, strings.Count(output.String(), "Reduce the required toolsets"), output.String())
+}
+
+func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
+	parent := NewCompiler()
+	parent.gitRoot = t.TempDir()
+	cache := parent.GetSharedActionCache()
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	require.True(t, cache.Set("example/discarded", "v1", sha))
+	require.True(t, cache.Set("example/accepted", "v1", sha))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	resolver := parent.GetSharedActionResolver()
+	discarded, accepted := parent.CloneForWorker(), parent.CloneForWorker()
+	for _, entry := range []struct {
+		worker *Compiler
+		repo   string
+	}{{discarded, "example/discarded"}, {discarded, "example/accepted"}, {accepted, "example/accepted"}} {
+		got, err := resolver.ResolveSHA(entry.worker.ctx, entry.repo, "v1")
+		require.NoError(t, err)
+		require.Equal(t, sha, got)
+	}
+	_, err := parent.MergeBatchState(accepted.WorkerOutcome())
+	require.NoError(t, err)
+	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys())
+	_, found := cache.Get("example/discarded", "v1")
+	require.False(t, found)
+	_, found = cache.Get("example/accepted", "v1")
+	require.True(t, found)
 }
 
 func TestCompilerWorkerAdvisoryFailure(t *testing.T) {

@@ -67,6 +67,7 @@ type ImportCache struct {
 	requireStablePaths bool
 	localOnlyRoot      string
 	resolvedLocalFiles map[string]struct{}
+	onLocalInclude     func(string)
 }
 
 // SetDiagnosticSink routes formatted include and import messages to the caller.

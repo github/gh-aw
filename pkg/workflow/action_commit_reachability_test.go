@@ -9,8 +9,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
@@ -258,6 +260,39 @@ func TestCommitReachabilityResetDiscardsInflightResult(t *testing.T) {
 	assert.EqualValues(t, 3, calls.Load())
 }
 
+func TestCommitReachabilityCoalescesConcurrentChecks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var cmpCalls atomic.Int32
+		resolver := NewActionResolver(nil)
+		responses := impostorResponses()
+		resolver.ghAPI = func(_ context.Context, path, _ string) (string, error) {
+			if path == reachCmp {
+				cmpCalls.Add(1)
+				<-release
+			}
+			if out, ok := responses[path]; ok {
+				return out, nil
+			}
+			return "", errors.New("gh: Not Found (HTTP 404)")
+		}
+
+		for range 6 {
+			go func() {
+				got := resolver.CommitReachability(context.Background(), reachRepo, reachSHA)
+				if got != workflowlint.CommitReachabilityUnreachable {
+					t.Errorf("got %d, want unreachable", got)
+				}
+			}()
+		}
+		synctest.Wait()
+		close(release)
+		synctest.Wait()
+
+		assert.EqualValues(t, 1, cmpCalls.Load(), "concurrent checks for the same repo@sha should coalesce")
+	})
+}
+
 func TestCompilerLintCommitVerifierHost(t *testing.T) {
 	originalHost := getDefaultGHHost()
 	t.Cleanup(func() { SetDefaultGHHost(originalHost) })
@@ -313,4 +348,41 @@ func TestCompilerLintImpostorCommitSuppression(t *testing.T) {
 			require.Equal(t, []string{reachCmp, reachRefs}, stub.calls, "compiles in one batch share verification")
 		})
 	}
+}
+
+func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
+	t.Setenv("GH_HOST", "github.com")
+	const later = "octo/later"
+	const laterCompare = "/repos/" + later + "/compare/HEAD..." + reachSHA
+	stub := &stubGHAPI{responses: impostorResponses(), errors: map[string]error{laterCompare: errors.New("temporarily offline")}}
+	var diagnostics strings.Builder
+	parent := NewCompiler(WithLint(true), WithDiagnosticSink(&diagnostics))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	parent.GetSharedActionResolver().ghAPI = stub.call
+	compile := func(repo, path string) WorkerOutcome {
+		t.Helper()
+		source := "---\npre-steps:\n  - uses: " + repo + "@" + reachSHA + "\n---\nPrompt.\n"
+		document, err := aw.Parse(source)
+		require.NoError(t, err)
+		compiled := "jobs:\n  agent:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n" +
+			"      - uses: " + repo + "@" + reachSHA + "\n"
+		worker := parent.CloneForWorker()
+		require.NoError(t, worker.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, compiled, path))
+		return worker.WorkerOutcome()
+	}
+	second := compile(later, "b.md")
+	first := compile(reachRepo, "a.md")
+	require.Empty(t, stub.calls, "speculative workers must not query or disable commit reachability")
+	require.Empty(t, diagnostics.String())
+	require.Empty(t, testutil.CaptureStderr(t, func() {
+		_, err := parent.MergeBatchState(first)
+		require.NoError(t, err)
+	}))
+	require.Contains(t, diagnostics.String(), "[impostor-commit]")
+	require.Equal(t, []string{reachCmp, reachRefs}, stub.calls)
+	require.Equal(t, first.warningCount+1, parent.BatchReport().WarningCount)
+	_, err := parent.MergeBatchState(second)
+	require.NoError(t, err)
+	require.Equal(t, []string{reachCmp, reachRefs, laterCompare}, stub.calls)
 }

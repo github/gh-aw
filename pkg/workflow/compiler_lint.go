@@ -35,6 +35,12 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 	}
 	input := c.compilerLintInput(data, graph, sourcePath)
 	input.ActionAdvisories = c.actionAdvisoryIndex(content)
+	if c.worker != nil && input.CommitVerifier != nil {
+		if err := c.deferCommitReachabilityLint(runner, input, data.ThreatDetectionSuppressions); err != nil {
+			return err
+		}
+		input.CommitVerifier = nil
+	}
 	diagnostics, err := runner.Run(c.ctx, input)
 	var failures []error
 	if err != nil {
@@ -48,28 +54,56 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 		if c.omitCompilerLintWarning(diagnostic, checkouts) {
 			continue
 		}
-		message := fmt.Sprintf("[%s] %s at %s (script line %d)",
-			diagnostic.RuleID, diagnostic.Message, diagnostic.Path, diagnostic.Line)
-		if diagnostic.ThreatRuleID != "" {
-			message = diagnostic.ThreatRuleID + ": " + message
-			if diagnostic.RuleID != "overprovisioned-secrets" &&
-				isThreatDetectionRuleSuppressed(data.ThreatDetectionSuppressions, diagnostic.ThreatRuleID, time.Now()) {
-				continue
-			}
-		}
-		if diagnostic.Severity == workflowlint.Error {
-			failures = append(failures, errors.New(message))
-		} else {
-			if err := c.writeCheckedDiagnostic("write workflow lint warning", formatCompilerMessage(sourcePath, "warning", message)); err != nil {
-				failures = append(failures, err)
-			}
-			c.IncrementWarningCount()
+		if err := c.reportCompilerLintDiagnostic(sourcePath, diagnostic, data.ThreatDetectionSuppressions); err != nil {
+			failures = append(failures, err)
 		}
 	}
 	if err := errors.Join(failures...); err != nil {
 		return formatCompilerError(sourcePath, "error", err.Error(), err)
 	}
 	return nil
+}
+
+func (c *Compiler) deferCommitReachabilityLint(runner *workflowlint.Runner, input workflowlint.Input, suppressions []ThreatDetectionSuppression) error {
+	reachability, err := runner.Select(workflowlint.ImpostorCommitRule().ID)
+	if err != nil {
+		return fmt.Errorf("configure ordered commit reachability lint: %w", err)
+	}
+	ctx := c.ctx
+	// Only accepted workflows may advance the shared reachability circuit breaker.
+	input = workflowlint.Input{
+		Workflow: input.Workflow, Document: input.Document, SourcePath: input.SourcePath, CommitVerifier: input.CommitVerifier,
+	}
+	c.worker.lint = func(parent *Compiler) error {
+		diagnostics, err := reachability.Run(ctx, input)
+		failures := []error{err}
+		for _, diagnostic := range diagnostics {
+			failures = append(failures, parent.reportCompilerLintDiagnostic(input.SourcePath, diagnostic, suppressions))
+		}
+		if err := errors.Join(failures...); err != nil {
+			return formatCompilerError(input.SourcePath, "error", err.Error(), err)
+		}
+		return nil
+	}
+	return nil
+}
+
+func (c *Compiler) reportCompilerLintDiagnostic(sourcePath string, diagnostic workflowlint.Diagnostic, suppressions []ThreatDetectionSuppression) error {
+	message := fmt.Sprintf("[%s] %s at %s (script line %d)",
+		diagnostic.RuleID, diagnostic.Message, diagnostic.Path, diagnostic.Line)
+	if diagnostic.ThreatRuleID != "" {
+		message = diagnostic.ThreatRuleID + ": " + message
+		if diagnostic.RuleID != "overprovisioned-secrets" &&
+			isThreatDetectionRuleSuppressed(suppressions, diagnostic.ThreatRuleID, time.Now()) {
+			return nil
+		}
+	}
+	if diagnostic.Severity == workflowlint.Error {
+		return errors.New(message)
+	}
+	err := c.writeCheckedDiagnostic("write workflow lint warning", formatCompilerMessage(sourcePath, "warning", message))
+	c.IncrementWarningCount()
+	return err
 }
 
 // actionAdvisoryIndex resolves compiled action pins against GitHub Security
