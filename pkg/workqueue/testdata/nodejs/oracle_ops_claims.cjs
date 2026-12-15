@@ -7,16 +7,7 @@ const path = require("node:path");
 const Module = require("node:module");
 
 // Environment variables a case may set; every other one of these is cleared.
-const CASE_ENV = [
-  "GITHUB_SERVER_URL",
-  "GITHUB_API_URL",
-  "GITHUB_EVENT_PATH",
-  "GH_AW_WORK_QUEUE_ENABLED",
-  "GH_AW_WORK_QUEUE_ROLE",
-  "GH_AW_WORK_QUEUE_SNAPSHOT",
-  "GH_AW_CLAIM_ASSIGNMENT",
-  "GH_AW_SAFE_OUTPUTS_STAGED",
-];
+const CASE_ENV = ["GITHUB_SERVER_URL", "GITHUB_API_URL", "GITHUB_EVENT_PATH", "GH_AW_WORK_QUEUE_ENABLED", "GH_AW_WORK_QUEUE_ROLE", "GH_AW_WORK_QUEUE_SNAPSHOT", "GH_AW_CLAIM_ASSIGNMENT", "GH_AW_SAFE_OUTPUTS_STAGED"];
 
 module.exports = ({ root, load }) => {
   /** Load a module's unexported functions by compiling it with an extra export. */
