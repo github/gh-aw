@@ -30,7 +30,7 @@ type EngineRun struct {
 	WorkflowID                     string
 	EngineConfig                   *EngineConfig
 	engineDefinition               *EngineDefinition
-	engineRuntime                  CodingAgentEngine
+	engineRegistry                 *EngineRegistry
 	Model                          string
 	PromptPath                     string
 	Slices                         engineRunSlices
@@ -111,10 +111,21 @@ func (run *EngineRun) resolvedRuntime() CodingAgentEngine {
 	if run == nil {
 		return nil
 	}
-	if run.engineRuntime != nil {
-		return run.engineRuntime
+	id := ResolveEngineID(run)
+	if run.engineRegistry == nil {
+		return builtinEngine(id)
 	}
-	return builtinEngine(ResolveEngineID(run))
+	if run.engineDefinition != nil && run.engineDefinition.RuntimeID != "" {
+		id = run.engineDefinition.RuntimeID
+	}
+	if id == "" {
+		return nil
+	}
+	engine, err := run.engineRegistry.GetEngine(id)
+	if err != nil {
+		engine, _ = run.engineRegistry.GetEngineByPrefix(id)
+	}
+	return engine
 }
 
 func (run *EngineRun) emittedVersion() string {
@@ -135,7 +146,7 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 	s := &data.Slices
 	run := &EngineRun{
 		phase: runPhaseAgent, Name: data.Name, WorkflowID: data.WorkflowID,
-		EngineConfig: data.EngineConfig, engineDefinition: data.engineDefinition, engineRuntime: data.engineRuntime, Model: data.Model,
+		EngineConfig: data.EngineConfig, engineDefinition: data.engineDefinition, Model: data.Model,
 		PromptPath: constants.AwPromptsFile, Env: data.Env,
 		Tools: data.Tools, webFetchFallback: data.webFetchFallback,
 		ToolsTimeout: data.ToolsTimeout, ToolsStartupTimeout: data.ToolsStartupTimeout,
@@ -154,6 +165,9 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 			MCPScripts: s.MCPScripts, Memory: s.Memory, Plugins: s.Plugins, Runner: s.Runner,
 			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkQueue: s.WorkQueue,
 		},
+	}
+	if data.engineCatalog != nil {
+		run.engineRegistry = data.engineCatalog.registry
 	}
 	run.Slices.ModelPolicy.AdaptiveRouting = adaptiveRoutingActive(data)
 	if data.DryRun && s.Budgets.MaxAICredits.IsExpression() {
