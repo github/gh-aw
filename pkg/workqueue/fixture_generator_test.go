@@ -253,36 +253,6 @@ func boolInt(value bool) int {
 	return 0
 }
 
-// writeJSString escapes as JSON.stringify does: quotes, backslashes and C0 controls only.
-func writeJSString(buffer *bytes.Buffer, value string) {
-	buffer.WriteByte('"')
-	for _, char := range value {
-		switch char {
-		case '"':
-			buffer.WriteString(`\"`)
-		case '\\':
-			buffer.WriteString(`\\`)
-		case '\b':
-			buffer.WriteString(`\b`)
-		case '\f':
-			buffer.WriteString(`\f`)
-		case '\n':
-			buffer.WriteString(`\n`)
-		case '\r':
-			buffer.WriteString(`\r`)
-		case '\t':
-			buffer.WriteString(`\t`)
-		default:
-			if char < 0x20 {
-				fmt.Fprintf(buffer, `\u%04x`, char)
-			} else {
-				buffer.WriteRune(char)
-			}
-		}
-	}
-	buffer.WriteByte('"')
-}
-
 func compactJS(value any) json.RawMessage {
 	var buffer bytes.Buffer
 	writeCompactJS(&buffer, value)
