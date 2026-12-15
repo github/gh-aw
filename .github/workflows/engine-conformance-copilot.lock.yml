@@ -1,5 +1,5 @@
 # gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"e50df767399f17ed91cb7d86fb06fc1ea680f9bda9a5ca4f5551bd32e0641ebc","body_hash":"9f343cef19e7120e99a8553dbbcf75066c6bce84747b8bad62103ceeb27f8330","strict":true,"agent_id":"copilot","engine_versions":{"copilot":"1.0.115"}}
-# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.30@sha256:c308ffd19ffe31e9680ce46daef002da13a6907f0ed41faeefa952e60ab2ac93"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.30@sha256:e42eb1a59baaaa689968a463af827d4b3cd652b11dc6d8497a349dddd9fa5c38"},{"image":"ghcr.io/github/gh-aw-firewall/router:0.29.30@sha256:04591fb7ad16e445674bfa887ce04edc73c89421bef042534bc6933ecb45c244"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.30@sha256:51d54d366103b77ed61d5a41f7216b549d3ee00f38d169c4272fb21e3af69355"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.20","digest":"sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"}],"mcp_servers":[{"name":"mcpscripts","tools":["conformance-challenge"]},{"name":"safeoutputs","tools":["create_issue","noop","report_incomplete","report_missing_data","report_missing_tool"]},{"name":"work-queue","tools":["work_queue_claim_finish","work_queue_dispatch_next","work_queue_read","work_queue_submit"]}],"threat_detection":{"mode":"disabled"},"admission":true,"work_queue":{"worker":true},"agent_metadata":{"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"}}}
+# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-go","sha":"d8cbb8045d7f43706b9177cceb36c1f91a6644d5","version":"v7.1.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"}],"containers":[{"image":"alpine:latest"},{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.30@sha256:c308ffd19ffe31e9680ce46daef002da13a6907f0ed41faeefa952e60ab2ac93"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.30@sha256:e42eb1a59baaaa689968a463af827d4b3cd652b11dc6d8497a349dddd9fa5c38"},{"image":"ghcr.io/github/gh-aw-firewall/router:0.29.30@sha256:04591fb7ad16e445674bfa887ce04edc73c89421bef042534bc6933ecb45c244"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.30@sha256:51d54d366103b77ed61d5a41f7216b549d3ee00f38d169c4272fb21e3af69355"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.20","digest":"sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"}],"mcp_servers":[{"name":"mcpscripts","tools":["conformance-challenge"]},{"name":"safeoutputs","tools":["create_issue","noop","report_incomplete","report_missing_data","report_missing_tool"]},{"name":"work-queue","tools":["work_queue_claim_finish","work_queue_dispatch_next","work_queue_read","work_queue_submit"]}],"threat_detection":{"mode":"disabled"},"admission":true,"work_queue":{"worker":true},"agent_metadata":{"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"}}}
 # This file was automatically generated by gh-aw. DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -43,10 +43,12 @@
 #   - actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 #   - actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
 #   - actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+#   - actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
 #   - actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
 #   - actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
 #
 # Container images used:
+#   - alpine:latest
 #   - ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43
 #   - ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f
 #   - ghcr.io/github/gh-aw-firewall/agent:0.29.30@sha256:c308ffd19ffe31e9680ce46daef002da13a6907f0ed41faeefa952e60ab2ac93
@@ -132,6 +134,8 @@ jobs:
           repository: github/gh-aw
           sparse-checkout: |
             actions
+            cmd
+            pkg
           fetch-depth: 1
           clean: false
           persist-credentials: false
@@ -149,6 +153,13 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "copilot"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build gh-aw CLI
+        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
       - name: Check workflow admission
         id: admission
         if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''
@@ -484,19 +495,13 @@ jobs:
           OTEL_SERVICE_NAME: ""
       - name: Snapshot work queue state
         id: work_queue_snapshot
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
+          GH_AW_WORK_QUEUE_TOKEN: ${{ github.token }}
           GH_AW_WORK_QUEUE_ENABLED: "true"
           GH_AW_WORK_QUEUE_ROLE: "worker"
           GH_AW_WORK_QUEUE_POLICY: "{\"version\":6,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"macos-grower\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"windows-grower\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"max_attempts\":2,\"deadline\":4320},\"daily-reports\":{\"concurrency\":3,\"max_attempts\":3,\"deadline\":4320},\"default\":{\"concurrency\":3,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"max_attempts\":3,\"deadline\":4320},\"eslint-factory\":{\"concurrency\":21,\"max_attempts\":3,\"deadline\":4320},\"scooby-doo\":{\"concurrency\":3,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":3,\"max_attempts\":3}}}"
-        with:
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require(path.join(actionsDir, 'write_work_queue_snapshot.cjs'));
-            await main();
+        run: |
+          "${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step snapshot
       - name: Inventory installed skills
         if: success() || failure()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -655,6 +660,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build gh-aw CLI
+        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
       - name: Initialize agent execution evidence
         run: |
           mkdir -p "/tmp/gh-aw"
@@ -731,7 +743,7 @@ jobs:
         run: "set -euo pipefail\nnode <<'JS'\nconst assert = require(\"node:assert/strict\");\nconst crypto = require(\"node:crypto\");\nconst fs = require(\"node:fs\");\nconst path = require(\"node:path\");\nconst engine = process.env.CONFORMANCE_ENGINE;\nif (!/^[a-z][a-z0-9-]*$/.test(engine || \"\")) throw new Error(\"Invalid conformance engine ID\");\nconst event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, \"utf8\"));\nconst rawAssignment = event.inputs?.work_queue_assignment;\nlet claimHandle;\nif (process.env.GH_AW_WORK_QUEUE_ENABLED === \"true\") {\n  assert.equal(process.env.GH_AW_WORK_QUEUE_ROLE, \"worker\", \"Conformance requires the compiler-provided worker role\");\n  assert.equal(JSON.parse(rawAssignment).version, 6, \"Conformance requires a v6 dispatch assignment\");\n  const assignment = JSON.parse(fs.readFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT || \"/tmp/gh-aw/work-queue.snapshot.json\", \"utf8\")).worker;\n  assert.ok(assignment, \"Conformance requires an open Claim assignment\");\n  assert.equal(assignment.dispatch_id, JSON.parse(rawAssignment).dispatch_id);\n  assert.equal(assignment.claims.length, 1, \"Conformance requires exactly one Claim\");\n  const claim = assignment.claims[0];\n  assert.match(claim.handle, /^[A-Za-z0-9_-]{1,256}$/, \"Conformance requires a Claim handle\");\n  assert.equal(claim.work.engine, engine);\n  assert.deepEqual(claim.work.effect_contract, { kind: \"none\" });\n  claimHandle = claim.handle;\n} else {\n  assert.notEqual(process.env.GH_AW_WORK_QUEUE_ROLE, \"worker\", \"Queue workers cannot run standalone\");\n  assert.ok(!rawAssignment, \"Standalone conformance cannot accept a Claim assignment\");\n}\nconst root = process.env.CONFORMANCE_ROOT;\nconst host = process.env.CONFORMANCE_STATE;\nif (!root || !host) throw new Error(\"Conformance paths are missing\");\nfs.mkdirSync(root, { recursive: true });\nfs.mkdirSync(host, { recursive: true, mode: 0o700 });\nconst fixture = {\n  fileNonce: crypto.randomBytes(24).toString(\"hex\"),\n  left: crypto.randomInt(100, 1000),\n  right: crypto.randomInt(100, 1000),\n};\nconst expected = {\n  engine,\n  ...(claimHandle !== undefined && { claimHandle }),\n  ...fixture,\n  engineEnv: `conformance-${engine}`,\n  shellDigest: crypto.createHash(\"sha256\").update(fixture.fileNonce).digest(\"hex\"),\n};\nfs.writeFileSync(path.join(host, \"expected.json\"), JSON.stringify(expected), { mode: 0o600, flag: \"wx\" });\nfs.writeFileSync(path.join(root, \"input.json\"), JSON.stringify(fixture), { mode: 0o644, flag: \"wx\" });\nfs.writeFileSync(path.join(root, \"shell-probe.cjs\"), [\n  'const crypto = require(\"node:crypto\");',\n  'const fs = require(\"node:fs\");',\n  'const path = require(\"node:path\");',\n  'const input = JSON.parse(fs.readFileSync(path.join(__dirname, \"input.json\"), \"utf8\"));',\n  'const shellDigest = crypto.createHash(\"sha256\").update(input.fileNonce).digest(\"hex\");',\n  'const result = { shellDigest, engineEnv: process.env.ENGINE_CONFORMANCE_SENTINEL };',\n  'if (!result.engineEnv) throw new Error(\"ENGINE_CONFORMANCE_SENTINEL is missing\");',\n  'fs.writeFileSync(path.join(__dirname, \"shell.json\"), JSON.stringify(result));',\n  'console.log(JSON.stringify(result));',\n  \"\",\n].join(\"\\n\"), { mode: 0o644, flag: \"wx\" });\nJS\n"
 
       - name: Download container images
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/gh-aw-firewall/agent:0.29.30@sha256:c308ffd19ffe31e9680ce46daef002da13a6907f0ed41faeefa952e60ab2ac93 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.30@sha256:e42eb1a59baaaa689968a463af827d4b3cd652b11dc6d8497a349dddd9fa5c38 ghcr.io/github/gh-aw-firewall/router:0.29.30@sha256:04591fb7ad16e445674bfa887ce04edc73c89421bef042534bc6933ecb45c244 ghcr.io/github/gh-aw-firewall/squid:0.29.30@sha256:51d54d366103b77ed61d5a41f7216b549d3ee00f38d169c4272fb21e3af69355
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" alpine:latest ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/gh-aw-firewall/agent:0.29.30@sha256:c308ffd19ffe31e9680ce46daef002da13a6907f0ed41faeefa952e60ab2ac93 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.30@sha256:e42eb1a59baaaa689968a463af827d4b3cd652b11dc6d8497a349dddd9fa5c38 ghcr.io/github/gh-aw-firewall/router:0.29.30@sha256:04591fb7ad16e445674bfa887ce04edc73c89421bef042534bc6933ecb45c244 ghcr.io/github/gh-aw-firewall/squid:0.29.30@sha256:51d54d366103b77ed61d5a41f7216b549d3ee00f38d169c4272fb21e3af69355
       - name: Prepare Safe Outputs Directories
         run: |
           mkdir -p "${RUNNER_TEMP}/gh-aw/safeoutputs"
@@ -1050,7 +1062,7 @@ jobs:
 
           mkdir -p "$HOME/.copilot"
           GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
-          cat << GH_AW_MCP_CONFIG_7b2fe35fcd44cb17_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
+          cat << GH_AW_MCP_CONFIG_10c4ff2be59c7db3_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
           {
             "mcpServers": {
               "mcpscripts": {
@@ -1103,15 +1115,15 @@ jobs:
               "work-queue": {
                 "type": "stdio",
                 "tools": ["work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish"],
-                "container": "ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f",
+                "container": "alpine:latest",
                 "mounts": ["${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro", "/tmp/gh-aw/work-queue.snapshot.json:/tmp/gh-aw/work-queue.snapshot.json:ro", "${RUNNER_TEMP}/gh-aw/safeoutputs/work-queue:${RUNNER_TEMP}/gh-aw/safeoutputs/work-queue:rw"],
                 "env": {
                   "RUNNER_TEMP": "\${RUNNER_TEMP}",
                   "GITHUB_SERVER_URL": "\${GITHUB_SERVER_URL}",
                   "GH_AW_WORK_QUEUE_ROLE": "worker"
                 },
-                "entrypoint": "node",
-                "entrypointArgs": ["${RUNNER_TEMP}/gh-aw/actions/work_queue_mcp_server.cjs"]
+                "entrypoint": "${RUNNER_TEMP}/gh-aw/gh-aw",
+                "entrypointArgs": ["work-queue", "mcp-server"]
               }
             },
             "gateway": {
@@ -1127,7 +1139,7 @@ jobs:
               }
             }
           }
-          GH_AW_MCP_CONFIG_7b2fe35fcd44cb17_EOF
+          GH_AW_MCP_CONFIG_10c4ff2be59c7db3_EOF
       - name: Mount MCP servers as CLIs
         id: mount-mcp-clis
         continue-on-error: true
@@ -1315,13 +1327,10 @@ jobs:
           bash "${RUNNER_TEMP}/gh-aw/actions/stop_mcp_gateway.sh" "$GATEWAY_PID"
       - name: Collect work queue intents
         if: always()
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { main } = require(path.join(actionsDir, 'collect_work_queue_intents.cjs'));
-            main({ core });
+        env:
+          GH_AW_WORK_QUEUE_TOKEN: ${{ github.token }}
+        run: |
+          "${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step collect-intents
       - name: Redact secrets in logs
         id: redact_secrets
         if: always()
@@ -1611,6 +1620,8 @@ jobs:
           repository: github/gh-aw
           sparse-checkout: |
             actions
+            cmd
+            pkg
           fetch-depth: 1
           clean: false
           persist-credentials: false
@@ -1629,6 +1640,13 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "copilot"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build gh-aw CLI
+        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
       - name: Download agent output artifact
         id: download-agent-output
         continue-on-error: true
@@ -1677,20 +1695,15 @@ jobs:
       - name: Terminate work queue worker
         id: worker_termination
         if: always()
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
+          GH_AW_WORK_QUEUE_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
           GH_AW_WORK_QUEUE_ENABLED: "true"
           GH_AW_WORK_QUEUE_ROLE: "worker"
           GH_AW_WORK_QUEUE_POLICY: "{\"version\":6,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"macos-grower\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"windows-grower\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"max_attempts\":2,\"deadline\":4320},\"daily-reports\":{\"concurrency\":3,\"max_attempts\":3,\"deadline\":4320},\"default\":{\"concurrency\":3,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"max_attempts\":3,\"deadline\":4320},\"eslint-factory\":{\"concurrency\":21,\"max_attempts\":3,\"deadline\":4320},\"scooby-doo\":{\"concurrency\":3,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":3,\"max_attempts\":3}}}"
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "engine-conformance-copilot"
-        with:
-          github-token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { main } = require(path.join(actionsDir, 'reconcile_work_queue_run.cjs'));
-            await main({ core, githubClient: github, context });
+        run: |
+          "${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step terminate
       - name: Download activation artifact for work queue summary
         if: always()
         continue-on-error: true
@@ -1701,13 +1714,10 @@ jobs:
       - name: Summarize work queue activity
         if: always()
         continue-on-error: true
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { main } = require(path.join(actionsDir, 'work_queue_summary.cjs'));
-            await main({ core, githubClient: github, context, snapshotPath: '${{ runner.temp }}/gh-aw-activation/work-queue.snapshot.json' });
+        env:
+          GH_AW_WORK_QUEUE_TOKEN: ${{ github.token }}
+        run: |
+          "${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step summary --snapshot "${RUNNER_TEMP}/gh-aw-activation/work-queue.snapshot.json"
       - name: Collect usage artifact files
         if: always()
         continue-on-error: true
@@ -1911,6 +1921,8 @@ jobs:
           repository: github/gh-aw
           sparse-checkout: |
             actions
+            cmd
+            pkg
           fetch-depth: 1
           clean: false
           persist-credentials: false
@@ -1931,6 +1943,13 @@ jobs:
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Mask OTLP telemetry headers
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build gh-aw CLI
+        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/gh-aw/gh-aw" ./cmd/gh-aw
       - name: Download agent output artifact
         id: download-agent-output
         continue-on-error: true
@@ -1956,26 +1975,17 @@ jobs:
           path: /tmp/gh-aw/
       - name: Process trusted work queue controls
         id: work_queue_controls
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
+          GH_AW_WORK_QUEUE_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
           GH_AW_WORK_QUEUE_ENABLED: "true"
           GH_AW_WORK_QUEUE_ROLE: "worker"
           GH_AW_WORK_QUEUE_POLICY: "{\"version\":6,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"macos-grower\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"windows-grower\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"max_attempts\":2,\"deadline\":4320},\"daily-reports\":{\"concurrency\":3,\"max_attempts\":3,\"deadline\":4320},\"default\":{\"concurrency\":3,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"max_attempts\":3,\"deadline\":4320},\"eslint-factory\":{\"concurrency\":21,\"max_attempts\":3,\"deadline\":4320},\"scooby-doo\":{\"concurrency\":3,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":3,\"max_attempts\":3}}}"
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_GITHUB_TOKEN_SOURCE: ${{ secrets.GH_AW_GITHUB_TOKEN != '' && 'pat' || 'github_actions' }}
-          GH_AW_WORK_QUEUE_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
           GH_AW_WORK_QUEUE_INTENTS: /tmp/gh-aw/work-queue.intents.jsonl
           GH_AW_WORK_QUEUE_CONTROL_CONFIG: "{\"aw_context_workflows\":null,\"work_queue_enabled\":true,\"work_queue_workflows\":null}"
-        with:
-          github-token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
-            setupGlobals(core, github, context, exec, io, getOctokit, process.env.GH_AW_GITHUB_TOKEN_SOURCE);
-            const { main } = require(path.join(actionsDir, 'work_queue_control_adapter.cjs'));
-            const config = JSON.parse(process.env.GH_AW_WORK_QUEUE_CONTROL_CONFIG);
-            await main({ core, github, context, config, maxDispatches: Number(process.env.GH_AW_WORK_QUEUE_DISPATCH_BUDGET || 1), requireAssignment: true });
+        run: |
+          "${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls --require-assignment
       - name: Configure GH_HOST for enterprise compatibility
         id: ghes-host-config
         shell: bash
@@ -2012,22 +2022,16 @@ jobs:
             await main();
       - name: Finish work queue claim
         id: work_queue_finish
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
+          GH_AW_WORK_QUEUE_TOKEN: ${{ github.token }}
           GH_AW_WORK_QUEUE_ENABLED: "true"
           GH_AW_WORK_QUEUE_ROLE: "worker"
           GH_AW_WORK_QUEUE_POLICY: "{\"version\":6,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"macos-grower\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"windows-grower\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"max_attempts\":2,\"deadline\":4320},\"daily-reports\":{\"concurrency\":3,\"max_attempts\":3,\"deadline\":4320},\"default\":{\"concurrency\":3,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"max_attempts\":3,\"deadline\":4320},\"eslint-factory\":{\"concurrency\":21,\"max_attempts\":3,\"deadline\":4320},\"scooby-doo\":{\"concurrency\":3,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":3,\"max_attempts\":3}}}"
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORK_QUEUE_FINISH_INTENT: /tmp/gh-aw/work-queue.finish.jsonl
           GH_AW_WORK_QUEUE_EFFECTS: /tmp/gh-aw/work-queue.effects.jsonl
-        with:
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require(path.join(actionsDir, 'finish_work_queue_claim.cjs'));
-            await main({ core, github, context, requireAssignment: true });
+        run: |
+          "${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step finish --require-assignment
       - name: Redact secrets in logs
         id: redact_secrets
         if: always()

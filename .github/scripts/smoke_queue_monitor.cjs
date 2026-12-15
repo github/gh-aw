@@ -10,7 +10,7 @@
 // pending smoke Work after the newest grant.
 
 // Same revision as the queue logger, so both apply one request-ID redaction rule.
-const { getGitHubRequestId, ownValue, validGitHubRequestId } = require("../../actions/setup/js/work_queue_logging.cjs");
+const { getGitHubRequestId, ownValue, validGitHubRequestId } = require("../../actions/setup/js/github_request_log.cjs");
 
 const POOL = "smoke-work-queue";
 const DISPATCHER_WORKFLOW = ".github/workflows/wq-smoke-work-queue.yml";
@@ -65,17 +65,28 @@ function isCheckpoint(commit) {
 }
 
 const runKey = (runId, attempt) => `${runId}/${attempt}`;
+const own = (records, id) => (Object.hasOwn(records, id) ? records[id] : undefined);
+
+/** The commits of a `work-queue.jsonl` ledger, one JSON object per non-empty line. */
+function ledgerCommits(text) {
+  return text
+    .split("\n")
+    .filter(line => line !== "")
+    .map(line => JSON.parse(line));
+}
 
 // The fail-once smoke Work fails its first attempt by design; only that one worker_failed Claim is healthy.
 function plannedFailure(claim, works, claims) {
   if (claim.state !== "cancelled" || claim.cancellation_reason !== "worker_failed") return false;
-  if (works.get(claim.work_id)?.payload?.smoke_mode !== "fail-once") return false;
+  if (own(works, claim.work_id)?.payload?.smoke_mode !== "fail-once") return false;
   let failures = 0;
-  for (const other of claims.values()) if (other.work_id === claim.work_id && other.state === "cancelled" && other.cancellation_reason === "worker_failed") failures++;
+  for (const other of Object.values(claims)) if (other.work_id === claim.work_id && other.state === "cancelled" && other.cancellation_reason === "worker_failed") failures++;
   return failures === 1;
 }
 
 /**
+ * Projections are the serialized form `gh aw work-queue snapshot show` and `replay --json`
+ * print (records keyed by ID), plus `transactions`: the segment's ledger commits.
  * @param {{github: any, context: any, core: any, loadSnapshot: () => {sha: string | null, projection: any}, readStateAtSHA: (sha: string) => Promise<any>}} options
  */
 async function collectSmokeCycle({ github, context, core, loadSnapshot, readStateAtSHA }) {
@@ -160,8 +171,8 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
   const recordsOf = (claimId, through) => {
     for (let index = 0; index <= through; index++) {
       const { claims, dispatches, works } = segments[index].projection;
-      const claim = claims.get(claimId);
-      if (claim) return { claim, dispatch: dispatches.get(claim.dispatch_id), pruned: index > 0, planned: plannedFailure(claim, works, claims) };
+      const claim = own(claims, claimId);
+      if (claim) return { claim, dispatch: own(dispatches, claim.dispatch_id), pruned: index > 0, planned: plannedFailure(claim, works, claims) };
     }
     return { claim: undefined, dispatch: undefined, pruned: false, planned: false };
   };
@@ -318,4 +329,4 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
   return report;
 }
 
-module.exports = { collectSmokeCycle };
+module.exports = { collectSmokeCycle, ledgerCommits };
