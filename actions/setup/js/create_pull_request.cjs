@@ -1899,8 +1899,8 @@ async function main(config = {}) {
           currentRepo: itemRepo,
           validationConfig: config,
         });
-        if (signedCommits && pushTarget.expectedRemoteHead && !pushedSha) {
-          throw new Error(`No commits were published to replace branch "${branchName}"`);
+        if (signedCommits && (pushTarget.expectedRemoteHead || preserveBranchName) && !pushedSha) {
+          throw new Error(`No commits were published to ${pushTarget.expectedRemoteHead ? "replace" : "create"} branch "${branchName}"`);
         }
         return pushedSha;
       };

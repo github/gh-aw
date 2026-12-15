@@ -4177,6 +4177,24 @@ describe("create_pull_request - patch apply fallback to original base commit", (
     }
   });
 
+  it("does not create a PR when an absent branch has no signed commits to publish", async () => {
+    global.exec = {
+      exec: vi.fn().mockResolvedValue(0),
+      getExecOutput: vi.fn().mockResolvedValue({ exitCode: 0, stdout: "", stderr: "" }),
+    };
+    const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(undefined);
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ preserve_branch_name: true, fallback_as_issue: false });
+      const result = await handler({ title: "Test PR", branch: "preserve-me" }, {});
+      expect(push).toHaveBeenCalledWith(expect.objectContaining({ requireAbsentBranch: true }));
+      expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining("No commits were published") });
+      expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+    } finally {
+      push.mockRestore();
+    }
+  });
+
   it("should fall back when preserve-branch-name is true but recreate-ref is false and remote branch exists", async () => {
     global.exec = {
       exec: vi.fn().mockResolvedValue(0),
@@ -5538,6 +5556,7 @@ describe("create_pull_request - stacked pull requests", () => {
   let tempDir;
   let originalEnv;
   let createdPrNumber;
+  let pushSignedSpy;
 
   beforeEach(() => {
     originalEnv = { ...process.env };
@@ -5591,10 +5610,12 @@ describe("create_pull_request - stacked pull requests", () => {
       getExecOutput: vi.fn().mockResolvedValue({ exitCode: 0, stdout: "", stderr: "" }),
     };
 
+    pushSignedSpy = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("a".repeat(40));
     delete require.cache[require.resolve("./create_pull_request.cjs")];
   });
 
   afterEach(() => {
+    pushSignedSpy.mockRestore();
     for (const key of Object.keys(process.env)) {
       if (!(key in originalEnv)) {
         delete process.env[key];
