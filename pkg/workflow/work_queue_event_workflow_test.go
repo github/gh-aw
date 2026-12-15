@@ -16,7 +16,7 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}, PolicyJSON: `{"version":5}`}},
+		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}, PolicyJSON: `{"version":6}`}},
 		WorkflowDir:       dir,
 	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
@@ -46,7 +46,7 @@ func TestGenerateWorkQueueEventWorkflowDoesNotSubscribeToWorkerCompletions(t *te
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: `{"version":5}`}},
+		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: `{"version":6}`}},
 		WorkflowDir:       dir,
 	}))
 	_, err := os.Stat(filepath.Join(dir, workQueueEventWorkflowFilename))
