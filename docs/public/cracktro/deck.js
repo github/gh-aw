@@ -1501,8 +1501,8 @@
   .mc-tok { fill: #e6edf3; font: 600 16px var(--mono); text-anchor: end; opacity: 0; transition: opacity .3s; } .mc-run.seen .mc-tok { opacity: 1; }
   .sfl-row.mc-find { opacity: 0; } .sfl-row.mc-find.seen { opacity: 1; } .mc-find .k { fill: #9198a1; }
   /* --- deterministic ops --- */
-  .dto .slide-head h2 { --lg: #e3b341; }
-  .dto .sfl-row .ok { fill: #e3b341; }
+  .dto .slide-head h2 { --lg: #e3b341; font-size: 80px; }
+  .dto .mra-lane.on { fill: #f0f6fc; }
   .dto-band { fill: #d2992214; stroke: #d29922; stroke-width: 2; stroke-dasharray: 8 6; opacity: 0; transition: opacity .5s; } .dto-band.on { opacity: 1; }
   .dto-sec rect { fill: transparent; stroke: #3d444d; stroke-width: 2; stroke-dasharray: 6 6; transition: all .4s; }
   .dto-sec text { fill: #9198a1; font: 600 15px var(--mono); letter-spacing: .08em; }
@@ -1516,7 +1516,6 @@
   .dto-file { opacity: 0; transition: opacity .6s .6s; } .dto-file.on { opacity: 1; }
   .dto-file rect { fill: #1f6feb14; stroke: #4493f8; stroke-width: 1.5; stroke-dasharray: 5 4; }
   .dto-file .fp { fill: #79c0ff; font: 600 15px var(--mono); } .dto-file .fj { fill: #9198a1; font: 500 14px var(--mono); } .dto-file .tg { fill: #79c0ff; font: 600 13px var(--mono); text-anchor: end; letter-spacing: .06em; }
-  .dto-file .cap { fill: #9198a1; font: 500 15px var(--sans); text-anchor: middle; }
   .dto-dial { position: absolute; left: 1240px; top: 44px; width: 620px; height: 250px; overflow: visible; font-family: var(--sans); }
   .dto-dial .tk { stroke: #0d1117; stroke-width: 3; } .dto-dial .tk.mj { stroke-width: 4; }
   .dto-dial .gh { opacity: 0; transition: opacity .5s; } .dto-dial .gh.on { opacity: .45; }
@@ -1525,12 +1524,23 @@
   .dto-row .tg { font: 600 13px var(--mono); text-anchor: end; letter-spacing: .06em; fill: #c297ff; }
   .dto-row.hot rect { stroke: #d29922; fill: #d2992218; } .dto-row.hot .tg { fill: #d29922; }
   .dto-row.det rect { stroke: #4493f8; fill: #1f6feb22; } .dto-row.det .tg { fill: #79c0ff; }
-  .dto-tok { fill: #e6edf3; font: 600 16px var(--mono); text-anchor: end; }
+  .dto-b { fill: #8957e5; opacity: 0; transition: opacity .2s, fill .3s; } .dto-b.seen { opacity: 1; } .dto-b.rep { fill: #d29922; }
+  .dto-id { fill: #d1d7e0; font: 600 17px var(--mono); }
+  .dto-lab { font: 600 14px var(--mono); letter-spacing: .06em; text-anchor: middle; }
+  .dto-pop { opacity: 0; transition: opacity .5s; } .dto-pop.on { opacity: 1; }
+  .dto-f1 { fill: #e3b341; font: 600 19px var(--mono); } .dto-f2 { fill: #f0f6fc; font: 600 19px var(--mono); } .dto-f3 { fill: #9198a1; font: 500 16px var(--mono); }
+  .dto-tag rect { fill: #d2992222; stroke: #d29922; stroke-width: 1.5; } .dto-tag text { fill: #e3b341; font: 700 13px var(--mono); letter-spacing: .12em; text-anchor: middle; }
   .dto-mlab { fill: #9198a1; font: 500 16px var(--mono); }
-  .dto-mv { fill: #f0f6fc; font: 700 20px var(--mono); text-anchor: end; }
-  .dto-m { transition: width 1.4s cubic-bezier(.3,0,.2,1); }
+  .dto-mv { fill: #f0f6fc; font: 700 20px var(--mono); }
+  .dto-q { fill: #9198a1; font: 700 22px var(--mono); }
   .dto-big { fill: #e3b341; font: 700 64px var(--display); text-anchor: middle; opacity: 0; transition: opacity .5s; } .dto-big.on { opacity: 1; }
   .dto-cap { fill: #9198a1; font: 500 16px var(--mono); text-anchor: middle; }
+  .dto-pk { fill: #e3b341; font: 700 104px var(--display); text-anchor: middle; }
+  .dto-pc { fill: #d1d7e0; font: 500 18px var(--mono); text-anchor: middle; }
+  .dto-turns { fill: #f0f6fc; font: 600 22px var(--mono); text-anchor: middle; }
+  .dto-out .ao-svg, .dto-out .dto-dial { opacity: 0; transition: opacity .4s; }
+  .dto-snap *, .dto-snap *::before, .dto-snap *::after { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { .dto * { transition: none !important; } }
   .isa { --lg: #d2a8ff; }
   .isa-card { fill: #0d1117e8; stroke: #3d444d; stroke-width: 2; transition: stroke .4s, opacity .6s, filter .4s; }
   .isa-box.on .isa-card { stroke: #ab7df8; filter: drop-shadow(0 0 10px #8957e566); }
@@ -15765,101 +15775,95 @@
       el: sec,
     });
   }
-  // DeterministicOps: run history shows the same prompt lines turning into the same data-gathering calls in every run; audit flags them, they become commands in deterministic steps: that write a file the agent reads, a dial swings from 100% agentic toward deterministic, and the next run spends fewer tokens
+  // DeterministicOps: in every run of an (illustrative) daily summary the same 24 data-gathering turns come before any reasoning;
+  // gh aw audit flags them as Partially Reducible To Deterministic, they move into steps: commands that write a file the agent
+  // reads, the dial turns from 100% to 29% agentic, and the next run's tokens fall from 412k to 118k
   {
     resetIndex();
     const VW = 1620,
       VH = 648;
     const esc = aw.esc;
-    const FETCH = 22;
-    // synthetic runs: [id, reasoning bars, tokens]
-    const RUNS = [
-      ["#1801", 12, "418k"],
-      ["#1802", 9, "396k"],
-      ["#1803", 11, "409k"],
-      ["#1828", 10, "401k"],
-      ["#1829", 12, "422k"],
-      ["#1830", 9, "412k"],
-    ];
-    // the prompt, line by line: [prompt line, command it always became, moves to steps:, prompt once data is pre-fetched]
+    // illustrative numbers, kept consistent: 34 agent turns, 24 only gather data (audit: int((1 - 10/34) * 100) = 70%)
+    const TURNS = 34,
+      FETCH = 24,
+      TOK0 = 412,
+      TOK1 = 118,
+      AG0 = 100,
+      AG1 = 29,
+      BW = 440,
+      AW = Math.round((BW * TOK1) / TOK0);
+    const RUNS = ["#1801", "#1802", "#1803", "#1828", "#1829", "#1830"];
+    // the prompt, line by line: [prompt line, command it always became, moves to steps:, prompt line once data is pre-fetched]
     const PLAN = [
       ["“list yesterday’s merged PRs”", "gh pr list --state merged", 1],
-      ["“fetch the files each one changed”", "gh pr view $N --json files", 1],
+      ["“fetch each one’s title and changes”", "gh pr view $N --json title,files", 1],
       ["“group them by label”", "jq 'group_by(.labels[0])'", 1],
-      ["“count changed lines per area”", "jq -f areas.jq > areas.json", 1],
+      ["“list each area’s PRs by size”", "jq -f areas.jq > areas.json", 1],
       ["“read the diffs, pick highlights”", "", 0, "“read areas.json, pick highlights”"],
-      ["“write the summary as a discussion”", "", 0],
+      ["“post the summary as a discussion”", "", 0],
     ];
     const FINDS = [
-      ["ed", "⚠ Partially Reducible To Deterministic"],
-      ["k", "same 4 calls · same order · 30/30 runs"],
-      ["k", "≈70% of turns only gather data"],
-      ["ok", "→ move them to steps:"],
+      ["dto-f1", "⚠ Partially Reducible To Deterministic"],
+      ["dto-f2", "≈70% of turns only gather data"],
+      ["dto-f3", "same calls · same order · 30/30 runs"],
     ];
-    const rowY = r => 130 + r * 50,
-      detY = i => 178 + i * 38,
-      agY = i => 392 + i * 38,
-      agMY = i => 492 + i * 38,
-      BW = 448,
-      AG0 = 100,
-      AG1 = 29;
-    let g = `<defs>${aw.arrow("dtoG", "#d29922")}
-      ${aw.arrow("dtoB", "#4493f8")}</defs>`;
+    const rowY = r => 140 + r * 42,
+      barX = j => 96 + j * 12,
+      fetchH = j => 8 + ((j * 7) % 11),
+      thinkH = (j, r) => 10 + ((j * 37 + r * 11) % 17),
+      detY = i => 180 + i * 38,
+      agY = i => 396 + i * 38,
+      agMY = i => 480 + i * 38;
+    let g = `<defs>${aw.arrow("dtoG", "#d29922")}${aw.arrow("dtoB", "#4493f8")}</defs>`;
     g += aw.lanes(
       [
-        [0, 540, "RUN HISTORY"],
-        [540, 1100, "AGENTIC → DETERMINISTIC"],
+        [0, 560, "RUN HISTORY"],
+        [560, 1100, "WORKFLOW"],
         [1100, VW, "NEXT RUN"],
       ],
       { id: "dtoLane", width: VW, height: VH }
     );
-    g += `<path class="fm-wire" id="dtoW0" d="M524 560 C 560 560, 548 230, 586 230" stroke="#d29922" marker-end="url(#dtoG)"/>`;
-    g += `<path class="fm-wire b" id="dtoW1" d="M1070 470 C 1094 470, 1090 330, 1116 330" marker-end="url(#dtoB)"/>`;
-    // history: every run repeats the same data-gathering prefix before any reasoning
-    g += `<g class="sfl-box" id="dtoHist"><rect class="sfl-card" x="16" y="76" width="508" height="360" rx="12"/><text class="sfl-title" x="32" y="104">daily-pr-summary · last 30 runs</text>`;
-    g += `<rect class="dto-band" id="dtoBand" x="92" y="114" width="166" height="284" rx="8"/>`;
-    RUNS.forEach(([id, n, tok], r) => {
+    g += `<path class="fm-wire" id="dtoW0" d="M544 520 C 570 520, 564 220, 590 220" stroke="#d29922" marker-end="url(#dtoG)"/>`;
+    g += `<path class="fm-wire b" id="dtoW1" d="M1068 220 C 1096 220, 1092 280, 1118 280" marker-end="url(#dtoB)"/>`;
+    // history: one bar per agent turn; the data-gathering turns have the same shape in every run, the reasoning does not
+    g += `<g class="sfl-box" id="dtoHist"><rect class="sfl-card" x="16" y="76" width="528" height="334" rx="12"/><text class="sfl-title" x="32" y="104">daily-pr-summary · 6 of 30 runs</text><g class="dto-tag"><rect x="400" y="86" width="128" height="26" rx="13"/><text x="464" y="104">ILLUSTRATIVE</text></g>`;
+    g += `<rect class="dto-band" id="dtoBand" x="88" y="116" width="300" height="250" rx="8"/>`;
+    RUNS.forEach((id, r) => {
       const y = rowY(r);
-      g += `<g class="mc-run" id="dtoRun${r}"><text class="mc-id" x="30" y="${y + 6}">${id}</text>`;
-      for (let j = 0; j < FETCH + n; j++) {
-        const f = j < FETCH,
-          ht = f ? 10 + ((j * 7) % 5) : 12 + ((j * 37 + r * 11) % 15);
-        g += `<rect class="ao-bar ${f ? "t fx" : "m"}" data-j="${j}" x="${100 + j * 7}" y="${y + 14 - ht}" width="5" height="${ht}" rx="1.5"/>`;
+      g += `<text class="dto-id" x="30" y="${y + 8}">${id}</text>`;
+      for (let j = 0; j < TURNS; j++) {
+        const ht = j < FETCH ? fetchH(j) : thinkH(j, r);
+        g += `<rect class="dto-b" data-j="${j}" x="${barX(j)}" y="${y + 10 - ht}" width="8" height="${ht}" rx="1.5"/>`;
       }
-      g += `<text class="mc-tok" x="508" y="${y + 6}">${tok}</text></g>`;
     });
-    [
-      ["#1f6feb", "tool"],
-      ["#d29922", "repeated"],
-      ["#8957e5", "reasoning"],
-    ].forEach(([c, t], i) => (g += `<text class="ao-leg" x="${36 + i * 140}" y="420" fill="${c}">■ <tspan fill="#9198a1">${t}</tspan></text>`));
-    g += `</g>`;
+    g += `<text class="dto-lab dto-pop" id="dtoL0" x="298" y="394" fill="#c297ff">34 agent turns per run · all agentic</text>`;
+    g += `<text class="dto-lab dto-pop" id="dtoL1" x="238" y="394" fill="#e3b341">same 24 calls · every run</text>`;
+    g += `<text class="dto-lab dto-pop" id="dtoL2" x="446" y="394" fill="#c297ff">reasoning</text></g>`;
     // audit reads the history and names the pattern
-    g += `<g class="sfl-box" id="dtoAudit"><rect class="sfl-card" x="16" y="452" width="508" height="180" rx="12"/><text class="sfl-title" x="32" y="480">gh aw audit · 30 runs</text>`;
-    FINDS.forEach(([c, t], i) => (g += `<g class="sfl-row mc-find"><text class="${c}" x="32" y="${516 + i * 30}">${esc(t)}</text></g>`));
-    g += `</g>`;
-    // the workflow: deterministic steps: on top, the agent below
-    g += `<g class="sfl-box" id="dtoWf"><rect class="sfl-card" x="570" y="76" width="500" height="556" rx="12"/><text class="sfl-title" x="586" y="104">daily-pr-summary.md</text>`;
-    g += `<g class="dto-sec det" id="dtoDet"><rect x="586" y="120" width="468" height="200" rx="10"/><text x="602" y="144">steps: · deterministic · 0 tokens</text></g>`;
-    g += `<g class="dto-sec ag" id="dtoAg"><rect x="586" y="336" width="468" height="282" rx="10"/><text id="dtoAgT" x="602" y="360">prompt · agent runs every line</text></g>`;
-    // the file steps: leave for the agent, plus the slimmer prompt that reads it
-    g += `<g class="dto-file" id="dtoFile"><rect x="600" y="376" width="440" height="72" rx="8"/><text class="fp" x="614" y="402">/tmp/gh-aw/agent/areas.json</text><text class="tg" x="1028" y="401">FILE</text><text class="fj" x="614" y="430">{"cli": 1288, "docs": 412, "ci": 96}</text><text class="cap" x="820" y="598">the prompt keeps only the judgement</text></g>`;
+    g += `<g class="dto-pop" id="dtoAuditP"><g class="sfl-box" id="dtoAudit"><rect class="sfl-card" x="16" y="426" width="528" height="206" rx="12"/><text class="sfl-title" x="32" y="454">gh aw audit · 30 runs</text>`;
+    FINDS.forEach(([c, t], i) => (g += `<text class="${c} dto-pop" id="dtoF${i}" x="32" y="${500 + i * 40}">${esc(t)}</text>`));
+    g += `<text class="dto-f3 dto-pop" id="dtoF3" x="32" y="612" fill="#79c0ff">→ move data fetching to steps:</text></g></g>`;
+    // the workflow: deterministic steps: on top, the agent's prompt below
+    g += `<g class="sfl-box" id="dtoWf"><rect class="sfl-card" x="576" y="76" width="508" height="556" rx="12"/><text class="sfl-title" x="592" y="104">daily-pr-summary.md</text>`;
+    g += `<g class="dto-sec det" id="dtoDet"><rect x="592" y="120" width="476" height="200" rx="10"/><text x="608" y="144">steps: · deterministic · 0 tokens</text></g>`;
+    g += `<g class="dto-sec ag" id="dtoAg"><rect x="592" y="336" width="476" height="282" rx="10"/><text id="dtoAgT" x="608" y="360">prompt · agent runs every line</text></g>`;
+    // the file steps: leave for the agent
+    g += `<g class="dto-file" id="dtoFile"><rect x="606" y="378" width="448" height="62" rx="8"/><text class="fp" x="620" y="402">/tmp/gh-aw/agent/areas.json</text><text class="tg" x="1042" y="401">FILE</text><text class="fj" x="620" y="428">{"cli": [{"pr": 1912, "title": "…"}, …], …}</text></g>`;
     PLAN.forEach(([p, c], i) => {
-      g += `<g class="dto-row" id="dtoP${i}" style="transform: translate(0px, ${agY(i)}px)"><rect x="600" y="-20" width="440" height="32" rx="6"/><text class="p" x="614" y="2">${esc(p)}</text><text class="c" x="614" y="2">${esc(c)}</text><text class="tg" x="1028" y="1">AGENT</text></g>`;
+      g += `<g class="dto-row" id="dtoP${i}" style="transform: translate(0px, ${agY(i)}px)"><rect x="606" y="-20" width="448" height="32" rx="6"/><text class="p" x="620" y="2">${esc(p)}</text><text class="c" x="620" y="2">${esc(c)}</text><text class="tg" x="1042" y="1">AGENT</text></g>`;
     });
     g += `</g>`;
-    // the next run: same summary, fewer tokens
+    // the next run: same inputs, fewer tokens, on one shared scale from zero
     g += `<g class="sfl-box" id="dtoRes"><rect class="sfl-card" x="1116" y="76" width="488" height="556" rx="12"/><text class="sfl-title" x="1132" y="104">tokens per run</text>`;
-    g += `<text class="dto-mlab" x="1136" y="150">before · all agentic</text><text class="dto-mv" x="1584" y="150">412k</text>`;
-    g += `<rect x="1136" y="164" width="${BW}" height="28" rx="6" fill="#ffffff0d"/><rect x="1136" y="164" width="${BW}" height="28" rx="6" fill="#8957e5"/>`;
-    g += `<text class="dto-mlab" x="1136" y="244">after · steps: + agent</text><text class="dto-mv" id="dtoAfterV" x="1584" y="244">412k</text>`;
-    g += `<rect x="1136" y="258" width="${BW}" height="28" rx="6" fill="#ffffff0d"/><rect class="dto-m" id="dtoAfter" x="1136" y="258" width="${BW}" height="28" rx="6" fill="#8957e5"/>`;
-    g += `<text class="dto-mlab" x="1136" y="338">turns</text><text class="dto-mv" id="dtoTurns" x="1584" y="338">34</text>`;
-    g += `<text class="dto-big" id="dtoBig" x="1360" y="460">−71%</text>`;
-    g += `<text class="dto-cap" x="1360" y="504">tokens per run · same summary</text>`;
-    g += `<text class="dto-cap" x="1360" y="560">data waits in /tmp/gh-aw/agent/</text>`;
-    g += `<text class="dto-cap" x="1360" y="590">before the agent starts</text></g>`;
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    g += `<g class="dto-tag"><rect x="1462" y="86" width="128" height="26" rx="13"/><text x="1526" y="104">ILLUSTRATIVE</text></g>`;
+    g += `<text class="dto-mlab" x="1136" y="160">before · every line agentic</text><text class="dto-mv" x="1584" y="160" text-anchor="end">${TOK0}k</text>`;
+    g += `<rect x="1136" y="174" width="${BW}" height="30" rx="6" fill="#8957e5"/>`;
+    g += `<g class="dto-pop" id="dtoAfterRow"><text class="dto-mlab" x="1136" y="256">after · steps: + agent</text><text class="dto-q" id="dtoAfterV" x="1584" y="256" text-anchor="end">?</text>`;
+    g += `<rect x="1136" y="270" width="${BW}" height="30" rx="6" fill="#ffffff0d"/>`;
+    g += `<rect class="dto-pop" id="dtoSaved" x="${1136 + AW}" y="270" width="${BW - AW}" height="30" rx="6" fill="#d2992214" stroke="#d29922" stroke-width="2" stroke-dasharray="6 5"/>`;
+    g += `<rect id="dtoAfter" x="1136" y="270" width="0" height="30" rx="6" fill="#8957e5"/></g>`;
+    g += `<g class="dto-pop" id="dtoPeak"><text class="dto-pk" x="1360" y="440">−71%</text><text class="dto-pc" x="1360" y="482">fewer tokens · same inputs</text>`;
+    g += `<text class="dto-turns" x="1360" y="560">34 → 10 agent turns</text></g></g>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg ao-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
@@ -15889,24 +15893,31 @@
     dial.setAttribute("role", "img");
     dial.setAttribute("aria-label", "Dial from 100% agentic to deterministic");
     dial.innerHTML = dg;
+    const $ = id => svg.querySelector("#" + id);
+    const bars = [...svg.querySelectorAll(".dto-b")].map(el => ({ el, j: +el.dataset.j }));
+    const ease = aw.ease,
+      clamp = x => Math.max(0, Math.min(1, x)),
+      at = (e, [s, d]) => clamp((e - s) / d);
+    // beats: 0 the history, 1 audit flags the repeated prefix, 2 it moves into steps:, 3 the next run (the Peak)
+    const B = [0, 2600, 6000, 9800],
+      END = 11400,
+      LOOP = END + 6000,
+      SETTLED = [B[1] - 200, B[2] - 200, B[3] - 200, END];
+    const SCAN = [300, 2000],
+      SWEEP = [2700, 900],
+      FIND = [3800, 4250, 4700, 5150],
+      MOVE = [6000, 2000],
+      ASK = 8200,
+      GROW = [9900, 1200];
+    const DESC = [
+      "Six of thirty illustrative runs of a daily PR summary: 34 agent turns each, every prompt line run by the agent. The dial reads 100% agentic; a run costs 412k tokens.",
+      "The first 24 turns are the same data-gathering calls in every run. gh aw audit flags the workflow as Partially Reducible To Deterministic: about 70% of turns only gather data.",
+      "Four prompt lines become commands in steps: that write /tmp/gh-aw/agent/areas.json; the prompt keeps only the judgement, and the dial turns from 100% to 29% agentic.",
+      "The next run: tokens fall from 412k to 118k, 71% fewer with the same PR data reaching the agent, and agent turns from 34 to 10. All numbers are illustrative.",
+    ];
     const setDial = v => {
       dial.querySelector("#dtoNeedle").setAttribute("transform", rot(v));
       dial.querySelector("#dtoDialV").textContent = `${Math.round(v)}%`;
-    };
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot");
-    const ease = aw.ease;
-    // phases: [name, start ms, duration ms]
-    const P = { SCAN: [600, 2200], MINE: [2800, 1400], AUDIT: [4200, 1600], W0: [5800, 1000], MOVE: [6800, 1400], W1: [8200, 800], RES: [9000, 1600] };
-    const CYC = 13600;
-    let t0 = 0,
-      cyc = -1,
-      done = new Set();
-    const once = (k, fn) => {
-      if (!done.has(k)) {
-        done.add(k);
-        fn();
-      }
     };
     const place = moved => {
       let a = 0,
@@ -15922,28 +15933,73 @@
       $("dtoAgT").textContent = moved ? "prompt · agent reasons only" : "prompt · agent runs every line";
       $("dtoFile").classList.toggle("on", moved);
     };
-    const reset = () => {
-      svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
-      svg.querySelectorAll(".fx.f").forEach(b => b.classList.replace("f", "t"));
-      place(false);
-      setDial(AG0);
-      dial.querySelector("#dtoGhost").classList.remove("on");
-      $("dtoAfter").setAttribute("width", BW);
-      $("dtoAfterV").textContent = "412k";
-      $("dtoTurns").textContent = "34";
-      done = new Set();
-      $("dtoLane0").classList.add("on");
-      $("dtoHist").classList.add("on");
+    const on = (el, cls, v) => el.classList.toggle(cls, !!v);
+    let s0 = 0,
+      fadeAt = 0,
+      loops = 0,
+      shown = {};
+    const render = (e0, quiet) => {
+      const beat = B.filter(b => b <= Math.max(0, e0)).length - 1,
+        e = CracktroDeck.reducedMotion() ? SETTLED[beat] : Math.max(0, e0);
+      // scan the history column by column, then sweep the repeated prefix amber in every run at once
+      const cols = Math.ceil(at(e, SCAN) * TURNS),
+        rep = Math.ceil(at(e, SWEEP) * FETCH);
+      if (cols !== shown.cols || rep !== shown.rep) {
+        shown.cols = cols;
+        shown.rep = rep;
+        bars.forEach(b => {
+          on(b.el, "seen", b.j < cols);
+          on(b.el, "rep", b.j < rep);
+        });
+      }
+      on($("dtoL0"), "on", cols >= TURNS && e < SWEEP[0]);
+      on($("dtoL1"), "on", e >= SWEEP[0]);
+      on($("dtoL2"), "on", e >= SWEEP[0]);
+      on($("dtoBand"), "on", rep >= FETCH);
+      on($("dtoAuditP"), "on", e >= FIND[0] - 200);
+      FIND.forEach((t, i) => on($("dtoF" + i), "on", e >= t));
+      const moved = e >= MOVE[0];
+      PLAN.forEach(([, det], i) => on($("dtoP" + i), "hot", det && e >= FIND[3] && !moved));
+      on($("dtoW0"), "hot", e >= FIND[3]);
+      if (moved !== shown.moved) {
+        shown.moved = moved;
+        place(moved);
+      }
+      setDial(AG0 - (AG0 - AG1) * ease(at(e, MOVE)));
+      on(dial.querySelector("#dtoGhost"), "on", moved);
+      on($("dtoDet"), "on", moved);
+      on($("dtoAg"), "on", moved);
+      on($("dtoAfterRow"), "on", e >= ASK);
+      on($("dtoW1"), "hot", e >= ASK);
+      // the after bar grows from zero on the same scale as the before bar; its label counts with it
+      const k = ease(at(e, GROW)),
+        v = $("dtoAfterV");
+      $("dtoAfter").setAttribute("width", (AW * k).toFixed(1));
+      v.textContent = e < GROW[0] ? "?" : `${Math.round(TOK1 * k)}k`;
+      v.setAttribute("class", e < GROW[0] ? "dto-q" : "dto-mv");
+      const peak = e >= GROW[0] + GROW[1];
+      on($("dtoSaved"), "on", peak);
+      on($("dtoPeak"), "on", peak);
+      // one lane and one card in focus per beat
+      const focus = [["dtoHist"], ["dtoHist", "dtoAudit"], ["dtoWf"], ["dtoRes"]][beat];
+      ["dtoHist", "dtoAudit", "dtoWf", "dtoRes"].forEach(id => on($(id), "on", focus.includes(id)));
+      [0, 1, 2].forEach(i => on($("dtoLane" + i), "on", i === [0, 0, 1, 2][beat]));
+      if (beat !== shown.beat) {
+        if (!quiet && shown.beat !== undefined && beat > shown.beat) [null, () => sfx.key(), () => sfx.compile(), () => sfx.pop(7)][beat]();
+        shown.beat = beat;
+        svg.setAttribute("aria-label", DESC[beat]);
+      }
     };
-    const wire = (id, f) => {
-      const path = $(id),
-        n = path.getTotalLength(),
-        q = path.getPointAtLength(n * ease(Math.min(1, f / 0.85)));
-      path.classList.add("hot");
-      dot.style.opacity = 1;
-      dot.setAttribute("cx", q.x);
-      dot.setAttribute("cy", q.y);
-      dot.setAttribute("fill", id === "dtoW0" ? "#d29922" : "#4493f8");
+    // shows the story at T ms at once, its clock then running from there
+    const seek = (T, now) => {
+      s0 = now - T;
+      fadeAt = 0;
+      shown = {};
+      sec.classList.remove("dto-out");
+      sec.classList.add("dto-snap");
+      render(T, true);
+      void sec.offsetWidth;
+      sec.classList.remove("dto-snap");
     };
     // Show evidence: a real deterministic data step, placed left of the dial (the top-right slot would cover its arc)
     const evb = CracktroDeck.evidence({
@@ -15967,94 +16023,74 @@
       href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/workflow-health-manager.md?plain=1#L42-L50",
     });
     evb.classList.add("dto-evb");
+    const sec = h(
+      "section",
+      { class: "slide dto" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Deterministic ops · gh aw audit → steps:"),
+        h("h2", {}, letters("Move repeated fetches"), h("br"), letters("out of the prompt, into steps:", "l-grad"))
+      ),
+      dial,
+      evb,
+      svg
+    );
+    svg.setAttribute("role", "img");
     slides.push({
+      id: "deterministic-ops",
       group: "cost",
       notes:
-        "What: Illustrative and synthetic throughout. A dial runs from fully agentic to fully deterministic plain Actions steps. A daily summary always makes the same four calls before reasoning; gh aw audit flags it as Partially Reducible To Deterministic. Those calls move into steps that write areas.json, and the prompt shrinks to the judgement.\nWhy: Data gathering that never changes needs no model; steps cost no tokens and always give the same answer.\nWhen: Start agentic, then turn the dial wherever run history shows the work is always the same.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: Illustrative and synthetic throughout. Each bar is one agent turn of a daily PR summary; the first 24 turns are the same data-gathering calls in every run. gh aw audit flags this as Partially Reducible To Deterministic (about 70% of turns only gather data). Those four prompt lines become commands in steps: that write /tmp/gh-aw/agent/areas.json, the prompt keeps the judgement, the dial turns from 100% to 29% agentic and the next run drops from 412k to 118k tokens.\nWhy: Data gathering that never changes needs no model; steps cost no tokens and always give the same answer.\nWhen: Start agentic, then turn the dial wherever run history shows the work is always the same.",
+      enter(dir) {
+        loops = 0;
+        // forward: from the start, once the slide has slid in; back from the next slide: the outcome
+        if (dir < 0) seek(END, CracktroDeck.now());
+        else seek(0, CracktroDeck.now() + 600);
+      },
+      steps() {
+        const e = Math.max(0, CracktroDeck.now() - s0);
+        return [B.filter(b => b <= e + 300).length - 1, B.length - 1];
+      },
+      describe: step => DESC[step],
+      onNext() {
+        const now = CracktroDeck.now(),
+          e = Math.max(0, now - s0),
+          next = B.find(b => b > e + 300);
+        if (next === undefined) return false;
+        seek(next, now);
+        return true;
+      },
+      onPrev() {
+        const now = CracktroDeck.now(),
+          e = now - s0;
+        let k = B.length - 1;
+        while (k > 0 && B[k] > e) k--;
+        // back to the start of this beat, or to the previous beat when this one has only just begun
+        const to = e - B[k] > 1500 ? B[k] : B[k - 1];
+        if (to === undefined) return false;
+        seek(to, now);
+        return true;
+      },
+      still() {
+        seek(END, CracktroDeck.now());
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
+        const e = t - s0;
+        // with motion off, or once the last allowed loop has played, the story rests on its final frame
+        if (e < LOOP || CracktroDeck.reducedMotion() || loops + 1 >= CracktroDeck.animationLoops()) {
+          render(e, false);
+          return;
         }
-        const ph = k => (u - P[k][0]) / P[k][1];
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        dot.style.opacity = 0;
-        // scan the history, column by column
-        const s = Math.min(1, Math.max(0, ph("SCAN")));
-        if (u >= P.SCAN[0]) {
-          const n = s * 34;
-          svg.querySelectorAll("#dtoHist .ao-bar:not(.seen)").forEach(b => +b.dataset.j < n && b.classList.add("seen"));
-          if (s >= 1) svg.querySelectorAll("#dtoHist .mc-run").forEach(r => r.classList.add("seen"));
-          const k = Math.floor(s * 6);
-          once("scan" + k, () => sfx.pop(k));
-        }
-        // the repeated prefix lights up in every run
-        if (u >= P.MINE[0])
-          once("mine", () => {
-            svg.querySelectorAll(".fx.t").forEach(b => b.classList.replace("t", "f"));
-            $("dtoBand").classList.add("on");
-            sfx.key();
-          });
-        // audit names it
-        if (u >= P.AUDIT[0]) {
-          $("dtoAudit").classList.add("on");
-          const f = ph("AUDIT"),
-            rows = [...svg.querySelectorAll("#dtoAudit .mc-find")];
-          rows.forEach((r, i) => {
-            if (f >= (i + 0.2) / rows.length && !r.classList.contains("seen")) {
-              r.classList.add("seen");
-              sfx.pop(3 + i);
-            }
-          });
-          once("plan", () => {
-            $("dtoWf").classList.add("on");
-            PLAN.forEach(([, det], i) => det && $("dtoP" + i).classList.add("hot"));
-          });
-        }
-        if (u >= P.W0[0] && u < P.MOVE[0]) wire("dtoW0", ph("W0"));
-        // the repeated calls leave the agentic plan for steps:
-        if (u >= P.MOVE[0])
-          once("move", () => {
-            $("dtoLane1").classList.add("on");
-            $("dtoDet").classList.add("on");
-            $("dtoAg").classList.add("on");
-            PLAN.forEach((_, i) => $("dtoP" + i).classList.remove("hot"));
-            place(true);
-            dial.querySelector("#dtoGhost").classList.add("on");
-            sfx.compile();
-          });
-        // the dial swings from all agentic toward deterministic as the next run settles
-        if (u >= P.MOVE[0]) setDial(AG0 - (AG0 - AG1) * ease(Math.min(1, (u - P.MOVE[0]) / (P.RES[0] + P.RES[1] - P.MOVE[0]))));
-        if (u >= P.W1[0] && u < P.RES[0]) wire("dtoW1", ph("W1"));
-        if (u >= P.RES[0]) {
-          once("res", () => {
-            $("dtoLane2").classList.add("on");
-            $("dtoRes").classList.add("on");
-            $("dtoAfter").setAttribute("width", Math.round((BW * 118) / 412));
-            sfx.pop(7);
-          });
-          const f = Math.min(1, ph("RES"));
-          $("dtoAfterV").textContent = `${Math.round(412 - (412 - 118) * ease(f))}k`;
-          $("dtoTurns").textContent = f >= 1 ? "34 → 10" : `${Math.round(34 - 24 * ease(f))}`;
-          if (f >= 1) once("big", () => $("dtoBig").classList.add("on"));
+        if (!fadeAt) {
+          fadeAt = t;
+          sec.classList.add("dto-out");
+        } else if (t - fadeAt > 450) {
+          loops++;
+          seek(0, t + 400);
         }
       },
-      el: h(
-        "section",
-        { class: "slide dto" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agentic → deterministic · mined from run history"), h("h2", {}, letters("Deterministic"), letters("Ops", "l-grad"))),
-        dial,
-        evb,
-        svg
-      ),
+      el: sec,
     });
   }
 
