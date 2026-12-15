@@ -1778,15 +1778,17 @@ if (require.main === module) {
   });
 }
 
-/** @param {() => string} [runDockerInfo] */
-function isRootlessDockerDaemon(runDockerInfo) {
+/** @param {((dockerHost: string) => string) | undefined} [runDockerInfo] */
+function isRootlessDockerDaemon(runDockerInfo, dockerHost = process.env.DOCKER_HOST || "unix:///var/run/docker.sock") {
   try {
     const output = runDockerInfo
-      ? runDockerInfo()
-      : execFileSync("docker", ["info", "--format", "{{json .SecurityOptions}}"], { encoding: "utf8", timeout: CONTAINER_STATUS_TIMEOUT_MS, maxBuffer: 64 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+      ? runDockerInfo(dockerHost)
+      : execFileSync("docker", ["--host", dockerHost, "info", "--format", "{{json .SecurityOptions}}"], { encoding: "utf8", timeout: CONTAINER_STATUS_TIMEOUT_MS, maxBuffer: 64 * 1024, stdio: ["ignore", "pipe", "pipe"] });
     const options = JSON.parse(output);
     return Array.isArray(options) && options.some(option => typeof option === "string" && option.split(",", 1)[0] === "name=rootless");
-  } catch {
+  } catch (err) {
+    const errorCode = err && typeof err === "object" && "code" in err && typeof err.code === "string" && /^[A-Z0-9_]{1,64}$/.test(err.code) ? ` (${err.code})` : "";
+    core.warning(`Docker daemon mode detection failed${errorCode}; assuming rootful Docker behavior.`);
     return false;
   }
 }
@@ -1820,7 +1822,7 @@ function applyBuiltinMCPRunnerIdentity(config, uid = process.geteuid?.(), gid = 
       throw codedError(`Invalid ${name} container environment`, ERR_CONFIG);
     }
     // Rootless Docker maps container root to the daemon's host user.
-    const identityArgs = rootless ? ["--user", "0:0", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"] : ["--user", `${uid}:${gid}`];
+    const identityArgs = ["--user", rootless ? "0:0" : `${uid}:${gid}`, "--cap-drop", "ALL", "--security-opt", "no-new-privileges"];
     Object.assign(server, {
       ...(hasExplicitUser ? {} : { args: [...args, ...identityArgs] }),
       // Use a writable, container-local home without exposing the host home.
