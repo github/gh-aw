@@ -262,10 +262,7 @@ function readPatches(dir, warn, expandBundles) {
     if (!file.path || file.error) unreadable.push(`${JSON.stringify(path.join(dir, name))} (could not be read)`);
     else {
       if (expandBundles && name.endsWith(".bundle")) {
-        if (++attempts > 4) {
-          unreadable.push(`${JSON.stringify(name)} (four-bundle preparation limit)`);
-          continue;
-        }
+        if (++attempts > 4) throw new Error("Cannot inspect all Git bundles: four-bundle preparation limit exceeded");
         try {
           bundleDiffs.push({ path: file.path, diff: bundleReader.readBundleDiff(file.path) });
         } catch (error) {

@@ -11,25 +11,37 @@ const oid = /^[a-f0-9]{40}$/;
 
 class MissingBundlePrerequisiteError extends Error {}
 
+/** @param {string} dir */
+function realpathIfPresent(dir) {
+  try {
+    return fs.realpathSync(dir);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 // Only compiler-selected checkouts are searched. The bundled detector runs before
 // the engine's workspace is redirected to its private result directory.
 function checkoutObjectDirectories(workspace) {
-  if (!workspace) throw new MissingBundlePrerequisiteError("Cannot inspect incremental bundle: no local base checkout");
-  const root = fs.realpathSync(workspace);
+  const root = workspace && realpathIfPresent(workspace);
+  if (!root) throw new MissingBundlePrerequisiteError("Cannot inspect incremental bundle: no local base checkout");
   const paths = process.env.GH_AW_DETECTION_CHECKOUT_PATHS === undefined ? ["."] : JSON.parse(process.env.GH_AW_DETECTION_CHECKOUT_PATHS);
   if (!Array.isArray(paths)) throw new Error("Invalid detection checkout paths");
-  return [
-    ...new Set(
-      paths.map(relative => {
-        if (typeof relative !== "string" || path.isAbsolute(relative) || relative.includes("\\") || relative.split("/").includes("..")) throw new Error("Invalid detection checkout path");
-        const dir = path.resolve(root, relative);
-        if (dir !== root && !dir.startsWith(root + path.sep)) throw new Error("Detection checkout escapes workspace");
-        const objects = path.join(dir, ".git", "objects");
-        if (fs.realpathSync(objects) !== objects || /[\r\n]/.test(objects) || fs.existsSync(path.join(objects, "info/alternates"))) throw new Error("Unsupported local object directory");
-        return objects;
-      })
-    ),
-  ];
+  const dirs = new Set();
+  for (const relative of paths) {
+    if (typeof relative !== "string" || path.isAbsolute(relative) || relative.includes("\\") || relative.split("/").includes("..")) throw new Error("Invalid detection checkout path");
+    const dir = path.resolve(root, relative);
+    if (dir !== root && !dir.startsWith(root + path.sep)) throw new Error("Detection checkout escapes workspace");
+    const objects = path.join(dir, ".git", "objects");
+    if (/[\r\n]/.test(objects)) throw new Error("Unsupported local object directory");
+    const resolved = realpathIfPresent(objects);
+    if (resolved === null) continue;
+    if (resolved !== objects || fs.existsSync(path.join(objects, "info/alternates"))) throw new Error("Unsupported local object directory");
+    dirs.add(objects);
+  }
+  if (!dirs.size) throw new MissingBundlePrerequisiteError("Cannot inspect incremental bundle: no local base checkout");
+  return [...dirs];
 }
 
 function readBundleDiff(file, workspace = process.env.GITHUB_WORKSPACE) {
@@ -74,13 +86,7 @@ function readBundleDiff(file, workspace = process.env.GITHUB_WORKSPACE) {
     git(["init", "--bare", "--quiet", "--template="]);
     if (bases.size) {
       // Git reads prerequisites from this store; it writes new objects only into the disposable repo.
-      let objects;
-      try {
-        objects = checkoutObjectDirectories(workspace);
-      } catch (error) {
-        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
-        throw new MissingBundlePrerequisiteError("Cannot inspect incremental bundle: replayed checkout is missing", { cause: error });
-      }
+      const objects = checkoutObjectDirectories(workspace);
       fs.writeFileSync(path.join(repo, "objects/info/alternates"), objects.join("\n") + "\n", { flag: "wx" });
       // Diagnose unavailable bases before importing the pack; never fetch here.
       const queries = [...bases].map(base => `${base}^{commit}`);
