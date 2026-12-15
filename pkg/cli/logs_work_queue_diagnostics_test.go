@@ -23,7 +23,7 @@ func TestWorkQueueCapturedDiagnostics(t *testing.T) {
 	replay, err := replayCurrentWorkQueueSnapshot(t.Context(), data, "", nil)
 	require.NoError(t, err)
 	envelope, state := replay.Envelope, replay.State
-	before := string(state.Canonical)
+	before := workQueueSerialized(t, state)
 	snapshot, err := parseWorkQueueSnapshot(data)
 	require.NoError(t, err)
 	diagnostics := snapshot.Current.Diagnostics
@@ -57,7 +57,7 @@ func TestWorkQueueCapturedDiagnostics(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(serialized), "private-task-content")
 	capturedWorkQueueDiagnostics(state, envelope)
-	after := string(state.Canonical)
+	after := workQueueSerialized(t, state)
 	assert.Equal(t, before, after, "diagnostics must not modify the captured projection")
 }
 

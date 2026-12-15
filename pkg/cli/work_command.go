@@ -170,7 +170,11 @@ func workReplayCommand() *cobra.Command {
 			if len(lines) == 0 {
 				lines = []string{"No Work"}
 			}
-			return workPrint(cmd, workQueueProjectionJSON(projection), strings.Join(lines, "\n"))
+			report, err := workQueueProjectionJSON(projection)
+			if err != nil {
+				return err
+			}
+			return workPrint(cmd, report, strings.Join(lines, "\n"))
 		},
 	}
 	cmd.Flags().Int64("run-id", 0, "Replay the activation snapshot from this exact Actions run (read only)")
@@ -183,8 +187,12 @@ func workReplayCommand() *cobra.Command {
 }
 
 // workQueueProjectionJSON is the canonical projection (the checkpoint state format) plus stats.
-func workQueueProjectionJSON(state workqueue.Projection) any {
-	return map[string]any{"projection": state.Canonical, "stats": state.Stats}
+func workQueueProjectionJSON(state workqueue.Projection) (any, error) {
+	projection, err := workqueue.SerializeProjection(state)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"projection": json.RawMessage(projection), "stats": state.Stats}, nil
 }
 
 func workStatsCommand() *cobra.Command {
