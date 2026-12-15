@@ -72,16 +72,16 @@ test("save: snapshots core folders, hidden resources, and root files; skips abse
   names.forEach(name => f.write(name));
   f.run("save", { env: { GH_AW_NODE: null } });
   names.forEach(name => f.write(name, "untrusted"));
-  f.run("restore");
+  f.run("restore", { env: { GH_AW_NODE: null } });
   names.forEach(name => assert.equal(f.read(name), "trusted"));
   assert.equal(f.exists(".gemini"), false);
 });
 
-test("save: uses the setup-provided Node when PATH has no node", t => {
+test("save: uses the setup-provided Node for save and restore when PATH has no node", t => {
   const f = fixture(t);
   const bin = path.join(f.root, "bin");
   fs.mkdirSync(bin);
-  for (const command of ["bash", "mkdir", "rm", "tar"]) {
+  for (const command of ["bash", "cp", "mkdir", "rm", "tar"]) {
     const lookup = spawnSync("bash", ["-c", 'type -P "$1"', "bash", command], { encoding: "utf8" });
     assert.equal(lookup.status, 0, `Could not find ${command}`);
     fs.symlinkSync(lookup.stdout.trim(), path.join(bin, command));
@@ -89,7 +89,7 @@ test("save: uses the setup-provided Node when PATH has no node", t => {
   f.write("AGENTS.md", "trusted snapshot content");
   f.run("save", { env: { PATH: bin, GH_AW_NODE: process.execPath } });
   f.write("AGENTS.md", "checkout content");
-  f.run("restore");
+  f.run("restore", { env: { PATH: bin, GH_AW_NODE: process.execPath } });
   assert.equal(f.read("AGENTS.md"), "trusted snapshot content");
 });
 
