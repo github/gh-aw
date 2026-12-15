@@ -222,7 +222,9 @@ func TestRequestContinuationAgentConfigCarriesRouteOnly(t *testing.T) {
 }
 
 func TestWorkQueueDispatcherRebindsApprovalReads(t *testing.T) {
-	dir := t.TempDir()
+	root := t.TempDir()
+	dir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
 	path := filepath.Join(dir, "dispatcher.md")
 	writeContinuationWorkflow(t, dir, "dispatcher.md", "---\non: workflow_dispatch\nengine: claude\ntools:\n  work-queue: true\nsafe-outputs:\n  report-incomplete:\n    create-issue: false\n  dispatch-workflow:\n    workflows: [worker]\n---\nDispatch.\n")
 	writeWorker := func(route string) {
@@ -230,6 +232,7 @@ func TestWorkQueueDispatcherRebindsApprovalReads(t *testing.T) {
 	}
 	writeWorker("issue")
 	c := NewCompiler(WithNoEmit(true))
+	c.gitRoot = root
 	data, err := c.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	first, err := c.CompileToYAML(data, path)
