@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestParsedFrontmatterCaching(t *testing.T) {
+func TestParsedPullRequestTriggers(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "frontmatter-cache-test")
 
 	tests := []struct {
@@ -66,7 +66,6 @@ engine: copilot
 			require.NoError(t, err)
 			require.NotNil(t, workflowData)
 
-			assert.NotNil(t, workflowData.ParsedFrontmatter)
 			assert.Equal(t, tt.wantPR, workflowData.Triggers.hasPullRequest)
 		})
 	}

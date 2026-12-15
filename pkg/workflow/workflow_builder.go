@@ -72,6 +72,8 @@ func (c *Compiler) buildInitialWorkflowData(
 		Source:                    parsedFrontmatter.Source,
 		Redirect:                  parsedFrontmatter.Redirect,
 		TrackerID:                 parsedFrontmatter.TrackerID,
+		Labels:                    parsedFrontmatter.Labels,
+		Resources:                 parsedFrontmatter.Resources,
 		ImportedFiles:             importsResult.ImportedFiles,
 		ImportedMetadataDocuments: importsResult.MetadataDocuments,
 		routingHashImports:        importsResult.RoutingHashImports,
@@ -101,20 +103,24 @@ func (c *Compiler) buildInitialWorkflowData(
 		StrictMode:                c.strictMode,
 		AllowActionRefs:           c.allowActionRefs,
 		ValidateAWFConfig:         !c.skipValidation,
-		ParsedFrontmatter:         toolsResult.parsedFrontmatter,
 		ActionMode:                c.actionMode,
+
+		ThreatDetectionSuppressions: parsedFrontmatter.ThreatDetectionSuppressions,
 		Slices: FeatureSlices{
 			WorkflowPolicy: policy,
 			Network:        engineSetup.networkSlice,
 			Sandbox:        resolvedSandbox,
 			Runner:         runnerCfg,
-			LSP:            toolsResult.lsp,
 			Enclaves:       enclavesCfg,
 			ModelPolicy:    engineSetup.modelPolicy,
 			Budgets:        engineSetup.budgetsSlice,
 			WorkQueue:      workQueueCfg,
 			Runtimes:       toolsResult.runtimes,
 		},
+	}
+
+	if timeout := parsedFrontmatter.TimeoutMinutes; timeout != nil && *timeout != "" {
+		workflowData.TimeoutMinutes = "timeout-minutes: " + timeout.String()
 	}
 
 	if !hasExplicitConcurrencyGroup(result.Frontmatter) {
@@ -141,6 +147,7 @@ func buildEffectiveTools(result *toolsProcessingResult) *ToolsConfig {
 		delete(tools, name)
 	}
 	config := NewTools(tools)
+	config.LSP = result.lsp
 	// A custom MCP server can shadow a feature name without being owned by that feature.
 	for _, name := range sliceTools {
 		if server, ok := result.tools[name].(map[string]any); ok {

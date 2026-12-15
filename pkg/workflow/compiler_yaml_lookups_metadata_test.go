@@ -183,13 +183,12 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		explicitPath := filepath.Join(dir, "explicit.md")
 		require.NoError(t, os.WriteFile(explicitPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		explicitData := &WorkflowData{
-			Name:              "explicit",
-			Triggers:          TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
-			EngineConfig:      &EngineConfig{ID: "copilot"},
-			RunsOn:            "runs-on:\n  - self-hosted\n  - linux",
-			ParsedFrontmatter: &FrontmatterConfig{},
-			RawMarkdown:       "Test.\n",
-			FrontmatterYAML:   "on: workflow_dispatch",
+			Name:            "explicit",
+			Triggers:        TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+			EngineConfig:    &EngineConfig{ID: "copilot"},
+			RunsOn:          "runs-on:\n  - self-hosted\n  - linux",
+			RawMarkdown:     "Test.\n",
+			FrontmatterYAML: "on: workflow_dispatch",
 		}
 		require.NoError(t, NewCompiler().CompileWorkflowData(explicitData, explicitPath))
 		assert.Equal(t, `["self-hosted","linux"]`, explicitData.AgentImageRunner)
@@ -212,12 +211,11 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		defaultPath := filepath.Join(dir, "default.md")
 		require.NoError(t, os.WriteFile(defaultPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		defaultData := &WorkflowData{
-			Name:              "default",
-			Triggers:          TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
-			EngineConfig:      &EngineConfig{ID: "copilot"},
-			ParsedFrontmatter: &FrontmatterConfig{},
-			RawMarkdown:       "Test.\n",
-			FrontmatterYAML:   "on: workflow_dispatch",
+			Name:            "default",
+			Triggers:        TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+			EngineConfig:    &EngineConfig{ID: "copilot"},
+			RawMarkdown:     "Test.\n",
+			FrontmatterYAML: "on: workflow_dispatch",
 		}
 		require.NoError(t, NewCompiler().CompileWorkflowData(defaultData, defaultPath))
 		assert.Empty(t, defaultData.AgentImageRunner)

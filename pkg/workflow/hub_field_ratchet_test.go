@@ -30,6 +30,9 @@ var authoredWorkflowFields = map[string]struct{ domain, keys string }{
 	"Description":                 {"identity", "description"},
 	"Intent":                      {"identity", "intent"},
 	"TrackerID":                   {"identity", "tracker-id"},
+	"Labels":                      {"identity", "labels"},
+	"Resources":                   {"source", "resources"},
+	"ThreatDetectionSuppressions": {"policy", "threat-detection-suppress"},
 	"Source":                      {"source", "source"},
 	"Redirect":                    {"source", "redirect"},
 	"Triggers":                    {"actions", "on"},
@@ -53,7 +56,7 @@ var authoredWorkflowFields = map[string]struct{ domain, keys string }{
 	"Cache":                       {"actions", "cache"},
 	"SafeOutputs":                 {"policy", "safe-outputs"},
 	"Connectors":                  {"execution", "connectors"},
-	"Tools":                       {"execution", "tools mcp-servers"},
+	"Tools":                       {"execution", "tools mcp-servers tools.lsp lsp"},
 	"ToolsTimeout":                {"execution", "tools.timeout"},
 	"ToolsStartupTimeout":         {"execution", "tools.startup-timeout"},
 	"Model":                       {"execution", "model"},
@@ -83,7 +86,6 @@ var authoredWorkflowFields = map[string]struct{ domain, keys string }{
 	"Slices.MCPScripts":            {"execution", "mcp-scripts"},
 	"Slices.Network":               {"execution", "network"},
 	"Slices.Runner":                {"execution", "runner"},
-	"Slices.LSP":                   {"execution", "tools.lsp lsp"},
 	"Slices.Enclaves":              {"execution", "enclaves"},
 	"Slices.ModelPolicy":           {"execution", "models model-routing"},
 	"Slices.Budgets":               {"execution", "max-turns max-runs max-ai-credits max-turn-cache-misses max-tool-denials max-tool-calls"},
@@ -113,7 +115,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		},
 		"run": {
 			"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
-			"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars", "ParsedFrontmatter",
+			"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
 		},
 		"result": {"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures"},
 	}
@@ -144,7 +146,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
 		"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
 		"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
-		"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars", "ParsedFrontmatter",
+		"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
 		"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures",
 	}
 	remaining := slices.DeleteFunc(baseline, func(name string) bool { return !slices.Contains(fields, name) })

@@ -173,10 +173,7 @@ func (c *Compiler) releaseCheckTime() time.Time {
 	return time.Now()
 }
 
-func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSource bool) engineReleaseMetadata {
-	if c.verifyAuthorization || stringSource {
-		return engineReleaseMetadata{err: errors.New("metadata lookup is unavailable during offline or editor compilation")}
-	}
+func (c *Compiler) ensureEngineReleaseCache() *engineReleaseCache {
 	cache := c.engineReleaseCache
 	if cache == nil {
 		cache = sharedEngineReleaseCache
@@ -185,6 +182,14 @@ func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSourc
 		}
 		c.engineReleaseCache = cache
 	}
+	return cache
+}
+
+func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSource bool) engineReleaseMetadata {
+	if c.verifyAuthorization || stringSource {
+		return engineReleaseMetadata{err: errors.New("metadata lookup is unavailable during offline or editor compilation")}
+	}
+	cache := c.ensureEngineReleaseCache()
 	key := target.endpoint + "@" + target.version
 	ctx := c.requestContext()
 	// A canceled caller may reuse its Compiler before the fetch unwinds.
@@ -245,6 +250,12 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 	}
 	if !c.engineReleaseWarnings[key] {
 		c.engineReleaseWarnings[key] = true
+		if c.worker != nil {
+			c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+				parent.warnEngineReleaseCooldown(target, markdownPath, cause)
+			})
+			return
+		}
 		c.engineReleaseDetails = append(c.engineReleaseDetails, EngineReleaseMetadataWarning{
 			Workflow: markdownPath, Engine: target.id, Version: target.version,
 			MetadataURL: target.endpoint, Reason: cause.Error(),

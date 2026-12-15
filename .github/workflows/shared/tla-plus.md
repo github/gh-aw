@@ -15,7 +15,7 @@ steps:
       cp "$GITHUB_WORKSPACE/actions/setup/sh/release_integrity.sh" "$trusted/actions/setup/sh/"
       printf '%s  %s\n' \
         15317bc27032f3c8160cb47fb77084683e21e3c37680db90b9bb2e57adea16e2 "$trusted/.github/scripts/install_tla_runtime.sh" \
-        170007a75c2af2b2ce1c63a4b8436e8361fe64249aa81da80e7ddfeeb7aa73aa "$trusted/actions/setup/sh/release_integrity.sh" | sha256sum --check --strict
+        cebf67e59d968628e593c4ea1064b01928202109a0d1ab45a789a4042918b87a "$trusted/actions/setup/sh/release_integrity.sh" | sha256sum --check --strict
       bash "$trusted/.github/scripts/install_tla_runtime.sh" /tmp/gh-aw/agent/tla-tools
       # runner-guard:ignore RGS-018 -- Default-branch installer and integrity helper are SHA-256 verified before execution.
 ---

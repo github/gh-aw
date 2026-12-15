@@ -88,8 +88,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			name: "LSP MCP tools enable SDK MCP capability",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{CopilotSDK: true},
-				Tools:        NewTools(map[string]any{}),
-				Slices:       FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
+				Tools:        &ToolsConfig{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 			},
 			args: []string{
 				"--allow-tool", "lsp(list_symbols)",

@@ -223,7 +223,6 @@ func assertDryRunTelemetryOptOuts(t *testing.T, env map[string]any, requireAll b
 func TestDryRunTelemetryConfiguration(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{},
 		Slices: FeatureSlices{Observability: observability.Resolved{
 			State:                  observability.StateConfigured,
 			Endpoints:              []observability.ResolvedEndpoint{{URL: "https://traces.example.com", Headers: "Authorization=private"}},
@@ -281,7 +280,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 func TestPrepareDryRunWorkflowDataInvalidEnv(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.SetDryRun(true)
-	data := &WorkflowData{Env: "env: [invalid\n", ParsedFrontmatter: &FrontmatterConfig{}}
+	data := &WorkflowData{Env: "env: [invalid\n"}
 	result, err := compiler.prepareDryRunWorkflowData(data)
 	require.ErrorContains(t, err, "cannot remove dry-run telemetry")
 	assert.Nil(t, result)

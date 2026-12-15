@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/types"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 )
 
 var toolsTypesLog = logger.New("workflow:tools_types")
@@ -81,9 +82,12 @@ type ToolsConfig struct {
 	CommentMemory    *CommentMemoryToolConfig    `yaml:"comment-memory,omitempty"`
 	RepoMemory       *RepoMemoryToolConfig       `yaml:"repo-memory,omitempty"`
 	Ledger           *LedgerToolConfig           `yaml:"ledger,omitempty"`
-	LSP              *LSPToolConfig              `yaml:"lsp,omitempty" json:"lsp,omitempty"`
+	LSPDeclaration   *LSPToolConfig              `yaml:"lsp,omitempty" json:"lsp,omitempty"`
 	Timeout          *TemplatableInt32           `yaml:"timeout,omitempty"`
 	StartupTimeout   *TemplatableInt32           `yaml:"startup-timeout,omitempty"`
+
+	// Resolved settings are not tool declarations. A custom MCP server can also be named "lsp".
+	LSP lsp.Resolved `yaml:"-" json:"-"`
 
 	// Custom MCP tools (anything not in the above list)
 	Custom map[string]MCPServerConfig `yaml:",inline"`
@@ -310,8 +314,8 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 			result["agentic-workflows"] = map[string]any{"allow-write-tools": true}
 		}
 	}
-	if t.LSP != nil {
-		result["lsp"] = t.LSP
+	if t.LSPDeclaration != nil {
+		result["lsp"] = t.LSPDeclaration
 	}
 	if t.CacheMemory != nil {
 		result["cache-memory"] = deepCopyAny(t.CacheMemory.Raw)

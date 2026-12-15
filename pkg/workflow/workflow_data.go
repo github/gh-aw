@@ -37,6 +37,8 @@ type WorkflowData struct {
 	Source                        string            // optional source field (owner/repo@ref/path) rendered as comment in lock file
 	Redirect                      string            // optional redirect field describing a moved workflow location
 	TrackerID                     string            // optional tracker identifier for created assets (min 8 chars, alphanumeric + hyphens/underscores)
+	Labels                        []string          // Workflow categories, not labels applied by safe outputs
+	Resources                     []string          // Additional files fetched alongside the workflow
 	ImportedFiles                 []string          // list of files imported via imports field (rendered as comment in lock file)
 	ResolvedDependencyFiles       []string          // canonical local dependency paths captured during protected verification
 	ImportedMetadataDocuments     map[string]string // compiler-resolved raw imports for JSON metadata generation
@@ -79,26 +81,26 @@ type WorkflowData struct {
 	EngineConfig                  *EngineConfig   // Extended engine configuration
 	sandboxedRunStepSections      map[string]bool // Step sections containing run steps sandboxed by step-level network/sandbox
 	sandboxedRunStepCounter       int
-	engineDefinition              *EngineDefinition               // Per-workflow metadata, retained across batch compiler registry resets
-	webFetchFallback              bool                            // Resolved engine preference for MCP detection and manifest generation
-	AgentFile                     string                          // Path to custom agent file (from imports)
-	AgentImportSpec               string                          // Original import specification for agent file (e.g., "owner/repo/path@ref")
-	RepositoryImports             []string                        // Repository-only imports (format: "owner/repo@ref") for .github folder merging
-	Slices                        FeatureSlices                   // resolved per-feature slice configurations
-	Jobs                          map[string]any                  // custom job configurations with dependencies
-	AgentJobNeeds                 []string                        // resolved direct dependencies of the agent job
-	Cache                         string                          // cache configuration
-	NeedsTextOutput               bool                            // whether the workflow uses ${{ needs.task.outputs.text }}
-	SafeOutputs                   *SafeOutputsConfig              // output configuration for automatic output routes
-	SafeOutputsInputEnvVars       map[string]string               // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
-	ToolsTimeout                  string                          // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
-	ToolsStartupTimeout           string                          // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
-	DockerImages                  []string                        // container images collected at compile time (pinned refs when pins are cached)
-	DockerImagePins               []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
-	StrictMode                    bool                            // strict mode for action pinning
-	AllowActionRefs               bool                            // if true, unresolved action refs are warnings instead of errors
-	ValidateAWFConfig             bool                            // if true, validate generated AWF config JSON against schema (set by --validate)
-	ParsedFrontmatter             *FrontmatterConfig              // parsed typed frontmatter configuration (always populated after parsing)
+	engineDefinition              *EngineDefinition       // Per-workflow metadata, retained across batch compiler registry resets
+	webFetchFallback              bool                    // Resolved engine preference for MCP detection and manifest generation
+	AgentFile                     string                  // Path to custom agent file (from imports)
+	AgentImportSpec               string                  // Original import specification for agent file (e.g., "owner/repo/path@ref")
+	RepositoryImports             []string                // Repository-only imports (format: "owner/repo@ref") for .github folder merging
+	Slices                        FeatureSlices           // resolved per-feature slice configurations
+	Jobs                          map[string]any          // custom job configurations with dependencies
+	AgentJobNeeds                 []string                // resolved direct dependencies of the agent job
+	Cache                         string                  // cache configuration
+	NeedsTextOutput               bool                    // whether the workflow uses ${{ needs.task.outputs.text }}
+	SafeOutputs                   *SafeOutputsConfig      // output configuration for automatic output routes
+	SafeOutputsInputEnvVars       map[string]string       // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
+	ToolsTimeout                  string                  // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
+	ToolsStartupTimeout           string                  // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
+	DockerImages                  []string                // container images collected at compile time (pinned refs when pins are cached)
+	DockerImagePins               []GHAWManifestContainer // full container pin info (image, digest, pinned_image) for manifest
+	StrictMode                    bool                    // strict mode for action pinning
+	AllowActionRefs               bool                    // if true, unresolved action refs are warnings instead of errors
+	ValidateAWFConfig             bool                    // if true, validate generated AWF config JSON against schema (set by --validate)
+	ThreatDetectionSuppressions   []ThreatDetectionSuppression
 	ActionMode                    ActionMode                      // action mode for workflow compilation (dev, release, script)
 	stringSource                  bool                            // true when parsed via ParseWorkflowString so compile applies inline prompts and offline release behavior without mutating shared Compiler state
 	parseActionResolutionFailures []GHAWManifestResolutionFailure // immutable parse-time action pin failures recorded while pinning authored steps; never mutated during compile
@@ -158,6 +160,7 @@ func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
 		AllowActionRefs:   d.AllowActionRefs,
 		GHES:              d.GHES,
 		Warnings:          warnings,
+		EmitWarning:       pins.emitWarning,
 		Mappings:          d.ActionPinMappings,
 		SourceVersions:    d.ActionPinSourceVersions,
 		ContainerMappings: d.ContainerPinMappings,

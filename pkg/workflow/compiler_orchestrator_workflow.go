@@ -386,6 +386,7 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	// compilation resolve the implicit model-routing default identically.
 	c.applyDefaultModelRouting(ctx)
 	c.applyAutoModelRouting(ctx)
+	c.applySizeAliasRouting(ctx.workflowData)
 	c.applyDynamicModelRouting(ctx)
 	if err := c.applyAdaptiveRouting(ctx); err != nil {
 		return err

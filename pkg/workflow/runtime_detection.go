@@ -104,12 +104,13 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 	// "node" for npm-based servers). Feeding these through the runtime manager ensures
 	// the runtime is set up via a properly SHA-pinned setup action rather than
 	// relying on whatever version happens to be pre-installed on the runner.
-	detectFromLSPServers(workflowData.Slices.LSP.AgentServers, requirements)
-	if workflowData.Slices.LSP.MCPEnabled() {
+	settings := &workflowData.effectiveTools().LSP
+	detectFromLSPServers(settings.AgentServers, requirements)
+	if settings.MCPEnabled() {
 		if nodeRuntime := findRuntimeByID("node"); nodeRuntime != nil {
 			updateRequiredRuntime(nodeRuntime, string(constants.DefaultNodeVersion), requirements)
 		}
-		for _, name := range workflowData.Slices.LSP.MCPBackends {
+		for _, name := range settings.MCPBackends {
 			backend := lspMCPBackends[name]
 			if backend.RuntimeID == "" {
 				continue

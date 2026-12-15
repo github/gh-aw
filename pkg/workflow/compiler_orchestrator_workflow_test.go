@@ -161,16 +161,14 @@ func TestBuildInitialWorkflowData_EmptyFields(t *testing.T) {
 	assert.NotNil(t, workflowData)
 	assert.Empty(t, workflowData.Name)
 	assert.Empty(t, workflowData.Description)
+	assert.Empty(t, workflowData.TimeoutMinutes)
 	assert.Empty(t, workflowData.ImportedFiles)
 }
 
 // TestExtractYAMLSections_AllSections tests extraction of all YAML sections
 func TestExtractYAMLSections_AllSections(t *testing.T) {
 	compiler := NewCompiler()
-	timeout30 := TemplatableInt32("30")
-	workflowData := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &timeout30},
-	}
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"on": map[string]any{
@@ -189,14 +187,13 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 			"group":              "ci-${{ github.ref }}",
 			"cancel-in-progress": true,
 		},
-		"run-name":        "Test Run ${{ github.run_id }}",
-		"env":             map[string]any{"NODE_ENV": "production"},
-		"features":        map[string]any{"mcp-scripts": true},
-		"if":              "github.event_name == 'push'",
-		"timeout-minutes": 30,
-		"runs-on":         "ubuntu-latest",
-		"environment":     "production",
-		"container":       "node:18",
+		"run-name":    "Test Run ${{ github.run_id }}",
+		"env":         map[string]any{"NODE_ENV": "production"},
+		"features":    map[string]any{"mcp-scripts": true},
+		"if":          "github.event_name == 'push'",
+		"runs-on":     "ubuntu-latest",
+		"environment": "production",
+		"container":   "node:18",
 		"cache": []any{
 			map[string]any{
 				"key":  "${{ runner.os }}-node",
@@ -220,8 +217,6 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 	assert.Contains(t, workflowData.Env, "NODE_ENV")
 	assert.NotEmpty(t, workflowData.If)
 	assert.Contains(t, workflowData.If, "github.event_name")
-	assert.NotEmpty(t, workflowData.TimeoutMinutes)
-	assert.Contains(t, workflowData.TimeoutMinutes, "30")
 	assert.NotEmpty(t, workflowData.RunsOn)
 	assert.Contains(t, workflowData.RunsOn, "ubuntu-latest")
 	assert.NotEmpty(t, workflowData.Environment)
@@ -235,7 +230,7 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 // TestExtractYAMLSections_MissingSections tests extraction when sections are missing
 func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	compiler := NewCompiler()
-	workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
+	workflowData := &WorkflowData{}
 
 	// Empty frontmatter
 	frontmatter := map[string]any{}
@@ -249,7 +244,6 @@ func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	assert.Empty(t, workflowData.RunName)
 	assert.Empty(t, workflowData.Env)
 	assert.Empty(t, workflowData.If)
-	assert.Empty(t, workflowData.TimeoutMinutes)
 	assert.Empty(t, workflowData.RunsOn)
 	assert.Empty(t, workflowData.Environment)
 	assert.Empty(t, workflowData.Container)
@@ -283,7 +277,7 @@ func TestExtractYAMLSections_EmptyRunsOnSlimTreatedAsUnset(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
+			workflowData := &WorkflowData{}
 			frontmatter := map[string]any{
 				"runs-on-slim": tt.value,
 			}
@@ -335,7 +329,7 @@ func TestExtractYAMLSections_NonEmptyRunsOnSlimRenderedSnippet(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
+			workflowData := &WorkflowData{}
 			frontmatter := map[string]any{
 				"runs-on-slim": tt.value,
 			}
@@ -368,7 +362,7 @@ func TestValidateWorkflowEngineSettings_LSPRequiresCopilot(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "codex"},
-		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
+		Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"go": {
 				Command: "gopls",
 				Args:    []string{"serve"},
@@ -1759,8 +1753,7 @@ Test content with ${{ steps.sanitized.outputs.text }} usage.
 	// Verify data from YAML extraction phase
 	assert.NotEmpty(t, workflowData.Permissions)
 	assert.Contains(t, workflowData.Permissions.RenderToYAML(), "contents")
-	assert.NotEmpty(t, workflowData.TimeoutMinutes)
-	assert.Contains(t, workflowData.TimeoutMinutes, "45")
+	assert.Equal(t, "timeout-minutes: 45", workflowData.TimeoutMinutes)
 
 	// Verify WorkflowID was generated
 	assert.Equal(t, "phase-flow", workflowData.WorkflowID)
@@ -1979,8 +1972,7 @@ steps:
 // TestExtractYAMLSections_PartialSections tests extraction with only some sections present
 func TestExtractYAMLSections_PartialSections(t *testing.T) {
 	compiler := NewCompiler()
-	timeout30 := TemplatableInt32("30")
-	workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &timeout30}}
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"on": map[string]any{
@@ -1991,7 +1983,6 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 		"permissions": map[string]any{
 			"contents": "read",
 		},
-		"timeout-minutes": 30,
 		// Missing: network, concurrency, run-name, env, if, runs-on, environment, container, cache
 	}
 
@@ -2000,7 +1991,6 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 	// Verify present sections were extracted
 	assert.NotEmpty(t, workflowData.Triggers.YAML)
 	assert.NotEmpty(t, workflowData.Permissions)
-	assert.NotEmpty(t, workflowData.TimeoutMinutes)
 
 	// Verify missing sections are empty
 	assert.Empty(t, workflowData.Concurrency)
@@ -2372,7 +2362,7 @@ func TestExtractYAMLSections_ConcurrencyJobDiscriminator(t *testing.T) {
 	compiler := NewCompiler()
 
 	t.Run("job-discriminator is extracted and stored", func(t *testing.T) {
-		workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
+		workflowData := &WorkflowData{}
 		frontmatter := map[string]any{
 			"on": map[string]any{"workflow_dispatch": nil},
 			"concurrency": map[string]any{
@@ -2388,7 +2378,7 @@ func TestExtractYAMLSections_ConcurrencyJobDiscriminator(t *testing.T) {
 	})
 
 	t.Run("no job-discriminator leaves field empty", func(t *testing.T) {
-		workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
+		workflowData := &WorkflowData{}
 		frontmatter := map[string]any{
 			"on": map[string]any{"workflow_dispatch": nil},
 			"concurrency": map[string]any{

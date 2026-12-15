@@ -42,6 +42,10 @@ func RunGHContext(ctx context.Context, spinnerMessage string, args ...string) ([
 	return nil, errors.New("gh CLI not available in Wasm")
 }
 
+func (c *Compiler) runMetadataGH(message string, args ...string) ([]byte, error) {
+	return RunGHContext(c.requestContext(), message, args...)
+}
+
 func RunGHCombined(spinnerMessage string, args ...string) ([]byte, error) {
 	return nil, errors.New("gh CLI not available in Wasm")
 }
