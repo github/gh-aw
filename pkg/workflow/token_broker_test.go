@@ -31,8 +31,7 @@ func TestTokenBrokerExperimentalWarning(t *testing.T) {
 			for _, batchMode := range []bool{false, true} {
 				t.Run(map[bool]string{false: "single", true: "batch"}[batchMode], func(t *testing.T) {
 					enabled := tc.request || tc.task
-					compiler := NewCompiler()
-					compiler.SetBatchMode(batchMode)
+					compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 					var output bytes.Buffer
 					compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
 						Slices: FeatureSlices{
@@ -44,17 +43,17 @@ func TestTokenBrokerExperimentalWarning(t *testing.T) {
 					}, &output)
 
 					if enabled {
-						assert.Equal(t, 1, compiler.GetWarningCount())
+						assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 						if batchMode {
 							assert.Empty(t, output.String())
-							assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()[warning])
+							assert.Equal(t, 1, compiler.BatchReport().FeatureUsage[warning])
 						} else {
 							assert.Contains(t, output.String(), warning)
 						}
 					} else {
 						assert.Empty(t, output.String())
-						assert.Zero(t, compiler.GetWarningCount())
-						assert.Zero(t, compiler.GetExperimentalFeatureUsage()[warning])
+						assert.Zero(t, compiler.BatchReport().WarningCount)
+						assert.Zero(t, compiler.BatchReport().FeatureUsage[warning])
 					}
 				})
 			}

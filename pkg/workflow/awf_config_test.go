@@ -2089,7 +2089,7 @@ func TestBuildAWFConfigJSON_LocalhostOmitsIPv6Loopback(t *testing.T) {
 // TestBuildAWFConfigJSON_SchemaCompliance validates that BuildAWFConfigJSON always produces
 // JSON that conforms to the embedded AWF config schema. This test provides coverage for the
 // validateAWFConfigJSON path, which is triggered at compile time when --validate is used
-// (WorkflowData.ValidateAWFConfig == true). Running it unconditionally here ensures schema
+// (EngineRun.ValidateAWFConfig == true). Running it unconditionally here ensures schema
 // compliance is verified in CI without the per-compile performance cost.
 func TestAWFConfigSchemaMaxAiCredits(t *testing.T) {
 	t.Parallel()
@@ -2442,16 +2442,13 @@ func TestValidateAWFConfigJSON_RoutingEndpointsAndAdaptiveSummary(t *testing.T) 
 }
 
 // TestBuildAWFConfigJSON_ValidateFlag verifies that schema validation runs when
-// WorkflowData.ValidateAWFConfig is true (--validate mode) and is skipped otherwise.
+// EngineRun.ValidateAWFConfig is true (--validate mode) and is skipped otherwise.
 func TestBuildAWFConfigJSON_ValidateFlag(t *testing.T) {
 	t.Run("validation runs when ValidateAWFConfig is true", func(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig:      &EngineConfig{ID: "copilot"},
-				ValidateAWFConfig: true,
-			}),
+			Run:            newMainEngineRun(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}, actionPinServices{validateAWF: true}),
 		}
 		_, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err, "valid config with ValidateAWFConfig=true should not error")
@@ -2462,8 +2459,7 @@ func TestBuildAWFConfigJSON_ValidateFlag(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig:      &EngineConfig{ID: "copilot"},
-				ValidateAWFConfig: false,
+				EngineConfig: &EngineConfig{ID: "copilot"},
 			}),
 		}
 		_, err := BuildAWFConfigJSON(config)

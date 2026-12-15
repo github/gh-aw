@@ -17,7 +17,6 @@ import (
 func compileClaudeOverridesWorkflow(t *testing.T, frontmatter string) (string, string) {
 	t.Helper()
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	workflowPath := filepath.Join(t.TempDir(), "claude-overrides.md")
 	source := "---\non: workflow_dispatch\npermissions:\n  contents: read\n  copilot-requests: write\ncheckout: false\ntools:\n  github: false\n" +
 		frontmatter + "---\nCall noop once."

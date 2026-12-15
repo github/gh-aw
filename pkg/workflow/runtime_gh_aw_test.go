@@ -180,7 +180,7 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesWorkflowDataPin(t *testing.T)
 func TestGenerateAgenticWorkflowsInstallStepUsesCompilerActionCache(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	compiler := NewCompiler(WithVersion("v1.2.3"))
-	compiler.SetActionMode(ActionModeRelease)
+	compiler.actionMode = ActionModeRelease
 	require.True(t, compiler.GetSharedActionCache().Set("github/gh-aw-actions/setup-cli", "v1.2.3", sha))
 
 	var yaml strings.Builder

@@ -36,8 +36,7 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 				Slices:   FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tc.roles, Bots: []string{"trusted[bot]"}}},
 			}
 			data.Triggers.YAML = tc.on
-			compiler := NewCompiler()
-			compiler.SetDryRun(true)
+			compiler := NewFileCompiler(CompilerOptions{DryRun: true})
 			result, err := compiler.prepareDryRunWorkflowData(data)
 			require.NoError(t, err)
 			var compiled struct{ On map[string]any }
@@ -127,12 +126,10 @@ func TestDryRunCompiledWorkflowDispatchRoleGate(t *testing.T) {
 	path := filepath.Join(dir, "dispatch.md")
 	source := "---\non:\n  push: {}\n  roles: all\n  bots: [trusted-bot]\nengine: copilot\nstrict: false\npermissions:\n  contents: read\n---\nDiagnostic.\n"
 	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true})
 	var normal string
 	for _, dryRun := range []bool{false, true, false} {
-		compiler.SetDryRun(dryRun)
+		compiler.dryRun = dryRun
 		require.NoError(t, compiler.CompileWorkflow(path))
 		content, err := os.ReadFile(filepath.Join(dir, "dispatch.lock.yml"))
 		require.NoError(t, err)
@@ -171,11 +168,9 @@ permissions:
 Inspect completed runs.
 `
 	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true})
 	for _, dryRun := range []bool{false, true} {
-		compiler.SetDryRun(dryRun)
+		compiler.dryRun = dryRun
 		require.NoError(t, compiler.CompileWorkflow(path))
 		content, err := os.ReadFile(filepath.Join(dir, "hawk.lock.yml"))
 		require.NoError(t, err)

@@ -93,8 +93,8 @@ Review the pull request changes and provide feedback.
 	}
 
 	compiler := NewCompiler(WithNoEmit(true))
-	compiler.SetQuiet(true)
-	compiler.SetApprove(true)
+	compiler.quiet = true
+	compiler.approve = true
 
 	// Warm up: run once before timing to prime one-time caches (schema compilation, etc.)
 	if err := compiler.CompileWorkflow(testFile); err != nil {
@@ -195,8 +195,7 @@ Analyze the issue with strict validation enabled.
 		b.Fatal(err)
 	}
 
-	compiler := NewCompiler()
-	compiler.SetStrictMode(true)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 
 	for b.Loop() {
 		_ = compiler.CompileWorkflow(testFile)

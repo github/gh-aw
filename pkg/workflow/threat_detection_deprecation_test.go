@@ -19,8 +19,7 @@ func TestDeprecatedDetectionFlagWarning(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		for _, flag := range []string{"", "true", "false"} {
 			t.Run(fmt.Sprintf("batch=%t/flag=%s", batch, flag), func(t *testing.T) {
-				compiler := NewCompiler()
-				compiler.SetBatchMode(batch)
+				compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 				data := &WorkflowData{}
 				if flag != "" {
 					data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": flag == "true"}
@@ -33,28 +32,28 @@ func TestDeprecatedDetectionFlagWarning(t *testing.T) {
 				})
 				if flag == "" {
 					require.Empty(t, output)
-					require.Zero(t, compiler.GetWarningCount())
-					require.Empty(t, compiler.GetExperimentalFeatureUsage())
-					require.Zero(t, compiler.GetLowSeverityWarningCount())
+					require.Zero(t, compiler.BatchReport().WarningCount)
+					require.Empty(t, compiler.BatchReport().FeatureUsage)
+					require.Zero(t, compiler.BatchReport().LowSeverityWarnings)
 				} else {
-					require.Equal(t, compiler.GetWarningCount(), compiler.GetLowSeverityWarningCount())
-					for _, diagnostic := range compiler.GetDiagnostics() {
+					require.Equal(t, compiler.BatchReport().WarningCount, compiler.BatchReport().LowSeverityWarnings)
+					for _, diagnostic := range compiler.BatchReport().Diagnostics {
 						require.Equal(t, scanfindings.SeverityLow, diagnostic.Severity)
 						require.Equal(t, DetectionFlagDeprecationWarning, diagnostic.Message)
 					}
 					if batch {
 						require.Empty(t, output)
-						require.Equal(t, 2, compiler.GetExperimentalFeatureUsage()[DetectionFlagDeprecationWarning])
-						require.Equal(t, 2, compiler.GetWarningCount())
+						require.Equal(t, 2, compiler.BatchReport().FeatureUsage[DetectionFlagDeprecationWarning])
+						require.Equal(t, 2, compiler.BatchReport().WarningCount)
 					} else {
 						require.Contains(t, output, DetectionFlagDeprecationWarning)
-						require.Empty(t, compiler.GetExperimentalFeatureUsage())
-						require.Equal(t, 1, compiler.GetWarningCount())
+						require.Empty(t, compiler.BatchReport().FeatureUsage)
+						require.Equal(t, 1, compiler.BatchReport().WarningCount)
 					}
 				}
-				require.Zero(t, compiler.GetExperimentalWarningCount())
+				require.Zero(t, compiler.BatchReport().ExperimentalWarnings)
 				compiler.ResetWarningCount()
-				require.Zero(t, compiler.GetLowSeverityWarningCount())
+				require.Zero(t, compiler.BatchReport().LowSeverityWarnings)
 			})
 		}
 	}

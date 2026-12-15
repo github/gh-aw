@@ -78,7 +78,7 @@ func parseJiraDocumentationConsumer(t *testing.T, example jiraDocumentationExamp
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(false))
 	c.gitRoot = root
 	installConnectorTestSources(t, root)
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-g683ddf9617"
 	data, err := c.ParseWorkflowFile(path)
 	require.NoError(t, err, "documented consumer must pass schema validation at a conventional workflow path")

@@ -15,7 +15,7 @@ import (
 
 func TestBuildActivationJob_AddsFrontmatterSkillsInstallSteps(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		Name: "skills-workflow",
@@ -72,7 +72,7 @@ func TestSkillInventoryIncludedInAgentArtifact(t *testing.T) {
 
 func TestBuildActivationJob_IncludesInlineSkillInventory(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	data := &WorkflowData{
 		Name:         "inline-skills-workflow",
 		Triggers:     TriggerSummary{YAML: "\"on\":\n  workflow_dispatch:"},
@@ -89,7 +89,7 @@ func TestBuildActivationJob_IncludesInlineSkillInventory(t *testing.T) {
 
 func TestBuildActivationJob_AddsPerSkillAuthSteps(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		Name: "skills-workflow",
@@ -126,7 +126,7 @@ func TestBuildActivationJob_AddsPerSkillAuthSteps(t *testing.T) {
 
 func TestBuildActivationJob_DefaultsSkillInstallEngineToCopilot(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		Name: "skills-workflow",
@@ -147,7 +147,7 @@ func TestBuildActivationJob_DefaultsSkillInstallEngineToCopilot(t *testing.T) {
 
 func TestBuildActivationJob_UsesLegacyAIEngineForSkillArtifactPath(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		Name: "skills-workflow",
@@ -168,7 +168,7 @@ func TestBuildActivationJob_UsesLegacyAIEngineForSkillArtifactPath(t *testing.T)
 
 func TestBuildActivationJob_AppIgnoreIfMissingFallsBackToActivationToken(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		Name: "skills-workflow",
@@ -202,7 +202,7 @@ func TestBuildActivationJob_AppIgnoreIfMissingFallsBackToActivationToken(t *test
 
 func TestBuildActivationJob_NoSkillsStepsWhenSkillsAbsent(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		Name: "no-skills-workflow",

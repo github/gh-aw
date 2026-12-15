@@ -175,7 +175,7 @@ Create a test issue.
 
 			compiler := NewCompiler()
 			// Use dev mode to test with local action paths
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 			compiler.verbose = false
 
 			err := compiler.CompileWorkflow(workflowFile)

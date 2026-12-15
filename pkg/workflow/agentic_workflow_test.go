@@ -49,9 +49,9 @@ func TestAgenticWorkflowsWriteToolsRendering(t *testing.T) {
 			for _, allow := range []bool{false, true} {
 				t.Run(string(mode)+"/"+format+"/"+map[bool]string{false: "default", true: "opt-in"}[allow], func(t *testing.T) {
 					data := workflowDataWithAgenticWorkflows()
-					data.ActionMode = mode
+					pins := actionPinServices{actionMode: mode}
 					data.Tools.AgenticWorkflows.AllowWriteTools = allow
-					renderer := buildMCPRendererFactory(data, format, false, false, actionPinServices{})(true)
+					renderer := buildMCPRendererFactory(data, format, false, false, pins)(true)
 					var output strings.Builder
 					renderer.RenderAgenticWorkflowsMCP(&output)
 					if allow {
@@ -73,8 +73,7 @@ func TestAgenticWorkflowsWriteToolsCompile(t *testing.T) {
 		t.Run(config, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.md")
 			require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\npermissions:\n  actions: read\ntools:\n  agentic-workflows: "+config+"\n---\nTest local compile.\n"), 0o600))
-			compiler := NewCompiler()
-			compiler.SetActionMode(ActionModeRelease)
+			compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
 			require.NoError(t, compiler.CompileWorkflow(path))
 			lock, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
 			require.NoError(t, err)
@@ -114,7 +113,6 @@ func TestDailyCLIToolsTesterPolicy(t *testing.T) {
 // testCompiler creates a test compiler with validation skipped
 func testCompiler() *Compiler {
 	c := NewCompiler()
-	c.SetSkipValidation(true)
 	return c
 }
 

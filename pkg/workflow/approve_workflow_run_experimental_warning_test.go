@@ -56,8 +56,7 @@ engine: copilot
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err := compiler.CompileWorkflow(testFile)
 
 			w.Close()
@@ -75,7 +74,7 @@ engine: copilot
 			if strings.Contains(stderrOutput, unexpectedMessage) {
 				t.Errorf("did not expect warning %q, but got stderr:\n%s", unexpectedMessage, stderrOutput)
 			}
-			if compiler.GetExperimentalWarningCount() != 0 {
+			if compiler.BatchReport().ExperimentalWarnings != 0 {
 				t.Error("expected no experimental warnings")
 			}
 		})

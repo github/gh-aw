@@ -85,7 +85,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 
 	// Add setup action steps (same as agent job - installs the agentic engine)
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
@@ -259,7 +259,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
 	// - When observability.otlp.github-app is configured without app-id/private-key
 	//   credentials, id-token: write is also needed (mirrors validateOIDCPermissions).
-	detectionAuthData := bundledDetectorSetupWithPins(data, detectionEngineID, c.detectorPinNotices())
+	detectionAuthData := bundledDetectorSetupWithPins(data, detectionEngineID, c.detectorSetupPins())
 	detectionAuthData.Model = inheritedDetectionModel(data, detectionEngineID)
 	if model := data.SafeOutputs.ThreatDetection.Model; model != "" {
 		detectionAuthData.Model = model

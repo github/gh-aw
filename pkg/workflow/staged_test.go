@@ -82,8 +82,7 @@ func TestStagedFlagFalse(t *testing.T) {
 }
 
 func TestStagedFlagForcedByCompiler(t *testing.T) {
-	c := NewCompiler()
-	c.SetForceStaged(true)
+	c := NewFileCompiler(CompilerOptions{ForceStaged: true})
 
 	config := c.extractSafeOutputsConfig(map[string]any{
 		"safe-outputs": map[string]any{
@@ -100,8 +99,7 @@ func TestStagedFlagForcedByCompiler(t *testing.T) {
 }
 
 func TestStagedFlagForcedByCompilerWhenUnset(t *testing.T) {
-	c := NewCompiler()
-	c.SetForceStaged(true)
+	c := NewFileCompiler(CompilerOptions{ForceStaged: true})
 
 	config := c.extractSafeOutputsConfig(map[string]any{
 		"safe-outputs": map[string]any{

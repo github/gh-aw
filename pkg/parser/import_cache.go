@@ -66,6 +66,7 @@ type ImportCache struct {
 	requireStablePaths bool
 	localOnlyRoot      string
 	resolvedLocalFiles map[string]struct{}
+	onLocalInclude     func(string)
 }
 
 // SetRequireStablePaths rejects remote imports that cannot be stored at a stable cache path.

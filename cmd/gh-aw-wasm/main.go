@@ -91,11 +91,7 @@ func doCompile(markdown string, files map[string][]byte, filename string) (js.Va
 	// Derive workflow identifier from filename for fuzzy cron schedule scattering
 	identifier := strings.TrimSuffix(filename, ".md")
 
-	compiler := workflow.NewCompiler(
-		workflow.WithNoEmit(true),
-		workflow.WithSkipValidation(true),
-		workflow.WithWorkflowIdentifier(identifier),
-	)
+	compiler := workflow.NewStringCompiler(identifier)
 
 	// Parse directly from string — no temp files needed
 	workflowData, err := compiler.ParseWorkflowString(markdown, filename)
@@ -112,7 +108,7 @@ func doCompile(markdown string, files map[string][]byte, filename string) (js.Va
 	result.Set("yaml", yamlContent)
 	result.Set("error", js.Null())
 	warnings := js.Global().Get("Array").New()
-	for _, diagnostic := range compiler.GetDiagnostics() {
+	for _, diagnostic := range compiler.BatchReport().Diagnostics {
 		warning := js.Global().Get("Object").New()
 		warning.Set("path", diagnostic.Path)
 		warning.Set("level", diagnostic.Level)

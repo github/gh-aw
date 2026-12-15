@@ -37,7 +37,7 @@ func (c *Compiler) buildPrepareDetectionEngineConfigForExternalDetectorStep(data
 	if arcDind {
 		codexLogsDir = path.Join(codexHomeDir, "logs")
 	}
-	detectionData := bundledDetectorSetupWithPins(data, engineID, c.detectorPinNotices())
+	detectionData := bundledDetectorSetupWithPins(data, engineID, c.detectorSetupPins())
 	// Reuse the agent job's provider endpoint resolution so detection never pins
 	// Codex at a non-OpenAI api-proxy ingress (e.g. the Anthropic port 10001,
 	// which rejects Codex requests with 403 "Credentials for Anthropic ... are
@@ -198,15 +198,11 @@ func resolveThreatDetectionCACert(data *WorkflowData, engineID string) string {
 	return extractAPIProxyCACert(data)
 }
 
-// buildThreatDetectionContainerImages translates AWF container pin redirects into
+// buildThreatDetectionContainerImagesWithPins translates AWF container pin redirects into
 // the closed runtime manifest expected by AWF. A complete manifest is emitted only
 // when at least one required AWF role is redirected.
-func buildThreatDetectionContainerImages(data *WorkflowData) map[string]string {
-	return buildThreatDetectionContainerImagesWithPins(data, actionPinServices{})
-}
-
 func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionPinServices) map[string]string {
-	data := engineSettings(input)
+	data := pins.settings(input)
 	if len(data.ContainerPinMappings) == 0 {
 		return nil
 	}
@@ -246,7 +242,7 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 		detectionData.Tools = &ToolsConfig{GitHub: &GitHubToolConfig{Mode: GitHubMCPModeGHProxy, ReadOnly: true}}
 	}
 
-	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.actionMode, pins)
+	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.GetActionMode(), pins)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
 		return nil
@@ -389,7 +385,7 @@ func (c *Compiler) buildInstallAWFForExternalDetectorStep(data *WorkflowData) []
 	// how AWF is invoked in this job. Passing nil would install without --rootless
 	// while the execution step still runs the rootless `awf` command, which breaks on
 	// runners where /usr/local is not writable by the runner user.
-	detectionData := newDetectionBase(data, "", c.detectorPinNotices())
+	detectionData := newDetectionBase(data, "", c.detectorSetupPins())
 	threatLog.Printf("Building AWF installation step for external detector (version=%s)", version)
 	step := generateAWFInstallationStep(version, getAgentConfig(detectionData))
 	if len(step) == 0 {

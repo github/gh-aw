@@ -52,8 +52,7 @@ description: Read the release
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "release-context.md"), []byte("Release: ${{ needs.release.outputs.release_id }}\n"), 0600))
 			sourcePath := filepath.Join(dir, "release.md")
 			require.NoError(t, os.WriteFile(sourcePath, []byte(source), 0600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			compiler.inlinePrompt = inline
 			require.NoError(t, compiler.CompileWorkflow(sourcePath))
 			content, err := os.ReadFile(filepath.Join(dir, "release.lock.yml"))

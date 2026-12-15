@@ -124,8 +124,7 @@ Review code on demand.
 				_ = r.Close()
 			})
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err := compiler.CompileWorkflow(testFile)
 
 			if err := w.Close(); err != nil {
@@ -148,7 +147,7 @@ Review code on demand.
 				if !strings.Contains(stderrOutput, expectedPhrase) {
 					t.Errorf("expected warning containing %q, got stderr:\n%s", expectedPhrase, stderrOutput)
 				}
-				if compiler.GetWarningCount() == 0 {
+				if compiler.BatchReport().WarningCount == 0 {
 					t.Error("expected warning count > 0 but got 0")
 				}
 				return

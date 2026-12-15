@@ -57,7 +57,7 @@ Prepare the assigned check.
 `
 	require.NoError(t, os.WriteFile(filename, []byte(source), 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
-	compiler.SetApprove(true)
+	compiler.approve = true
 	require.NoError(t, compiler.CompileWorkflow(filename))
 	content, err := os.ReadFile(filepath.Join(directory, "worker.lock.yml"))
 	require.NoError(t, err)
