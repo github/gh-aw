@@ -615,7 +615,7 @@ describe.each(["agenticworkflows", "safeoutputs"])("%s backend ownership", name 
   it.each([0, 31, 123, 1001])("preserves the numeric primary GID %s and configured supplementary group access", gid => {
     const backend = { container: "example/server", args: ["--group-add", "1005"] };
     applyBuiltinMCPRunnerIdentity({ mcpServers: { [name]: backend } }, 2001, gid);
-    expect(backend.args).toEqual(["--group-add", "1005", "--user", `2001:${gid}`, "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]);
+    expect(backend.args).toEqual(["--group-add", "1005", "--user", `2001:${gid}`]);
   });
 
   it.each(["localhost/gh-aw:dev", "alpine:3.24"])("uses the runner identity without widening private artifact modes (%s)", container => {
@@ -624,7 +624,7 @@ describe.each(["agenticworkflows", "safeoutputs"])("%s backend ownership", name 
     const other = { container: "example/server", args: [] };
     const config = { mcpServers: { [name]: backend, other } };
     applyBuiltinMCPRunnerIdentity(config, 1001, 123);
-    expect(backend.args).toEqual(["--network", "host", "-w", "/workspace", "--user", "1001:123", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]);
+    expect(backend.args).toEqual(["--network", "host", "-w", "/workspace", "--user", "1001:123"]);
     expect(backend.env).toEqual({ HOME: "/tmp", ...env, ...reportEnv });
     expect(other).toEqual({ container: "example/server", args: [] });
     applyBuiltinMCPRunnerIdentity(config, 1001, 123);
@@ -672,13 +672,13 @@ describe.each(["agenticworkflows", "safeoutputs"])("%s backend ownership", name 
   it("does not confuse --userns with an explicit container user", () => {
     const backend = { container: "example/server", args: ["--userns=host"], env: { HOME: "/custom" } };
     applyBuiltinMCPRunnerIdentity({ mcpServers: { [name]: backend } }, 1001, 123);
-    expect(backend).toEqual({ container: "example/server", args: ["--userns=host", "--user", "1001:123", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"], env: { HOME: "/custom", ...reportEnv } });
+    expect(backend).toEqual({ container: "example/server", args: ["--userns=host", "--user", "1001:123"], env: { HOME: "/custom", ...reportEnv } });
   });
 
   it("preserves a configured HOME and supports default container arguments", () => {
     const backend = { container: "alpine:3.24", env: { HOME: "/custom" } };
     applyBuiltinMCPRunnerIdentity({ mcpServers: { [name]: backend } }, 1001, 123);
-    expect(backend).toEqual({ container: "alpine:3.24", args: ["--user", "1001:123", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"], env: { HOME: "/custom", ...reportEnv } });
+    expect(backend).toEqual({ container: "alpine:3.24", args: ["--user", "1001:123"], env: { HOME: "/custom", ...reportEnv } });
   });
 
   it.each([{}, { mcpServers: {} }, { mcpServers: { [name]: { url: "https://example.com/mcp" } } }])("leaves absent and HTTP backends unchanged", config => {
@@ -838,6 +838,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
     ["gemini", false],
     ["pi", false],
     ["copilot", true],
+    ["copilot", "failure"],
   ])("publishes the runner identity before launching the gateway for %s (rootless: %s)", async (engine, rootless) => {
     const require = createRequire(import.meta.url);
     const core = { info: vi.fn(), warning: vi.fn(), error: vi.fn(), setFailed: vi.fn() };
@@ -847,6 +848,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
       gateway: { port: 8080, domain: "localhost", agentId: "test-agent" },
       mcpServers: {
         safeoutputs: { container: "ghcr.io/github/gh-aw-node@sha256:test", args: ["-w", "${GITHUB_WORKSPACE}"], env: { RUNNER_TEMP: "${RUNNER_TEMP}" } },
+        agenticworkflows: { container: "example/server" },
       },
     };
     const mocks = {
@@ -861,8 +863,12 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
       child_process: {
         spawn,
         execSync: vi.fn(),
-        execFileSync: vi.fn(command => {
-          if (command === "docker") return rootless ? '["name=rootless"]' : "[]";
+        execFileSync: vi.fn((command, args) => {
+          if (command === "docker") {
+            if (rootless === "failure") throw Object.assign(new Error("unavailable"), { code: "EACCES" });
+            const backendRootless = args[1] === "unix:///resolved/backend.sock" ? rootless : !rootless;
+            return backendRootless ? '["name=rootless"]' : "[]";
+          }
           throw new Error("converter reached");
         }),
       },
@@ -888,7 +894,9 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
           GH_AW_ENGINE: engine,
           RUNNER_TEMP: "/tmp/test-runner",
           GITHUB_WORKSPACE: "/workspace",
-          DOCKER_HOST: "unix:///resolved/backend.sock",
+          DOCKER_HOST: "unix:///runner/docker.sock",
+          DOCKER_SOCK_PATH: "/resolved/backend.sock",
+          GH_AW_DOCKER_SOCK_PATH: "/resolved/backend.sock",
           DOCKER_CONTEXT: "launcher-context",
           MCP_GATEWAY_AGENT_ID: "test-agent",
           MCP_GATEWAY_PORT: "8080",
@@ -905,18 +913,20 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
     });
     expect(writeMcpConfiguration).toHaveBeenCalledOnce();
     expect(writeMcpConfiguration.mock.calls[0][1].mcpServers.safeoutputs).toMatchObject({
-      args: ["-w", "${GITHUB_WORKSPACE}", "--user", rootless ? "0:0" : "2001:31", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"],
+      args: ["-w", "${GITHUB_WORKSPACE}", ...(rootless === true ? ["--user", "0:0", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"] : ["--user", "2001:31"])],
       env: { HOME: "/tmp", RUNNER_TEMP: "${RUNNER_TEMP}" },
     });
+    expect(writeMcpConfiguration.mock.calls[0][1].mcpServers.agenticworkflows.args).toEqual(rootless === true ? ["--user", "0:0", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"] : ["--user", "2001:31"]);
     expect(core.info).toHaveBeenCalledWith(`Detected engine type: ${engine}`);
     const dockerCalls = mocks.child_process.execFileSync.mock.calls.filter(([command]) => command === "docker");
     expect(dockerCalls).toEqual([["docker", ["--host", "unix:///resolved/backend.sock", "info", "--format", "{{json .SecurityOptions}}"], expect.any(Object)]]);
     const rootlessMessage = "Rootless Docker daemon detected; built-in MCP backends run as container root with all capabilities dropped";
-    if (rootless) {
+    if (rootless === true) {
       expect(core.info).toHaveBeenCalledWith(rootlessMessage);
     } else {
       expect(core.info).not.toHaveBeenCalledWith(rootlessMessage);
     }
+    if (rootless === "failure") expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("EACCES"));
     expect(mocks.child_process.execFileSync).toHaveBeenCalledWith(expect.any(String), [expect.stringContaining(`convert_gateway_config_${engine}.cjs`)], expect.any(Object));
     expect(core.setFailed).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("converter reached"));
     expect(spawn).not.toHaveBeenCalled();
@@ -927,7 +937,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
     const safeoutputs = { container: "ghcr.io/github/gh-aw-node@sha256:test", args: ["-w", "/workspace"] };
     applyBuiltinMCPRunnerIdentity({ mcpServers: { agenticworkflows, safeoutputs } }, 1001, 123);
     expect(agenticworkflows).toEqual({ container: "alpine:3.24", args: ["--user", "42:43"], env: { GH_AW_MCP_LOGS_REPORT_DIR: "/tmp/gh-aw" } });
-    expect(safeoutputs.args).toEqual(["-w", "/workspace", "--user", "1001:123", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]);
+    expect(safeoutputs.args).toEqual(["-w", "/workspace", "--user", "1001:123"]);
     expect(safeoutputs.env).toEqual({ HOME: "/tmp" });
   });
 
@@ -936,7 +946,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
     try {
       const backend = { container: "ghcr.io/github/gh-aw-node@sha256:test" };
       applyBuiltinMCPRunnerIdentity({ mcpServers: { safeoutputs: backend } });
-      expect(backend.args).toEqual(["--user", `${process.getuid()}:${process.getgid()}`, "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]);
+      expect(backend.args).toEqual(["--user", `${process.getuid()}:${process.getgid()}`]);
       const [uid, gid] = backend.args[1].split(":").map(Number);
       const files = [path.join(directory, "assets", "chart.png"), path.join(directory, "assets", "claims", "claim-1", "chart.png")];
       const guard = path.join(import.meta.dirname, "symlink_guard.cjs");

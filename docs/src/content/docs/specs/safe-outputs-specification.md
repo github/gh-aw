@@ -6705,7 +6705,7 @@ These are MCP arguments to `upload_asset`, not an `artifacts` entry on `create_i
 
 The `upload_asset` MCP handler stages files inside a backend container; the agent job's host-side `Upload Safe Outputs Assets` action reads them to create the `safe-outputs-assets` artifact. The downstream `upload_assets` job downloads that artifact before publishing to the asset branch. A shared mount or a successful MCP tool result MUST NOT be treated as evidence that the host can read the staged bytes or that publication completed.
 
-Unless an explicit container user is configured, gateway startup MUST select the default identity for each built-in `agenticworkflows` and `safeoutputs` backend before serializing or publishing its configuration. Rootless detection MUST query the resolved backend Docker endpoint explicitly rather than an ambient Docker context. On rootless Docker, the identity MUST be `0:0`, since container root maps to the daemon's host user. On rootful Docker, or when detection fails, it MUST use the host runner's effective numeric UID and primary GID; detection failures MUST emit a warning, and a missing or invalid runner identity MUST fail startup rather than fall back to root. Both identity paths MUST pass `--cap-drop ALL` and `--security-opt no-new-privileges`. The backend MUST NOT rely on inheriting the outer gateway container's Docker user.
+Unless an explicit container user is configured, gateway startup MUST select the default identity for each built-in `agenticworkflows` and `safeoutputs` backend before serializing or publishing its configuration. Rootless detection MUST query the resolved backend Docker socket explicitly rather than an ambient Docker context. On rootless Docker, the identity MUST be `0:0`, since container root maps to the daemon's host user, and MUST pass `--cap-drop ALL` and `--security-opt no-new-privileges`. On rootful Docker, or when detection fails, it MUST use the host runner's effective numeric UID and primary GID with unchanged container security options for compatibility; detection failures MUST emit a warning, and a missing or invalid runner identity MUST fail startup rather than fall back to root. The backend MUST NOT rely on inheriting the outer gateway container's Docker user.
 
 The default identity MUST include a writable, container-local `HOME` at `/tmp` unless `HOME` is already configured, so local Git configuration does not require `/root` access or exposure of the host's home directory. Explicit container-user settings and configured `HOME` values MUST remain effective; deployments using these overrides are responsible for compatible host access. Configured supplementary container groups MUST be preserved, but runner supplementary groups MUST NOT be added automatically. This policy MUST NOT alter mounts, credentials, or network policies.
 
@@ -8888,7 +8888,7 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 
 **Version 1.41.0** (2026-12-15):
 
-- **Specified**: Both built-in container backends use the resolved Docker endpoint for rootless detection, retain a warning and runner-UID/GID fallback on detection failure, and drop all capabilities with `no-new-privileges` under either daemon mode.
+- **Specified**: Both built-in container backends use the resolved Docker socket for rootless detection, retain a warning and runner-UID/GID fallback on detection failure, and drop all capabilities with `no-new-privileges` under rootless Docker. Rootful security options remain unchanged for compatibility.
 
 **Version 1.40.0** (2026-12-09):
 

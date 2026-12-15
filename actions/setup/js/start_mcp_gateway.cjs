@@ -1779,7 +1779,7 @@ if (require.main === module) {
 }
 
 /** @param {((dockerHost: string) => string) | undefined} [runDockerInfo] */
-function isRootlessDockerDaemon(runDockerInfo, dockerHost = process.env.DOCKER_HOST || "unix:///var/run/docker.sock") {
+function isRootlessDockerDaemon(runDockerInfo, dockerHost = `unix://${process.env.DOCKER_SOCK_PATH || "/var/run/docker.sock"}`) {
   try {
     const output = runDockerInfo
       ? runDockerInfo(dockerHost)
@@ -1822,7 +1822,7 @@ function applyBuiltinMCPRunnerIdentity(config, uid = process.geteuid?.(), gid = 
       throw codedError(`Invalid ${name} container environment`, ERR_CONFIG);
     }
     // Rootless Docker maps container root to the daemon's host user.
-    const identityArgs = ["--user", rootless ? "0:0" : `${uid}:${gid}`, "--cap-drop", "ALL", "--security-opt", "no-new-privileges"];
+    const identityArgs = rootless ? ["--user", "0:0", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"] : ["--user", `${uid}:${gid}`];
     Object.assign(server, {
       ...(hasExplicitUser ? {} : { args: [...args, ...identityArgs] }),
       // Use a writable, container-local home without exposing the host home.
