@@ -56,11 +56,14 @@ func workQueueIssuesConfig(data *WorkflowData) *workqueueslice.IssuesConfig {
 	return data.Slices.WorkQueue.EffectiveIssues()
 }
 
-// WorkQueueIssueMirroringEnabled reports whether any compiled workflow enables
+// WorkQueuePolicies holds bound policies in workflow order for repository generators.
+type WorkQueuePolicies []workqueueslice.Bound
+
+// IssueMirroringEnabled reports whether any compiled workflow enables
 // work queue Issue mirroring.
-func WorkQueueIssueMirroringEnabled(workflowDataList []*WorkflowData) bool {
-	for _, data := range workflowDataList {
-		if workQueueIssuesConfig(data) != nil {
+func (policies WorkQueuePolicies) IssueMirroringEnabled() bool {
+	for _, policy := range policies {
+		if policy.Issues != nil {
 			return true
 		}
 	}

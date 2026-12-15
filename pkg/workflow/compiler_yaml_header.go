@@ -69,7 +69,7 @@ func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowD
 	c.generateDescriptiveHeader(yaml, data, shouldIncludeLockFileLogo(repoConfig, c.noLogo))
 	generateSourceHeader(yaml, data)
 	generateConfigHeader(yaml, data, secrets, actions, c.compileState.dockerImages)
-	generateApprovalHeader(yaml, data)
+	c.generateApprovalHeader(yaml, data)
 	return nil
 }
 
@@ -97,7 +97,7 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 		}
 		agentInfo.EngineVersions = c.collectEngineVersionsForMetadata(data)
 		agentInfo.AgentImageRunner = data.AgentImageRunner
-		metadata := c.lockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.workflowStrict(data), agentInfo)
+		metadata := c.lockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, c.stopTime(data), c.workflowStrict(data), agentInfo)
 		metadata.Docs = data.Slices.WorkflowPolicy.Docs
 		metadata.DryRun = c.activePolicy(data).DryRun
 		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {
@@ -134,7 +134,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
 	manifest.MCPServers = data.manifestInventory(c.effectiveUseSamples(data))
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
-	manifest.Admission = data.Slices.RunGating.Admission
+	manifest.Admission = c.admissionEnabled(data)
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
 	}
@@ -285,11 +285,11 @@ func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, ac
 	}
 }
 
-func generateApprovalHeader(yaml *strings.Builder, data *WorkflowData) {
+func (c *Compiler) generateApprovalHeader(yaml *strings.Builder, data *WorkflowData) {
 	// Add stop-time comment if configured
 	if data.Slices.RunGating.HasStopTime() {
 		yaml.WriteString("#\n")
-		cleanStopTime := stringutil.StripANSI(data.Slices.RunGating.StopTime)
+		cleanStopTime := stringutil.StripANSI(c.stopTime(data))
 		fmt.Fprintf(yaml, "# Effective stop-time: %s\n", cleanStopTime) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 

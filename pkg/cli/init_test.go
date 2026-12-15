@@ -7,10 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -579,15 +581,28 @@ func TestEnsureMaintenanceWorkflowReconcilesWorkQueueDispatchers(t *testing.T) {
 	write("shared.md", "---\ntools:\n  github:\n    toolsets: [issues]\n---\nShared instructions.\n")
 	write("notes.md", "# Notes\n\nNot a workflow.\n")
 
+	compiler := workflow.NewCompiler(workflow.WithNoEmit(true))
+	path := filepath.Join(workflowsDir, "worker.md")
+	setWorkflowFileContext(compiler, path)
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	result, err := compiler.CompileWorkflowDataWithResult(data, path)
+	require.NoError(t, err)
+	require.NotEmpty(t, result.WorkQueue.PolicyJSON)
+
 	if err := ensureMaintenanceWorkflow(context.Background(), false); err != nil {
 		t.Fatalf("ensureMaintenanceWorkflow returned error: %v", err)
 	}
+	maintenance, err := os.ReadFile(filepath.Join(workflowsDir, "agentics-maintenance.yml"))
+	require.NoError(t, err)
+	require.Contains(t, string(maintenance), strconv.Quote(result.WorkQueue.PolicyJSON))
 	for _, pool := range []string{"reports", "default"} {
 		content, err := os.ReadFile(filepath.Join(workflowsDir, "wq-"+pool+".yml"))
 		if err != nil {
 			t.Fatalf("init did not generate the %s dispatcher workflow: %v", pool, err)
 		}
 		assert.Contains(t, string(content), `\"workers\":[\"worker\"]`, "the dispatcher carries the compiled queue policy")
+		assert.Contains(t, string(content), strconv.Quote(result.WorkQueue.PolicyJSON))
 	}
 
 	// A workflow that fails to parse may be a queue participant: existing dispatchers stay.

@@ -169,6 +169,21 @@ models: "invalid"
 	}
 }
 
+func TestModelPolicySlice_PolicyErrorPrecedesAdaptive(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n"
+	compiler := NewCompiler()
+	path := filepath.Join(t.TempDir(), "workflow.md")
+	compiler.resetForParse(path)
+	parsed, err := compiler.parseStringFrontmatter(source, path)
+	require.NoError(t, err)
+	// Exercise semantic validation independently of the frontmatter schema.
+	ctx := newWorkflowBuildContext(parsed)
+	ctx.frontmatter.Frontmatter["models"] = "invalid"
+	ctx.frontmatter.Frontmatter["model-routing"] = map[string]any{"adaptive": "invalid"}
+	err = compiler.setupWorkflowBuildContext(ctx)
+	require.ErrorContains(t, err, "models must be an object")
+}
+
 func TestModelPolicySlice_EmittedLockContainsNormalizedProviderPricing(t *testing.T) {
 	dir := t.TempDir()
 	sharedDir := filepath.Join(dir, "shared")

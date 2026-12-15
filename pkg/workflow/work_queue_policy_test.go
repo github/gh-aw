@@ -25,19 +25,17 @@ func workQueueWorkerSlice() workqueueslice.Resolved {
 	return workqueueslice.FromConfig(workqueueslice.Config{Enabled: true, Worker: true}, workqueueslice.ParseFacts{})
 }
 
-func workQueuePolicySlice(policyJSON string) workqueueslice.Resolved {
+func workQueuePolicySlice() workqueueslice.Resolved {
 	return workqueueslice.Resolved{
 		Config:         workqueueslice.Config{Enabled: true},
 		PolicyResolved: true,
-		PolicyJSON:     policyJSON,
 	}
 }
 
-func workQueueWorkerPolicySlice(policyJSON string) workqueueslice.Resolved {
+func workQueueWorkerPolicySlice() workqueueslice.Resolved {
 	return workqueueslice.Resolved{
 		Config:         workqueueslice.Config{Enabled: true, Worker: true},
 		PolicyResolved: true,
-		PolicyJSON:     policyJSON,
 	}
 }
 
@@ -86,7 +84,7 @@ func TestWorkQueueDispatchTargetsMustBeCompilerManagedWorkers(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "generated.lock.yml"), nil, 0o600))
 	dispatcher := func(target string) *WorkflowData {
 		return &WorkflowData{
-			Slices:      FeatureSlices{WorkQueue: workQueuePolicySlice("")},
+			Slices:      FeatureSlices{WorkQueue: workQueuePolicySlice()},
 			SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{target}}},
 		}
 	}
@@ -147,8 +145,8 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	steps, err := compiler.buildSafeOutputsUserProvidedSteps(observer)
 	require.NoError(t, err)
 	require.Contains(t, strings.Join(steps, ""), "echo ordinary")
-	require.Contains(t, strings.Join(workQueuePolicyEnvironment(observer), ""), `GH_AW_WORK_QUEUE_ROLE: "observer"`)
-	require.NotContains(t, strings.Join(workQueuePolicyEnvironment(observer), ""), "GH_AW_WORK_QUEUE_POLICY")
+	require.Contains(t, strings.Join(compiler.workQueuePolicyEnvironment(observer), ""), `GH_AW_WORK_QUEUE_ROLE: "observer"`)
+	require.NotContains(t, strings.Join(compiler.workQueuePolicyEnvironment(observer), ""), "GH_AW_WORK_QUEUE_POLICY")
 	for _, env := range []map[string]string{compiler.buildMainJobEnv(observer), compiler.buildJobLevelSafeOutputEnvVars(observer, "observer")} {
 		require.Equal(t, `"observer"`, env["GH_AW_WORK_QUEUE_ROLE"])
 	}
@@ -189,7 +187,7 @@ func TestWorkQueueWorkerAllowSubmit(t *testing.T) {
 	data.Slices.WorkQueue = mustDecodeWorkQueueTest(t, config)
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.Contains(t, workQueueMCPToolNames(data), "work_queue_submit")
-	require.NotContains(t, strings.Join(workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_ALLOW_SUBMIT")
+	require.NotContains(t, strings.Join(NewCompiler().workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_ALLOW_SUBMIT")
 }
 
 func TestWorkQueueWorkerRunNameUsesDispatchCorrelation(t *testing.T) {
@@ -425,10 +423,26 @@ func TestWorkQueueWorkerDiscoveryWithSplitImportedBackoff(t *testing.T) {
 
 	compiler := NewCompiler()
 	dispatcher := &WorkflowData{
-		Slices:      FeatureSlices{WorkQueue: workQueuePolicySlice("")},
+		Slices:      FeatureSlices{WorkQueue: workQueuePolicySlice()},
 		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
 	}
 	require.NoError(t, compiler.validateWorkQueueTargets(dispatcher, dispatcherPath))
+}
+
+func TestWorkQueueDecodeErrorSurvivesInterleavedParse(t *testing.T) {
+	compiler := NewCompiler(WithNoEmit(true))
+	path := filepath.Join(t.TempDir(), "worker.md")
+	source := "---\non: workflow_dispatch\ntools:\n  work-queue:\n    issues:\n      label: " + strings.Repeat("é", 17) + "\n---\nRun.\n"
+	data, err := compiler.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	require.True(t, data.Slices.WorkQueue.RequiresMaintenance())
+	_, err = compiler.ParseWorkflowString("---\non: workflow_dispatch\n---\nOther.\n", "other.md")
+	require.NoError(t, err)
+
+	_, err = compiler.PrepareWorkQueuePolicy(data, path)
+	require.ErrorContains(t, err, "tools.work-queue.issues.label")
+	_, err = compiler.CompileToYAML(data, path)
+	require.ErrorContains(t, err, "tools.work-queue.issues.label")
 }
 
 func TestWorkQueueCrossFieldBackoffErrorDeferredToPreparePolicy(t *testing.T) {
@@ -443,7 +457,8 @@ func TestWorkQueueCrossFieldBackoffErrorDeferredToPreparePolicy(t *testing.T) {
 	require.NoError(t, err, "cross-field backoff validation must not block ParseWorkflowFile so init retains maintenance metadata")
 	require.NotNil(t, data.SafeOutputs)
 	require.NotNil(t, data.SafeOutputs.CreateIssues)
-	require.EqualError(t, compiler.PrepareWorkQueuePolicy(data, path), "tools.work-queue.backoff-step: requires backoff-size")
+	_, err = compiler.PrepareWorkQueuePolicy(data, path)
+	require.EqualError(t, err, "tools.work-queue.backoff-step: requires backoff-size")
 }
 
 func TestDurableValidationAllowsUnresolvedWorkQueueObserver(t *testing.T) {

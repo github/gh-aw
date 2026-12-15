@@ -21,18 +21,13 @@ func generateWorkQueueDispatchers(t *testing.T, directory, workQueue string, pol
 
 func generateWorkQueueDispatchersWithConfig(t *testing.T, directory string, repoConfig *RepoConfig, policyJSON string) error {
 	t.Helper()
-	wq := workQueueWorkerSlice()
-	if policyJSON != "" {
-		wq = workQueueWorkerPolicySlice(policyJSON)
-	}
-	data := &WorkflowData{Name: "worker", WorkflowID: "worker", Slices: FeatureSlices{WorkQueue: wq}}
 	return GenerateWorkQueueDispatcherWorkflows(context.Background(), GenerateWorkQueueDispatcherWorkflowsOptions{
-		WorkflowDataList: []*WorkflowData{data},
-		WorkflowDir:      directory,
-		Version:          "v1.0.0",
-		ActionMode:       ActionModeRelease,
-		RepoConfig:       repoConfig,
-		RepoSlug:         "owner/repo",
+		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: policyJSON}},
+		WorkflowDir:       directory,
+		Version:           "v1.0.0",
+		ActionMode:        ActionModeRelease,
+		RepoConfig:        repoConfig,
+		RepoSlug:          "owner/repo",
 	})
 }
 
@@ -208,13 +203,14 @@ func TestWorkQueueDispatcherWorkflowStaleAndForeignFiles(t *testing.T) {
 
 func TestWorkQueueDispatcherWorkflowNotInMaintenance(t *testing.T) {
 	directory := t.TempDir()
-	data := &WorkflowData{Name: "worker", WorkflowID: "worker", Slices: FeatureSlices{WorkQueue: workQueueWorkerPolicySlice(`{"version":5}`)}}
+	data := &WorkflowData{Name: "worker", WorkflowID: "worker", Slices: FeatureSlices{WorkQueue: workQueueWorkerPolicySlice()}}
 	require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-		WorkflowDataList: []*WorkflowData{data},
-		WorkflowDir:      directory,
-		Version:          "v1.0.0",
-		ActionMode:       ActionModeRelease,
-		RepoConfig:       &RepoConfig{WorkQueue: json.RawMessage(`{"pools":{"reports":{"frequency":"every 10m"}}}`)},
+		WorkflowDataList:  []*WorkflowData{data},
+		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: `{"version":5}`}},
+		WorkflowDir:       directory,
+		Version:           "v1.0.0",
+		ActionMode:        ActionModeRelease,
+		RepoConfig:        &RepoConfig{WorkQueue: json.RawMessage(`{"pools":{"reports":{"frequency":"every 10m"}}}`)},
 	}))
 	content, err := os.ReadFile(filepath.Join(directory, "agentics-maintenance.yml"))
 	require.NoError(t, err)

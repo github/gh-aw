@@ -85,16 +85,16 @@ func workQueueDispatchCron(frequency, seed string) (string, error) {
 
 // GenerateWorkQueueDispatcherWorkflowsOptions configures dispatcher workflow generation.
 type GenerateWorkQueueDispatcherWorkflowsOptions struct {
-	WorkflowDataList []*WorkflowData
-	WorkflowDir      string
-	Version          string
-	ActionMode       ActionMode
-	ActionTag        string
-	RepoConfig       *RepoConfig
-	RepoSlug         string
-	Resolver         SHAResolver
-	PinWarnings      map[string]bool
-	NoLogo           bool
+	WorkQueuePolicies WorkQueuePolicies
+	WorkflowDir       string
+	Version           string
+	ActionMode        ActionMode
+	ActionTag         string
+	RepoConfig        *RepoConfig
+	RepoSlug          string
+	Resolver          SHAResolver
+	PinWarnings       map[string]bool
+	NoLogo            bool
 	// RequireSelfHostedRunners requires the dispatch job to select a self-hosted runner, in
 	// addition to GH_AW_REQUIRE_SELF_HOSTED_RUNNERS and aw.json require_self_hosted_runners.
 	RequireSelfHostedRunners bool
@@ -107,7 +107,7 @@ type GenerateWorkQueueDispatcherWorkflowsOptions struct {
 // a dispatcher's only in case, or a hosted runner under a self-hosted runner policy fails
 // generation before any file changes.
 func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWorkQueueDispatcherWorkflowsOptions) error {
-	policy := workQueueRepositoryPolicyJSON(opts.WorkflowDataList)
+	policy := opts.WorkQueuePolicies.repositoryPolicyJSON()
 	dispatchers, err := collectWorkQueueDispatchers(opts.RepoConfig, policy)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrWorkQueueDispatcherWorkflow, err)
@@ -132,7 +132,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 			runsOn:         runsOn,
 			logo:           shouldIncludeLockFileLogo(opts.RepoConfig, opts.NoLogo),
 			policy:         policy,
-			issues:         WorkQueueIssueMirroringEnabled(opts.WorkflowDataList),
+			issues:         opts.WorkQueuePolicies.IssueMirroringEnabled(),
 		}
 		pinWarnings := opts.PinWarnings
 		if pinWarnings == nil {

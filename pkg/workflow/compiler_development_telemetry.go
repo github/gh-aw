@@ -19,7 +19,7 @@ func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData,
 	if !c.activePolicy(data).DryRun {
 		return data, nil
 	}
-	result := applyDryRunSemanticNarrowing(data)
+	result := c.applyDryRunSemanticNarrowing(data)
 	defer logDryRunWorkflowChanges(data, result)
 	// Remove authored code and credentials before job construction and token wiring.
 	result.CustomSteps = ""

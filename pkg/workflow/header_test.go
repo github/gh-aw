@@ -141,10 +141,10 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 				NoLogo:           tt.noLogo,
 			}))
 			require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-				WorkflowDataList: data,
-				WorkflowDir:      dir,
-				RepoConfig:       config,
-				NoLogo:           tt.noLogo,
+				WorkQueuePolicies: WorkQueuePolicies{{Issues: data[0].Slices.WorkQueue.EffectiveIssues()}},
+				WorkflowDir:       dir,
+				RepoConfig:        config,
+				NoLogo:            tt.noLogo,
 			}))
 			for _, path := range paths {
 				content, err := os.ReadFile(filepath.Join(dir, path))

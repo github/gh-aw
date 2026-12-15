@@ -160,7 +160,7 @@ fi
 func buildAWFCommandConfigSetup(config AWFCommandConfig) (string, error) {
 	awfConfigJSON, err := BuildAWFConfigJSON(config)
 	if err != nil {
-		if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveRouting {
+		if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveSetting.Enabled {
 			return "", fmt.Errorf("adaptive routing requires an AWF config: %w", err)
 		}
 		if enclavesEnabled(config.Run) || len(connectorAzureReaderSecrets(config.Run)) > 0 {
@@ -414,7 +414,7 @@ fi`, awfRoutingSubagentsRuntimePathExpr, nodeRuntimeResolutionCommand, awfConfig
 	if mkdirScript := buildCloudHypervisorFilesystemMkdirScript(config.Run); mkdirScript != "" {
 		configFileSetup = mkdirScript + "\n" + configFileSetup
 	}
-	if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveRouting {
+	if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveSetting.Enabled {
 		// Patch adaptiveSummaryFile from the prepare step's verified safe path, or strip it
 		// when no safe summary was written so AWF's stageRoutingConversation never fails.
 		// Use a checked-in helper rather than inline `node -e` code that rewrites the config file:

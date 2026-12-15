@@ -212,7 +212,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with stop-time",
 			data: &WorkflowData{
-				Slices: FeatureSlices{RunGating: rungating.Resolved{StopTime: "2026-12-31T23:59:59Z"}},
+				Slices: FeatureSlices{RunGating: rungating.Resolved{StopAfter: "2026-12-31T23:59:59Z"}},
 			},
 			expectInStr: []string{
 				"# Effective stop-time: 2026-12-31T23:59:59Z",
