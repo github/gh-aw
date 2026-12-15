@@ -21,6 +21,68 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestConclusionReportContributions(t *testing.T) {
+	disabled := noopConclusion(nil, noopConclusionFacts{})
+	require.Nil(t, disabled.step)
+	require.Empty(t, disabled.outputs)
+	require.NotContains(t, strings.Join(disabled.commentEnv, ""), "steps.noop")
+	noop := noopConclusion(&NoOpConfig{}, noopConclusionFacts{mainJob: "review", evals: true})
+	require.NotNil(t, noop.step)
+	require.Contains(t, strings.Join(noop.step.CustomEnvVars, ""), "needs.review.outputs.aic")
+	require.Contains(t, strings.Join(noop.step.CustomEnvVars, ""), "needs.evals.outputs.aic")
+	require.Contains(t, strings.Join(noop.commentEnv, ""), noop.outputs["noop_comment_body"])
+
+	detection := detectionConclusion(true, false, nil)
+	require.Nil(t, detection.step)
+	require.Contains(t, strings.Join(detection.commentEnv, ""), "needs.detection.outputs.detection_reason")
+	require.NotContains(t, strings.Join(detectionConclusion(false, false, nil).commentEnv, ""), "needs.detection.")
+
+	config := &IssueReportingConfig{Labels: []string{"triage"}, CreateIssue: new("${{ inputs.file }}")}
+	config.GitHubToken = "${{ secrets.REPORT_TOKEN }}"
+	for _, tc := range []struct {
+		report         conclusionReport
+		prefix, output string
+	}{
+		{missingToolConclusion(config, nil), "GH_AW_MISSING_TOOL", "tools_reported"},
+		{incompleteConclusion(config, nil), "GH_AW_REPORT_INCOMPLETE", "incomplete_count"},
+	} {
+		step := tc.report.step
+		require.NotNil(t, step)
+		require.Equal(t, config.GitHubToken, step.CustomToken)
+		require.Contains(t, strings.Join(step.CustomEnvVars, ""), tc.prefix+"_CREATE_ISSUE: ${{ inputs.file }}")
+		require.Contains(t, strings.Join(step.CustomEnvVars, ""), tc.prefix+`_LABELS: "[\"triage\"]"`)
+		require.Equal(t, "${{ steps."+step.StepID+".outputs."+tc.output+" }}", tc.report.outputs[tc.output])
+	}
+}
+
+func TestConclusionReportSlots(t *testing.T) {
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{
+		RequestContinuation: &RequestContinuationConfig{}, NoOp: &NoOpConfig{},
+		ThreatDetection: &ThreatDetectionConfig{}, MissingTool: &MissingToolConfig{}, ReportIncomplete: &ReportIncompleteConfig{},
+	}}
+	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	require.NoError(t, err)
+	last := -1
+	for _, id := range []string{"request_continuation", "noop", "detection_runs", "missing_tool", "report_incomplete"} {
+		slot := job.stepSlot(id)
+		require.NotNil(t, slot, id)
+		require.Greater(t, slot.before, last)
+		require.Equal(t, "        id: "+id+"\n", job.Steps[slot.before+1])
+		last = slot.before
+	}
+}
+
+func TestConclusionMemoryScopes(t *testing.T) {
+	out := memoryConclusion(memory.Config{
+		Repo:  &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}},
+		Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
+	}, "review")
+	require.Contains(t, out.jobEnv["GH_AW_MEMORY_SAVE_RESULTS"], "save_status_notes")
+	require.NotContains(t, out.jobEnv["GH_AW_MEMORY_SAVE_RESULTS"], "validation_error")
+	require.Contains(t, strings.Join(out.repoFailureEnv, ""), "needs.push_repo_memory.outputs.validation_error_notes")
+	require.Contains(t, strings.Join(out.cacheFailureEnv, ""), "needs.review.outputs.cache_memory_restore_0_cache_hit")
+}
+
 func TestUsageActivityGenerationIncludesJobResults(t *testing.T) {
 	for _, hasGuardrail := range []bool{false, true} {
 		for _, reuseJobDurations := range []bool{false, true} {

@@ -112,9 +112,9 @@ func TestReactionCleanupRunsAfterConclusionReporting(t *testing.T) {
 			if tc.workQueue {
 				data.Slices.WorkQueue = workQueueWorkerSlice()
 			}
-			steps, err := NewCompiler().buildConclusionJobSteps(data, "agent", nil)
+			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
-			allSteps := strings.Join(steps, "")
+			allSteps := strings.Join(job.Steps, "")
 			cleanupIndex := strings.Index(allSteps, "Remove trigger reaction on completion")
 			require.NotEqual(t, -1, cleanupIndex)
 			assert.Greater(t, cleanupIndex, strings.Index(allSteps, "Retry upload usage artifact"))

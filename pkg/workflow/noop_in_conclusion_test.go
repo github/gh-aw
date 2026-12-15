@@ -21,7 +21,9 @@ func TestNoopCommentBodyOutputRequiresNoopStep(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		Slices:      FeatureSlices{WorkQueue: workQueueWorkerSlice()},
 	}
-	if _, exists := buildConclusionJobOutputs(data)["noop_comment_body"]; exists {
+	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	require.NoError(t, err)
+	if _, exists := job.Outputs["noop_comment_body"]; exists {
 		t.Error("Work-queue participants have no noop step and must not export its categorized body")
 	}
 }
@@ -35,7 +37,12 @@ func TestCompletionCommentFooterMetadata(t *testing.T) {
 		SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}, ThreatDetection: &ThreatDetectionConfig{}},
 		Slices:       FeatureSlices{Evals: evals.Config{Questions: []evals.Question{{ID: "result", Question: "Done?"}}}},
 	}
-	env := strings.Join(NewCompiler().buildConclusionScriptEnvVars(data, "agent", nil, ""), "")
+	data.Slices.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
+	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	require.NoError(t, err)
+	_, env, found := strings.Cut(strings.Join(job.Steps, ""), "        id: conclusion\n")
+	require.True(t, found)
+	env, _, _ = strings.Cut(env, "      - name:")
 	for _, expected := range []string{
 		`GH_AW_ENGINE_ID: "copilot"`,
 		`GH_AW_ENGINE_MODEL: "gpt-5.6-luna"`,
@@ -90,7 +97,7 @@ func TestCompletionCommentPerToolStagedInputs(t *testing.T) {
 		MissingData:      compiler.parseMissingDataConfig(config),
 		MissingTool:      compiler.parseMissingToolConfig(config),
 	}}
-	env := strings.Join(compiler.buildConclusionScriptEnvVars(data, "agent", nil, ""), "")
+	env := strings.Join(compiler.buildConclusionSafeOutputPolicyEnvVars(data), "")
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_NOOP: "true"`)
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_REPORT_INCOMPLETE: ${{ inputs.preview }}`)
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_REPORT_MISSING_TOOL: "true"`)
