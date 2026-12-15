@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/workflow/actions"
@@ -260,37 +260,36 @@ func TestCommitReachabilityResetDiscardsInflightResult(t *testing.T) {
 }
 
 func TestCommitReachabilityCoalescesConcurrentChecks(t *testing.T) {
-	started, release := make(chan struct{}), make(chan struct{})
-	var cmpCalls atomic.Int32
-	resolver := NewActionResolver(nil)
-	responses := impostorResponses()
-	resolver.ghAPI = func(_ context.Context, path, _ string) (string, error) {
-		if path == reachCmp && cmpCalls.Add(1) == 1 {
-			close(started)
-			<-release
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var cmpCalls atomic.Int32
+		resolver := NewActionResolver(nil)
+		responses := impostorResponses()
+		resolver.ghAPI = func(_ context.Context, path, _ string) (string, error) {
+			if path == reachCmp {
+				cmpCalls.Add(1)
+				<-release
+			}
+			if out, ok := responses[path]; ok {
+				return out, nil
+			}
+			return "", errors.New("gh: Not Found (HTTP 404)")
 		}
-		if out, ok := responses[path]; ok {
-			return out, nil
+
+		for range 6 {
+			go func() {
+				got := resolver.CommitReachability(context.Background(), reachRepo, reachSHA)
+				if got != workflowlint.CommitReachabilityUnreachable {
+					t.Errorf("got %d, want unreachable", got)
+				}
+			}()
 		}
-		return "", errors.New("gh: Not Found (HTTP 404)")
-	}
+		synctest.Wait()
+		close(release)
+		synctest.Wait()
 
-	const workers = 6
-	results := make([]workflowlint.CommitReachability, workers)
-	var wg sync.WaitGroup
-	for i := range workers {
-		wg.Go(func() {
-			results[i] = resolver.CommitReachability(context.Background(), reachRepo, reachSHA)
-		})
-	}
-	<-started
-	close(release)
-	wg.Wait()
-
-	assert.EqualValues(t, 1, cmpCalls.Load(), "concurrent checks for the same repo@sha should coalesce")
-	for i, got := range results {
-		assert.Equal(t, workflowlint.CommitReachabilityUnreachable, got, "worker %d should share the conclusive result", i)
-	}
+		assert.EqualValues(t, 1, cmpCalls.Load(), "concurrent checks for the same repo@sha should coalesce")
+	})
 }
 
 func TestCompilerLintCommitVerifierHost(t *testing.T) {

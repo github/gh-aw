@@ -105,7 +105,10 @@ func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha str
 		}
 		return r.reachability[key], nil
 	})
-	return value.(workflowlint.CommitReachability)
+	if got, ok := value.(workflowlint.CommitReachability); ok {
+		return got
+	}
+	return workflowlint.CommitReachabilityUnknown
 }
 
 // ResetCommitReachability starts a new verification batch. Call between watch

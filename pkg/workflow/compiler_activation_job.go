@@ -754,11 +754,14 @@ func (s *activationSymlinkScan) addTarget(p string) {
 		target = filepath.Join(filepath.Dir(p), target)
 	}
 	target = filepath.Clean(target)
+	if !s.insideRoot(target) {
+		return
+	}
 	if s.reads != nil {
 		s.reads.recordRuntimeImport(target)
 	}
 	resolved, err := filepath.EvalSymlinks(target)
-	if !s.insideRoot(target) || (err == nil && !s.insideRoot(resolved)) {
+	if err == nil && !s.insideRoot(resolved) {
 		return
 	}
 	if err == nil {
