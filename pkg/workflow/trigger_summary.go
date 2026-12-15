@@ -17,6 +17,7 @@ type TriggerSummary struct {
 	dispatchOnly         bool
 	safeEventsOnly       bool
 	workflowRun          bool
+	workflowRunFilter    string
 	hasPullRequest       bool
 	hasPullRequestTarget bool
 	pullRequestMaxStack  int

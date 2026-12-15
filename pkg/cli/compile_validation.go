@@ -27,6 +27,7 @@ type CompileValidationOptions struct {
 	actionlintStats      *ActionlintStats
 	Strict               bool
 	ValidateActionSHAs   bool
+	deferActionCacheSave bool
 	FailOnWarnings       bool
 }
 
@@ -76,9 +77,12 @@ func validateCompiledWorkflow(ctx context.Context, compiler *workflow.Compiler, 
 	// Validate action SHAs if requested
 	if opts.ValidateActionSHAs {
 		compileValidationLog.Print("Validating action SHAs in lock file")
-		// Use the compiler's shared action cache to benefit from cached resolutions
-		actionCache := compiler.GetSharedActionCache()
-		if err := workflow.ValidateActionSHAsInLockFile(ctx, lockFile, actionCache, opts.Verbose); err != nil {
+		if opts.deferActionCacheSave {
+			err = compiler.ValidateActionSHAsForBatch(ctx, lockFile, opts.Verbose)
+		} else {
+			err = workflow.ValidateActionSHAsInLockFile(ctx, lockFile, compiler.GetSharedActionCache(), opts.Verbose)
+		}
+		if err != nil {
 			if opts.FailOnWarnings {
 				return fmt.Errorf("action SHA validation failed: %w", err)
 			}
