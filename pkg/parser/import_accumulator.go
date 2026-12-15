@@ -8,8 +8,6 @@ type importAccumulator struct {
 	frontmatters            []ImportedFrontmatter
 	yamlWorkflowImports     []ImportedYAMLWorkflow
 	connectors              []ConnectorImport
-	markdownBuilder         strings.Builder // imports with substituted inputs or schema defaults (compile-time substitution)
-	importPaths             []string        // Import paths for runtime-import macro generation
 	promptImports           []PromptImportEntry
 	actionPinSourceVersions map[string]string
 	enginePrerequisites     map[string]EnginePrerequisites
@@ -37,16 +35,26 @@ func (acc *importAccumulator) nextImportSequence() int {
 }
 
 func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *ImportsResult {
+	var importPaths []string
+	var markdownBuilder strings.Builder
+	for _, entry := range acc.promptImports {
+		if entry.ImportPath != "" {
+			importPaths = append(importPaths, entry.ImportPath)
+		} else {
+			appendMarkdownWithSeparator(&markdownBuilder, entry.Markdown)
+		}
+	}
+
 	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d",
-		len(topologicalOrder), len(acc.importPaths))
+		len(topologicalOrder), len(importPaths))
 	return &ImportsResult{
 		ImportedFiles:           topologicalOrder,
 		Frontmatters:            acc.frontmatters,
 		YAMLWorkflowImports:     acc.yamlWorkflowImports,
 		Connectors:              acc.connectors,
 		EnginePrerequisites:     acc.enginePrerequisites,
-		MergedMarkdown:          acc.markdownBuilder.String(),
-		ImportPaths:             acc.importPaths,
+		MergedMarkdown:          markdownBuilder.String(),
+		ImportPaths:             importPaths,
 		PromptImports:           acc.promptImports,
 		ActionPinSourceVersions: acc.actionPinSourceVersions,
 		AgentFile:               acc.agentFile,
@@ -57,4 +65,19 @@ func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *Import
 		ImportInputs:            acc.importInputs,
 		Warnings:                acc.warnings,
 	}
+}
+
+func appendMarkdownWithSeparator(builder *strings.Builder, markdownContent string) {
+	if markdownContent == "" {
+		return
+	}
+	builder.WriteString(markdownContent)
+	if strings.HasSuffix(markdownContent, "\n\n") {
+		return
+	}
+	if strings.HasSuffix(markdownContent, "\n") {
+		builder.WriteString("\n")
+		return
+	}
+	builder.WriteString("\n\n")
 }

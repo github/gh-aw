@@ -99,7 +99,7 @@ func validateImportedRouting(fm map[string]any, fullPath string) error {
 // frontmatter, extracts markdown, and re-parses the possibly-modified frontmatter for
 // use in subsequent field extractions.
 //
-// Side effects: acc.markdownBuilder, acc.importPaths, acc.warnings, acc.importInputs.
+// Side effects: acc.promptImports, acc.warnings, acc.importInputs.
 //
 // Returns: origFm (parsed from unsubstituted content, used for schema validation),
 // the prepared import (parsed from possibly-substituted content), and
@@ -242,7 +242,6 @@ func validateImportedFrontmatter(fullPath string, origFm map[string]any, origPar
 }
 func (acc *importAccumulator) trackRuntimeOrInlineImport(fullPath, importRelPath, rawContent string, wasSubstituted bool) error {
 	if !wasSubstituted && !strings.HasPrefix(importRelPath, BuiltinPathPrefix) {
-		acc.importPaths = append(acc.importPaths, importRelPath)
 		acc.promptImports = append(acc.promptImports, PromptImportEntry{ImportPath: importRelPath})
 		parserLog.Printf("Added import path for runtime-import: %s", importRelPath)
 		return nil
@@ -255,21 +254,6 @@ func (acc *importAccumulator) trackRuntimeOrInlineImport(fullPath, importRelPath
 	if err != nil {
 		return fmt.Errorf("markdown content in imported file '%s' is not recognized, expected content after the frontmatter delimiters: %w", fullPath, err)
 	}
-	appendMarkdownWithSeparator(&acc.markdownBuilder, markdownContent)
 	acc.promptImports = append(acc.promptImports, PromptImportEntry{Markdown: markdownContent})
 	return nil
-}
-func appendMarkdownWithSeparator(builder *strings.Builder, markdownContent string) {
-	if markdownContent == "" {
-		return
-	}
-	builder.WriteString(markdownContent)
-	if strings.HasSuffix(markdownContent, "\n\n") {
-		return
-	}
-	if strings.HasSuffix(markdownContent, "\n") {
-		builder.WriteString("\n")
-		return
-	}
-	builder.WriteString("\n\n")
 }
