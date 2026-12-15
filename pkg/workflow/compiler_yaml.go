@@ -595,10 +595,6 @@ func (doc *yamlFinalization) mapPinsAndCollectActions() error {
 		pinCtx.Resolver = pins.resolver
 	}
 	bodyContent, err := mapPinnedUsesWithContext(doc.content, pinCtx)
-	// A canceled lookup can still return a bundled fallback pin.
-	if ctxErr := pins.ctx.Err(); ctxErr != nil {
-		return ctxErr
-	}
 	if err != nil {
 		return err
 	}
