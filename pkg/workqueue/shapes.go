@@ -18,7 +18,7 @@ var recordTypes = map[string]reflect.Type{
 	"Replacement":      reflect.TypeFor[Replacement](),
 	"WorkSteering":     reflect.TypeFor[WorkSteering](),
 	"DispatchProfile":  reflect.TypeFor[DispatchProfile](),
-	"CheckpointState":  reflect.TypeFor[Projection](),
+	"CheckpointState":  reflect.TypeFor[projectionRecord](),
 	"WorkState":        reflect.TypeFor[WorkState](),
 	"Position":         reflect.TypeFor[Position](),
 	"ClaimState":       reflect.TypeFor[ClaimState](),

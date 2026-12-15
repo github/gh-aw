@@ -1,0 +1,15 @@
+{"code":"invalid_unicode","ok":false}
+{"code":"invalid_unicode","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"ok":true,"value":"ok"}
+{"ok":true,"value":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"code":"ledger_invalid","ok":false}
+{"ok":true,"value":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"ok":true,"value":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
