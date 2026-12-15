@@ -123,7 +123,7 @@ func TestRunBatchExternalToolsExecutesSequentialToolsWithoutEarlyAborting(t *tes
 	// The first scanner in pipeline order (actionlint) reports an error. Every
 	// later scanner records its invocation and returns nil so we can assert
 	// they all still ran, in order, after the failure.
-	runBatchActionlintOnFiles = func(_ context.Context, _ []string, _ bool, _ bool) error {
+	runBatchActionlintOnFiles = func(_ context.Context, _ []string, _ bool, _ bool, _ *ActionlintStats) error {
 		calls = append(calls, "actionlint")
 		if failAll {
 			return errors.Join(fakeActionlintErr, errors.New("second actionlint finding"))

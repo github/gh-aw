@@ -14,16 +14,14 @@ func TestPlainTerminalHeadingsAndRules(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	t.Setenv("PATH", "")
 
-	originalStats := actionlintStats
-	t.Cleanup(func() { actionlintStats = originalStats })
-	actionlintStats = &ActionlintStats{TotalWorkflows: 1}
-
 	tests := []struct {
 		name     string
 		render   func()
 		expected []string
 	}{
-		{"actionlint", displayActionlintSummary, []string{"Actionlint Summary", console.FormatRule(60)}},
+		{"actionlint", func() {
+			displayActionlintSummary(&ActionlintStats{TotalWorkflows: 1})
+		}, []string{"Actionlint Summary", console.FormatRule(60)}},
 		{"cross-run", func() {
 			renderCrossRunReportPretty(&CrossRunAuditReport{MetricsTrend: MetricsTrendData{TotalTokens: 1}})
 		}, []string{"Audit Report — Cross-Run Analysis", "Executive Summary", "Metrics Trends"}},
