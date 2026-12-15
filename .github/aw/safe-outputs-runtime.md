@@ -323,7 +323,7 @@ Fields that influence permission computation (`add-comment.discussions`, `hide-c
   - Fields:
     - `enabled:` - Enable/disable threat detection (boolean or expression, default: `true`)
     - `prompt:` - Additional instructions appended to threat detection analysis (string)
-    - `engine:` - AI engine for threat detection (engine config or `false` to disable AI detection)
+    - `engine:` - AI engine for threat detection (engine config or `false` to disable AI detection). Defaults to the main workflow engine; set it only to use a different supported detector (Copilot, Claude, Codex) or when the main engine fails bundled-detection requirements (compile error, no silent fallback). See [threat detection](../../docs/src/content/docs/reference/threat-detection.md#custom-engine-configuration)
     - `steps:` - Extra job steps to run before engine execution (array)
     - `post-steps:` - Extra job steps to run after engine execution (array)
     - `ca-cert:` - Absolute host path to a CA certificate for the detection job's API proxy. Inherits `sandbox.agent.ca-cert` when unset/empty and the detection engine matches the agent engine; `false` disables inheritance. The certificate file must be created on the detection runner via `steps:` (fresh runner, not shared with the agent job). Requires AWF v0.28.10+.
