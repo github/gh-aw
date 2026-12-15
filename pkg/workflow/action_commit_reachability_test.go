@@ -347,3 +347,35 @@ func TestCompilerLintImpostorCommitSuppression(t *testing.T) {
 		})
 	}
 }
+
+func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
+	t.Setenv("GH_HOST", "github.com")
+	const later = "octo/later"
+	const laterCompare = "/repos/" + later + "/compare/HEAD..." + reachSHA
+	stub := &stubGHAPI{responses: impostorResponses(), errors: map[string]error{laterCompare: errors.New("temporarily offline")}}
+	parent := NewCompiler(WithLint(true))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	parent.GetSharedActionResolver().ghAPI = stub.call
+	compile := func(repo, path string) WorkerOutcome {
+		t.Helper()
+		source := "---\npre-steps:\n  - uses: " + repo + "@" + reachSHA + "\n---\nPrompt.\n"
+		document, err := aw.Parse(source)
+		require.NoError(t, err)
+		compiled := "jobs:\n  agent:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n" +
+			"      - uses: " + repo + "@" + reachSHA + "\n"
+		worker := parent.CloneForWorker()
+		require.NoError(t, worker.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, compiled, path))
+		return worker.WorkerOutcome()
+	}
+	second := compile(later, "b.md")
+	first := compile(reachRepo, "a.md")
+	require.Empty(t, stub.calls, "speculative workers must not query or disable commit reachability")
+	_, err := parent.MergeBatchState(first)
+	require.NoError(t, err)
+	require.Equal(t, []string{reachCmp, reachRefs}, stub.calls)
+	require.Equal(t, first.warningCount+1, parent.GetWarningCount())
+	_, err = parent.MergeBatchState(second)
+	require.NoError(t, err)
+	require.Equal(t, []string{reachCmp, reachRefs, laterCompare}, stub.calls)
+}

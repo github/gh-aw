@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"os"
 	"sync"
 	"time"
 
@@ -53,6 +54,7 @@ func (stage *compilePipelineStage) compileParallel(ctx context.Context, files []
 
 	start = time.Now()
 	changed := false
+	changedAlias := false
 	for i, file := range files {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -62,12 +64,14 @@ func (stage *compilePipelineStage) compileParallel(ctx context.Context, files []
 		switch {
 		case outcome.worker == nil:
 			// Preserve the preflight error without touching the existing lock.
-		case changed && outcome.worker.ReadOtherWorkflow:
+		case changedAlias || changed && outcome.worker.ReadOtherWorkflow:
 			// Even a failed read may now succeed. Discard all speculative effects.
 			*result = compileWorkflowFile(ctx, stage.compiler, file, opts)
+			changedAlias = changedAlias || isLockSymlink(result.lockFile)
 		default:
 			wrote, err := stage.compiler.MergeBatchState(*outcome.worker)
 			changed = changed || wrote
+			changedAlias = changedAlias || wrote && isLockSymlink(result.lockFile)
 			if err != nil {
 				result.fail("compilation_error", err)
 			}
@@ -79,4 +83,14 @@ func (stage *compilePipelineStage) compileParallel(ctx context.Context, files []
 	}
 	compileOrchestrationLog.Printf("Ordered emission and validation finished in %s", time.Since(start))
 	return nil
+}
+
+// Writes through a lock symlink can change a file that has no lock-named alias at its read site.
+func isLockSymlink(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil {
+		compileOrchestrationLog.Printf("Cannot inspect lock path %s for replay: %v", path, err)
+		return !os.IsNotExist(err)
+	}
+	return info.Mode()&os.ModeSymlink != 0
 }

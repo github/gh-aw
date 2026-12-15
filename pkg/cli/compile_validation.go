@@ -125,10 +125,10 @@ func CompileWorkflowDataWithValidation(ctx context.Context, compiler *workflow.C
 	return validateCompiledWorkflow(ctx, compiler, filePath, opts)
 }
 
-// ValidateCompileWorkers also runs before the command can apply --fix.
+// ValidateCompileWorkers rejects negative worker counts before compilation or --fix.
 func ValidateCompileWorkers(workers int) error {
 	if workers < 0 {
-		return errors.New("--workers must be zero or greater")
+		return fmt.Errorf("--workers must be zero or greater (got %d); use --workers 1 to compile sequentially", workers)
 	}
 	return nil
 }

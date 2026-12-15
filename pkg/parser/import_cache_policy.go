@@ -2,6 +2,11 @@ package parser
 
 import "slices"
 
+// SetLocalIncludeObserver reports lexical local include paths, even if the file is missing.
+func (c *ImportCache) SetLocalIncludeObserver(observe func(string)) {
+	c.onLocalInclude = observe
+}
+
 // SetLocalOnlyRoot rejects remote dependencies and local imports outside root.
 // Builtin virtual documents remain available from the trusted compiler.
 func (c *ImportCache) SetLocalOnlyRoot(root string) {

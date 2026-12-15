@@ -33,7 +33,11 @@ func ResolveIncludePath(filePath, baseDir string, cache *ImportCache) (string, e
 
 	remoteLog.Printf("Using local file resolution for: %s", filePath)
 	resolveBase, securityBase, normalizedFilePath := computeIncludeResolveAndSecurityBases(filePath, baseDir)
-	resolved, err := resolveAndValidateLocalIncludePath(normalizedFilePath, resolveBase, securityBase)
+	var observe func(string)
+	if cache != nil {
+		observe = cache.onLocalInclude
+	}
+	resolved, err := resolveAndValidateLocalIncludePath(normalizedFilePath, resolveBase, securityBase, observe)
 	if err == nil && cache != nil && cache.localOnlyRoot != "" {
 		err = fileutil.ValidatePathWithinBase(cache.localOnlyRoot, resolved)
 		if err == nil {
@@ -58,7 +62,7 @@ func resolveBuiltinIncludePath(filePath string) (string, bool, error) {
 	return filePath, true, nil
 }
 
-func resolveAndValidateLocalIncludePath(filePath, resolveBase, securityBase string) (string, error) {
+func resolveAndValidateLocalIncludePath(filePath, resolveBase, securityBase string, observe func(string)) (string, error) {
 	fullPath, err := resolveLocalIncludePath(filePath, resolveBase, securityBase)
 	if err != nil {
 		remoteLog.Printf("Local include path rejected: %v", err)
@@ -83,6 +87,9 @@ func resolveAndValidateLocalIncludePath(filePath, resolveBase, securityBase stri
 	}
 	if err := fileutil.ValidatePathWithinBase(absoluteSecurityBase, absoluteFullPath); err != nil {
 		return "", fmt.Errorf("security: path %s must be within %s folder: %w", filePath, filepath.Base(normalizedSecurityBase), err)
+	}
+	if observe != nil {
+		observe(absoluteFullPath)
 	}
 	// Strict resolution rejects dangling links and other resolution failures;
 	// ValidatePathWithinBase also supports paths that do not exist yet.

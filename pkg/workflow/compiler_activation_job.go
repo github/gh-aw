@@ -758,6 +758,7 @@ func (s *activationSymlinkScan) addTarget(p string) {
 		return
 	}
 	if s.reads != nil {
+		s.reads.recordRuntimeImport(p)
 		s.reads.recordRuntimeImport(target)
 	}
 	resolved, err := filepath.EvalSymlinks(target)

@@ -18,7 +18,9 @@ import (
 )
 
 func TestCompileDirectoryWorkers(t *testing.T) {
-	require.ErrorContains(t, validateCompileConfig(CompileConfig{Workers: -1}), "--workers")
+	err := validateCompileConfig(CompileConfig{Workers: -1})
+	require.ErrorContains(t, err, "got -1")
+	require.ErrorContains(t, err, "--workers 1")
 	for _, config := range []CompileConfig{
 		{}, {Workers: 1}, {Workers: 4, Watch: true}, {Workers: 4, ForceRefreshActionPins: true},
 		{Workers: 4, MCPProgressFile: "progress.json"},
@@ -29,6 +31,51 @@ func TestCompileDirectoryWorkers(t *testing.T) {
 	assert.Equal(t, 1, config.directoryWorkers(1))
 	assert.Equal(t, 2, config.directoryWorkers(2))
 	assert.Equal(t, 4, config.directoryWorkers(6))
+}
+
+func TestCompileParallelReplaysLocalIncludes(t *testing.T) {
+	for _, name := range []string{"missing lock", "symlink destination"} {
+		t.Run(name, func(t *testing.T) {
+			files := directoryCompileFixture(t, "a-target", "b-include")
+			lock := stringutil.MarkdownToLockFile(files[0])
+			include := filepath.Base(lock)
+			baseline := func() { require.NoError(t, os.Remove(lock)) }
+			if name == "symlink destination" {
+				include = "contents.txt"
+				require.NoError(t, os.Symlink(include, lock))
+				baseline = func() {
+					require.NoError(t, os.WriteFile(lock, []byte("old prompt text\n"), 0o644))
+				}
+				baseline()
+			}
+			require.NoError(t, os.WriteFile(files[1], []byte("---\non: workflow_dispatch\n---\n@include "+include+"\n"), 0o644))
+			run := func(workers int) ([]byte, []byte) {
+				t.Helper()
+				var results []ValidationResult
+				config := CompileConfig{Workers: workers, JSONOutput: true}
+				stage := compilePipelineStage{compiler: createAndConfigureCompiler(config), config: config, stats: &CompilationStats{}, results: &results}
+				require.NoError(t, stage.compile(t.Context(), files, false))
+				require.Len(t, results, 2)
+				require.True(t, results[0].Valid)
+				encoded, err := json.Marshal(results)
+				require.NoError(t, err)
+				content, err := os.ReadFile(stringutil.MarkdownToLockFile(files[1]))
+				if results[1].Valid {
+					require.NoError(t, err)
+					require.NotEmpty(t, content)
+					require.NoError(t, os.Remove(stringutil.MarkdownToLockFile(files[1])))
+				} else {
+					require.ErrorIs(t, err, os.ErrNotExist)
+				}
+				return encoded, content
+			}
+			wantResult, wantLock := run(1)
+			baseline()
+			gotResult, gotLock := run(2)
+			assert.Equal(t, string(wantResult), string(gotResult))
+			assert.Equal(t, wantLock, gotLock)
+		})
+	}
 }
 
 func directoryCompileFixture(t *testing.T, names ...string) []string {
