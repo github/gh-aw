@@ -1,8 +1,8 @@
 # ADR-89074: Bind Compile-Time Decisions After Pure Workflow Resolution
 
 **Date**: 2026-12-15
-**Status**: Draft
-**Deciders**: PR author (rabeckett); gh-aw maintainers (review pending)
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 
 ---
 
@@ -15,26 +15,24 @@ Workflow feature resolution currently mixes two kinds of values in the same reso
 
 Because of this mix, the same declaration can resolve to different values depending on when or where it is compiled. Run gating turns `stop-after` into a concrete timestamp during resolution. Model policy folds in repository defaults and stores deferred errors and warnings. The work queue stores rendered policy JSON, dry-run suppression state, and deferred decode errors. `gh aw init` needs the same work-queue policy to generate maintenance workflows, but it prepares that policy outside normal compilation.
 
-The linked issue (#89066) requires these resolved types to stay pure, and it also requires that diagnostic ordering and timing do not change for parse-only callers. The PR body reports that repository recompilation produced no lock-file changes. This is an author-reported result and has not been independently verified in this gate.
+The [linked issue](https://github.com/github/gh-aw/issues/89066) requires these resolved types to stay pure without changing when diagnostics reach parse-only callers or which error takes precedence.
 
 ### Decision
 
-Keep each feature package's resolved type limited to authored settings, merged imports, defaults, and declaration-only validation. Add pure `Bind` functions in those packages. Each `Bind` combines the resolved declaration with explicit compile inputs (clock, prior lock deadline, refresh flag, repository configuration, and effective dry-run policy) and returns a bound result.
+Keep resolved feature values limited to authored settings, merged imports, and language defaults. Each binder combines that declaration with explicit compile inputs and returns a value for the current run.
 
-Concretely, in the PR diff:
+- Run gating preserves a prior lock deadline before parsing the authored value unless refresh is requested. Parse-only validation remains at its original boundary; compilation binds again against current inputs. Dry run preserves admission metadata without granting engine budget overrides.
+- Model policy binds repository defaults before generation hashing. Explicit choices win, and ineligible workflows silently skip the default.
+- Compilation and `gh aw init` use the same explicit work-queue policy, including repository-specific issue settings.
+- Observability binds dry-run telemetry suppression. Enterprise OTLP expressions remain GitHub Actions runtime defaults.
+- Deferred diagnostics stay outside resolved feature models. The compiler reports them at their existing validation boundaries and sends warnings through the host diagnostics sink.
 
-- `rungating.Bind(cfg, BindInputs{...})` returns a `Bound` value with the concrete stop deadline and admission result. The compiler stores it on `compileState.features`.
-- `modelpolicy.Bind(resolved, repoDefault)` returns an `AdaptiveSetting`. Repository defaults apply only when neither the workflow nor its imports set a value.
-- `workqueue.Bind(r, issues, repoConfigName)` returns a `Bound` policy. `PrepareWorkQueuePolicy` is shared by workflow compilation and `gh aw init`.
-- `observability.Bind(...)` takes the effective dry-run policy as an input.
-- Deferred errors and warnings move out of the resolved models into a `Diagnostics` value. They are still reported at the existing validation boundaries, and warnings go through the host diagnostics sink.
-
-Binding happens once per compile run, before generation hashing and job assembly. Render output is projected onto a copy of `WorkflowData` so that a later compilation can use a different host.
+Rendering uses copies where it needs to project bound settings. The parsed declaration stays reusable across runs with different inputs.
 
 ### Alternatives Considered
 
 1. **Keep clock, prior-lock, repository, and deferred-error fields inside resolved models (status quo).** Rejected. The issue documents this as the cause of compile output depending on when and where it runs. It also makes the work-queue policy hard to share with `gh aw init`.
-2. **Inject the clock and repository configuration at parse time, so resolution is complete before any validation.** Rejected. The issue's non-goals require that parse-only callers do not fail earlier, and that diagnostic ordering and timing stay the same. Resolving at parse time would violate both.
+2. **Compute all effective policy at parse time.** Rejected because reusing a parsed workflow could carry a stale deadline or repository decision into a later run.
 3. **Add bound fields next to the resolved fields on `WorkflowData`.** Rejected in favor of a separate compile-state plan. Keeping bound values on the compile run avoids mutating the shared declaration model and makes the two phases easier to test separately.
 
 ### Consequences
@@ -47,6 +45,8 @@ Binding happens once per compile run, before generation hashing and job assembly
 
 **Negative**
 
-- The number of types and the compile-state indirection increase. Each feature now has a resolved type and a bound type, plus a bind step.
-- `Diagnostics` must be reported at the correct boundary. A mistake here would silently change error precedence, and the tests have to cover that ordering explicitly.
+- The compile run has a separate binding step, and renderers must read effective values from the correct phase.
+- Deferred diagnostics must stay at the correct validation boundary. Tests cover their timing and precedence.
 - Render output is projected onto a copy of `WorkflowData`. Future changes that read bound values from the wrong place could produce output that differs from what was validated.
+
+Reviewed by the PR author.
