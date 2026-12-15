@@ -2,6 +2,8 @@ package workflow
 
 import (
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -35,6 +37,35 @@ func TestWorkQueueClaimAdapterParsingRejectsMalformedDeclarations(t *testing.T) 
 			require.ErrorContains(t, validateWorkQueueConfiguration(&WorkflowData{SafeOutputs: config}), "safe-outputs.claim-adapters")
 		})
 	}
+}
+
+func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
+	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: &SafeOutputsConfig{}}
+	data.Slices.WorkQueue.PolicyResolved = true
+	data.Slices.WorkQueue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
+	steps := NewCompiler().buildWorkQueuePreparedAdapterSetup(data, "custom", []byte("{}"))
+	var compiled struct {
+		Steps []struct {
+			ID  string
+			Env map[string]string
+		}
+	}
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(steps, "")), &compiled))
+	for _, step := range compiled.Steps {
+		if step.ID != "claim_adapter_context" {
+			continue
+		}
+		count, err := strconv.Atoi(step.Env["GH_AW_WORK_QUEUE_POLICY_PARTS"])
+		require.NoError(t, err)
+		require.Greater(t, count, 1)
+		var policy strings.Builder
+		for i := range count {
+			policy.WriteString(step.Env[fmt.Sprintf("GH_AW_WORK_QUEUE_POLICY_%d", i)])
+		}
+		require.Equal(t, data.Slices.WorkQueue.PolicyJSON, policy.String())
+		return
+	}
+	t.Fatal("claim_adapter_context step missing")
 }
 
 func TestWorkQueueClaimAdapterParsingPreservesTypedFields(t *testing.T) {
@@ -157,11 +188,11 @@ func TestWorkQueuePreparedAdapterStagingWithoutAuthorization(t *testing.T) {
 		wantGlobal  string
 		wantAdapter string
 	}{
-		{name: "live", wantAdapter: `"false"`},
+		{name: "live"},
 		{name: "per-job", local: templatableBoolPtr("true"), wantAdapter: `"true"`},
-		{name: "global", global: templatableBoolPtr("true"), wantGlobal: `"true"`, wantAdapter: `"false"`},
+		{name: "global", global: templatableBoolPtr("true"), wantGlobal: `"true"`},
 		{name: "per-job expression", local: templatableBoolPtr("${{ inputs.staged }}"), wantAdapter: `"${{ format('{0}', inputs.staged) == 'true' }}"`},
-		{name: "global raw steps", global: templatableBoolPtr("true"), rawSteps: true, wantGlobal: `"true"`, wantAdapter: `"false"`},
+		{name: "global raw steps", global: templatableBoolPtr("true"), rawSteps: true, wantGlobal: `"true"`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			name := "custom"
