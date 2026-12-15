@@ -1981,7 +1981,7 @@ ranked: 2026-12-15
 why: focus: TLA+ source panel and dense measured box (~215 words) bury the point for non-specialists; TLA+/TLC not introduced. Capture: state graph with the red counterexample path to 'TerminalPersistence violated' is a vivid, distinctive Peak.
 fix: Rescaled big number: 1,055,182 states checked in 16 minutes vs one mutant caught in 735 states, TLA+ code moved to notes; title "A model checker tried a million interleavings and caught the broken one in 735"
 
-### Work queue, modeled {#work-queue-modeled}
+### Two workers, one git log: only the up-to-date claim can win {#work-queue-modeled}
 
 #### Notes
 
@@ -1989,18 +1989,30 @@ illustrative
 
 #### Summary
 
-The work queue is specified as TLA+ modules covering lifecycle, compare-and-swap publication on a git log, DAG and external gates; mutants must fail and witnesses must be reached.
+In an illustrative race on the work queue's git log, two workers write from the same head: compare-and-swap lands only the up-to-date write, and the stale one replays. The mutant BrokenCAS skips that check, erases a completed fact and fails TerminalPersistence.
 
 #### Keywords
 
-TLA+, compare-and-swap, git log, DAG, mutants, witnesses, formal, show evidence
+work queue, compare-and-swap, git log, race, stale write, replay, BrokenCAS, mutant, TerminalPersistence, show evidence
 
 #### Captions
 
-- More formal methods now, with a work queue, fully modeled.
-- The queue is specified as TLA+ modules covering lifecycle, compare-and-swap publication on a git log, DAG and external gates.
-- How do they know the model is actually catching problems?
-- Deliberate mutants must fail, and expected witnesses must be reached. The model has to prove it has teeth.
+- Many workflow runs share one queue with no server. What happens when two of them write at once?
+- Both read the same head. The first write still matches it and lands; the second is now stale, so compare-and-swap rejects it.
+- So the loser just retries blindly?
+- It replays the new commit first, sees that Work is taken and claims another. The Peak is the mutant: skip that check and a completed fact vanishes.
+- And the model notices?
+- It has to. The checker reports the broken invariant, which proves the model has teeth.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, comparison
+narrative-pattern: contrast, reveal
+techniques: flow-diagram, timeline
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, direct-labels, evidence-drill
 
 #### Rank
 

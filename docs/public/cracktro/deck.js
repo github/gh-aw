@@ -852,38 +852,41 @@
   .tso-rh { font: 700 16px var(--mono); letter-spacing: .08em; }
   .tso-rt { fill: #f0f6fc; font: 600 22px var(--sans); }
   .wqm { --lg: #79c0ff; }
-  .wqm-svg { left: 60px; top: 290px; width: 1800px; height: 710px; }
-  .wqm-pan rect { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; transition: stroke .4s, filter .4s; }
-  .wqm-pan.hot rect { stroke: #4493f8; filter: drop-shadow(0 0 12px #1f6feb55); }
-  .wqm-pt { fill: #9198a1; font: 700 17px var(--mono); letter-spacing: .1em; transition: fill .4s; } .wqm-pan.hot .wqm-pt { fill: #f0f6fc; }
-  .wqm-ps { fill: #9198a1; font: 500 17px var(--sans); }
-  .wqm-gh { fill: #6e7681; font: 700 13px var(--mono); letter-spacing: .14em; }
-  .wqm-m { fill: #6e7681; font: 500 18px var(--mono); transition: fill .3s; } .wqm-m.hot { fill: #79c0ff; font-weight: 700; }
-  .wqm-sw { opacity: 0; transition: opacity .35s; } .wqm-sw.on { opacity: 1; }
-  .wqm-st rect { fill: #161b22; stroke: #6e7681; stroke-width: 2; transition: stroke .3s, fill .3s, filter .3s; }
-  .wqm-st rect.in { fill: none; stroke-width: 1.5; }
-  .wqm-st.hot rect { stroke: #4493f8; fill: #1f6feb33; filter: drop-shadow(0 0 8px #1f6feb44); } .wqm-st.hot rect.in { fill: none; filter: none; }
-  .wqm-st.bad rect { stroke: #ffa657; stroke-dasharray: 8 5; fill: #db6d2822; }
-  .wqm-sn { fill: #f0f6fc; font: 700 19px var(--mono); text-anchor: middle; }
-  .wqm-ss { fill: #9198a1; font: 500 15px var(--mono); text-anchor: middle; }
-  .wqm-el { fill: #9198a1; font: 600 15px var(--mono); text-anchor: middle; }
-  .wqm-inv { fill: #c9d1d9; font: 600 16px var(--mono); }
-  .wqm-e { fill: none; stroke: #6e7681; stroke-width: 2; opacity: .5; transition: stroke .3s, opacity .3s; }
-  .wqm-e.hot { stroke: #4493f8; stroke-width: 3; opacity: 1; }
-  .wqm-e.bad { stroke: #ffa657; stroke-width: 3; stroke-dasharray: 8 6; opacity: 1; }
-  .wqm-e.wqm-h { opacity: 0; } .wqm-e.wqm-h.hot { opacity: 1; }
-  .wqm-c { fill: #161b22; stroke: #4493f8; stroke-width: 2; }
-  .wqm-cl { fill: #f0f6fc; font: 700 14px var(--mono); text-anchor: middle; }
-  .wqm-new { opacity: 0; transition: opacity .3s; } .wqm-new.on { opacity: 1; }
-  .wqm-ghost { fill: #db6d2822; stroke: #ffa657; stroke-width: 2; stroke-dasharray: 5 4; }
-  .wqm-snap { stroke: #9198a1; stroke-width: 1.5; stroke-dasharray: 4 5; opacity: 0; transition: opacity .3s; } .wqm-snap.on { opacity: .7; }
-  .wqm-pr rect { stroke-width: 2; }
-  .wqm-row { opacity: 0; transition: opacity .3s; } .wqm-row.on { opacity: 1; }
-  .wqm-row rect { fill: transparent; stroke: transparent; stroke-width: 1.5; transition: all .3s; }
-  .wqm-row.bad rect { fill: #db6d2814; stroke: #ffa65788; stroke-dasharray: 6 4; } .wqm-row.wit rect { fill: #8957e51a; stroke: #ab7df888; }
-  .wqm-rn { fill: #f0f6fc; font: 600 17px var(--mono); } .wqm-ri { fill: #c9d1d9; font: 500 17px var(--mono); }
-  .wqm-rs { font: 700 17px var(--mono); text-anchor: end; }
-  .wqm-dot { fill: #79c0ff; opacity: 0; filter: drop-shadow(0 0 8px #4493f855); }
+  .wqm .slide-head h2 { font-size: 66px; line-height: 1; }
+  .wqm-svg { left: 60px; top: 290px; width: 1800px; height: 690px; --c: #79c0ff; }
+  .wqm-pan rect { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; }
+  .wqm-pan.bad rect { stroke: #ffa657; stroke-dasharray: 8 6; }
+  .wqm-pt { fill: #9198a1; font: 700 17px var(--mono); letter-spacing: .1em; }
+  .wqm-ps { fill: #9198a1; font: 500 18px var(--sans); }
+  .wqm-snapl { fill: #9198a1; font: 600 17px var(--mono); }
+  .wqm-cm circle { fill: #161b22; stroke: #6e7681; stroke-width: 2.5; }
+  .wqm-cm.cb circle { stroke: #4493f8; fill: #1f6feb33; }
+  .wqm-cm.co circle { stroke: #ffa657; fill: #db6d2833; }
+  .wqm-cid { fill: #f0f6fc; font: 700 20px var(--mono); text-anchor: middle; }
+  .wqm-clab { fill: #c9d1d9; font: 500 17px var(--mono); text-anchor: middle; }
+  .wqm-link { stroke: #6e7681; stroke-width: 3; } .wqm-link.bad { stroke: #ffa657; }
+  .wqm-hl { fill: #79c0ff; font: 700 16px var(--mono); text-anchor: middle; letter-spacing: .08em; }
+  .wqm-w { fill: none; stroke: #4493f8; stroke-width: 3; } .wqm-w.co { stroke: #ffa657; stroke-dasharray: 8 6; }
+  .wqm-tag { font: 600 17px var(--mono); text-anchor: middle; }
+  .wqm-svg .wqm-tag.cb { fill: #79c0ff; } .wqm-svg .wqm-tag.co, .wqm-svg .wqm-cid.co { fill: #ffa657; }
+  .wqm-ghost circle { fill: #db6d2822; stroke: #ffa657; stroke-width: 2; stroke-dasharray: 5 4; }
+  .wqm-lost rect { fill: #db6d2814; stroke: #ffa65788; stroke-width: 2; stroke-dasharray: 6 4; }
+  .wqm-lt { fill: #9198a1; font: 700 20px var(--mono); text-anchor: middle; } .wqm-ls { fill: #ffa657; font: 600 16px var(--mono); text-anchor: middle; }
+  .wqm-strike { stroke: #ff7b72; stroke-width: 3; }
+  .wqm-verdict rect { fill: #0d1117d9; stroke-width: 2.5; }
+  .wqm-verdict.ok rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #23863655); } .wqm-verdict.bad rect { stroke: #f85149; filter: drop-shadow(0 0 12px #f8514966); }
+  .wqm-vh { fill: #9198a1; font: 700 17px var(--mono); letter-spacing: .1em; }
+  .wqm-vt { fill: #f0f6fc; font: 700 28px var(--sans); } .wqm-verdict.bad .wqm-vt { fill: #ff7b72; }
+  .wqm-vi { fill: #3fb950; font: 600 19px var(--mono); }
+  .wqm-vs { fill: #c9d1d9; font: 500 18px var(--sans); } .wqm-vm { fill: #9198a1; font: 500 15px var(--mono); }
+  .wqm-svg [data-at], .wqm-head { opacity: 0; transition: opacity .45s; }
+  .wqm-svg [data-at].on, .wqm-head.on { opacity: 1; }
+  .wqm-mut { transform: translateY(24px); transition: opacity .6s, transform .6s cubic-bezier(.2,.9,.2,1); } .wqm-mut.on { transform: none; }
+  .wqm-con { position: absolute; left: 60px; top: 996px; width: 1800px; display: flex; gap: 18px; align-items: baseline; font: 500 23px var(--mono); color: #c9d1d9; }
+  .wqm-ill { color: #ffa657; font-weight: 700; font-size: 16px; letter-spacing: .12em; border: 1.5px solid #ffa65788; border-radius: 6px; padding: 2px 8px; }
+  .wqm-con-n { color: #79c0ff; font-weight: 700; }
+  .motion-off .wqm-svg *, .motion-off .wqm-mut { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { .wqm-svg *, .wqm-mut { transition: none !important; } }
   .smt-led { position: absolute; right: 60px; top: 50px; width: 640px; padding: 16px 24px 12px; border: 2px solid #3d444d; border-radius: 16px; background: #0d1117d9; font: 500 17px var(--mono); color: #9198a1; }
   .active .smt-led { animation: mra-in .8s .2s both; }
   .smt-evb { position: absolute; z-index: 5; }
@@ -33658,246 +33661,224 @@
     });
   }
 
-  // Work queue models: the work queue's TLA+ modules grouped by concern, then four animated diagrams: the Work lifecycle, compare-and-swap on the git log, DAG and external gates, and mutants that must fail beside witnesses that must be reached
+  // Work queue, modeled: a scenario console on the work queue's compare-and-swap. Two workers read the same head of the
+  // refs/heads/work-queue log and both want w1; the up-to-date write lands, the stale one is rejected, replays and claims w2.
+  // Then the mutant BrokenCAS skips the base check and the stale write erases w1's Completion: TerminalPersistence fails.
+  // The scenario is illustrative; invariant and mutant names are real (specs/work-queue; BrokenCAS is a v3-model mutant in Git history)
   {
     resetIndex();
     const VW = 1800,
-      VH = 710,
-      S = [300, 4500, 8700, 12900],
-      END = 17100,
-      CYC = 19000;
-    const K = (...s) => ((s = s.filter(Boolean)).length ? ` data-k="${s.join(",")}"` : "");
-    // module, invariant, mutant and witness names are real (specs/work-queue); the grouping and diagrams are simplified
-    const GROUPS = [
-      ["PROTOCOL", ["WorkQueue", "FairWorkQueue", "QueueService"]],
-      ["LIFECYCLE", ["QueueLifecycle", "QueueBootstrap", "QueuePoolInstall"]],
-      ["WORKERS", ["ClaimScopedWorker", "WorkerEvolution", "WorkerDeploymentBoundary"]],
-      ["DELIVERY", ["DispatchReservationRecovery", "ClaimDeliveryHealth", "ClaimDeliveryRecovery"]],
-      ["RETIREMENT", ["WorkExpiration", "ObsoleteWorkRetirement", "IssueClosureCancellation", "IssueProjection"]],
-    ];
-    const FOCUS = [
-      ["QueueService", "QueueLifecycle", "ClaimScopedWorker", "WorkExpiration", "ObsoleteWorkRetirement", "IssueClosureCancellation"],
-      ["WorkQueue", "QueueService", "DispatchReservationRecovery", "ClaimDeliveryHealth", "ClaimDeliveryRecovery"],
-      ["FairWorkQueue", "IssueProjection", "IssueClosureCancellation"],
-    ];
-    const mk = (id, c) => aw.arrow(id, c, 6);
-    let g = `<defs>${mk("wqmA", "#9198a1")}${mk("wqmO", "#ffa657")}</defs>`;
-    // module map
-    g += `<g class="wqm-pan"${K(`hot:${END}:${CYC}`)}><rect x="0" y="0" width="380" height="${VH}" rx="16"/><text class="wqm-pt" x="22" y="36">MODULES · BY CONCERN</text></g>`;
-    let y = 78;
-    GROUPS.forEach(([head, mods]) => {
-      g += `<text class="wqm-gh" x="22" y="${y}">${head}</text>`;
-      mods.forEach((m, k) => {
-        const hot = FOCUS.map((f, i) => f.includes(m) && `hot:${S[i]}:${S[i] + 4200}`);
-        g += `<text class="wqm-m"${K(...hot, `hot:${S[3]}:${CYC}`)} x="40" y="${y + 27 * (k + 1)}">${m}</text>`;
-      });
-      y += 27 * (mods.length + 1) + 10;
-    });
-    // four panels
-    [
-      [400, 0, "01 · LIFECYCLE", "one Claim wins; terminal Work is frozen"],
-      [1110, 0, "02 · COMPARE-AND-SWAP", "only safe outputs publish to the git log"],
-      [400, 365, "03 · DAG AND EXTERNAL GATES", "a successor waits for verified Results"],
-      [1110, 365, "04 · MUTANTS AND WITNESSES", "every mutant must fail, every witness be reached"],
-    ].forEach(([x, py, t, s], i) => {
-      g += `<g class="wqm-pan"${K(`hot:${S[i]}:${S[i] + 4200}`)}><rect x="${x}" y="${py}" width="690" height="345" rx="16"/><text class="wqm-pt" x="${x + 22}" y="${py + 36}">${t}</text><text class="wqm-ps" x="${x + 22}" y="${py + 62}">${s}</text></g>`;
-    });
-    const sw = (cls, x, yy, txt, ...k) => `<text class="wqm-sw ${cls}"${K(...k)} x="${x}" y="${yy}">${txt}</text>`;
-    const state = (x, yy, w, hh, name, sub, term, ...k) =>
-      `<g class="wqm-st"${K(...k)}><rect x="${x}" y="${yy}" width="${w}" height="${hh}" rx="12"/>${term ? `<rect class="in" x="${x + 5}" y="${yy + 5}" width="${w - 10}" height="${hh - 10}" rx="8"/>` : ""}<text class="wqm-sn" x="${x + w / 2}" y="${yy + (sub === "" ? 24 : sub ? 26 : 30)}">${name}</text>${sub ? `<text class="wqm-ss" x="${x + w / 2}" y="${yy + 48}">${sub}</text>` : ""}</g>`;
-    const edge = (id, d, ...k) => `<path class="wqm-e"${id ? ` id="${id}"` : ""}${K(...k)} d="${d}" marker-end="url(#wqmA)"/>`;
-    // 01 lifecycle: Available → Claimed → Completed → Effect, with release and cancellation
-    let r = S[0];
-    g += edge("wqT0", "M570 152 H658", `hot:${r + 600}:${CYC}`) + `<text class="wqm-el" x="614" y="142">claim</text>`;
-    g += edge("wqT1", "M810 152 H898", `hot:${r + 1900}:${CYC}`) + `<text class="wqm-el" x="854" y="142">complete</text>`;
-    g += edge("wqT2", "M975 184 V248", `hot:${r + 2900}:${CYC}`) + `<text class="wqm-el" x="987" y="222" style="text-anchor:start">authorize</text>`;
-    g += edge("", "M495 184 V248") + `<text class="wqm-el" x="485" y="222" style="text-anchor:end">cancel</text>`;
-    g += edge("", "M712 184 L574 250");
-    g += edge("", "M735 120 C 715 80 515 80 497 118") + `<text class="wqm-el" x="615" y="84">release</text>`;
-    g += state(420, 120, 150, 64, "Available", "open", false, `hot:${r + 400}:${r + 1100}`);
-    g += state(660, 120, 150, 64, "Claimed", "one winner", false, `hot:${r + 1100}:${r + 2400}`);
-    g += state(900, 120, 150, 64, "Completed", "terminal", true, `hot:${r + 2400}:${CYC}`);
-    g += state(420, 250, 150, 64, "Cancelled", "terminal", true);
-    g += `<g class="wqm-st"${K(`hot:${r + 3300}:${CYC}`)}><rect x="900" y="250" width="150" height="64" rx="12" style="stroke-dasharray:6 5"/><text class="wqm-sn" x="975" y="276">Effect</text></g>`;
-    g += sw("wqm-ss", 975, 298, "needs Completion", `on:0:${r + 3300}`) + sw("wqm-ss cb", 975, 298, "authorized ✓", `on:${r + 3300}:${CYC}`);
-    g += sw("wqm-el co", 790, 236, "rival Claim ✗ loses", `on:${r + 1300}:${CYC}`);
-    g += sw("wqm-inv", 424, 336, "TerminalFreeze · SingleEffectiveClaim · EffectAuthorization", `on:${r + 3400}:${CYC}`);
-    // 02 compare-and-swap: two workers act on the same stale snapshot; only one append wins, the other replays and retries
-    r = S[1];
-    g += `<line class="wqm-e" x1="1186" y1="124" x2="1234" y2="124"/><line class="wqm-e" x1="1266" y1="124" x2="1314" y2="124"/>`;
-    g += `<line class="wqm-e wqm-h"${K(`hot:${r + 1600}:${CYC}`)} x1="1346" y1="124" x2="1454" y2="124"/>`;
-    g += `<line class="wqm-e wqm-h"${K(`hot:${r + 3000}:${CYC}`)} x1="1486" y1="124" x2="1604" y2="124"/>`;
-    [
-      [1170, "c0"],
-      [1250, "c1"],
-      [1330, "c2"],
-    ].forEach(([x, n]) => (g += `<circle class="wqm-c on" cx="${x}" cy="124" r="16"/><text class="wqm-cl" x="${x}" y="129">${n}</text>`));
-    g += `<g class="wqm-new"${K(`on:${r + 1600}:${CYC}`)}><circle class="wqm-c on" cx="1470" cy="124" r="16"/><text class="wqm-cl" x="1470" y="129">c3</text></g>`;
-    g += `<g class="wqm-new"${K(`on:${r + 3000}:${CYC}`)}><circle class="wqm-c on" cx="1620" cy="124" r="16"/><text class="wqm-cl" x="1620" y="129">c4</text></g>`;
-    g += sw("wqm-el", 1330, 96, "head ▾", `on:0:${r + 1600}`) + sw("wqm-el", 1470, 96, "head ▾", `on:${r + 1600}:${r + 3000}`) + sw("wqm-el", 1620, 96, "head ▾", `on:${r + 3000}:${CYC}`);
-    g += `<line class="wqm-snap"${K(`on:${r + 400}:${CYC}`)} x1="1322" y1="140" x2="1282" y2="186"/><line class="wqm-snap"${K(`on:${r + 400}:${CYC}`)} x1="1328" y1="140" x2="1282" y2="266"/>`;
-    g += state(1130, 176, 150, 54, "worker A", "snapshot: c2", false, `hot:${r + 400}:${r + 1600}`);
-    g += state(1130, 256, 150, 54, "worker B", "snapshot: c2", false, `hot:${r + 400}:${r + 3000}`);
-    g += edge("wqA", "M1280 203 C 1400 203 1470 190 1470 142", `hot:${r + 1000}:${CYC}`) + sw("wqm-el cb", 1350, 193, "CAS ✓", `on:${r + 1600}:${CYC}`);
-    g += `<path class="wqm-e" id="wqB"${K(`bad:${r + 1900}:${CYC}`)} d="M1280 283 H1450" marker-end="url(#wqmO)"/>` + sw("wqm-el co", 1366, 273, "CAS ✗ stale base", `on:${r + 2300}:${CYC}`);
-    g += `<g class="wqm-sw"${K(`on:${r + 2300}:${CYC}`)}><circle class="wqm-ghost" cx="1470" cy="283" r="16"/><text class="wqm-cl co" x="1470" y="289">✗</text></g>`;
-    g +=
-      edge("wqR", "M1486 283 C 1580 283 1620 220 1620 142", `hot:${r + 2700}:${CYC}`) +
-      sw("wqm-el cb", 1632, 236, "replay, retry ✓", `on:${r + 3000}:${CYC}`).replace('class="wqm-sw wqm-el cb"', 'class="wqm-sw wqm-el cb" style="text-anchor:start"');
-    g += sw("wqm-inv", 1134, 336, "SingleEffectiveClaim · BrokenCAS breaks TerminalPersistence", `on:${r + 3300}:${CYC}`);
-    // 03 DAG and external gates: C joins on A and B; D also waits for a merged pull request
-    r = S[2];
-    g += edge("", "M570 470 C 610 470 610 515 648 515", `hot:${r + 700}:${CYC}`);
-    g += edge("", "M570 560 C 610 560 610 515 648 515", `hot:${r + 1400}:${CYC}`);
-    g += edge("", "M790 515 C 835 515 835 570 878 570", `hot:${r + 2200}:${CYC}`);
-    g += `<path class="wqm-e"${K(`bad:${r + 2400}:${r + 3200}`, `hot:${r + 3200}:${CYC}`)} d="M810 622 C 845 622 845 580 878 580" marker-end="url(#wqmA)"/>`;
-    g += state(430, 445, 140, 56, "Work A", "", false, `hot:${r + 300}:${r + 700}`);
-    g += state(430, 535, 140, 56, "Work B", "", false, `hot:${r + 300}:${r + 1400}`);
-    g += state(650, 490, 140, 56, "Work C", "", false, `hot:${r + 1800}:${r + 2200}`);
-    g += state(880, 545, 140, 56, "Work D", "", false, `hot:${r + 3500}:${CYC}`);
-    g += `<g class="wqm-st wqm-pr"${K(`bad:${r + 2400}:${r + 3200}`, `hot:${r + 3200}:${CYC}`)}><rect x="640" y="600" width="170" height="44" rx="22"/></g>`;
-    g += sw("wqm-ss", 725, 628, "PR: open", `on:0:${r + 2400}`) + sw("wqm-ss co", 725, 628, "PR: closed ✗", `on:${r + 2400}:${r + 3200}`) + sw("wqm-ss cb", 725, 628, "PR: merged ✓", `on:${r + 3200}:${CYC}`);
-    const sub = (x, yy, steps) => steps.map(([txt, cls, a, b]) => sw(`wqm-ss ${cls}`, x, yy, txt, `on:${a}:${b}`)).join("");
-    g += sub(500, 491, [
-      ["running", "", 0, r + 700],
-      ["Result ✓", "cb", r + 700, CYC],
-    ]);
-    g += sub(500, 581, [
-      ["running", "", 0, r + 1400],
-      ["Result ✓", "cb", r + 1400, CYC],
-    ]);
-    g += sub(720, 536, [
-      ["waits: A, B", "", 0, r + 1800],
-      ["join claimed ◆", "cp", r + 1800, r + 2200],
-      ["Result ✓", "cb", r + 2200, CYC],
-    ]);
-    g += sub(950, 591, [
-      ["gated", "", 0, r + 2400],
-      ["gated: not merged", "co", r + 2400, r + 3500],
-      ["admitted ✓", "cb", r + 3500, CYC],
-    ]);
-    g += sw("wqm-el cp", 720, 480, "DAGJoinWitness", `on:${r + 1800}:${CYC}`);
-    g += sw("wqm-inv", 424, 694, "DependencyAuthorization · ExternalTruth: closed ≠ merged", `on:${r + 3500}:${CYC}`);
-    // 04 mutants must fail their invariant; witnesses must reach a negated goal
-    r = S[3];
-    g += `<text class="wqm-gh" x="1134" y="452">MUTANT / WITNESS</text><text class="wqm-gh" x="1420" y="452">MUST BREAK / REACH</text>`;
-    [
-      ["BrokenCAS", "TerminalPersistence"],
-      ["BrokenClaimEffects", "EffectAuthorization"],
-      ["BrokenBatchRelease", "RunReleaseAuthority"],
-      ["BrokenDAGDependency", "DependencyAuthorization"],
-      ["BrokenPRClosedAsMerged", "ExternalTruth"],
-      ["WeakOrderingWitness", "NoOutOfOrderClaim", 1],
-      ["DAGJoinWitness", "NoJoinClaim", 1],
-    ].forEach(([m, inv, w], i) => {
-      const yy = 484 + i * 32,
-        at = r + 600 + i * 420;
-      g += `<g class="wqm-row"${K(`on:${r + 200 + i * 60}:${CYC}`, `${w ? "wit" : "bad"}:${at}:${CYC}`)}><rect x="1124" y="${yy - 23}" width="662" height="30" rx="6"/><text class="wqm-rn" x="1134" y="${yy}">${m}</text><text class="wqm-el" x="1400" y="${yy}">→</text><text class="wqm-ri" x="1420" y="${yy}">${inv}</text></g>`;
-      g += sw(`wqm-rs ${w ? "cp" : "co"}`, 1778, yy, w ? "◆ reached" : "✗ caught", `on:${at}:${CYC}`);
-    });
-    g += `<circle class="wqm-dot" id="wqDot" r="9"/>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg wqm-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    const items = [...svg.querySelectorAll("[data-k]")].map(el => ({
-      el,
-      ks: el.dataset.k.split(",").map(s => {
-        const [c, a, b] = s.split(":");
-        return [c, +a, b === undefined ? Infinity : +b];
-      }),
-      st: {},
-    }));
-    const apply = u => {
-      for (const it of items) {
-        const want = {};
-        for (const [c, a, b] of it.ks) want[c] = want[c] || (u >= a && u < b);
-        for (const c in want) if (it.st[c] !== want[c]) it.el.classList.toggle(c, (it.st[c] = want[c]));
-      }
+      VH = 690;
+    const s = svgElement;
+    // a local engine sequence, so the deck-wide pickAgent() order is unchanged
+    const pickWorker = aw.pickEngine(0x7151);
+    const engA = pickWorker(),
+      engB = pickWorker();
+    const at = (el, step) => {
+      el.dataset.at = step;
+      return el;
     };
-    const $ = id => svg.querySelector("#" + id),
-      dot = $("wqDot");
-    // the token rides one path at a time
-    const RIDES = [
-      [S[0] + 600, S[0] + 1100, $("wqT0")],
-      [S[0] + 1900, S[0] + 2400, $("wqT1")],
-      [S[0] + 2900, S[0] + 3300, $("wqT2")],
-      [S[1] + 1000, S[1] + 1600, $("wqA")],
-      [S[1] + 1900, S[1] + 2300, $("wqB")],
-      [S[1] + 2700, S[1] + 3000, $("wqR")],
-    ];
-    const EV = [
-      [S[0] + 1100, () => sfx.pop(1)],
-      [S[0] + 1300, () => sfx.block()],
-      [S[0] + 2400, () => sfx.pop(3)],
-      [S[0] + 3300, () => sfx.compile()],
-      [S[1] + 1600, () => sfx.pop(2)],
-      [S[1] + 2300, () => sfx.block()],
-      [S[1] + 3000, () => sfx.compile()],
-      [S[2] + 700, () => sfx.pop(1)],
-      [S[2] + 1400, () => sfx.pop(2)],
-      [S[2] + 1800, () => sfx.notify(false)],
-      [S[2] + 2400, () => sfx.block()],
-      [S[2] + 3500, () => sfx.compile()],
-      ...[0, 1, 2, 3, 4].map(i => [S[3] + 600 + i * 420, () => sfx.bug()]),
-      ...[5, 6].map(i => [S[3] + 600 + i * 420, () => sfx.pop(i)]),
-      [END, () => sfx.review()],
-    ];
-    let t0 = 0,
-      cyc = -1,
-      fired = new Set();
-    slides.push({
-      group: "process",
-      evidence: {
-        kind: "yaml",
-        title: "Real work queue check",
-        file: ".github/workflows/daily-work-queue-formal-verification.md",
-        first: 2,
-        lines: [
-          "name: Daily Work Queue Formal Verification",
-          "engine:",
-          "  id: copilot",
-          "  copilot-sdk: true",
-          "description: Collect bounded TLC evidence for the work queue v4 model (WorkQueueV4) and prepare an artifact handoff for later agents.",
-          "intent: Give maintainers and analysis agents reproducible evidence about unresolved work-queue formal verification without treating partial searches as proofs.",
-        ],
-        mark: [6, 7],
-        note: "A daily job collects bounded TLC evidence for the WorkQueueV4 model and does not treat partial searches as proofs.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7",
+    const txt = (x, y, cls, label, extra) => s("text", { x, y, class: cls, ...extra }, label);
+    const line = (x1, y1, x2, y2, cls) => s("line", { x1, y1, x2, y2, class: cls });
+    const wire = (d, cls, marker) => s("path", { d, class: `wqm-w ${cls}`, "marker-end": `url(#${marker})` });
+    const commit = (x, y, id, label, cls) =>
+      s("g", { class: `wqm-cm ${cls || ""}` }, s("circle", { cx: x, cy: y, r: 30 }), txt(x, y + 7, "wqm-cid", id), txt(x, y + 62, "wqm-clab", label));
+    const panel = (x, y, w, hh, title, sub, cls) =>
+      s("g", { class: `wqm-pan ${cls || ""}` }, s("rect", { x, y, width: w, height: hh, rx: 16 }), txt(x + 24, y + 38, "wqm-pt", title), txt(x + 24, y + 66, "wqm-ps", sub));
+
+    const svg = s(
+      "svg",
+      {
+        class: "fm-svg wqm-svg",
+        viewBox: `0 0 ${VW} ${VH}`,
+        role: "img",
+        "aria-label": "Two workers race to write the work queue's git log; compare-and-swap rejects the stale write, and the BrokenCAS mutant that skips the check loses a completed fact",
       },
+      s("defs", {}, deckAw.arrow("wqmB", "#4493f8", 6), deckAw.arrow("wqmO", "#ffa657", 6))
+    );
+    const add = (...els) => els.forEach(el => svg.append(el));
+
+    // workers
+    const workerA = deckAw.agent({ id: "wqmA", x: 80, y: 130, w: 190, label: "worker A", engine: engA });
+    const workerB = deckAw.agent({ id: "wqmBw", x: 80, y: 300, w: 190, label: "worker B", engine: engB });
+    add(txt(40, 36, "wqm-pt", "WORKERS"), workerA, workerB, txt(50, 196, "wqm-snapl", "read head c1"), at(txt(50, 366, "wqm-snapl", "read head c1"), -3), at(txt(50, 366, "wqm-snapl", "replayed to c2"), 3));
+
+    // real lane: the log on refs/heads/work-queue
+    add(panel(330, 0, 1080, 400, "REAL · refs/heads/work-queue", "a write lands only if its base is still the head"));
+    const Y = 200,
+      CX = [450, 640, 830, 1020, 1210];
+    add(line(CX[0] + 30, Y, CX[1] - 30, Y, "wqm-link"));
+    add(at(line(CX[1] + 30, Y, CX[2] - 30, Y, "wqm-link"), 1), at(line(CX[2] + 30, Y, CX[3] - 30, Y, "wqm-link"), 3), at(line(CX[3] + 30, Y, CX[4] - 30, Y, "wqm-link"), 3));
+    add(commit(CX[0], Y, "c0", "submit w1"), commit(CX[1], Y, "c1", "submit w2"));
+    add(at(commit(CX[2], Y, "c2", "claim w1 · A", "cb"), 1), at(commit(CX[3], Y, "c3", "claim w2 · B", "cb"), 3), at(commit(CX[4], Y, "c4", "complete w1 · A", "cb"), 3));
+    // the head marker, one per range of steps
+    const heads = [
+      [CX[1], 0, 0],
+      [CX[2], 1, 2],
+      [CX[4], 3, 4],
+    ].map(([x, from, to]) => {
+      const g = s("g", { class: "wqm-head" }, txt(x, Y - 48, "wqm-hl", "HEAD ▾"));
+      add(g);
+      return [g, from, to];
+    });
+    // step 1: A's write, based on c1, lands
+    add(at(wire(`M290 128 C 500 132 700 132 ${CX[2] - 20} ${Y - 26}`, "cb", "wqmB"), 1), at(txt(540, 116, "wqm-tag cb", "base c1 = head → CAS ✓"), 1));
+    // step 2: B's write, also based on c1, is rejected
+    add(
+      at(wire(`M290 300 C 520 340 680 336 ${CX[2] - 34} 336`, "co", "wqmO"), 2),
+      at(s("g", { class: "wqm-ghost" }, s("circle", { cx: CX[2], cy: 336, r: 26 }), txt(CX[2], 343, "wqm-cid co", "✗")), 2),
+      at(txt(CX[2] + 42, 330, "wqm-tag co", "claim w1 · B: base c1 ≠ head c2", { "text-anchor": "start" }), 2),
+      at(txt(CX[2] + 42, 358, "wqm-tag co", "CAS ✗ stale, rejected", { "text-anchor": "start" }), 2)
+    );
+    // step 3: B replays c2, sees w1 claimed and claims w2; A completes w1
+    add(at(txt(1000, 112, "wqm-tag cb", "B replays c2 → w1 taken → claims w2"), 3));
+    add(
+      at(
+        s(
+          "g",
+          { class: "wqm-verdict ok" },
+          s("rect", { x: 1440, y: 0, width: 360, height: 400, rx: 16 }),
+          txt(1466, 40, "wqm-vh", "REAL · OUTCOME"),
+          txt(1466, 110, "wqm-vt", "w1: one claim,"),
+          txt(1466, 146, "wqm-vt", "completed once"),
+          txt(1466, 222, "wqm-vi", "OneOpenClaimPerWork ✓"),
+          txt(1466, 256, "wqm-vi", "NoReopenCompleted ✓"),
+          txt(1466, 310, "wqm-vs", "the stale write replayed;"),
+          txt(1466, 338, "wqm-vs", "nothing was overwritten")
+        ),
+        3
+      ),
+      deckAw.box({ id: "wqmCas", x: 1350, y: 52, icon: "repo", evidence: {
+            kind: "markdown",
+            title: "One log, serialized by compare-and-swap",
+            file: "specs/work-queue/README.md",
+            first: 21,
+            lines: [
+              "Each action is one ledger commit. Commits are serialized by compare-and-swap",
+              "on `refs/heads/work-queue`, so the interleaving of actions is the log order.",
+            ],
+            mark: [21, 22],
+            note: "Every queue action is one commit, and a commit lands only if the branch head is still the base it was computed from.",
+            href: "https://github.com/github/gh-aw/blob/cd23057907b20a8525aef8ff4ffddf7ca44190f6/specs/work-queue/README.md?plain=1#L21-L22",
+          } })
+    );
+
+    // mutant lane: BrokenCAS drops the base check
+    const M = 550;
+    add(
+      at(
+        s(
+          "g",
+          { class: "wqm-mut" },
+          panel(330, 430, 1080, 260, "MUTANT · BrokenCAS", "the same race with the base check skipped", "bad"),
+          line(CX[0] + 30, M, CX[1] - 30, M, "wqm-link"),
+          line(CX[1] + 30, M, CX[2] - 30, M, "wqm-link bad"),
+          commit(CX[0], M, "c0", "submit w1"),
+          commit(CX[1], M, "c1", "submit w2"),
+          commit(CX[2], M, "B′", "claim w1 · B (stale)", "co"),
+          wire(`M290 336 C 420 470 640 460 ${CX[2] - 26} ${M - 24}`, "co", "wqmO"),
+          s(
+            "g",
+            { class: "wqm-lost" },
+            s("rect", { x: 960, y: M - 40, width: 410, height: 80, rx: 12 }),
+            txt(1165, M - 6, "wqm-lt", "c2 · c3 · c4"),
+            txt(1165, M + 24, "wqm-ls", "overwritten, incl. complete w1"),
+            line(1080, M - 13, 1250, M - 13, "wqm-strike")
+          ),
+          s(
+            "g",
+            { class: "wqm-verdict bad" },
+            s("rect", { x: 1440, y: 430, width: 360, height: 260, rx: 16 }),
+            txt(1466, 468, "wqm-vh", "MODEL CHECKER"),
+            txt(1466, 522, "wqm-vt", "TerminalPersistence ✗"),
+            txt(1466, 566, "wqm-vs", "a committed Completion"),
+            txt(1466, 592, "wqm-vs", "must stay durable:"),
+            txt(1466, 618, "wqm-vs", "the mutant is caught"),
+            txt(1466, 668, "wqm-vm", "mutant of the v3 model")
+          ),
+          deckAw.box({ id: "wqmMut", x: 1350, y: 474, icon: "xCircle", evidence: {
+            kind: "markdown",
+            title: "The mutant that must fail (v3 model)",
+            file: "specs/work-queue/README.md",
+            first: 1645,
+            lines: ["| `BrokenCAS.cfg` | Bypass the branch-version check and overwrite with a stale snapshot; `TerminalPersistence` fails. |"],
+            mark: [1645],
+            note: "BrokenCAS removes exactly the check this slide shows; the model checker has to report TerminalPersistence failing, or the model has no teeth.",
+            href: "https://github.com/github/gh-aw/blob/219e660c534def0401aa4e069c79d7b7cf954146/specs/work-queue/README.md?plain=1#L1645-L1645",
+          } })
+        ),
+        4
+      )
+    );
+
+    const CONSOLE = [
+      "Both workers read head c1 and want w1, the oldest Work.",
+      "A writes with base c1. The head is still c1, so compare-and-swap accepts it as c2.",
+      "B writes with base c1, but the head is now c2: compare-and-swap rejects the stale write.",
+      "B replays c2, sees w1 claimed and claims w2 instead; A completes w1. Nothing is overwritten.",
+      "Mutant BrokenCAS skips the base check: B's stale write lands and w1's Completion vanishes. The model checker must catch it.",
+    ];
+    const N = CONSOLE.length - 1;
+    const conStep = h("span", { class: "wqm-con-n" }, "");
+    const conText = h("span", { class: "wqm-con-t" }, "");
+    const con = h("div", { class: "wqm-con" }, h("span", { class: "wqm-ill" }, "ILLUSTRATIVE"), conStep, conText);
+    const marked = [...svg.querySelectorAll("[data-at]")].map(el => [el, +el.dataset.at]);
+    let step = 0;
+    const render = () => {
+      for (const [el, a] of marked) el.classList.toggle("on", a < 0 ? step < -a : step >= a);
+      for (const [g, from, to] of heads) g.classList.toggle("on", step >= from && step <= to);
+      workerA.classList.toggle("on", step !== 2 && step !== 4);
+      workerB.classList.toggle("on", step !== 1);
+      conStep.textContent = `${step + 1}/${N + 1}`;
+      conText.textContent = CONSOLE[step];
+    };
+    const SFX = [null, () => sfx.pop(2), () => sfx.block(), () => sfx.compile(), () => sfx.bug()];
+    render();
+    slides.push({
+      id: "work-queue-modeled",
+      group: "process",
       under: "specs",
       notes:
-        "What: An illustrative, simplified grouping of gh-aw's work-queue TLA+ modules; names are real. Lifecycle: work stays open until one claim wins; completion is terminal. Compare-and-swap: the queue branch's git log is the only authority, and appends succeed only if the base still equals the head. Dependencies: successors start after predecessors' verified results. Broken mutants must fail; witnesses must be reached.\nWhy: It shows what a durable agent queue must guarantee. Bounded checks are strong evidence, not a proof.\nWhen: Use it as a template when designing coordination between agents.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: An illustrative race on the work queue's git log. Two workers read head c1 and both want w1. A's write, based on c1, lands as c2; B's write, also based on c1, is rejected because the head moved. B replays c2, sees w1 taken and claims w2. Then the mutant BrokenCAS, from the earlier v3 model, skips the base check: B's stale write overwrites c2 to c4, w1's Completion disappears, and the model checker reports TerminalPersistence failing.\nWhy: Compare-and-swap on one branch lets many workflow runs share a queue without a server, and a mutant proves the model would notice if that check went missing.\nWhen: Use it when agents coordinate through Git; pair the protocol with mutants that must fail.",
+      enter(dir) {
+        step = dir < 0 ? N : 0;
+        render();
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          fired = new Set();
-        }
-        apply(u);
-        EV.forEach(([at, fn], i) => {
-          if (u >= at && !fired.has(i)) {
-            fired.add(i);
-            fn();
-          }
-        });
-        const ride = RIDES.find(([a, b]) => u >= a && u <= b);
-        if (ride) {
-          const [a, b, p] = ride,
-            q = p.getPointAtLength(p.getTotalLength() * ((u - a) / (b - a)));
-          dot.setAttribute("cx", q.x);
-          dot.setAttribute("cy", q.y);
-          dot.style.opacity = 1;
-        } else dot.style.opacity = 0;
+      steps() {
+        return [step, N];
       },
-      el: h("section", { class: "slide wqm" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "One git-backed log; TLC checks every interleaving"), h("h2", {}, letters("Work queue, "), letters("modeled", "l-grad"))), svg),
+      onNext() {
+        if (step >= N) return false;
+        step++;
+        render();
+        SFX[step]();
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        step--;
+        render();
+        return true;
+      },
+      still() {
+        step = N;
+        render();
+      },
+      describe(k) {
+        return CONSOLE[Math.max(0, Math.min(N, k))];
+      },
+      el: h(
+        "section",
+        { class: "slide wqm" },
+        h(
+          "div",
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "Compare-and-swap on one branch, and the mutant that proves it matters"),
+          h("h2", {}, letters("Two workers, one git log:"), h("br"), letters("only the up-to-date claim can win", "l-grad"))
+        ),
+        svg,
+        con
+      ),
     });
   }
 
