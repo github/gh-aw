@@ -294,7 +294,7 @@ func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *EngineRun, logFile strin
 	// fine-grained control: Bash(git:*), MCP tool prefixes, path-specific tools, etc.
 	toolsWithMountedCLIs := withMountedCLIShellCommandsInRestrictedBash(workflowData)
 	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(toolsWithMountedCLIs, workflowData.safeOutputsConfigured, workflowData.Slices.Memory.Cache, workflowData.Slices.Memory.Drive, &workflowData.Slices.MCPScripts, &workflowData.Slices.Sandbox, dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
-	if workflowData.Slices.LSP.MCPEnabled() {
+	if workflowData.effectiveTools().LSP.MCPEnabled() {
 		for _, name := range lspMCPTools(workflowData) {
 			if allowedTools != "" {
 				allowedTools += ","

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
@@ -60,6 +61,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Model: "detector-model"}},
 					Tools: &ToolsConfig{
 						GitHub:             &GitHubToolConfig{},
+						LSP:                lsp.Resolved{AgentServers: map[string]LSPServerConfig{"go": {}}, MCPExtensions: map[string]string{".go": "go"}},
 						Custom:             map[string]MCPServerConfig{"private": {Command: "private-mcp"}},
 						resolvedMCPServers: map[string]*MCPServerConfig{"private": {Command: "private-mcp"}},
 					},
@@ -73,7 +75,10 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 				data.Slices.Budgets.MaxTurns = "7"
 				data.Slices.ModelPolicy.Aliases = map[string][]string{"private-model": {"agent-model"}}
 
-				require.Contains(t, NewMainEngineRun(data).engineVisibleTools(), "private")
+				main := NewMainEngineRun(data)
+				require.Contains(t, main.engineVisibleTools(), "private")
+				require.Equal(t, data.Tools.LSP, main.Tools.LSP)
+				require.NotContains(t, main.engineVisibleTools(), "lsp")
 				run := c.newDetectionEngineRun(data, engine, path)
 				assert.Equal(t, runPhaseDetection, run.phase)
 				assert.Equal(t, "detector-model", run.Model)
@@ -87,6 +92,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 				assert.Empty(t, run.SkipQuestions)
 				assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.engineVisibleTools())
 				assert.Empty(t, run.Tools.resolvedMCPServers)
+				assert.Zero(t, run.Tools.LSP)
 				if engine.GetID() == "copilot" {
 					require.Equal(t, []string{"agent-model"}, run.Slices.ModelPolicy.Aliases["private-model"])
 					run.Slices.ModelPolicy.Aliases["private-model"][0] = "changed"

@@ -473,13 +473,10 @@ Functions that **do not** need a WASM stub:
    GOOS=js GOARCH=wasm go build ./pkg/workflow/
    ```
 
-#### Known Gap
+#### Native-only helpers
 
-`github_cli_wasm.go` currently omits stubs for `enrichGHError`,
-`runGHWithSpinnerContext`, `RunGHCombinedContext`, `RunGHWithHost`, and
-`SetGHHostEnv`. These are unexported helpers or thin wrappers called only
-by the exported `RunGH*` family, which are already stubbed; the compiler
-does not reference them directly. This is intentional — avoid adding stubs
-for unexported helpers unless the WASM build breaks.
+`github_cli_wasm.go` stubs `runMetadataGH` because the compiler calls it
+directly. The shared `runGHCommand` runner is used only by native wrappers,
+so it needs no Wasm stub.
 
 

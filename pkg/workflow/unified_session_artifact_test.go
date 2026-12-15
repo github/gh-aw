@@ -27,7 +27,7 @@ func TestConclusionStructuralDiffEvidenceIntake(t *testing.T) {
 		{name: "reusable workflow", enabled: true, on: "on:\n  workflow_call:", prefix: "${{ needs.activation.outputs.artifact_prefix }}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
+			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{}, Tools: &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
 			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)

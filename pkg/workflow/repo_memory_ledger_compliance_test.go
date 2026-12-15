@@ -71,7 +71,8 @@ func TestRepoMemoryLedgerPreservesOtherExperimentalWarnings(t *testing.T) {
 			compiler.SetBatchMode(mode.batch)
 			var output bytes.Buffer
 			compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
-				Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}, Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+				Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}},
+				Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
 					{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
 				}}}},
 			}, &output)

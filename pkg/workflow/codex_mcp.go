@@ -38,7 +38,7 @@ func renderCodexGatewayConfig(yaml *strings.Builder, tools map[string]any, mcpTo
 	if err := RenderJSONMCPConfig(yaml, tools, mcpTools, workflowData, JSONMCPConfigOptions{
 		ConfigPath: constants.ShellMcpServersJsonPath, GatewayConfig: gateway,
 		Renderers: buildStandardJSONMCPRenderers(workflowData, createRenderer, func(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
-			return NewCodexEngine().renderCodexJSONMCPConfigWithContext(yaml, toolName, toolConfig, isLast, workflowData)
+			return NewCodexEngine().renderCodexJSONMCPConfigWithContext(yaml, toolName, toolConfig, isLast, workflowData, pins)
 		}),
 	}); err != nil {
 		return err
@@ -66,7 +66,7 @@ func (e *CodexEngine) getOpenAIProxyProviderBaseURL(input engineInput) string {
 
 // renderCodexJSONMCPConfigWithContext generates custom MCP server configuration in JSON format for gateway
 // This is used to generate the JSON config file that the MCP gateway reads
-func (e *CodexEngine) renderCodexJSONMCPConfigWithContext(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData) error {
+func (e *CodexEngine) renderCodexJSONMCPConfigWithContext(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData, pins actionPinServices) error {
 	// Determine if localhost URLs should be rewritten to host.docker.internal
 	rewriteLocalhost := shouldRewriteLocalhostToDocker(workflowData)
 	codexMCPLog.Printf("Rendering JSON MCP config for gateway tool: %s (isLast=%v, rewrite_localhost=%v)", toolName, isLast, rewriteLocalhost)
@@ -78,6 +78,7 @@ func (e *CodexEngine) renderCodexJSONMCPConfigWithContext(yaml *strings.Builder,
 		RewriteLocalhostToDocker: rewriteLocalhost,
 		GuardPolicies:            deriveWriteSinkGuardPolicyFromWorkflow(workflowData),
 		ContainerPinMappings:     workflowData.getContainerPinMappings(),
+		actionPins:               pins,
 	}
 
 	yaml.WriteString("              \"" + toolName + "\": {\n")

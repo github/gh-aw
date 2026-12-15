@@ -29,6 +29,9 @@ type CopilotModelRoutingConfig struct {
 	// requested is the router value (for example router/economy) that selected
 	// routing through the main agent's model, or "" for engine.model-routing.
 	requested string
+	// sizeAlias preserves the original choice for provider and detector
+	// inheritance after the routed main model is cleared.
+	sizeAlias string
 	// selector is the main agent's model expression, in its downstream-job form,
 	// when the activation job decides from it at run time whether routing applies
 	// and with which mode. It is never emitted.

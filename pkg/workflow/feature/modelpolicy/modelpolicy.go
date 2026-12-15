@@ -240,14 +240,13 @@ func (r Resolved) DeclaresMainModelOrRoutingChoice() bool {
 	return r.MainModelDeclared || r.MainHasDefaultAlias || r.MainRoutingDeclared
 }
 
-// HasCustomAutoAlias reports whether the main workflow or any import declares
-// its own `auto` alias under `models:`.
-func (r Resolved) HasCustomAutoAlias() bool {
-	if _, ok := r.MainAliases["auto"]; ok {
+// HasCustomAlias checks declarations even when they repeat the built-in entries.
+func (r Resolved) HasCustomAlias(name string) bool {
+	if _, ok := r.MainAliases[name]; ok {
 		return true
 	}
 	for _, imported := range r.ImportedAliases {
-		if _, ok := imported["auto"]; ok {
+		if _, ok := imported[name]; ok {
 			return true
 		}
 	}
