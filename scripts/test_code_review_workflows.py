@@ -169,6 +169,68 @@ class CodeReviewWorkflowTests(unittest.TestCase):
         self.assertEqual(sample["source_files"], ["caller.go", "config.go"])
         self.assertEqual([entry["field"] for entry in result["potentially_reparsed_fields"]], ["Valid"])
 
+    def test_both_workflows_skip_dot_dirs_and_dts_and_contracts_sweep_prefers_activity(self):
+        (self.repo / ".devcontainer").mkdir()
+        (self.repo / ".devcontainer" / "setup.sh").write_text("#!/bin/sh\necho hi\n")
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude" / "smoke.js").write_text("export const x = 1;\n")
+        (self.repo / "types").mkdir()
+        (self.repo / "types" / "ambient.d.ts").write_text(
+            "export interface AmbientRecord {\n a: string;\n b: string;\n c: string;\n d: string;\n e: string;\n f: string;\n}\n"
+        )
+        (self.repo / "pkg").mkdir()
+        (self.repo / "pkg" / "alpha.go").write_text("package pkg\n")
+        (self.repo / "pkg" / "zeta.go").write_text("package pkg\n")
+        self.commit(20)
+        # Give zeta.go more historical commits outside the 7d recent-drift window.
+        (self.repo / "pkg" / "zeta.go").write_text("package pkg\nvar v = 1\n")
+        self.commit(15)
+        (self.repo / "pkg" / "zeta.go").write_text("package pkg\nvar v = 2\n")
+        self.commit(10)
+
+        # Unvisited lru-sweep skips dot-dirs and .d.ts, and picks higher-activity zeta over alpha.
+        contracts = self.select("code-contracts")
+        self.assertEqual(contracts["family"], "pkg/zeta")
+        self.assertEqual(contracts["selection_mode"], "lru-sweep")
+
+        # Architecture skips ambient .d.ts declarations even with many callers.
+        for i in range(6):
+            (self.repo / "pkg" / f"user{i}.ts").write_text("export const u: AmbientRecord = {} as AmbientRecord;\n")
+        self.commit(10)
+        arch = self.select("code-architecture", mode="type")
+        self.assertTrue(arch["skip"])
+
+    def test_boundary_factsheet_js_exports_relative_imports_and_churn_leads(self):
+        proxy = self.repo / "containers" / "api-proxy"
+        proxy.mkdir(parents=True)
+        caller_dir = self.repo / "actions" / "caller"
+        caller_dir.mkdir(parents=True)
+
+        (proxy / "alpha_one.js").write_text("function a() {}\nfunction b() {}\nmodule.exports = { a, b };\n")
+        (proxy / "beta_one.js").write_text("exports.run = () => {};\n")
+        (proxy / "gamma_one.js").write_text("export function go() {}\n")
+        (proxy / "delta_one.js").write_text("module.exports = function solo() {};\n")
+        (caller_dir / "index.js").write_text("const { a } = require('../../containers/api-proxy/alpha_one');\n")
+        self.commit(10)
+
+        # Two focused commits touching 4 files in api-proxy plus external caller (alphabetically before containers/).
+        for day in (6, 3):
+            for name in ("alpha_one.js", "beta_one.js", "gamma_one.js", "delta_one.js"):
+                with open(proxy / name, "a", encoding="utf-8") as fh:
+                    fh.write(f"// edit {day}\n")
+            with open(caller_dir / "index.js", "a", encoding="utf-8") as fh:
+                fh.write(f"// edit {day}\n")
+            self.commit(day)
+
+        result = self.select("code-architecture", mode="boundary", target="containers/api-proxy")
+        self.assertEqual(result["exported_top_level_declarations"], 5)
+        self.assertEqual(result["external_importer_dirs"], [{"dir": "actions/caller", "files": 1}])
+        self.assertEqual(result["most_changed_files"][0]["commits"], 2)
+        self.assertEqual(len(result["multi_file_commits_sample"]), 2)
+        pairs = {tuple(entry["files"]) for entry in result["top_cochanged_pairs"]}
+        self.assertIn(("actions/caller/index.js", "containers/api-proxy/alpha_one.js"), pairs)
+        self.assertIn(("containers/api-proxy/alpha_one.js", "containers/api-proxy/beta_one.js"), pairs)
+
 
 if __name__ == "__main__":
     unittest.main()
