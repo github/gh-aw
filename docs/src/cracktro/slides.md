@@ -3776,7 +3776,7 @@ ranked: 2026-12-15
 why: 'Any agent, any provider, any scale' repeats the Agentic Engineering slide title and misstates the band (governance, your runners, your identities, your traces); four cards show kicker text ('ILLUSTRATIVE · synthetic trace') instead of headings.
 fix: Boundary map opener: the organisation's perimeter with runners, identity broker, connectors and collector inside it, each lighting its agenda card in turn, labels from slide headings: "Agents run inside your controls: your runners, your identities, your traces".
 
-### Infrastructure as code {#infrastructure-as-code}
+### Agentic workflows compile to plain Actions, so everything you run Actions on still applies {#infrastructure-as-code}
 
 #### Notes
 
@@ -3784,18 +3784,30 @@ illustrative
 
 #### Summary
 
-Workflows compile to plain Actions YAML, so they run on any runner, reuse the Actions ecosystem and keep enterprise controls, with the agent behind the firewall.
+An illustrative triage.md compiles to plain Actions YAML in triage.lock.yml (real compiler lines, excerpted): its trigger stays an ordinary on: block, its permissions become read-only agent job scopes, its network allow list becomes an AWF firewall step in the agent job, and its safe output becomes a separate safe_outputs job that alone can write, after threat detection. The result is six plain Actions jobs committed next to the source, so everything you run Actions on still applies.
 
 #### Keywords
 
-YAML, IaC, runners, actions, enterprise controls, compile, show evidence
+infrastructure as code, IaC, compile, gh aw compile, lock file, .lock.yml, plain Actions YAML, frontmatter, trigger, permissions, network allow list, AWF firewall, safe outputs, safe_outputs job, threat detection, jobs, pull request review, show evidence
 
 #### Captions
 
-- For enterprises: agentic workflows are infrastructure as code at heart.
-- They compile to plain Actions YAML, so they run on any runner and reuse the Actions ecosystem.
-- What about the controls enterprises already depend on?
-- Those stay in place, and the agent keeps running behind the firewall.
+- A Markdown file, then. What does the compiler actually turn it into?
+- Take this illustrative triage workflow. Its trigger stays an ordinary on block, and its permissions become read-only scopes on the agent job.
+- And the parts that sound new, like the network allow list?
+- Ordinary steps. The allow list becomes a firewall config the agent runs through, and the safe output becomes its own job, the only one allowed to write.
+- So the lock file is the real thing?
+- Six plain Actions jobs, committed beside the source and reviewed in a pull request, like any other workflow you already govern.
+
+#### Visualization
+
+slide-type: code
+narrative-pattern: transformation, reveal
+techniques: code-listing, flow-diagram
+composition: juxtaposed
+animation: staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
+continuity: answers the Enterprise header's closing question and hands the lock file to github-native-governance
 
 #### Rank
 

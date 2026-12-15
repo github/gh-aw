@@ -4787,64 +4787,29 @@
   .xsv .oin-n { transition: fill .4s; }
   .oin-cap[hidden] { display: none; }
 
-  /* --- enterprise ready --- */
-  .er { --ec: #4493f8; --lg: #79c0ff; }
-  .er .slide-head h2 { font-size: 96px; }
-  .er-tag { position: absolute; left: 110px; right: 110px; top: 250px; font: 500 30px/1.3 var(--sans); color: #9198a1; opacity: 0; }
-  .er-tag b { color: #f0f6fc; font-weight: 700; }
-  .active .er-tag { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .5s; }
-  .er-ed { position: absolute; left: 110px; top: 330px; width: 720px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
-  .active .er-ed { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
-  .er-ed .ae-code { font-size: 21px; line-height: 26px; }
-  .er-ed .ae-row { transition: background .4s; }
-  .er-ed .ae-row.hot { background: linear-gradient(90deg, color-mix(in srgb, var(--ec) 24%, transparent), transparent 85%); }
-  .er-ed .ae-row.lit { background: linear-gradient(90deg, #4493f840, transparent 85%); box-shadow: inset 4px 0 0 #4493f8; }
-  .er-arrow { position: absolute; left: 846px; top: 430px; width: 150px; text-align: center; font: 500 17px/1 var(--mono); color: #9198a1; opacity: 0; }
-  .er-arrow svg { display: block; width: 150px; height: 40px; margin-top: 12px; overflow: visible; }
-  .er-arrow path { fill: none; stroke: #9198a1; stroke-width: 3; stroke-dasharray: 10 8; animation: ae-flow .8s linear infinite; }
-  .er-arrow small { display: block; margin-top: 10px; white-space: nowrap; font: 600 15px/1 var(--mono); color: #79c0ff; letter-spacing: .06em; }
-  .active .er-arrow { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .er-card { position: absolute; width: 390px; height: 230px; padding: 24px 26px; border-radius: 20px; background: #161b22e8; border: 2px solid #3d444d; opacity: 0;
-    transition: border-color .4s, box-shadow .4s, background .4s; }
-  .active .er-card { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(.5s + var(--i) * 120ms); }
-  .er-card.on { border-color: var(--rc); background: color-mix(in srgb, var(--rc) 9%, #0d1117f0); box-shadow: 0 0 60px -14px color-mix(in srgb, var(--rc) 33%, transparent), inset 0 0 40px -24px color-mix(in srgb, var(--rc) 33%, transparent); }
-  .er-card svg.ic { position: absolute; right: 24px; top: 22px; width: 56px; height: 56px; fill: none; stroke: #656c76; stroke-width: 2; stroke-linejoin: round; transition: stroke .4s; }
-  .er-card.on svg.ic { stroke: var(--rc); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--rc) 33%, transparent)); }
-  .er-card i { display: block; font: normal 600 16px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #9198a1; }
-  .er-card.on i { color: var(--rc); }
-  .er-card h3 { margin: 14px 56px 0 0; font: 700 34px/1 var(--sans); white-space: nowrap; color: #f0f6fc; }
-  .er-card code { display: block; margin-top: 16px; font: 500 20px/1 var(--mono); color: #9198a1; }
-  .er-card.on code { color: var(--rc); }
-  .er-st { position: absolute; left: 26px; bottom: 22px; font: 600 17px/1 var(--mono); color: #656c76; letter-spacing: .04em; }
-  .er-st::before { content: "○ idle"; }
-  .er-card.on .er-st::before { content: "◌ job queued…"; color: #d29922; }
-  .er-card.run .er-st::before { content: "● agent job running"; color: var(--rc); }
-  .er-card.eco .er-st { display: none; }
-  .er-card.fw .er-st::before { content: "○ sandbox idle"; color: #656c76; }
-  .er-card.fw.run .er-st::before { content: "● agent sandboxed"; color: var(--rc); }
-  .er-fw { position: absolute; left: 26px; top: 138px; display: flex; gap: 6px; }
-  .er-fw b { padding: 6px 9px; border-radius: 8px; border: 1.5px solid #3d444d; font: 500 15px/1 var(--mono); color: #656c76; white-space: nowrap; transition: all .3s; }
-  .er-card.fw.run .er-fw b { border-color: #4493f8; color: #f0f6fc; background: #4493f822; }
-  .er-card.fw.run .er-fw b.no { border-color: #ffa657; color: #ffa657; background: #ffa65718; text-decoration: line-through; }
-  .er-steps { position: absolute; left: 26px; right: 26px; bottom: 20px; display: flex; gap: 6px; }
-  .er-steps b { padding: 7px 8px; border-radius: 8px; border: 1.5px solid #3d444d; font: 500 14px/1 var(--mono); color: #656c76; white-space: nowrap; transition: all .3s; }
-  .er-steps b::before { content: "○ "; }
-  .er-steps b.up { border-color: var(--rc); color: #f0f6fc; background: color-mix(in srgb, var(--rc) 30%, transparent); box-shadow: 0 0 14px -2px color-mix(in srgb, var(--rc) 33%, transparent); }
-  .er-steps b.up::before { content: "✓ "; color: var(--rc); }
-  .er-card.otel .er-st::before { content: "○ waiting for spans"; color: #656c76; }
-  .er-card.otel.run .er-st::before { content: "● trace exported"; color: var(--rc); }
-  .er-spans { position: absolute; right: 26px; bottom: 20px; width: 150px; display: flex; flex-direction: column; gap: 5px; }
-  .er-spans b { display: block; height: 9px; margin-left: var(--x); width: var(--w); border-radius: 3px; background: #3d444d; transform-origin: left; }
-  .er-card.otel.run .er-spans b { background: var(--rc); box-shadow: 0 0 10px color-mix(in srgb, var(--rc) 33%, transparent); animation: er-span .5s cubic-bezier(.2,.9,.2,1) both calc(var(--j) * 140ms); }
-  @keyframes er-span { from { transform: scaleX(0); } to { transform: none; } }
-  .er-job.er-trace { width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #79c0ff; box-shadow: 0 0 22px #79c0ff55, 0 0 4px #fff; }
-  .er-job { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 8px; background: var(--ec); box-shadow: 0 0 26px color-mix(in srgb, var(--ec) 33%, transparent), 0 0 6px #fff; opacity: 0; z-index: 3; pointer-events: none; }
-  .er-chips { position: absolute; left: 110px; right: 110px; top: 880px; display: flex; align-items: center; gap: 12px; }
-  .er-chips > i { font: normal 600 17px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #4493f8; margin-right: 6px; white-space: nowrap; opacity: 0; }
-  .active .er-chips > i { animation: rise .7s cubic-bezier(.2,.9,.2,1) both 1s; }
-  .er-chip { padding: 10px 16px; border-radius: 99px; border: 1.5px solid #4493f855; background: #4493f810; font: 500 19px/1 var(--mono); color: #c9d1d9; white-space: nowrap; opacity: 0; transition: all .35s; }
-  .active .er-chip { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(1.1s + var(--i) * 90ms); }
-  .er-chip.lit { border-color: #4493f8; background: #4493f830; color: #f0f6fc; box-shadow: 0 0 30px -6px #4493f855; }
+  /* --- infrastructure as code (iac-): triage.md → triage.lock.yml, one blue accent --- */
+  .iac { --lg: #79c0ff; }
+  .iac .slide-head h2 { font-size: 64px; line-height: 1; }
+  .xsv .iac-s { fill: #e6edf3; font: 500 18px var(--mono); }
+  .xsv .iac-c { fill: #e6edf3; font: 500 15px var(--mono); }
+  .xsv .iac-d { fill: #9198a1; font: 500 16px var(--mono); }
+  .xsv .iac-hl { stroke-width: 1.5; }
+  .xsv .iac-row { fill: #161b22e8; stroke-width: 2; }
+  .xsv .iac-lock { transition: stroke .45s; }
+  .xsv .iac-lock.on { stroke: #79c0ff; stroke-width: 2; }
+  .xsv .iac-wire { stroke-width: 2.5; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .xsv .iac-wire.on { stroke-dashoffset: 0; transition: opacity .45s, stroke-dashoffset .6s cubic-bezier(.2, .8, .2, 1); }
+  .xsv .iac-ch { fill: #656c76; font: 600 20px var(--mono); }
+  .xsv .iac-job rect { fill: #0d1117; stroke: #3d444d; stroke-width: 1.5; transition: stroke .4s, fill .4s; }
+  .xsv .iac-job text { fill: #656c76; font: 600 15px var(--mono); transition: fill .4s; }
+  .xsv .iac-job.on rect { stroke: #79c0ff; fill: #79c0ff22; }
+  .xsv .iac-job.on text { fill: #f0f6fc; }
+  .iac-cap { opacity: 0; transition: opacity .45s; }
+  .active .iac-cap { animation: none; }
+  .iac-cap.on { opacity: 1; }
+  .iac-cap b { color: #79c0ff; }
+  @media (prefers-reduced-motion: reduce) { .xsv .iac-wire.on, .xsv .iac-lock, .xsv .iac-job rect, .xsv .iac-job text, .iac-cap { transition: none; } }
+  .motion-off .xsv .iac-wire.on, .motion-off .iac-cap { transition: none; }
 
   /* --- first commit to GA (measured history) --- */
   .hist-tiles { position: absolute; left: 110px; top: 300px; width: 640px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 22px; }
@@ -24949,280 +24914,172 @@
     });
   }
 
-  // Infrastructure as code: one Markdown workflow compiles to plain Actions YAML, so it runs on any runner (larger, self-hosted), keeps the agent behind the egress firewall (optionally in a microVM), reuses any action from the ecosystem, exports OpenTelemetry traces, and keeps Apps, OIDC and governance
+  // Infrastructure as code: Code ↔ consequence split staged as a transform pipeline. A synthetic triage.md on the left;
+  // each press lights one frontmatter block and the excerpt the compiler writes for it in triage.lock.yml (real
+  // compiler output, excerpted): an ordinary trigger, read-only agent permissions, the AWF firewall step and a separate
+  // safe_outputs write job. The last press lights the lock file's whole job chain: plain Actions YAML, committed with
+  // its source.
   {
     resetIndex();
-    const RUN = [
-      { k: "[self-hosted, linux]", c: "#4493f8" },
-      { k: "[self-hosted, arm64]", c: "#79c0ff" },
-      { k: "[self-hosted, gpu]", c: "#a5d6ff" },
+    const B = "#79c0ff",
+      LAST = 4;
+    const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const sp = s => esc(s).replace(/ /g, "&#160;");
+    // [source line, row it compiles into]
+    const SRC = [
+      ["---"],
+      ["on:", 0],
+      ["  issues:", 0],
+      ["    types: [opened]", 0],
+      ["permissions:", 1],
+      ["  contents: read", 1],
+      ["  issues: read", 1],
+      ["engine: copilot"],
+      ["network:", 2],
+      ["  allowed: [defaults, node]", 2],
+      ["safe-outputs:", 3],
+      ["  add-comment:", 3],
+      ["---"],
+      ["# Triage new issues"],
+      ["Read the issue, then post one comment."],
     ];
-    const OTEL = { c: "#79c0ff", ic: '<path d="M8 14h22M16 26h30M24 38h24M12 50h16"/><circle cx="8" cy="14" r="3"/><circle cx="16" cy="26" r="3"/><circle cx="24" cy="38" r="3"/><circle cx="12" cy="50" r="3"/>' };
-    const SRV =
-      '<rect x="10" y="10" width="44" height="13" rx="3"/><rect x="10" y="26" width="44" height="13" rx="3"/><rect x="10" y="42" width="44" height="13" rx="3"/><path d="M17 16.5h2M17 32.5h2M17 48.5h2M40 16.5h8M40 32.5h8M40 48.5h8"/>';
-    const FW = { c: "#4493f8", ic: '<path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14Z"/><path data-cracktro-arrow="ignore" d="M22 32l7 7 13-14"/>' };
-    const ECO = {
-      c: "#a5d6ff",
-      ic: '<rect x="8" y="8" width="20" height="20" rx="4"/><rect x="36" y="8" width="20" height="20" rx="4"/><rect x="8" y="36" width="20" height="20" rx="4"/><rect x="38" y="38" width="20" height="20" rx="4" transform="rotate(12 48 48)"/>',
+    // [lock excerpt lines, consequence title, consequence detail lines, jobs it lights]
+    const ROWS = [
+      [["on:", "  issues:", "    types:", "      - opened"], "An ordinary Actions trigger", ["same events, same Actions tab,", "same run logs"], []],
+      [["permissions: {}", "  agent:", "    permissions:", "      contents: read", "      issues: read"], "The agent job can only read", ["every job starts from {} and", "gets only the scopes it declares"], ["agent"]],
+      [["  agent:", "    - name: Execute GitHub Copilot CLI", "        printf … allowDomains … npmjs.org …", "        awf --config awf-config.json -- …"], "The agent runs inside a firewall", ["an ordinary step in the agent job;", "only listed domains get out"], ["agent"]],
+      [["  safe_outputs:", "    needs: [activation, agent, detection]", "    permissions:", "      issues: write"], "Writes happen in a separate job", ["it runs only after threat", "detection passes"], ["detection", "safe_outputs"]],
+    ];
+    const JOBS = ["pre_activation", "activation", "agent", "detection", "safe_outputs", "conclusion"];
+    const sy = i => 92 + i * 39;
+    const RX = 780,
+      RW = 920,
+      ry = k => 118 + k * 146,
+      RH = 134;
+    let g = `<defs><marker id="iac-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path data-cracktro-arrow="ignore" d="M0 0L10 5L0 10z" fill="${B}"/></marker></defs>`;
+    // the source you write
+    g += `<rect class="card iac-src" x="0" y="0" width="620" height="700" rx="14"/><text class="k" x="24" y="38">triage.md · you write</text>`;
+    ROWS.forEach((_, k) => {
+      const ls = SRC.map((r, i) => (r[1] === k ? i : -1)).filter(i => i >= 0);
+      g += `<rect class="iac-hl x" data-s="${k}" data-e="${k + 1}" x="12" y="${sy(ls[0]) - 26}" width="596" height="${(ls.length - 1) * 39 + 36}" rx="8" style="--hc:${B};fill:${B}1f;stroke:${B}"/>`;
+    });
+    SRC.forEach(([t], i) => {
+      const c = t.startsWith("#") ? "#f0f6fc" : i > 12 ? "#9198a1" : null;
+      g += `<text class="iac-s" x="28" y="${sy(i)}"${c ? ` style="fill:${c}"` : ""}>${sp(t)}</text>`;
+    });
+    // the compile step and the lock file it writes
+    g += `<text class="k" x="700" y="64" text-anchor="middle" style="fill:${B}">gh aw</text><text class="k" x="700" y="86" text-anchor="middle" style="fill:${B}">compile</text>`;
+    g += `<rect class="card iac-lock" x="${RX}" y="0" width="${RW}" height="100" rx="14"/><text class="k" x="${RX + 24}" y="38">triage.lock.yml · the compiler writes</text>`;
+    g += `<text class="k x" data-s="${LAST}" x="${RX + RW - 24}" y="38" text-anchor="end" style="fill:${B};--hc:${B}">6 plain Actions jobs</text>`;
+    let jx = RX + 24;
+    const pills = JOBS.map((j, i) => {
+      const w = j.length * 9 + 26;
+      if (i) g += `<text class="iac-ch" x="${jx - 9}" y="79" text-anchor="middle">›</text>`;
+      g += `<g class="iac-job" data-job="${j}"><rect x="${jx}" y="56" width="${w}" height="32" rx="16"/><text x="${jx + w / 2}" y="78" text-anchor="middle">${j}</text></g>`;
+      jx += w + 18;
+      return j;
+    });
+    ROWS.forEach(([lock, title, detail], k) => {
+      const y = ry(k),
+        ls = SRC.map((r, i) => (r[1] === k ? i : -1)).filter(i => i >= 0),
+        sm = sy(ls[0]) - 26 + ((ls.length - 1) * 39 + 36) / 2,
+        lh = lock.length > 4 ? 22 : 25;
+      g += `<path class="ln iac-wire x" data-s="${k}" pathLength="1" d="M612 ${sm} C700 ${sm} 690 ${y + RH / 2} ${RX - 6} ${y + RH / 2}" marker-end="url(#iac-ah)" style="stroke:${B};--hc:${B}"/>`;
+      g += `<g class="x" data-s="${k}" style="--hc:${B}"><rect class="iac-row" x="${RX}" y="${y}" width="${RW}" height="${RH}" rx="14" style="stroke:${B}"/>`;
+      lock.forEach((t, i) => (g += `<text class="iac-c" x="${RX + 22}" y="${y + 32 + i * lh}">${sp(t)}</text>`));
+      g += `<path d="M${RX + 478} ${y + 20} V${y + RH - 20}" style="stroke:#3d444d;stroke-width:1.5"/>`;
+      g += `<text class="t" x="${RX + 500}" y="${y + 50}">${esc(title)}</text>`;
+      detail.forEach((t, i) => (g += `<text class="iac-d" x="${RX + 500}" y="${y + 84 + i * 24}">${esc(t)}</text>`));
+      g += `</g>`;
+    });
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "xsv iac-sv");
+    svg.setAttribute("viewBox", "0 0 1700 700");
+    svg.setAttribute("role", "img");
+    svg.innerHTML = g;
+    const ARIA = [
+      "Illustrative workflow triage.md; the lock lines are real compiler output, excerpted. The on: issues, types opened trigger compiles to the same on: block in triage.lock.yml: an ordinary Actions trigger with the same events, Actions tab and run logs.",
+      "permissions contents read and issues read compile to permissions: {} for the workflow and read-only permissions on the agent job: every job starts from nothing and gets only the scopes it declares.",
+      "network allowed defaults and node compiles to an awf-config.json allow list and an Execute GitHub Copilot CLI step that runs the agent through the AWF firewall: an ordinary step in the agent job, and only listed domains get out.",
+      "safe-outputs add-comment compiles to a separate safe_outputs job with issues: write that needs the agent and detection jobs, so writes run only after threat detection passes.",
+      "The lock file is six plain Actions jobs: pre_activation, activation, agent, detection, safe_outputs and conclusion. Commit triage.md and triage.lock.yml together; review the YAML in a pull request, and it runs wherever your Actions run.",
+    ];
+    const parts = [...svg.querySelectorAll("[data-s]")];
+    const jobs = [...svg.querySelectorAll(".iac-job")];
+    const lockCard = svg.querySelector(".iac-lock");
+    const cap = h("div", { class: "xcap iac-cap" }, h("b", {}, "Commit both files"), h("span", {}, "review the YAML in a pull request"), h("span", {}, "run it wherever your Actions run"));
+    let cur = 0;
+    const show = k => {
+      cur = k;
+      parts.forEach(q => {
+        const s = +q.dataset.s,
+          e = q.dataset.e === undefined ? Infinity : +q.dataset.e;
+        q.classList.toggle("on", s <= k && k < e);
+        q.classList.toggle("now", s === k);
+      });
+      const lit = k >= LAST ? JOBS : ROWS[k][3];
+      jobs.forEach(j => j.classList.toggle("on", lit.includes(j.dataset.job)));
+      lockCard.classList.toggle("on", k >= LAST);
+      cap.classList.toggle("on", k >= LAST);
+      svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
     };
-    const STEPS = ["checkout", "setup-node", "cache"];
-    const CHIPS = [
-      ["GitHub Apps", [6, 7, 8]],
-      ["OIDC", [4, 5]],
-      ["Runner groups", [3]],
-      ["Environments", []],
-      ["Org secrets", [8]],
-      ["OpenTelemetry", [13, 14, 15]],
-      ["Rulesets", []],
-      ["Audit log", []],
-    ];
-    const K = "#ff7b72",
-      D = "#656c76",
-      T = "#f0f6fc",
-      V = "#a5d6ff",
-      E = "#d2a8ff";
-    const vRun = h("span", { class: "ae-val" });
-    const LINES = [
-      [["---", D]],
-      [
-        ["on: ", K],
-        ["issues", V],
-      ],
-      [["runs-on: ", K], vRun],
-      [["permissions:", K]],
-      [
-        ["  id-token: ", K],
-        ["write", V],
-      ],
-      [["github-app:", K]],
-      [
-        ["  client-id: ", K],
-        ["${{ vars.APP_ID }}", E],
-      ],
-      [
-        ["  private-key: ", K],
-        ["${{ secrets.APP_KEY }}", E],
-      ],
-      [["network:", K]],
-      [
-        ["  allowed: ", K],
-        ["[defaults, node]", V],
-      ],
-      [["steps:", K]],
-      [
-        ["  - uses: ", K],
-        ["actions/setup-node@v4", V],
-      ],
-      [["observability:", K]],
-      [["  otlp:", K]],
-      [
-        ["    endpoint: ", K],
-        ["${{ secrets.OTLP_ENDPOINT }}", E],
-      ],
-      [["---", D]],
-      [["# Triage new issues for the platform team", T]],
-    ];
-    const rows = LINES.map((parts, i) =>
-      h(
-        "div",
-        { class: "ae-row" + (i === 2 ? " hot" : "") },
-        h("span", { class: "no" }, String(i + 1)),
-        h(
-          "span",
-          {},
-          parts.map(p => (p instanceof Node ? p : h("span", { style: { color: p[1] } }, p[0])))
-        )
-      )
-    );
-    const ed = h("div", { class: "er-ed" }, h("div", { class: "ae-tab" }, "platform-triage.md", h("span", {}, "SYNTHETIC")), h("div", { class: "ae-code" }, rows));
-    const arrow = h("div", { class: "er-arrow" }, "gh aw compile");
-    arrow.innerHTML += '<svg viewBox="0 0 150 40"><path d="M4 20 H136 M120 6 L140 20 L120 34"/></svg><small>.lock.yml</small>';
-    const SB = 1,
-      RN = 2,
-      EC = 3;
-    const POS = [0, 1, 2, 3].map(i => [1010 + (i % 2) * 420, 330 + Math.floor(i / 2) * 260]);
-    const MID = i => [POS[i][0] + 195, POS[i][1] + 115];
-    const steps = STEPS.map((x, j) => h("b", { "--j": j }, x));
-    const card = (i, c, tag, title, code, ic, extra) => {
-      const el = h("div", { class: "er-card", "--rc": c, "--i": i, style: { left: `${POS[i][0]}px`, top: `${POS[i][1]}px` } }, h("i", {}, tag), h("h3", {}, title), h("code", {}, code), h("span", { class: "er-st" }), extra);
-      el.insertAdjacentHTML("afterbegin", `<svg class="ic" viewBox="0 0 64 64" aria-hidden="true">${ic}</svg>`);
-      return el;
+    const step = d => {
+      const k = cur + d;
+      if (k < 0 || k > LAST) return false;
+      show(k);
+      if (d > 0) k === LAST ? sfx.pop(k) : sfx.compile();
+      return true;
     };
-    const spans = h(
-      "div",
-      { class: "er-spans" },
-      [
-        [0, 100],
-        [8, 46],
-        [30, 58],
-        [62, 30],
-      ].map(([x, w], j) => h("b", { "--x": `${x}%`, "--w": `${w}%`, "--j": j }))
-    );
-    const otel = card(0, OTEL.c, "Observability · OTLP", "OpenTelemetry", "observability.otlp", OTEL.ic, spans);
-    otel.classList.add("otel");
-    const cRun = h("span");
-    const runner = card(RN, RUN[0].c, "Your network", "Self Hosted", cRun, SRV);
-    const fw = card(
-      SB,
-      FW.c,
-      "Egress firewall",
-      "microVM",
-      "network.allowed",
-      FW.ic,
-      h(
-        "div",
-        { class: "er-fw" },
-        ["✓ defaults", "✓ node", "✕ other"].map(x => h("b", { class: x[0] === "✕" ? "no" : "" }, x))
-      )
-    );
-    fw.classList.add("fw");
-    const eco = card(EC, ECO.c, "Actions · Marketplace", "Ecosystem", "uses: any action", ECO.ic, h("div", { class: "er-steps" }, steps));
-    eco.classList.add("eco");
-    const job = h("div", { class: "er-job" });
-    const trace = h("div", { class: "er-job er-trace" });
-    const chips = CHIPS.map(([x], i) => h("span", { class: "er-chip", "--i": i }, x));
     const el = h(
       "section",
-      { class: "slide er" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "All the goodness of GitHub Actions"), h("h2", {}, letters("Infrastructure "), letters("as code", "l-grad"))),
-      h("div", { class: "er-tag" }, "It compiles to ", h("b", {}, "plain GitHub Actions"), ", so it runs wherever your Actions already run."),
-      ed,
-      arrow,
-      otel,
-      fw,
-      runner,
-      eco,
-      job,
-      trace,
-      h("div", { class: "er-chips" }, h("i", {}, "Identity · governance"), chips)
+      { class: "slide iac" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Infrastructure as code", h("span", { class: "sx-tag" }, "ILLUSTRATIVE · REAL COMPILER OUTPUT")),
+        h("h2", {}, letters("Agentic workflows compile to plain Actions, "), h("br"), letters("so everything you run Actions on still applies", "l-grad"))
+      ),
+      svg,
+      cap
     );
-    const fly = (dot, [x0, y0], [x1, y1]) => {
-      dot.style.transition = "none";
-      Object.assign(dot.style, { left: `${x0}px`, top: `${y0}px`, opacity: "1" });
-      void dot.offsetWidth;
-      dot.style.transition = "left .7s cubic-bezier(.5,0,.2,1), top .7s cubic-bezier(.5,0,.2,1), opacity .3s .7s";
-      Object.assign(dot.style, { left: `${x1}px`, top: `${y1}px`, opacity: "0" });
-    };
-    let cur = 0,
-      phase = "hold",
-      since = 0,
-      typed = "",
-      arriveAt = 0,
-      otelAt = 0,
-      chipAt = 0,
-      sbAt = 0,
-      chip = -1;
-    const setRunner = (i, t) => {
-      cur = i;
-      el.style.setProperty("--ec", RUN[i].c);
-      runner.style.setProperty("--rc", RUN[i].c);
-      cRun.textContent = RUN[i].k;
-      runner.classList.add("on");
-      for (const c of [runner, eco, fw]) c.classList.remove("run");
-      eco.classList.remove("on");
-      fw.classList.remove("on");
-      steps.forEach(p => p.classList.remove("up"));
-      fly(job, [840, 460], MID(RN));
-      arriveAt = t + 700;
-      sbAt = otelAt = Infinity;
-    };
-    const setChip = i => {
-      chip = i;
-      chips.forEach((c, j) => c.classList.toggle("lit", j === i));
-      const lit = CHIPS[i][1];
-      rows.forEach((r, j) => r.classList.toggle("lit", lit.includes(j + 1) && j !== 2));
-    };
+    show(0);
     slides.push({
       group: "enterprise",
+      id: "infrastructure-as-code",
       evidence: {
         kind: "yaml",
-        title: "A real workflow on an Arm runner",
-        file: ".github/workflows/smoke-copilot-arm.md",
-        first: 23,
-        lines: ["name: Smoke Copilot ARM64", "engine:", "  id: copilot", "  fallback-models:", "    - copilot/gpt-5.6-luna", "    - copilot/claude-sonnet-5", "runs-on: ubuntu-24.04-arm"],
-        mark: [29],
-        note: "This repository's ARM64 smoke workflow chooses its runner with an ordinary runs-on line, which the compiler carries into the plain Actions lock file.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29",
+        title: "A real lock file: the write job",
+        file: ".github/workflows/daily-assign-issue-to-user.lock.yml",
+        first: 2544,
+        lines: [
+          "  safe_outputs:",
+          "    name: safe_outputs",
+          "    needs:",
+          "      - activation",
+          "      - agent",
+          "      - detection",
+          "    if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'",
+          "    runs-on: ubuntu-slim",
+          "    # Permissions for the safe_outputs job (workflow permissions default to none).",
+          "    permissions:",
+          "      issues: write # Create or update issues and comments.",
+        ],
+        mark: [2550, 2554],
+        note: "This repository's daily-assign-issue-to-user workflow declares an assign-to-user safe output; its committed lock file compiles that into an ordinary safe_outputs job that waits for threat detection and alone holds issues: write.",
+        href: "https://github.com/github/gh-aw/blob/77d4eda69671e9c55efa179a80e12a62771b3da3/.github/workflows/daily-assign-issue-to-user.lock.yml?plain=1#L2544-L2554",
       },
       notes:
-        "What: A synthetic, illustrative workflow compiled to a plain Actions lock file, on hosted, larger, Arm or self-hosted runners. The agent sits behind an egress firewall allowing only listed domains, optionally in an experimental micro-VM on eligible hosted runners. Traces export over the OpenTelemetry Protocol (OTLP) to your backend.\nWhy: Identity and governance stay standard: GitHub App tokens, OpenID Connect (OIDC) for short-lived cloud credentials, organisation secrets, environments with reviewers, rulesets and the audit log.\nWhen: Use it when security teams must review agents with the same Actions controls as other CI.",
-      enter() {
-        typed = RUN[0].k;
-        vRun.textContent = typed;
-        phase = "hold";
-        since = chipAt = 0;
-        chip = -1;
-        chips.forEach(c => c.classList.remove("lit"));
-        rows.forEach(r => r.classList.remove("lit"));
-        otel.classList.remove("on", "run");
-        for (const c of [runner, eco, fw]) c.classList.remove("on", "run");
-        steps.forEach(p => p.classList.remove("up"));
-        cRun.textContent = RUN[0].k;
-        sbAt = Infinity;
-        for (const d of [job, trace]) {
-          d.style.transition = "none";
-          d.style.opacity = "0";
-        }
-        cur = 0;
-        arriveAt = otelAt = Infinity;
-      },
-      tick(t) {
-        if (!since) {
-          since = t;
-          chipAt = t + 1800;
-          setRunner(0, t + 900);
-        }
-        if (t > arriveAt && !runner.classList.contains("run")) {
-          runner.classList.add("run");
-          sbAt = t + 900;
-        }
-        if (t > sbAt) {
-          sbAt = Infinity;
-          fw.classList.remove("run");
-          void fw.offsetWidth;
-          fw.classList.add("on", "run");
-          fly(trace, MID(SB), MID(0));
-          otelAt = t + 700;
-        }
-        if (t > otelAt) {
-          otelAt = Infinity;
-          otel.classList.remove("run");
-          void otel.offsetWidth;
-          otel.classList.add("on", "run");
-        }
-        if (t > arriveAt) {
-          const n = Math.min(steps.length, Math.floor((t - arriveAt) / 260) + 1);
-          steps.forEach((p, j) => p.classList.toggle("up", j < n));
-          eco.classList.add("on");
-          eco.classList.toggle("run", n === steps.length);
-        }
-        if (t > chipAt) {
-          chipAt = t + 1500;
-          setChip((chip + 1) % CHIPS.length);
-        }
-        const el2 = t - since;
-        const next = RUN[(cur + 1) % RUN.length].k;
-        if (phase === "hold" && el2 > 3400) {
-          phase = "del";
-          since = t;
-        } else if (phase === "del" && el2 > 28) {
-          since = t;
-          typed = typed.slice(0, -1);
-          vRun.textContent = typed;
-          if (!typed) phase = "type";
-        } else if (phase === "type" && el2 > 70) {
-          since = t;
-          typed = next.slice(0, typed.length + 1);
-          vRun.textContent = typed;
-          sfx.key(0.7);
-          if (typed === next) {
-            setRunner((cur + 1) % RUN.length, t);
-            sfx.pop(cur * 2);
-            phase = "hold";
-          }
-        }
-      },
+        "What: An illustrative workflow, triage.md, compiled by gh aw compile into triage.lock.yml; the lock lines are real compiler output, excerpted. The trigger stays an ordinary on: block. permissions become read-only scopes on the agent job, with permissions: {} as the workflow default. network.allowed becomes an AWF firewall config and the step that runs the agent through it. safe-outputs becomes a separate safe_outputs job that alone can write, after threat detection.\nWhy: The result is six plain Actions jobs in a committed YAML file, so reviews, runners, policies, environments, rulesets, secrets and logs apply as for any other workflow; the next slides show those controls. Caveat: the agent still needs model access, and the lock file must be recompiled when its source changes.\nWhen: Whenever someone asks what an agentic workflow really runs: open the lock file.",
       el,
+      enter(dir) {
+        show(dir < 0 ? LAST : 0);
+      },
+      onNext: () => step(1),
+      onPrev: () => step(-1),
+      steps: () => [cur, LAST],
+      still() {
+        show(LAST);
+      },
     });
   }
 
