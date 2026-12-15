@@ -121,7 +121,8 @@ async function generateGitBundle(branchName, baseBranch, options = {}) {
   // Support custom cwd for multi-repo scenarios
   const cwd = options.cwd || process.env.GITHUB_WORKSPACE || process.cwd();
 
-  const bundlePath = options.repoSlug ? getBundlePathForBranchInRepo(branchName, options.repoSlug, options.artifactId) : getBundlePathForBranch(branchName, options.artifactId);
+  const canonicalPath = options.repoSlug ? getBundlePathForBranchInRepo(branchName, options.repoSlug, options.artifactId) : getBundlePathForBranch(branchName, options.artifactId);
+  const bundlePath = process.env.GH_AW_PR_TRANSPORT_EXCHANGE === "1" ? canonicalPath.replace(/^\/tmp\/gh-aw\//, "/tmp/gh-aw-safeoutputs-exchange/") : canonicalPath;
 
   // Filtered patches contain the resolved base-to-tip tree, including merge
   // resolutions, rather than a replay of the branch's non-merge commits.

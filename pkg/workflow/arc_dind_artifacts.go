@@ -17,8 +17,7 @@ func usesArcDindSafeOutputsExchange(data *WorkflowData) bool {
 	return data != nil && data.SafeOutputs != nil && isArcDindTopology(data)
 }
 
-// Copy only PR transports back to the runner's private temp directory so they
-// follow the usual redaction, ingestion, and artifact consolidation path.
+// Copy PR transports and logs back before redaction and ingestion.
 func writeArcDindSafeOutputsHandoff(yaml *strings.Builder) {
 	yaml.WriteString("      - name: Collect safe-output patches and bundles for ARC/DinD\n")
 	yaml.WriteString("        if: always()\n")
@@ -27,8 +26,10 @@ func writeArcDindSafeOutputsHandoff(yaml *strings.Builder) {
 	yaml.WriteString("          shopt -s nullglob\n")
 	writeArcDindArtifactLine(yaml, "          exchange=%q\n", arcDindSafeOutputsExchangeDir)
 	yaml.WriteString("          for artifact in \"$exchange\"/aw-?*.{patch,bundle} \"$exchange\"/claims/*/aw-?*.{patch,bundle}; do\n")
-	writeArcDindArtifactLine(yaml, "            bash %q file \"$artifact\" \"%s/${artifact#\"$exchange\"/}\"\n", safeCopyScriptPath, constants.TmpGhAwDir)
+	writeArcDindArtifactLine(yaml, "            bash %q file \"$artifact\" \"%s/${artifact#\"$exchange\"/}\" || true\n", safeCopyScriptPath, constants.TmpGhAwDir)
 	yaml.WriteString("          done\n")
+	writeArcDindArtifactLine(yaml, "          bash %q file \"$exchange/mcp-logs/safeoutputs/server.log\" %q || true\n", safeCopyScriptPath, constants.TmpGhAwDir+"/mcp-logs/safeoutputs/server.log")
+	yaml.WriteString("          rm -rf -- \"$exchange\" || echo '::warning::Could not remove the safe-output exchange directory'\n")
 }
 
 // rewriteTmpGhAwPathsForArcDind rewrites artifact paths that use /tmp/gh-aw/ to

@@ -1,3 +1,5 @@
+//go:build !integration
+
 package workflow
 
 import (
@@ -17,11 +19,13 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 	const handoffName = "Collect safe-output patches and bundles for ARC/DinD"
 	for _, tc := range []struct {
 		name, tool, extension string
-		arc                   bool
+		arc, claimOnly        bool
 	}{
 		{name: "standard", tool: "create-pull-request"},
 		{name: "patch", tool: "create-pull-request", extension: "patch", arc: true},
 		{name: "bundle", tool: "push-to-pull-request-branch", extension: "bundle", arc: true},
+		{name: "claim patch", tool: "create-pull-request", extension: "patch", arc: true, claimOnly: true},
+		{name: "claim bundle", tool: "push-to-pull-request-branch", extension: "bundle", arc: true, claimOnly: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -42,9 +46,10 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 				require.NotContains(t, compiled, handoffName)
 				return
 			}
-			require.Contains(t, gateway, `"`+exchange+`:/tmp/gh-aw:rw"`)
-			require.NotContains(t, gateway, `"/tmp/gh-aw:/tmp/gh-aw:rw"`)
-			require.Contains(t, gateway, `mkdir -p "`+exchange+`"`)
+			require.Contains(t, gateway, `"`+exchange+`:/tmp/gh-aw-safeoutputs-exchange:rw"`)
+			require.Contains(t, gateway, `"/tmp/gh-aw:/tmp/gh-aw:rw"`)
+			require.Contains(t, gateway, "GH_AW_PR_TRANSPORT_EXCHANGE=1")
+			require.Contains(t, gateway, `mkdir -m 700 "`+exchange+`"`)
 			require.Contains(t, gateway, `-v '"${RUNNER_TEMP}"'/gh-aw-safeoutputs-exchange:'"${RUNNER_TEMP}"'/gh-aw-safeoutputs-exchange:rw`)
 			_, roots, ok := strings.Cut(gateway, `export MCP_GATEWAY_ALLOWED_MOUNT_ROOTS="`)
 			require.True(t, ok)
@@ -91,12 +96,19 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(actions, name), content, 0600))
 			}
 			name := "aw-branch." + tc.extension
-			require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, name), []byte("patch or bundle bytes"), 0600))
+			if !tc.claimOnly {
+				require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, name), []byte("patch or bundle bytes"), 0600))
+			}
 			claimDir := filepath.Join("claims", strings.Repeat("a", 64))
 			require.NoError(t, os.MkdirAll(filepath.Join(exchangeDir, claimDir), 0700))
 			require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, claimDir, name), []byte("claim-scoped transport"), 0600))
 			require.NoError(t, os.Symlink(name, filepath.Join(exchangeDir, "aw-link."+tc.extension)))
 			require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, "unrelated.txt"), nil, 0600))
+			logFile := filepath.Join(exchangeDir, "mcp-logs", "safeoutputs", "server.log")
+			require.NoError(t, os.MkdirAll(filepath.Dir(logFile), 0700))
+			require.NoError(t, os.WriteFile(logFile, []byte("server log"), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, "aw-aaa."+tc.extension), []byte("refused"), 0600))
+			require.NoError(t, os.Symlink(filepath.Join(dir, "outside"), filepath.Join(runnerPrivate, "aw-aaa."+tc.extension)))
 			runStep := func(stepName string) {
 				t.Helper()
 				require.NotEmpty(t, scripts[stepName])
@@ -108,6 +120,11 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 			}
 
 			runStep(handoffName)
+			require.NoDirExists(t, exchangeDir)
+			logContent, err := os.ReadFile(filepath.Join(runnerPrivate, "mcp-logs", "safeoutputs", "server.log"))
+			require.NoError(t, err)
+			require.Equal(t, "server log", string(logContent))
+			require.NoFileExists(t, filepath.Join(dir, "outside"))
 			require.NoFileExists(t, filepath.Join(runnerPrivate, "unrelated.txt"))
 			link := filepath.Join(runnerPrivate, "aw-link."+tc.extension)
 			_, err = os.Lstat(link)
@@ -124,10 +141,14 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 			require.Contains(t, strings.Split(strings.TrimSpace(uploadPaths), "\n"), glob)
 			matches, err := filepath.Glob(strings.Replace(glob, "${{ runner.temp }}", sharedTemp, 1))
 			require.NoError(t, err)
-			require.Equal(t, []string{filepath.Join(sharedTemp, "gh-aw", name)}, matches)
-			content, err := os.ReadFile(matches[0])
-			require.NoError(t, err)
-			require.Equal(t, "patch or bundle bytes", string(content))
+			if tc.claimOnly {
+				require.Empty(t, matches)
+			} else {
+				require.Equal(t, []string{filepath.Join(sharedTemp, "gh-aw", name)}, matches)
+				content, err := os.ReadFile(matches[0])
+				require.NoError(t, err)
+				require.Equal(t, "patch or bundle bytes", string(content))
+			}
 			scoped, err := os.ReadFile(filepath.Join(sharedTemp, "gh-aw", claimDir, name))
 			require.NoError(t, err)
 			require.Equal(t, "claim-scoped transport", string(scoped))

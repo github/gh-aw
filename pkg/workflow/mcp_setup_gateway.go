@@ -77,7 +77,7 @@ func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *
 	yaml.WriteString("          set -eo pipefail\n")
 	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-config\"\n")
 	if usesArcDindSafeOutputsExchange(workflowData) {
-		writeFormattedYAML(yaml, "          mkdir -p %q\n", arcDindSafeOutputsExchangeDir)
+		writeFormattedYAML(yaml, "          mkdir -m 700 %q\n", arcDindSafeOutputsExchangeDir)
 	}
 	yaml.WriteString("          if [ -n \"${GITHUB_EVENT_PATH:-}\" ] && [ -r \"${GITHUB_EVENT_PATH}\" ]; then\n")
 	yaml.WriteString("            GH_AW_SAFEOUTPUTS_EVENT_PATH=\"${RUNNER_TEMP}/gh-aw/safeoutputs/github_event.json\"\n")

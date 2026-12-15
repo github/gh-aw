@@ -13,7 +13,7 @@ describe("setup_threat_detection", () => {
     vi.resetModules();
     testRoot = fs.mkdtempSync(path.join(os.tmpdir(), "setup-threat-detection-"));
     // Redirect the runtime's fixed paths into a per-test directory, including CJS fs calls.
-    for (const method of ["existsSync", "statSync", "openSync", "readFileSync", "writeFileSync", "mkdirSync", "readdirSync", "rmSync"]) {
+    for (const method of ["existsSync", "statSync", "lstatSync", "opendirSync", "openSync", "readFileSync", "writeFileSync", "mkdirSync", "readdirSync", "rmSync"]) {
       const original = fs[method].bind(fs);
       vi.spyOn(fs, method).mockImplementation((file, ...args) => {
         if (typeof file === "string" && (file === TMP_ROOT || file.startsWith(TMP_ROOT + "/") || file === TEMPLATE_DIR || file.startsWith(TEMPLATE_DIR + "/"))) {
@@ -135,6 +135,24 @@ describe("setup_threat_detection", () => {
 
     expect(global.core.setFailed).not.toHaveBeenCalled();
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Continuing because GH_AW_DETECTION_CONTINUE_ON_ERROR=true"));
+  });
+
+  it.each(["patch", "bundle"])("includes claim-only %s transports in detector context", async extension => {
+    setupCoreMocks();
+    process.env.HAS_PATCH = "true";
+    const claimFile = path.join(THREAT_DIR, "claims", "a".repeat(64), `aw-test.${extension}`);
+    fs.mkdirSync(path.dirname(claimFile), { recursive: true });
+    fs.writeFileSync(claimFile, "claim transport");
+
+    const module = await import("./setup_threat_detection.cjs");
+    await module.main();
+
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+    expect(fs.readFileSync("/tmp/gh-aw/aw-prompts/prompt.txt", "utf8")).toContain(claimFile);
+    const { loadArtifacts } = await import("./threat_artifacts.cjs");
+    const artifacts = loadArtifacts(path.join(testRoot, "gh-aw", "threat-detection"), { expandBundles: false });
+    expect(artifacts.patches.readable).toBe(true);
+    expect(artifacts.patches.info).toContain(`claims/${"a".repeat(64)}/aw-test.${extension}`);
   });
 
   it("writes the rendered prompt to the step summary by default", async () => {

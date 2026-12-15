@@ -142,14 +142,22 @@ func ledgerMCPConfiguredEnvNames(workflowData *WorkflowData) []string {
 
 func safeOutputsMCPMounts(data *WorkflowData) []string {
 	tmpMount := constants.DefaultTmpGhAwMount
-	if usesArcDindSafeOutputsExchange(data) {
-		tmpMount = arcDindSafeOutputsExchangeDir + ":" + constants.TmpGhAwDir + ":rw"
-	}
 	mounts := []string{constants.DefaultWorkspaceMount, constants.DefaultSafeOutputsMount, tmpMount}
+	if usesArcDindSafeOutputsExchange(data) {
+		mounts = append(mounts, arcDindSafeOutputsExchangeDir+":/tmp/gh-aw-safeoutputs-exchange:rw")
+	}
 	if isWorkQueueEnabled(data) {
 		mounts = append(mounts, constants.WorkQueueSnapshotMount)
 	}
 	return mounts
+}
+
+func safeOutputsMCPEntrypoint(data *WorkflowData) string {
+	command := "sh ${RUNNER_TEMP}/gh-aw/safeoutputs/start_safe_outputs_mcp.sh"
+	if usesArcDindSafeOutputsExchange(data) {
+		command = "GH_AW_PR_TRANSPORT_EXCHANGE=1 GH_AW_MCP_LOG_DIR=/tmp/gh-aw-safeoutputs-exchange/mcp-logs/safeoutputs " + command
+	}
+	return command
 }
 
 // renderSafeOutputsTOML generates Safe Outputs MCP configuration in TOML format
@@ -166,7 +174,7 @@ func (r *MCPConfigRendererUnified) renderSafeOutputsTOML(yaml *strings.Builder, 
 	yaml.WriteString("          mounts = [\"" + strings.Join(safeOutputsMCPMounts(workflowData), "\", \"") + "\"]\n")
 	yaml.WriteString("          args = [\"-w\", \"$GITHUB_WORKSPACE\"]\n")
 	yaml.WriteString("          entrypoint = \"sh\"\n")
-	yaml.WriteString("          entrypointArgs = [\"-c\", \"sh ${RUNNER_TEMP}/gh-aw/safeoutputs/start_safe_outputs_mcp.sh\"]\n")
+	yaml.WriteString("          entrypointArgs = [\"-c\", \"" + safeOutputsMCPEntrypoint(workflowData) + "\"]\n")
 
 	// Build the env_vars list: fixed vars + any GH_AW_INPUT_* vars referenced by the
 	// safe-outputs config so the nested container can resolve ${GH_AW_INPUT_…} placeholders.
@@ -342,7 +350,7 @@ func renderSafeOutputsMCPConfigWithOptions(yaml *strings.Builder, isLast bool, i
 	yaml.WriteString("                \"mounts\": [\"" + strings.Join(safeOutputsMCPMounts(workflowData), "\", \"") + "\"],\n")
 	yaml.WriteString("                \"args\": [\"-w\", \"\\${GITHUB_WORKSPACE}\"],\n")
 	yaml.WriteString("                \"entrypoint\": \"sh\",\n")
-	yaml.WriteString("                \"entrypointArgs\": [\"-c\", \"sh ${RUNNER_TEMP}/gh-aw/safeoutputs/start_safe_outputs_mcp.sh\"],\n")
+	yaml.WriteString("                \"entrypointArgs\": [\"-c\", \"" + safeOutputsMCPEntrypoint(workflowData) + "\"],\n")
 	yaml.WriteString("                \"env\": {\n")
 
 	envVars := []struct {

@@ -16,9 +16,9 @@ Per #87286, the runner and the daemon share only `/home/runner/_work`. The AWF m
 
 When the topology is `arc-dind` and safe outputs are configured:
 
-1. Bind the safe-outputs `/tmp/gh-aw` mount to `${RUNNER_TEMP}/gh-aw-safeoutputs-exchange`, which is kept outside the consolidated `gh-aw` artifact upload tree.
-2. Add that exchange directory as a `rw` root in `MCP_GATEWAY_ALLOWED_MOUNT_ROOTS`, and create it during gateway bootstrap.
-3. Add an `if: always()` handoff step before redaction and ingestion. It copies only `aw-*.patch` and `aw-*.bundle` files, including claim-scoped ones, into the runner's `/tmp/gh-aw` through `safe_copy.sh`. Symlinks and other files are skipped.
+1. Retain the safe-outputs `/tmp/gh-aw` mount and additionally bind `${RUNNER_TEMP}/gh-aw-safeoutputs-exchange` outside the consolidated `gh-aw` artifact upload tree. Direct generated PR transports and the safe-outputs server log to that exchange.
+2. Add that exchange directory as a `rw` root in `MCP_GATEWAY_ALLOWED_MOUNT_ROOTS`, and create it with mode 700 during gateway bootstrap.
+3. Add an `if: always()` handoff step before redaction and ingestion. It copies `aw-*.patch` and `aw-*.bundle` files, including claim-scoped ones, and the server log into the runner's `/tmp/gh-aw` through `safe_copy.sh`. Symlinks and other files are skipped. The handoff attempts to remove the raw exchange afterward.
 4. Keep the existing mounts for all other topologies.
 
 Evidence: `pkg/workflow/mcp_renderer_builtin.go` (`safeOutputsMCPMounts`), `pkg/workflow/mcp_gateway_config.go` (`ensureDefaultMCPGatewayConfig`), `pkg/workflow/mcp_setup_gateway.go` (`writeGatewayBootstrap`), `pkg/workflow/arc_dind_artifacts.go` (`writeArcDindSafeOutputsHandoff`), and `pkg/workflow/compiler_yaml_ai_execution.go`. The regression test `pkg/workflow/arc_dind_safe_outputs_test.go` covers standard, patch, and bundle cases with separate shared and runner-private directories.
@@ -40,5 +40,6 @@ Evidence: `pkg/workflow/mcp_renderer_builtin.go` (`safeOutputsMCPMounts`), `pkg/
 **Negative**
 
 - The gateway allowlist gains one additional `rw` mount root, but only for ARC/DinD workflows with safe outputs.
+- Gateway mount policy is shared across backends, not restricted to safe outputs. Exchange cleanup can fail if daemon-created files have incompatible ownership.
 - Correct behavior depends on `RUNNER_TEMP` being on the volume shared with the daemon (`/home/runner/_work`). The unit test uses one shared filesystem, so it does not exercise cross-container visibility. Live ARC validation is not shown in this PR.
 - The agent job gains an extra always-run copy step, and ARC/DinD and other topologies now differ in their safe-outputs mount configuration.
