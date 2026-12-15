@@ -25,11 +25,15 @@ func writeArcDindSafeOutputsHandoff(yaml *strings.Builder) {
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          shopt -s nullglob\n")
 	writeArcDindArtifactLine(yaml, "          exchange=%q\n", arcDindSafeOutputsExchangeDir)
+	yaml.WriteString("          status=0\n")
 	yaml.WriteString("          for artifact in \"$exchange\"/aw-?*.{patch,bundle} \"$exchange\"/claims/*/aw-?*.{patch,bundle}; do\n")
-	writeArcDindArtifactLine(yaml, "            bash %q file \"$artifact\" \"%s/${artifact#\"$exchange\"/}\" || true\n", safeCopyScriptPath, constants.TmpGhAwDir)
+	yaml.WriteString("            relative=${artifact#\"$exchange\"/}\n")
+	yaml.WriteString("            if [[ \"$relative\" == claims/* && ! \"$relative\" =~ ^claims/[a-f0-9]{64}/ ]]; then continue; fi\n")
+	writeArcDindArtifactLine(yaml, "            bash %q file \"$artifact\" \"%s/$relative\" || status=1\n", safeCopyScriptPath, constants.TmpGhAwDir)
 	yaml.WriteString("          done\n")
-	writeArcDindArtifactLine(yaml, "          bash %q file \"$exchange/mcp-logs/safeoutputs/server.log\" %q || true\n", safeCopyScriptPath, constants.TmpGhAwDir+"/mcp-logs/safeoutputs/server.log")
+	writeArcDindArtifactLine(yaml, "          bash %q file \"$exchange/mcp-logs/safeoutputs/server.log\" %q || status=1\n", safeCopyScriptPath, constants.TmpGhAwDir+"/mcp-logs/safeoutputs/server.log")
 	yaml.WriteString("          rm -rf -- \"$exchange\" || echo '::warning::Could not remove the safe-output exchange directory'\n")
+	yaml.WriteString("          exit \"$status\"\n")
 }
 
 // rewriteTmpGhAwPathsForArcDind rewrites artifact paths that use /tmp/gh-aw/ to

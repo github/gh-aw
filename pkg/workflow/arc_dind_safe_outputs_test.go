@@ -18,14 +18,15 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 	const exchange = "${RUNNER_TEMP}/gh-aw-safeoutputs-exchange"
 	const handoffName = "Collect safe-output patches and bundles for ARC/DinD"
 	for _, tc := range []struct {
-		name, tool, extension string
-		arc, claimOnly        bool
+		name, tool, extension   string
+		arc, claimOnly, refused bool
 	}{
 		{name: "standard", tool: "create-pull-request"},
 		{name: "patch", tool: "create-pull-request", extension: "patch", arc: true},
 		{name: "bundle", tool: "push-to-pull-request-branch", extension: "bundle", arc: true},
 		{name: "claim patch", tool: "create-pull-request", extension: "patch", arc: true, claimOnly: true},
 		{name: "claim bundle", tool: "push-to-pull-request-branch", extension: "bundle", arc: true, claimOnly: true},
+		{name: "refused first destination", tool: "create-pull-request", extension: "patch", arc: true, refused: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -107,8 +108,13 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 			logFile := filepath.Join(exchangeDir, "mcp-logs", "safeoutputs", "server.log")
 			require.NoError(t, os.MkdirAll(filepath.Dir(logFile), 0700))
 			require.NoError(t, os.WriteFile(logFile, []byte("server log"), 0600))
-			require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, "aw-aaa."+tc.extension), []byte("refused"), 0600))
-			require.NoError(t, os.Symlink(filepath.Join(dir, "outside"), filepath.Join(runnerPrivate, "aw-aaa."+tc.extension)))
+			invalidClaim := filepath.Join("claims", "invalid", name)
+			require.NoError(t, os.MkdirAll(filepath.Join(exchangeDir, filepath.Dir(invalidClaim)), 0700))
+			require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, invalidClaim), []byte("invalid"), 0600))
+			if tc.refused {
+				require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, "aw-aaa.patch"), []byte("refused"), 0600))
+				require.NoError(t, os.Symlink(filepath.Join(dir, "outside"), filepath.Join(runnerPrivate, "aw-aaa.patch")))
+			}
 			runStep := func(stepName string) {
 				t.Helper()
 				require.NotEmpty(t, scripts[stepName])
@@ -116,6 +122,11 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 				cmd := exec.CommandContext(t.Context(), "bash", "-eu", "-o", "pipefail", "-c", run)
 				cmd.Env = append(os.Environ(), "RUNNER_TEMP="+sharedTemp)
 				output, err := cmd.CombinedOutput()
+				if stepName == handoffName && tc.refused {
+					require.Error(t, err)
+					require.Contains(t, string(output), "symlinked-destination")
+					return
+				}
 				require.NoError(t, err, "%s", output)
 			}
 
@@ -125,6 +136,7 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, "server log", string(logContent))
 			require.NoFileExists(t, filepath.Join(dir, "outside"))
+			require.NoFileExists(t, filepath.Join(runnerPrivate, invalidClaim))
 			require.NoFileExists(t, filepath.Join(runnerPrivate, "unrelated.txt"))
 			link := filepath.Join(runnerPrivate, "aw-link."+tc.extension)
 			_, err = os.Lstat(link)
