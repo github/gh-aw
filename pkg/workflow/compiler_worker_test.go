@@ -283,6 +283,40 @@ func TestCompilerWorkerPermissionWarningReplay(t *testing.T) {
 	require.Equal(t, 1, strings.Count(output.String(), "Reduce the required toolsets"), output.String())
 }
 
+func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	parent := NewCompiler()
+	parent.gitRoot = t.TempDir()
+	parent.SetContext(ctx)
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	parent.repositoryPins.actions = map[string]string{"source/action@v1": "actions/checkout@main"}
+	var lookupErr error
+	resolver := parent.GetSharedActionResolver()
+	resolver.lookup = func(ctx context.Context, _, _ string) (string, error) {
+		cancel()
+		lookupErr = ctx.Err()
+		return "", errors.New("signal: killed")
+	}
+	const input = "        uses: source/action@0123456789012345678901234567890123456789 # v1\n"
+	doc := yamlFinalization{
+		compiler: parent.CloneForWorker(),
+		content:  input,
+	}
+	err := doc.mapPinsAndCollectActions()
+	require.ErrorIs(t, lookupErr, context.Canceled)
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, input, doc.content, "must not accept a bundled checkout pin after cancellation")
+
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
+	parent.SetContext(t.Context())
+	retry := yamlFinalization{compiler: parent, content: input}
+	require.NoError(t, retry.mapPinsAndCollectActions())
+	require.Contains(t, retry.content, "actions/checkout@"+sha)
+}
+
 func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 	parent := NewCompiler()
 	parent.gitRoot = t.TempDir()
@@ -292,15 +326,22 @@ func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 	require.True(t, cache.Set("example/accepted", "v1", sha))
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
+	parent.repositoryPins.actions = map[string]string{
+		"source/discarded@v1": "example/discarded@v1",
+		"source/accepted@v1":  "example/accepted@v1",
+	}
 	resolver := parent.GetSharedActionResolver()
 	discarded, accepted := parent.CloneForWorker(), parent.CloneForWorker()
 	for _, entry := range []struct {
 		worker *Compiler
-		repo   string
-	}{{discarded, "example/discarded"}, {discarded, "example/accepted"}, {accepted, "example/accepted"}} {
-		got, err := resolver.ResolveSHA(entry.worker.ctx, entry.repo, "v1")
-		require.NoError(t, err)
-		require.Equal(t, sha, got)
+		name   string
+	}{{discarded, "discarded"}, {discarded, "accepted"}, {accepted, "accepted"}} {
+		doc := yamlFinalization{
+			compiler: entry.worker,
+			content:  "        uses: source/" + entry.name + "@" + sha + " # v1\n",
+		}
+		require.NoError(t, doc.mapPinsAndCollectActions())
+		require.Contains(t, doc.content, "example/"+entry.name+"@"+sha)
 	}
 	_, err := parent.MergeBatchState(accepted.WorkerOutcome())
 	require.NoError(t, err)
