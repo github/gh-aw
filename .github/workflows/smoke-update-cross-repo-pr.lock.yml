@@ -1198,6 +1198,7 @@ jobs:
           GH_AW_CHECKOUT_STATE_0_REPOSITORY: "${{ github.repository }}"
           GH_AW_CHECKOUT_STATE_0_PATH: ""
           GH_AW_CHECKOUT_STATE_0_DYNAMIC: ""
+          GH_AW_CHECKOUT_STATE_1_FETCH_DEPTH: "0"
           GH_AW_CHECKOUT_STATE_1_KEY: "checkout_0"
           GH_AW_CHECKOUT_STATE_1_REPOSITORY: "github/gh-aw-side-repo"
           GH_AW_CHECKOUT_STATE_1_PATH: "gh-aw-side-repo"
