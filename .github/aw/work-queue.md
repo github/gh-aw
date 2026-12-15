@@ -18,7 +18,7 @@ For issue-backed WorkQueueOps: [deployment](../../docs/src/content/docs/patterns
   (`{"version":6,"dispatch_id":…}`); never override that input or caller context.
 
 Absent branches are empty; reject malformed/unsupported logs.
-A v3 or v5 head converts on the next dispatcher/producer/maintenance run;
+A v3 or settled v5 head converts on a dispatcher/producer/maintenance run;
 workers/observers fail with `unsupported_protocol` until then.
 A v4 head is never converted: archive and delete the queue branch.
 

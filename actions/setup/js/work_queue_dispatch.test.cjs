@@ -244,6 +244,7 @@ describe("dispatcher controls", () => {
   });
 
   it("warns without exposing errors when context creation fails", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const planned = h.dispatchNext(h.submit([], [h.work("a")]), { max_claims: 1, max_dispatches: 1 });
     const fake = h.fakeQueueGitHub(h.ledgerText(planned.log));
     const dispatch = stateOf(fake).dispatches.get(planned.decision.dispatches[0]);
@@ -259,6 +260,8 @@ describe("dispatcher controls", () => {
     expect(receipt.state).toBe("started");
     expect(Object.keys(client.rest.actions.createWorkflowDispatch.mock.calls[0][0].inputs)).toEqual(["work_queue_assignment"]);
     expect(core.warning).toHaveBeenCalledWith("Work queue worker launched without trace context: context creation failed.");
+    expect(stderr.mock.calls.map(call => String(call[0])).join("")).toContain("launch.aw_context.failed");
+    expect(stderr.mock.calls.map(call => String(call[0])).join("")).not.toContain("credential-bearing detail");
   });
 
   it.each([

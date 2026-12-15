@@ -455,6 +455,21 @@ describe("projectIssues", () => {
     expect(card().state).toBe("open");
   });
 
+  it("closes projector cards for terminal unlinked Work without touching user cards", async () => {
+    const { issues, queue, log, project, as } = setup();
+    const id = work("a").work_id;
+    const body = `<!-- gh-aw-work-queue-issue:${id} -->`;
+    const card = (await queue.githubClient.rest.issues.create({ title: "unlinked", body, labels: ["work"] })).data;
+    const userCard = await as(STRANGER, async () => (await queue.githubClient.rest.issues.create({ title: "user", body, labels: ["work"] })).data);
+    queue.install(ledgerText(commit(log(), producer, "cancel_work", { work_ids: [id], reason: "operator" }, [{ kind: "WorkCancellation", work_id: id, reason: "operator" }])));
+
+    expect(await project()).toMatchObject({ closed: 1, commented: 1, warnings: [] });
+    expect(issues.get(card.number)).toMatchObject({ state: "closed", state_reason: "not_planned" });
+    expect(issues.get(card.number).comments[0].body).toContain(`<!-- gh-aw-work-queue:${id}:cancelled -->`);
+    expect(issues.get(userCard.number).state).toBe("open");
+    expect(await project()).toMatchObject({ closed: 0, commented: 0, warnings: [] });
+  });
+
   it("ignores status markers in other accounts' comments and records its own comment", async () => {
     const { as, state, project, queue, log, claimAndBind, comment, card } = setup();
     const workId = work("a").work_id;

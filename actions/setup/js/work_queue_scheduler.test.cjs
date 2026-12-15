@@ -80,8 +80,14 @@ describe("garbage collection planning", () => {
     expect(garbageWork(state, "default", 60999)).toEqual({ expired: [], unreachable: [] });
     expect(garbageWork(state, "default", 61000)).toEqual({
       expired: [a.work_id],
-      unreachable: [b.work_id, c.work_id],
+      unreachable: [],
     });
     expect(garbageWork(state, "other", 61000)).toEqual({ expired: [otherPool.work_id], unreachable: [] });
+
+    log = h.commit(log, h.reconciler, "cancel_work", { work_ids: [a.work_id], reason: "deadline_exceeded" }, [{ kind: "WorkCancellation", work_id: a.work_id, reason: "deadline_exceeded" }], 61000);
+    const cancelled = replayTransactions(log);
+    expect(garbageWork(cancelled, "default", 61000).unreachable).toEqual([b.work_id, c.work_id]);
+    expect(garbageWork(cancelled, "default", 61000, new Set([c.work_id])).unreachable).toEqual([]);
+    expect(garbageWork(cancelled, "default", 61000, new Set([b.work_id, c.work_id])).unreachable).toEqual([b.work_id, c.work_id]);
   });
 });

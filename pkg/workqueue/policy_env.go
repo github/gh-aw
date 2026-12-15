@@ -58,14 +58,21 @@ type PoolEnv struct {
 }
 
 type policyEnvWire struct {
-	Version      int                `json:"version"`
-	PendingLimit int                `json:"pending_limit"`
-	Issues       json.RawMessage    `json:"issues"`
-	EffectScope  string             `json:"effect_scope"`
-	Workers      []string           `json:"workers"`
-	Pools        map[string]PoolEnv `json:"pools"`
+	Version      int                          `json:"version"`
+	PendingLimit int                          `json:"pending_limit"`
+	Issues       json.RawMessage              `json:"issues"`
+	EffectScope  string                       `json:"effect_scope"`
+	Workers      []string                     `json:"workers"`
+	Pools        map[string]policyEnvPoolWire `json:"pools"`
 
 	PruneClaimBranches bool `json:"prune_claim_branches,omitempty"`
+}
+
+type policyEnvPoolWire struct {
+	Concurrency int             `json:"concurrency"`
+	MaxAttempts int             `json:"max_attempts"`
+	Mode        string          `json:"mode,omitempty"`
+	Deadline    json.RawMessage `json:"deadline,omitempty"`
 }
 
 // MarshalJSON encodes disabled Issues as false.
@@ -78,7 +85,22 @@ func (env PolicyEnv) MarshalJSON() ([]byte, error) {
 		}
 		issues = encoded
 	}
-	return json.Marshal(policyEnvWire{Version: env.Version, PendingLimit: env.PendingLimit, Issues: issues, EffectScope: env.EffectScope, Workers: env.Workers, Pools: env.Pools, PruneClaimBranches: env.PruneClaimBranches})
+	var pools map[string]policyEnvPoolWire
+	if env.Pools != nil {
+		pools = make(map[string]policyEnvPoolWire, len(env.Pools))
+		for name, pool := range env.Pools {
+			wirePool := policyEnvPoolWire{Concurrency: pool.Concurrency, MaxAttempts: pool.MaxAttempts, Mode: pool.Mode}
+			if pool.Deadline != 0 {
+				deadline, err := json.Marshal(pool.Deadline)
+				if err != nil {
+					return nil, err
+				}
+				wirePool.Deadline = deadline
+			}
+			pools[name] = wirePool
+		}
+	}
+	return json.Marshal(policyEnvWire{Version: env.Version, PendingLimit: env.PendingLimit, Issues: issues, EffectScope: env.EffectScope, Workers: env.Workers, Pools: pools, PruneClaimBranches: env.PruneClaimBranches})
 }
 
 // ParsePolicyEnv decodes and validates a closed v6 policy environment.
@@ -87,7 +109,17 @@ func ParsePolicyEnv(data []byte) (PolicyEnv, error) {
 	if err := decodeClosedJSON(data, &wire); err != nil {
 		return PolicyEnv{}, fmt.Errorf("policy_invalid: %w", err)
 	}
-	env := PolicyEnv{Version: wire.Version, PendingLimit: wire.PendingLimit, EffectScope: wire.EffectScope, Workers: wire.Workers, Pools: wire.Pools, PruneClaimBranches: wire.PruneClaimBranches}
+	pools := make(map[string]PoolEnv, len(wire.Pools))
+	for name, pool := range wire.Pools {
+		decoded := PoolEnv{Concurrency: pool.Concurrency, MaxAttempts: pool.MaxAttempts, Mode: pool.Mode}
+		if len(pool.Deadline) > 0 {
+			if err := json.Unmarshal(pool.Deadline, &decoded.Deadline); err != nil || decoded.Deadline < 1 || decoded.Deadline > DeadlineMinutesMax {
+				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s deadline must be an integer in 1..%d", name, DeadlineMinutesMax)
+			}
+		}
+		pools[name] = decoded
+	}
+	env := PolicyEnv{Version: wire.Version, PendingLimit: wire.PendingLimit, EffectScope: wire.EffectScope, Workers: wire.Workers, Pools: pools, PruneClaimBranches: wire.PruneClaimBranches}
 	if trimmed := bytes.TrimSpace(wire.Issues); !bytes.Equal(trimmed, []byte("false")) {
 		issues := &IssuesEnv{}
 		if err := decodeClosedJSON(trimmed, issues); err != nil {

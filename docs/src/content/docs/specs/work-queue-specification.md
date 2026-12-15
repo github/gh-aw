@@ -368,13 +368,17 @@ Restoring a checkpoint MUST validate every record and cross-reference (`checkpoi
 
 ## 15. Conversion from versions 3 and 5
 
-A job with role `dispatcher`, `producer`, `administrator`, or `reconciler` that reads a version 3 or version 5 head MUST convert it to version 6 before any other publication; other roles fail with `unsupported_protocol`.
+A job with role `dispatcher`, `producer`, `administrator`, or `reconciler` that reads a version 3 or version 5 head MUST convert it to version 6 before any other publication; other roles fail with `unsupported_protocol`. Version 5 conversion can be blocked while old ownership settles.
 
 ### 15.1 Version 5 to version 6
 
 1. Replay the version 5 ledger in full (accepting `version: 5` commits and version 5 checkpoints without `admitted_at`).
-2. Preserve every Work, Claim, Dispatch, Observation, creator, tracker, attempt count, steering list, and retained request ID. Set `admitted_at` on every Work record to the conversion time `at`, and set `deadline = CONVERSION_DEADLINE_MINUTES` (4,320 minutes / 3 days) on every `available` and `claimed` Work.
-3. Write one version 6 `Checkpoint` commit by an `administrator` actor whose Git parent is the version 5 head, retrying on compare-and-swap conflicts like any publication.
+2. If any Work is `claimed`, Claim is `open`, or Dispatch is not `closed`, fail with `unsupported_protocol` without writing. Stop new version 5 dispatches and let version 5 workers finish, or use version 5 maintenance to settle abandoned ownership, before retrying. Version 6 workers cannot finish version 5 Claims.
+3. Preserve the entire replayed projection, including terminal Work, settled Claims, closed Dispatches, unused Observations and creators. This conversion checkpoint does not apply the ordinary checkpoint record-pruning rules. Set `admitted_at` on every Work record to the conversion time `at`, and set `deadline = CONVERSION_DEADLINE_MINUTES` (4,320 minutes / 3 days) on every `available` Work.
+4. Retain up to `RETAINED_REQUESTS` request IDs: first the most recent version 5 log lines, including a prior checkpoint's own request, then inherited checkpoint IDs in canonical ID order to fill remaining slots. Inherited IDs have no recorded recency order. The new checkpoint's own request is added on replay, outside the snapshot limit. If the complete conversion checkpoint exceeds the ledger byte bound, conversion fails without writing; do not silently discard records.
+5. Write one version 6 `Checkpoint` commit by an `administrator` actor whose Git parent is the version 5 head, retrying on compare-and-swap conflicts like any publication. Recheck ownership and limits against each new head.
+
+To drain a version 5 queue, pause new producers and dispatch scheduling without cancelling dispatchers that have already reserved Work. Let in-flight version 5 dispatchers record their launch outcomes and version 5 workers finish. Run maintenance from a version 5 revision to release abandoned ownership; version 6 maintenance cannot release it because conversion runs first. Once all Claims are settled and Dispatches closed, stop the remaining version 5 writers and retry conversion with a version 6 writer. Resume scheduling only on the version 6 revision. The compare-and-swap protects against a concurrent version 5 write, but pausing old writers prevents the drain from continually acquiring new ownership.
 
 ### 15.2 Version 3 to version 6
 

@@ -176,7 +176,7 @@ Recovery is driven by GitHub run state, never by elapsed time:
 
 A worker whose Dispatch has no recorded launch yet fails activation at once instead of waiting. The dispatcher records the launch seconds after its request, so this is rare; the failed run consumes one attempt and the Work returns to the pool.
 
-Maintenance runs in `agentics-maintenance.yml`. It also converts a protocol version 3 ledger, writes a checkpoint when the log exceeds 512 lines, and runs the tracker projection. A run that starts after its Dispatch was released finds no open Claim and exits without effects.
+Maintenance runs in `agentics-maintenance.yml`. It also converts a protocol version 3 or settled version 5 ledger, writes a checkpoint when the log exceeds 512 lines, and runs the tracker projection. A run that starts after its Dispatch was released finds no open Claim and exits without effects.
 
 Set `work_queue.prune_claim_branches` to `true` in `aw.json` to prune completed Claim branches before maintenance drops their Work from a checkpoint. Cleanup applies only to same-repository Git-tree deliveries with a recorded Claim branch, adapter branch prefix, and matching commit. It skips retained Claims, changed branches, pull-request deliveries, and older receipts without a recorded ref and prefix. Maintenance processes at most 32 branches per checkpoint attempt and defers checkpointing after a failed or incomplete batch, leaving the receipts in the ledger for the next run to retry. Archive snapshots you need beyond this point before enabling cleanup.
 
@@ -195,6 +195,12 @@ git fetch origin work-queue
 git push origin origin/work-queue:refs/heads/work-queue-v4
 git push origin --delete work-queue
 ```
+
+### Version 5 ledgers
+
+Before upgrading a version 5 ledger, pause new producers and dispatch scheduling without cancelling dispatchers that already reserved Work. Let in-flight version 5 dispatchers and workers finish; use version 5 maintenance to release abandoned Claims. Version 6 maintenance cannot release these Claims before conversion. Once all Claims are settled and Dispatches closed, stop the remaining version 5 writers and retry conversion with a version 6 dispatcher, producer, administrator, or maintenance job. Resume scheduling on version 6.
+
+The converter preserves the replayed records and a bounded request-ID window, and gives available Work a three-day deadline. Conversion fails without writing if the complete checkpoint exceeds the ledger size limit. See the [conversion specification](/gh-aw/specs/work-queue-specification/#151-version-5-to-version-6).
 
 ### Version 5 ledgers with fairness_key
 
@@ -373,7 +379,7 @@ Events go to stderr with sanitized counts, flags, and error categories, not payl
 
 | Code | Meaning and recovery |
 | --- | --- |
-| `unsupported_protocol` | The ledger is version 3 or 5 and this job cannot convert it, or it is version 4 and must be reset ([Version 4 ledgers](#version-4-ledgers)). Run a dispatcher or maintenance first for version 3 or 5. |
+| `unsupported_protocol` | The job cannot convert a version 3 or 5 ledger, version 5 ownership is still active, or version 4 must be reset. See [Version 5 ledgers](#version-5-ledgers) and [Version 4 ledgers](#version-4-ledgers). |
 | `cas_exhausted` | The branch head changed on all 8 publication attempts. Rerun the job; publication is idempotent by request ID. |
 | `work_queue_pending_limit` | A submission would exceed the pool's `pending_limit`. |
 | `work_queue_profile_not_approved` | The Work names a worker profile that is not configured for its pool. Declare the worker with `tools.work-queue.worker: true` and recompile. |

@@ -212,7 +212,8 @@ function awContextInput(context, core) {
   try {
     const { otel_trace_id, otel_parent_span_id } = buildAwContext(context);
     return { aw_context: JSON.stringify({ otel_trace_id, otel_parent_span_id }) };
-  } catch {
+  } catch (error) {
+    log.failure("launch.aw_context.failed", error, true);
     core?.warning?.("Work queue worker launched without trace context: context creation failed.");
     return {};
   }

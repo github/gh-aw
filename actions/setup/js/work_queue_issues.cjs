@@ -423,8 +423,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       }
     }
 
-    // Orphan and duplicate sweep: the projector's labelled open Issues whose marked Work is absent
-    // from the ledger, or already linked to another card.
+    // Sweep the projector's orphaned, terminal unlinked, and duplicate marked Issues.
     for (const [workId, issue] of markedIssues) {
       const work = current.works.get(workId);
       if (!work) {
@@ -434,6 +433,14 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           result.closed++;
         } catch (error) {
           warn(`Work queue orphaned Issue #${issue.number} could not be closed: ${message(error)}`);
+        }
+      } else if (!work.tracker && (work.state === "completed" || work.state === "cancelled")) {
+        try {
+          await commentOnce({ number: issue.number, resourceId: String(issue.id) }, commentMarker(workId, work.state), terminalComment(work));
+          await closeIssue(githubClient, repo, issue.number, work.state === "completed" ? "completed" : "not_planned");
+          result.closed++;
+        } catch (error) {
+          warn(`Work queue terminal Issue #${issue.number} could not be closed: ${message(error)}`);
         }
       } else if (work.tracker?.kind === "issue" && work.tracker.resource_id !== String(issue.id)) {
         try {

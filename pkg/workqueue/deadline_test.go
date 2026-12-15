@@ -35,6 +35,13 @@ func TestParseSettingsDeadline(t *testing.T) {
 			assert.Contains(t, err.Error(), `must be false or a duration`)
 		})
 	}
+
+	for _, duration := range []string{`"999999h"`, `"999999d"`, `"999999w"`} {
+		t.Run("reject overflowing "+duration, func(t *testing.T) {
+			_, err := ParseSettings([]byte(`{"deadline":` + duration + `}`))
+			require.ErrorContains(t, err, `must be false or a duration`)
+		})
+	}
 }
 
 func TestResolvePoolDeadline(t *testing.T) {
@@ -57,12 +64,19 @@ func TestResolvePoolDeadline(t *testing.T) {
 	})
 
 	t.Run("daily frequencies default to 3 days and non-daily default to none", func(t *testing.T) {
-		settings, err := ParseSettings([]byte(`{"pools":{"d1":{"frequency":"daily around 12:00"},"d2":{"frequency":"daily"},"h":{"frequency":"every 4h"}}}`))
+		settings, err := ParseSettings([]byte(`{"pools":{"d1":{"frequency":"daily around 12:00"},"d2":{"frequency":"daily"},"h":{"frequency":"every 4h"},"weekdays":{"frequency":"daily on weekdays"},"weekday-window":{"frequency":"daily between 9:00 and 17:00 on weekdays"}}}`))
 		require.NoError(t, err)
 		pools := settings.ResolvedPools()
 		assert.Equal(t, 4320, pools["d1"].Deadline)
 		assert.Equal(t, 4320, pools["d2"].Deadline)
 		assert.Zero(t, pools["h"].Deadline)
+		assert.Zero(t, pools["weekdays"].Deadline)
+		assert.Zero(t, pools["weekday-window"].Deadline)
 		assert.Zero(t, pools["default"].Deadline)
+	})
+
+	t.Run("direct settings deadline is honored", func(t *testing.T) {
+		settings := Settings{Deadline: 30}
+		assert.Equal(t, 30, settings.ResolvedPools()["default"].Deadline)
 	})
 }

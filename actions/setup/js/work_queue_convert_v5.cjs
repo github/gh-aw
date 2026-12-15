@@ -2,15 +2,14 @@
 "use strict";
 
 const { canonical, queueError } = require("./work_queue_codec.cjs");
-const { CONVERSION_DEADLINE_MINUTES } = require("./work_queue_limits.cjs");
+const { CONVERSION_DEADLINE_MINUTES, RETAINED_REQUESTS } = require("./work_queue_limits.cjs");
 const { validateActor } = require("./work_queue_policy.cjs");
-const { checkpointCommit, replayTransactionLog } = require("./work_queue_replay.cjs");
+const { PROTOCOL_VERSION, commitId, newRequest, replayTransactionLog, serializeProjection } = require("./work_queue_replay.cjs");
 const { CAS_ATTEMPTS, WORK_QUEUE_BRANCH, ambiguousWrite, readWorkQueueLog, refConflict, writeQueueContent } = require("./work_queue_store.cjs");
 
 /**
- * Convert a v5 ledger to a single v6 Checkpoint commit. Every record is preserved;
- * every Work receives `admitted_at = at`, and every pending (`available` or `claimed`)
- * Work receives the 3-day conversion deadline.
+ * Convert a v5 ledger to a single v6 Checkpoint commit. Records are preserved and
+ * request IDs retain a bounded window; active v5 ownership must settle first.
  * @param {string} contents
  * @param {import("./work_queue_policy.cjs").QueueActor} actor administrator actor
  * @param {number} at conversion time in milliseconds
@@ -18,11 +17,35 @@ const { CAS_ATTEMPTS, WORK_QUEUE_BRANCH, ambiguousWrite, readWorkQueueLog, refCo
  */
 function convertV5Contents(contents, actor, at) {
   const state = replayTransactionLog(contents, { version: 5 });
+  if ([...state.works.values()].some(work => work.state === "claimed") || [...state.claims.values()].some(claim => claim.state === "open") || [...state.dispatches.values()].some(dispatch => dispatch.state !== "closed")) {
+    throw queueError("unsupported_protocol", "v5 conversion blocked by active Claims or Dispatches; allow v5 workers or maintenance to settle them before retrying");
+  }
   for (const work of state.works.values()) {
     work.admitted_at = at;
-    if (work.state === "available" || work.state === "claimed") work.deadline = CONVERSION_DEADLINE_MINUTES;
+    if (work.state === "available") work.deadline = CONVERSION_DEADLINE_MINUTES;
   }
-  return canonical(checkpointCommit(state, actor, at)) + "\n";
+  const projection = serializeProjection(state);
+  const requests = new Set(state.transactions.slice(-RETAINED_REQUESTS).map(commit => commit.request.id));
+  // Inherited checkpoint IDs have no ordering metadata; use canonical ID order.
+  for (const id of projection.requests) {
+    if (requests.size >= RETAINED_REQUESTS) break;
+    requests.add(id);
+  }
+  projection.requests = projection.requests.filter(id => requests.has(id));
+  const request = newRequest("checkpoint", actor, { prior_tip: state.tip });
+  const commit = {
+    version: PROTOCOL_VERSION,
+    id: commitId(null, request.id),
+    previous: null,
+    request,
+    actor,
+    at,
+    operations: [{ kind: "Checkpoint", prior_tip: state.tip, state: projection }],
+  };
+  const result = canonical(commit) + "\n";
+  // Validate both the full snapshot and its encoded size before attempting any write.
+  replayTransactionLog(result);
+  return result;
 }
 
 /**

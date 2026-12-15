@@ -61,27 +61,30 @@ function hasAvailableWork(state, pool) {
 
 /**
  * Garbage of one pool at `now` (ms): available Work past its deadline, then available Work with a
- * cancelled Work predecessor, counting Work this plan cancels; predecessors precede dependents.
+ * cancelled Work predecessor, counting earlier dependency cancellations in this plan.
+ * Expired Work is not a failed predecessor until its cancellation is committed.
  * @param {any} state
  * @param {string} pool
  * @param {number} now
+ * @param {Set<string>} [candidates] only these Work IDs may be included in the plan
  * @returns {{expired: string[], unreachable: string[]}} Work IDs
  */
-function garbageWork(state, pool, now) {
-  const available = [...state.works.values()].filter(work => work.pool === pool && work.state === "available").sort(fifoCompare);
+function garbageWork(state, pool, now, candidates = undefined) {
+  const available = [...state.works.values()].filter(work => work.pool === pool && work.state === "available" && (!candidates || candidates.has(work.work_id))).sort(fifoCompare);
   /** @type {string[]} */
   const expired = [];
   for (const work of available) {
     if (work.deadline !== undefined && now >= work.admitted_at + work.deadline * 60000) expired.push(work.work_id);
   }
-  const dead = new Set(expired);
+  const expiredIds = new Set(expired);
+  const dead = new Set();
   /** @type {string[]} */
   const unreachable = [];
   let added = true;
   while (added) {
     added = false;
     for (const work of available) {
-      if (dead.has(work.work_id)) continue;
+      if (expiredIds.has(work.work_id) || dead.has(work.work_id)) continue;
       const failed = hasFailedDependency(state, work) || work.depends_on.some(edge => edge.kind === "work" && dead.has(edge.work_id));
       if (!failed) continue;
       unreachable.push(work.work_id);

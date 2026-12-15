@@ -161,6 +161,7 @@ async function removeTasks(target, workIds) {
  * @returns {Promise<{deadline_exceeded: number, dependency_failed: number}>} Work cancelled per reason
  */
 async function collectGarbage(target, dispatcher, now = Date.now) {
+  const cutoff = now();
   const queue = { githubClient: target.githubClient, context: target.context, core: target.core, ...branchOption(target), role: "reconciler" };
   let latest = (await loadQueue({ ...queue, policy: requirePolicy(target) })).state;
   const counts = { deadline_exceeded: 0, dependency_failed: 0 };
@@ -168,22 +169,22 @@ async function collectGarbage(target, dispatcher, now = Date.now) {
   const cancelBatch = async (workIds, reason) => {
     for (let offset = 0; offset < workIds.length; offset += OPERATIONS_PER_COMMIT) {
       const ids = workIds.slice(offset, offset + OPERATIONS_PER_COMMIT);
+      const candidates = new Set(ids);
       const published = await publishRequest({
         ...queue,
         kind: "cancel_work",
         parameters: { work_ids: ids, reason },
         operationsFor: state => {
-          const plan = garbageWork(state, dispatcher.pool, now());
-          const still = new Set(reason === "deadline_exceeded" ? plan.expired : plan.unreachable);
-          return ids.filter(id => still.has(id)).map(work_id => ({ kind: "WorkCancellation", work_id, reason }));
+          const plan = garbageWork(state, dispatcher.pool, cutoff, candidates);
+          return (reason === "deadline_exceeded" ? plan.expired : plan.unreachable).map(work_id => ({ kind: "WorkCancellation", work_id, reason }));
         },
       });
       latest = published.state;
       counts[reason] += published.commit?.operations.length ?? 0;
     }
   };
-  await cancelBatch(garbageWork(latest, dispatcher.pool, now()).expired, "deadline_exceeded");
-  await cancelBatch(garbageWork(latest, dispatcher.pool, now()).unreachable, "dependency_failed");
+  await cancelBatch(garbageWork(latest, dispatcher.pool, cutoff).expired, "deadline_exceeded");
+  await cancelBatch(garbageWork(latest, dispatcher.pool, cutoff).unreachable, "dependency_failed");
   return counts;
 }
 

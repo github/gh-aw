@@ -4,8 +4,8 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
-const { replayTransactionLog } = require("./work_queue_replay.cjs");
-const { addTasks, dispatchTasks, main, parseDispatcherConfig, readTasks, removeTasks } = require("./workqueue.cjs");
+const { parseTransactionLog, replayTransactionLog } = require("./work_queue_replay.cjs");
+const { addTasks, collectGarbage, dispatchTasks, main, parseDispatcherConfig, readTasks, removeTasks } = require("./workqueue.cjs");
 const sender = require("./send_otlp_span.cjs");
 const otlp = require("./otlp.cjs");
 
@@ -108,6 +108,64 @@ describe("workqueue dispatcher", () => {
     expect(core.info).toHaveBeenCalledWith("Work queue dispatcher: state dispatch");
     expect(core.info).toHaveBeenCalledWith("Work queue dispatcher: pool default (frequency every 10m); collected 1 expired, 1 unreachable; 1 dispatches");
     expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining("Work queue garbage collection: 1 expired, 1 unreachable."));
+  });
+
+  it("uses one cutoff for deadline selection and dependency planning", async () => {
+    const expired = h.work("expired", { deadline: 1 });
+    const later = h.work("later", { deadline: 2 });
+    const child = h.work("child", { depends_on: [{ kind: "work", work_id: later.work_id }] });
+    const log = h.commit([], h.producer, "submit", { work_ids: [expired, later, child].map(work => work.work_id) }, [expired, later, child], 1000);
+    const fake = h.fakeQueueGitHub(h.ledgerText(log));
+    const now = vi.fn().mockReturnValueOnce(61000).mockReturnValue(121000);
+
+    const counts = await collectGarbage({ githubClient: fake.githubClient, context, policy: policy() }, { pool: "default", parallel: 1, retry: 3, frequency: "every 10m" }, now);
+
+    expect(now).toHaveBeenCalledTimes(1);
+    expect(counts).toEqual({ deadline_exceeded: 1, dependency_failed: 0 });
+    expect(stateOf(fake).works.get(later.work_id).state).toBe("available");
+    expect(stateOf(fake).works.get(child.work_id).state).toBe("available");
+  });
+
+  it("does not treat a concurrently released expired predecessor as cancelled", async () => {
+    const claimed = h.work("claimed", { deadline: 1, priority: 1 });
+    const child = h.work("child", { depends_on: [{ kind: "work", work_id: claimed.work_id }] });
+    const expired = h.work("expired", { deadline: 1 });
+    let log = h.commit([], h.producer, "submit", { work_ids: [claimed, child, expired].map(work => work.work_id) }, [claimed, child, expired], 1000);
+    const dispatch = h.dispatchNext(log, { max_claims: 1, max_dispatches: 1, concurrency: 1 });
+    log = dispatch.log;
+    const fake = h.fakeQueueGitHub(h.ledgerText(log));
+    fake.state.beforeUpdate = () => fake.install(h.ledgerText(h.release(log, dispatch.decision.dispatches[0])));
+
+    const counts = await collectGarbage({ githubClient: fake.githubClient, context, policy: policy() }, { pool: "default", parallel: 1, retry: 3, frequency: "every 10m" }, () => 61000);
+
+    expect(counts).toEqual({ deadline_exceeded: 1, dependency_failed: 0 });
+    const state = stateOf(fake);
+    expect(state.works.get(expired.work_id).state).toBe("cancelled");
+    expect(state.works.get(claimed.work_id).state).toBe("available");
+    expect(state.works.get(child.work_id).state).toBe("available");
+  });
+
+  it("replans dependent cancellations safely after a concurrent release on CAS retry", async () => {
+    const claimed = h.work("claimed", { deadline: 1, priority: 1 });
+    const child = h.work("child", { depends_on: [{ kind: "work", work_id: claimed.work_id }] });
+    const failed = h.work("failed");
+    const dependent = h.work("dependent", { depends_on: [{ kind: "work", work_id: failed.work_id }] });
+    const descendant = h.work("descendant", { depends_on: [{ kind: "work", work_id: dependent.work_id }] });
+    let log = h.commit([], h.producer, "submit", { work_ids: [claimed, child, failed, dependent, descendant].map(work => work.work_id) }, [claimed, child, failed, dependent, descendant], 1000);
+    const dispatch = h.dispatchNext(log, { max_claims: 1, max_dispatches: 1, concurrency: 1 });
+    log = h.commit(dispatch.log, h.producer, "cancel_work", { work_ids: [failed.work_id], reason: "operator" }, [{ kind: "WorkCancellation", work_id: failed.work_id, reason: "operator" }], 1000);
+    const fake = h.fakeQueueGitHub(h.ledgerText(log));
+    fake.state.beforeUpdate = () => fake.install(h.ledgerText(h.release(parseTransactionLog(fake.contents()), dispatch.decision.dispatches[0])));
+
+    const counts = await collectGarbage({ githubClient: fake.githubClient, context, policy: policy() }, { pool: "default", parallel: 1, retry: 3, frequency: "every 10m" }, () => 61000);
+
+    expect(fake.state.updates).toBeGreaterThan(1);
+    expect(counts).toEqual({ deadline_exceeded: 0, dependency_failed: 2 });
+    const state = stateOf(fake);
+    expect(state.works.get(claimed.work_id).state).toBe("available");
+    expect(state.works.get(child.work_id).state).toBe("available");
+    expect(state.works.get(dependent.work_id)).toMatchObject({ state: "cancelled", cancellation_reason: "dependency_failed" });
+    expect(state.works.get(descendant.work_id)).toMatchObject({ state: "cancelled", cancellation_reason: "dependency_failed" });
   });
 
   it("dispatches fresh Work with a future deadline instead of cancelling it", async () => {
