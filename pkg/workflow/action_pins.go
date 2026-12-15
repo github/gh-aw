@@ -152,7 +152,7 @@ func (c *Compiler) getActionPin(repo string) string {
 					actionPinsLog.Printf("Using cached version for compiler-generated action %s because embedded version is unparseable: cache=%s embedded=%s",
 						repo, entry.Version, latestEmbedded.Version)
 					if resolver != nil {
-						resolver.MarkCacheKeyAsUsed(cacheKey)
+						resolver.markCacheKeyForContext(c.ctx, cacheKey)
 					}
 					return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
 				}
@@ -165,7 +165,7 @@ func (c *Compiler) getActionPin(repo string) string {
 			}
 			// Mark this cache key as used so it won't be pruned as orphaned
 			if resolver != nil {
-				resolver.MarkCacheKeyAsUsed(cacheKey)
+				resolver.markCacheKeyForContext(c.ctx, cacheKey)
 			}
 			return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
 		}
@@ -452,9 +452,9 @@ type frozenPinResolver struct {
 	resolver *ActionResolver
 }
 
-func (r frozenPinResolver) ResolveSHA(_ context.Context, repo, version string) (string, error) {
+func (r frozenPinResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
 	key := formatActionCacheKey(repo, version)
-	r.resolver.MarkCacheKeyAsUsed(key)
+	r.resolver.markCacheKeyForContext(ctx, key)
 	if entry, ok := r.pins[key]; ok {
 		return entry.SHA, nil
 	}

@@ -150,6 +150,34 @@ func TestCompileParallelReplay(t *testing.T) {
 	assert.Equal(t, wantWarnings, warnings)
 }
 
+func TestCompileParallelReportsInvalidSuppressionOnce(t *testing.T) {
+	files := directoryCompileFixture(t, "a-target", "b-invalid")
+	require.NoError(t, os.WriteFile(files[1], []byte(`---
+on: workflow_dispatch
+pre-steps:
+  # gh-aw: ignore[typo-rule] -- Reviewed
+  - run: echo ok
+---
+Run.
+`), 0o644))
+	var serial []ValidationIssue
+	for _, workers := range []int{1, 2} {
+		var results []ValidationResult
+		config := CompileConfig{Workers: workers, JSONOutput: true}
+		stage := compilePipelineStage{compiler: createAndConfigureCompiler(config), config: config, stats: &CompilationStats{}, results: &results}
+		require.NoError(t, stage.compile(t.Context(), files, false))
+		require.Len(t, results, 2)
+		require.False(t, results[1].Valid)
+		require.Len(t, results[1].Errors, 1)
+		require.Contains(t, results[1].Errors[0].Message, "typo-rule")
+		if workers == 1 {
+			serial = results[1].Errors
+		} else {
+			assert.Equal(t, serial, results[1].Errors)
+		}
+	}
+}
+
 func TestCompileParallelCancellation(t *testing.T) {
 	files := directoryCompileFixture(t, "first", "second", "third", "fourth")
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)

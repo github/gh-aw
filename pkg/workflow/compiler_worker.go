@@ -29,6 +29,7 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	w := *c
 	w.worker = &deferredWorkflowOutput{}
+	w.SetContext(c.ctx)
 	w.resetForParse("")
 	w.workflowIdentifier = ""
 	w.jobManager = NewJobManager()
@@ -63,6 +64,7 @@ type deferredWorkflowOutput struct {
 	lockFile, yaml string
 	replay         []func(*Compiler)
 	lint           func(*Compiler) error
+	actionUsage    actionUsage
 }
 
 func (out *deferredWorkflowOutput) writeLock(lockFile, yaml string) (string, error) {
@@ -148,6 +150,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	for feature, count := range result.featureUsage {
 		c.featureUsage[feature] += count
 	}
+	c.actionResolver.mergeActionUsage(&out.actionUsage)
 	for _, replay := range out.replay {
 		replay(c)
 	}

@@ -17,6 +17,9 @@ func (c *Compiler) SetSkipValidation(skip bool) {
 
 // SetContext sets the context used for network operations such as SHA resolution.
 func (c *Compiler) SetContext(ctx context.Context) {
+	if c.worker != nil {
+		ctx = context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, &c.worker.actionUsage)
+	}
 	c.ctx = ctx
 }
 

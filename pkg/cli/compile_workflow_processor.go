@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
@@ -42,6 +43,11 @@ func appendValidationErrors(dst []ValidationIssue, errorType string, err error) 
 		return appendConnectorRemediationIssues(dst, errorType, err, payloads)
 	}
 	for _, message := range workflow.ExpandErrorMessages(err) {
+		if slices.ContainsFunc(dst, func(issue ValidationIssue) bool {
+			return issue.Type == errorType && issue.Message == message
+		}) {
+			continue
+		}
 		dst = append(dst, ValidationIssue{
 			Type:    errorType,
 			Message: message,
@@ -148,6 +154,7 @@ func (result *compileWorkflowFileResult) fail(kind string, err error) {
 func (result *compileWorkflowFileResult) compile(ctx context.Context, compiler *workflow.Compiler, resolvedFile string) {
 	compileWorkflowProcessorLog.Printf("Parsing workflow file: %s", resolvedFile)
 	setWorkflowFileContext(compiler, resolvedFile)
+	compiler.SetContext(ctx)
 
 	// Parse the workflow
 	workflowData, err := compiler.ParseWorkflowFile(resolvedFile)
@@ -175,7 +182,6 @@ func (result *compileWorkflowFileResult) compile(ctx context.Context, compiler *
 	result.workflowData = workflowData
 
 	compileWorkflowProcessorLog.Printf("Starting compilation of %s", resolvedFile)
-	compiler.SetContext(ctx)
 	result.validationResult.compileResult, err = compiler.CompileWorkflowDataWithResult(workflowData, resolvedFile)
 	if err != nil {
 		result.fail("compilation_error", err)
