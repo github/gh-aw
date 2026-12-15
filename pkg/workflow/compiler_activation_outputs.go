@@ -159,7 +159,7 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Print("Adding activation artifact upload step")
 	engineID := resolveActivationEngineID(ctx.data)
-	skillInventoryEnabled := hasSkillInventory(ctx.data)
+	skillInventoryEnabled := hasSkillInventory(ctx.data, c.effectiveUseSamples(ctx.data))
 	if skillInventoryEnabled {
 		c.addActivationSkillInventoryStep(ctx, engineID)
 	}
@@ -193,7 +193,7 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-template.txt\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-import-tree.json\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-literal-values.json\n")
-	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data) {
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.effectiveUseSamples(ctx.data)) {
 		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/system-prompt-handoff\n")
 	}
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/"+constants.GithubRateLimitsFilename.String()+"\n")
@@ -215,10 +215,10 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	ctx.steps = append(ctx.steps, "          retention-days: 1\n")
 }
 
-func hasSkillInventory(data *WorkflowData) bool {
+func hasSkillInventory(data *WorkflowData, useSamples ...bool) bool {
 	return data != nil && (data.Slices.Skills.Enabled() ||
 		isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) ||
-		(systemPromptMode(data) != "" && lazySystemPromptSupported(data)))
+		(systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples...)))
 }
 
 func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContext, engineID string) {
@@ -230,7 +230,7 @@ func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContex
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir),
 	)
-	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data) {
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.effectiveUseSamples(ctx.data)) {
 		ctx.steps = append(ctx.steps,
 			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", "${{ steps.create-system-prompt.outputs.mode }}"),
 			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"),

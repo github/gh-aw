@@ -733,16 +733,14 @@ func TestGenerateUnifiedPromptCreationStep_BlankRunCapAdjacentToRuntimeImport(t 
 }
 
 func TestCollectPromptSections_TrialLogicalRepoGitHubContext(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := &Compiler{trialMode: true, trialLogicalRepoSlug: "owner/target"}
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{
 			"github": true,
 		}),
-		Permissions:      NewPermissionsContentsRead(),
-		Triggers:         TriggerSummary{YAML: "issue_comment"},
-		TrialMode:        true,
-		TrialLogicalRepo: "owner/target",
+		Permissions: NewPermissionsContentsRead(),
+		Triggers:    TriggerSummary{YAML: "issue_comment"},
 	}
 
 	sections := compiler.collectPromptSections(data)

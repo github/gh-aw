@@ -263,7 +263,7 @@ func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
 func (c *Compiler) validateRuntimePackages(workflowData *WorkflowData) error {
 	// Dry-run validation checks the declaration, not the stripped job inputs.
 	var requirements []RuntimeRequirement
-	if c.dryRun {
+	if c.activePolicy(workflowData).DryRun {
 		requirements = DetectRuntimeRequirements(workflowData)
 	} else {
 		requirements = c.detectRuntimeRequirementsCached(workflowData)

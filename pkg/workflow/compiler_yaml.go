@@ -124,14 +124,6 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.Name)
 
-	// Build all jobs
-	if err := c.validateDryRunEffects(data); err != nil {
-		return err
-	}
-	data, err := c.prepareDryRunWorkflowData(data)
-	if err != nil {
-		return err
-	}
 	if err := c.buildJobs(data, markdownPath); err != nil {
 		compilerYamlLog.Printf("Failed to build jobs: %v", err)
 		return fmt.Errorf("job generation could not complete; check that each configured job has valid step fields such as run, uses, and with: %w", err)
@@ -213,7 +205,7 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 	yaml.WriteString("# Jobs receive only their explicitly declared permissions.\n")
 	yaml.WriteString("permissions: {}\n\n")
 
-	if data.DryRun && !c.ghesArtifactCompat {
+	if c.dryRunEffects().ReadOnlyCacheMode && !c.ghesArtifactCompat {
 		yaml.WriteString("cache-mode: read\n\n")
 	}
 
@@ -268,7 +260,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	var frontmatterHash string
 	var routingFrontmatterHash string
 	var bodyHash string
-	adaptiveActive := !c.dryRun && adaptiveRoutingActive(data)
+	adaptiveActive := !c.activePolicy(data).DryRun && c.adaptiveRoutingActive(data)
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
 		cache := c.getSharedImportCache()
@@ -366,10 +358,15 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
 	}
 	data = workflowDataWithArtifactRetention(data, repoConfig)
+	if err := c.validateDryRunEffects(data); err != nil {
+		return "", nil, nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
+	}
+	data = c.applyCompileTimeSamplesPolicy(data)
 	data, err = c.prepareDryRunWorkflowData(data)
 	if err != nil {
 		return "", nil, nil, err
 	}
+	c.compileState.dryRunNarrowed = c.activePolicy(data).DryRun
 
 	// Build all jobs and validate dependencies
 	if err := c.buildJobsAndValidate(data, markdownPath); err != nil {
@@ -410,7 +407,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err != nil {
 		return "", nil, nil, err
 	}
-	if c.dryRun {
+	if c.dryRunEffects().StripTelemetry {
 		bodyContent, err = disableDryRunTelemetryEnv(bodyContent)
 		if err != nil {
 			return "", nil, nil, err
@@ -449,7 +446,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 			if err != nil {
 				return "", nil, nil, err
 			}
-			if c.dryRun {
+			if c.dryRunEffects().StripTelemetry {
 				bodyContent, err = disableDryRunTelemetryEnv(bodyContent)
 				if err != nil {
 					return "", nil, nil, err

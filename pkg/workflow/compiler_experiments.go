@@ -84,7 +84,7 @@ func (c *Compiler) generateExperimentSteps(data *WorkflowData) []string {
 	experimentsLog.Printf("Generating experiment steps for %d experiment(s): %v (storage=%s)", len(experimentNames), experimentNames, storage)
 
 	if storage == experiments.StorageBroker {
-		if data.DryRun {
+		if data.Slices.Experiments.DryRunSuppressed {
 			steps := []string{initializeBrokerExperimentStateStep()}
 			steps = append(steps, c.generatePickExperimentStep(data)...)
 			return append(steps, c.generateExperimentArtifactUploadStep(data, SanitizeWorkflowIDForCacheKey(data.WorkflowID))...)
@@ -122,7 +122,7 @@ func (c *Compiler) generateExperimentCacheSteps(data *WorkflowData) []string {
 	steps = append(steps, c.generatePickExperimentStep(data)...)
 
 	// ── Step 3: Save experiment cache ─────────────────────────────────────────
-	if !data.DryRun {
+	if !data.Slices.Experiments.DryRunSuppressed {
 		steps = append(steps,
 			"      - name: Save experiment state\n",
 			"        if: always()\n",

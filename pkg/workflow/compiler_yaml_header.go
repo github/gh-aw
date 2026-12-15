@@ -99,7 +99,7 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 		agentInfo.AgentImageRunner = data.AgentImageRunner
 		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.workflowStrict(data), agentInfo)
 		metadata.Docs = data.Slices.WorkflowPolicy.Docs
-		metadata.DryRun = data.DryRun
+		metadata.DryRun = c.activePolicy(data).DryRun
 		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {
 			metadata.CompilerVersion = c.GetVersion()
 		}
@@ -132,7 +132,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	}
 	manifest.ThreatDetectionSuppressions = data.ThreatDetectionSuppressions
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
-	manifest.MCPServers = data.manifestInventory()
+	manifest.MCPServers = data.manifestInventory(c.effectiveUseSamples(data))
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
 	manifest.Admission = data.Slices.RunGating.Admission
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {

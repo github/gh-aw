@@ -201,8 +201,8 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 		// logical target. Rewrite the reported repository so the agent's notion of "the
 		// repository" matches the logical target, and add a directive so GitHub MCP calls
 		// that omit owner/repo don't silently operate against the host repo.
-		if data.TrialMode && data.TrialLogicalRepo != "" {
-			combinedPromptText = applyTrialLogicalRepoToGitHubContext(combinedPromptText, data.TrialLogicalRepo)
+		if trial := c.effectiveTrial(); trial.Enabled && trial.LogicalRepo != "" {
+			combinedPromptText = applyTrialLogicalRepoToGitHubContext(combinedPromptText, trial.LogicalRepo)
 		}
 		if checkoutsContent := buildCheckoutsPromptContent(data.Slices.Checkout.Entries); checkoutsContent != "" {
 			unifiedPromptLog.Printf("Injecting checkout list into GitHub context (%d checkouts)", len(data.Slices.Checkout.Entries))

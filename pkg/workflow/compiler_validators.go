@@ -166,7 +166,7 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection.engine.features is not supported; configure engine.features on the main engine", nil)
 		}
 	}
-	if c.dryRun {
+	if c.activePolicy(workflowData).DryRun {
 		if err := validateDryRunFeatures(features); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
@@ -1192,7 +1192,7 @@ func validateAzureWIFEngineAuth(workflowData *WorkflowData) error {
 // succeeds without performing the configured operation — a failure mode that is
 // otherwise only visible by inspecting `GH_AW_SAMPLES` in the lock file.
 func (c *Compiler) emitSamplesCoverageWarnings(workflowData *WorkflowData, markdownPath string) {
-	if workflowData == nil || !workflowData.Slices.WorkflowPolicy.UseSamples {
+	if workflowData == nil || !c.effectiveUseSamples(workflowData) {
 		return
 	}
 	missing := safeOutputsMissingSamples(workflowData.SafeOutputs)

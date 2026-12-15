@@ -35,7 +35,7 @@ func (data *WorkflowData) ManifestMCPDeclarations() (tools, servers map[string]a
 	return tools, servers
 }
 
-func (data *WorkflowData) manifestInventory() []GHAWManifestMCPServer {
+func (data *WorkflowData) manifestInventory(useSamples ...bool) []GHAWManifestMCPServer {
 	if data == nil {
 		return []GHAWManifestMCPServer{}
 	}
@@ -70,7 +70,7 @@ func (data *WorkflowData) manifestInventory() []GHAWManifestMCPServer {
 		case "agentic-workflows":
 			add(constants.AgenticWorkflowsMCPServerID.String(), []string{"*"})
 		case "safe-outputs":
-			add(constants.SafeOutputsMCPServerID.String(), collectSafeOutputsManifestTools(data))
+			add(constants.SafeOutputsMCPServerID.String(), collectSafeOutputsManifestTools(data, useSamples...))
 		case "ledger":
 			add("ledger", []string{"ledger_append", "ledger_get", "ledger_query", "ledger_status"})
 		case "work-queue":
@@ -163,8 +163,8 @@ func collectLedgerSafeOutputToolNames(ledgerConfig *LedgerToolConfig) []string {
 	return sliceutil.SortedKeys(tools)
 }
 
-func collectSafeOutputsManifestTools(data *WorkflowData) []string {
-	if data.Slices.WorkflowPolicy.UseSamples {
+func collectSafeOutputsManifestTools(data *WorkflowData, useSamples ...bool) []string {
+	if effectiveSamplesFlag(data, useSamples...) {
 		return []string{"noop"}
 	}
 

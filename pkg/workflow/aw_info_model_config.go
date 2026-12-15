@@ -98,7 +98,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (st
 			applyDefaultMaxAICreditsEnvToMap(env, data)
 			budget = env[awfMaxAICreditsVarName]
 			config.MaxAICreditsSource = "default"
-			if data.DryRun && creditLimit.IsExpression() && creditLimit.Expression == budget {
+			if expr := data.Slices.Budgets.EffectiveCreditExpression(); expr != "" && expr == budget {
 				config.MaxAICreditsSource = "frontmatter"
 			}
 		}

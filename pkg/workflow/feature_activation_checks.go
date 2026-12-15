@@ -22,7 +22,7 @@ func (c *Compiler) resolveActivationChecks(
 	if err != nil {
 		return err
 	}
-	resolved, warning, err := activationchecks.Resolve(cfg, workflowData.Slices.WorkflowPolicy.Strict())
+	resolved, warning, err := activationchecks.Resolve(cfg, c.workflowStrict(workflowData))
 	if err != nil {
 		return err
 	}

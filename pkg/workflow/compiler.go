@@ -106,12 +106,10 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
-	policyOptions := c.workflowPolicyOptions()
-	forceStrict := policyOptions.CLIStrict || policyOptions.RepoStrict
 	c.compileState = compileState{
 		active:          true,
+		policy:          c.bindCompilePolicy(workflowData),
 		compiledVersion: GetCompiledVersionForEmission(c.version),
-		forceStrict:     &forceStrict,
 	}
 
 	c.configureGHESCompatibility()

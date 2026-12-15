@@ -402,9 +402,11 @@ func TestConfigDryRun(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := Config{MaxTurns: "15", MaxAICredits: tc.initial}
+			assert.Empty(t, cfg.EffectiveCreditExpression(), "expression budgets stay inactive outside dry-run narrowing")
 			got, overridden := cfg.DryRun(tc.daily)
 			assert.Equal(t, tc.wantOverridden, overridden)
 			assert.Equal(t, tc.want, got.MaxAICredits)
+			assert.Equal(t, tc.want.Expression, got.EffectiveCreditExpression())
 			assert.Equal(t, "15", got.MaxTurns, "other budget fields must be preserved")
 
 			// Re-running after daily guardrail suppression is a no-op.

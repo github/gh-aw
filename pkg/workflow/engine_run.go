@@ -128,7 +128,7 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		TimeoutMinutes:             data.TimeoutMinutes, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
 		ActionPinSourceVersions: data.ActionPinSourceVersions,
 		SkipQuestions:           s.SkipIfDecision.Questions, admissionOutputs: admissionBudgetOutputsEnabled(data),
-		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.UseSamples,
+		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.SamplesEnabled(),
 		Slices: engineRunSlices{
 			ModelPolicy: s.ModelPolicy, Network: s.Network, Sandbox: s.Sandbox, Budgets: s.Budgets,
 			Enclaves: s.Enclaves, ExcludedEnv: s.ExcludedEnv, Experiments: s.Experiments,
@@ -137,8 +137,8 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		},
 	}
 	run.Slices.ModelPolicy.AdaptiveRouting = adaptiveRoutingActive(data)
-	if data.DryRun && s.Budgets.MaxAICredits.IsExpression() {
-		run.creditExpression = s.Budgets.MaxAICredits.Expression
+	if expr := s.Budgets.EffectiveCreditExpression(); expr != "" {
+		run.creditExpression = expr
 	}
 	return run
 }
@@ -160,16 +160,19 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 			run.allowedDomains = &domains
 		}
 	}
+	useSamples := effectiveSamplesFlag(data, pins.useSamples)
+	run.skipTimeoutHeadroom = useSamples
+	run.Slices.ModelPolicy.AdaptiveRouting = !useSamples && adaptiveRoutingActive(data)
 	run.Slices.Network = data.Slices.Network.Clone()
 	run.Slices.Sandbox = data.Slices.Sandbox.Clone()
 	run.SkipQuestions = slices.Clone(run.SkipQuestions)
 	run.otlpEnabled = isOTLPEnabled(data)
-	run.promptIsolation = systemPromptIsolation(data)
+	run.promptIsolation = systemPromptIsolation(data, useSamples)
 	if data.SafeOutputs != nil {
 		run.safeOutputsConfigured = true
 		run.stageSafeOutputArtifacts = usesSafeOutputsArtifactStaging(data.SafeOutputs)
 		run.safeOutputEnv = map[string]string{}
-		applySafeOutputEnvToMap(run.safeOutputEnv, data)
+		applySafeOutputEnvToMap(run.safeOutputEnv, data, pins.trial)
 	}
 
 	if data.EngineConfig != nil {

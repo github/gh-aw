@@ -73,11 +73,12 @@ func TestResolveWorkflowPolicy_RepoStrictOverridesFrontmatterAndMergesImports(t 
 	policy, err := compiler.resolveWorkflowPolicy(frontmatter, importsResult)
 	require.NoError(t, err)
 
-	assert.True(t, policy.Strict(), "aw.json strict: true must override frontmatter strict: false")
+	assert.False(t, policy.Strict(), "workflowpolicy.Resolve must preserve pure authored strict: false")
+	assert.True(t, compiler.workflowStrict(&WorkflowData{Slices: FeatureSlices{WorkflowPolicy: policy}}), "aw.json strict: true must override frontmatter strict: false at compile time")
 	assert.True(t, policy.InlinedImports)
 	assert.Equal(t, workflowpolicy.DockerImagePullPolicyNever, policy.DockerImagePullPolicy)
 	assert.Equal(t, "https://docs.example.com/first", policy.Docs)
-	assert.True(t, policy.UseSamples)
+	assert.True(t, policy.SamplesEnabled())
 	require.NotNil(t, policy.GitHubApp)
 	assert.Equal(t, "${{ vars.FIRST_APP_ID }}", policy.GitHubApp.AppID)
 
@@ -233,7 +234,7 @@ Run task.
 				parser.strictMode = !compileStrict
 				data, err := parser.ParseWorkflowString(content, path)
 				require.NoError(t, err)
-				require.Equal(t, !compileStrict, data.Slices.WorkflowPolicy.Strict())
+				require.False(t, data.Slices.WorkflowPolicy.Strict(), "parsed WorkflowPolicy must preserve authored strict: false")
 
 				compiler := NewCompiler(WithNoEmit(true))
 				compiler.gitRoot = root
@@ -245,7 +246,7 @@ Run task.
 				} else {
 					require.NoError(t, compiler.CompileWorkflowData(data, path))
 				}
-				assert.Equal(t, !compileStrict, data.Slices.WorkflowPolicy.Strict())
+				assert.False(t, data.Slices.WorkflowPolicy.Strict())
 				assert.Equal(t, []string{"README.md"}, compiler.protectedFileExclusions())
 			})
 		}

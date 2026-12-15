@@ -442,3 +442,19 @@ func TestValidateMetricReferences(t *testing.T) {
 	err = cfg.ValidateMetricReferences(map[string]struct{}{"builds": {}}, map[string]struct{}{"other": {}})
 	require.EqualError(t, err, `experiments.prompt.secondary_metrics: references unknown grader "loops"`)
 }
+
+func TestConfigDryRun(t *testing.T) {
+	t.Parallel()
+
+	assert.Zero(t, (Config{}).DryRun(), "empty experiments config must stay unchanged")
+
+	orig := Config{
+		Storage:     StorageBroker,
+		BrokerURL:   "https://broker.example/assign",
+		Experiments: map[string]*Experiment{"prompt": {Variants: []string{"a", "b"}}},
+	}
+	dry := orig.DryRun()
+	assert.True(t, dry.DryRunSuppressed)
+	assert.False(t, orig.DryRunSuppressed, "DryRun must not mutate receiver")
+	assert.Equal(t, dry, dry.DryRun(), "DryRun must be idempotent")
+}

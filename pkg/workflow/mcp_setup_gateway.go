@@ -58,7 +58,7 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 		}
 	}
 	ensureDefaultMCPGatewayConfig(workflowData)
-	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows)
+	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows, pins.trial)
 	if err := writeGatewayBootstrap(yaml, pins.settings(workflowData), workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
 		return err
 	}

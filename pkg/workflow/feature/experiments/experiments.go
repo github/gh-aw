@@ -170,9 +170,22 @@ type Config struct {
 	// BrokerURL is the optional literal HTTPS broker endpoint.
 	BrokerURL string
 
+	// DryRunSuppressed disables persistent broker reporting and cache writes
+	// while retaining ephemeral local variant picking for dry runs.
+	DryRunSuppressed bool
+
 	storageSet           bool
 	brokerURLSet         bool
 	brokerURLInvalidType bool
+}
+
+// DryRun returns a copy of c with persistent experiment storage suppressed.
+func (c Config) DryRun() Config {
+	if len(c.Experiments) == 0 {
+		return c
+	}
+	c.DryRunSuppressed = true
+	return c
 }
 
 // Variants derives the simple name -> variants map from Experiments.

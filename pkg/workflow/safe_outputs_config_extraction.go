@@ -93,14 +93,6 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 		}
 	}
 
-	// Force-disable threat detection when samples replay is active: the replay driver
-	// emits synthetic outputs solely for deterministic end-to-end tests, and running
-	// an LLM-backed detection pass would defeat that determinism.
-	if config != nil && c.useSamples && config.ThreatDetection != nil {
-		safeOutputsConfigLog.Print("Disabling threat-detection because samples replay is enabled")
-		config.ThreatDetection = nil
-	}
-
 	if config != nil {
 		safeOutputsConfigLog.Print("Successfully extracted safe-outputs configuration")
 	} else {

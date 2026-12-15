@@ -66,7 +66,7 @@ func generateCacheMemorySteps(builder *strings.Builder, data *WorkflowData) {
 		// When threat detection is enabled, we only restore the cache and defer saving to a separate job after detection
 		// Use actions/cache for normal caches (which auto-saves via post-action)
 		threatDetectionEnabled := IsDetectionJobEnabled(data.SafeOutputs)
-		useRestoreOnly := data.DryRun || cache.RestoreOnly || threatDetectionEnabled
+		useRestoreOnly := cache.RestoreOnly || threatDetectionEnabled
 
 		actionName := "Restore cache-memory file share data"
 
@@ -133,9 +133,6 @@ func generateCacheMemoryGitSetupStep(builder *strings.Builder, cache CacheMemory
 // to the current integrity branch. These steps run after agent execution and before artifact
 // upload so that the saved tarball always includes up-to-date git history.
 func generateCacheMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.DryRun {
-		return
-	}
 	if data.Slices.Memory.Cache == nil || len(data.Slices.Memory.Cache.Caches) == 0 {
 		return
 	}
@@ -604,7 +601,7 @@ func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetection
 		Env:         jobEnv,
 		Steps:       steps,
 	}
-	if !c.ghesArtifactCompat && !data.DryRun {
+	if !c.ghesArtifactCompat && !c.dryRunEffects().ReadOnlyCacheMode {
 		// Only this detection-gated publisher may save; it never restores caches.
 		job.CacheMode = "write-only"
 	}

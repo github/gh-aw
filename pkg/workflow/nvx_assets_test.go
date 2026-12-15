@@ -87,9 +87,10 @@ func TestNVXAssetCollectionStep(t *testing.T) {
 	step := strings.Join(generateNVXAssetCollectionStep(data), "\n")
 	assert.Contains(t, step, "if: always()")
 	assert.Contains(t, step, `nvx_assets.cjs" collect`)
-	data.Slices.WorkflowPolicy.UseSamples = true
+	assert.Nil(t, generateNVXAssetCollectionStep(data, true))
+	data.Slices.WorkflowPolicy.Features = map[string]any{"samples": true}
 	assert.Nil(t, generateNVXAssetCollectionStep(data))
-	data.Slices.WorkflowPolicy.UseSamples = false
+	data.Slices.WorkflowPolicy.Features = nil
 	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	assert.Nil(t, generateNVXAssetCollectionStep(data))
 }

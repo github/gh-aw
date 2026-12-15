@@ -152,7 +152,8 @@ type CompileResult struct {
 // a single compilation and are reset at the start of every compile.
 type compileState struct {
 	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
-	forceStrict               *bool                           // CLI or repo override from the public compile entry point
+	policy                    compilePolicy                   // effective host compilation policy bound for this compile run
+	dryRunNarrowed            bool                            // true once original declarations validated and semantic dry-run narrowing ran
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
 	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
 	durableExecutionPlan      *DurableExecutionPlan           // durable execution plan for the current compile's agent job

@@ -45,25 +45,29 @@ func applyTraceContextEnvToMap(env map[string]string) {
 
 // applySafeOutputEnvToMap adds safe-output related environment variables to an env map
 // This extracts the duplicated safe-output env setup logic across all engines (copilot, codex, claude, custom)
-func applySafeOutputEnvToMap(env map[string]string, data *WorkflowData) {
+func applySafeOutputEnvToMap(env map[string]string, data *WorkflowData, trials ...trialPolicy) {
 	if data.SafeOutputs == nil {
 		return
 	}
+	var trial trialPolicy
+	if len(trials) > 0 {
+		trial = trials[0]
+	}
 
-	safeOutputsEnvLog.Printf("Applying safe output env vars: trial_mode=%t, staged=%v", data.TrialMode, data.SafeOutputs.Staged)
+	safeOutputsEnvLog.Printf("Applying safe output env vars: trial_mode=%t, staged=%v", trial.Enabled, data.SafeOutputs.Staged)
 
 	env["GH_AW_SAFE_OUTPUTS"] = "${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}"
 
 	// Add staged flag if specified
-	if value := resolveSafeOutputsStagedValue(data.TrialMode, data.SafeOutputs.Staged); value != nil {
+	if value := resolveSafeOutputsStagedValue(trial.Enabled, data.SafeOutputs.Staged); value != nil {
 		if isExpression(*value) {
 			env["GH_AW_SAFE_OUTPUTS_STAGED"] = *value
 		} else {
 			env["GH_AW_SAFE_OUTPUTS_STAGED"] = "true"
 		}
 	}
-	if data.TrialMode && data.TrialLogicalRepo != "" {
-		env["GH_AW_TARGET_REPO_SLUG"] = data.TrialLogicalRepo
+	if trial.Enabled && trial.LogicalRepo != "" {
+		env["GH_AW_TARGET_REPO_SLUG"] = trial.LogicalRepo
 	}
 
 	// Add branch name if upload assets is configured
