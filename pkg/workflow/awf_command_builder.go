@@ -298,20 +298,18 @@ fi`,
 		awfDockerHostVarName,
 	)
 	arcDindDockerHostRef := fmt.Sprintf("${%s:+--docker-host \"$%s\"}", awfDockerHostVarName, awfDockerHostVarName)
-	if awfSupportsDockerHostPathPrefix(firewallConfig) {
-		chrootPatchBody := ""
-		if awfSupportsChrootConfig(firewallConfig) {
-			if config.Run != nil && workflowRunPhase(config.Run) == runPhaseDetection {
-				chrootPatchBody = "\n" + buildArcDindChrootConfigPatchBodyBash()
-			} else {
-				chrootPatchBody = "\n" + buildArcDindChrootConfigPatchBody()
-			}
+	if awfSupportsDockerHostPathPrefix(firewallConfig) && awfSupportsChrootConfig(firewallConfig) {
+		if config.Run != nil && workflowRunPhase(config.Run) == runPhaseDetection {
+			arcDindPrefixProbe = buildArcDindChrootConfigPatchBodyBash()
+		} else {
+			arcDindPrefixProbe = buildArcDindChrootConfigPatchBody()
 		}
-		if chrootPatchBody != "" {
-			arcDindPrefixProbe = fmt.Sprintf(`if [[ "${DOCKER_HOST:-}" =~ %s ]]; then%s
+		if !isArcDindTopology(config.Run) {
+			arcDindPrefixProbe = fmt.Sprintf(`if [[ "${DOCKER_HOST:-}" =~ %s ]]; then
+%s
 fi`,
 				awfArcDindDockerHostRegex,
-				chrootPatchBody)
+				arcDindPrefixProbe)
 		}
 	}
 	return arcDindPrefixProbe, arcDindDockerHostProbe, arcDindDockerHostRef
