@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createRequire } from "module";
 import { fileURLToPath } from "url";
+import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
@@ -55,6 +56,29 @@ function cleanupCanonicalTransports() {
 
 function copyPromptTemplate(promptsDir, templateName) {
   fs.copyFileSync(path.join(promptsSourceDir, templateName), path.join(promptsDir, templateName));
+}
+
+function gitDiffOutputForFiles(files) {
+  const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "create-pr-git-diff-test-"));
+  const git = (...args) => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" });
+  try {
+    git("init", "--quiet");
+    git("config", "user.name", "Test");
+    git("config", "user.email", "test@example.com");
+    fs.writeFileSync(path.join(repoDir, "base.txt"), "base\n");
+    git("add", "--all");
+    git("commit", "--quiet", "-m", "base");
+    for (const file of files) {
+      const filePath = path.join(repoDir, file);
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, "protected\n");
+    }
+    git("add", "--all");
+    git("commit", "--quiet", "-m", "protected changes");
+    return git("diff", "--name-only", "--no-renames", "-z", "HEAD^..HEAD");
+  } finally {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+  }
 }
 
 function ensureDefaultDisclosureHeaderPrompt() {
@@ -583,6 +607,7 @@ describe("create_pull_request - auto-merge configuration", () => {
     const patchPath = path.join(root, "change.patch");
     const bundlePath = path.join(root, "change.bundle");
     const commitSha = "a".repeat(40);
+    const bundleDiffOutput = transport === "patch" ? "" : gitDiffOutputForFiles([".github/aw/é instructions.md", ".github/aw/name with space.md"]);
     fs.writeFileSync(
       patchPath,
       `From ${commitSha} Mon Sep 17 00:00:00 2001
@@ -605,6 +630,7 @@ new file mode 100644
       if (args[0] === "rev-parse" && args[1] === "--verify" && args[2]?.startsWith("origin/")) return { exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" };
       if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${commitSha} HEAD\n`, stderr: "" };
       if (args[0] === "rev-parse" && args[1] === "HEAD") return { exitCode: 0, stdout: `${commitSha}\n`, stderr: "" };
+      if (transport !== "patch" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames") return { exitCode: 0, stdout: bundleDiffOutput, stderr: "" };
       if (args[0] === "diff" && args[1] === "--cached") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
       return { exitCode: 0, stdout: "", stderr: "" };
     });
@@ -617,6 +643,11 @@ new file mode 100644
       const result = await handler({ title: "Test PR", body: "Test body", branch: "revision-test" }, {});
       expect(result).toMatchObject({ success: true, commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
       expect(codePush).toHaveBeenCalledTimes(transport === "bundle retry" ? 2 : 1);
+      if (transport !== "patch") {
+        const diffCalls = global.exec.getExecOutput.mock.calls.filter(([command, args]) => command === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames");
+        expect(diffCalls).toHaveLength(transport === "bundle retry" ? 2 : 1);
+        expect(diffCalls.every(([, args]) => args[3] === "-z")).toBe(true);
+      }
     } finally {
       codePush.mockRestore();
       transportPaths.mockRestore();
@@ -2910,6 +2941,7 @@ ${diffs}
 
   it("uses the artifact fallback for merge-only protected bundle changes before replacing an existing branch", async () => {
     const oldHead = "b".repeat(40);
+    const bundleDiffOutput = gitDiffOutputForFiles([".github/aw/é instructions.md", ".github/aw/name with space.md"]);
     writePatch("feature/protected", createPatchWithFiles("safe.txt"));
     const bundlePath = canonicalBundlePath("feature/protected");
     fs.writeFileSync(bundlePath, "bundle content");
@@ -2927,7 +2959,7 @@ ${diffs}
       if (cmd === "git" && args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"a".repeat(40)} HEAD\n`, stderr: "" };
       if (cmd === "git" && args[0] === "ls-remote") return { exitCode: 0, stdout: `${oldHead}\trefs/heads/feature/protected\n`, stderr: "" };
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2] === "origin/main^{commit}") return { exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" };
-      if (cmd === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames") return { exitCode: 0, stdout: ".github/aw/instructions.md\n", stderr: "" };
+      if (cmd === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames" && args[3] === "-z") return { exitCode: 0, stdout: bundleDiffOutput, stderr: "" };
       return { exitCode: 0, stdout: "", stderr: "" };
     });
 
@@ -2943,12 +2975,16 @@ ${diffs}
 
     expect(result).toMatchObject({ success: true, fallback_used: true, issue_number: 80 });
     expect(pushSignedSpy).not.toHaveBeenCalled();
+    expect(global.exec.getExecOutput).toHaveBeenCalledWith("git", ["diff", "--name-only", "--no-renames", "-z", `${PINNED_BUNDLE_BASE_SHA}..HEAD`]);
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining(".github/aw/é instructions.md"));
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining(".github/aw/name with space.md"));
     expect(global.github.rest.issues.create.mock.calls[0][0].body).toContain("gh run download");
     expect(global.github.rest.issues.create.mock.calls[0][0].body).not.toContain("/compare/main...");
   });
 
   it("refuses a bundle replacement when merge-only protected changes retain an approval", async () => {
     const oldHead = "b".repeat(40);
+    const bundleDiffOutput = gitDiffOutputForFiles([".github/aw/é instructions.md", ".github/aw/name with space.md"]);
     writePatch("feature/review-protected", createPatchWithFiles("safe.txt"));
     const bundlePath = canonicalBundlePath("feature/review-protected");
     fs.writeFileSync(bundlePath, "bundle content");
@@ -2956,7 +2992,7 @@ ${diffs}
       if (cmd === "git" && args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"a".repeat(40)} HEAD\n`, stderr: "" };
       if (cmd === "git" && args[0] === "ls-remote") return { exitCode: 0, stdout: `${oldHead}\trefs/heads/feature/review-protected\n`, stderr: "" };
       if (cmd === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2] === "origin/main^{commit}") return { exitCode: 0, stdout: `${PINNED_BUNDLE_BASE_SHA}\n`, stderr: "" };
-      if (cmd === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames") return { exitCode: 0, stdout: ".github/aw/instructions.md\n", stderr: "" };
+      if (cmd === "git" && args[0] === "diff" && args[1] === "--name-only" && args[2] === "--no-renames" && args[3] === "-z") return { exitCode: 0, stdout: bundleDiffOutput, stderr: "" };
       return { exitCode: 0, stdout: "", stderr: "" };
     });
     const existingPr = {
@@ -2986,6 +3022,9 @@ ${diffs}
 
     expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining("retained approvals") });
     expect(pushSignedSpy).not.toHaveBeenCalled();
+    expect(global.exec.getExecOutput).toHaveBeenCalledWith("git", ["diff", "--name-only", "--no-renames", "-z", `${PINNED_BUNDLE_BASE_SHA}..HEAD`]);
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining(".github/aw/é instructions.md"));
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining(".github/aw/name with space.md"));
     expect(global.github.rest.pulls.update).not.toHaveBeenCalled();
     expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
   });

@@ -1854,14 +1854,11 @@ async function main(config = {}) {
       let bundleProtectionBaseCommit;
       const checkAppliedBundleProtection = async baseCommit => {
         if (!baseCommit) throw new Error(`${SAFE_OUTPUT_CONTRACT_FILE_PROTECTION}: Cannot verify bundle file protection without a pinned base commit`);
-        const diffResult = await exec.getExecOutput("git", ["diff", "--name-only", "--no-renames", `${baseCommit}..HEAD`]);
+        const diffResult = await exec.getExecOutput("git", ["diff", "--name-only", "--no-renames", "-z", `${baseCommit}..HEAD`]);
         if (diffResult.exitCode !== 0 || typeof diffResult.stdout !== "string") {
           throw new Error(`${SAFE_OUTPUT_CONTRACT_FILE_PROTECTION}: Could not verify bundle file-protection changes against ${baseCommit}`);
         }
-        const actualFiles = diffResult.stdout
-          .split("\n")
-          .map(file => file.trim())
-          .filter(Boolean);
+        const actualFiles = diffResult.stdout.split("\0").filter(Boolean);
         if (actualFiles.length === 0) return;
         const protection = checkFileProtectionPostApply(actualFiles, {
           ...config,
