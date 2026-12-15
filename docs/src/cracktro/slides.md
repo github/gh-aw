@@ -2521,7 +2521,7 @@ ranked: 2026-12-15
 why: evidence: $36→$19 and −47% are illustrative but no illustrative label is visible.
 fix: Run variance (quantile dotplot) per model card plus a visible 'Illustrative' tag on the cost chart; title "The cheapest model that keeps passing takes over"
 
-### DeterministicOps {#deterministic-ops}
+### Move repeated fetches into steps {#deterministic-ops}
 
 #### Notes
 
@@ -2529,18 +2529,32 @@ illustrative
 
 #### Summary
 
-A dial runs from 100% agentic to fully deterministic: run history shows the same prompt lines becoming the same data-gathering calls every run, audit flags them, and translating them into steps: commands that write a file the agent reads turns the dial toward deterministic and cuts token use.
+In an illustrative daily PR summary, run history shows the agent making the same data-gathering calls in the same order every run. gh aw audit flags the run as Partially Reducible To Deterministic. Moving those calls into steps: commands that write a file the agent reads turns the dial from 100% to about 29% agentic. The next run drops from 412k to 118k tokens and from 34 to 10 agent turns, while the agent still picks the highlights from the same PR data.
 
 #### Keywords
 
-deterministic, steps, tokens, data gathering, scripts, pre-fetch, show evidence
+deterministic, steps, tokens, data gathering, scripts, pre-fetch, gh aw audit, partially reducible to deterministic, agentic fraction, agent turns, show evidence
 
 #### Captions
 
-- Picture a dial, folks. One end fully agentic, the other fully deterministic.
-- Run history shows the same prompt lines turning into the same data-gathering calls every single run, and audit flags them.
-- So what do you do with those repeats?
-- Translate them into steps that write a file the agent reads. The dial turns deterministic, and token use drops.
+- A cheaper model helps, but some turns need no model at all. Here are thirty runs of one daily PR summary workflow.
+- See the gold bars? The same twenty-four fetch calls, in the same order, every run. Audit flags it as partially reducible to deterministic.
+- So most of the agent's turns just gather data?
+- About seventy percent. Move those calls into steps that write a file, and the agent just reads it and reasons.
+- And what does that do to the token bill?
+- In this illustrative run, it drops from four hundred twelve thousand to about one hundred eighteen thousand. Seventy-one percent fewer, and the agent still picks the highlights.
+- Nice. But the agent still calls tools, and every response lands in context too.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison, flow
+narrative-pattern: transformation
+techniques: bar-chart, small-multiples, flow-diagram
+composition: sequential
+animation: staged-transition
+devices: highlight, direct-labels, annotation, predict-reveal, evidence-drill
+continuity: the gold fetch bars from run history become the steps: rows and their output file, and the saved share of the next-run bar is drawn in the same gold
 
 #### Rank
 
