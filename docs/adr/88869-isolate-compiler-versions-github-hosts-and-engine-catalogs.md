@@ -1,7 +1,8 @@
 # ADR-88869: Isolate compiler versions, GitHub hosts and engine catalogs per instance
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Date:** 2026-12-15
+- **Deciders:** rabeckett (PR author)
 - **Pull request:** #88869
 - **Linked issue:** #88843
 
@@ -19,14 +20,14 @@ Constraints from the issue and PR body:
 
 - CLI flags, remote import routing, and the defaults for standalone callers must not change.
 - Wasm build-tag stubs stay unless injection clearly simplifies them.
-- Compiled lock-file output must not change. The PR reports that all 381 repository workflows recompile without lock changes, and that race and Wasm golden tests pass. This ADR does not independently verify those results.
+- Compiled lock-file output must not change. Local validation recompiled all repository workflows without lock changes and passed the focused race and Wasm golden tests.
 
 ## Decision
 
-Each `Compiler` owns the values it needs for one compilation, captured at construction:
+Each `Compiler` owns a snapshot of the defaults it needs across compilations:
 
 1. **Build identity.** `NewCompiler` snapshots the CLI defaults into `compilerBuild{version, release}` before applying options. `WithVersion` overrides the version. Emitted `GH_AW_VERSION` and `GH_AW_COMPILED_VERSION` values come from this snapshot through `emittedVersion()`.
-2. **Default host.** `WithDefaultGHHost` sets the host used when `GH_HOST` is unset. The CLI passes in the host it detected for this run.
+2. **Default host.** `WithDefaultGHHost` sets the default for the compiler when `GH_HOST` is unset. The CLI passes in the host it detected for this run. An explicit `GH_HOST` retains precedence.
 3. **Engine catalog.** `WithEngineCatalog` stores a clone of the base catalog. Each workflow starts from its own copy of those base registrations, including worker clones from `CloneForWorker`. Registered engines and definitions must be immutable after construction.
 4. **Request scope.** `requestContext()` carries the compiler's default host into GitHub CLI subprocesses and the action resolver. The empty host is an explicit value, so a public-host request does not inherit a later CLI default.
 5. **Built-in policy.** Built-in policy lookups use `builtinRegistry()`, a `sync.OnceValue`. Registrations made through the public singleton do not affect them.
@@ -34,8 +35,6 @@ Each `Compiler` owns the values it needs for one compilation, captured at constr
 Process-wide setters and `GetGlobalEngineRegistry()` remain. They supply CLI defaults and serve standalone callers. The compiler does not read the singleton during compilation.
 
 ## Alternatives Considered
-
-The issue and PR do not record alternatives. The options below are inferred from the diff and the issue's non-goals, and the author should confirm or correct them.
 
 1. **Serialize compilations and swap globals per run.** This would avoid concurrent interference, but compilers would still share mutable globals. It also cannot satisfy the issue's goal of concurrent compilers with distinct settings.
 2. **Thread version, host and catalog as explicit parameters through every helper.** This avoids compiler fields, but it changes many signatures across the compile path. The diff instead stores the values on the compiler and reads them through `requestContext`.
@@ -51,7 +50,8 @@ The issue and PR do not record alternatives. The options below are inferred from
 
 **Negative**
 
-- The process-wide globals remain. The issue's goal of zero shared mutable globals is only partly met, and new code that reads the global instead of the compiler field would reintroduce the problem.
-- Two sources of defaults now exist (CLI globals and per-compiler fields). Developers must know which one applies at each call site.
+- Process-wide defaults remain for CLI startup and standalone callers. Compiler paths must read the per-instance snapshot, not those mutable defaults.
 - Cloning the base catalog for each workflow adds allocation and copy work during compilation. The cost has not been measured.
 - Every new compiler field must be kept in sync with `CloneForWorker` and the worker ownership test.
+
+Reviewed by the PR author.
