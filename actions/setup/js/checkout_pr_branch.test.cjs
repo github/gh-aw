@@ -192,6 +192,7 @@ describe("checkout_pr_branch.cjs", () => {
       }
       if (module === "fs") {
         return {
+          ...require("fs"),
           readFileSync: (path, encoding) => {
             // Return mock template for pr_checkout_failure.md
             if (path.includes("pr_checkout_failure.md")) {
@@ -220,6 +221,9 @@ If the pull request is still open, verify that:
             throw new Error(`Unexpected file read: ${path}`);
           },
         };
+      }
+      if (module === "path") {
+        return require("path");
       }
       if (module === "./error_codes.cjs") {
         return require("./error_codes.cjs");
@@ -1629,6 +1633,37 @@ If the pull request is still open, verify that:
   describe("comment events on PRs", () => {
     beforeEach(() => {
       mockContext.eventName = "issue_comment";
+    });
+
+    it("records the API base for a non-default branch outside the checkout", async () => {
+      const temp = mkdtempSync(join(require("os").tmpdir(), "pr-base-baseline-"));
+      vi.stubEnv("RUNNER_TEMP", temp);
+      const sha = "a".repeat(40);
+      mockContext.payload.pull_request = null;
+      mockContext.payload.issue = { number: 123, state: "open", pull_request: { url: "https://api.github.com/repos/test-owner/test-repo/pulls/123" } };
+      mockGithub.rest.pulls.get.mockResolvedValue({
+        data: {
+          state: "open",
+          updated_at: "2026-10-27T12:00:00Z",
+          commits: 1,
+          head: { ref: "feature-branch", sha: "1".repeat(40), repo: { full_name: "test-owner/test-repo" } },
+          base: { ref: "develop", sha, repo: { full_name: "test-owner/test-repo" } },
+        },
+      });
+      try {
+        await runScript();
+        const baselinePath = join(temp, "gh-aw", "safeoutputs", "pr-base-baseline.json");
+        expect(JSON.parse(readFileSync(baselinePath, "utf8"))).toEqual({ base_ref: "develop", base_sha: sha, base_repo: "test-owner/test-repo", pr_number: 123 });
+        expect(require("fs").statSync(baselinePath).mode & 0o777).toBe(0o600);
+        const { resolveVerifiedBaseSha } = require("./safe_outputs_handlers.cjs");
+        expect(resolveVerifiedBaseSha(mockContext, "test-owner/test-repo", "develop", 123)).toBe(sha);
+        expect(resolveVerifiedBaseSha(mockContext, "other/repo", "develop", 123)).toBeUndefined();
+        expect(resolveVerifiedBaseSha(mockContext, "test-owner/test-repo", "main", 123)).toBeUndefined();
+        expect(resolveVerifiedBaseSha(mockContext, "test-owner/test-repo", "develop", 124)).toBeUndefined();
+      } finally {
+        vi.unstubAllEnvs();
+        rmSync(temp, { recursive: true, force: true });
+      }
     });
 
     it("should checkout PR using git fetch refs/pull", async () => {

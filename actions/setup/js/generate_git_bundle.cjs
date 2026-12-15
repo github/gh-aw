@@ -12,7 +12,7 @@ const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { generateGitPatch, getGitPatchFailureMessage } = require("./generate_git_patch.cjs");
 const { hasLocalOriginRemoteTrackingRef, execLocalGitSync: execGitSync } = require("./git_helpers.cjs");
-const { isAncestorCommit, describeGitFailure, sanitizeBranchNameForPatch, getPatchPathForBranch, getPatchPathForBranchInRepo, transportWritePath } = require("./git_patch_utils.cjs");
+const { isAncestorCommit, describeGitFailure, sanitizeBranchNameForPatch, getPatchPathForBranch, getPatchPathForBranchInRepo, transportWritePath, resolveVerifiedBaseSha } = require("./git_patch_utils.cjs");
 const { normalizeCommitSHA } = require("./commit_sha_helpers.cjs");
 const { ERR_SYSTEM } = require("./error_codes.cjs");
 
@@ -109,6 +109,7 @@ function getBundlePathForBranchInRepo(branchName, repoSlug, artifactId) {
  *   PR head in incremental mode (for example refs/remotes/origin/pr-head for fork PR checkouts).
  * @param {string} [options.incrementalBaseSha] - Explicit commit SHA to use as the pre-agent
  *   PR head in incremental mode. Takes precedence over incrementalBaseRef when present.
+ * @param {string} [options.verifiedBaseSha] - Independently verified pre-run base commit.
  * @returns {Promise<Object>} Object with bundle info or error
  */
 async function generateGitBundle(branchName, baseBranch, options = {}) {
@@ -315,23 +316,11 @@ async function generateGitBundle(branchName, baseBranch, options = {}) {
         if (commitCount > 0) {
           // Generate bundle from the determined base to the branch
           // git bundle create <file> <range> creates a bundle with the commit range.
-          // In incremental mode, also exclude origin/<defaultBranch> when present so
-          // a "merge base branch into PR branch" workflow does not re-embed upstream
-          // commits that the remote already has.
+          // Exclude only independently verified upstream history.
           const bundleCreateArgs = ["bundle", "create", bundlePath, `${baseRef}..${branchRef}`];
           if (mode === "incremental") {
-            const hasLocalDefaultBranch = hasLocalOriginRemoteTrackingRef(defaultBranch, {
-              cwd,
-              suppressLogs: true,
-            });
-            if (hasLocalDefaultBranch) {
-              bundleCreateArgs.push(`^origin/${defaultBranch}`);
-              debugLog(`Strategy 1 (incremental): excluding origin/${defaultBranch} from bundle prerequisites`);
-            } else {
-              const warningMessage = `Strategy 1 (incremental): origin/${defaultBranch} not present locally; bundle will include base-branch history without fetching. Add ${JSON.stringify(defaultBranch)} to checkout.fetch to enable this optimisation.`;
-              debugLog(warningMessage);
-              core.warning(warningMessage);
-            }
+            const verifiedBase = resolveVerifiedBaseSha(options.verifiedBaseSha, cwd);
+            if (verifiedBase) bundleCreateArgs.push(`^${verifiedBase}`);
           }
           execGitSync(bundleCreateArgs, { cwd });
 

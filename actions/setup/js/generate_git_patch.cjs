@@ -21,6 +21,7 @@ const {
   transportWritePath,
   buildExcludePathspecs,
   BUNDLE_PREVIEW_HEADER,
+  resolveVerifiedBaseSha,
   computeIncrementalDiffSize,
   isAncestorCommit,
   describeGitFailure,
@@ -100,6 +101,7 @@ function embedBaseCommit(patchContent, baseCommitSha) {
  *   pathspecs. The retained tree is emitted as a single commit, preserving merge resolutions.
  * @param {boolean} [options.bundlePreview] - In incremental mode, preview a bundle
  *   rather than produce mail for git am. Merged upstream history is omitted from the preview.
+ * @param {string} [options.verifiedBaseSha] - Independently verified pre-run base commit.
  * @param {string} [options.pinnedSha] - SECURITY: When set, use this SHA as the branch tip instead
  *   of resolving refs/heads/<branchName>. Prevents TOCTOU races where the agent flips the branch
  *   ref between patch and bundle generation.
@@ -257,9 +259,9 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
       if (!hasMerges) return execGitSync(["format-patch", range, "--stdout"], { cwd });
       if (options.bundlePreview) {
         // Dense combined diffs show resolution changes without running merge
-        // drivers from the agent checkout. The privileged job validates the
-        // actual bundle against its own refs, not this local tracking ref.
-        const upstream = hasLocalOriginRemoteTrackingRef(defaultBranch, { cwd, suppressLogs: true }) ? [`^refs/remotes/origin/${defaultBranch}`] : [];
+        // drivers from the agent checkout. Exclude only the host-verified base.
+        const verifiedBase = resolveVerifiedBaseSha(options.verifiedBaseSha, cwd);
+        const upstream = verifiedBase ? [`^${verifiedBase}`] : [];
         const preview = execGitSync(["log", "--format=", "--patch", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--diff-merges=dense-combined", range, ...upstream], { cwd });
         return `${BUNDLE_PREVIEW_HEADER}\n${preview}`;
       }

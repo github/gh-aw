@@ -147,6 +147,34 @@ function resolvePRHeadBaselineForPush(branchName, repoSlug, prNumber, server) {
   };
 }
 
+function resolveVerifiedBaseSha(context, repoSlug, baseBranch, prNumber) {
+  const validSha = value => typeof value === "string" && /^[0-9a-f]{40}$/i.test(value);
+  const sameRepo = value => typeof value === "string" && value.toLowerCase() === repoSlug.toLowerCase();
+  const pr = context.payload?.pull_request;
+  let matchesPRBase = prNumber != null && pr?.number === prNumber && pr.base?.ref === baseBranch && sameRepo(pr.base?.repo?.full_name);
+  if (matchesPRBase && validSha(pr.base?.sha)) {
+    return pr.base.sha;
+  }
+  if (process.env.RUNNER_TEMP && prNumber != null) {
+    const baselinePath = path.join(process.env.RUNNER_TEMP, "gh-aw", "safeoutputs", "pr-base-baseline.json");
+    try {
+      if (fs.lstatSync(baselinePath).isFile()) {
+        const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+        if (baseline.pr_number === prNumber && baseline.base_ref === baseBranch && sameRepo(baseline.base_repo)) {
+          matchesPRBase = true;
+          if (validSha(baseline.base_sha)) return baseline.base_sha;
+        }
+      }
+    } catch {
+      // Missing or malformed evidence must not authorize an exclusion.
+    }
+  }
+  if (matchesPRBase && sameRepo(process.env.GITHUB_REPOSITORY) && process.env.GITHUB_REF === `refs/heads/${baseBranch}` && validSha(process.env.GITHUB_SHA)) {
+    return process.env.GITHUB_SHA;
+  }
+  return undefined;
+}
+
 /**
  * Read and parse a JSON file.
  * @param {string} filePath
@@ -1589,7 +1617,8 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     }
 
     // Build common options for both patch and bundle generation
-    const pushTransportOptions = { mode: "incremental", repoSlug: repoResult.repo, baseBranch };
+    const verifiedBaseSha = resolveVerifiedBaseSha(context, itemRepo, baseBranch, effectivePushPRNumber);
+    const pushTransportOptions = { mode: "incremental", repoSlug: repoResult.repo, baseBranch, verifiedBaseSha };
     if (prHeadBaseline) {
       if (prHeadBaseline.ref) {
         pushTransportOptions.incrementalBaseRef = prHeadBaseline.ref;
@@ -3489,4 +3518,5 @@ module.exports = {
   buildIntentErrorResponse,
   createHandlers,
   hasUpdatePullRequestFields,
+  resolveVerifiedBaseSha,
 };

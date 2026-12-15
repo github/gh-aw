@@ -4,7 +4,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { execSync } from "child_process";
-import { createHandlers, hasUpdatePullRequestFields } from "./safe_outputs_handlers.cjs";
+import { createHandlers, hasUpdatePullRequestFields, resolveVerifiedBaseSha } from "./safe_outputs_handlers.cjs";
 import { main as createLedgerAppendHandler, transactionPath } from "./ledger_append.cjs";
 import { validateTransactions } from "./push_ledger_changes.cjs";
 import { resolveTransportPaths } from "./resolve_transport_paths.cjs";
@@ -2933,6 +2933,38 @@ describe("safe_outputs_handlers", () => {
       delete process.env.GITHUB_REF_NAME;
     });
 
+    it("accepts only matching trusted base evidence and rejects symlinks", () => {
+      const temp = fs.mkdtempSync(path.join(os.tmpdir(), "pr-base-evidence-"));
+      const sha = "a".repeat(40);
+      const eventSha = "b".repeat(40);
+      vi.stubEnv("RUNNER_TEMP", temp);
+      vi.stubEnv("GITHUB_REF", "refs/heads/not-develop");
+      vi.stubEnv("GITHUB_SHA", "c".repeat(40));
+      const baselinePath = path.join(temp, "gh-aw", "safeoutputs", "pr-base-baseline.json");
+      try {
+        fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
+        fs.writeFileSync(baselinePath, JSON.stringify({ base_ref: "develop", base_sha: sha, base_repo: "test-owner/test-repo", pr_number: 123 }));
+        const issueContext = { payload: { issue: { number: 123 } } };
+        expect(resolveVerifiedBaseSha(issueContext, "test-owner/test-repo", "develop", 123)).toBe(sha);
+        expect(resolveVerifiedBaseSha(issueContext, "test-owner/test-repo", "develop", 124)).toBeUndefined();
+        expect(resolveVerifiedBaseSha(issueContext, "test-owner/test-repo", "main", 123)).toBeUndefined();
+        expect(resolveVerifiedBaseSha(issueContext, "other/repo", "develop", 123)).toBeUndefined();
+        const prContext = { payload: { pull_request: { number: 123, base: { ref: "develop", sha: eventSha, repo: { full_name: "test-owner/test-repo" } } } } };
+        expect(resolveVerifiedBaseSha(prContext, "test-owner/test-repo", "develop", 123)).toBe(eventSha);
+        fs.rmSync(baselinePath);
+        fs.symlinkSync(path.join(temp, "missing"), baselinePath);
+        expect(resolveVerifiedBaseSha(issueContext, "test-owner/test-repo", "develop", 123)).toBeUndefined();
+        vi.stubEnv("GITHUB_REF", "refs/heads/develop");
+        expect(resolveVerifiedBaseSha(issueContext, "test-owner/test-repo", "develop", 123)).toBeUndefined();
+        const boundContext = { payload: { pull_request: { number: 123, base: { ref: "develop", repo: { full_name: "test-owner/test-repo" } } } } };
+        expect(resolveVerifiedBaseSha(boundContext, "test-owner/test-repo", "develop", 123)).toBe("c".repeat(40));
+        expect(resolveVerifiedBaseSha(boundContext, "test-owner/test-repo", "develop", 124)).toBeUndefined();
+      } finally {
+        vi.unstubAllEnvs();
+        fs.rmSync(temp, { recursive: true, force: true });
+      }
+    });
+
     function createSideRepoWithTrackedAndLocalCommits() {
       process.env.GITHUB_REPOSITORY = "owner/repo";
       const targetRepoDir = path.join(testWorkspaceDir, "target-repo");
@@ -3720,6 +3752,9 @@ describe("safe_outputs_handlers", () => {
     it("uses bundle transport by default when patch_format is not set", async () => {
       const cwd = createSideRepoWithMergeCommitInIncrementalRange();
       const { withGitCommandLimits } = require("./git_helpers.cjs");
+      const originalPayload = mockContext.payload;
+      const baseSha = execSync("git rev-parse refs/remotes/origin/main", { cwd, encoding: "utf8" }).trim();
+      mockContext.payload = { pull_request: { number: 123, base: { ref: "main", sha: baseSha, repo: { full_name: "test-owner/test-repo" } } } };
 
       process.env.GITHUB_BASE_REF = "main";
       try {
@@ -3757,6 +3792,7 @@ describe("safe_outputs_handlers", () => {
         expect(typeof appended.diff_size).toBe("number");
         expect(appended.diff_size).toBeGreaterThanOrEqual(0);
       } finally {
+        mockContext.payload = originalPayload;
         delete process.env.GITHUB_BASE_REF;
       }
     });

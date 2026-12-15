@@ -1033,7 +1033,8 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
     // Generate the incremental patch
     const { generateGitPatch } = require("./generate_git_patch.cjs");
     const { withGitCommandLimits } = require("./git_helpers.cjs");
-    const result = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => generateGitPatch("pr-branch", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true }));
+    const verifiedBaseSha = execSync("git rev-parse origin/main", { cwd: repoDir }).toString().trim();
+    const result = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => generateGitPatch("pr-branch", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true, verifiedBaseSha }));
 
     expect(result.success).toBe(true);
     expect(typeof result.diffSize).toBe("number");
@@ -1076,7 +1077,8 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
 
     const { generateGitPatch } = require("./generate_git_patch.cjs");
     const { withGitCommandLimits } = require("./git_helpers.cjs");
-    const result = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => generateGitPatch("shared-pr", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true }));
+    const verifiedBaseSha = execSync("git rev-parse origin/main", { cwd: repoDir }).toString().trim();
+    const result = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => generateGitPatch("shared-pr", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true, verifiedBaseSha }));
     expect(result.success).toBe(true);
     const preview = fs.readFileSync(result.patchPath, "utf8");
     expect(preview).toContain("agent change");
@@ -1299,7 +1301,8 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
     execSync("git merge origin/main --no-edit", { cwd: repoDir });
 
     const { generateGitPatch } = require("./generate_git_patch.cjs");
-    const result = await generateGitPatch("pr-merge-only", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true });
+    const verifiedBaseSha = execSync("git rev-parse origin/main", { cwd: repoDir }).toString().trim();
+    const result = await generateGitPatch("pr-merge-only", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true, verifiedBaseSha });
 
     expect(result.success).toBe(true);
     expect(typeof result.diffSize).toBe("number");
