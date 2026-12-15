@@ -164,6 +164,7 @@ function hasUnresolvableCommentError(error, commentCount) {
  * @typedef {Object} ReviewMetadata
  * @property {string} body - Overall review body text
  * @property {string} event - Review event: APPROVE, REQUEST_CHANGES, or COMMENT
+ * @property {Object} [githubClient] - Explicit submission's authenticated publishing client
  */
 
 /**
@@ -190,6 +191,8 @@ function createReviewBuffer(requireFreshSnapshot = false) {
 
   /** @type {ReviewContext | null} */
   let reviewContext = null;
+  /** @type {Object | undefined} */
+  let reviewContextClient;
 
   /** @type {{workflowName: string, runUrl: string, workflowSource: string, workflowSourceURL: string, triggeringIssueNumber: number|undefined, triggeringPRNumber: number|undefined, triggeringDiscussionNumber: number|undefined, bodyFooter?: string} | null} */
   let footerContext = null;
@@ -213,14 +216,15 @@ function createReviewBuffer(requireFreshSnapshot = false) {
    * When the installation token is out of quota, metadata collection should not
    * prevent the actual review submission from proceeding.
    *
+   * @param {Object} githubClient
    * @param {{owner: string, repo: string}} repoParts
    * @param {number} pullRequestNumber
    * @param {"before" | "after"} phase
    * @returns {Promise<Object | null>}
    */
-  async function fetchReviewStateBestEffort(repoParts, pullRequestNumber, phase) {
+  async function fetchReviewStateBestEffort(githubClient, repoParts, pullRequestNumber, phase) {
     try {
-      return await fetchPullRequestReviewState(github, repoParts, pullRequestNumber);
+      return await fetchPullRequestReviewState(githubClient, repoParts, pullRequestNumber);
     } catch (error) {
       if (!isTransientError(error)) {
         throw new Error(`${ERR_API}: Failed to capture ${phase} PR review state for #${pullRequestNumber}: ${getErrorMessage(error)} (non-transient)`, { cause: error });
@@ -251,21 +255,24 @@ function createReviewBuffer(requireFreshSnapshot = false) {
    * Overwrites any previously set metadata (last call wins).
    * @param {string} body - Overall review body text
    * @param {string} event - Review event: APPROVE, REQUEST_CHANGES, or COMMENT
+   * @param {Object} [githubClient] - Authenticated client taking precedence over the context client
    */
-  function setReviewMetadata(body, event) {
-    reviewMetadata = { body, event };
+  function setReviewMetadata(body, event, githubClient) {
+    reviewMetadata = { body, event, githubClient };
     core.info(`Set review metadata: event=${event}, bodyLength=${body.length}`);
   }
 
   /**
    * Set the review context (target repo and PR).
-   * Only sets if not already set (first comment determines context).
+   * Only sets if not already set; the handler establishing the context also supplies its client.
    * @param {ReviewContext} ctx - Review context
+   * @param {Object} [githubClient] - Authenticated client for the review lifecycle
    * @returns {boolean} true if context was set, false if already set
    */
-  function setReviewContext(ctx) {
+  function setReviewContext(ctx, githubClient) {
     if (reviewContext === null) {
       reviewContext = ctx;
+      reviewContextClient = githubClient;
       core.info(`Set review context: ${ctx.repo}#${ctx.pullRequestNumber}`);
       return true;
     }
@@ -419,12 +426,13 @@ function createReviewBuffer(requireFreshSnapshot = false) {
     }
 
     const { repo, repoParts, pullRequestNumber, pullRequest } = reviewContext;
+    const githubClient = reviewMetadata?.githubClient ?? reviewContextClient ?? github;
     const isStaged = isStagedMode({ staged: stagedMode });
     if (requireFreshSnapshot && !isStaged && agentIncomplete) {
       return { success: true, skipped: true, reason: `Review for ${repo}#${pullRequestNumber} was not published because the agent did not complete successfully`, skipCode: "incomplete_review" };
     }
     const target = { ...repoParts, pull_number: pullRequestNumber };
-    const snapshot = requireFreshSnapshot && !isStaged ? bindReviewSnapshot(github, global.context, target, configuredPins, REVIEW_RATE_LIMIT_RETRY_CONFIG) : null;
+    const snapshot = requireFreshSnapshot && !isStaged ? bindReviewSnapshot(githubClient, global.context, target, configuredPins, REVIEW_RATE_LIMIT_RETRY_CONFIG) : null;
 
     if (!pullRequest || !pullRequest.head || !pullRequest.head.sha) {
       core.warning("Pull request head SHA not available - cannot submit review");
@@ -568,7 +576,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
         // if any individual listFiles call throws (see catch block below).
         const MAX_LIST_FILES_PAGES = 10;
         while (listPage <= MAX_LIST_FILES_PAGES) {
-          const { data: files } = await github.rest.pulls.listFiles({
+          const { data: files } = await githubClient.rest.pulls.listFiles({
             owner: repoParts.owner,
             repo: repoParts.repo,
             pull_number: pullRequestNumber,
@@ -652,7 +660,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
       return { success: true, staged: true };
     }
 
-    const beforeState = await fetchReviewStateBestEffort(repoParts, pullRequestNumber, "before");
+    const beforeState = await fetchReviewStateBestEffort(githubClient, repoParts, pullRequestNumber, "before");
 
     /** @type {any} */
     const requestParams = {
@@ -694,7 +702,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
         let page = 1;
         const perPage = 100;
         while (page <= MAX_SUPERSEDE_REVIEW_PAGES) {
-          const { data } = await github.rest.pulls.listReviews({
+          const { data } = await githubClient.rest.pulls.listReviews({
             owner: repoParts.owner,
             repo: repoParts.repo,
             pull_number: pullRequestNumber,
@@ -727,7 +735,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
 
         for (const staleReview of staleReviews) {
           try {
-            await github.rest.pulls.dismissReview({
+            await githubClient.rest.pulls.dismissReview({
               owner: repoParts.owner,
               repo: repoParts.repo,
               pull_number: pullRequestNumber,
@@ -762,11 +770,11 @@ function createReviewBuffer(requireFreshSnapshot = false) {
     }
 
     async function createReviewWithRetry(params) {
-      return writeReviewWithRetry(() => github.rest.pulls.createReview(params), REVIEW_RATE_LIMIT_RETRY_CONFIG, "pulls.createReview");
+      return writeReviewWithRetry(() => githubClient.rest.pulls.createReview(params), REVIEW_RATE_LIMIT_RETRY_CONFIG, "pulls.createReview");
     }
 
     async function submitReviewWithRateLimitRetry(params) {
-      return writeReviewWithRetry(() => github.rest.pulls.submitReview(params), REVIEW_SUBMIT_RETRY_CONFIG, "pulls.submitReview");
+      return writeReviewWithRetry(() => githubClient.rest.pulls.submitReview(params), REVIEW_SUBMIT_RETRY_CONFIG, "pulls.submitReview");
     }
 
     const withReviewEvent = (response, reviewEvent) => ({ ...response, reviewEvent });
@@ -777,13 +785,13 @@ function createReviewBuffer(requireFreshSnapshot = false) {
     let reviewOutputComplete = false;
 
     async function resolveCommentLinks(reviewParams, submittedComments, fallbackComments, completeAnchors) {
-      if (typeof github.rest.pulls.listCommentsForReview !== "function") {
+      if (typeof githubClient.rest.pulls.listCommentsForReview !== "function") {
         linkedComments = new Map();
         throw new Error("listCommentsForReview is unavailable");
       }
       const listed = [];
       for (let page = 1; listed.length < submittedComments.length; page++) {
-        const { data } = await withRetry(() => github.rest.pulls.listCommentsForReview({ ...reviewParams, per_page: 100, page }), REVIEW_RATE_LIMIT_RETRY_CONFIG, `pulls.listCommentsForReview ${repo}#${pullRequestNumber}`);
+        const { data } = await withRetry(() => githubClient.rest.pulls.listCommentsForReview({ ...reviewParams, per_page: 100, page }), REVIEW_RATE_LIMIT_RETRY_CONFIG, `pulls.listCommentsForReview ${repo}#${pullRequestNumber}`);
         if (!Array.isArray(data)) throw new Error("listCommentsForReview returned an invalid comment listing");
         listed.push(...data);
         if (data.length < 100) break;
@@ -844,7 +852,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
         try {
           const resolved = await resolveCommentLinks(reviewParams, submittedComments, fallbackComments, completeAnchors);
           if (resolved) {
-            const update = () => github.rest.pulls.updateReview({ ...reviewParams, body: resolved.body });
+            const update = () => githubClient.rest.pulls.updateReview({ ...reviewParams, body: resolved.body });
             if (snapshot) await writeReviewWithRetry(update, REVIEW_SUBMIT_RETRY_CONFIG, "pulls.updateReview");
             else await update();
             reviewOutputComplete = resolved.complete;
@@ -882,7 +890,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
         }
       } catch (error) {
         try {
-          await github.rest.pulls.deletePendingReview(reviewParams);
+          await githubClient.rest.pulls.deletePendingReview(reviewParams);
         } catch (cleanupError) {
           core.warning(`Could not delete pending review #${pending.id}: ${getErrorMessage(cleanupError)}`);
         }
@@ -894,7 +902,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
     async function fetchAfterStateIfAvailable() {
       // Only fetch after-state when before-state capture succeeded; otherwise we are
       // already in degraded mode and avoid spending another API call on metadata.
-      return beforeState ? fetchReviewStateBestEffort(repoParts, pullRequestNumber, "after") : null;
+      return beforeState ? fetchReviewStateBestEffort(githubClient, repoParts, pullRequestNumber, "after") : null;
     }
 
     /**
@@ -926,11 +934,11 @@ function createReviewBuffer(requireFreshSnapshot = false) {
           const comment = linkedComments?.get(submittedComments[index]);
           return comment ? { ...submitted, id: comment.id, url: comment.html_url, metadata: { ...submitted.metadata, ...(comment.node_id ? { node_id: comment.node_id } : {}) } } : submitted;
         });
-      } else if (commentCount > 0 && typeof github.rest.pulls.listCommentsForReview === "function") {
+      } else if (commentCount > 0 && typeof githubClient.rest.pulls.listCommentsForReview === "function") {
         try {
           const { data } = await withRetry(
             () =>
-              github.rest.pulls.listCommentsForReview({
+              githubClient.rest.pulls.listCommentsForReview({
                 owner: repoParts.owner,
                 repo: repoParts.repo,
                 pull_number: pullRequestNumber,
@@ -1173,6 +1181,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
     reviewLocalTemporaryIds.clear();
     reviewMetadata = null;
     reviewContext = null;
+    reviewContextClient = undefined;
     footerContext = null;
     footerMode = "always";
     stagedMode = false;
