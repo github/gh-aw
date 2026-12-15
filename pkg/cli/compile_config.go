@@ -10,6 +10,7 @@ import (
 // CompileConfig holds configuration options for compiling workflows
 type CompileConfig struct {
 	MarkdownFiles             []string // Files to compile (empty for all files)
+	Workers                   int      // Directory concurrency; only the compile command resolves auto to GOMAXPROCS.
 	Verbose                   bool     // Enable verbose output
 	EngineOverride            string   // Override AI engine setting
 	Validate                  bool     // Enable schema validation

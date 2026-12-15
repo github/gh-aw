@@ -295,7 +295,7 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 	}
 	if config.Inputs != nil {
 		if c != nil && c.actionResolver != nil {
-			c.actionResolver.MarkCacheKeyAsUsed(key)
+			c.actionResolver.markCacheKeyForContext(c.ctx, key)
 		}
 		return nil
 	}
@@ -306,7 +306,7 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 	}
 	if actionYAML != nil && c != nil && c.actionCache != nil && gitutil.IsValidFullSHA(fetchRef) {
 		if c.actionCache.setActionMetadata(actionPath, metadataVersion, fetchRef, actionYAML) && c.actionResolver != nil {
-			c.actionResolver.MarkCacheKeyAsUsed(key)
+			c.actionResolver.markCacheKeyForContext(c.ctx, key)
 		}
 	}
 	return actionYAML
