@@ -50,7 +50,7 @@ func (c *Compiler) resolveRunGating(
 	if infoMsg != "" {
 		runGatingLog.Print(infoMsg)
 		if c.verbose {
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(infoMsg))
+			c.emitDiagnostic(console.FormatInfoMessage(infoMsg))
 		}
 	}
 	workflowData.Slices.RunGating = resolved

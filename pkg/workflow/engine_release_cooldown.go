@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -251,7 +250,7 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 	if !c.engineReleaseWarnings[key] {
 		c.engineReleaseWarnings[key] = true
 		if c.worker != nil {
-			c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+			c.worker.enqueue(func(parent *Compiler) {
 				parent.warnEngineReleaseCooldown(target, markdownPath, cause)
 			})
 			return
@@ -262,7 +261,7 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 		})
 		message := fmt.Sprintf("Could not validate engine.cooldown for %s@%s from public release metadata at %s: %v; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.", target.id, target.version, target.endpoint, cause)
 		c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: markdownPath, Level: "warning", Message: message})
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
 		c.engineReleaseMetadataWarnings++
 	}

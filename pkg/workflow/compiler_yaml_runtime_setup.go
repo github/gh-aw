@@ -77,7 +77,7 @@ func (c *Compiler) generateRuntimeAndWorkspaceSetupSteps(yaml *strings.Builder, 
 	// Add cache steps if cache configuration is present. Keep workspace caches after user
 	// steps so a user-provided checkout step cannot wipe restored repository paths.
 	compilerYamlLog.Printf("Generating cache steps for workflow")
-	generateCacheSteps(yaml, data, c.verbose)
+	generateCacheSteps(c.diagnosticSink, yaml, data, c.verbose)
 
 	return customStepsContainCheckout, c.generateAgentConnectorSteps(yaml, data)
 }
@@ -155,7 +155,7 @@ func (c *Compiler) validateCustomSetupUVCache(customSteps string) error {
 	}
 
 	for _, warning := range warnings {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warning))
+		c.emitDiagnostic(console.FormatWarningMessage(warning))
 		c.IncrementWarningCount()
 	}
 	return nil
@@ -526,7 +526,7 @@ func (c *Compiler) sanitizeAndWarnCustomSteps(customSteps string) string {
 		return customSteps
 	}
 	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(w))
+		c.emitDiagnostic(console.FormatWarningMessage(w))
 		c.IncrementWarningCount()
 	}
 	return sanitized

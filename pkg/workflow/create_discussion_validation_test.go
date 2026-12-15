@@ -90,7 +90,7 @@ func TestNormalizeDiscussionCategory(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			log := logger.New("test:discussion_validation")
-			normalized := normalizeDiscussionCategory(tt.category, log, "test.md")
+			normalized := normalizeDiscussionCategory(diagnosticSink{}, tt.category, log, "test.md")
 			assert.Equal(t, tt.expectedCategory, normalized, "Expected category %q to be normalized to %q", tt.category, tt.expectedCategory)
 		})
 	}

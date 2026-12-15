@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -53,6 +54,8 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		name := src.Type().Field(i).Name
 		a, b := src.Field(i), dst.Field(i)
 		switch name {
+		case "diagnosticSink":
+			require.Same(t, worker.worker, worker.destination())
 		case "ctx":
 			require.Equal(t, parent.ctx.Done(), worker.ctx.Done())
 			require.Nil(t, parent.ctx.Value(actionUsageKey{}))
@@ -131,7 +134,7 @@ func TestCompilerWorkerBatchSnapshot(t *testing.T) {
 
 func TestCompilerWorkerOrderedMerge(t *testing.T) {
 	paths := []string{"a.md", "b.md", "discard.md"}
-	setup := func() *Compiler {
+	setup := func(options ...CompilerOption) *Compiler {
 		t.Chdir(t.TempDir())
 		for _, path := range paths {
 			key := strings.ToUpper(strings.TrimSuffix(path, ".md")) + "_TOKEN"
@@ -151,7 +154,7 @@ jobs:
 Run the task.
 `)
 		}
-		c := newHostContractCompiler(t, "file", paths[0])
+		c := newHostContractCompiler(t, "file", paths[0], options...)
 		c.SetRepositorySlug("")
 		c.batchMode = true
 		return c
@@ -179,7 +182,8 @@ Run the task.
 		}
 	})
 	wantFiles := hostContractTree(t)
-	parent := setup()
+	var captured strings.Builder
+	parent := setup(WithDiagnosticSink(&captured))
 	parent.PrepareWorkerBatch()
 	pinWarnings := parent.GetSharedActionPinWarnings()
 	outcomes := make([]WorkerOutcome, len(paths))
@@ -197,12 +201,13 @@ Run the task.
 		wg.Wait()
 	})
 	require.Empty(t, before)
+	require.Empty(t, captured.String())
 	require.Empty(t, pinWarnings)
 	require.Zero(t, parent.BatchReport().WarningCount)
 	for _, path := range paths {
 		require.NoFileExists(t, stringutil.MarkdownToLockFile(path))
 	}
-	got := testutil.CaptureStderr(t, func() {
+	stderr := testutil.CaptureStderr(t, func() {
 		for i, path := range paths[:2] {
 			require.Equal(t, wantFiles[stringutil.MarkdownToLockFile(path)], outcomes[i].output.yaml)
 			changed, err := parent.MergeBatchState(outcomes[i])
@@ -211,6 +216,8 @@ Run the task.
 		}
 	})
 	require.Equal(t, wantFiles, hostContractTree(t))
+	require.Empty(t, stderr)
+	got := captured.String()
 	require.Equal(t, want, got)
 	for _, once := range []string{"shared tip", "is outdated", "Action pin mapping applied", "Could not validate engine.cooldown"} {
 		require.Equal(t, 1, strings.Count(got, once), once)
@@ -233,10 +240,47 @@ Run the task.
 	require.Equal(t, 1, parent.BatchReport().EngineReleaseMetadataWarnings)
 	parent.FinishWorkerBatch()
 	require.NotContains(t, parent.priorManifests, "discard.lock.yml")
-	again := testutil.CaptureStderr(t, func() {
+	captured.Reset()
+	require.Empty(t, testutil.CaptureStderr(t, func() {
 		require.NoError(t, parent.CompileWorkflow("b.md"))
-	})
-	require.Contains(t, again, "B_TOKEN", "a generated lock must not become the trusted baseline")
+	}))
+	require.Contains(t, captured.String(), "B_TOKEN", "a generated lock must not become the trusted baseline")
+}
+
+func TestCompilerWorkerCheckedDiagnosticFailure(t *testing.T) {
+	t.Chdir(t.TempDir())
+	reader, writer := io.Pipe()
+	require.NoError(t, reader.Close())
+	defer writer.Close()
+	parent := newHostContractCompiler(t, "file", "test.md", WithDiagnosticSink(writer))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	writeWorkflowFile(t, ".", "test.md", "---\non: pull_request_target\nstrict: true\ncheckout: false\n---\nReview.\n")
+	worker := parent.CloneForWorker()
+	require.NoError(t, worker.CompileWorkflow("test.md"))
+	changed, err := parent.MergeBatchState(worker.WorkerOutcome())
+	require.ErrorIs(t, err, io.ErrClosedPipe)
+	require.ErrorContains(t, err, "write pull_request_target warning")
+	require.False(t, changed)
+	require.NoFileExists(t, "test.lock.yml")
+}
+
+func TestCompilerWorkerPermissionWarningReplay(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var output strings.Builder
+	parent := newHostContractCompiler(t, "file", "test.md", WithDiagnosticSink(&output))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	writeWorkflowFile(t, ".", "test.md", "---\non: push\npermissions:\n  contents: read\ntools:\n  github:\n    toolsets: [issues]\n---\nReview.\n")
+	for range 2 {
+		worker := parent.CloneForWorker()
+		require.NoError(t, worker.CompileWorkflow("test.md"))
+		_, err := parent.MergeBatchState(worker.WorkerOutcome())
+		require.NoError(t, err)
+		require.Positive(t, worker.BatchReport().WarningCount)
+	}
+	require.NoError(t, parent.CompileWorkflow("test.md"))
+	require.Equal(t, 1, strings.Count(output.String(), "Reduce the required toolsets"), output.String())
 }
 
 func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {

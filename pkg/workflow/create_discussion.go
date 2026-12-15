@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -73,7 +72,7 @@ func (c *Compiler) parseCreateDiscussionsConfig(outputMap map[string]any) *Creat
 	}
 
 	// Normalize and validate category naming convention
-	config.Category = normalizeDiscussionCategory(config.Category, discussionLog, c.markdownPath)
+	config.Category = normalizeDiscussionCategory(c.diagnosticSink, config.Category, discussionLog, c.markdownPath)
 
 	// Log configured values
 	if config.TitlePrefix != "" {
@@ -111,7 +110,7 @@ func (c *Compiler) parseCreateDiscussionsConfig(outputMap map[string]any) *Creat
 }
 
 // Returns normalized category (or original if it's a category ID)
-func normalizeDiscussionCategory(category string, debugLog *logger.Logger, markdownPath string) string {
+func normalizeDiscussionCategory(sink diagnosticSink, category string, debugLog *logger.Logger, markdownPath string) string {
 	// Empty category is allowed (GitHub Discussions will use default)
 	if category == "" {
 		return category
@@ -148,7 +147,7 @@ func normalizeDiscussionCategory(category string, debugLog *logger.Logger, markd
 		}
 
 		// Print formatted info message to stderr
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "info", message))
+		sink.emitDiagnostic(formatCompilerMessage(markdownPath, "info", message))
 	}
 
 	// Warn about singular forms of common categories

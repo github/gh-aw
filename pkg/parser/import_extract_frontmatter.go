@@ -12,12 +12,12 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
-func (state *importBFSState) extractImportFields(content []byte, item importQueueItem) error {
+func (state *importBFSState) extractImportFields(content []byte, item importQueueItem, cache *ImportCache) error {
 	acc := state.acc
 	parserLog.Printf("Extracting all import fields: path=%s, section=%s, inputs=%d, content_size=%d bytes", item.fullPath, item.sectionName, len(item.inputs), len(content))
 
 	// Phase 1: Parse, apply defaults, substitute inputs, validate frontmatter, and extract markdown.
-	origFm, imported, err := acc.prepareFrontmatter(content, item)
+	origFm, imported, err := acc.prepareFrontmatter(content, item, cache)
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func validateImportedRouting(fm map[string]any, fullPath string) error {
 // Returns: origFm (parsed from unsubstituted content, used for schema validation),
 // the prepared import (parsed from possibly-substituted content), and
 // any error that should abort processing for this import.
-func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueueItem) (map[string]any, ImportedFrontmatter, error) {
+func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueueItem, cache *ImportCache) (map[string]any, ImportedFrontmatter, error) {
 	origContent := RemoveConnectorDocumentation(string(content))
 	documentationRemoved := origContent != string(content)
 	origParsed, origParseErr := parseOriginalFrontmatter([]byte(origContent), item.fullPath, origContent)
@@ -126,7 +126,7 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 	imported := ImportedFrontmatter{Path: item.importPath}
 	referencesResolved := len(item.content) > 0 && !bytes.Equal(content, item.content)
 	if !wasSubstituted && !documentationRemoved && !referencesResolved {
-		relaxed, err := validateImportedFrontmatter(item.fullPath, origFm, origParseErr)
+		relaxed, err := validateImportedFrontmatter(item.fullPath, origFm, origParseErr, cache)
 		if err != nil {
 			return nil, ImportedFrontmatter{}, err
 		}
@@ -222,7 +222,7 @@ func (acc *importAccumulator) collectInlineSubAgentWarnings(importPath, sectionN
 	}
 	return nil
 }
-func validateImportedFrontmatter(fullPath string, origFm map[string]any, origParseErr error) (bool, error) {
+func validateImportedFrontmatter(fullPath string, origFm map[string]any, origParseErr error, cache *ImportCache) (bool, error) {
 	if origParseErr != nil {
 		return false, fmt.Errorf("imported file '%s' could not be processed, expected a readable markdown file with valid frontmatter: %w",
 			fullPath, fmt.Errorf("failed to extract frontmatter from included file %s: %w", fullPath, origParseErr))
@@ -233,7 +233,7 @@ func validateImportedFrontmatter(fullPath string, origFm map[string]any, origPar
 	}
 	isWorkflowFile := isUnderWorkflowsDirectory(fullPath)
 	isAgentFile := isCustomAgentFile(fullPath)
-	validationErr := validateIncludedFrontmatterWithFallback(fullPath, origFm, isWorkflowFile, isAgentFile)
+	validationErr := validateIncludedFrontmatterWithFallback(fullPath, origFm, isWorkflowFile, isAgentFile, cache)
 	if validationErr != nil && isWorkflowFile {
 		return false, fmt.Errorf("imported file '%s' could not be processed, expected a readable markdown file with valid frontmatter: %w",
 			fullPath, fmt.Errorf("invalid frontmatter in included file %s: %w", fullPath, validationErr))

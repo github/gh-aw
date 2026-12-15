@@ -2,8 +2,6 @@ package workflow
 
 import (
 	"errors"
-	"fmt"
-	"os"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/parser"
@@ -67,7 +65,7 @@ func wrapModelPolicyError(err error) error {
 
 func (c *Compiler) emitModelPolicyWarnings(warnings []string) {
 	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(w))
+		c.emitDiagnostic(console.FormatWarningMessage(w))
 		c.IncrementWarningCount()
 	}
 }

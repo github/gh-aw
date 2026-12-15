@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"path"
 	"strings"
 	"time"
@@ -410,7 +409,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
 	if tools := workflowData.Tools; tools.isDisabled("web-fetch") && tools.WebSearch != nil {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
+		c.emitDiagnostic(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
 		c.IncrementWarningCount()
 	}
 	return nil

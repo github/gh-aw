@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 )
@@ -74,7 +73,7 @@ func (c *Compiler) warnNestedPublicationAlerts(config *SafeOutputsConfig, path s
 		afterLine := strings.Count(prefix, "\n")
 		if line := nestedPublicationAlertLine(prefix+source, afterLine); line != 0 {
 			message := fmt.Sprintf("%s (template line %d): GitHub alerts must be top-level blocks. Move the alert outside its container or use a labeled quote such as '> **Warning:** Check the run logs.'", field, line-afterLine)
-			fmt.Fprintln(os.Stderr, formatCompilerMessage(path, "warning", message))
+			c.emitDiagnostic(formatCompilerMessage(path, "warning", message))
 			c.IncrementWarningCount()
 		}
 	}

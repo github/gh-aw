@@ -16,7 +16,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -220,7 +219,7 @@ func (c *Compiler) reportDefaultModelRouting(data *WorkflowData, markdownPath st
 	if c.quiet {
 		return
 	}
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), data.EngineConfig.ID)))
+	c.emitDiagnostic(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), data.EngineConfig.ID)))
 }
 
 // DefaultModelRoutingBatchNotice is the aggregated informational notice for

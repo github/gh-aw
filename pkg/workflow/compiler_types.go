@@ -37,6 +37,7 @@ type EngineReleaseMetadataWarning struct {
 
 // Compiler handles converting markdown workflows to GitHub Actions YAML
 type Compiler struct {
+	diagnosticSink
 	repositoryPins repositoryPins
 	batchState
 	stringInput bool

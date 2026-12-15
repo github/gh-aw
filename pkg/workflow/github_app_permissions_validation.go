@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -205,7 +204,7 @@ func validateMentionGitHubAppPermissionsReadOnly(workflowData *WorkflowData) err
 // The permissions field takes effect for tools.github.github-app and
 // safe-outputs.github-app, but is silently ignored for on.github-app
 // and the top-level github-app fallback.
-func warnGitHubAppPermissionsUnsupportedContexts(workflowData *WorkflowData) {
+func warnGitHubAppPermissionsUnsupportedContexts(sink diagnosticSink, workflowData *WorkflowData) {
 	type context struct {
 		label string
 		app   *GitHubAppConfig
@@ -221,7 +220,7 @@ func warnGitHubAppPermissionsUnsupportedContexts(workflowData *WorkflowData) {
 					"Extra GitHub App permissions apply to tools.github.github-app and safe-outputs.github-app.",
 				ctx.label,
 			)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
+			sink.emitDiagnostic(console.FormatWarningMessage(msg))
 		}
 	}
 }
