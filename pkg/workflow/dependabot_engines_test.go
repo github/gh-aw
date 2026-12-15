@@ -192,8 +192,7 @@ func requireFrozenSDKInventories(t *testing.T, c *Compiler, data []*WorkflowData
 }
 
 func TestGenerateDependabotManifests_FrozenSDKGraphs(t *testing.T) {
-	c := NewCompiler()
-	c.SetStrictMode(true)
+	c := NewFileCompiler(CompilerOptions{StrictMode: true})
 	configDir := filepath.Join(testutil.TempDir(t, "frozen-sdk"), ".github")
 	workflowDir := filepath.Join(configDir, "workflows")
 	require.NoError(t, os.MkdirAll(workflowDir, 0o755))

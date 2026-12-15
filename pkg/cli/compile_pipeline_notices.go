@@ -3,6 +3,7 @@ package cli
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -11,7 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow"
 )
 
-func (stage *compilePipelineStage) reportDirectoryNotices() error {
+func (stage *compilePipelineStage) reportDirectoryNotices(report workflow.BatchReport) error {
 	displayCentralizedSlashCommandRecommendation(stage.compiler, stage.workflows, stage.config.JSONOutput)
 	warnings, err := appendDuplicateWorkflowNameWarnings(stage.workflows, stage.resultIndexes, stage.results)
 	if err != nil {
@@ -22,10 +23,10 @@ func (stage *compilePipelineStage) reportDirectoryNotices() error {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning.Message))
 		}
 	}
-	stage.stats.Warnings = stage.compiler.GetWarningCount() + len(warnings)
-	displayBatchCompilationNotices(stage.compiler, stage.config)
-	displayScheduleWarnings(stage.compiler, stage.config.JSONOutput)
-	displaySafeUpdateWarnings(stage.compiler, stage.config.JSONOutput)
+	stage.stats.Warnings = report.WarningCount + len(warnings)
+	displayBatchCompilationNotices(report, stage.config)
+	displayScheduleWarnings(report, stage.config.JSONOutput)
+	displaySafeUpdateWarnings(report, stage.config.JSONOutput)
 	return nil
 }
 
@@ -110,8 +111,8 @@ func appendDuplicateWorkflowNameWarnings(workflowDataList []*workflow.WorkflowDa
 	return warnings, nil
 }
 
-func displayBatchCompilationNotices(compiler *workflow.Compiler, config CompileConfig) {
-	featureUsage := compiler.GetExperimentalFeatureUsage()
+func displayBatchCompilationNotices(report workflow.BatchReport, config CompileConfig) {
+	featureUsage := maps.Clone(report.FeatureUsage)
 	if count := featureUsage[workflow.DetectionFlagDeprecationWarning]; count > 0 {
 		// Keep deprecation diagnostics on stderr even with JSON output, matching
 		// individual compilation and preserving MCP compiler diagnostics.
@@ -147,11 +148,11 @@ func displayBatchCompilationNotices(compiler *workflow.Compiler, config CompileC
 		}
 	}
 
-	if count := compiler.DefaultModelRoutingWorkflowCount(); count > 0 {
+	if count := report.DefaultRoutingCount; count > 0 {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(workflow.DefaultModelRoutingBatchNotice(count)))
 	}
 
-	if compiler.CopilotRequestsTipNeeded() {
+	if report.CopilotTipNeeded {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(
 			"Copilot token-based inference may be available: add permissions.copilot-requests: write. "+
 				"To suppress this tip when using a PAT, set permissions.copilot-requests: none. "+

@@ -759,10 +759,10 @@ func TestBuildThreatDetectionWorkflowDataPropagatesImageOverrides(t *testing.T) 
 				Images: images,
 			},
 		}},
-		ContainerPinMappings: containerPins,
 	}
+	pins := actionPinServices{repositoryPins: repositoryPins{containers: containerPins}}
 
-	detectionData := newDetectionBase(data, "", actionPinServices{})
+	detectionData := newDetectionBase(data, "", pins)
 
 	for role, image := range images {
 		if detectionData.Slices.Sandbox.Agent.Images[role] != image {
@@ -859,11 +859,12 @@ func TestBuildPullAWFContainersStepUsesContainerPinMappings(t *testing.T) {
 				Version: "v1.2.3",
 			},
 		}},
-		ContainerPinMappings: map[string]string{
-			source: target,
-		},
 	}
+	pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+		source: target,
+	}}}
 
+	compiler.repositoryPins = pins.repositoryPins
 	steps := strings.Join(compiler.buildPullAWFContainersStep(data), "")
 
 	if !strings.Contains(steps, target) {
@@ -890,13 +891,13 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: version},
 		}},
-		ContainerPinMappings: containerPins,
 	}
+	pins := actionPinServices{repositoryPins: repositoryPins{containers: containerPins}}
 
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		Run:            newDetectionBase(data, "", actionPinServices{}),
+		Run:            newDetectionBase(data, "", pins),
 	})
 	if err != nil {
 		t.Fatalf("BuildAWFConfigJSON() error = %v", err)
@@ -928,13 +929,13 @@ func TestBuildThreatDetectionContainerImagesRequiresPinnedOptionalRoles(t *testi
 			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: version},
 			}, Runner: runner.Config{Topology: runner.TopologyArcDind}},
-		ContainerPinMappings: map[string]string{
-			defaultAWFImageForRole(awfImageRoleSquid, version): "mirror.example.com/awf/squid:" + version +
-				"@sha256:" + strings.Repeat("a", 64),
-		},
 	}
+	pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+		defaultAWFImageForRole(awfImageRoleSquid, version): "mirror.example.com/awf/squid:" + version +
+			"@sha256:" + strings.Repeat("a", 64),
+	}}}
 
-	if images := buildThreatDetectionContainerImages(data); images != nil {
+	if images := buildThreatDetectionContainerImagesWithPins(data, pins); images != nil {
 		t.Errorf("buildThreatDetectionContainerImages() = %v, want nil for unpinned buildTools role", images)
 	}
 }

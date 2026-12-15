@@ -39,8 +39,8 @@ Analyze the issue: ${{ steps.sanitized.outputs.text }}
 	}
 
 	compiler := NewCompiler(WithNoEmit(true))
-	compiler.SetQuiet(true)
-	compiler.SetApprove(true)
+	compiler.quiet = true
+	compiler.approve = true
 
 	// Warm up: run once before timing to prime one-time caches (schema compilation, etc.)
 	_ = compiler.CompileWorkflow(testFile)
@@ -157,8 +157,8 @@ Review and test the pull request with multiple tools.
 	}
 
 	compiler := NewCompiler(WithNoEmit(true))
-	compiler.SetQuiet(true)
-	compiler.SetApprove(true)
+	compiler.quiet = true
+	compiler.approve = true
 
 	// Warm up: run once before timing to prime one-time caches (schema compilation, etc.)
 	if err := compiler.CompileWorkflow(testFile); err != nil {
@@ -301,8 +301,8 @@ Test validation performance.
 	}
 
 	compiler := NewCompiler(WithNoEmit(true))
-	compiler.SetStrictMode(true)
-	compiler.SetQuiet(true)
+	compiler.strictMode = true
+	compiler.quiet = true
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	if err != nil {
@@ -351,8 +351,8 @@ Test YAML generation.
 	}
 
 	compiler := NewCompiler(WithNoEmit(true))
-	compiler.SetQuiet(true)
-	compiler.SetApprove(true)
+	compiler.quiet = true
+	compiler.approve = true
 
 	// Warm up: run once before timing to prime one-time caches (schema compilation, etc.)
 	_ = compiler.CompileWorkflow(testFile)

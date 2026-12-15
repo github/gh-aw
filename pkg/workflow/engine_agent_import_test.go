@@ -598,7 +598,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 	t.Run("checkout_added_without_agent", func(t *testing.T) {
 		compiler := NewCompiler()
 		// Set action mode to release
-		compiler.SetActionMode(ActionModeRelease)
+		compiler.actionMode = ActionModeRelease
 
 		workflowData := &WorkflowData{
 			EngineConfig: &EngineConfig{

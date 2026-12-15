@@ -47,7 +47,7 @@ Test workflow with custom AWF arguments.
 
 		// Compile the workflow
 		compiler := NewCompiler(WithVersion("test-firewall-args"))
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Failed to compile workflow: %v", err)
@@ -127,7 +127,7 @@ Test workflow without custom AWF arguments.
 
 		// Compile the workflow
 		compiler := NewCompiler(WithVersion("test-no-custom-args"))
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Failed to compile workflow: %v", err)
@@ -283,7 +283,7 @@ Workflow that uses the GitHub tool, requiring GITHUB_MCP_SERVER_TOKEN.
 		}
 
 		compiler := NewCompiler(WithVersion("test-github-tool"))
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Failed to compile workflow: %v", err)
 		}
@@ -334,7 +334,7 @@ Workflow pinning an AWF version that does not support --exclude-env.
 		}
 
 		compiler := NewCompiler(WithVersion("test-old-awf-version"))
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Failed to compile workflow: %v", err)
 		}

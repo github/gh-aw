@@ -213,7 +213,7 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 	yaml.WriteString("# Jobs receive only their explicitly declared permissions.\n")
 	yaml.WriteString("permissions: {}\n\n")
 
-	if data.DryRun && !data.GHES {
+	if data.DryRun && !c.ghesArtifactCompat {
 		yaml.WriteString("cache-mode: read\n\n")
 	}
 
@@ -260,9 +260,6 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	repoConfig, err := c.loadRepoConfig()
 	if err != nil {
 		return "", nil, nil, err
-	}
-	if repoConfig != nil {
-		data.RepoProtectedFilesExclude = repoConfig.ProtectedFiles.Exclude
 	}
 	// Compute frontmatter hash BEFORE building jobs so that the stable hash is
 	// available to heredoc-delimiter generation throughout job construction.
@@ -464,7 +461,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 
 	pins := c.pinServices()
 	pinCtx := &actionpins.PinContext{
-		Mappings: data.ActionPinMappings, PrefixMappings: data.ActionPinPrefixes,
+		Mappings: pins.actions, PrefixMappings: pins.prefixes,
 		Warnings: pins.warnings, EmitWarning: pins.emitWarning,
 	}
 	if pins.resolver != nil {

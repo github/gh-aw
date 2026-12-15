@@ -260,7 +260,7 @@ func TestMergePullRequestProtectedFilesExpressionSerialization(t *testing.T) {
 					AllowedBaseBranches:  []string{"agent-work/*"},
 				}},
 			}
-			mcpConfig, err := generateSafeOutputsConfig(data)
+			mcpConfig, err := generateSafeOutputsConfig(data, nil)
 			require.NoError(t, err)
 			var steps []string
 			NewCompiler().addHandlerManagerConfigEnvVar(&steps, data)
@@ -495,7 +495,7 @@ func TestCreatePullRequestProtectedFilesPolicyDefault(t *testing.T) {
 // Sending a SHA to createWorkflowDispatch causes "No ref found for: <sha>" errors.
 func TestDispatchWorkflowRelayInjectsDispatchCompatibleRef(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	safeOutputs := &SafeOutputsConfig{
 		DispatchWorkflow: &DispatchWorkflowConfig{

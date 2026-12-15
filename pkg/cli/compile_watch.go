@@ -143,7 +143,7 @@ func watchAndCompileWorkflows(ctx context.Context, markdownFile string, compiler
 		compileSingleFile(ctx, compiler, markdownFile, stats, verbose, false)
 
 		// Get warning count from compiler
-		stats.Warnings = compiler.GetWarningCount()
+		stats.Warnings = compiler.BatchReport().WarningCount
 
 		// Print summary instead of just "Recompiled"
 		printCompilationSummary(stats, false)

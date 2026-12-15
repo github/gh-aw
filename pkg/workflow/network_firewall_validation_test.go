@@ -212,7 +212,7 @@ func TestValidateNetworkAllowedDomains_EcosystemIdentifiers(t *testing.T) {
 func TestValidateNetworkFirewallConfig_Integration(t *testing.T) {
 	t.Run("compiler rejects workflow with allow-urls but no ssl-bump", func(t *testing.T) {
 		compiler := NewCompiler()
-		compiler.SetStrictMode(false) // Test in non-strict mode
+		compiler.strictMode = false // Test in non-strict mode
 
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
@@ -236,8 +236,7 @@ func TestValidateNetworkFirewallConfig_Integration(t *testing.T) {
 	})
 
 	t.Run("compiler accepts workflow with allow-urls and ssl-bump", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetStrictMode(false)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 
 		workflowData := &WorkflowData{
 			Name: "test-workflow",

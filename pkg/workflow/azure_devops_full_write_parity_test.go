@@ -545,7 +545,7 @@ func TestAzureFullWriteParityStructuralSchema(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			compiler, _, path, err := parseAzureWorkItemParity(t, azureFullWriteGrants+test.grants, test.selection)
 			require.NoError(t, err)
-			compiler.SetSkipValidation(false)
+			compiler.skipValidation = false
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err, "authored object-array imports must also pass the workflow structural schema")
 			encoded, err := data.Connectors.Resolved["azure-devops"].SafeOutputs.Encode()

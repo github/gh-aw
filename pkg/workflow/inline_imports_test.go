@@ -86,17 +86,16 @@ Skill says ` + message + `.
 `
 				require.NoError(t, os.WriteFile(workflowPath, []byte(workflowContent), 0600))
 
-				compiler := NewCompiler()
-				compiler.SetQuiet(true)
+				compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 				compiler.inlinePrompt = mode == "inline-prompt"
 				data, err := compiler.ParseWorkflowFile(workflowPath)
 				require.NoError(t, err)
 				assert.NotContains(t, data.MarkdownContent, "Say hello from greeter.")
 				assert.NotContains(t, data.MainWorkflowMarkdown, "Say hello from greeter.")
 				assert.Contains(t, data.PromptMarkdown, "Say hello from greeter.")
-				warnings := compiler.GetWarningCount()
+				warnings := compiler.BatchReport().WarningCount
 				compiler.validatePromptTools(data, workflowPath)
-				assert.Equal(t, warnings, compiler.GetWarningCount(), "inline definitions must not affect main-prompt tool validation")
+				assert.Equal(t, warnings, compiler.BatchReport().WarningCount, "inline definitions must not affect main-prompt tool validation")
 				require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
 				lockContent, err := os.ReadFile(filepath.Join(tmpDir, "inline-agent-repro.lock.yml"))
@@ -168,8 +167,7 @@ func TestInlinedImports_ValidatesPreservedDefinitions(t *testing.T) {
 					workflowPath := filepath.Join(tmpDir, "workflow.md")
 					workflowContent := "---\non: workflow_dispatch\nengine: copilot\ninlined-imports: true\n---\n# Main\n\n## " + kind + ": `helper`\n" + body + "\n"
 					require.NoError(t, os.WriteFile(workflowPath, []byte(workflowContent), 0600))
-					compiler := NewCompiler()
-					compiler.SetQuiet(true)
+					compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 					err := compiler.CompileWorkflow(workflowPath)
 					require.Error(t, err)
 					if strings.Contains(expression, "secrets") && source != "runtime-import" {
@@ -194,8 +192,7 @@ func TestInlinedImports_RuntimeImportExpressionsInDefinitions(t *testing.T) {
 			workflowPath := filepath.Join(workflowDir, "workflow.md")
 			source := "---\non: workflow_dispatch\nengine: copilot\nstrict: false\ntools:\n  github: false\ninlined-imports: true\n---\n# Main\n\n## " + kind + ": `helper`\n{{#runtime-import .github/workflows/definition.md}}\n"
 			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			data, err := compiler.ParseWorkflowFile(workflowPath)
 			require.NoError(t, err)
 			compiler.markdownPath = workflowPath

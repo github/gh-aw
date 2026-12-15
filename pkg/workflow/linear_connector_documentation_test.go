@@ -134,7 +134,7 @@ func compileLinearDocumentationExample(t *testing.T, example linearDocumentedExa
 	compiler := NewCompiler(WithNoEmit(true), WithVersion("v0.0.0-1-gabcdef0"))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err, "the documentation must compile as a real importing consumer")
 	compiled, err := compiler.CompileToYAML(data, path)

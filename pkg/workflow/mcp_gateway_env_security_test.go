@@ -194,15 +194,16 @@ func TestMCPGatewayDockerCommandUsesPinnedImage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{ContainerPinMappings: tt.mappings}
+			data := &WorkflowData{}
+			pins := actionPinServices{repositoryPins: repositoryPins{containers: tt.mappings}}
 			config := &sandbox.MCPConfig{Container: tt.image, Version: tt.version}
 			command := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
-				engine:        NewClaudeEngine(),
-				workflowData:  data,
+				engine:       NewClaudeEngine(),
+				workflowData: data, actionPins: pins,
 				gatewayConfig: config,
 			})
 			image := tt.image + ":" + tt.version
-			expected := resolveContainerImage(image, data)
+			expected := resolveContainerImageWithPins(image, data, pins)
 			assert.Contains(t, command, " "+expected)
 			if tt.expected != "" {
 				assert.Equal(t, tt.expected, expected)

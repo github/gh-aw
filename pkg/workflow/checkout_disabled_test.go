@@ -97,8 +97,7 @@ strict: false
 			testFile := filepath.Join(tmpDir, "test-workflow.md")
 			require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0644), "should write test file")
 
-			compiler := NewCompiler()
-			compiler.SetActionMode(ActionModeDev)
+			compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev})
 			require.NoError(t, compiler.CompileWorkflow(testFile), "should compile workflow")
 
 			lockFile := stringutil.MarkdownToLockFile(testFile)
@@ -162,8 +161,7 @@ Target-only checkout with explicit GitHub App auth.
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
 	require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0644), "should write test file")
 
-	compiler := NewCompiler()
-	compiler.SetActionMode(ActionModeDev)
+	compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev})
 	require.NoError(t, compiler.CompileWorkflow(testFile), "should compile workflow")
 
 	lockFile := stringutil.MarkdownToLockFile(testFile)
@@ -223,8 +221,7 @@ Target-only checkout with explicit GitHub App auth and safe outputs.
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
 	require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0644), "should write test file")
 
-	compiler := NewCompiler()
-	compiler.SetActionMode(ActionModeDev)
+	compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev})
 	require.NoError(t, compiler.CompileWorkflow(testFile), "should compile workflow")
 
 	lockFile := stringutil.MarkdownToLockFile(testFile)

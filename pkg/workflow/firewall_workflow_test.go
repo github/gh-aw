@@ -104,7 +104,7 @@ func TestFirewallWorkflowCompilation(t *testing.T) {
 
 	// Create compiler
 	c := NewCompiler(WithVersion("firewall"))
-	c.SetSkipValidation(true)
+	c.skipValidation = true
 
 	// Extract and verify tools
 	tools := extractToolsMapFromFrontmatter(frontmatter)

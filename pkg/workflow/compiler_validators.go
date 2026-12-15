@@ -203,7 +203,7 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 					return formatCompilerError(markdownPath, "error", fmt.Sprintf("invalid action-mode feature flag '%s'. Must be 'dev', 'release', or 'script'", actionModeStr), nil)
 				}
 				workflowLog.Printf("Overriding action mode from feature flag: %s", mode)
-				c.SetActionMode(mode)
+				c.actionModeOverride = mode
 			}
 		}
 	}
@@ -385,7 +385,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 	// turns the same validation result into either an error or a warning.
 	workflowLog.Printf("Validating safe-outputs steps for shell expansion patterns")
 	if err := validateSafeOutputsStepsShellExpansion(workflowData.SafeOutputs); err != nil {
-		if c.strictMode {
+		if c.effectiveStrictMode() {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", err.Error()))

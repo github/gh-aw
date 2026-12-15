@@ -251,7 +251,7 @@ func TestSafeOutputAuthorizationSharedWorkflowImports(t *testing.T) {
 			} else {
 				require.Contains(t, ComputePermissionsForSafeOutputs(data.SafeOutputs).RenderToYAML(), "id-token: write")
 			}
-			generated, err := generateSafeOutputsConfig(data)
+			generated, err := generateSafeOutputsConfig(data, nil)
 			require.NoError(t, err)
 			var runtimeConfig map[string]any
 			require.NoError(t, json.Unmarshal([]byte(generated), &runtimeConfig))

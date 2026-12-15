@@ -111,8 +111,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 	}
 	awaitingEviction := map[string][]string{
 		"host": {
-			"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
-			"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
+			"DryRun", "TrialMode", "TrialLogicalRepo",
 		},
 		"run": {
 			"GeneratedPreSteps", "engineDefinition", "SafeOutputsInputEnvVars",
@@ -143,8 +142,8 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 	// Freeze the original names. Only removing a declaration retires its debt;
 	// neither reclassifying it as derived nor swapping in a new flag counts.
 	baseline := []string{
-		"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
-		"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
+		"DryRun", "TrialMode", "TrialLogicalRepo",
+
 		"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
 		"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
 		"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures",

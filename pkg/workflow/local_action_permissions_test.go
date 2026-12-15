@@ -67,7 +67,7 @@ strict: false
 
 			compiler := NewCompiler(WithVersion("dev"))
 			// Use dev mode to enable local action paths
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			// Compile the workflow
 			if err := compiler.CompileWorkflow(testFile); err != nil {
@@ -162,7 +162,7 @@ strict: false
 
 	compiler := NewCompiler(WithVersion("v1.0.0"))
 	// Use release mode to test production behavior (no local action checkouts)
-	compiler.SetActionMode(ActionModeRelease)
+	compiler.actionMode = ActionModeRelease
 	const setupSHA = "1234567890abcdef1234567890abcdef12345678"
 	cache, _ := compiler.ensureSharedActionCacheAndResolver()
 	cache.Set("github/gh-aw/actions/setup", "v1.0.0", setupSHA)

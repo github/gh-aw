@@ -200,7 +200,7 @@ Check the triggering item.
 	require.NoError(t, compiler.compileWorkflow(path))
 	_, hasLiveStatus := compiler.jobManager.GetJob(commandFailureStatusJob)
 	require.True(t, hasLiveStatus, "failure-only works without explicit safe outputs")
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	require.NoError(t, compiler.compileWorkflow(path))
 	_, hasDryRunStatus := compiler.jobManager.GetJob(commandFailureStatusJob)
 	assert.False(t, hasDryRunStatus, "dry run must not post a failure comment")

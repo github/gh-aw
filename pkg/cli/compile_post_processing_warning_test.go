@@ -98,7 +98,7 @@ func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 				require.NotContains(t, stderrOutput, "on.slash_command.strategy: centralized")
 			}
 
-			require.Equal(t, tt.expectedWarnCount, compiler.GetWarningCount())
+			require.Equal(t, tt.expectedWarnCount, compiler.BatchReport().WarningCount)
 		})
 	}
 }

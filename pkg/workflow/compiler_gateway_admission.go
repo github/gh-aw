@@ -51,7 +51,7 @@ func (c *Compiler) addGatewayAdmissionJob(data *WorkflowData) error {
 		"          script: |\n",
 		generateGitHubScriptWithRequire("check_gateway_admission.cjs"),
 	)
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
 	permissions := NewPermissionsContentsRead()

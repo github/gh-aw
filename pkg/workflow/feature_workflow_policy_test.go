@@ -196,7 +196,7 @@ Run task.
 
 	// Enabling strict mode after parsing must still be enforced by CompileWorkflowData
 	// without mutating the caller-owned WorkflowData.
-	parseCompiler.SetStrictMode(true)
+	parseCompiler.strictMode = true
 	err = parseCompiler.CompileWorkflowData(data, workflowPath)
 	require.ErrorContains(t, err, "sandbox.agent: false")
 	assert.False(t, data.Slices.WorkflowPolicy.Strict(), "CompileWorkflowData must not mutate caller-owned WorkflowPolicy")
@@ -230,14 +230,14 @@ Run task.
 		for _, stringAPI := range []bool{false, true} {
 			t.Run(fmt.Sprintf("strict=%t/string=%t", compileStrict, stringAPI), func(t *testing.T) {
 				parser := NewCompiler(WithNoEmit(true))
-				parser.SetStrictMode(!compileStrict)
+				parser.strictMode = !compileStrict
 				data, err := parser.ParseWorkflowString(content, path)
 				require.NoError(t, err)
 				require.Equal(t, !compileStrict, data.Slices.WorkflowPolicy.Strict())
 
 				compiler := NewCompiler(WithNoEmit(true))
 				compiler.gitRoot = root
-				compiler.SetStrictMode(compileStrict)
+				compiler.strictMode = compileStrict
 				if stringAPI {
 					yaml, err := compiler.CompileToYAML(data, path)
 					require.NoError(t, err)
@@ -246,7 +246,7 @@ Run task.
 					require.NoError(t, compiler.CompileWorkflowData(data, path))
 				}
 				assert.Equal(t, !compileStrict, data.Slices.WorkflowPolicy.Strict())
-				assert.Equal(t, []string{"README.md"}, data.RepoProtectedFilesExclude)
+				assert.Equal(t, []string{"README.md"}, compiler.protectedFileExclusions())
 			})
 		}
 	}

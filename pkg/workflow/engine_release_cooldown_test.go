@@ -106,9 +106,9 @@ func TestEngineReleaseCooldownMetadata(t *testing.T) {
 			})
 			assert.Equal(t, 1, calls, "successes and failures are cached")
 			if test.warning {
-				assert.Equal(t, 1, c.GetWarningCount())
+				assert.Equal(t, 1, c.BatchReport().WarningCount)
 				assert.Contains(t, output, "validate the release age manually")
-				diagnostics := c.GetDiagnostics()
+				diagnostics := c.BatchReport().Diagnostics
 				require.Len(t, diagnostics, 1)
 				assert.Equal(t, "workflow.md", diagnostics[0].Path)
 				assert.Equal(t, "warning", diagnostics[0].Level)
@@ -119,8 +119,8 @@ func TestEngineReleaseCooldownMetadata(t *testing.T) {
 					assert.Contains(t, diagnostics[0].Message, fmt.Sprintf("HTTP %d", test.status))
 				}
 			} else {
-				assert.Zero(t, c.GetWarningCount())
-				assert.Empty(t, c.GetDiagnostics())
+				assert.Zero(t, c.BatchReport().WarningCount)
+				assert.Empty(t, c.BatchReport().Diagnostics)
 			}
 		})
 	}
@@ -309,7 +309,7 @@ func TestEngineReleaseCooldownNPMAndDefaults(t *testing.T) {
 			require.Len(t, packagesSeen, 1)
 			assert.True(t, literalEngineReleaseVersion(<-versionsSeen), "defaults are literal and checked")
 			assert.Equal(t, expectedPackage, <-packagesSeen)
-			assert.Zero(t, c.GetWarningCount())
+			assert.Zero(t, c.BatchReport().WarningCount)
 		})
 	}
 	for _, body := range []string{
@@ -358,7 +358,7 @@ func TestEngineReleaseCooldownPiMetadataNegotiation(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Zero(t, c.GetWarningCount(), "default Pi versions must be verified, not treated as missing metadata")
+			assert.Zero(t, c.BatchReport().WarningCount, "default Pi versions must be verified, not treated as missing metadata")
 		})
 	}
 }
@@ -415,7 +415,7 @@ func TestEngineReleaseCooldownWarningCoversAllApplicableSettings(t *testing.T) {
 		require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
 	})
 	assert.Equal(t, 1, requests)
-	assert.Equal(t, 1, c.GetWarningCount())
+	assert.Equal(t, 1, c.BatchReport().WarningCount)
 	assert.Contains(t, output, "every applicable engine.cooldown setting")
 	assert.NotContains(t, output, "minimum 3 days")
 }

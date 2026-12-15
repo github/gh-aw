@@ -184,7 +184,7 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 
 		// MCP Gateway spec fields for containerized stdio servers.
 		// Apply container_pins mapping so private-cloud runners use the configured mirror.
-		githubMCPImage := r.options.actionPins.resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+githubDockerImageVersion, workflowData.getContainerPinMappings())
+		githubMCPImage := r.options.actionPins.resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+githubDockerImageVersion, r.options.ContainerPinMappings)
 		yaml.WriteString("          container = \"" + githubMCPImage + "\"\n")
 
 		// Append custom args if present (these are Docker runtime args, go before container image)

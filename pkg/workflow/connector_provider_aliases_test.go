@@ -39,7 +39,7 @@ func checkConnectorProviderAliasExpansion(t *testing.T, compiler *Compiler, data
 	recompiled := NewCompiler(WithNoEmit(true), WithVersion(compiler.version))
 	recompiled.gitRoot = compiler.gitRoot
 	recompiled.repoConfig, recompiled.repoConfigLoaded = compiler.repoConfig, compiler.repoConfigLoaded
-	recompiled.SetActionMode(ActionModeDev)
+	recompiled.actionMode = ActionModeDev
 	result, err := recompiled.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	require.Equal(t, data.Connectors.WebhookSubscriptions, result.Connectors.WebhookSubscriptions)
@@ -107,7 +107,7 @@ func TestConnectorJiraMCPAliasesPreserveFrozenProfiles(t *testing.T) {
 
 func TestConnectorConfluenceTriggerMergePreservesFrozenEvents(t *testing.T) {
 	compiler, root := awConnectorCompiler(t)
-	compiler.SetSkipValidation(false)
+	compiler.skipValidation = false
 	installConnectorTestSources(t, root)
 	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
 	path := filepath.Join(root, ".github", "workflows", "confluence.md")

@@ -551,12 +551,12 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 				t.Setenv("GH_HOST", "github.example.com")
 				resolver.failedResolutions[formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion)] = struct{}{}
 			}
-			data := &WorkflowData{AllowActionRefs: tt.allowRefs}
+			data := &WorkflowData{}
 			if tt.nilData {
 				data = nil
 			}
 			var failures []GHAWManifestResolutionFailure
-			pins := actionPinServices{
+			pins := actionPinServices{allowRefs: tt.allowRefs,
 				cache:    cache,
 				resolver: resolver,
 				recordResolutionFailure: func(f GHAWManifestResolutionFailure) {

@@ -368,7 +368,7 @@ func TestConnectorImportAllProviderWrappers(t *testing.T) {
 					c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 					c.gitRoot = root
 					installConnectorTestSources(t, root)
-					c.SetActionMode(ActionModeDev)
+					c.actionMode = ActionModeDev
 					c.version = "v0.0.0-1-g683ddf9617"
 					path := filepath.Join(workflows, source.name+".md")
 					require.NoError(t, os.WriteFile(path, []byte(source.content), 0600))

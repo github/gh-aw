@@ -42,7 +42,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	// Add the standalone Decisions invocation and result publication steps.
 	steps = append(steps, c.buildEvalsJobSteps(data, decisionsData)...)
 
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 
@@ -107,7 +107,7 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 
 	// Add setup action steps for the shared runtime scripts.
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first.
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		// Reuse the activation job trace ID so all jobs share one OTLP trace.
@@ -148,7 +148,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	var steps []string
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		parentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
@@ -178,7 +178,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 
 	steps = append(steps, c.buildPushEvalsStateScript(data)...)
 
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 

@@ -48,9 +48,8 @@ Update changesets.
 	compiled, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
 	assert.Contains(t, compiled, `\"protected_files_path_exclude\":[\"pyproject.toml\",\".changeset/*.md\",\"README.md\"]`)
-	require.Equal(t, []string{".changeset/*.md", "README.md"}, data.RepoProtectedFilesExclude)
 
-	generated, err := generateSafeOutputsConfig(data)
+	generated, err := generateSafeOutputsConfig(data, compiler.protectedFileExclusions())
 	require.NoError(t, err)
 	var mcpConfig map[string]map[string]any
 	require.NoError(t, json.Unmarshal([]byte(generated), &mcpConfig))
@@ -190,7 +189,7 @@ func TestProtectedFilesExclude(t *testing.T) {
 				assert.NotContains(t, prConfig, "protected_files_path_exclude")
 			}
 
-			generated, err := generateSafeOutputsConfig(workflowData)
+			generated, err := generateSafeOutputsConfig(workflowData, nil)
 			require.NoError(t, err)
 			var mcpConfig map[string]map[string]any
 			require.NoError(t, json.Unmarshal([]byte(generated), &mcpConfig))

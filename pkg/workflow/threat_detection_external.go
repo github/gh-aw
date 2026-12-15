@@ -206,7 +206,7 @@ func buildThreatDetectionContainerImages(data *WorkflowData) map[string]string {
 }
 
 func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionPinServices) map[string]string {
-	data := engineSettings(input)
+	data := pins.settings(input)
 	if len(data.ContainerPinMappings) == 0 {
 		return nil
 	}
@@ -246,7 +246,7 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 		detectionData.Tools = &ToolsConfig{GitHub: &GitHubToolConfig{Mode: GitHubMCPModeGHProxy, ReadOnly: true}}
 	}
 
-	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.actionMode, pins)
+	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.GetActionMode(), pins)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
 		return nil

@@ -121,7 +121,7 @@ func TestUploadCodeCoverageNoExperimentalWarning(t *testing.T) {
 	if strings.Contains(buf.String(), unexpectedMessage) {
 		t.Fatalf("did not expect warning %q, got stderr:\n%s", unexpectedMessage, buf.String())
 	}
-	if c.GetExperimentalWarningCount() != 0 {
+	if c.BatchReport().ExperimentalWarnings != 0 {
 		t.Fatal("expected no experimental warnings")
 	}
 }

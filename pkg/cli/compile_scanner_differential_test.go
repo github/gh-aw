@@ -628,9 +628,7 @@ func TestSetWorkflowFileContextUsesRemoteAndRespectsLockedSeed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, expectedData.Triggers.YAML, actualData.Triggers.YAML, "the workflow identifier and repository slug must come from this file")
 
-	lockedCompiler := workflow.NewCompiler()
-	lockedCompiler.SetRepositorySlug("explicit/seed")
-	lockedCompiler.LockRepositorySlug()
+	lockedCompiler := workflow.NewFileCompiler(workflow.CompilerOptions{RepositorySlug: "explicit/seed", RepositorySlugLocked: true})
 	setWorkflowFileContext(lockedCompiler, file)
 	assert.Equal(t, "explicit/seed", lockedCompiler.GetRepositorySlug())
 	expectedLockedCompiler := workflow.NewCompiler(workflow.WithWorkflowIdentifier(".github/workflows/daily.md"))
@@ -746,7 +744,7 @@ func TestDryRunLowSeverityWorkflowWarnings(t *testing.T) {
 				Workflow: "low.md", Valid: true,
 				Warnings: []ValidationIssue{{Type: "low", Message: "advice", Severity: scanfindings.SeverityLow}},
 			}}
-			err := enforceDevelopmentDiagnostics(config, compiler, stats, &results)
+			err := enforceDevelopmentDiagnostics(config, compiler.BatchReport(), stats, &results)
 			assert.Equal(t, compilerWarning, err != nil, "low workflow warnings must not hide unclassified compiler warnings")
 			appendDryRunCompileReport(config, stats, &results)
 			assert.Equal(t, !compilerWarning, results[len(results)-1].Valid)

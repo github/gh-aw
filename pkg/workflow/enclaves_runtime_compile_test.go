@@ -54,8 +54,7 @@ enclaves:
 Inspect through the enclave.
 `
 			require.NoError(t, os.WriteFile(path, []byte(content), 0600))
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			require.ErrorContains(t, compiler.CompileWorkflow(path), tc.want)
 		})
 	}
@@ -99,8 +98,7 @@ enclaves:
 Inspect through the enclave.
 `
 			require.NoError(t, os.WriteFile(path, []byte(content), 0600))
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err := compiler.CompileWorkflow(path)
 			if tc.want == "" {
 				require.NoError(t, err)
@@ -140,8 +138,7 @@ Inspect the repository through the enclave.
 			defer reader.Close()
 			defer func() { os.Stderr = stderr }()
 			os.Stderr = writer
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err = compiler.CompileWorkflow(path)
 			require.NoError(t, writer.Close())
 			os.Stderr = stderr
@@ -152,7 +149,7 @@ Inspect the repository through the enclave.
 			const warning = "Using experimental feature: enclaves cloud-hypervisor runtime"
 			assert.Equal(t, runtime == "cloud-hypervisor", strings.Contains(output.String(), warning))
 			if runtime == "cloud-hypervisor" {
-				assert.Positive(t, compiler.GetWarningCount())
+				assert.Positive(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}

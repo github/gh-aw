@@ -156,7 +156,7 @@ Work.
 	}, data.SubAgentModels)
 	require.Contains(t, stderr, `sub-agent "blocked" model "gpt-5.4-mini"`)
 	require.Contains(t, stderr, "configured image is older or its version is unknown")
-	require.GreaterOrEqual(t, compiler.GetWarningCount(), 1)
+	require.GreaterOrEqual(t, compiler.BatchReport().WarningCount, 1)
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data),

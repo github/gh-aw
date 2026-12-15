@@ -107,7 +107,7 @@ func (c *Compiler) validateStrictDisableXPIA(features map[string]any) error {
 // Ecosystem-owned domains that are not specified as ecosystem identifiers emit a warning suggesting
 // the identifier form, but truly custom domains are allowed without error.
 func (c *Compiler) validateStrictFirewall(engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) error {
-	if !c.strictMode {
+	if !c.effectiveStrictMode() {
 		strictModeValidationLog.Printf("Strict mode disabled, skipping firewall validation")
 		return nil
 	}

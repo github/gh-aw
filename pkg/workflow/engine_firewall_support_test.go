@@ -317,7 +317,7 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, tt.wantWarnings, compiler.GetWarningCount())
+			assert.Equal(t, tt.wantWarnings, compiler.BatchReport().WarningCount)
 		})
 	}
 }
@@ -343,7 +343,7 @@ Test firewall-bound tool validation.
 		compiler := NewCompiler(WithFailFast(false))
 		_, err := compiler.ParseWorkflowString(workflow("copilot", false), "non-strict-tools.md")
 		require.ErrorContains(t, err, "tools.web-search")
-		assert.Equal(t, 0, compiler.GetWarningCount())
+		assert.Equal(t, 0, compiler.BatchReport().WarningCount)
 	})
 
 	t.Run("strict mode rejects Copilot web tools", func(t *testing.T) {
@@ -400,7 +400,7 @@ Test Copilot firewall-bound engine validation.
 		compiler := NewCompiler()
 		_, err := compiler.ParseWorkflowString(workflow(false), "non-strict-copilot.md")
 		require.NoError(t, err)
-		assert.Equal(t, 0, compiler.GetWarningCount())
+		assert.Equal(t, 0, compiler.BatchReport().WarningCount)
 	})
 
 	t.Run("strict mode accepts Copilot when web tools are disabled", func(t *testing.T) {

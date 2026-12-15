@@ -31,9 +31,8 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 
 	c.resetForCompile(workflowData, markdownPath)
 
-	prevSkipHeader := c.skipHeader
-	c.skipHeader = true
-	defer func() { c.skipHeader = prevSkipHeader }()
+	c.yamlOutput = true
+	c.stringRun = true
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
@@ -64,11 +63,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	defer c.finishRun(c.engineCatalog)
 	c.resetForParse(cleanPath)
 
-	// Enable inline prompt expansion only for this parse call; compile-time
-	// inline-prompt and offline release behavior travel on WorkflowData.stringSource.
-	prevInlinePrompt := c.inlinePrompt
-	c.inlinePrompt = true
-	defer func() { c.inlinePrompt = prevInlinePrompt }()
+	c.stringRun = true
 
 	parseResult, err := c.parseStringFrontmatter(content, cleanPath)
 	if err != nil {
@@ -78,8 +73,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	ctx.workflowData.stringSource = true
-	c.attachSharedActionResolver(ctx.workflowData)
+	c.ensureSharedActionCacheAndResolver()
 	if err := c.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}

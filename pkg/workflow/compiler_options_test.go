@@ -28,6 +28,25 @@ func TestCompilerOptionsAppliedByNewCompiler(t *testing.T) {
 	assert.Equal(t, "v1.2.3", c.GetVersion())
 }
 
+func TestCompilerSnapshotsOptionsAndBatchReport(t *testing.T) {
+	prior := map[string]*GHAWManifest{"a.lock.yml": nil}
+	c := NewFileCompiler(CompilerOptions{PriorManifests: prior, BatchMode: true})
+	delete(prior, "a.lock.yml")
+	assert.Contains(t, c.priorManifests, "a.lock.yml")
+	c.AddSafeUpdateWarning("first")
+	c.featureUsage["feature"]++
+	c.recordDiagnostic(CompilerDiagnostic{Message: "original"})
+	report := c.BatchReport()
+	report.SafeUpdateWarnings[0] = "changed"
+	report.FeatureUsage["feature"]++
+	report.Diagnostics[0].Message = "changed"
+	c.AddSafeUpdateWarning("second")
+	next := c.BatchReport()
+	assert.Equal(t, []string{"first", "second"}, next.SafeUpdateWarnings)
+	assert.Equal(t, 1, next.FeatureUsage["feature"])
+	assert.Equal(t, "original", next.Diagnostics[0].Message)
+}
+
 func TestNewCompilerDefaults(t *testing.T) {
 	c := NewCompiler()
 

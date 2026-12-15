@@ -59,7 +59,6 @@ Test memory slice resolution.
 	require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 	data, err := compiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err)
 
@@ -93,7 +92,7 @@ Test memory slice resolution.
 	assert.Contains(t, data.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/default")
 
 	// Dry-run updates the slice without mutating the original.
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	dry := compiler.dryRunWorkflowData(data)
 	assert.True(t, dry.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.True(t, dry.Slices.Memory.Drive.Drives[0].RestoreOnly)
@@ -118,7 +117,6 @@ Test ledger checkout guard.
 `
 		require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 		_, err := compiler.ParseWorkflowFile(workflowPath)
 		require.ErrorContains(t, err, "tools.ledger requires the workflow repository checkout and contents: read permission")
 	})
@@ -140,7 +138,6 @@ Test checkout vs comment-memory error precedence.
 `
 		require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 		_, err := compiler.ParseWorkflowFile(workflowPath)
 		require.ErrorContains(t, err, "tools.ledger requires the workflow repository checkout and contents: read permission")
 	})
@@ -160,7 +157,6 @@ Test reserved branch check.
 `
 		require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
 		compiler := NewCompiler()
-		compiler.SetSkipValidation(true)
 		_, err := compiler.ParseWorkflowFile(workflowPath)
 		require.ErrorContains(t, err, memory.RoutingHistoryBranchPrefix)
 	})

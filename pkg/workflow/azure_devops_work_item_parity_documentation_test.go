@@ -69,7 +69,7 @@ func TestAzureWorkItemParityDocumentationExample(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	plan := data.Connectors.Resolved["azure-devops"]

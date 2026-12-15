@@ -117,7 +117,6 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	if c.ghesArtifactCompat {
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
-	workflowData.GHES = c.ghesArtifactCompat
 }
 
 // Restore the host's built-ins without reloading the embedded definitions.

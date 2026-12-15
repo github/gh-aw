@@ -70,7 +70,7 @@ func (c *Compiler) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName str
 	// Inject the setup step before any memory steps so those scripts are available.
 	if cfg.DriveMemory || cfg.RepoMemory || cfg.CommentMemory {
 		setupActionRef := c.resolveActionReference("./actions/setup", data)
-		if setupActionRef == "" && !c.actionMode.IsScript() {
+		if setupActionRef == "" && !c.GetActionMode().IsScript() {
 			return nil, nil, fmt.Errorf("jobs.%s.restore-memory: drive-memory/repo-memory/comment-memory require the setup action but no action ref was found", jobName)
 		}
 		setupLines = append(setupLines, c.generateCheckoutActionsFolder(data)...)

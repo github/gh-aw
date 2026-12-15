@@ -21,7 +21,7 @@ func parseConnectorConsumer(t *testing.T, filename, source string) (*Compiler, *
 	compiler := NewCompiler(WithNoEmit(true), WithVersion("v0.0.0-1-gabcdef0"))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	data, err := compiler.ParseWorkflowFile(path)
 	return compiler, data, path, err
 }

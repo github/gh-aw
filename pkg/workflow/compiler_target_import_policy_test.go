@@ -200,7 +200,7 @@ func TestTargetReadersRespectImportPolicy(t *testing.T) {
 		})
 	}
 	missing := parser.NewImportCache(t.TempDir())
-	missing.SetReadOnly(true)
+	missing.readOnly = true
 	_, err = extractMDWorkflowDispatchInputs(target, missing)
 	require.ErrorContains(t, err, "is not cached")
 }
@@ -238,7 +238,7 @@ func TestEarlyFrontmatterUsesCompilerImportPolicy(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 	c := NewCompiler()
 	c.gitRoot = root
-	c.SetReadOnly(true)
+	c.readOnly = true
 	_, err := c.parseStringFrontmatter(source, path)
 	require.ErrorContains(t, err, "is not cached")
 	_, _, _, _, _, err = c.readAndParseFrontmatter(path)
@@ -248,10 +248,10 @@ func TestEarlyFrontmatterUsesCompilerImportPolicy(t *testing.T) {
 	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
 	_, _, _, _, _, err = verification.readAndParseFrontmatter(path)
 	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
-	c.SetReadOnly(false)
+	c.readOnly = false
 	_, err = c.getSharedImportCache().Set("owner", "repo", "defaults.md", sha, []byte("---\nconstants:\n  trigger: &trigger push\n---\n"))
 	require.NoError(t, err)
-	c.SetReadOnly(true)
+	c.readOnly = true
 	_, _, _, _, result, err := c.readAndParseFrontmatter(path)
 	require.NoError(t, err)
 	require.Equal(t, "push", result.Frontmatter["on"])

@@ -215,7 +215,7 @@ func TestRequestContinuationAgentConfigCarriesRouteOnly(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": 2}})}}
 	data.SafeOutputs.RequestContinuation.workflowFile = "summarize.lock.yml"
-	encoded, err := generateSafeOutputsConfig(data)
+	encoded, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	require.Contains(t, encoded, `"request_continuation":{"max":1,"route":"dispatch"}`)
 	require.NotContains(t, encoded, "summarize")
