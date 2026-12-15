@@ -587,6 +587,7 @@ func (doc *yamlFinalization) collectSecretsAndAssembleTriggers() error {
 func (doc *yamlFinalization) mapPinsAndCollectActions() error {
 	pins := doc.compiler.pinServices()
 	pinCtx := &actionpins.PinContext{
+		Ctx:      pins.ctx,
 		Mappings: pins.actions, PrefixMappings: pins.prefixes,
 		Warnings: pins.warnings, EmitWarning: pins.emitWarning,
 	}
