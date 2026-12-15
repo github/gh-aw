@@ -84,7 +84,9 @@ Run the task.
 	data, err := c.ParseWorkflowString(source, "valid.md")
 	require.NoError(t, err)
 	// Fail after building jobs, then compile an already parsed workflow.
-	_, err = compileContractHost(c, "string", "bad.md", source+strings.Repeat("x", MaxExpressionSize+1))
+	// Use a different release so the batch's once-per-release warning still fires for valid.md.
+	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
+	_, err = compileContractHost(c, "string", "bad.md", bad+strings.Repeat("x", MaxExpressionSize+1))
 	require.ErrorContains(t, err, "expression size validation failed")
 	before := len(c.GetDiagnostics())
 	got, err := c.CompileToYAML(data, "valid.md")
