@@ -258,7 +258,9 @@ or bypass profiles/effect scope.
 | `dependency_cycle`, `dependency_invalid`, `dependency_pending`, `observation_invalid`|DAG edges, predecessor state, Observation fields.|Fix graph; never fabricate completion.|
 | `resource_limit`, `assignment_limit`, `work_queue_pending_limit`|GRAPH_NODES/MAX_PENDING_WORK, 48 KiB assignment, `pending_limit`.|Wait for drain or batch; keep limits.|
 | `work_queue_graph_limit`|Submitted graph nodes.|Split into bounded submissions.|
-| `work_queue_intent_invalid`|Staged queue intent and tool calls.|Fix malformed intent; never replay invalid input.|
+| `work_queue_intent_invalid`, `finish_intents_invalid`|Staged queue intent and tool calls.|Fix malformed intent; never replay invalid input.|
+| `snapshot_invalid`|Snapshot bytes, size cap, JSON.|Regenerate from ledger; never hand-edit.|
+| `work_queue_worker_submit_disabled`|Worker `allow-submit` setting.|Enable `allow-submit`, recompile; or submit from dispatcher.|
 | `dispatcher_invalid`|Compiled `GH_AW_WORK_QUEUE_DISPATCHER` JSON and pool, parallel, retry, and frequency values.|Fix configuration; recompile.|
 | `schedule_invalid`|Worker `GH_AW_WORKFLOW_ID` and `GH_AW_WORK_QUEUE_SCHEDULE_POOL`.|Recompile to restore missing values.|
 | `backoff_invalid`|`GH_AW_WORK_QUEUE_BACKOFF` and producer schedules.|Fix source settings; recompile.|
@@ -274,14 +276,14 @@ or bypass profiles/effect scope.
 | `work_queue_effect_scope_denied` (E004)|Target repo vs profile `effect_scope`.|Target the worker's repository.|
 | `issue_binding_conflict`, `issue_binding_invalid`|Unique Work-to-Issue binding; valid Issue-closed event.|Use the bound Issue and a valid closure event; never adopt another Work's Issue.|
 | `tracker_binding_conflict`|One Work per tracker; immutable tracker link and update.|Keep the Work's existing tracker; never link one tracker to two Work.|
-| `approval_required`|Issue continuation's approval observation.|Wait until the approval gate is ready before claiming the continuation.|
-| `continuation_receipt_missing`, `continuation_authorization_scope_changed`|Accepted receipt and authorized successor scope.|Provide the accepted receipt and keep the successor within its authorized scope.|
-| `continuation_writes_prohibited`|Work effect contract and requested continuation route.|Use a route permitted by the effect contract; do not create an approval Issue for prohibited writes.|
+| `approval_required`|Issue continuation's approval observation.|Wait for approval gate before claiming.|
+| `continuation_receipt_missing`, `continuation_authorization_scope_changed`|Accepted receipt and authorized successor scope.|Provide accepted receipt; keep successor in scope.|
+| `continuation_writes_prohibited`|Work effect contract and requested continuation route.|Use a permitted route; no approval Issue for prohibited writes.|
 | `continuation_route_failed`|Route result and its specific failure code.|Correct the route configuration or request before retrying.|
 | `continuation_dispatch_rejected`|Dispatch response and configured workflow/ref.|Correct the rejected dispatch configuration before retrying.|
-| `continuation_dispatch_outcome_unknown`|Dispatch transport result and any matching run.|Verify whether dispatch was accepted before any retry; the operation was not resent.|
-| `continuation_inbound_invalid`|Inbound continuation payload and schema.|Correct the malformed payload; it was not routed.|
-| `projection_rate_pending`|Projection rate-limit result and queue status.|Keep the projection pending for terminal failure evaluation; check again after the rate limit clears.|
+| `continuation_dispatch_outcome_unknown`|Dispatch transport result and any matching run.|Verify acceptance before retry; not resent.|
+| `continuation_inbound_invalid`|Inbound continuation payload and schema.|Fix payload; it was not routed.|
+| `projection_rate_pending`|Projection rate-limit result and queue status.|Keep pending for terminal failure evaluation; recheck after rate limit clears.|
 
 ## Unmapped codes
 
