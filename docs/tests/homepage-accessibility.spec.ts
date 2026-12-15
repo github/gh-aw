@@ -57,3 +57,31 @@ test("homepage exposes one primary hero heading and labels decorative logos", as
     await expect(logos.nth(index)).toHaveAttribute("aria-hidden", "true");
   }
 });
+
+for (const { width, height } of [
+  { width: 390, height: 844 },
+  { width: 428, height: 926 },
+  { width: 393, height: 851 },
+  { width: 360, height: 800 },
+  { width: 768, height: 1024 },
+  { width: 834, height: 1194 },
+  { width: 1024, height: 1366 },
+  { width: 1366, height: 768 },
+  { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
+]) {
+  test(`homepage and Quickstart images have alt attributes at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    for (const path of ["/gh-aw/", "/gh-aw/setup/quick-start/"]) {
+      await page.goto(path);
+      await expect(page.locator("img:not([alt])")).toHaveCount(0);
+      const logos = page.locator(".theme-logo, .site-footer-logo");
+      await expect(logos).toHaveCount(3);
+      for (let index = 0; index < 3; index++) {
+        await expect(logos.nth(index)).toHaveAttribute("alt", "");
+        await expect(logos.nth(index)).toHaveAttribute("aria-hidden", "true");
+      }
+    }
+    await expect(page.getByAltText("Example of a Daily Repo Status Report issue created by the workflow")).toBeVisible();
+  });
+}
