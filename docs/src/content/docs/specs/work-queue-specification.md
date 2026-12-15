@@ -10,7 +10,7 @@ sidebar:
 
 This page is the normative contract of work queue protocol version 6. For configuration and operator commands, see [Work queues](/gh-aw/reference/work-queue/). The bounded formal model and the shared conformance fixtures live in [`specs/work-queue/`](https://github.com/github/gh-aw/tree/main/specs/work-queue).
 
-The key words MUST, MUST NOT, SHOULD, and MAY are used as described in RFC 2119. The reference implementations are `actions/setup/js/work_queue_replay.cjs` (JavaScript) and `pkg/workqueue` (Go); both MUST accept and reject the same ledgers with the same error codes.
+The key words MUST, MUST NOT, SHOULD, and MAY are used as described in RFC 2119. The reference implementation is `pkg/workqueue` (Go), shipped as `gh aw work-queue` subcommands of the `gh-aw` binary; every queue job step, the work queue MCP server, and the JavaScript safe-outputs client (`actions/setup/js/work_queue_client.cjs`, which calls `gh aw work-queue rpc`) use it. An independent implementation MUST accept and reject the same ledgers with the same error codes.
 
 ## 1. Design principles
 
@@ -475,7 +475,7 @@ These are protocol constants, not configuration. Publication makes at most 8 com
 
 ## 19. Conformance
 
-The JavaScript and Go implementations MUST produce identical results for the shared fixtures in [`specs/work-queue/fixtures`](https://github.com/github/gh-aw/tree/main/specs/work-queue/fixtures):
+An implementation MUST produce the recorded results for the shared fixtures in [`specs/work-queue/fixtures`](https://github.com/github/gh-aw/tree/main/specs/work-queue/fixtures); `pkg/workqueue` checks them in its Go tests:
 
 | Fixture | Contract |
 | --- | --- |
@@ -485,9 +485,9 @@ The JavaScript and Go implementations MUST produce identical results for the sha
 | `selection.json` | Priority-then-FIFO scheduling decisions |
 | `canonical-prefix.json` | Every ledger prefix: projection summary, rejection code, and next plan; the `continuation`, `steering`, and `deadline` ledgers add accepted and rejected handoffs, steering, deadlines, failed-dependency cancellations, assignments, and checkpoint restoration |
 
-`actions/setup/js/work_queue_conformance_fixtures.json` adds codec and replay cases consumed by both test suites.
+`actions/setup/js/work_queue_conformance_fixtures.json` adds codec and replay cases consumed by the `pkg/workqueue` tests.
 
-Producer backoff ([section 10.1](#101-producer-backoff)) is evaluated only in JavaScript and does not affect replay. `work_queue_backoff.test.cjs` and `check_work_queue_backoff.test.cjs` cover its windows, levels, and fail-open rule; `TestDoubleSchedule` (`pkg/parser`) covers the doubled schedules.
+Producer backoff ([section 10.1](#101-producer-backoff)) is evaluated by `gh aw work-queue step backoff` (`pkg/workqueue/backoff.go`) and does not affect replay; `TestDoubleSchedule` (`pkg/parser`) covers the doubled schedules.
 
 ## 20. Formal model
 

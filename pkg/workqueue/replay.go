@@ -13,26 +13,23 @@ import (
 
 var replayLog = logger.New("workqueue:replay")
 
-type operationFields struct {
-	required []string
-	optional []string
+var opFields = map[string]shape{
+	"Work":              workShape,
+	"Observation":       shapeOf[ObservationOperation](),
+	"Claim":             shapeOf[ClaimOperation](),
+	"Dispatch":          shapeOf[DispatchOperation](),
+	"Bound":             shapeOf[BoundOperation](),
+	"Completion":        shapeOf[CompletionOperation](),
+	"ClaimCancellation": shapeOf[ClaimCancellationOperation](),
+	"WorkCancellation":  shapeOf[WorkCancellationOperation](),
+	"Release":           shapeOf[ReleaseOperation](),
+	"Checkpoint":        shapeOf[CheckpointOperation](),
+	"TrackerLink":       shapeOf[TrackerLinkOperation](),
+	"TrackerUpdate":     shapeOf[TrackerUpdateOperation](),
+	"WorkSteer":         shapeOf[WorkSteerOperation](),
 }
 
-var opFields = map[string]operationFields{
-	"Work":              {workRequired, workOptional},
-	"Observation":       {[]string{"kind", "observation_id", "resource", "condition", "state"}, []string{"state_reason", "merged", "merge_commit", "approved_by"}},
-	"Claim":             {[]string{"kind", "work_id", "claim_id", "dispatch_id", "handle"}, nil},
-	"Dispatch":          {[]string{"kind", "dispatch_id", "state", "run_id", "revision"}, nil},
-	"Bound":             {[]string{"kind", "dispatch_id", "run_id", "run_attempt"}, nil},
-	"Completion":        {[]string{"kind", "work_id", "claim_id", "dispatch_id", "claim_handle", "effects"}, nil},
-	"ClaimCancellation": {[]string{"kind", "work_id", "claim_id", "reason"}, []string{"message"}},
-	"WorkCancellation":  {[]string{"kind", "work_id", "reason"}, []string{"claim_id"}},
-	"Release":           {[]string{"kind", "dispatch_id", "reason"}, nil},
-	"Checkpoint":        {[]string{"kind", "prior_tip", "state"}, nil},
-	"TrackerLink":       {[]string{"kind", "work_id", "tracker"}, []string{"claim_id"}},
-	"TrackerUpdate":     {[]string{"kind", "work_id", "update_id"}, []string{"claim_id"}},
-	"WorkSteer":         {[]string{"kind", "work_id", "comment_id", "message"}, nil},
-}
+var commitShape = shapeOf[QueueCommit]()
 
 var operationIdentityFields = []string{"work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "comment_id", "update_id", "prior_tip"}
 
@@ -246,7 +243,7 @@ func validateCommitHeader(record object, version int) (string, *string, error) {
 	if recorded, isNumber := record["version"].(json.Number); !isNumber || string(recorded) != strconv.Itoa(version) {
 		return "", nil, queueError("unsupported_protocol", "work queue protocol v6 required; the next dispatcher, producer or maintenance run converts the ledger")
 	}
-	if _, err := closed(record, []string{"version", "id", "previous", "request", "actor", "at", "operations"}, nil, "QueueCommit", "ledger_invalid"); err != nil {
+	if _, err := closed(record, commitShape.required, commitShape.optional, "QueueCommit", "ledger_invalid"); err != nil {
 		return "", nil, err
 	}
 	id, err := identity(record["id"], "commit ID")

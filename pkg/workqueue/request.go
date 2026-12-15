@@ -23,24 +23,42 @@ var (
 	ReleaseReasons           = []string{"launch_failed", "worker_terminated", "run_terminal", "run_missing", "operator"}
 )
 
+// requestKind lists the operation kinds a request may carry and its closed
+// parameter fields, all required.
 type requestKind struct {
 	operations []string
 	parameters []string
 }
 
-var requestKinds = map[string]requestKind{
-	"submit":        {[]string{"Work"}, []string{"work_ids"}},
-	"dispatch_next": {[]string{"Observation", "Claim"}, []string{"pool", "max_claims", "max_dispatches", "concurrency", "profiles"}},
-	"launch":        {[]string{"Dispatch", "Release", "WorkCancellation"}, []string{"dispatch_id"}},
-	"bind":          {[]string{"Bound"}, []string{"dispatch_id"}},
-	// A finish may admit one continuation Work right after each paired Completion.
-	"finish":       {[]string{"Completion", "ClaimCancellation", "WorkCancellation", "Work"}, []string{"dispatch_id"}},
-	"release":      {[]string{"Release", "WorkCancellation"}, []string{"dispatch_id", "reason"}},
-	"cancel_work":  {[]string{"WorkCancellation"}, []string{"work_ids", "reason"}},
-	"checkpoint":   {[]string{"Checkpoint"}, []string{"prior_tip"}},
-	"tracker_link": {[]string{"TrackerLink", "TrackerUpdate", "WorkSteer"}, []string{"operations"}},
-	"migrate":      {[]string{"Work"}, []string{"work_ids"}},
+// parametersOf derives the parameter fields of a request kind; request
+// parameters have no optional fields.
+func parametersOf[T any]() []string {
+	required, optional := fieldsOf[T]()
+	if len(optional) != 0 {
+		panic("request parameters must not have optional fields")
+	}
+	return required
 }
+
+var requestKinds = map[string]requestKind{
+	"submit":        {[]string{"Work"}, parametersOf[WorkIDsParameters]()},
+	"dispatch_next": {[]string{"Observation", "Claim"}, parametersOf[DispatchParameters]()},
+	"launch":        {[]string{"Dispatch", "Release", "WorkCancellation"}, parametersOf[DispatchIDParameters]()},
+	"bind":          {[]string{"Bound"}, parametersOf[DispatchIDParameters]()},
+	// A finish may admit one continuation Work right after each paired Completion.
+	"finish":       {[]string{"Completion", "ClaimCancellation", "WorkCancellation", "Work"}, parametersOf[DispatchIDParameters]()},
+	"release":      {[]string{"Release", "WorkCancellation"}, parametersOf[ReleaseParameters]()},
+	"cancel_work":  {[]string{"WorkCancellation"}, parametersOf[CancelWorkParameters]()},
+	"checkpoint":   {[]string{"Checkpoint"}, parametersOf[CheckpointParameters]()},
+	"tracker_link": {[]string{"TrackerLink", "TrackerUpdate", "WorkSteer"}, parametersOf[TrackerLinkParameters]()},
+	"migrate":      {[]string{"Work"}, parametersOf[WorkIDsParameters]()},
+}
+
+var (
+	actorShape   = shapeOf[Actor]()
+	profileShape = shapeOf[DispatchProfile]()
+	requestShape = shapeOf[Request]()
+)
 
 var operationRoles = map[string][]string{
 	"Work":              {"producer", "dispatcher", "administrator", "worker"},
@@ -60,7 +78,7 @@ var operationRoles = map[string][]string{
 
 // validateActorValue validates a generic actor and returns it with its role.
 func validateActorValue(value any) (object, string, error) {
-	actor, err := closed(value, []string{"role", "repository"}, []string{"workflow", "run_id", "run_attempt"}, "actor", "request_invalid")
+	actor, err := closed(value, actorShape.required, actorShape.optional, "actor", "request_invalid")
 	if err != nil {
 		return nil, "", err
 	}
@@ -214,7 +232,7 @@ func validateDispatchNextParameters(parameters object, strict bool) error {
 		if _, err := identity(name, "worker profile"); err != nil {
 			return err
 		}
-		profile, err := closed(profiles[name], []string{"workflow"}, nil, "profile "+name, "request_invalid")
+		profile, err := closed(profiles[name], profileShape.required, profileShape.optional, "profile "+name, "request_invalid")
 		if err != nil {
 			return err
 		}
@@ -241,7 +259,7 @@ type requestRecord struct {
 }
 
 func validateRequestValue(value any, actor object) (requestRecord, error) {
-	request, err := closed(value, []string{"id", "kind", "parameters"}, nil, "request", "request_invalid")
+	request, err := closed(value, requestShape.required, requestShape.optional, "request", "request_invalid")
 	if err != nil {
 		return requestRecord{}, err
 	}
