@@ -526,7 +526,7 @@ func getCompileCmdOptions(cmd *cobra.Command) compileCmdOptions {
 	forceRefreshActionPins, _ := cmd.Flags().GetBool("force-refresh-action-pins")
 	workers, _ := cmd.Flags().GetInt("workers")
 	if workers == 0 {
-		workers = runtime.GOMAXPROCS(0)
+		workers = max(1, runtime.GOMAXPROCS(0))
 	}
 	forceRefreshContainerPins, _ := cmd.Flags().GetBool("force-refresh-container-pins")
 	allowActionRefs, _ := cmd.Flags().GetBool("allow-action-refs")

@@ -54,6 +54,9 @@ func (stage *compilePipelineStage) compileParallel(ctx context.Context, files []
 	start = time.Now()
 	changed := false
 	for i, file := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		outcome := &outcomes[i]
 		result := &outcome.result
 		switch {

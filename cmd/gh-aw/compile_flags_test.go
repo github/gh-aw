@@ -37,6 +37,14 @@ func TestCompileWorkersFlag(t *testing.T) {
 			t.Fatalf("%v: got %d workers, want %d", tc.args, got, tc.want)
 		}
 	}
+	badCmd := &cobra.Command{}
+	badCmd.Flags().Int("workers", 0, "")
+	if err := badCmd.ParseFlags([]string{"--workers=-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCompileCmd(badCmd, nil); err == nil || !strings.Contains(err.Error(), "--workers") {
+		t.Fatalf("expected --workers validation error, got %v", err)
+	}
 }
 
 func TestCompileCommandShortFlags(t *testing.T) {
