@@ -1808,34 +1808,42 @@
   .mnt-key .k-bad::before { border: 2px dashed #db6d28; background: color-mix(in srgb, #db6d28 12%, #0d1117); }
   .mnt-key .k-fix::before { border-color: #56d4dd; background: color-mix(in srgb, #56d4dd 16%, #0d1117); }
   /* --- gh cao: session data lake --- */
-  .lake-wrap { position: absolute; left: 110px; top: 300px; width: 1700px; height: 660px; opacity: 0; }
+  .lake .slide-head h2 { font-size: 76px; line-height: 1; }
+  .lake-msg { position: absolute; left: 110px; top: 318px; font: 600 30px/1.2 var(--sans); color: #b3f0f5; }
+  .lake-msg.in { animation: rise .5s cubic-bezier(.2,.9,.2,1) both; }
+  .lake.peak .lake-msg { color: #ffa657; }
+  .lake-wrap { position: absolute; left: 110px; top: 384px; width: 1700px; height: 540px; opacity: 0; }
   .active .lake-wrap { animation: rise .9s cubic-bezier(.2,.9,.2,1) both 300ms; }
   .lake-svg { width: 100%; height: 100%; overflow: visible; }
   .lake-svg text { text-anchor: middle; fill: #f0f6fc; font-family: var(--sans); }
-  .lake-rail { stroke: #30363d; stroke-width: 4; stroke-dasharray: 2 10; stroke-linecap: round; }
-  .lake-stage rect { fill: #0d1117e6; stroke: var(--c); stroke-width: 2.5; transition: fill .25s; }
-  .lake-stage.hot rect { fill: color-mix(in srgb, var(--c) 22%, #0d1117); }
-  .lake-t { font-size: 34px; font-weight: 700; }
-  .lake-t.sm { font-size: 28px; }
-  .lake-s { font-family: var(--mono); font-size: 19px; fill: #9198a1 !important; }
-  .lake-n { font-family: var(--mono); font-size: 22px; fill: #c9d1d9 !important; }
-  .lake-l { font-family: var(--mono); font-size: 18px; fill: #b3f0f5 !important; }
-  .lake-l.red { fill: #c9d1d9 !important; }
-  .lake-l.no { fill: #ffa657 !important; }
-  .lake-gen { font-family: var(--mono); font-size: 19px; font-weight: 600; fill: #56d4dd !important; }
-  .lake-part { fill: #161b22; stroke: #56d4dd66; stroke-width: 1.5; transition: fill .3s; }
-  .lake-part.on { fill: #1b9aaa66; }
-  .lake-part.new { fill: #56d4dd; }
-  .lake-q { font-family: var(--mono); font-size: 20px; font-weight: 600; fill: #f0f6fc !important; }
-  .lake-r { font-family: var(--mono); font-size: 19px; fill: #9198a1 !important; }
-  .lake-dot { fill: #b3f0f5; filter: drop-shadow(0 0 6px #56d4dd55); }
-  .lake-dot.red { fill: #8b949e; }
-  .lake-dot.drop { fill: #ffa657; }
-  .lake-store rect { fill: #0d1117e6; stroke: #9198a1; stroke-width: 2; stroke-dasharray: 8 6; }
-  .lake-wall { fill: none; stroke: #ffa657; stroke-width: 2.5; stroke-dasharray: 6 8; }
-  .lake-x { font-family: var(--mono); font-size: 21px; font-weight: 600; fill: #ffa657 !important; }
-  .lake-foot { position: absolute; left: 110px; bottom: 76px; display: flex; gap: 14px; }
-  .lake-foot span { padding: 10px 20px; border: 1px solid #3d444d; border-radius: 999px; font: 600 19px/1 var(--mono); color: #c9d1d9; background: #0d1117cc; }
+  .lake-zone { opacity: .22; transition: opacity .45s; }
+  .lake-zone.on { opacity: 1; }
+  .lake-zone > rect { fill: #0d1117e6; stroke: #3d444d; stroke-width: 2; }
+  .lake-zone.now > rect { stroke: #56d4dd; stroke-width: 2.5; }
+  .lake-zone.dash > rect { stroke: #9198a1; stroke-dasharray: 8 6; }
+  .lake-t { font-size: 32px; font-weight: 700; }
+  .lake-s { font-family: var(--mono); font-size: 18px; fill: #9198a1 !important; }
+  .lake-n { font-family: var(--mono); font-size: 20px; fill: #c9d1d9 !important; }
+  .lake-bar { fill: #56d4dd; }
+  .lake-slot { fill: #161b22; stroke: #56d4dd55; stroke-width: 1.5; }
+  .lake-slot.old { fill: #1b9aaa44; }
+  .lake-gl { font-family: var(--mono); font-size: 18px; fill: #9198a1 !important; }
+  .lake-gl.cur { fill: #56d4dd !important; font-weight: 600; }
+  .lake-ptr { font-family: var(--mono); font-size: 20px; font-weight: 600; fill: #56d4dd !important; }
+  .lake-dbar { fill: #30363d; }
+  .lake-dot circle { fill: #b3f0f5; }
+  .lake-dot text { font: 700 16px/1 var(--mono); fill: #0d1117 !important; dominant-baseline: central; }
+  .lake-dot.red circle { fill: #8b949e; }
+  .lake-dot.drop circle { fill: #ffa657; }
+  .lake-ghost { fill: none; stroke: #b3f0f5; stroke-width: 3; stroke-dasharray: 4 4; opacity: 0; }
+  .lake.peak .lake-ghost { opacity: 1; }
+  .lake-wall { stroke: #ffa657; stroke-width: 4; stroke-dasharray: 10 8; opacity: .22; transition: opacity .3s; }
+  .lake-x { font-family: var(--mono); font-size: 20px; font-weight: 600; fill: #ffa657 !important; opacity: 0; transition: opacity .3s; }
+  .lake-xm { font: 700 40px/1 var(--mono); fill: #ffa657 !important; dominant-baseline: central; opacity: 0; transition: opacity .3s; }
+  .lake.hit .lake-wall, .lake.hit .lake-x, .lake.hit .lake-xm { opacity: 1; }
+  .lake-foot { position: absolute; left: 110px; bottom: 54px; display: flex; gap: 14px; align-items: center; }
+  .lake-foot span { padding: 10px 20px; border: 1px solid #3d444d; border-radius: 999px; font: 600 18px/1 var(--mono); color: #c9d1d9; background: #0d1117cc; }
+  .lake-foot b { font: 700 18px/1 var(--mono); letter-spacing: .06em; color: #f0f6fc; border: 1px solid #9198a1; padding: 9px 14px; border-radius: 6px; }
   /* --- gh cao: ops data for agents --- */
   .oql .slide-head h2 { font-size: 76px; line-height: 1; }
   .oql-ask { position: absolute; left: 110px; top: 330px; width: 540px; display: flex; flex-direction: column; gap: 18px; transition: opacity .5s; }
@@ -26977,7 +26985,10 @@
     });
   }
 
-  // Session data lake: with explicit opt-in, each run's unified session (aw_session.jsonl) passes a redaction gate, is projected into typed events and lands in immutable Parquet partitions behind a generation pointer, queryable with DuckDB or ADX; the dashboard store stays separate
+  // Session data lake: an illustrative boundary map in four steps. Twelve runs each write one unified session
+  // (aw_session.jsonl); an opt-in gate drops repos that never opted in and redacts secrets; survivors land as a new
+  // immutable Parquet generation published by one pointer flip, while the old generation stays untouched; at the Peak a
+  // session tries to reach the dashboard store and stops at the wall: there is no automatic join (gh cao research prototype)
   {
     resetIndex();
     const NS = "http://www.w3.org/2000/svg";
@@ -26987,87 +26998,156 @@
       if (text != null) e.textContent = text;
       return e;
     };
-    const svg = s("svg", { class: "lake-svg", viewBox: "0 0 1700 660" });
-    const Y = 210,
-      X = [130, 480, 830, 1180, 1540];
-    const STAGES = [
-      ["Runs", "aw_session.jsonl", "#56d4dd"],
-      ["Gate", "opt-in · redact · scope", "#56d4dd"],
-      ["Project", "typed events · trace.tsp", "#56d4dd"],
-      ["Parquet", "immutable · Zstandard", "#56d4dd"],
-      ["Query", "DuckDB · ADX tables", "#56d4dd"],
-    ];
-    svg.append(s("line", { x1: X[0], y1: Y, x2: X[4], y2: Y, class: "lake-rail" }));
-    const boxes = STAGES.map(([t, sub, c], i) => {
-      const g = s("g", { class: "lake-stage", style: `--c:${c};--i:${i}` });
-      g.append(s("rect", { x: X[i] - 130, y: Y - 120, width: 260, height: 240, rx: 18 }), s("text", { x: X[i], y: Y - 70, class: "lake-t" }, t), s("text", { x: X[i], y: Y - 38, class: "lake-s" }, sub));
+    const DROP = [2, 7, 10],
+      RED = [1, 5, 9],
+      N = 12,
+      KEPT = N - DROP.length;
+    const svg = s("svg", { class: "lake-svg", viewBox: "0 0 1700 540", role: "img" });
+    const zone = (x, w, t, sub, extra = "") => {
+      const g = s("g", { class: `lake-zone ${extra}` });
+      g.append(s("rect", { x, y: 20, width: w, height: 450, rx: 20 }), s("text", { x: x + w / 2, y: 70, class: "lake-t" }, t), s("text", { x: x + w / 2, y: 102, class: "lake-s" }, sub));
       svg.append(g);
       return g;
-    });
-    const stat = X.map(x => {
-      const e = s("text", { x, y: Y + 160, class: "lake-n" }, "");
+    };
+    const zA = zone(20, 360, "Runs", "aw_session.jsonl each");
+    const zB = zone(450, 310, "Gate", "opt-in · redact");
+    zB.append(s("rect", { x: 528, y: 132, width: 16, height: 316, rx: 8, class: "lake-bar" }));
+    const zC = zone(830, 430, "Immutable generation", "Parquet · write once");
+    const slot = q => [1080 + (q % 3) * 48 + 20, 160 + Math.floor(q / 3) * 52 + 20];
+    for (let q = 0; q < 9; q++) {
+      zC.append(s("rect", { x: 870 + (q % 3) * 48, y: 160 + Math.floor(q / 3) * 52, width: 40, height: 40, rx: 6, class: "lake-slot old" }));
+      zC.append(s("rect", { x: 1080 + (q % 3) * 48, y: 160 + Math.floor(q / 3) * 52, width: 40, height: 40, rx: 6, class: "lake-slot" }));
+    }
+    const g42 = s("text", { x: 938, y: 340, class: "lake-gl" }, "gen 42 · sealed");
+    const g43 = s("text", { x: 1148, y: 340, class: "lake-gl" }, "gen 43");
+    const ptr = s("text", { x: 1045, y: 410, class: "lake-ptr" }, "");
+    zC.append(g42, g43, ptr);
+    const zD = zone(1400, 290, "Dashboards", "separate store", "dash");
+    [70, 120, 92].forEach((hh, i) => zD.append(s("rect", { x: 1480 + i * 50, y: 330 - hh, width: 32, height: hh, rx: 4, class: "lake-dbar" })));
+    zD.append(s("text", { x: 1545, y: 400, class: "lake-s" }, "minimized run"), s("text", { x: 1545, y: 426, class: "lake-s" }, "records only"));
+    const wall = s("line", { x1: 1330, y1: 20, x2: 1330, y2: 470, class: "lake-wall" });
+    const xm = s("text", { x: 1330, y: 245, class: "lake-xm" }, "✕");
+    const xl = s("text", { x: 1330, y: 510, class: "lake-x" }, "no automatic join");
+    const ghost = s("circle", { r: 18, cx: 1240, cy: 245, class: "lake-ghost" });
+    svg.append(wall, ghost, xm, xl);
+    const cnt = [200, 605, 1045].map(x => {
+      const e = s("text", { x, y: 510, class: "lake-n" }, "");
       svg.append(e);
       return e;
     });
-    // live detail lines inside the Runs, Gate and Project boxes
-    const live = [0, 1, 2].map(i => {
-      const e = s("text", { x: X[i], y: Y + 62, class: "lake-l" }, "");
-      svg.append(e);
-      return e;
-    });
-    const RUNS = ["issue-triage", "ci-doctor", "daily-report", "repo-assist", "docs-sync", "pr-review"];
-    const EVENTS = ["turn · tool_call · tokens", "tool_call · denial · turn", "turn · tokens · model"];
-    // Parquet partitions: a 4x2 shelf of blocks inside the Parquet box
-    const parts = [];
-    for (let r = 0; r < 2; r++)
-      for (let c = 0; c < 4; c++) {
-        const b = s("rect", { x: X[3] - 96 + c * 50, y: Y + 6 + r * 34, width: 42, height: 26, rx: 4, class: "lake-part" });
-        svg.append(b);
-        parts.push(b);
-      }
-    const gen = s("text", { x: X[3], y: Y + 98, class: "lake-gen" }, "");
-    svg.append(gen);
-    const QUERIES = ["p95 tokens by engine", "tool calls per run", "denied tools by repo", "turns by workflow"];
-    const qline = s("text", { x: X[4], y: Y + 30, class: "lake-q" }, "");
-    const qres = s("text", { x: X[4], y: Y + 66, class: "lake-r" }, "");
-    svg.append(qline, qres);
-    // The dashboard store: a separate, minimized operational database with no automatic join to the lake
-    const store = s("g", { class: "lake-store" });
-    store.append(
-      s("rect", { x: 580, y: 500, width: 500, height: 120, rx: 18 }),
-      s("text", { x: 830, y: 548, class: "lake-t sm" }, "Dashboard store · PostgreSQL"),
-      s("text", { x: 830, y: 584, class: "lake-s" }, "minimized campaign and run records"),
-      s("path", { d: `M1080 560 H${X[4]} V${Y + 120}`, class: "lake-wall" }),
-      s("text", { x: 1320, y: 546, class: "lake-x" }, "✕ no automatic join")
-    );
-    svg.append(store);
-    const dots = s("g", {});
-    svg.append(dots);
+    const dots = [];
+    for (let i = 0; i < N; i++) {
+      const g = s("g", { class: "lake-dot" }),
+        mk = s("text", { x: 0, y: 0 }, "");
+      g.append(s("circle", { r: 16, cx: 0, cy: 0 }), mk);
+      svg.append(g);
+      const d = DROP.indexOf(i),
+        q = i - DROP.filter(j => j < i).length;
+      dots.push({ g, mk, i, drop: d >= 0, red: RED.includes(i), d, q, x: 0, y: 0, from: [0, 0], set: false });
+    }
+    const pos = (p, k) => {
+      if (k === 0) return [110 + (p.i % 3) * 90, 170 + Math.floor(p.i / 3) * 80];
+      if (p.drop) return [486, 200 + p.d * 90];
+      if (k === 1) return [690, 152 + p.q * 36];
+      return slot(p.q);
+    };
+    const look = (p, k) => {
+      const cls = k >= 1 && p.drop ? "drop" : k >= 1 && p.red ? "red" : "";
+      p.g.setAttribute("class", `lake-dot ${cls}`);
+      p.mk.textContent = cls === "drop" ? "✕" : cls === "red" ? "▒" : "";
+    };
+    const place = (p, x, y) => {
+      p.x = x;
+      p.y = y;
+      p.g.setAttribute("transform", `translate(${x} ${y})`);
+    };
+    const MSG = [
+      "Every run writes one session file, and none leaves by default",
+      "Only opted-in repos pass the gate, and secrets are redacted on the way",
+      "Survivors land as a new immutable generation, published by one pointer flip",
+      "Sessions land redacted and immutable, walled off from the dashboards",
+    ];
+    const ARIA = [
+      "Illustrative: 12 runs, each with one session file, none collected yet.",
+      "Illustrative: the gate drops 3 sessions from repos that did not opt in and redacts secrets in 3 more; 9 pass.",
+      "Illustrative: the 9 sessions become generation 43, a new immutable Parquet generation; the pointer flips from 42 to 43 and generation 42 is untouched.",
+      "Illustrative: a session heading for the dashboard store stops at the wall; there is no automatic join between the lake and the dashboard store.",
+    ];
+    const CNT = [
+      ["12 session files", "", ""],
+      ["12 session files", "3 dropped · 3 redacted", ""],
+      ["12 session files", "3 dropped · 3 redacted", "9 sessions · gen 43"],
+      ["12 session files", "3 dropped · 3 redacted", "9 sessions · gen 43"],
+    ];
+    const LAST = 3;
+    const msg = h("div", { class: "lake-msg" }, "");
     const el = h(
       "section",
       { class: "slide lake", "--lg": "#56d4dd" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · every run, one queryable history"), h("h2", {}, letters("Session "), letters("data lake", "l-grad"))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · research prototype · session data lake"), h("h2", {}, letters("Sessions land redacted and immutable, "), h("br"), letters("walled off from the dashboards", "l-grad"))),
+      msg,
       h("div", { class: "lake-wrap" }, svg),
-      h("div", { class: "lake-foot" }, h("span", {}, "private"), h("span", {}, "default off"), h("span", {}, "separately approved"), h("span", {}, "atomic generation pointer"))
+      h("div", { class: "lake-foot" }, h("b", {}, "ILLUSTRATIVE"), h("span", {}, "12 simulated runs · synthetic counts"), h("span", {}, "capture default off"), h("span", {}, "separately approved"))
     );
     const ease = aw.ease;
-    const lerp = (a, b, u) => a + (b - a) * ease(Math.min(1, Math.max(0, u)));
-    let t0 = 0,
-      last = 0,
-      next = 0,
-      packs = [],
-      n = { runs: 0, red: 0, drop: 0, ev: 0, ses: 0, part: 0, g: 41, q: 0 },
-      nextQ = 0,
-      flash = {};
-    const glow = (i, t) => (flash[i] = t);
-    const write = () => {
-      stat[0].textContent = `${n.runs} sessions`;
-      stat[1].textContent = `${n.red} redacted · ${n.drop} out of scope`;
-      stat[2].textContent = `${n.ev.toLocaleString("en-US")} events`;
-      stat[3].textContent = `${n.part} partition${n.part === 1 ? "" : "s"}`;
-      gen.textContent = `generation → ${n.g}`;
+    let step = 0,
+      t1 = null,
+      busy = false;
+    const frame = u => {
+      let pending = false;
+      dots.forEach((p, n) => {
+        const [tx, ty] = pos(p, Math.min(step, 2)),
+          v = Math.min(1, Math.max(0, (u - n * 70) / 900)),
+          e = ease(v);
+        if (v < 1) pending = true;
+        place(p, p.from[0] + (tx - p.from[0]) * e, p.from[1] + (ty - p.from[1]) * e);
+        look(p, v >= 0.6 ? step : step - 1);
+      });
+      const live = step === 2 && pending;
+      ptr.textContent = step < 2 ? "readers → gen 42" : live ? "writing gen 43…" : "readers → gen 43";
+      g43.textContent = step < 2 ? "gen 43" : live ? "gen 43 · writing" : "gen 43 · sealed";
+      g42.setAttribute("class", `lake-gl${step < 2 || live ? " cur" : ""}`);
+      g43.setAttribute("class", `lake-gl${step >= 2 && !live ? " cur" : ""}`);
+      if (step === LAST) {
+        const w = Math.min(1, u / 1400),
+          x = w < 0.55 ? 1240 + 66 * ease(w / 0.55) : 1306 - 36 * ease((w - 0.55) / 0.45);
+        ghost.setAttribute("cx", x);
+        el.classList.toggle("hit", w >= 0.5);
+        if (w < 1) pending = true;
+      } else el.classList.remove("hit");
+      return pending;
+    };
+    const show = (k, instant) => {
+      step = Math.max(0, Math.min(LAST, k));
+      const inst = !!instant || CracktroDeck.reducedMotion();
+      dots.forEach(p => {
+        if (inst || !p.set) {
+          p.set = true;
+          p.from = pos(p, Math.min(step, 2));
+        } else p.from = [p.x, p.y];
+      });
+      [zA, zB, zC].forEach((z, i) => {
+        z.classList.toggle("on", step >= i);
+        z.classList.toggle("now", step === i);
+      });
+      zD.classList.toggle("on", step === LAST);
+      el.classList.toggle("peak", step === LAST);
+      cnt.forEach((c, i) => (c.textContent = CNT[step][i]));
+      svg.setAttribute("aria-label", ARIA[step]);
+      msg.textContent = MSG[step];
+      msg.classList.remove("in");
+      if (!inst) {
+        void msg.offsetWidth;
+        msg.classList.add("in");
+      }
+      t1 = null;
+      busy = frame(inst ? Infinity : 0);
+      if (inst) return;
+      if (step === LAST) sfx.notify(false);
+      else if (step) sfx.pop(step * 2);
     };
     slides.push({
+      id: "session-data-lake",
       group: "cao",
       evidence: {
         kind: "markdown",
@@ -27088,101 +27168,34 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521",
       },
       notes:
-        "What: An illustrative, simulated flow with synthetic counts; gh cao is a research prototype. Each gh-aw run writes one session file of prompts, tool calls and tokens. Capture is off by default and separately approved. A gate drops out-of-scope repositories and redacts sensitive fields; the rest becomes immutable Parquet partitions, published atomically so readers see complete snapshots.\nWhy: Fleet questions need session detail, but sessions are sensitive, so collection is opt-in and minimized. The dashboard's PostgreSQL store stays separate, with no automatic join.\nWhen: Consider it when aggregate metrics can't explain agent behaviour.",
-      enter() {
-        t0 = 0;
-        packs.forEach(p => p.els.forEach(e => e.remove()));
-        packs = [];
-        n = { runs: 0, red: 0, drop: 0, ev: 0, ses: 0, part: 0, g: 41, q: 0 };
-        parts.forEach(b => b.classList.remove("on", "new"));
-        qline.textContent = qres.textContent = "";
-        live.forEach(l => (l.textContent = ""));
-        flash = {};
-        write();
+        "What: An illustrative, simulated flow with synthetic counts; gh cao is a research prototype. Each gh-aw run writes one unified session file of prompts, tool calls and tokens. Capture is off by default and separately approved. A gate drops repositories that never opted in and redacts secrets; the rest land as a new immutable Parquet generation, published by one pointer flip so readers only ever see complete snapshots. The Peak is the wall: the dashboard store stays separate, with no automatic join.\nWhy: Fleet questions need session detail, but sessions are sensitive, so collection is opt-in, minimized and kept apart from everyday dashboards.\nWhen: Consider it when aggregate metrics can't explain agent behaviour.",
+      enter(dir) {
+        dots.forEach(p => (p.set = false));
+        show(dir < 0 ? LAST : 0, true);
+      },
+      steps: () => [step, LAST],
+      still() {
+        dots.forEach(p => (p.set = false));
+        show(LAST, true);
+      },
+      onNext() {
+        if (busy) {
+          busy = frame(Infinity);
+          return true;
+        }
+        if (step >= LAST) return false;
+        show(step + 1);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1, true);
+        return true;
       },
       tick(t) {
-        if (!t0) ((t0 = last = t), (next = t + 400), (nextQ = t + 4200));
-        last = t;
-        if (t >= next) {
-          next = t + 520 + Math.random() * 260;
-          const red = Math.random() < 0.35,
-            drop = !red && Math.random() < 0.14;
-          const els = [0, 1, 2].map(k => {
-            const c = s("circle", { r: k ? 7 : 11, class: "lake-dot", style: k ? "opacity:0" : "" });
-            dots.append(c);
-            return c;
-          });
-          packs.push({ t0: t, red, drop, els, done: false, y: Y + (Math.random() * 30 - 15) });
-          n.runs++;
-          live[0].textContent = `${RUNS[n.runs % RUNS.length]} · run ${1200 + n.runs}`;
-          glow(0, t);
-          sfx.key(0.5);
-        }
-        for (const p of packs) {
-          const a = t - p.t0;
-          const [d0, d1, d2] = p.els;
-          let x;
-          if (a < 900) x = lerp(X[0], X[1], a / 900);
-          else if (a < 1300) {
-            x = X[1];
-            if (!p.gated && a >= 1050) {
-              p.gated = true;
-              glow(1, t);
-              if (p.red) (n.red++, d0.classList.add("red"));
-              if (p.drop) (n.drop++, d0.classList.add("drop"));
-              live[1].textContent = p.drop ? "✕ repo not opted in" : p.red ? "▒ secrets redacted" : "✓ in scope";
-              live[1].setAttribute("class", `lake-l${p.drop ? " no" : p.red ? " red" : ""}`);
-            }
-          } else if (p.drop) {
-            x = X[1];
-            d0.style.opacity = String(Math.max(0, 1 - (a - 1300) / 400));
-            if (a > 1700) p.done = true;
-          } else if (a < 2100) x = lerp(X[1], X[2], (a - 1300) / 800);
-          else if (a < 2400) {
-            x = X[2];
-            if (!p.split && a >= 2250) {
-              p.split = true;
-              glow(2, t);
-              n.ev += 40 + ((Math.random() * 80) | 0);
-              live[2].textContent = EVENTS[n.ev % EVENTS.length];
-              [d1, d2].forEach(d => (d.style.opacity = "1"));
-              d0.setAttribute("r", 7);
-            }
-          } else if (a < 3200) x = lerp(X[2], X[3], (a - 2400) / 800);
-          else {
-            x = X[3];
-            p.done = true;
-            n.ses++;
-            glow(3, t);
-            if (n.ses % 3 === 0) {
-              const b = parts[n.part % parts.length];
-              if (n.part && n.part % parts.length === 0) parts.forEach(q => q.classList.remove("on"));
-              parts.forEach(q => q.classList.remove("new"));
-              b.classList.add("on", "new");
-              n.part++;
-              n.g++;
-              sfx.pop(n.part);
-            }
-          }
-          const spread = p.split ? Math.min(1, (a - 2250) / 300) * 26 : 0;
-          [d0, d1, d2].forEach((d, k) => {
-            d.setAttribute("cx", x - (k ? 14 * k : 0) * (p.split ? 1 : 0));
-            d.setAttribute("cy", p.y + (k === 1 ? -spread : k === 2 ? spread : 0));
-          });
-        }
-        packs = packs.filter(p => {
-          if (p.done) p.els.forEach(e => e.remove());
-          return !p.done;
-        });
-        if (t >= nextQ && n.part) {
-          nextQ = t + 3400;
-          qline.textContent = QUERIES[n.q++ % QUERIES.length];
-          qres.textContent = `→ ${(n.ses * 37 + 214).toLocaleString("en-US")} rows · gen ${n.g}`;
-          glow(4, t);
-          sfx.notify(false);
-        }
-        boxes.forEach((b, i) => b.classList.toggle("hot", t - (flash[i] || -1e9) < 260));
-        write();
+        if (!busy) return;
+        if (t1 === null) t1 = t;
+        busy = frame(t - t1);
       },
       el,
     });

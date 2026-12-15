@@ -129,7 +129,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "centralized-campaigns":["2fb364d8",44.344],
   "dispatcher-and-worker":["d66ebefc",25.016],
   "aw-maintenance":["93b0d012",30.61],
-  "session-data-lake":["7e71d90b",17.257],
+  "session-data-lake":["fbf107eb",38.781],
   "ops-data-for-agents":["769c8d34",26.921],
   "aw-factory":["3eed4aa1",14.706],
   "first-commit-to-ga":["15202ff4",18.227],

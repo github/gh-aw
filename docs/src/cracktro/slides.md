@@ -4438,7 +4438,7 @@ rubric: 1
 ranked: 2026-12-15
 fix: One in N unit chart / lockstep dashboard: promote the visible accent subtitle to the heading and trim each loop card to name + delta so the 40/40 grid is the Peak; title "Four loops bring all 40 drifted repos back to healthy".
 
-### Session data lake {#session-data-lake}
+### Sessions land redacted and immutable, walled off from the dashboards {#session-data-lake}
 
 #### Notes
 
@@ -4446,18 +4446,30 @@ illustrative
 
 #### Summary
 
-Research prototype: with opt-in, redacted run sessions land in an immutable, queryable data lake kept separate from the dashboard store.
+Research prototype: run sessions are collected only from repositories that opt in, pass a redaction gate, and land as a new immutable generation published by one pointer flip, with no automatic join to the separate dashboard store.
 
 #### Keywords
 
-data lake, sessions, redaction, analytics, storage, show evidence
+data lake, sessions, aw_session.jsonl, opt-in, redaction, secrets, immutable, Parquet, generation pointer, privacy, boundary, dashboard store, no automatic join, research prototype, show evidence
 
 #### Captions
 
-- Where do run sessions go after the run? Here's a research prototype that answers that.
-- With opt-in, redacted run sessions land in an immutable, queryable data lake.
-- Is that the same place the dashboards use?
-- No, it is kept separate from the dashboard store by design.
+- In this illustrative research prototype, twelve runs each write one session file. Does all of that get collected?
+- No, capture is off by default. Repositories that never opted in are dropped at the gate, and secrets are redacted on the way through.
+- So what happens to the nine sessions that pass?
+- They land as a new immutable generation. One pointer flip publishes it, so readers never see half a write, and the old generation stays untouched.
+- Can the dashboards just join against that detail?
+- No, that's the wall. The dashboard store keeps only minimized run records, with no automatic join to the session lake.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: reveal
+techniques: flow-diagram
+composition: single
+animation: progressive-reveal
+devices: highlight, direct-labels, annotation, evidence-drill
 
 #### Rank
 
