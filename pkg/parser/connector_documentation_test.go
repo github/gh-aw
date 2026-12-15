@@ -74,10 +74,11 @@ func TestConnectorDocumentationRemovedBeforeInputSubstitution(t *testing.T) {
 					inputs:   map[string]any{"payload": payload},
 				}, nil)
 				require.NoError(t, err)
-				require.NotContains(t, acc.markdownBuilder.String(), "ESCAPED")
-				require.NotContains(t, acc.markdownBuilder.String(), "hidden instructions")
-				require.Empty(t, acc.markdownBuilder.String(), "documentation-only inputs must not cause compile-time inlining")
-				require.Len(t, acc.importPaths, 1)
+				result := acc.toImportsResult(nil)
+				require.NotContains(t, result.MergedMarkdown, "ESCAPED")
+				require.NotContains(t, result.MergedMarkdown, "hidden instructions")
+				require.Empty(t, result.MergedMarkdown, "documentation-only inputs must not cause compile-time inlining")
+				require.Len(t, result.ImportPaths, 1)
 			})
 		}
 	}
