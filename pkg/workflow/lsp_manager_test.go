@@ -303,7 +303,7 @@ func TestLSPManagerRuntimeRequirements_MultipleRuntimes(t *testing.T) {
 func TestDetectRuntimeRequirements_LSPServers(t *testing.T) {
 	// DetectRuntimeRequirements should pick up runtime requirements from LSP config.
 	data := &WorkflowData{
-		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
+		Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"go": {Command: "gopls", FileExtensions: map[string]string{".go": "go"}},
 		}}},
 	}

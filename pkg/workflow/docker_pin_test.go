@@ -199,7 +199,7 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 }
 
 func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
-	workflowData := &WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{StructuralDiffs: true}}}
+	workflowData := &WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: true}}}
 
 	images := collectDockerImages(map[string]any{}, workflowData, ActionModeRelease)
 

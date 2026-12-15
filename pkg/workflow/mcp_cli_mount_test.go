@@ -107,8 +107,7 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			name: "LSP MCP is included in explicit CLI proxy selection",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
-				Tools:        &Tools{CLIProxy: true},
-				Slices: FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{
+				Tools: &Tools{CLIProxy: true, LSP: lsp.Resolved{MCPExtensions: map[string]string{
 					".ts": "typescript",
 				}}},
 			},
@@ -165,12 +164,12 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 func TestLSPMCPAddsRestrictedBashGrant(t *testing.T) {
 	data := &WorkflowData{
 		EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
-		Slices:       FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 		Tools: NewTools(map[string]any{
 			"bash":      []any{"echo"},
 			"cli-proxy": true,
 		}),
 	}
+	data.Tools.LSP = lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}
 
 	got := withMountedCLIShellCommandsInRestrictedBash(data)
 
