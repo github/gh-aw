@@ -88,7 +88,7 @@ func getMCPCLIServerNames(input engineInput) []string { //nolint:largefunc // Ex
 	if data.engineDefinition != nil && data.engineDefinition.Behaviors != nil {
 		capabilities = data.engineDefinition.Behaviors.Capabilities.ToRuntimeCapabilities()
 	} else if engineID := ResolveEngineID(data); engineID != "" {
-		engine, err := data.runtimeRegistry().GetEngine(engineID)
+		engine, err := builtinRegistry().GetEngine(engineID)
 		if err != nil {
 			mcpCLIMountLog.Printf("Cannot resolve CLI mount capabilities for engine %q: %v", engineID, err)
 		} else {
