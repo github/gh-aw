@@ -188,7 +188,7 @@ engine:
     auth: {secret: CODEX_API_KEY}
 ---
 `)
-	writePackageTestFile(t, dir, "shared/common.md", "---\nfeatures:\n  gh-aw-detection: true\n---\nShared instructions.\n")
+	writePackageTestFile(t, dir, "shared/common.md", "---\ntools:\n  bash: [echo]\n---\nShared instructions.\n")
 	writePackageTestFile(t, dir, "d-expire.md", copilot+`safe-outputs:
   create-issue:
     expires: 2d
@@ -234,14 +234,17 @@ Create an issue.
 			require.NoError(t, json.Unmarshal([]byte(stdout), &results))
 			require.Len(t, results, 4)
 			for line := range strings.Lines(stderr) {
-				if strings.Contains(line, "Action pin mapping applied:") {
-					out.buffered = append(out.buffered, line)
-				} else {
+				// The purge notice is printed directly, unlike the worker's
+				// pin mappings and multiline safe-update diagnostics.
+				if strings.Contains(line, "Removed orphaned lock file:") {
 					out.direct = append(out.direct, line)
+				} else {
+					out.buffered = append(out.buffered, line)
 				}
 			}
 			slices.Sort(out.direct)
-			require.GreaterOrEqual(t, len(out.buffered), 2, stderr)
+			require.GreaterOrEqual(t, strings.Count(stderr, "Action pin mapping applied:"), 2, stderr)
+			require.Contains(t, stderr, "safe update mode detected unapproved changes")
 			paths, err := filepath.Glob(filepath.Join(dir, "*.yml"))
 			require.NoError(t, err)
 			out.files = make(map[string]string)
