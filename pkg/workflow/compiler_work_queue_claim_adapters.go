@@ -99,14 +99,19 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 }
 
 func (c *Compiler) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, job *Job, implementation map[string]any) ([]string, error) {
-	configuration, staged, err := workQueuePreparedAuthorizationConfig(data, name)
-	if err != nil {
-		return nil, err
-	}
 	if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
 		job.Env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
 	}
-	job.Env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprintf("%q", fmt.Sprint(authorizationStagedValue(staged)))
+	configuration, staged, err := workQueuePreparedAuthorizationConfig(data, name)
+	if err != nil {
+		if name == "raw_steps" && len(data.SafeOutputs.Steps) > 0 && data.SafeOutputs.AuthorizationRequirements[name] == nil {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if staged != nil || data.SafeOutputs.AuthorizationRequirements[name] != nil {
+		job.Env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprintf("%q", fmt.Sprint(authorizationStagedValue(staged)))
+	}
 	if data.SafeOutputs.AuthorizationRequirements[name] == nil {
 		return nil, nil
 	}
