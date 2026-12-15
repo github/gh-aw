@@ -76,6 +76,8 @@ For a staged `add-comment`, the entry shows the target, not the comment text:
 
 To review the proposed comment, download the `agent` artifact and open `agent_output.json`. See [Artifacts](/gh-aw/reference/artifacts/). Standard staged entries use the same status labels as live results, so `Success` in a staged run does not mean a write happened.
 
+With detection enabled, a read-only top-level custom job can declare `needs: [agent, detection]` and download the `agent` artifact to inspect `agent_output.json`. Do not try to access this file from `post-steps`; keep the detection dependency so the review job remains behind the detection gate. Do not publish raw artifact contents to logs or summaries. See the [Custom Jobs guidance](/gh-aw/reference/steps-jobs/#custom-jobs-jobs).
+
 ## Supported Output Types
 
 All built-in safe output types support staged mode:
