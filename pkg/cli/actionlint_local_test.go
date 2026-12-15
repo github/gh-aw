@@ -51,9 +51,9 @@ exit "$ACTIONLINT_TEST_EXIT"
 	t.Setenv("ACTIONLINT_TEST_ARGS", argsPath)
 	root, err := gitutil.FindGitRoot()
 	require.NoError(t, err)
-	originalVersion, originalStats := actionlintVersion, actionlintStats
-	actionlintVersion, actionlintStats = "", nil
-	t.Cleanup(func() { actionlintVersion, actionlintStats = originalVersion, originalStats })
+	originalVersion := actionlintVersion
+	actionlintVersion = ""
+	t.Cleanup(func() { actionlintVersion = originalVersion })
 	files := []string{filepath.Join(dir, "test space.lock.yml")}
 	require.NoError(t, os.WriteFile(files[0], []byte("on: push\njobs: {}\n"), 0o600))
 	relPath, err := filepath.Rel(root, files[0])
@@ -76,9 +76,9 @@ exit "$ACTIONLINT_TEST_EXIT"
 			var runErr error
 			output := testutil.CaptureStderr(t, func() {
 				if tt.defaultIntegrations {
-					runErr = runActionlintOnFiles(context.Background(), files, true, true)
+					runErr = runActionlintOnFiles(context.Background(), files, true, true, nil)
 				} else {
-					runErr = runActionlintOnFilesWithOptions(context.Background(), files, true, true, actionlintRunOptions{})
+					runErr = runActionlintOnFilesWithOptions(context.Background(), files, true, true, nil, actionlintRunOptions{})
 				}
 			})
 			if tt.wantErr == "" {
@@ -109,6 +109,40 @@ exit "$ACTIONLINT_TEST_EXIT"
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	runErr := runActionlintOnFilesWithOptions(ctx, files, false, true, actionlintRunOptions{})
+	runErr := runActionlintOnFilesWithOptions(ctx, files, false, true, nil, actionlintRunOptions{})
 	require.ErrorContains(t, runErr, "actionlint was canceled")
+
+	t.Run("operation summaries stay independent", func(t *testing.T) {
+		ctx := context.Background()
+		first, second := newActionlintStats(), newActionlintStats()
+		scan := func(stats *ActionlintStats, kind string) {
+			t.Helper()
+			t.Setenv("ACTIONLINT_TEST_EXIT", "1")
+			t.Setenv("ACTIONLINT_TEST_OUTPUT", fmt.Sprintf(`[{"message":"finding","kind":%q,"filepath":%q,"line":1,"column":1}]`, kind, relPath))
+			require.ErrorContains(t, runActionlintBatch(ctx, files, false, true, stats), "strict mode: actionlint found 1 errors")
+		}
+		scan(first, "syntax-check")
+		scan(second, "runner-label")
+		t.Setenv("ACTIONLINT_TEST_EXIT", "0")
+		t.Setenv("ACTIONLINT_TEST_OUTPUT", "[]")
+		require.NoError(t, RunActionlintOnFiles(ctx, files, false, true))
+		scan(first, "syntax-check")
+		t.Setenv("ACTIONLINT_TEST_EXIT", "2")
+		t.Setenv("ACTIONLINT_TEST_OUTPUT", "")
+		require.ErrorContains(t, runActionlintBatch(ctx, files, false, true, second), "actionlint failed with exit code 2")
+
+		firstSummary := testutil.CaptureStderr(t, func() { displayActionlintSummary(first) })
+		assert.Contains(t, firstSummary, "Checked 2 workflow(s)")
+		assert.Contains(t, firstSummary, "Found 2 issue(s)")
+		assert.Contains(t, firstSummary, "syntax-check: 2")
+		assert.NotContains(t, firstSummary, "runner-label")
+		assert.NotContains(t, firstSummary, "tooling errors")
+
+		secondSummary := testutil.CaptureStderr(t, func() { displayActionlintSummary(second) })
+		assert.Contains(t, secondSummary, "Checked 1 workflow(s)")
+		assert.Contains(t, secondSummary, "Found 1 issue(s)")
+		assert.Contains(t, secondSummary, "runner-label: 1")
+		assert.Contains(t, secondSummary, "1 actionlint invocation(s) also failed with tooling errors")
+		assert.NotContains(t, secondSummary, "syntax-check")
+	})
 }

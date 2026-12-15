@@ -196,7 +196,7 @@ func outputResults(
 
 	// Display actionlint summary if enabled
 	if config.Actionlint && !config.NoEmit && !config.JSONOutput {
-		displayActionlintSummary()
+		displayActionlintSummary(config.actionlintStats)
 	}
 
 	return nil

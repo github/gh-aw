@@ -103,7 +103,7 @@ func validateCompiledWorkflow(ctx context.Context, compiler *workflow.Compiler, 
 	// Run actionlint on the generated lock file if requested
 	// Note: For batch processing, use RunActionlintOnFiles instead
 	if opts.RunActionlintPerFile {
-		if err := runActionlintOnFiles(ctx, []string{lockFile}, opts.Verbose, opts.Strict); err != nil {
+		if err := runActionlintOnFiles(ctx, []string{lockFile}, opts.Verbose, opts.Strict, nil); err != nil {
 			return fmt.Errorf("actionlint linter failed: %w", err)
 		}
 	}

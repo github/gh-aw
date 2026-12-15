@@ -86,7 +86,7 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 
 	// Initialize actionlint statistics if actionlint is enabled
 	if config.Actionlint && !config.NoEmit {
-		initActionlintStats()
+		config.actionlintStats = newActionlintStats()
 	}
 
 	// Warn or error when shellcheck is requested but not installed.

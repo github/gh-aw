@@ -46,15 +46,13 @@ func TestCrossRunSectionHeadings(t *testing.T) {
 }
 
 func TestActionlintSummarySectionAndList(t *testing.T) {
-	previous := actionlintStats
-	t.Cleanup(func() { actionlintStats = previous })
-	actionlintStats = &ActionlintStats{
+	stats := &ActionlintStats{
 		TotalWorkflows: 1,
 		TotalErrors:    2,
 		ErrorsByKind:   map[string]int{"syntax": 2},
 	}
 	_, stderr := captureOutput(t, func() error {
-		displayActionlintSummary()
+		displayActionlintSummary(stats)
 		return nil
 	})
 	lines := strings.Split(stderr, "\n")
