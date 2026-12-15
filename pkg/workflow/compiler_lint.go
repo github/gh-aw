@@ -41,7 +41,7 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 		}
 		input.CommitVerifier = nil
 	}
-	diagnostics, err := runner.Run(c.ctx, input)
+	diagnostics, err := runner.Run(c.requestContext(), input)
 	var failures []error
 	if err != nil {
 		failures = append(failures, fmt.Errorf("workflow lint analysis failed: %w", err))
@@ -69,7 +69,7 @@ func (c *Compiler) deferCommitReachabilityLint(runner *workflowlint.Runner, inpu
 	if err != nil {
 		return fmt.Errorf("configure ordered commit reachability lint: %w", err)
 	}
-	ctx := c.ctx
+	ctx := c.requestContext()
 	// Only accepted workflows may advance the shared reachability circuit breaker.
 	input = workflowlint.Input{
 		Workflow: input.Workflow, Document: input.Document, SourcePath: input.SourcePath, CommitVerifier: input.CommitVerifier,
@@ -113,7 +113,7 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 	if c.actionAdvisories == nil {
 		return nil
 	}
-	index, err := c.actionAdvisories.index(c.ctx, c.GetSharedActionCache(), content)
+	index, err := c.actionAdvisories.index(c.requestContext(), c.GetSharedActionCache(), content)
 	if err == nil {
 		return index
 	}
@@ -192,7 +192,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
-	host := GitHubCLIHost()
+	host := requestGHHost(c.requestContext())
 	if !c.verifyAuthorization && !c.ghesArtifactCompat && (host == "" || host == "github.com") {
 		if resolver := c.GetSharedActionResolver(); resolver != nil {
 			input.CommitVerifier = resolver

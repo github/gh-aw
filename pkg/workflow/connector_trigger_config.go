@@ -145,7 +145,6 @@ func connectorTriggerConfigFailure(alias string, spec connectors.ConnectorSpec, 
 	}
 	connectorTriggerConfigLog.Printf("Trigger config rejected: alias=%s trigger=%s violations=%d", alias, name, len(violations))
 	payload := &ConnectorRemediationMetadata{
-		CompilerVersion: GetVersion(),
 		Connector: ConnectorRemediationConnector{
 			Alias: alias, ID: spec.ID, APIVersion: spec.APIVersion, Digest: digest,
 		},

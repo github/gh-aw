@@ -103,8 +103,10 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 		authoredConfig := *mainEngine.config
 		authoredConfig.ID = mainEngine.setting
 		data := &WorkflowData{
-			EngineConfig: &authoredConfig,
-			Model:        mainEngine.model,
+			EngineConfig:     &authoredConfig,
+			Model:            mainEngine.model,
+			engineCatalog:    c.engineCatalog,
+			engineDefinition: c.engineCatalog.Get(mainEngine.setting),
 			Slices: FeatureSlices{
 				ModelPolicy: modelpolicy.Resolved{Aliases: models},
 			},
@@ -150,7 +152,7 @@ func (c *Compiler) getEngineBaseEnvVarKeys(engineID string) map[string]struct {
 	if engineID == "" {
 		return nil
 	}
-	engine, err := c.engineRegistry.GetEngine(engineID)
+	engine, err := c.engineRegistry.GetEngine(c.engineRuntimeID(engineID))
 	if err != nil {
 		strictModeValidationLog.Printf("Could not look up engine '%s' for env-key allowlist: %v", engineID, err)
 		return nil

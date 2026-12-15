@@ -176,7 +176,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	writeFormattedYAML(yaml, "          GH_AW_INFO_VERSION: \"%s\"\n", version)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_AGENT_VERSION: \"%s\"\n", agentVersion)
 	// CLI version only for released builds
-	if IsReleasedVersion(c.version) {
+	if c.release {
 		writeFormattedYAML(yaml, "          GH_AW_INFO_CLI_VERSION: \"%s\"\n", c.version)
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_NAME: %q\n", data.Name)

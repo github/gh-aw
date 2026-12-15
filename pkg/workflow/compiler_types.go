@@ -42,13 +42,15 @@ type Compiler struct {
 	batchState
 	stringInput bool
 	workflowRun
+	compilerBuild
+	defaultGHHost            string
+	baseCatalog              *EngineCatalog  // Immutable registration snapshot shared by workers.
 	ctx                      context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
 	verbose                  bool
 	quiet                    bool // If true, suppress success messages (for interactive mode)
 	batchMode                bool // If true, aggregate repetitive notices across workflows
 	engineOverride           string
 	customOutput             string                   // If set, output will be written to this path instead of default location
-	version                  string                   // Version of the extension
 	skipValidation           bool                     // If true, skip schema validation
 	lint                     bool                     // Enable in-memory Actions/AW AST linting for CLI compilation
 	noEmit                   bool                     // If true, validate without generating lock files
@@ -123,13 +125,14 @@ type workflowRun struct {
 	compileState            compileState
 }
 
-func newWorkflowRun(parsed *EngineCatalog, offline bool) workflowRun {
+func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
 	if parsed == nil {
-		parsed = NewEngineCatalog(NewEngineRegistry())
+		parsed = c.baseCatalog.clone()
 	}
 	// Offline resolution belongs to the consuming host, not the parser.
 	catalog := *parsed
-	catalog.offline = offline
+	catalog.offline = c.verifyAuthorization
+	catalog.version = c.version
 	return workflowRun{
 		engineRegistry:   catalog.registry,
 		engineCatalog:    &catalog,

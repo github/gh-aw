@@ -115,7 +115,7 @@ func TestWatchAndCompileWorkflows(t *testing.T) {
 		testFile := filepath.Join(workflowsDir, "test.md")
 		os.WriteFile(testFile, []byte("# Test Workflow\n\nTest content"), 0644)
 
-		compiler := &workflow.Compiler{}
+		compiler := workflow.NewCompiler()
 
 		// Test that function can be set up (we'll use a context to cancel quickly)
 		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
@@ -150,7 +150,7 @@ func TestCompileAllWorkflowFiles(t *testing.T) {
 		workflowsDir := filepath.Join(tempDir, ".github/workflows")
 		os.MkdirAll(workflowsDir, 0755)
 
-		compiler := &workflow.Compiler{}
+		compiler := workflow.NewCompiler()
 
 		stats, err := compileAllWorkflowFiles(context.Background(), compiler, workflowsDir, true)
 		if err != nil {
@@ -257,7 +257,7 @@ func TestCompileAllWorkflowFiles(t *testing.T) {
 		// Use a malformed glob pattern that will cause filepath.Glob to error
 		invalidDir := "/tmp/gh-aw/[invalid"
 
-		compiler := &workflow.Compiler{}
+		compiler := workflow.NewCompiler()
 
 		_, err := compileAllWorkflowFiles(context.Background(), compiler, invalidDir, false)
 		if err == nil {

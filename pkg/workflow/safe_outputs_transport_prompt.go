@@ -26,7 +26,7 @@ func engineSupportsMCPToolCalls(catalog *EngineCatalog, data *WorkflowData) bool
 		}
 	}
 
-	engine, err := GetGlobalEngineRegistry().GetEngine(engineID)
+	engine, err := builtinRegistry().GetEngine(engineID)
 	if err != nil || engine == nil {
 		mcpToolCallsLog.Printf("Engine %q not found in catalog or registry; defaulting to MCP-capable", engineID)
 		return true
