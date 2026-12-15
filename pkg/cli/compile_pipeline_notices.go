@@ -12,22 +12,23 @@ import (
 	"github.com/github/gh-aw/pkg/workflow"
 )
 
-func (stage *compilePipelineStage) reportDirectoryNotices(report workflow.BatchReport) error {
+func (stage *compilePipelineStage) reportDirectoryNotices() (workflow.BatchReport, error) {
 	displayCentralizedSlashCommandRecommendation(stage.compiler, stage.workflows, stage.config.JSONOutput)
 	warnings, err := appendDuplicateWorkflowNameWarnings(stage.workflows, stage.resultIndexes, stage.results)
 	if err != nil {
-		return err
+		return workflow.BatchReport{}, err
 	}
 	if !stage.config.JSONOutput {
 		for _, warning := range warnings {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning.Message))
 		}
 	}
+	report := stage.compiler.BatchReport()
 	stage.stats.Warnings = report.WarningCount + len(warnings)
 	displayBatchCompilationNotices(report, stage.config)
 	displayScheduleWarnings(report, stage.config.JSONOutput)
 	displaySafeUpdateWarnings(report, stage.config.JSONOutput)
-	return nil
+	return report, nil
 }
 
 func writeMCPCompileProgress(progressPath string, results []ValidationResult) {

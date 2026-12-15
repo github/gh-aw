@@ -190,8 +190,8 @@ func (stage *compilePipelineStage) finishDirectory(ctx context.Context, gitRoot,
 		errorCount++
 	}
 
-	report := compiler.BatchReport()
-	if err := stage.reportDirectoryNotices(report); err != nil {
+	report, err := stage.reportDirectoryNotices()
+	if err != nil {
 		return workflowDataList, err
 	}
 
