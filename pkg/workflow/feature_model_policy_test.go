@@ -169,6 +169,16 @@ models: "invalid"
 	}
 }
 
+func TestModelPolicySlice_PolicyErrorPrecedesAdaptive(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nengine: copilot\nmodels: invalid\nmodel-routing:\n  adaptive: invalid\n---\nRun.\n"
+	compiler := NewCompiler()
+	path := filepath.Join(t.TempDir(), "workflow.md")
+	_, err := compiler.ResolveEffectiveEngineID(source, path)
+	require.NoError(t, err)
+	_, err = compiler.ParseWorkflowString(source, path)
+	require.ErrorContains(t, err, "models must be an object")
+}
+
 func TestModelPolicySlice_EmittedLockContainsNormalizedProviderPricing(t *testing.T) {
 	dir := t.TempDir()
 	sharedDir := filepath.Join(dir, "shared")

@@ -48,9 +48,7 @@ func (c *Compiler) applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowDat
 		result.Slices.Observability = data.Slices.Observability.DryRun()
 	}
 	result.Slices.ActivationFeedback = data.Slices.ActivationFeedback.DryRun()
-	// Budget overrides are suppressed, but activation and conclusion still
-	// record admission metadata from the bound gate.
-	result.Slices.RunGating.Admission = false
+	result.Slices.RunGating = data.Slices.RunGating.DryRun()
 	applyDryRunDailyAICredits(&result, data)
 	applyDryRunBudgets(&result, data)
 	tools := *data.effectiveTools()

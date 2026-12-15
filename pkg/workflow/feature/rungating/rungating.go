@@ -64,6 +64,13 @@ type Bound struct {
 
 func (r Resolved) HasStopTime() bool { return r.StopAfter != "" }
 
+// DryRun removes admission budget overrides from engine inputs. The bound gate
+// still controls activation and conclusion metadata.
+func (r Resolved) DryRun() Resolved {
+	r.Admission = false
+	return r
+}
+
 // HasCooldown reports whether a workflow cooldown check is active.
 func (r Resolved) HasCooldown() bool {
 	return r.Cooldown > 0
