@@ -107,13 +107,13 @@ steps:
       default_exts = ["go", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "rs", "java", "kt", "cs", "rb", "php", "c", "cc", "cpp", "h", "hpp", "swift", "sh"]
       all_exts = sorted(set(default_exts + extra_exts))
       CODE_EXT = re.compile(r"\.(" + "|".join(re.escape(e) for e in all_exts) + r")$", re.I)
-      EXCLUDE_DIRS = re.compile(r"(^|/)(vendor|third_party|node_modules|dist|build|target|out|bin|obj|testdata|test_data|fixtures|migrations|docs|docs[-_]?site|website|public)/")
+      EXCLUDE_DIRS = re.compile(r"(^|/)(?:\.[^/]+|vendor|third_party|node_modules|dist|build|target|out|bin|obj|testdata|test_data|fixtures|migrations|docs|docs[-_]?site|website|public)/")
       TEST_RE = re.compile(r"(^|/)(tests?|spec|__tests__)/|[._](test|spec)\.|(^|/)test_|Tests?\.")
 
       all_files = [f for f in sh("git", "ls-files").splitlines() if f]
       src_files, test_files = [], set()
       for f in all_files:
-          if not CODE_EXT.search(f) or EXCLUDE_DIRS.search(f) or f.endswith(".pb.go"):
+          if not CODE_EXT.search(f) or EXCLUDE_DIRS.search(f) or f.endswith((".pb.go", ".d.ts")):
               continue
           try:
               with open(f, "r", encoding="utf-8", errors="strict") as fh:
@@ -345,7 +345,10 @@ steps:
               reverse=True,
           )
           ranked = [k for _, k in recent]
-          ranked.extend(sorted(eligible.keys() - set(ranked), key=lambda k: (visited.get(k, 0), k)))
+          ranked.extend(sorted(
+              eligible.keys() - set(ranked),
+              key=lambda k: (visited.get(k, 0), -sum(sampled_commits[f] for f in eligible[k]), k),
+          ))
           index = offset % len(ranked)
           selected_key = ranked[index]
           selection_mode = "recent-drift" if index < len(recent) else "lru-sweep"
@@ -411,6 +414,7 @@ Read `/tmp/gh-aw/agent/slice.json`.
 - If `"skip": true`, call `noop` with the skip reason and stop immediately.
 - Read `recent_items` first so you **never duplicate an open or recently closed finding** (if your suspected finding overlaps one of those by defect, symbol, or shared file pair, emit `noop`).
 - Read all files listed in `files` and `test_companions`.
+- **Static review only:** Verify contracts from source, callers, and tests. Do not try to execute `go`, `node`, test runners, or container commands, and do not mention blocked execution probes in issues or `noop` notes.
 - **Mandatory context step:** Before proposing any issue, you **must trace at least one real caller/consumer, sibling module, or behavioral test outside the inspected function** (you may read anywhere in the repository) to verify actual usage, module boundaries, and concrete consequences.
 - **Investigation budget:** Around ~25 tool calls, stop opening new leads and commit to your strongest candidate (or `noop`). Use any remaining calls only to verify that single candidate. If it is not verified by ~40 tool calls, emit `noop` noting what you would check next — never file a half-verified issue just to justify the effort spent.
 
