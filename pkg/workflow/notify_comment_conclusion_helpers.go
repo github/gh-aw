@@ -197,166 +197,6 @@ func (c *Compiler) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []str
 	)
 }
 
-// buildConclusionNoOpStep builds the merged no-op handler step.
-func (c *Compiler) buildConclusionNoOpStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) []string {
-	// Add noop processing step if noop is configured.
-	// This single step replaces the former two-step "Process No-Op Messages" + "Handle No-Op Message"
-	// sequence: handle_noop_message.cjs now loads agent output directly (no cross-step dep).
-	if data.SafeOutputs.NoOp == nil {
-		return nil
-	}
-	var envVars []string
-	envVars = append(envVars, buildTemplatableIntEnvVar("GH_AW_NOOP_MAX", data.SafeOutputs.NoOp.Max)...)
-	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.Name, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
-	envVars = append(envVars, buildEngineMetadataEnvVars(data.EngineConfig, data.Model, mainJobName)...)
-	envVars = append(envVars, "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_AGENT_CONCLUSION: ${{ needs.%s.result }}\n", mainJobName))
-	envVars = append(envVars, buildTemplatableBoolEnvVar("GH_AW_NOOP_REPORT_AS_ISSUE", data.SafeOutputs.NoOp.ReportAsIssue)...)
-	if data.SafeOutputs.NoOp.ReportAsIssue == nil {
-		envVars = append(envVars, "          GH_AW_NOOP_REPORT_AS_ISSUE: \"true\"\n")
-	}
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_AIC: ${{ needs.%s.outputs.aic }}\n", mainJobName))
-	if IsDetectionJobEnabled(data.SafeOutputs) {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_THREAT_DETECTION_AIC: ${{ needs.%s.outputs.aic }}\n", constants.DetectionJobName))
-	}
-	if c.hasEvalsJob(data) {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_EVALS_AIC: ${{ needs.%s.outputs.aic }}\n", constants.EvalsJobName))
-	}
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_AMBIENT_CONTEXT: ${{ needs.%s.outputs.ambient_context }}\n", mainJobName))
-	if data.WorkflowID != "" {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID))
-		if isSteeringIssueEnabled(data) {
-			envVars = append(envVars,
-				"          GH_AW_STEERING_ISSUE_NUMBER: ${{ needs.activation.outputs.steering_issue_number }}\n",
-				"          GH_AW_STEERING_ISSUE_URL: ${{ needs.activation.outputs.steering_issue_url }}\n",
-			)
-		}
-	}
-	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
-		StepName:      "Process no-op messages",
-		StepID:        "noop",
-		StepCondition: conclusionReportStepCondition(data, "", hasAddCommentJob),
-		MainJobName:   mainJobName,
-		CustomEnvVars: envVars,
-		ScriptFile:    "handle_noop_message.cjs",
-		CustomToken:   data.SafeOutputs.NoOp.GitHubToken,
-	})
-}
-
-// buildConclusionDetectionRunsStep builds the detection-runs logging step.
-func (c *Compiler) buildConclusionDetectionRunsStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) []string {
-	// Add detection runs logging step if threat detection is enabled.
-	// This posts a comment to the "[aw] Detection Runs" tracking issue whenever
-	// the detection job produces a warning or failure conclusion.
-	// Allow opting out of the "[aw] Detection Runs" tracking issue independently of
-	// threat detection itself via safe-outputs.threat-detection.report-as-issue: false.
-	if !conclusionDetectionMayCreateIssue(data) {
-		notifyCommentLog.Print("Skipping detection runs logging step: detection is not runnable or report-as-issue is disabled")
-		return nil
-	}
-	envVars := buildWorkflowMetadataEnvVarsWithTrackerID(data.Name, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))
-	envVars = append(envVars, "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_CONCLUSION: ${{ needs.%s.outputs.detection_conclusion }}\n", constants.DetectionJobName))
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_REASON: ${{ needs.%s.outputs.detection_reason }}\n", constants.DetectionJobName))
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_THREAT_KINDS: ${{ needs.%s.outputs.detection_threat_kinds }}\n", constants.DetectionJobName))
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_MODELS: ${{ needs.%s.outputs.detection_models || '[]' }}\n", constants.DetectionJobName))
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.%s.outputs.detection_model_names_unavailable || 'false' }}\n", constants.DetectionJobName))
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_RUN_DETECTION: ${{ needs.%s.outputs.run_detection }}\n", constants.DetectionJobName))
-	stepCondition := ""
-	if isWorkQueueParticipant(data) {
-		stepCondition = "always()"
-	} else if isSteeringIssueEnabled(data) && hasAddCommentJob {
-		stepCondition = RenderCondition(BuildAnd(BuildFunctionCall("success"), buildConclusionCommentCondition(data)))
-	}
-	steps := c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
-		StepName:      "Log detection run",
-		StepID:        "detection_runs",
-		StepCondition: stepCondition,
-		MainJobName:   mainJobName,
-		CustomEnvVars: envVars,
-		ScriptFile:    "handle_detection_runs.cjs",
-	})
-	notifyCommentLog.Print("Added detection runs logging step to conclusion job")
-	return steps
-}
-
-// buildConclusionMissingToolStep builds the missing-tool handler step.
-func (c *Compiler) buildConclusionMissingToolStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) []string {
-	// Add missing_tool processing step if missing-tool is configured
-	if data.SafeOutputs.MissingTool == nil {
-		return nil
-	}
-	var envVars []string
-	envVars = append(envVars, buildTemplatableIntEnvVar("GH_AW_MISSING_TOOL_MAX", data.SafeOutputs.MissingTool.Max)...)
-	envVars = append(envVars, buildTemplatableBoolEnvVar("GH_AW_MISSING_TOOL_CREATE_ISSUE", data.SafeOutputs.MissingTool.CreateIssue)...)
-	if data.SafeOutputs.MissingTool.TitlePrefix != "" {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_MISSING_TOOL_TITLE_PREFIX: %q\n", data.SafeOutputs.MissingTool.TitlePrefix))
-	}
-	if len(data.SafeOutputs.MissingTool.Labels) > 0 {
-		if labelsJSON, err := json.Marshal(data.SafeOutputs.MissingTool.Labels); err == nil {
-			envVars = append(envVars, fmt.Sprintf("          GH_AW_MISSING_TOOL_LABELS: %q\n", string(labelsJSON)))
-		}
-	}
-	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.Name, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
-	envVars = append(envVars, buildEngineMetadataEnvVars(data.EngineConfig, data.Model, mainJobName)...)
-	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
-		StepName:      "Record missing tool",
-		StepID:        "missing_tool",
-		StepCondition: conclusionReportStepCondition(data, "", hasAddCommentJob),
-		MainJobName:   mainJobName,
-		CustomEnvVars: envVars,
-		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/missing_tool.cjs'); await main();",
-		ScriptFile:    "missing_tool.cjs",
-		CustomToken:   data.SafeOutputs.MissingTool.GitHubToken,
-	})
-}
-
-// buildConclusionReportIncompleteStep builds the report-incomplete handler step.
-func (c *Compiler) buildConclusionReportIncompleteStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) []string {
-	// Add report_incomplete processing step if report-incomplete is configured
-	if data.SafeOutputs.ReportIncomplete == nil {
-		return nil
-	}
-	var envVars []string
-	envVars = append(envVars, buildTemplatableIntEnvVar("GH_AW_REPORT_INCOMPLETE_MAX", data.SafeOutputs.ReportIncomplete.Max)...)
-	envVars = append(envVars, buildTemplatableBoolEnvVar("GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE", data.SafeOutputs.ReportIncomplete.CreateIssue)...)
-	if data.SafeOutputs.ReportIncomplete.TitlePrefix != "" {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPORT_INCOMPLETE_TITLE_PREFIX: %q\n", data.SafeOutputs.ReportIncomplete.TitlePrefix))
-	}
-	if len(data.SafeOutputs.ReportIncomplete.Labels) > 0 {
-		if labelsJSON, err := json.Marshal(data.SafeOutputs.ReportIncomplete.Labels); err == nil {
-			envVars = append(envVars, fmt.Sprintf("          GH_AW_REPORT_INCOMPLETE_LABELS: %q\n", string(labelsJSON)))
-		}
-	}
-	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.Name, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)
-	envVars = append(envVars, buildEngineMetadataEnvVars(data.EngineConfig, data.Model, mainJobName)...)
-	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
-		StepName:      "Record incomplete",
-		StepID:        "report_incomplete",
-		StepCondition: conclusionReportStepCondition(data, "", hasAddCommentJob),
-		MainJobName:   mainJobName,
-		CustomEnvVars: envVars,
-		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/report_incomplete_handler.cjs'); await main();",
-		ScriptFile:    "report_incomplete_handler.cjs",
-		CustomToken:   data.SafeOutputs.ReportIncomplete.GitHubToken,
-	})
-}
-
-func (c *Compiler) buildConclusionRequestContinuationStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) []string {
-	if data.SafeOutputs.RequestContinuation == nil {
-		return nil
-	}
-	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
-		StepName:      "Record continuation request",
-		StepID:        "request_continuation",
-		StepCondition: conclusionReportStepCondition(data, "", hasAddCommentJob),
-		MainJobName:   mainJobName,
-		CustomEnvVars: buildTemplatableIntEnvVar("GH_AW_REQUEST_CONTINUATION_MAX", data.SafeOutputs.RequestContinuation.Max),
-		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/record_request_continuation.cjs'); await main();",
-		ScriptFile:    "record_request_continuation.cjs",
-	})
-}
-
 // serializeConclusionMessagesJSON serializes safe-output messages once for reuse.
 func serializeConclusionMessagesJSON(data *WorkflowData) string {
 	// Serialize messages config once for reuse in both handler steps below.
@@ -519,22 +359,6 @@ func buildAgentFailureActivationStatusVars(data *WorkflowData) []string {
 	return envVars
 }
 
-// buildAgentFailureRepoMemoryVars appends repo-memory validation outputs.
-func buildAgentFailureRepoMemoryVars(data *WorkflowData) []string {
-	// Pass repo-memory failure outputs if repo-memory is configured
-	// This allows the agent failure handler to report both job-level failures and validation issues
-	if data.Slices.Memory.Repo == nil || len(data.Slices.Memory.Repo.Memories) == 0 {
-		return nil
-	}
-	envVars := []string{"          GH_AW_PUSH_REPO_MEMORY_RESULT: ${{ needs.push_repo_memory.result }}\n"}
-	for _, memory := range data.Slices.Memory.Repo.Memories {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_VALIDATION_FAILED_%s: ${{ needs.push_repo_memory.outputs.validation_failed_%s }}\n", memory.ID, memory.ID))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_VALIDATION_ERROR_%s: ${{ needs.push_repo_memory.outputs.validation_error_%s }}\n", memory.ID, memory.ID))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_PATCH_SIZE_EXCEEDED_%s: ${{ needs.push_repo_memory.outputs.patch_size_exceeded_%s }}\n", memory.ID, memory.ID))
-	}
-	return envVars
-}
-
 // buildAgentFailureReportingPolicyVars appends reporting policy configuration.
 func buildAgentFailureReportingPolicyVars(data *WorkflowData) []string {
 	var envVars []string
@@ -587,8 +411,8 @@ func buildAgentFailureReportingPolicyVars(data *WorkflowData) []string {
 	return envVars
 }
 
-// buildAgentFailureCacheMemoryVars appends optional failure-reporting extras.
-func buildAgentFailureCacheMemoryVars(data *WorkflowData, mainJobName string) []string {
+// buildAgentFailureTargetVars appends the reporting repository and timeout.
+func buildAgentFailureTargetVars(data *WorkflowData) []string {
 	var envVars []string
 	if data.SafeOutputs.FailureIssueRepo != "" {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_FAILURE_ISSUE_REPO: %q\n", data.SafeOutputs.FailureIssueRepo))
@@ -603,22 +427,16 @@ func buildAgentFailureCacheMemoryVars(data *WorkflowData, mainJobName string) []
 	if timeoutValue := strings.TrimPrefix(data.TimeoutMinutes, "timeout-minutes: "); timeoutValue != "" {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_TIMEOUT_MINUTES: %q\n", timeoutValue))
 	}
-	if data.Slices.Memory.Cache == nil || len(data.Slices.Memory.Cache.Caches) == 0 {
-		return envVars
-	}
-	envVars = append(envVars, "          GH_AW_CACHE_MEMORY_ENABLED: \"true\"\n")
-	for i := range data.Slices.Memory.Cache.Caches {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_CACHE_MEMORY_RESTORE_%d_MATCHED_KEY: ${{ needs.%s.outputs.cache_memory_restore_%d_matched_key || '' }}\n", i, mainJobName, i))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_CACHE_MEMORY_RESTORE_%d_CACHE_HIT: ${{ needs.%s.outputs.cache_memory_restore_%d_cache_hit || 'false' }}\n", i, mainJobName, i))
-	}
 	return envVars
 }
 
-// buildAgentFailureStep builds the agent failure handler step.
-func (c *Compiler) buildAgentFailureStep(data *WorkflowData, mainJobName, messagesJSON, steeringToken string, hasAddCommentJob bool) ([]string, error) {
-	// Add agent failure handling step - creates/updates an issue when agent job fails
-	// This step always runs and checks if the agent job failed
-	// Build environment variables for the agent failure handler
+type conclusionFailureInputs struct {
+	messagesJSON, steeringToken string
+	hasAddCommentJob            bool
+	memory                      conclusionMemory
+}
+
+func (c *Compiler) buildAgentFailureStep(data *WorkflowData, mainJobName string, inputs conclusionFailureInputs) ([]string, error) {
 	envVars, engine, err := c.buildAgentFailureCoreVars(data, mainJobName)
 	if err != nil {
 		return nil, err
@@ -629,12 +447,13 @@ func (c *Compiler) buildAgentFailureStep(data *WorkflowData, mainJobName, messag
 	}
 	envVars = append(envVars, buildAgentFailureEngineDetectionVars(engine, data, mainJobName)...)
 	envVars = append(envVars, buildAgentFailureActivationStatusVars(data)...)
-	if messagesJSON != "" {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_SAFE_OUTPUT_MESSAGES: %q\n", messagesJSON))
+	if inputs.messagesJSON != "" {
+		envVars = append(envVars, fmt.Sprintf("          GH_AW_SAFE_OUTPUT_MESSAGES: %q\n", inputs.messagesJSON))
 	}
-	envVars = append(envVars, buildAgentFailureRepoMemoryVars(data)...)
+	envVars = append(envVars, inputs.memory.repoFailureEnv...)
 	envVars = append(envVars, buildAgentFailureReportingPolicyVars(data)...)
-	envVars = append(envVars, buildAgentFailureCacheMemoryVars(data, mainJobName)...)
+	envVars = append(envVars, buildAgentFailureTargetVars(data)...)
+	envVars = append(envVars, inputs.memory.cacheFailureEnv...)
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
 		StepName:              constants.AgentFailureStepName,
 		StepID:                "handle_agent_failure",
@@ -642,9 +461,9 @@ func (c *Compiler) buildAgentFailureStep(data *WorkflowData, mainJobName, messag
 		CustomEnvVars:         envVars,
 		Script:                "const { main } = require('${{ runner.temp }}/gh-aw/actions/handle_agent_failure.cjs'); await main();",
 		ScriptFile:            "handle_agent_failure.cjs",
-		CustomToken:           steeringToken,
+		CustomToken:           inputs.steeringToken,
 		FallbackToGitHubToken: true,
-		StepCondition:         conclusionReportStepCondition(data, "always()", hasAddCommentJob),
+		StepCondition:         conclusionReportStepCondition(data, "always()", inputs.hasAddCommentJob),
 	}), nil
 }
 
@@ -658,7 +477,7 @@ func (c *Compiler) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool {
 }
 
 // buildConclusionScriptEnvVars builds environment variables for the completion status script.
-func (c *Compiler) buildConclusionScriptEnvVars(data *WorkflowData, mainJobName string, safeOutputJobNames []string, messagesJSON string) []string {
+func (c *Compiler) buildConclusionScriptEnvVars(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) []string {
 	// Build environment variables for the conclusion script
 	var envVars []string
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_COMMENT_ID: ${{ needs.%s.outputs.comment_id }}\n", constants.ActivationJobName))
@@ -677,44 +496,27 @@ func (c *Compiler) buildConclusionScriptEnvVars(data *WorkflowData, mainJobName 
 	if c.hasEvalsJob(data) {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_EVALS_AIC: ${{ needs.%s.outputs.aic }}\n", constants.EvalsJobName))
 	}
-	if data.SafeOutputs.NoOp != nil {
-		envVars = append(envVars, "          GH_AW_NOOP_COMMENT_BODY: ${{ steps.noop.outputs.noop_comment_body }}\n")
-	} else {
-		envVars = append(envVars, "          GH_AW_NOOP_COMMENT_BODY: \"\"\n")
-	}
+	envVars = append(envVars, inputs.noopEnv...)
 	envVars = append(envVars, c.buildConclusionSafeOutputPolicyEnvVars(data)...)
-	if slices.Contains(safeOutputJobNames, string(constants.SafeOutputsJobName)) {
+	if slices.Contains(inputs.safeOutputJobNames, string(constants.SafeOutputsJobName)) {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_SAFE_OUTPUTS_RESULT: ${{ needs.%s.result }}\n", constants.SafeOutputsJobName))
 		notifyCommentLog.Print("Added safe_outputs job result environment variable to conclusion job")
 		if exportsActivationCommentLinks(data) {
 			envVars = append(envVars, fmt.Sprintf("          GH_AW_ACTIVATION_COMMENT_LINKS: ${{ needs.%s.outputs.activation_comment_links }}\n", constants.SafeOutputsJobName))
 		}
 	}
-	if IsDetectionJobEnabled(data.SafeOutputs) {
-		// Acceptance can also be true for skipped scans; publication still requires an explicit clean conclusion.
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_ACCEPTED: ${{ %s }}\n", RenderCondition(buildDetectionAcceptedCondition())))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_CONCLUSION: ${{ needs.%s.outputs.detection_conclusion }}\n", constants.DetectionJobName))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_REASON: ${{ needs.%s.outputs.detection_reason }}\n", constants.DetectionJobName))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_THREAT_KINDS: ${{ needs.%s.outputs.detection_threat_kinds }}\n", constants.DetectionJobName))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_MODELS: ${{ needs.%s.outputs.detection_models || '[]' }}\n", constants.DetectionJobName))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.%s.outputs.detection_model_names_unavailable || 'false' }}\n", constants.DetectionJobName))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_RUN_DETECTION: ${{ needs.%s.outputs.run_detection }}\n", constants.DetectionJobName))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_THREAT_DETECTION_AIC: ${{ needs.%s.outputs.aic }}\n", constants.DetectionJobName))
-		notifyCommentLog.Print("Added detection conclusion and reason environment variables to conclusion job")
-	} else {
-		envVars = append(envVars, "          GH_AW_DETECTION_ACCEPTED: \"false\"\n", "          GH_AW_DETECTION_CONCLUSION: \"\"\n")
-	}
+	envVars = append(envVars, inputs.detectionEnv...)
 	if data.SafeOutputs.AssignToAgent != nil {
 		envVars = append(envVars, "          GH_AW_ASSIGNMENT_ERROR_COUNT: ${{ needs.safe_outputs.outputs.assign_to_agent_assignment_error_count }}\n")
 	}
-	if messagesJSON != "" {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_SAFE_OUTPUT_MESSAGES: %q\n", messagesJSON))
+	if inputs.messagesJSON != "" {
+		envVars = append(envVars, fmt.Sprintf("          GH_AW_SAFE_OUTPUT_MESSAGES: %q\n", inputs.messagesJSON))
 	}
-	if len(safeOutputJobNames) > 0 {
-		if safeOutputJobsJSON, jobURLEnvVars := buildSafeOutputJobsEnvVars(safeOutputJobNames); safeOutputJobsJSON != "" {
+	if len(inputs.safeOutputJobNames) > 0 {
+		if safeOutputJobsJSON, jobURLEnvVars := buildSafeOutputJobsEnvVars(inputs.safeOutputJobNames); safeOutputJobsJSON != "" {
 			envVars = append(envVars, fmt.Sprintf("          GH_AW_SAFE_OUTPUT_JOBS: %q\n", safeOutputJobsJSON))
 			envVars = append(envVars, jobURLEnvVars...)
-			notifyCommentLog.Printf("Added safe output jobs info for %d job(s)", len(safeOutputJobNames))
+			notifyCommentLog.Printf("Added safe output jobs info for %d job(s)", len(inputs.safeOutputJobNames))
 		}
 	}
 	return envVars
@@ -900,59 +702,6 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 		needs = append(needs, structuralDiffsJobName)
 	}
 	return needs
-}
-
-// buildConclusionMemorySaveEnv projects trusted persistence metadata, never memory contents or errors.
-func buildConclusionMemorySaveEnv(data *WorkflowData) map[string]string {
-	if data.Slices.Memory.Repo == nil || len(data.Slices.Memory.Repo.Memories) == 0 {
-		return nil
-	}
-	results := make(map[string]map[string]string, len(data.Slices.Memory.Repo.Memories))
-	var jsonExpressions []string
-	for _, memory := range data.Slices.Memory.Repo.Memories {
-		results[memory.ID] = map[string]string{
-			"jobResult": "${{ needs.push_repo_memory.result }}",
-			"outcome":   fmt.Sprintf("${{ needs.push_repo_memory.outputs.save_outcome_%s }}", memory.ID),
-			"status":    fmt.Sprintf("${{ needs.push_repo_memory.outputs.save_status_%s }}", memory.ID),
-		}
-		for _, field := range []string{"branch", "commit"} {
-			expression := fmt.Sprintf("${{ toJSON(needs.push_repo_memory.outputs.save_%s_%s) }}", field, memory.ID)
-			results[memory.ID][field] = expression
-			jsonExpressions = append(jsonExpressions, expression)
-		}
-	}
-	value, err := json.Marshal(results)
-	if err != nil {
-		panic(fmt.Sprintf("BUG: failed to marshal memory save results: %v", err))
-	}
-	// Free-text metadata must be JSON-encoded by Actions, not interpolated into JSON strings.
-	metadata := string(value)
-	for _, expression := range jsonExpressions {
-		metadata = strings.ReplaceAll(metadata, strconv.Quote(expression), expression)
-	}
-	return map[string]string{"GH_AW_MEMORY_SAVE_RESULTS": fmt.Sprintf("%q", metadata)}
-}
-
-// buildConclusionJobOutputs builds outputs for the conclusion job.
-func buildConclusionJobOutputs(data *WorkflowData) map[string]string {
-	// Add noop/missing_tool/report_incomplete outputs only for non-participants,
-	// since work-queue participants skip those reporting steps.
-	outputs := map[string]string{}
-	if isWorkQueueParticipant(data) {
-		return outputs
-	}
-	if data.SafeOutputs.NoOp != nil {
-		outputs["noop_message"] = "${{ steps.noop.outputs.noop_message }}"
-		outputs["noop_comment_body"] = "${{ steps.noop.outputs.noop_comment_body }}"
-	}
-	if data.SafeOutputs.MissingTool != nil {
-		outputs["tools_reported"] = "${{ steps.missing_tool.outputs.tools_reported }}"
-		outputs["total_count"] = "${{ steps.missing_tool.outputs.total_count }}"
-	}
-	if data.SafeOutputs.ReportIncomplete != nil {
-		outputs["incomplete_count"] = "${{ steps.report_incomplete.outputs.incomplete_count }}"
-	}
-	return outputs
 }
 
 // buildConclusionJobConcurrency builds workflow-specific concurrency config.

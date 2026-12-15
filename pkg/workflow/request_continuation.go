@@ -50,6 +50,19 @@ type RequestContinuationConfig struct {
 	awContext    bool   // dispatch target accepts the compiler-managed aw_context input
 }
 
+func continuationConclusion(config *RequestContinuationConfig) conclusionReport {
+	if config == nil {
+		return conclusionReport{}
+	}
+	return conclusionReport{step: &GitHubScriptStepConfig{
+		StepName:      "Record continuation request",
+		StepID:        "request_continuation",
+		CustomEnvVars: buildTemplatableIntEnvVar("GH_AW_REQUEST_CONTINUATION_MAX", config.Max),
+		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/record_request_continuation.cjs'); await main();",
+		ScriptFile:    "record_request_continuation.cjs",
+	}}
+}
+
 func (c *Compiler) parseRequestContinuationConfig(outputMap map[string]any) *RequestContinuationConfig {
 	value, exists := outputMap["request-continuation"]
 	if !exists || value == false {
