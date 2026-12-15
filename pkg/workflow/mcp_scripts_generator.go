@@ -26,10 +26,7 @@ func buildMCPScriptsPostAgentOutputs(config MCPScriptsConfig, getActionPin func(
 			"        uses: " + getActionPin("actions/github-script") + "\n" +
 			"        with:\n" +
 			"          script: |\n" +
-			"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n" +
-			"            setupGlobals(core, github, context, exec, io, getOctokit);\n" +
-			"            const { main } = require('${{ runner.temp }}/gh-aw/actions/parse_mcp_scripts_logs.cjs');\n" +
-			"            await main();\n",
+			generateGitHubScriptWithRequire("parse_mcp_scripts_logs.cjs"),
 	}
 }
 

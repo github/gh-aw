@@ -59,8 +59,8 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
 		sections = append(sections, PromptSection{Content: xpiaPromptFile, IsFile: true})
 	}
 	sections = append(sections, PromptSection{Content: tempFolderPromptFile, IsFile: true})
-	if section := webhookPromptSection(data.Connectors.WebhookSubscriptions); section != nil {
-		sections = append(sections, *section)
+	if len(data.Connectors.WebhookSubscriptions) > 0 {
+		sections = append(sections, webhookPromptSection(webhookTriggerExpression(data)))
 	}
 	sections = append(sections, PromptSection{Content: markdownPromptFile, IsFile: true})
 	if hasPlaywrightTool(data.Tools) {
