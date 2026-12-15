@@ -10,6 +10,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "turn-intent-to-workflow":["8438628e",22.325],
   "agentic-workflows-router":["983e3936",24.492],
   "authoring-loop":["b345f7d3",24.467],
+  "try-the-compiler":["c9593098",30.698],
   "persona-optimization":["660f8007",19.207],
   "workflows-evolve":["e9dde27b",19.915],
   "turn-workflow-to-value":["81203056",21.712],

@@ -260,6 +260,35 @@ authoring loop, agentic loop, gh aw compile, compiler errors, did you mean, stri
 - And the errors actually help? Not just a wall of red text?
 - They are precise: did-you-mean hints and strict-mode permission fixes. The agent applies them until it compiles to a lock file.
 
+### The compiler runs in your browser. {#try-the-compiler}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+The same gh aw compile, built to WebAssembly, runs in the slide: a synthetic 13-line triage workflow compiles to a 2,428-line, 170.6 KB lock file with six jobs, and changing copilot to copliot fails with a located did-you-mean error (both captured from gh aw compile at 0164652). The last step is a live editor; the compiler downloads only when you click the file or press Compile.
+
+#### Keywords
+
+try it, live editor, playground, WebAssembly, WASM, gh aw compile, browser, lock file, did you mean, compiler errors, predict, lazy loading, hands-on
+
+#### Captions
+
+- If the compiler is that strict, can I feel it myself? Here is a thirteen line triage workflow. Guess how much YAML it becomes.
+- Captured from gh aw compile: about twenty four hundred lines and six jobs. All that hardening is generated, so nobody writes it by hand.
+- Now change one letter, copilot to copliot. Does it just fail?
+- It points at line two and asks, did you mean copilot? On the last step the same compiler runs live in your tab. Next, who tests the guide?
+
+#### Visualization
+
+slide-type: code
+techniques: code-listing, big-number
+composition: juxtaposed
+animation: staged-transition
+devices: predict-reveal, highlight, annotation
+
 ### Personas test the guide. Agent fixes it. {#persona-optimization}
 
 #### Notes

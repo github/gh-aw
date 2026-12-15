@@ -91,6 +91,32 @@ test("explains how to recover when the runner simulation cannot load", async ({ 
   await expect(sim.getByRole("status", { name: "Fixed schedule peak waiting" })).toHaveText("8");
 });
 
+test("try-the-compiler loads the WASM compiler only on intent", async ({ page }) => {
+  const wasm: string[] = [];
+  page.on("request", r => r.url().includes("/wasm/") && wasm.push(r.url()));
+  await page.goto("/gh-aw/cracktro/#try-the-compiler");
+  const slide = page.locator(".slide.active.tbc");
+  await expect(slide.getByRole("heading", { name: "The compiler runs in your browser." })).toBeVisible();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  await expect(slide).toHaveClass(/\blive\b/);
+  await expect(slide.locator(".tbc-q b")).toHaveText("fix it");
+  expect(wasm).toEqual([]);
+
+  const editor = slide.locator(".tbc-ta");
+  await editor.click();
+  for (const key of ["ArrowRight", "ArrowDown", " ", "w", "t", "1"]) await page.keyboard.press(key);
+  await expect(page).toHaveURL(/#try-the-compiler$/);
+  await expect(slide).toHaveClass(/\blive\b/);
+  await page.keyboard.press("Escape");
+  await expect(editor).not.toBeFocused();
+
+  await slide.locator(".tbc-run").click();
+  await expect.poll(() => wasm.some(u => u.endsWith("/wasm/compiler-loader.js"))).toBe(true);
+  // a docs build without make build-wasm shows the inline fallback instead of throwing
+  await expect(slide.locator(".tbc-term")).toContainText(/compiled in this tab|error|compiler not available/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/#try-the-compiler$/);
+});
+
 test("Cost management teaches context economics on secondary simulation slides", async ({ page }) => {
   const instance = (slide: string) => page.evaluate(id => Reflect.get(window, "CracktroSim").find(`${id}/context`)?.instanceId ?? null, slide);
   await page.goto(`/gh-aw/cracktro/#${slideId("Cost management")}`);
