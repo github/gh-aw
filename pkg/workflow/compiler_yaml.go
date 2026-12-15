@@ -240,8 +240,8 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) { //nolint:largefunc // Existing workflow YAML assembly keeps generation steps in order.
 	if !c.compileState.active {
+		defer c.finishRun(c.engineCatalog)
 		c.resetForCompile(data, markdownPath)
-		defer c.clearCompileState()
 	}
 	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
 	frontmatterYAML := data.FrontmatterYAML

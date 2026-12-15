@@ -80,6 +80,11 @@ jobs:
     steps:
       - run: echo prepare
         network: {}
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo check
+        network: {}
 ---
 Run the task.
 `

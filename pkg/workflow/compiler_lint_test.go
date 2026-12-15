@@ -676,7 +676,7 @@ Maintain the repository.
 	compiler.gitRoot = dir
 	compiler.SetReadOnly(true)
 	compiler.SetSkipValidation(true)
-	require.NoError(t, compiler.CompileWorkflow(path))
+	require.NoError(t, compiler.compileWorkflow(path))
 	require.Zero(t, compiler.GetWarningCount())
 	lock, err := os.ReadFile(filepath.Join(dir, "pr-checkout.lock.yml"))
 	require.NoError(t, err)
@@ -686,7 +686,7 @@ Maintain the repository.
 	require.True(t, ok)
 	require.NotEmpty(t, job.emittedCheckoutOrigins)
 	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ntools:\n  github: false\n---\nNo PR checkout.\n"), 0o600))
-	require.NoError(t, compiler.CompileWorkflow(path))
+	require.NoError(t, compiler.compileWorkflow(path))
 	if job, ok = compiler.jobManager.GetJob("safe_outputs"); ok {
 		require.Empty(t, job.emittedCheckoutOrigins, "compiler reuse must not preserve a previous workflow's exemption")
 	}
@@ -772,8 +772,8 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				SourceDocument: document,
 				Slices:         FeatureSlices{WorkflowPolicy: resolvedPolicy},
 			}
+			defer compiler.finishRun(compiler.engineCatalog)
 			compiler.resetForCompile(data, "test.md")
-			defer compiler.clearCompileState()
 			err = compiler.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
 			if policy == "authored" {
 				require.NoError(t, err)

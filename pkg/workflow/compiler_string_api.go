@@ -18,6 +18,11 @@ var compilerStringAPILog = logger.New("workflow:compiler_string_api")
 // CompileToYAML compiles workflow data and returns the YAML as a string
 // without writing to disk. This is useful for Wasm builds and programmatic usage.
 func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
+	defer c.finishRun(c.engineCatalog)
+	return c.compileToYAML(workflowData, markdownPath)
+}
+
+func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
 	compilerStringAPILog.Printf("CompileToYAML: markdownPath=%s", markdownPath)
 	startTime := time.Now()
 	defer func() {
@@ -25,7 +30,6 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 	}()
 
 	c.resetForCompile(workflowData, markdownPath)
-	defer c.clearCompileState()
 
 	prevSkipHeader := c.skipHeader
 	c.skipHeader = true
@@ -57,6 +61,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	workflowLog.Printf("ParseWorkflowString: parsing %d bytes with virtual path %s", len(content), virtualPath)
 
 	cleanPath := filepath.Clean(virtualPath)
+	defer c.finishRun(c.engineCatalog)
 	c.resetForParse(cleanPath)
 
 	// Enable inline prompt expansion only for this parse call; compile-time

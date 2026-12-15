@@ -62,6 +62,11 @@ var githubWorkflowSchema string
 // This is the main entry point for compiling workflows from disk. For compiling
 // pre-parsed workflow data, use CompileWorkflowData instead.
 func (c *Compiler) CompileWorkflow(markdownPath string) error {
+	defer c.finishRun(c.engineCatalog)
+	return c.compileWorkflow(markdownPath)
+}
+
+func (c *Compiler) compileWorkflow(markdownPath string) error {
 	// Parse the markdown file
 	workflowLog.Printf("Parsing workflow file")
 	workflowData, err := c.ParseWorkflowFile(markdownPath)
@@ -75,7 +80,8 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
-	return c.CompileWorkflowData(workflowData, markdownPath)
+	_, err = c.compileWorkflowData(workflowData, markdownPath, c.workflowOutput())
+	return err
 }
 
 // resetForParse resets per-workflow parse state while preserving long-lived
@@ -114,8 +120,10 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	workflowData.GHES = c.ghesArtifactCompat
 }
 
-func (c *Compiler) clearCompileState() {
-	c.workflowRun = newWorkflowRun(nil, c.verifyAuthorization)
+// Restore the host's built-ins without reloading the embedded definitions.
+// The path and read recorder remain available for the worker outcome.
+func (c *Compiler) finishRun(host *EngineCatalog) {
+	c.workflowRun = newWorkflowRun(host, c.verifyAuthorization)
 }
 
 func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
@@ -262,8 +270,8 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 // the output size and format.
 func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) { //nolint:largefunc // Existing YAML generation and validation remains centralized.
 	if !c.compileState.active {
+		defer c.finishRun(c.engineCatalog)
 		c.resetForCompile(workflowData, markdownPath)
-		defer c.clearCompileState()
 	}
 	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()
 	if err != nil {
@@ -657,6 +665,7 @@ func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath 
 // and returns the post-compile results needed by downstream callers (safe update,
 // authorization verification, and SBOM export) without writing them onto workflowData.
 func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) {
+	defer c.finishRun(c.engineCatalog)
 	return c.compileWorkflowData(workflowData, markdownPath, c.workflowOutput())
 }
 
@@ -668,7 +677,6 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	}()
 
 	c.resetForCompile(workflowData, markdownPath)
-	defer c.clearCompileState()
 
 	// Direct callers can reuse WorkflowData and change RunsOn between compiles.
 	// Parsed workflows already distinguish explicit runners from defaults.
