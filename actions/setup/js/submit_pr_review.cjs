@@ -226,7 +226,7 @@ async function main(config = {}) {
     }
 
     core.info(`Setting review metadata for ${repo}#${prNum}: event=${event}, bodyLength=${body.length}`);
-    buffer.setReviewMetadata(body, event);
+    buffer.setReviewMetadata(body, event, githubClient);
     reviewTargets.add(reviewTarget);
 
     if (!buffer.getReviewContext()) {
@@ -260,7 +260,7 @@ async function main(config = {}) {
       if (filterResult) return filterResult;
     }
 
-    buffer.setReviewMetadata(body, event);
+    buffer.setReviewMetadata(body, event, githubClient);
 
     if (!buffer.getReviewContext()) {
       const targetResult = resolveTarget({

@@ -164,6 +164,7 @@ function hasUnresolvableCommentError(error, commentCount) {
  * @typedef {Object} ReviewMetadata
  * @property {string} body - Overall review body text
  * @property {string} event - Review event: APPROVE, REQUEST_CHANGES, or COMMENT
+ * @property {Object} [githubClient] - Explicit submission's authenticated publishing client
  */
 
 /**
@@ -254,9 +255,10 @@ function createReviewBuffer(requireFreshSnapshot = false) {
    * Overwrites any previously set metadata (last call wins).
    * @param {string} body - Overall review body text
    * @param {string} event - Review event: APPROVE, REQUEST_CHANGES, or COMMENT
+   * @param {Object} [githubClient] - Authenticated client taking precedence over the context client
    */
-  function setReviewMetadata(body, event) {
-    reviewMetadata = { body, event };
+  function setReviewMetadata(body, event, githubClient) {
+    reviewMetadata = { body, event, githubClient };
     core.info(`Set review metadata: event=${event}, bodyLength=${body.length}`);
   }
 
@@ -424,7 +426,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
     }
 
     const { repo, repoParts, pullRequestNumber, pullRequest } = reviewContext;
-    const githubClient = reviewContextClient ?? github;
+    const githubClient = reviewMetadata?.githubClient ?? reviewContextClient ?? github;
     const isStaged = isStagedMode({ staged: stagedMode });
     if (requireFreshSnapshot && !isStaged && agentIncomplete) {
       return { success: true, skipped: true, reason: `Review for ${repo}#${pullRequestNumber} was not published because the agent did not complete successfully`, skipCode: "incomplete_review" };
