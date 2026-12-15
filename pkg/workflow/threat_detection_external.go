@@ -37,7 +37,7 @@ func (c *Compiler) buildPrepareDetectionEngineConfigForExternalDetectorStep(data
 	if arcDind {
 		codexLogsDir = path.Join(codexHomeDir, "logs")
 	}
-	detectionData := bundledDetectorSetupWithPins(data, engineID, c.detectorPinNotices())
+	detectionData := bundledDetectorSetupWithPins(data, engineID, c.detectorSetupPins())
 	// Reuse the agent job's provider endpoint resolution so detection never pins
 	// Codex at a non-OpenAI api-proxy ingress (e.g. the Anthropic port 10001,
 	// which rejects Codex requests with 403 "Credentials for Anthropic ... are
@@ -444,7 +444,7 @@ func (c *Compiler) buildInstallAWFForExternalDetectorStep(data *WorkflowData) []
 	// how AWF is invoked in this job. Passing nil would install without --rootless
 	// while the execution step still runs the rootless `awf` command, which breaks on
 	// runners where /usr/local is not writable by the runner user.
-	detectionData := newDetectionBase(data, "", c.detectorPinNotices())
+	detectionData := newDetectionBase(data, "", c.detectorSetupPins())
 	threatLog.Printf("Building AWF installation step for external detector (version=%s)", version)
 	step := generateAWFInstallationStep(version, getAgentConfig(detectionData))
 	if len(step) == 0 {

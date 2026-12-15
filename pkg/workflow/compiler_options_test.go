@@ -62,6 +62,12 @@ func TestCompilerHostPolicyOnEngineRuns(t *testing.T) {
 	assert.True(t, ctx.GHES)
 	assert.Equal(t, "internal/checkout@v4", ctx.Mappings["actions/checkout@v4"])
 
+	standalone := actionPinServices{}.pinContext(main)
+	assert.True(t, standalone.StrictMode)
+	assert.True(t, standalone.AllowActionRefs)
+	assert.True(t, standalone.GHES)
+	assert.Equal(t, "internal/checkout@v4", standalone.Mappings["actions/checkout@v4"])
+
 	detector := newDetectionBase(data, "copilot", pins)
 	assert.False(t, detector.ValidateAWFConfig)
 	assert.False(t, pins.pinContext(detector).AllowActionRefs)

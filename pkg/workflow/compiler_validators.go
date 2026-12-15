@@ -889,7 +889,7 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := c.getThreatDetectionEngineID(workflowData)
-		detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorPinNotices())
+		detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorSetupPins())
 		detectionData.Model = inheritedDetectionModel(workflowData, engineID)
 		if workflowData.SafeOutputs.ThreatDetection.Model != "" {
 			detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model
@@ -1051,7 +1051,7 @@ func (c *Compiler) validateThreatDetectionOpenAIWIFEngineAuth(workflowData *Work
 		return nil
 	}
 	engineID := c.getThreatDetectionEngineID(workflowData)
-	detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorPinNotices())
+	detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorSetupPins())
 	detectionData.Model = inheritedDetectionModel(workflowData, engineID)
 	if workflowData.SafeOutputs.ThreatDetection.Model != "" {
 		detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model

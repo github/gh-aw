@@ -1,6 +1,6 @@
 # Configure compiler hosts at construction and report batch warnings together
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-15
 - **PR:** [#88849](https://github.com/github/gh-aw/pull/88849)
@@ -31,8 +31,6 @@ Non-goals, which this decision does not change: CLI flags, summary wording, and 
 
 ## Alternatives Considered
 
-The PR and issue do not record rejected alternatives. The options below are inferred from the issue's Problem and Non-Goals sections and should be confirmed by the author.
-
 1. **Keep post-construction setters and add per-entry-point helpers.** Each entry point would call a helper that sets its required flags. This avoids most of the migration churn, but the object stays mutable and a missed setting remains possible when a new option is added.
 2. **Split the compiler into per-lifecycle sub-types.** Out of scope: the issue lists this as a non-goal.
 3. **Move process globals in the same change.** Deferred: the issue states this is handled separately.
@@ -48,6 +46,8 @@ Positive:
 
 Negative:
 
-- The change is large: 424 files and +1,880 / −2,696 lines in the PR file list. Most changed files migrate tests to the new API (PR body).
+- The API migration touches many files, mostly tests.
 - Callers of removed setters and getters must migrate. The PR evidence does not establish whether external importers of the compiler package exist.
 - The batch report becomes a contract. Future batch-level warnings must be added to it rather than to separate getters.
+
+Reviewed by the PR author.
