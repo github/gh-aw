@@ -604,7 +604,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	if err := c.applyRepoSafeOutputAuthorization(workflowData); err != nil {
 		return err
 	}
-	if err := resolveWorkflowSafeOutputAuthorizations(workflowData); err != nil {
+	if err := resolveWorkflowSafeOutputAuthorizationsForMode(workflowData, c.dryRun); err != nil {
 		return err
 	}
 

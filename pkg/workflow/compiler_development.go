@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -58,6 +59,14 @@ func applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowData {
 		outputs := *data.SafeOutputs
 		staged := TemplatableBool("true")
 		outputs.Staged = &staged
+		outputs.AuthorizationCoverage = maps.Clone(outputs.AuthorizationCoverage)
+		for name, coverage := range outputs.AuthorizationCoverage {
+			switch coverage {
+			case "", "unconfigured", "builtin-exempt", "staged":
+			default:
+				outputs.AuthorizationCoverage[name] = "staged"
+			}
+		}
 		disableConclusionIssueReporting(&outputs)
 		result.SafeOutputs = &outputs
 	}

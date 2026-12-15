@@ -994,6 +994,10 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 	require.ErrorContains(t, validateErr, "threat detection requires sandbox.agent")
 	assert.NotContains(t, stderr, "sandbox.agent: false")
 	assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount)
+
+	samples := NewFileCompiler(CompilerOptions{UseSamples: true})
+	require.NoError(t, samples.validateToolConfiguration(workflowData, markdownPath, &Permissions{}))
+	require.NotNil(t, workflowData.SafeOutputs.ThreatDetection)
 }
 
 // TestWarnPromptTmpPaths tests the /tmp path heuristic used by the compiler.

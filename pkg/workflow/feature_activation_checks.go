@@ -35,6 +35,13 @@ func (c *Compiler) resolveActivationChecks(
 	return nil
 }
 
+func (c *Compiler) validateActivationChecksForCompile(data *WorkflowData, markdownPath string) error {
+	if _, _, err := activationchecks.Resolve(data.Slices.ActivationChecks, c.workflowStrict(data)); err != nil {
+		return formatCompilerError(markdownPath, "error", err.Error(), err)
+	}
+	return nil
+}
+
 // ParseStaleCheckMode returns whether stale checks are disabled or use full body checking.
 func ParseStaleCheckMode(frontmatter map[string]any) (disabled, full bool) {
 	raw, ok := extractOnTriggerValue(frontmatter, "stale-check")
