@@ -1,0 +1,24 @@
+//go:build unix && !js && !wasm
+
+package workqueue
+
+import (
+	"os"
+	"syscall"
+)
+
+func openIntentSource(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+}
+
+func openIntentDestination(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
+}
+
+// intentFileLinks is the hard-link count of an opened file.
+func intentFileLinks(info os.FileInfo) uint64 {
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+		return uint64(stat.Nlink)
+	}
+	return 0
+}
