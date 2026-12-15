@@ -6,8 +6,8 @@ description: Bounded TLA+ model of the work queue protocol lifecycle (protocol v
 # Work Queue protocol model
 
 [`WorkQueueV4.tla`](WorkQueueV4.tla) models the work queue protocol v6 lifecycle
-replayed by `actions/setup/js/work_queue_replay.cjs` and
-`pkg/workqueue`. [`WorkQueueV4.cfg`](WorkQueueV4.cfg) is its only TLC
+replayed by the reference implementation `pkg/workqueue` (Go).
+[`WorkQueueV4.cfg`](WorkQueueV4.cfg) is its only TLC
 configuration. Earlier models of protocol v3 (installed Policy, epochs,
 delivery barriers, expiry) were removed with that protocol; they remain in Git
 history.
@@ -142,8 +142,8 @@ that evidence; it does not rerun TLC.
 ## Limits
 
 The model is a bounded check, not an unbounded proof, and it does not prove
-that the JavaScript or Go replay refines it; the shared fixtures under
-`fixtures/` cover JS/Go replay parity. It abstracts DAG dependencies,
+that the `pkg/workqueue` replay refines it; the shared fixtures under
+`fixtures/` pin that replay's results. It abstracts DAG dependencies,
 deadline time, dependency failure, observations, priorities other than FIFO
 order, the v3/v5 converters, checkpoints and the Issue projection. Effects are
 `finish` commit, so a run that dies in between can repeat effects on the next

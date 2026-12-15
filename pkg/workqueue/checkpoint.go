@@ -7,15 +7,16 @@ import (
 )
 
 var (
-	checkpointFields    = []string{"repository", "tip", "commits", "works", "claims", "dispatches", "observations", "requests", "work_creators"}
-	workStates          = []string{"available", "claimed", "completed", "cancelled"}
-	claimStates         = []string{"open", "completed", "cancelled"}
-	dispatchStates      = []string{"reserved", "started", "bound", "closed"}
-	workRecordRequired  = append(slices.Clone(workRequired), "state", "position", "attempts", "admitted_at")
-	workRecordOptional  = append(slices.Clone(workOptional), "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "tracker_update", "steering")
-	claimRecordRequired = []string{"claim_id", "work_id", "dispatch_id", "handle", "state", "commit_id", "request_id"}
-	claimRecordOptional = []string{"attempt", "terminal_commit_id", "cancellation_reason", "cancellation_message", "effects", "tracker_update"}
-	dispatchFields      = []string{"dispatch_id", "request_id", "commit_id", "pool", "worker_profile", "workflow", "reserved_by", "state", "run", "launch", "claims"}
+	checkpointShape  = shapeOf[projectionRecord]()
+	workStates       = []string{"available", "claimed", "completed", "cancelled"}
+	claimStates      = []string{"open", "completed", "cancelled"}
+	dispatchStates   = []string{"reserved", "started", "bound", "closed"}
+	workRecordShape  = shapeOf[WorkState]()
+	claimRecordShape = shapeOf[ClaimState]()
+	dispatchShape    = shapeOf[DispatchState]()
+	positionShape    = shapeOf[Position]()
+	runBindingShape  = shapeOf[RunBinding]()
+	launchShape      = shapeOf[LaunchRecord]()
 )
 
 // projectionRecord is the canonical checkpoint `state` record (wire CheckpointState).
@@ -165,7 +166,7 @@ func restoreCheckpointValue(value any, version int) (Projection, error) {
 // readCheckpointSnapshot validates the top level of a Checkpoint operation's state
 // against its commit: repository, prior tip, commit ordinal, sections and requests.
 func readCheckpointSnapshot(commit QueueCommit, operation object) (checkpointSnapshot, error) {
-	snapshot, err := closed(operation["state"], checkpointFields, nil, "checkpoint state", "checkpoint_invalid")
+	snapshot, err := closed(operation["state"], checkpointShape.required, checkpointShape.optional, "checkpoint state", "checkpoint_invalid")
 	if err != nil {
 		return checkpointSnapshot{}, err
 	}
@@ -264,12 +265,12 @@ func restoreWorkCreators(state *Projection, creators object) error {
 }
 
 func restoreWorks(state *Projection, works object, commits int64, version int) error {
-	required := workRecordRequired
+	required := workRecordShape.required
 	if version == 5 {
-		required = slices.DeleteFunc(slices.Clone(workRecordRequired), func(field string) bool { return field == "admitted_at" })
+		required = slices.DeleteFunc(slices.Clone(workRecordShape.required), func(field string) bool { return field == "admitted_at" })
 	}
 	for _, id := range sortedKeys(works) {
-		record, err := closed(works[id], required, workRecordOptional, "checkpoint Work", "checkpoint_invalid")
+		record, err := closed(works[id], required, workRecordShape.optional, "checkpoint Work", "checkpoint_invalid")
 		if err != nil {
 			return err
 		}
@@ -282,7 +283,7 @@ func restoreWorks(state *Projection, works object, commits int64, version int) e
 			}
 		}
 		definition := object{}
-		for _, field := range append(slices.Clone(workRequired), workOptional...) {
+		for _, field := range slices.Concat(workShape.required, workShape.optional) {
 			if has(record, field) {
 				definition[field] = record[field]
 			}
@@ -290,7 +291,7 @@ func restoreWorks(state *Projection, works object, commits int64, version int) e
 		if _, err := validateWorkValue(definition); err != nil {
 			return err
 		}
-		position, err := closed(record["position"], []string{"commit", "operation"}, nil, "checkpoint Work position", "checkpoint_invalid")
+		position, err := closed(record["position"], positionShape.required, positionShape.optional, "checkpoint Work position", "checkpoint_invalid")
 		if err != nil {
 			return err
 		}
@@ -342,7 +343,7 @@ func restoreWorks(state *Projection, works object, commits int64, version int) e
 
 func restoreClaims(state *Projection, claims, dispatches object) error {
 	for _, id := range sortedKeys(claims) {
-		record, err := closed(claims[id], claimRecordRequired, claimRecordOptional, "checkpoint Claim", "checkpoint_invalid")
+		record, err := closed(claims[id], claimRecordShape.required, claimRecordShape.optional, "checkpoint Claim", "checkpoint_invalid")
 		if err != nil {
 			return err
 		}
@@ -383,7 +384,7 @@ func restoreClaims(state *Projection, claims, dispatches object) error {
 // Dispatch carries exactly one Claim linking back to it, so two Claims can never share one.
 func restoreDispatches(state *Projection, dispatches object) error {
 	for _, id := range sortedKeys(dispatches) {
-		record, err := closed(dispatches[id], dispatchFields, nil, "checkpoint Dispatch", "checkpoint_invalid")
+		record, err := closed(dispatches[id], dispatchShape.required, dispatchShape.optional, "checkpoint Dispatch", "checkpoint_invalid")
 		if err != nil {
 			return err
 		}
@@ -432,7 +433,7 @@ func restoreDispatches(state *Projection, dispatches object) error {
 // run and recorded launch: only bound Dispatches carry a run, only started or bound ones carry
 // their launch, and a bound run is the launched run.
 func validateDispatchExecution(record object, recordState string) error {
-	reservedBy, err := closed(record["reserved_by"], []string{"run_id", "run_attempt"}, nil, "checkpoint reserved_by", "checkpoint_invalid")
+	reservedBy, err := closed(record["reserved_by"], runBindingShape.required, runBindingShape.optional, "checkpoint reserved_by", "checkpoint_invalid")
 	if err != nil {
 		return err
 	}
@@ -444,7 +445,7 @@ func validateDispatchExecution(record object, recordState string) error {
 	}
 	var runID, launchRunID any
 	if record["run"] != nil {
-		run, err := closed(record["run"], []string{"run_id", "run_attempt"}, nil, "checkpoint run", "checkpoint_invalid")
+		run, err := closed(record["run"], runBindingShape.required, runBindingShape.optional, "checkpoint run", "checkpoint_invalid")
 		if err != nil {
 			return err
 		}
@@ -460,7 +461,7 @@ func validateDispatchExecution(record object, recordState string) error {
 		return checkpointInvalid("only bound Dispatches carry a run")
 	}
 	if record["launch"] != nil {
-		launch, err := closed(record["launch"], []string{"run_id", "revision"}, nil, "checkpoint launch", "checkpoint_invalid")
+		launch, err := closed(record["launch"], launchShape.required, launchShape.optional, "checkpoint launch", "checkpoint_invalid")
 		if err != nil {
 			return err
 		}
