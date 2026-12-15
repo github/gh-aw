@@ -1,0 +1,44 @@
+name: Daily compiler race and parity check
+
+on:
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+        filter: blob:none
+
+    - name: Check inputs since the last successful compilation
+      id: changes
+      if: github.event_name == 'schedule'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash scripts/compiler-parity-changes.sh
+
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v6
+      if: steps.changes.outputs.skip != 'true'
+      with:
+        go-version-file: go.mod
+
+    - name: Build race-enabled CLI
+      if: steps.changes.outputs.skip != 'true'
+      run: go build -race -o "$RUNNER_TEMP/gh-aw" ./cmd/gh-aw
+
+    - name: Check compiler parity
+      if: steps.changes.outputs.skip != 'true'
+      # Create the network namespace as root, but run both compiles as the runner.
+      run: |
+        sudo unshare --net -- runuser -u "$(id -un)" -- \
+          bash scripts/check-compiler-parity.sh "$RUNNER_TEMP/gh-aw"

@@ -626,6 +626,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	bash scripts/pr-data-prefetch_test.sh
 	bash scripts/design-decision-gate-prefetch_test.sh
 	bash scripts/check-workflow-drift_test.sh ./$(BINARY_NAME)
+	bash scripts/check-compiler-parity_test.sh
 	bash scripts/check-cgo-cjs-workflow-purity_test.sh
 	bash scripts/update-release-pins_test.sh
 	bash scripts/resolve-copilot-manifest-sha_test.sh
