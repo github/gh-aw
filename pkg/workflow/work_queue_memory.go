@@ -98,7 +98,7 @@ func buildWorkQueueMemoryPreparation(config *WorkQueueMemoryConfig) (*SafeScript
 	script := &SafeScriptConfig{
 		Description:      "Prepare one schema-validated immutable memory snapshot for this Claim",
 		Inputs:           map[string]*InputDefinition{"memory": {Type: "object", Required: true, Description: "Structured memory data conforming to the configured schema"}},
-		Script:           `return require("./work_queue_memory.cjs").prepareMemorySnapshot(item, JSON.parse(` + string(literal) + `));`,
+		Script:           `return require("./work_queue_client.cjs").prepareMemorySnapshot(item, JSON.parse(` + string(literal) + `));`,
 		MemorySchema:     config.Schema,
 		MemoryDefinition: string(encoded),
 		Max:              1,

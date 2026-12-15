@@ -14,9 +14,11 @@ type ghAwSetupStepConfig struct {
 	cliVersion           string
 	actionRepo           string
 	fallbackActionRefTag string
-	workflowData         *WorkflowData
-	withFields           map[string]string
-	actionPins           actionPinServices
+	// actionRef, when set, is the already-resolved setup-cli reference.
+	actionRef    string
+	workflowData *WorkflowData
+	withFields   map[string]string
+	actionPins   actionPinServices
 }
 
 func generateGhAwSetupStep(config ghAwSetupStepConfig) (GitHubActionStep, error) {
@@ -71,6 +73,9 @@ func resolveGhAwSetupActionRef(config ghAwSetupStepConfig) (reference string, er
 			config.actionPins.recordGeneratedRef(reference)
 		}
 	}()
+	if config.actionRef != "" {
+		return config.actionRef, nil
+	}
 	if config.workflowData != nil {
 		actionRef := fmt.Sprintf("%s@%s", config.actionRepo, config.cliVersion)
 		pinnedRef, err := resolveActionPinWithPins(config.actionRepo, config.cliVersion, config.workflowData, true, config.actionPins)

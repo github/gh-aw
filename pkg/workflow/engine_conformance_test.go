@@ -240,7 +240,7 @@ async function execute(file_nonce) {
   save();
   const { createHandlers } = require("../../actions/setup/js/safe_outputs_handlers.cjs");
   const { createAppendFunction } = require("../../actions/setup/js/safe_outputs_append.cjs");
-  const { withClaimExecution } = require("../../actions/setup/js/work_queue_claim_scope.cjs");
+  const { withClaimExecution } = require("../../actions/setup/js/work_queue_client.cjs");
   const assignment = process.env.CONFORMANCE_ASSIGNMENT ? JSON.parse(process.env.CONFORMANCE_ASSIGNMENT) : null;
   const emit = () => {
     const handler = createHandlers({ debug() {} }, createAppendFunction(process.env.CONFORMANCE_SAFE_OUTPUTS)).defaultHandler("noop");

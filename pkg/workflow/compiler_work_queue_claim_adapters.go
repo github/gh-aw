@@ -165,8 +165,8 @@ func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name s
 	steps = append(steps,
 		"      - name: Prepare isolated Claim adapter context\n",
 		"        id: claim_adapter_context\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 		"        env:\n",
+		"          GH_AW_WORK_QUEUE_TOKEN: "+workQueueCLIDefaultToken+"\n",
 		"          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n",
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_TYPE: %q\n", name),
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_CONFIG: %q\n", string(configuration)),
@@ -175,14 +175,7 @@ func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name s
 	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
 		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
-	steps = append(steps,
-		"        with:\n",
-		"          script: |\n",
-		"            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            const { main } = require('${{ runner.temp }}/gh-aw/actions/work_queue_prepare_claim_adapter.cjs');\n",
-		"            await main({ core, github, context });\n",
-	)
+	steps = append(steps, workQueueStepRun("prepare-claim-adapter")...)
 	return steps
 }
 
@@ -247,7 +240,7 @@ func (c *Compiler) buildWorkQueuePreparedCustomScriptSteps(data *WorkflowData, n
 			"name": "Prepare Claim script payload without write credentials",
 			"uses": c.getActionPin("actions/github-script"),
 			"env":  map[string]any{"GH_AW_CLAIM_SCRIPT_FILENAME": safeOutputScriptFilename(name)},
-			"with": map[string]any{"script": "const { main } = require(`${process.env.RUNNER_TEMP}/gh-aw/actions/work_queue_prepare_claim_script.cjs`);\nawait main();"},
+			"with": map[string]any{"script": "const { main } = require(`${process.env.RUNNER_TEMP}/gh-aw/actions/claim_script_runner.cjs`);\nawait main();"},
 		}}
 	}
 	return customSteps, steps, nil
