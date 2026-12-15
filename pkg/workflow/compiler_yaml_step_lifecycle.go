@@ -19,16 +19,16 @@ func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
 }
 
 func (c *Compiler) generatePreSteps(yaml *strings.Builder, data *WorkflowData) {
-	writeStepsSection(yaml, data.PreSteps)
-	writeStepsSection(yaml, data.GeneratedPreSteps)
+	c.generatePreStepsSection(yaml, data.PreSteps, data)
+}
+
+func (c *Compiler) generatePreStepsSection(yaml *strings.Builder, preSteps string, data *WorkflowData) {
+	writeStepsSection(yaml, preSteps)
+	writeStepsSection(yaml, generatedPreSteps(data))
 }
 
 func (c *Compiler) generatePostSteps(yaml *strings.Builder, data *WorkflowData) {
 	writeStepsSection(yaml, data.PostSteps)
-}
-
-func (c *Compiler) generatePreAgentSteps(yaml *strings.Builder, data *WorkflowData) {
-	writeStepsSection(yaml, data.PreAgentSteps)
 }
 
 // writeStepsSection writes a steps section (pre-steps, pre-agent-steps, or post-steps) to the YAML builder,

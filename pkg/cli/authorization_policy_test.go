@@ -97,7 +97,7 @@ func TestAuthorizationCandidateDirectoryUsesExplicitSnapshotRoot(t *testing.T) {
 	snapshot := t.TempDir()
 	source := filepath.Join(snapshot, ".github/workflows/triage.md")
 	writeAuthorizationTestFile(t, source, authorizationSourceFixture)
-	_, generated, err := workflow.NewAuthorizationVerificationCompiler(snapshot).CompileAuthorizationSnapshot(source)
+	_, generated, _, err := workflow.NewAuthorizationVerificationCompiler(snapshot).CompileAuthorizationSnapshot(source)
 	require.NoError(t, err)
 	writeAuthorizationTestFile(t, filepath.Join(snapshot, ".github/workflows/triage.lock.yml"), generated)
 

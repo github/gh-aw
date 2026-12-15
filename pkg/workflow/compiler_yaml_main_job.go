@@ -8,12 +8,13 @@ import (
 // This is the heart of the workflow, orchestrating all steps from checkout through AI execution to artifact upload
 func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowData, origins *[]stepFragmentPosition) error {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.Name)
-	if err := prepareDetectionCheckoutStepIDs(data); err != nil {
+	stepSections, err := prepareDetectionCheckoutStepSections(data)
+	if err != nil {
 		return err
 	}
 
 	// Phase 1: Initial setup, checkout, and repository imports
-	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(yaml, data, origins)
+	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(yaml, data, stepSections.preSteps, origins)
 	if err != nil {
 		return err
 	}
@@ -27,17 +28,18 @@ func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowDat
 	}
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
-	customStepsContainCheckout, err := c.generateRuntimeAndWorkspaceSetupSteps(yaml, data, needsCheckout)
+	effectiveCustomSteps, customStepsContainCheckout, err := c.generateRuntimeAndWorkspaceSetupSteps(yaml, data, stepSections.customSteps, needsCheckout)
 	if err != nil {
 		return err
 	}
 	needsGitConfig := needsCheckout || customStepsContainCheckout
 
 	// Phase 3: Engine installation, MCP setup, and pre-agent preparation
-	engine, err := c.generateEngineInstallAndPreAgentSteps(yaml, data, needsGitConfig)
+	engine, err := c.generateEngineInstallAndPreAgentSteps(yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, needsGitConfig)
 	if err != nil {
 		return err
 	}
+	data = c.withInstalledEngineVersion(data)
 
 	// Pre-warm the allowed domains cache so that engine execution steps (GetExecutionSteps)
 	// can reuse the pre-computed value instead of re-running the expensive map+sort

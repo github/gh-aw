@@ -1,0 +1,489 @@
+//go:build !integration
+
+package workflow
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// snapshotWorkflowData builds a canonical deep structural snapshot of every
+// exported and unexported field reachable from data so emission tests detect
+// any mutation, including writes inside nested structs, slices, or maps.
+func snapshotWorkflowData(data *WorkflowData) string {
+	var b strings.Builder
+	writeReflectSnapshot(&b, "root", reflect.ValueOf(data), map[uintptr]string{})
+	return b.String()
+}
+
+func writeReflectSnapshot(b *strings.Builder, path string, v reflect.Value, seen map[uintptr]string) {
+	if !v.IsValid() {
+		fmt.Fprintf(b, "%s=<invalid>\n", path)
+		return
+	}
+	switch v.Kind() {
+	case reflect.Pointer:
+		if v.IsNil() {
+			fmt.Fprintf(b, "%s=<nil>\n", path)
+			return
+		}
+		ptr := v.Pointer()
+		if prev, ok := seen[ptr]; ok {
+			fmt.Fprintf(b, "%s=<cycle:%s>\n", path, prev)
+			return
+		}
+		seen[ptr] = path
+		writeReflectSnapshot(b, path, v.Elem(), seen)
+	case reflect.Interface:
+		if v.IsNil() {
+			fmt.Fprintf(b, "%s=<nil-iface>\n", path)
+			return
+		}
+		fmt.Fprintf(b, "%s.<type>=%s\n", path, v.Elem().Type())
+		writeReflectSnapshot(b, path, v.Elem(), seen)
+	case reflect.Struct:
+		t := v.Type()
+		for i := range v.NumField() {
+			writeReflectSnapshot(b, path+"."+t.Field(i).Name, v.Field(i), seen)
+		}
+	case reflect.Slice:
+		if v.IsNil() {
+			fmt.Fprintf(b, "%s=<nil-slice>\n", path)
+			return
+		}
+		fmt.Fprintf(b, "%s.<len>=%d\n", path, v.Len())
+		for i := range v.Len() {
+			writeReflectSnapshot(b, fmt.Sprintf("%s[%d]", path, i), v.Index(i), seen)
+		}
+	case reflect.Array:
+		for i := range v.Len() {
+			writeReflectSnapshot(b, fmt.Sprintf("%s[%d]", path, i), v.Index(i), seen)
+		}
+	case reflect.Map:
+		if v.IsNil() {
+			fmt.Fprintf(b, "%s=<nil-map>\n", path)
+			return
+		}
+		type mapEntry struct {
+			key string
+			val reflect.Value
+		}
+		entries := make([]mapEntry, 0, v.Len())
+		iter := v.MapRange()
+		for iter.Next() {
+			var kb strings.Builder
+			writeReflectSnapshot(&kb, "k", iter.Key(), map[uintptr]string{})
+			entries = append(entries, mapEntry{key: strings.TrimSpace(kb.String()), val: iter.Value()})
+		}
+		slices.SortFunc(entries, func(a, b mapEntry) int { return strings.Compare(a.key, b.key) })
+		fmt.Fprintf(b, "%s.<len>=%d\n", path, len(entries))
+		for _, entry := range entries {
+			writeReflectSnapshot(b, fmt.Sprintf("%s{%s}", path, entry.key), entry.val, seen)
+		}
+	case reflect.Bool:
+		fmt.Fprintf(b, "%s=%t\n", path, v.Bool())
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		fmt.Fprintf(b, "%s=%d\n", path, v.Int())
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		fmt.Fprintf(b, "%s=%d\n", path, v.Uint())
+	case reflect.Float32, reflect.Float64:
+		fmt.Fprintf(b, "%s=%g\n", path, v.Float())
+	case reflect.String:
+		fmt.Fprintf(b, "%s=%q\n", path, v.String())
+	case reflect.Func:
+		fmt.Fprintf(b, "%s=<func:%t>\n", path, !v.IsNil())
+	default:
+		fmt.Fprintf(b, "%s=<%s>\n", path, v.Kind())
+	}
+}
+
+func TestGenerateAndValidateYAML_WorkflowCallSinglePassAndImmutable(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "reusable.md")
+	source := `---
+name: Reusable Secret Workflow
+strict: false
+on:
+  workflow_call:
+    inputs:
+      env_name:
+        type: string
+        required: false
+permissions:
+  contents: read
+env:
+  WORKFLOW_ENV_ONLY_SECRET: ${{ secrets.ENV_ONLY_SECRET }}
+engine: copilot
+steps:
+  - name: Setup Go
+    uses: actions/setup-go@v5
+    with:
+      go-version: '1.25'
+  - name: Run check
+    env:
+      JOB_SECRET: ${{ secrets.JOB_STEP_SECRET }}
+    run: go version
+safe-outputs:
+  create-issue:
+    max: 1
+---
+
+Inspect the repository and report findings.
+`
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	compiler.resetForCompile(data, path)
+	defer compiler.finishRun(compiler.engineCatalog)
+	require.NoError(t, compiler.validateWorkflowData(data, path))
+	require.NoError(t, compiler.populateWorkflowHashes(data, path))
+
+	before := snapshotWorkflowData(data)
+	var out memoryWorkflowOutput
+	yamlContent, secrets, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+	require.NoError(t, err)
+	after := snapshotWorkflowData(data)
+
+	assert.Equal(t, before, after, "YAML emission must not mutate WorkflowData")
+	assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount, "reusable workflow job body must render once without regeneration")
+
+	// Both workflow-level env secret and job step secret must be discovered and declared.
+	assert.Contains(t, secrets, "ENV_ONLY_SECRET")
+	assert.Contains(t, secrets, "JOB_STEP_SECRET")
+	assert.Contains(t, yamlContent, "ENV_ONLY_SECRET:\n        required: false")
+	assert.Contains(t, yamlContent, "JOB_STEP_SECRET:\n        required: false")
+	assert.Contains(t, yamlContent, "#   - ENV_ONLY_SECRET")
+	assert.Contains(t, yamlContent, "#   - JOB_STEP_SECRET")
+	assert.NotContains(t, data.Triggers.YAML, "ENV_ONLY_SECRET", "inferred workflow_call secrets must not mutate input Triggers.YAML")
+}
+
+func TestGenerateAndValidateYAML_WorkflowCallComputedSecretValidationAndImmutable(t *testing.T) {
+	t.Run("rejects unbounded computed secret without mutating input", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "unbounded.md")
+		source := `---
+name: Unbounded Computed Secret
+strict: false
+on:
+  workflow_call:
+    inputs:
+      secret_name:
+        type: string
+        required: true
+permissions:
+  contents: read
+env:
+  DYNAMIC_TOKEN: ${{ secrets[inputs.secret_name] }}
+engine: copilot
+---
+
+Check dynamic secret handling.
+`
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+		data, err := compiler.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		compiler.resetForCompile(data, path)
+		defer compiler.finishRun(compiler.engineCatalog)
+		require.NoError(t, compiler.populateWorkflowHashes(data, path))
+
+		before := snapshotWorkflowData(data)
+		var out memoryWorkflowOutput
+		_, _, _, err = compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+		require.ErrorContains(t, err, "explicitly declared on.workflow_call.secrets")
+		assert.Equal(t, before, snapshotWorkflowData(data), "failed YAML emission must not mutate WorkflowData")
+	})
+
+	t.Run("accepts bounded computed secret in single pass without mutating input", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "bounded.md")
+		source := `---
+name: Bounded Computed Secret
+strict: false
+on:
+  workflow_call:
+    inputs:
+      secret_name:
+        type: string
+        required: true
+    secrets:
+      ALLOWED_SECRET:
+        required: false
+permissions:
+  contents: read
+env:
+  DYNAMIC_TOKEN: ${{ secrets[inputs.secret_name] }}
+engine: copilot
+---
+
+Check dynamic secret handling.
+`
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+		data, err := compiler.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		compiler.resetForCompile(data, path)
+		defer compiler.finishRun(compiler.engineCatalog)
+		require.NoError(t, compiler.populateWorkflowHashes(data, path))
+
+		before := snapshotWorkflowData(data)
+		var out memoryWorkflowOutput
+		yamlContent, secrets, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+		require.NoError(t, err)
+		assert.Equal(t, before, snapshotWorkflowData(data), "YAML emission must not mutate WorkflowData")
+		assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
+		assert.Contains(t, secrets, "ALLOWED_SECRET")
+		assert.Contains(t, yamlContent, "ALLOWED_SECRET:")
+	})
+}
+
+func TestGenerateAndValidateYAML_ZeroWritesAcrossRenderPathsAndFailures(t *testing.T) {
+	t.Run("custom steps, checkout provenance, max-stack, safe-output actions, and input forwarding", func(t *testing.T) {
+		dir := t.TempDir()
+		workflowsDir := filepath.Join(dir, ".github", "workflows")
+		require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+		actionDir := filepath.Join(workflowsDir, "local-action")
+		require.NoError(t, os.MkdirAll(actionDir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(actionDir, "action.yml"), []byte("name: Local\ndescription: Local test action\ninputs:\n  msg:\n    description: Message\n    required: true\n"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(workflowsDir, "worker.yml"), []byte("on:\n  workflow_dispatch:\n    inputs:\n      aw_context:\n        type: string\n  workflow_call:\n    inputs:\n      task:\n        type: string\njobs:\n  run:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n"), 0o600))
+
+		path := filepath.Join(workflowsDir, "complex.md")
+		source := `---
+name: Complex Immutable Render
+on:
+  pull_request:
+    types: [opened]
+    max-stack: 3
+  workflow_dispatch:
+    inputs:
+      owner:
+        type: string
+      repo:
+        type: string
+permissions:
+  contents: read
+engine: copilot
+jobs:
+  pre_only_for_safe_outputs:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+steps:
+  - name: Authored checkout
+    uses: actions/checkout@v5
+    with:
+      persist-credentials: false
+  - name: Setup Go
+    uses: actions/setup-go@v5
+    with:
+      go-version: '1.25'
+  - name: Run check
+    run: go version
+safe-outputs:
+  needs: [pre_only_for_safe_outputs]
+  create-pull-request:
+    max: 1
+    target-repo: ${{ inputs.owner }}/${{ inputs.repo }}
+  dispatch-workflow:
+    workflows: [worker]
+  call-workflow:
+    workflows: [worker]
+  actions:
+    notify:
+      uses: ./local-action
+---
+
+Run checks and open a pull request.
+`
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+
+		for _, tc := range []struct {
+			name   string
+			opts   CompilerOptions
+			expect string
+		}{
+			{name: "standard", opts: CompilerOptions{NoEmit: true}, expect: "id: agentic_execution"},
+			{name: "samples-replay", opts: CompilerOptions{NoEmit: true, UseSamples: true}, expect: "Replay safe-outputs samples (deterministic)"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				compiler := NewFileCompiler(tc.opts)
+				data, err := compiler.ParseWorkflowFile(path)
+				require.NoError(t, err)
+				compiler.resetForCompile(data, path)
+				defer compiler.finishRun(compiler.engineCatalog)
+				require.NoError(t, compiler.validateWorkflowData(data, path))
+				require.NoError(t, compiler.populateWorkflowHashes(data, path))
+
+				before := snapshotWorkflowData(data)
+				var out memoryWorkflowOutput
+				yamlContent, _, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+				require.NoError(t, err)
+				assert.Equal(t, before, snapshotWorkflowData(data), "YAML emission must not mutate WorkflowData in %s mode", tc.name)
+				assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
+				assert.Contains(t, yamlContent, "Stack position gate (max-stack: 3)")
+				assert.Contains(t, yamlContent, tc.expect)
+				assert.Equal(t, map[string]string{
+					"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
+					"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
+				}, compiler.compileState.safeOutputsInputEnvVars)
+				assert.Contains(t, yamlContent, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")
+				assert.Contains(t, yamlContent, "GH_AW_INPUT_REPO: ${{ inputs.repo }}")
+			})
+		}
+
+		t.Run("dry-run rejection leaves WorkflowData unchanged", func(t *testing.T) {
+			compiler := NewFileCompiler(CompilerOptions{NoEmit: true, DryRun: true})
+			data, err := compiler.ParseWorkflowFile(path)
+			require.NoError(t, err)
+			compiler.resetForCompile(data, path)
+			defer compiler.finishRun(compiler.engineCatalog)
+			require.NoError(t, compiler.populateWorkflowHashes(data, path))
+
+			before := snapshotWorkflowData(data)
+			var out memoryWorkflowOutput
+			_, _, _, err = compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+			require.Error(t, err)
+			assert.Equal(t, before, snapshotWorkflowData(data))
+		})
+	})
+
+	t.Run("dry-run emission without workflow env preserves opt-out prefix and immutability", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "dry-run.md")
+		source := `---
+name: Dry Run Immutable
+on:
+  workflow_call:
+permissions:
+  contents: read
+engine: copilot
+safe-outputs:
+  create-issue:
+    max: 1
+---
+
+Diagnose issue.
+`
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		compiler := NewFileCompiler(CompilerOptions{NoEmit: true, DryRun: true})
+		data, err := compiler.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		data.Env = ""
+		compiler.resetForCompile(data, path)
+		defer compiler.finishRun(compiler.engineCatalog)
+		require.NoError(t, compiler.validateWorkflowData(data, path))
+		require.NoError(t, compiler.populateWorkflowHashes(data, path))
+
+		before := snapshotWorkflowData(data)
+		var out memoryWorkflowOutput
+		yamlContent, _, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+		require.NoError(t, err)
+		assert.Equal(t, before, snapshotWorkflowData(data))
+		assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
+		assert.Contains(t, yamlContent, "DO_NOT_TRACK:")
+		assert.Less(t, strings.Index(yamlContent, "DO_NOT_TRACK:"), strings.Index(yamlContent, "name: \"Dry Run Immutable\""))
+	})
+
+	t.Run("durable workflow forwards safe-outputs inputs to the gateway without changing cached execution", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "durable.md")
+		source := `---
+name: Durable Input Forwarding
+on:
+  workflow_dispatch:
+    inputs:
+      owner:
+        type: string
+      repo:
+        type: string
+permissions:
+  contents: read
+engine:
+  id: copilot
+  durable:
+    retention-days: 7
+safe-outputs:
+  create-pull-request:
+    max: 1
+    target-repo: ${{ inputs.owner }}/${{ inputs.repo }}
+---
+
+Update repository and create a pull request.
+`
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
+		data, err := compiler.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		compiler.resetForCompile(data, path)
+		defer compiler.finishRun(compiler.engineCatalog)
+		require.NoError(t, compiler.validateWorkflowData(data, path))
+		require.NoError(t, compiler.populateWorkflowHashes(data, path))
+
+		before := snapshotWorkflowData(data)
+		var out memoryWorkflowOutput
+		yamlContent, _, _, err := compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+		require.NoError(t, err)
+		assert.Equal(t, before, snapshotWorkflowData(data))
+		assert.Equal(t, 1, compiler.compileState.jobBodyRenderCount)
+		_, gatewayTail, found := strings.Cut(yamlContent, "id: start-mcp-gateway")
+		require.True(t, found)
+		gateway, _, _ := strings.Cut(gatewayTail, "\n      - ")
+		assert.Contains(t, gateway, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")
+		assert.Contains(t, gateway, "GH_AW_INPUT_REPO: ${{ inputs.repo }}")
+		_, execTail, found := strings.Cut(yamlContent, "id: agentic_execution")
+		require.True(t, found)
+		exec, _, _ := strings.Cut(execTail, "\n      - ")
+		assert.NotContains(t, exec, "GH_AW_INPUT_")
+	})
+
+	t.Run("failed emission leaves WorkflowData unchanged", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "broken-jobs.md")
+		source := `---
+name: Broken Jobs
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    needs: [missing_job]
+    steps:
+      - run: echo broken
+---
+
+Test failure immutability.
+`
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+		data, err := compiler.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		require.NoError(t, compiler.populateWorkflowHashes(data, path))
+
+		before := snapshotWorkflowData(data)
+		var out memoryWorkflowOutput
+		_, _, _, err = compiler.generateAndValidateYAML(data, path, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
+		require.Error(t, err)
+		assert.Equal(t, before, snapshotWorkflowData(data), "failed job build during emission must not mutate WorkflowData")
+	})
+
+	t.Run("direct generateYAML hash failure leaves WorkflowData unchanged", func(t *testing.T) {
+		compiler := NewCompiler(WithVersion("1.0.0"))
+		data := &WorkflowData{Name: "missing-source"}
+		before := snapshotWorkflowData(data)
+		_, _, _, err := compiler.generateYAML(data, filepath.Join(t.TempDir(), "missing.md"))
+		require.Error(t, err)
+		assert.Equal(t, before, snapshotWorkflowData(data))
+	})
+}

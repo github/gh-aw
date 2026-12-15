@@ -132,6 +132,14 @@ func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionF
 	c.compileState.actionResolutionFailures = append(c.compileState.actionResolutionFailures, failure)
 }
 
+func (c *Compiler) recordDockerImages(images []string, pins []GHAWManifestContainer) {
+	if c == nil {
+		return
+	}
+	c.compileState.dockerImages = mergeDockerImages(c.compileState.dockerImages, images)
+	c.compileState.dockerImagePins = mergeDockerImagePins(c.compileState.dockerImagePins, pins)
+}
+
 func (c *Compiler) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
 	var parseFailures []GHAWManifestResolutionFailure
 	if data != nil {
@@ -280,22 +288,6 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to load aw.json: %v", err), err)
 	} else if repoConfig != nil {
 		requireSelfHostedRunners = requireSelfHostedRunners || repoConfig.RequireSelfHostedRunners
-	}
-
-	// Runtime setup consumes redundant steps only for the current rendering.
-	customSteps := workflowData.CustomSteps
-	defer func() { workflowData.CustomSteps = customSteps }()
-
-	if outputs := workflowData.SafeOutputs; outputs != nil && len(outputs.Actions) > 0 {
-		// Resolved action metadata belongs to this compile, including any fallback refs.
-		working := *outputs
-		working.Actions = make(map[string]*SafeOutputActionConfig, len(outputs.Actions))
-		for name, action := range outputs.Actions {
-			config := *action
-			working.Actions[name] = &config
-		}
-		workflowData.SafeOutputs = &working
-		defer func() { workflowData.SafeOutputs = outputs }()
 	}
 
 	// Generate the YAML content along with the collected body secrets and action refs
@@ -777,6 +769,10 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 
 	// Note: compute-text functionality is now inlined directly in the task job
 	// instead of using a shared action file
+
+	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
+		return nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
+	}
 
 	// Generate and validate YAML (also embeds the new gh-aw-manifest in the header).
 	// Returns the collected body secrets and action refs to avoid duplicate scans for

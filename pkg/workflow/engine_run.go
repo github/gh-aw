@@ -146,7 +146,7 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 	s := &data.Slices
 	run := &EngineRun{
 		phase: runPhaseAgent, Name: data.Name, WorkflowID: data.WorkflowID,
-		EngineConfig: data.EngineConfig, engineDefinition: data.engineDefinition, Model: data.Model,
+		engineDefinition: data.engineDefinition, Model: data.Model,
 		PromptPath: constants.AwPromptsFile, Env: data.Env,
 		Tools: data.Tools, webFetchFallback: data.webFetchFallback,
 		ToolsTimeout: data.ToolsTimeout, ToolsStartupTimeout: data.ToolsStartupTimeout,
@@ -165,6 +165,10 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 			MCPScripts: s.MCPScripts, Memory: s.Memory, Plugins: s.Plugins, Runner: s.Runner,
 			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkQueue: s.WorkQueue,
 		},
+	}
+	if data.EngineConfig != nil {
+		cfg := *data.EngineConfig
+		run.EngineConfig = &cfg
 	}
 	if data.engineCatalog != nil {
 		run.engineRegistry = data.engineCatalog.registry
@@ -206,7 +210,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 		run.safeOutputsConfigured = true
 		run.stageSafeOutputArtifacts = usesSafeOutputsArtifactStaging(data.SafeOutputs)
 		run.safeOutputEnv = map[string]string{}
-		applySafeOutputEnvToMap(run.safeOutputEnv, data, pins.trial)
+		applySafeOutputEnvToMap(run.safeOutputEnv, data, pins.safeOutputsInputEnvVars, pins.trial)
 	}
 
 	if data.EngineConfig != nil {

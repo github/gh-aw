@@ -349,9 +349,9 @@ func TestCompilerWorkerSnapshotDependencies(t *testing.T) {
 		writeWorkflowFile(t, root, imported, "Shared instructions.\n")
 		writeWorkflowFile(t, root, name+".md", "---\non: workflow_dispatch\nengine: copilot\nimports: ["+imported+"]\npermissions:\n  contents: read\n---\nDo the task.\n")
 		w := parent.CloneForWorker()
-		data, _, err := w.CompileAuthorizationSnapshot(filepath.Join(root, name+".md"))
+		_, _, dependencies, err := w.CompileAuthorizationSnapshot(filepath.Join(root, name+".md"))
 		require.NoError(t, err)
-		require.Equal(t, []string{filepath.Join(root, imported)}, data.ResolvedDependencyFiles)
+		require.Equal(t, []string{filepath.Join(root, imported)}, dependencies)
 		_, err = parent.MergeBatchState(w.WorkerOutcome())
 		require.NoError(t, err)
 	}

@@ -41,7 +41,7 @@ func TestAuthorizationDependencyProvenance(t *testing.T) {
 			if test.name == "nested import" {
 				writeAuthorizationTestFile(t, filepath.Join(root, ".github/workflows/shared/nested.md"), nestedContent)
 			}
-			data, generated, err := workflow.NewAuthorizationVerificationCompiler(root).CompileAuthorizationSnapshot(file)
+			_, generated, dependencies, err := workflow.NewAuthorizationVerificationCompiler(root).CompileAuthorizationSnapshot(file)
 			require.NoError(t, err)
 			writeAuthorizationTestFile(t, filepath.Join(root, ".github/workflows/triage.lock.yml"), generated)
 			result := &AuthorizationPolicyResult{}
@@ -53,7 +53,7 @@ func TestAuthorizationDependencyProvenance(t *testing.T) {
 			if test.name == "nested import" {
 				require.Equal(t, authorizationDigest([]byte(nestedContent)), entry.Imports[".github/workflows/shared/nested.md"])
 			}
-			require.NotEmpty(t, data.ResolvedDependencyFiles)
+			require.NotEmpty(t, dependencies)
 			require.NotContains(t, entry.Imports, ".github/workflows/.github/shared/policy.md")
 		})
 	}

@@ -128,10 +128,11 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 			require.NoError(t, validateSandboxAgentImages(data))
 			primary := collectDockerImages(nil, data, ActionModeRelease)
 			assert.NotContains(t, primary, agent, "Cloud Hypervisor primary boots from its bundle")
-			steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+			compiler := NewCompiler()
+			steps := strings.Join(compiler.buildDetectionJobSteps(data), "")
 			assert.Contains(t, steps, agent, "detection runs the configured Docker agent")
-			assert.Contains(t, data.DockerImages, agent)
-			assert.Contains(t, data.DockerImagePins, GHAWManifestContainer{Image: agent})
+			assert.Contains(t, compiler.compileState.dockerImages, agent)
+			assert.Contains(t, compiler.compileState.dockerImagePins, GHAWManifestContainer{Image: agent})
 		})
 	}
 }
