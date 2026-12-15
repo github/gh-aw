@@ -49,9 +49,9 @@ tools:
     - "cat /tmp/gh-aw/cache-memory/spdd-daily/rotation.json"
     - "cat specs/*.md"
     - "cat specs/**/*.md"
-    - "cat docs/src/content/docs/reference/*specification*.md"
+    - "cat docs/src/content/docs/specs/*specification*.md"
     - "cat scratchpad/*specification*.md"
-    - "git log --oneline --since=\"14 days ago\" -- specs docs/src/content/docs/reference scratchpad"
+    - "git log --oneline --since=\"14 days ago\" -- specs docs/src/content/docs/specs scratchpad"
     - "sed *"
 
 steps:
@@ -107,7 +107,7 @@ Your job is to review repository specification documents and create a daily issu
 
 Inspect specification files from:
 - `specs/**/*.md`
-- `docs/src/content/docs/reference/*specification*.md`
+- `docs/src/content/docs/specs/*specification*.md`
 - `scratchpad/*specification*.md`
 
 Use the allowed shell commands above or built-in file inspection tools only for read-only analysis. Do not modify repository files.

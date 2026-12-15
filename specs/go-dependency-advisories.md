@@ -7,6 +7,9 @@ reachable or exploitable.
 
 **Checked 2026-12-12**: All four open monitor entries state removal conditions;
 the root `go.mod` specifies Go 1.27.5 and `gonum.org/v1/gonum` v0.17.0.
+On 2026-12-15, Go proxy and module-graph checks found that the recorded removal
+conditions remained unmet. OSV was unavailable, so its advisory data was not
+re-verified.
 
 ## `rsc.io/pdf` v0.1.1
 
@@ -44,7 +47,7 @@ the root `go.mod` specifies Go 1.27.5 and `gonum.org/v1/gonum` v0.17.0.
 | Affected range | `introduced: 0`; the highest fixed version is 4.1.6 |
 | Dependency chain | `google.golang.org/grpc@v1.83.2` → `go-jose/v4@v4.1.4` (module graph only) |
 | Reachability | Not reachable. `go list -deps` for `./...` (with tests) and for the `tool` entries lists no package from this module. |
-| Available fix | `go-jose/v4` v4.1.6 and later exist. No eligible parent release requires them: `grpc` v1.85.0 and v1.85.1 require v4.1.4. `grpc` v1.86.0 (Go proxy time 2026-12-11T09:00:37Z, inside the 72-hour cooldown for the 2026-12-12T06:57Z run) requires v4.1.5, which is still affected by GHSA-mgcc-cww5-fp2q (fixed 4.1.6). |
+| Available fix | `go-jose/v4` v4.1.6 and later exist. No eligible parent release requires them: `grpc` v1.85.0 and v1.85.1 require v4.1.4. `grpc` v1.86.0 (Go proxy time 2026-12-11T09:00:37Z; cooldown ended 2026-12-14T09:00:37Z) requires v4.1.5, which is still affected by GHSA-mgcc-cww5-fp2q (fixed 4.1.6). |
 | Blocker | No stable parent release brings in v4.1.6 or later. Directly pinning the transitive module is not permitted. |
 | Status | Open, monitor. Remove this entry when a stable `grpc` (or other parent) release requiring `go-jose/v4` >= v4.1.6 is published and passes the 72-hour cooldown. |
 

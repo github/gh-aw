@@ -45,7 +45,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 ### Current Implementation Synchronization
 
-The following implementation snapshot complements the detailed mapping in Section 7. Each row was verified against the current source and test paths on 2026-11-11.
+The following implementation snapshot complements the detailed mapping in Section 7. Each row records its own verification date for the source and test paths.
 
 | Requirement area | Implementation | Test reference | Verified |
 |---|---|---|---|
