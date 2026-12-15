@@ -250,7 +250,7 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 	if !c.engineReleaseWarnings[key] {
 		c.engineReleaseWarnings[key] = true
 		if c.worker != nil {
-			c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+			c.worker.enqueue(func(parent *Compiler) {
 				parent.warnEngineReleaseCooldown(target, markdownPath, cause)
 			})
 			return

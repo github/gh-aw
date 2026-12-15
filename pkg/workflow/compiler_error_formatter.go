@@ -149,6 +149,21 @@ func (s diagnosticSink) emitDiagnostic(line string) {
 	}
 }
 
+// Checked warnings must still fail compilation before publishing a lock when
+// the host write is deferred to ordered replay.
+func (c *Compiler) writeCheckedDiagnostic(operation, line string) error {
+	if c.worker != nil {
+		c.worker.replay = append(c.worker.replay, func(parent *Compiler) error {
+			return parent.writeCheckedDiagnostic(operation, line)
+		})
+		return nil
+	}
+	if _, err := fmt.Fprintln(c.destination(), line); err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+	return nil
+}
+
 // emitTipOnce prints each distinct tip only once across workflows compiled by c.
 func (c *Compiler) emitTipOnce(filePath, message string) {
 	if c.quiet || c.tipsShown[message] {
@@ -156,7 +171,7 @@ func (c *Compiler) emitTipOnce(filePath, message string) {
 	}
 	c.tipsShown[message] = true
 	if c.worker != nil {
-		c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+		c.worker.enqueue(func(parent *Compiler) {
 			parent.emitTipOnce(filePath, message)
 		})
 		return

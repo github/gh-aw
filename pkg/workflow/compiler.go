@@ -640,7 +640,7 @@ func (c *Compiler) rememberPriorManifest(lockFile string, manifest *GHAWManifest
 	}
 	c.priorManifests[lockFile] = manifest
 	if c.worker != nil {
-		c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+		c.worker.enqueue(func(parent *Compiler) {
 			parent.rememberPriorManifest(lockFile, manifest)
 		})
 	}

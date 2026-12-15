@@ -146,20 +146,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 						message += "\n\n" + missingPermissionsDefaultToolsetWarning
 					}
 
-					// Emit to stderr once per markdown path + warning fingerprint.
-					// Prefer frontmatter hash when available; otherwise use the formatted
-					// message as a fallback fingerprint for code paths/tests where the hash
-					// is not set.
-					warningFingerprint := workflowData.FrontmatterHash
-					if warningFingerprint == "" {
-						warningFingerprint = message
-					}
-					if c.permissionWarningShown[markdownPath] != warningFingerprint {
-						// In non-strict mode, missing permissions are warnings.
-						// In strict mode with default-only toolsets, this is intentionally downgraded to warning.
-						c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-						c.permissionWarningShown[markdownPath] = warningFingerprint
-					}
+					c.emitPermissionWarning(markdownPath, workflowData.FrontmatterHash, message)
 					c.IncrementWarningCount()
 				}
 			}
@@ -220,6 +207,24 @@ Ensure proper audience validation and trust policies are configured.`
 type ownerTypeCache struct {
 	mu      sync.Mutex
 	entries map[string]string
+}
+
+// Count every occurrence, but only publish a changed fingerprint for each path.
+func (c *Compiler) emitPermissionWarning(path, fingerprint, message string) {
+	if fingerprint == "" {
+		fingerprint = message
+	}
+	if c.permissionWarningShown[path] == fingerprint {
+		return
+	}
+	c.permissionWarningShown[path] = fingerprint
+	if c.worker != nil {
+		c.worker.enqueue(func(parent *Compiler) {
+			parent.emitPermissionWarning(path, fingerprint, message)
+		})
+		return
+	}
+	c.emitDiagnostic(formatCompilerMessage(path, "warning", message))
 }
 
 // repositoryOwnerIsIndividualUser reports whether the repository owner is confirmed

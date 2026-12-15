@@ -60,8 +60,8 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 		if diagnostic.Severity == workflowlint.Error {
 			failures = append(failures, errors.New(message))
 		} else {
-			if _, err := fmt.Fprintln(c.destination(), formatCompilerMessage(sourcePath, "warning", message)); err != nil {
-				failures = append(failures, fmt.Errorf("write workflow lint warning: %w", err))
+			if err := c.writeCheckedDiagnostic("write workflow lint warning", formatCompilerMessage(sourcePath, "warning", message)); err != nil {
+				failures = append(failures, err)
 			}
 			c.IncrementWarningCount()
 		}
@@ -84,7 +84,7 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 		return index
 	}
 	if c.worker != nil {
-		c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+		c.worker.enqueue(func(parent *Compiler) {
 			parent.warnAdvisoryUnavailable(err)
 		})
 	} else {

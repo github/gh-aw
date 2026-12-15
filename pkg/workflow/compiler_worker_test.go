@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -236,6 +237,42 @@ Run the task.
 		require.NoError(t, parent.CompileWorkflow("b.md"))
 	}))
 	require.Contains(t, captured.String(), "B_TOKEN", "a generated lock must not become the trusted baseline")
+}
+
+func TestCompilerWorkerCheckedDiagnosticFailure(t *testing.T) {
+	t.Chdir(t.TempDir())
+	reader, writer := io.Pipe()
+	require.NoError(t, reader.Close())
+	defer writer.Close()
+	parent := newHostContractCompiler(t, "file", "test.md", WithDiagnosticSink(writer))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	writeWorkflowFile(t, ".", "test.md", "---\non: pull_request_target\nstrict: true\ncheckout: false\n---\nReview.\n")
+	worker := parent.CloneForWorker()
+	require.NoError(t, worker.CompileWorkflow("test.md"))
+	changed, err := parent.MergeBatchState(worker.WorkerOutcome())
+	require.ErrorIs(t, err, io.ErrClosedPipe)
+	require.ErrorContains(t, err, "write pull_request_target warning")
+	require.False(t, changed)
+	require.NoFileExists(t, "test.lock.yml")
+}
+
+func TestCompilerWorkerPermissionWarningReplay(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var output strings.Builder
+	parent := newHostContractCompiler(t, "file", "test.md", WithDiagnosticSink(&output))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	writeWorkflowFile(t, ".", "test.md", "---\non: push\npermissions:\n  contents: read\ntools:\n  github:\n    toolsets: [issues]\n---\nReview.\n")
+	for range 2 {
+		worker := parent.CloneForWorker()
+		require.NoError(t, worker.CompileWorkflow("test.md"))
+		_, err := parent.MergeBatchState(worker.WorkerOutcome())
+		require.NoError(t, err)
+		require.Positive(t, worker.GetWarningCount())
+	}
+	require.NoError(t, parent.CompileWorkflow("test.md"))
+	require.Equal(t, 1, strings.Count(output.String(), "Reduce the required toolsets"), output.String())
 }
 
 func TestCompilerWorkerAdvisoryFailure(t *testing.T) {
