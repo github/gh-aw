@@ -260,6 +260,7 @@ function makeRealExec(cwd) {
         // Use raw Buffer encoding when a stdout listener is provided so binary
         // content is not corrupted by UTF-8 decoding.
         encoding: stdoutListener ? null : "utf8",
+        maxBuffer: 8 * 1024 * 1024,
         cwd: opts.cwd ?? cwd,
         env: opts.env ?? { ...process.env, GIT_CONFIG_NOSYSTEM: "1", HOME: os.tmpdir() },
       });
@@ -2543,11 +2544,13 @@ describe("push_signed_commits integration tests", () => {
 
   describe("stale-base and synthesized payload safety", () => {
     it.each([
-      ["small changes", 16, 16, false, null],
-      ["oversized upstream addition", 2048, 16, false, "exceeds max-patch-size"],
-      ["oversized agent addition", 16, 2048, false, "exceeds max-patch-size"],
-      ["protected resolution", 16, 16, true, "violates file-protection policy"],
-    ])("validates a linearized merge's complete signed payload: %s", async (_name, upstreamSize, agentSize, protectedFile, expectedError) => {
+      ["small changes", 16, 16, false, 1, null],
+      ["oversized upstream addition", 2048, 16, false, 1, "exceeds max-patch-size"],
+      ["oversized agent addition", 16, 2048, false, 1, "exceeds max-patch-size"],
+      ["protected resolution", 16, 16, true, 1, "violates file-protection policy"],
+      ["upstream addition below compiled default", 4096 * 1024 - 64, 16, false, 4096, null],
+      ["upstream addition above compiled default", 4096 * 1024 + 1, 16, false, 4096, "exceeds max-patch-size (4096 KB)"],
+    ])("validates a linearized merge's complete signed payload: %s", async (_name, upstreamSize, agentSize, protectedFile, maxPatchSize, expectedError) => {
       const branch = "signed-merge-payload";
       execGit(["checkout", "-b", branch], { cwd: workDir });
       fs.writeFileSync(path.join(workDir, "README.md"), "PR side\n");
@@ -2580,7 +2583,7 @@ describe("push_signed_commits integration tests", () => {
         branch,
         baseRef: oldHead,
         cwd: workDir,
-        validationConfig: { max_patch_size: 1, ...(protectedFile ? { protected_files: ["README.md"], protected_files_policy: "blocked" } : {}) },
+        validationConfig: { max_patch_size: maxPatchSize, ...(protectedFile ? { protected_files: ["README.md"], protected_files_policy: "blocked" } : {}) },
       });
       if (expectedError) {
         await expect(push).rejects.toThrow(expectedError);
@@ -2588,6 +2591,8 @@ describe("push_signed_commits integration tests", () => {
       } else {
         await expect(push).resolves.toBe("signed-oid-abc123");
         expect(githubClient.graphql).toHaveBeenCalledOnce();
+        const additions = githubClient.graphql.mock.calls[0][1].input.fileChanges.additions;
+        expect(Buffer.from(additions.find(file => file.path === "upstream.txt").contents, "base64")).toHaveLength(upstreamSize);
       }
     });
 
