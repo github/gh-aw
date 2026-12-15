@@ -89,7 +89,7 @@ func (c *Compiler) compileWorkflow(markdownPath string) error {
 func (c *Compiler) resetForParse(markdownPath string) {
 	c.workflowReads = workflowReadRecorder{}
 	c.markdownPath = markdownPath
-	c.workflowRun = newWorkflowRun(nil, c.verifyAuthorization)
+	c.workflowRun = c.newWorkflowRun(nil)
 	c.configureGHESCompatibility()
 }
 
@@ -101,7 +101,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	if c.worker == nil {
 		c.workflowReads = workflowReadRecorder{}
 	}
-	c.workflowRun = newWorkflowRun(workflowData.engineCatalog, c.verifyAuthorization)
+	c.workflowRun = c.newWorkflowRun(workflowData.engineCatalog)
 	c.stringRun = workflowData.SourceDocument != nil && workflowData.SourceDocument.Location.Virtual
 	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
@@ -110,7 +110,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	forceStrict := policyOptions.CLIStrict || policyOptions.RepoStrict
 	c.compileState = compileState{
 		active:          true,
-		compiledVersion: GetCompiledVersionForEmission(c.version),
+		compiledVersion: c.emittedVersion(),
 		forceStrict:     &forceStrict,
 	}
 
@@ -123,7 +123,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 // Restore the host's built-ins without reloading the embedded definitions.
 // The path and read recorder remain available for the worker outcome.
 func (c *Compiler) finishRun(host *EngineCatalog) {
-	c.workflowRun = newWorkflowRun(host, c.verifyAuthorization)
+	c.workflowRun = c.newWorkflowRun(host)
 }
 
 func (c *Compiler) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
@@ -155,7 +155,7 @@ func (c *Compiler) compiledVersionForEmission() string {
 	if c.compileState.compiledVersion != "" {
 		return c.compileState.compiledVersion
 	}
-	return GetCompiledVersionForEmission(c.version)
+	return c.emittedVersion()
 }
 
 func (c *Compiler) buildCompileResult(data *WorkflowData) *CompileResult {

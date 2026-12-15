@@ -1,20 +1,21 @@
 package workflow
 
 import (
+	"sync"
+
 	"github.com/github/gh-aw/pkg/logger"
 )
 
 var versionLog = logger.New("workflow:version")
 
-// compilerVersion is the single source of truth for the compiler version.
-// It is set at runtime by SetVersion (called during CLI initialization) and used:
-//   - In generated workflow headers (via GetVersion)
-//   - When creating new Compiler instances (NewCompiler reads it via GetVersion)
-//
-// Initialization flow:
-//
-//	main.go → cli.SetVersionInfo(v) → workflow.SetVersion(v)   (sets compilerVersion)
-//	                                  → NewCompiler()            (reads compilerVersion via GetVersion)
+type compilerBuild struct {
+	version string
+	release bool
+}
+
+// CLI defaults are also used by standalone generators without a Compiler.
+// A compiler takes one snapshot before applying its constructor options.
+var buildMu sync.RWMutex
 var compilerVersion = "dev"
 
 // isReleaseBuild indicates whether this binary was built as a release.
@@ -22,42 +23,56 @@ var compilerVersion = "dev"
 // if version information should be included in generated workflows.
 var isReleaseBuild = false
 
+func defaultCompilerBuild() compilerBuild {
+	buildMu.RLock()
+	defer buildMu.RUnlock()
+	return compilerBuild{version: compilerVersion, release: isReleaseBuild}
+}
+
 // SetVersion sets the compiler version. Call once during CLI initialization.
 // The version is used in generated workflow headers and as the default version
 // for new Compiler instances created via NewCompiler.
 func SetVersion(v string) {
 	versionLog.Printf("Setting compiler version: %s", v)
+	buildMu.Lock()
+	defer buildMu.Unlock()
 	compilerVersion = v
 }
 
 // GetVersion returns the current compiler version.
 func GetVersion() string {
-	return compilerVersion
+	return defaultCompilerBuild().version
 }
 
 // SetIsRelease sets whether this binary was built as a release.
 func SetIsRelease(release bool) {
 	versionLog.Printf("Setting release build flag: %v", release)
+	buildMu.Lock()
+	defer buildMu.Unlock()
 	isReleaseBuild = release
 }
 
 // IsRelease returns whether this binary was built as a release.
 func IsRelease() bool {
-	return isReleaseBuild
+	return defaultCompilerBuild().release
 }
 
 // IsReleasedVersion checks if a version string represents a released build.
 // It relies on the isReleaseBuild flag set at build time via -X linker flag.
 func IsReleasedVersion(version string) bool {
-	return isReleaseBuild
+	return IsRelease()
 }
 
 // GetCompiledVersionForEmission returns the value to emit as GH_AW_COMPILED_VERSION.
 // Release builds keep their concrete release tag; non-release builds normalize to "dev"
 // to avoid lock-file churn from ephemeral build metadata.
 func GetCompiledVersionForEmission(version string) string {
-	if !IsReleasedVersion(version) || version == "" {
+	return compilerBuild{version: version, release: IsRelease()}.emittedVersion()
+}
+
+func (b compilerBuild) emittedVersion() string {
+	if !b.release || b.version == "" {
 		return "dev"
 	}
-	return version
+	return b.version
 }

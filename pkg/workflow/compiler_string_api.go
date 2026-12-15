@@ -30,6 +30,12 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	}()
 
 	c.resetForCompile(workflowData, markdownPath)
+	if workflowData.engineCatalog == nil {
+		bound := *workflowData
+		bound.engineCatalog = c.engineCatalog
+		bound.engineDefinition = c.engineCatalog.Get(ResolveEngineID(workflowData))
+		workflowData = &bound
+	}
 
 	c.yamlOutput = true
 

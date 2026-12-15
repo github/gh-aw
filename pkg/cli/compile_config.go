@@ -62,6 +62,7 @@ type CompileConfig struct {
 	MCPProgressFile           string   // Hidden: path for streaming completed workflow results to the MCP server
 	GHESCompat                bool     // Enable GHES-compatible v3 artifact actions (overrides aw.json ghes field)
 	activeModels              *activeModelInventory
+	defaultGHHost             string // Repository host captured before starting the compiler.
 	modelValidationWarnings   []string
 	dryRunReport              *DryRunCompileReport
 	dryRunBaseline            *dryRunScannerBaseline

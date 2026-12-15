@@ -300,6 +300,9 @@ func (c *Compiler) injectBuiltinEngineImportIfNeeded(frontmatter map[string]any,
 	if c.engineOverride != "" || !isStringForm || engineSetting == "" {
 		return engineSetting, engineConfig, selectsEngine
 	}
+	if c.engineRuntimeID(engineSetting) != engineSetting {
+		return engineSetting, engineConfig, selectsEngine
+	}
 	builtinPath := builtinEnginePath(engineSetting)
 	if !parser.BuiltinVirtualFileExists(builtinPath) {
 		return engineSetting, engineConfig, selectsEngine

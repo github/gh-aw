@@ -25,10 +25,12 @@ import (
 type EngineRun struct {
 	diagnosticSink
 	phase                          string
+	compiledVersion                string
 	Name                           string
 	WorkflowID                     string
 	EngineConfig                   *EngineConfig
 	engineDefinition               *EngineDefinition
+	engineRegistry                 *EngineRegistry
 	Model                          string
 	PromptPath                     string
 	Slices                         engineRunSlices
@@ -105,6 +107,34 @@ func engineSettings(input engineInput) *EngineRun {
 
 func (run *EngineRun) engineSettings() *EngineRun { return run }
 
+func (run *EngineRun) resolvedRuntime() CodingAgentEngine {
+	if run == nil {
+		return nil
+	}
+	id := ResolveEngineID(run)
+	if run.engineRegistry == nil {
+		return builtinEngine(id)
+	}
+	if run.engineDefinition != nil && run.engineDefinition.RuntimeID != "" {
+		id = run.engineDefinition.RuntimeID
+	}
+	if id == "" {
+		return nil
+	}
+	engine, err := run.engineRegistry.GetEngine(id)
+	if err != nil {
+		engine, _ = run.engineRegistry.GetEngineByPrefix(id)
+	}
+	return engine
+}
+
+func (run *EngineRun) emittedVersion() string {
+	if run != nil && run.compiledVersion != "" {
+		return run.compiledVersion
+	}
+	return defaultCompilerBuild().emittedVersion()
+}
+
 func (run *EngineRun) engineVisibleTools() map[string]any {
 	return run.effectiveTools().engineVisibleTools(run.Slices.WorkQueue.Enabled())
 }
@@ -136,6 +166,9 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkQueue: s.WorkQueue,
 		},
 	}
+	if data.engineCatalog != nil {
+		run.engineRegistry = data.engineCatalog.registry
+	}
 	run.Slices.ModelPolicy.AdaptiveRouting = adaptiveRoutingActive(data)
 	if data.DryRun && s.Budgets.MaxAICredits.IsExpression() {
 		run.creditExpression = s.Budgets.MaxAICredits.Expression
@@ -155,6 +188,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 	}
 	run.diagnosticSink = pins.diagnosticSink
 	run.agentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
+	run.compiledVersion = pins.compiledVersion
 	if pins.allowedDomains != nil {
 		if domains, ok := pins.allowedDomains(data); ok {
 			run.allowedDomains = &domains
@@ -253,6 +287,7 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	run := &EngineRun{
 		diagnosticSink:       pins.diagnosticSink,
 		phase:                runPhaseDetection,
+		compiledVersion:      pins.compiledVersion,
 		EngineConfig:         &EngineConfig{ID: id},
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),

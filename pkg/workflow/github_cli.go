@@ -42,10 +42,7 @@ func getDefaultGHHost() string {
 // GitHubCLIHost returns the host used by gh helpers, including repository detection.
 // An empty result lets go-gh resolve the host from the user's gh configuration.
 func GitHubCLIHost() string {
-	if host := lookupProcessEnv("GH_HOST"); host != "" {
-		return host
-	}
-	return getDefaultGHHost()
+	return requestGHHost(context.Background())
 }
 
 // setupGHCommand creates an exec.Cmd for gh CLI with proper token configuration.
@@ -73,11 +70,16 @@ func setupGHCommand(ctx context.Context, args ...string) *exec.Cmd {
 		cmd.Env = append(filteredGHCLIEnv(ghToken, githubToken, ghHost), "GH_TOKEN="+githubToken)
 	}
 	if ghHost == "" {
-		defaultHost := getDefaultGHHost()
-		if defaultHost != "" && defaultHost != "github.com" && cmd.Env == nil {
-			cmd.Env = filteredGHCLIEnv(ghToken, githubToken, ghHost)
+		defaultHost := requestDefaultGHHost(ctx)
+		_, compilerScoped := ctx.Value(defaultGHHostKey{}).(string)
+		if defaultHost == "github.com" && compilerScoped {
+			forceGitHubComGHEnv(ctx, cmd)
+		} else if defaultHost != "" && defaultHost != "github.com" {
+			if cmd.Env == nil {
+				cmd.Env = filteredGHCLIEnv(ghToken, githubToken, ghHost)
+			}
+			SetGHHostEnv(cmd, defaultHost)
 		}
-		SetGHHostEnv(cmd, defaultHost)
 	}
 
 	return cmd
@@ -154,10 +156,7 @@ type ghRunOptions struct {
 
 // Workers share a terminal. Suppress only the spinner, not timing or stderr details.
 func (c *Compiler) runMetadataGH(message string, args ...string) ([]byte, error) {
-	if c.worker == nil {
-		return RunGH(message, args...)
-	}
-	return runGHCommand(c.requestContext(), message, ghRunOptions{noSpinner: true}, args...)
+	return runGHCommand(c.requestContext(), message, ghRunOptions{noSpinner: c.worker != nil}, args...)
 }
 
 // runGHCommand reports the same operation and error with or without a spinner.
@@ -309,9 +308,13 @@ func ForceGHHostEnv(cmd *exec.Cmd, host string) {
 // github.com; gh then falls back to its stored github.com login, if any, or
 // makes anonymous requests.
 func ForceGitHubComGHEnv(cmd *exec.Cmd) {
+	forceGitHubComGHEnv(context.Background(), cmd)
+}
+
+func forceGitHubComGHEnv(ctx context.Context, cmd *exec.Cmd) {
 	ForceGHHostEnv(cmd, "github.com")
 	token := lookupProcessEnv(GitHubComTokenEnvVar)
-	enterpriseHost := configuredEnterpriseGitHubHost()
+	enterpriseHost := configuredEnterpriseGitHubHost(ctx)
 	if token == "" && enterpriseHost == "" {
 		return
 	}
@@ -335,8 +338,8 @@ func ForceGitHubComGHEnv(cmd *exec.Cmd) {
 // or "" when gh-aw targets github.com. When no host is configured, it falls
 // back to the cached origin-remote host so enterprise credentials are not sent
 // to github.com from repositories whose host is known only from git.
-func configuredEnterpriseGitHubHost() string {
-	hosts := []string{GitHubCLIHost(), parser.GetGitHubHost()}
+func configuredEnterpriseGitHubHost(ctx context.Context) string {
+	hosts := []string{requestGHHost(ctx), parser.GetGitHubHost()}
 	if !parser.IsAnyGitHubHostEnvVarSet() {
 		hosts = append(hosts, originRemoteGitHubHost())
 	}

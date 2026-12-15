@@ -130,7 +130,8 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 // cache. Mapping notices still belong to the worker.
 func (c *Compiler) detectorSetupPins() actionPinServices {
 	pins := c.pinWarningServices()
-	pins.repositoryPins.containers = c.repositoryPins.containers
+	pins.ctx = c.requestContext()
+	pins.containers = c.repositoryPins.containers
 	return pins
 }
 

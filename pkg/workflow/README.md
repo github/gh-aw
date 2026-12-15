@@ -82,6 +82,8 @@ compiler notices and the feature lookup API.
 | `NewAuthorizationVerificationCompiler(root string)` | Uses local imports, offline resolution, and no file emission for protected verification. |
 | `(*Compiler).BatchReport() BatchReport` | Returns counts, notices, diagnostics, and warnings without sharing mutable collections. |
 | `WithVersion(string) CompilerOption` | Sets a specific compiler version |
+| `WithDefaultGHHost(string) CompilerOption` | Sets the default GitHub host for this compiler when `GH_HOST` is unset |
+| `WithEngineCatalog(*EngineCatalog) CompilerOption` | Snapshots the base engine registrations; registered engines and definitions must be immutable |
 
 ### Engine Architecture
 
@@ -833,7 +835,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 ## Thread Safety
 
-`Compiler` instances are NOT safe for concurrent use. Use a separate compiler for each concurrent compilation. The `GetGlobalEngineRegistry()` singleton is initialized once at startup and is safe for concurrent reads thereafter.
+`Compiler` instances are NOT safe for concurrent use. Use a separate compiler for each concurrent compilation. Construction captures the CLI build and default host. Each workflow starts with its own copy of the compiler's base registrations, including in worker clones. The `GetGlobalEngineRegistry()` singleton remains available for standalone callers and is not used by the compiler.
 
 For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` once, and defer `FinishWorkerBatch()` until after all workers and replays finish. This restores live pin selection even if no outcome is accepted. Use `CloneForWorker()` for each file. Set its file context, parse and compile normally, and collect `WorkerOutcome()` even on failure. Leave the parent idle except for cloning until all workers finish. Injected callbacks must support concurrent calls.
 

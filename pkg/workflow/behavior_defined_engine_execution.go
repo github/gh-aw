@@ -294,7 +294,7 @@ func (e *BehaviorDefinedEngine) allowedDomains(workflowData *EngineRun) string {
 	if e.usesUniversalLLMConsumer() && workflowData != nil && workflowData.EngineConfig != nil {
 		return mustGetAllowedDomainsForEngineWithModel(engineName, workflowData.Model, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
-	return GetAllowedDomainsForEngine(engineName, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+	return mergeDomainsWithNetworkToolsAndRuntimes(nil, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 }
 
 func (e *BehaviorDefinedEngine) buildConfigFileStep() GitHubActionStep {

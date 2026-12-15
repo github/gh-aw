@@ -317,7 +317,7 @@ func resolveFromGitHub(ctx context.Context, repo, version string) (string, error
 	// Annotated tags have type "tag" and their SHA points to the tag object,
 	// not the underlying commit. We must peel to get the commit SHA.
 	cmd := ExecGHContext(callCtx, "api", apiPath, "--jq", "[.object.sha, .object.type] | @tsv")
-	ForceGitHubComGHEnv(cmd)
+	forceGitHubComGHEnv(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		// Tag lookup failed. The ref may be a branch name rather than a tag.
@@ -398,7 +398,7 @@ func resolveCommitRefSHA(ctx context.Context, repoSlug, ref string) (string, err
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := ExecGHContext(callCtx, "api", commitsPath, "--jq", ".sha")
-	ForceGitHubComGHEnv(cmd)
+	forceGitHubComGHEnv(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		return "", enrichGHError(err)
@@ -421,7 +421,7 @@ func peelTagObject(ctx context.Context, baseRepo, repo, version, sha string) (ne
 	peelCtx, peelCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer peelCancel()
 	cmd := ExecGHContext(peelCtx, "api", tagPath, "--jq", "[.object.sha, .object.type] | @tsv")
-	ForceGitHubComGHEnv(cmd)
+	forceGitHubComGHEnv(peelCtx, cmd)
 	output, peelErr := cmd.Output()
 	if peelErr != nil {
 		return "", "", fmt.Errorf("failed to peel annotated tag %s@%s: %w", repo, version, peelErr)
