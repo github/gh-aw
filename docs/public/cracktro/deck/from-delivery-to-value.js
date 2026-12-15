@@ -1,7 +1,7 @@
 window.CracktroDeck.slide({
   id: "from-delivery-to-value",
   scope: true,
-  build: ({ deckChildren, h, letters, resetIndex, sfx, svgElement, valueGlyph }) => {
+  build: ({ deckChildren, h, letters, resetIndex, sfx, svgElement, timedStep, valueGlyph }) => {
     // From Delivery to Value: the full record of Schema Feature Coverage on gh-aw: pull requests opened and merged, all-author coverage from 71% to 100%, six small seven-day windows, and +5 fields attributed to the one merge that passes every gate
     resetIndex();
     // Schema Feature Coverage, measured with refresh/from-delivery-to-value.mjs: [covered, total] every Sunday 12:00 UTC from 22 Mar 2026; the last row is LAST
@@ -364,9 +364,7 @@ window.CracktroDeck.slide({
       SW1 = 8000,
       EX = 8500,
       END = 9100;
-    let t0 = 0,
-      now = 0,
-      quiet = false,
+    let quiet = false,
       seen = new Set();
     // true when cond holds; plays snd the first time, unless the presenter skipped ahead
     const past = (cond, id, snd) => {
@@ -376,7 +374,8 @@ window.CracktroDeck.slide({
       }
       return cond;
     };
-    const paint = e => {
+    const paint = (e, silent) => {
+      quiet = silent;
       const S = T0 + (T1 - T0) * Math.min(1, Math.max(0, (e - SW0) / (SW1 - SW0))),
         x = f1(X(S));
       clip.setAttribute("width", f1(X(S) + 4));
@@ -395,29 +394,13 @@ window.CracktroDeck.slide({
       under: "value",
       notes:
         "What: The full record behind the previous slide, measured by a retrospective replay of gh-aw's Schema Feature Coverage workflow. The line applies the frozen value function, a textual check counting every author, to 36 weekly snapshots of main, 22 March to 17 November 2026: from 32 of 45 fields with an example (71 percent) to 75 of 75; the 39 fields present throughout went 30 to 39. Icons show 44 opened pull requests, found by producer footer (not complete history), and 19 merges, only an adoption proxy. Bars are six inspected seven-day windows (84 daily samples); merges on 17 August and 19 October closed one gap each without a window, and one May merge only retired the dependencies field.\nWhy: Outcomes rose, yet only the 28 September merge, outlined in gold, passes every attribution gate; the others are shared, grouped or lack a native adoption record. Exclusive causality is never claimed.\nWhen: Use this to judge a workflow's value. gh cao is a research prototype and this is not a published result; pull requests, merges or run success alone are not value.",
-      enter() {
-        t0 = 0;
-        quiet = false;
+      ...timedStep(END, paint, elapsed => {
         seen = new Set();
         el.classList.add("dtv-now");
-        paint(0);
+        paint(elapsed, true);
         void el.offsetWidth;
         el.classList.remove("dtv-now");
-      },
-      steps: () => [!t0 || now - t0 >= END ? 1 : 0, 1],
-      onNext() {
-        if (!t0 || now - t0 >= END) return false;
-        t0 = now - END;
-        quiet = true;
-        paint(END);
-        quiet = false;
-        return true;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        now = t;
-        paint(t - t0);
-      },
+      }),
       el,
     };
   },

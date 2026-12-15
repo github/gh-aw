@@ -2357,12 +2357,56 @@ test("names every slide with its slides.md id and rewrites legacy #N links", asy
   await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(1));
 });
 
+test("rewinds a timed demo without immediately replaying it", async ({ page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  await page.goto("/gh-aw/cracktro/#deliver-accept-attribute");
+  const steps = page.locator(".stp");
+  await page.clock.runFor(50);
+  await expect(steps).toHaveAttribute("aria-label", /^Step 0 of 1/);
+  await page.clock.fastForward(8500);
+  await expect(steps).toHaveAttribute("aria-label", /^Last step shown \(1 of 1\)/);
+  await page.keyboard.press("ArrowLeft");
+  await page.clock.fastForward(8500);
+  await expect(page).toHaveURL(/#deliver-accept-attribute$/);
+  await expect(steps).toHaveAttribute("aria-label", /^Step 0 of 1/);
+  await page.keyboard.press("ArrowRight");
+  await page.clock.runFor(50);
+  await expect(steps).toHaveAttribute("aria-label", /^Last step shown \(1 of 1\)/);
+  await page.keyboard.press("ArrowDown");
+  await expect(page).toHaveURL(/#from-delivery-to-value$/);
+  await page.keyboard.press("ArrowUp");
+  await expect(page).toHaveURL(/#deliver-accept-attribute$/);
+  await page.clock.runFor(50);
+  await expect(steps).toHaveAttribute("aria-label", /^Last step shown \(1 of 1\)/);
+});
+
+test("rewinds issue statuses and removes later state from the diagram", async ({ page }) => {
+  const id = "issue-statuses";
+  const next = SLIDES[SLIDES.findIndex(slide => slide.id === id) + 1].id;
+  await page.goto(`/gh-aw/cracktro/#${next}`);
+  await page.evaluate(id => (location.hash = id), id);
+  await expect(page).toHaveURL(/#issue-statuses$/);
+  const slide = page.locator(".slide.active");
+  await expect(slide.locator(".lsm-cap")).toHaveText(/the issue closes as Done/);
+  await expect(slide.locator("#ist_done")).toHaveClass(/\bon\b/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(slide.locator(".lsm-cap")).toHaveText(/closing needs allow-close, rejected/);
+  await expect(slide.locator("#ist_done")).not.toHaveClass(/\b(on|seen)\b/);
+  await expect(slide.locator("#istNo")).toHaveClass(/\bon\b/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(slide.locator(".lsm-cap")).toHaveText(/moves it to In review/);
+  await expect(slide.locator("#istNo")).not.toHaveClass(/\bon\b/);
+  await page.keyboard.press("ArrowRight");
+  await expect(slide.locator("#istNo")).toHaveClass(/\bon\b/);
+});
+
 test("opens every hard-coded tour from the hash with all its slides found", async ({ page }) => {
   const warnings: string[] = [];
   page.on("console", msg => msg.type() === "warning" && warnings.push(msg.text()));
   await page.goto("/gh-aw/cracktro/#finale&tour=overview");
   await expect(page.locator(".cr-tourp")).toContainText("Overview");
-  await expect(page.locator(".cr-tourp-n")).toHaveText(/^(\d+)\/\1$/);
+  await expect(page.locator(".cr-tourp-n")).toHaveText("13/13");
   await page.goto("/gh-aw/cracktro/#github-agentic-workflows&tour=executive");
   await expect(page.locator(".cr-tourp")).toContainText("Executive briefing");
   await expect(page.locator(".cr-tourp-n")).toHaveText("1/11");

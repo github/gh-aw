@@ -5376,6 +5376,91 @@
   // Escape text placed into SVG markup
   const xEsc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+  const timedStep = (end, paint, reset) => {
+    let start, elapsed, held;
+    return {
+      enter(dir) {
+        start = undefined;
+        held = dir < 0;
+        elapsed = held ? end : 0;
+        reset(elapsed);
+      },
+      steps: () => [elapsed >= end ? 1 : 0, 1],
+      onNext() {
+        if (elapsed >= end) return false;
+        held = true;
+        elapsed = end;
+        paint(elapsed, true);
+        return true;
+      },
+      onPrev() {
+        if (elapsed < end) return false;
+        held = true;
+        elapsed = 0;
+        reset(elapsed);
+        return true;
+      },
+      tick(t) {
+        if (held) return;
+        start ??= t;
+        elapsed = t - start;
+        paint(elapsed, false);
+      },
+    };
+  };
+
+  const cycledSteps = (count, lead, interval, cycle, reset, paint) => {
+    let start,
+      offset,
+      lap,
+      held,
+      step = 0;
+    const show = (next, progress, quiet = false) => {
+      if (next < step) reset();
+      step = next;
+      if (step > 0) paint(step - 1, progress, quiet);
+    };
+    return {
+      enter(dir) {
+        start = undefined;
+        offset = lap = step = 0;
+        held = dir < 0;
+        reset();
+        if (held) show(count, 1, true);
+      },
+      steps: () => [step, count],
+      onNext() {
+        if (step >= count) return false;
+        if (!held) {
+          start = undefined;
+          offset = lap * cycle + lead + step * interval;
+        }
+        show(step + 1, held ? 1 : 0, held);
+        return true;
+      },
+      onPrev() {
+        if (!step) return false;
+        held = true;
+        show(step - 1, 1, true);
+        return true;
+      },
+      tick(t) {
+        if (held) return;
+        start ??= t;
+        const elapsed = t - start + offset;
+        const nextLap = Math.floor(elapsed / cycle);
+        if (nextLap !== lap) {
+          lap = nextLap;
+          step = 0;
+          reset();
+        }
+        const phase = ((elapsed % cycle) - lead) / interval;
+        const next = Math.max(0, Math.min(count, Math.floor(phase) + 1));
+        show(next, Math.min(1, phase - (next - 1)));
+      },
+    };
+  };
+
   // Polish loop: builder for the Terminal Stylist slide. A daily agent samples user-facing output, files one issue, Copilot ships the fix and the matching card row flips from before to after
   const polishLoop = cfg => {
     const P = cfg.id,
@@ -5927,20 +6012,17 @@
       summary: "the big picture in a few slides",
       slides: [
         "github-agentic-workflows",
-        "agentic-workflows",
         "ci-cd-meets-continuous-ai",
         "anatomy-of-a-workflow",
-        "security",
         "safe-outputs",
         "zero-secret-agents",
         "stop-manually-translating-intent-into-code",
-        "human-agent-processes",
         "daily-improvers",
         "if-every-pr-needs-deep-human-review-you-dont-trust-your-process",
-        "cost-optimization",
-        "agentic-engineering",
-        "enterprise",
-        "aw-factory",
+        "cost-management",
+        "agent-is-a-loop",
+        "infrastructure-as-code",
+        "first-commit-to-ga",
         "finale",
       ],
     },
@@ -5951,7 +6033,7 @@
       title: "For enterprises",
       summary: "governance, scale and central ops",
       bands: ["enterprise", "cao"],
-      slides: ["github-agentic-workflows", "agentic-workflows", "security", "safe-outputs", "zero-secret-agents", "finale"],
+      slides: ["github-agentic-workflows", "ci-cd-meets-continuous-ai", "safe-outputs", "zero-secret-agents", "finale"],
     },
     executive: {
       title: "Executive briefing",
@@ -6387,6 +6469,7 @@
         agentDisc,
         aw,
         contextSimulation,
+        cycledSteps,
         deckChildren,
         endGroup,
         font,
@@ -6403,6 +6486,7 @@
         startGroup,
         stepper,
         svgElement,
+        timedStep,
         valueGlyph,
         valueIcon,
         withPrompt,

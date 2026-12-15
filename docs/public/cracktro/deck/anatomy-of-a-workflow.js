@@ -84,9 +84,10 @@ window.CracktroDeck.slide({
       GAP = 1,
       CYCLE = REVEAL + GAP * 6,
       HOT = 2.4;
-    let t0 = 0,
+    let t0,
+      offset = 0,
       seen = -1,
-      skip = false;
+      held = false;
     const lit = (idx, on) => {
       if (idx === 0) {
         [braces[0], lock, cc].forEach(e => e.classList.toggle("on", on));
@@ -97,6 +98,27 @@ window.CracktroDeck.slide({
       for (let n = a - 1; n < b; n++) lines[n].classList.toggle("on", on);
       [bands, calls, paths, dots].forEach(list => list[idx - 1].classList.toggle("on", on));
       if (idx === 5) [braces[1], bot].forEach(e => e.classList.toggle("on", on));
+    };
+    const reset = () => {
+      seen = -1;
+      [bot, lock, cc].forEach(e => e.classList.remove("on", "hot"));
+      [...lines, ...bands, ...calls, ...paths, ...dots, ...braces, ...Object.values(toks).flat()].forEach(e => e.classList.remove("on", "hot"));
+    };
+    const paint = (e, quiet = false) => {
+      const n = Math.min(5, Math.floor((e - REVEAL) / GAP));
+      while (seen < n) {
+        seen++;
+        lit(seen, true);
+        if (!quiet) sfx.pop(seen * 2);
+      }
+      const hot = e >= CYCLE ? Math.floor((e - CYCLE) / HOT) % 6 : -1;
+      braces[0].classList.toggle("hot", hot === 0);
+      lock.classList.toggle("hot", hot === 0);
+      cc.classList.toggle("hot", hot === 0);
+      braces[1].classList.toggle("hot", hot === 5);
+      bot.classList.toggle("hot", hot === 5);
+      [bands, calls, paths].forEach(list => list.forEach((el, i) => el.classList.toggle("hot", hot === i + 1)));
+      ["tl", "st", "so"].forEach((k, i) => toks[k].forEach(el => el.classList.toggle("hot", hot === i + 2)));
     };
     return {
       group: "platform",
@@ -124,38 +146,33 @@ window.CracktroDeck.slide({
       key: "anatomy",
       notes:
         "What: A synthetic docs-audit workflow dissected. Front matter between the --- fences declares triggers, permissions, tools such as repo-memory (a git branch for notes), pre-agent steps and allowed writes; the Markdown body is the agent's prompt. gh aw compile turns it into a hardened lock file, and daily on weekdays becomes a concrete, scattered cron.\nWhy: Security configuration stays deterministic and independent of the model. The read-only agent can only request one issue, which a separate job validates and writes.\nWhen: Read this before writing your first workflow.",
-      enter() {
-        t0 = 0;
-        seen = -1;
-        skip = false;
+      enter(dir) {
+        t0 = undefined;
+        offset = dir < 0 ? CYCLE : 0;
+        held = false;
         if (!botSvg.firstChild) botSvg.replaceChildren(...deckChildren(OCTI.copilot.map(d => svgElement("path", { d: String(d) }))));
-        [bot, lock, cc].forEach(e => e.classList.remove("on", "hot"));
-        [...lines, ...bands, ...calls, ...paths, ...dots, ...braces, ...Object.values(toks).flat()].forEach(e => e.classList.remove("on", "hot"));
+        reset();
+        if (offset) paint(offset, true);
       },
       steps: () => [seen >= 5 ? 1 : 0, 1],
       onNext() {
         if (seen >= 5) return false;
-        skip = true;
+        t0 = undefined;
+        offset = CYCLE;
+        held = false;
+        paint(offset);
+        return true;
+      },
+      onPrev() {
+        if (seen < 5) return false;
+        held = true;
+        reset();
         return true;
       },
       tick(t) {
-        if (!t0) t0 = t;
-        if (skip) ((skip = false), (t0 = Math.min(t0, t - CYCLE * 1000)));
-        const e = (t - t0) / 1000;
-        const n = Math.min(5, Math.floor((e - REVEAL) / GAP));
-        while (seen < n) {
-          seen++;
-          lit(seen, true);
-          sfx.pop(seen * 2);
-        }
-        const hot = e >= CYCLE ? Math.floor((e - CYCLE) / HOT) % 6 : -1;
-        braces[0].classList.toggle("hot", hot === 0);
-        lock.classList.toggle("hot", hot === 0);
-        cc.classList.toggle("hot", hot === 0);
-        braces[1].classList.toggle("hot", hot === 5);
-        bot.classList.toggle("hot", hot === 5);
-        [bands, calls, paths].forEach(list => list.forEach((el, i) => el.classList.toggle("hot", hot === i + 1)));
-        ["tl", "st", "so"].forEach((k, i) => toks[k].forEach(el => el.classList.toggle("hot", hot === i + 2)));
+        if (held) return;
+        t0 ??= t;
+        paint(offset + (t - t0) / 1000);
       },
       el: h(
         "section",

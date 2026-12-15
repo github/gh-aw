@@ -1,7 +1,7 @@
 window.CracktroDeck.slide({
   id: "turn-intent-into-value",
   scope: true,
-  build: ({ h, letters, resetIndex, sfx, valueIcon }) => {
+  build: ({ h, letters, resetIndex, sfx, timedStep, valueIcon }) => {
     // Turn Intent into Value: Turn Intent to Workflows's cards again, on gh-aw's Schema Feature Coverage workflow: a design agent extracts only the phrases that define value from its Markdown and turns them into one deterministic value function, frozen before any results
     resetIndex();
     // the pieces that define value: [chip, colour, how the agent reads it]
@@ -137,9 +137,7 @@ window.CracktroDeck.slide({
       TYPE1 = 8100,
       FROZEN = 8500,
       END = 9100;
-    let t0 = 0,
-      now = 0,
-      quiet = false,
+    let quiet = false,
       seen = new Set(),
       typed = -1,
       geo = null;
@@ -180,7 +178,8 @@ window.CracktroDeck.slide({
       return [x, y];
     };
     const locate = () => ORDER.map((k, i) => [off(marks[k]), off(slots[i].lastElementChild)]);
-    const paint = e => {
+    const paint = (e, silent) => {
+      quiet = silent;
       const on = (node, cond) => node.classList.toggle("on", cond);
       on(
         md,
@@ -271,30 +270,14 @@ window.CracktroDeck.slide({
       key: "value",
       notes:
         "What: An illustrative, condensed run on gh-aw's real Schema Feature Coverage workflow. The add-operational-value skill from gh cao, a research prototype, keeps only what defines value: the goal (100 percent coverage), the population (top-level schema properties), the check and the output (pull requests, followed to merge).\nWhy: The result is a deterministic value function: same commit, same number. An empty population counts as unknown, not zero, and the function is frozen before any results are seen.\nWhen: Define value this way before you measure outcomes.",
-      enter() {
-        t0 = 0;
-        quiet = false;
+      ...timedStep(END, paint, elapsed => {
         seen = new Set();
         geo = null;
         el.classList.add("tiv-now");
-        paint(0);
+        paint(elapsed, true);
         void el.offsetWidth;
         el.classList.remove("tiv-now");
-      },
-      steps: () => [!t0 || now - t0 >= END ? 1 : 0, 1],
-      onNext() {
-        if (!t0 || now - t0 >= END) return false;
-        t0 = now - END;
-        quiet = true;
-        paint(END);
-        quiet = false;
-        return true;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        now = t;
-        paint(t - t0);
-      },
+      }),
       el,
     };
   },

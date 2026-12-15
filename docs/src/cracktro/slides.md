@@ -265,7 +265,6 @@ Reuse your CI, platform teams, boundary map, runners, self-hosted runners, envir
 
 #### Steps
 
-- A compiled run: activation, agent, detection and safe outputs, all plain Actions jobs
 - Compute: your self-hosted runners (Linux with Docker) and the production environment's reviewers
 - Identity: Entra ID, Vault and GitHub App token steps run outside the sandbox
 - Integration: a marketplace action, a custom deploy job and a reusable workflow call

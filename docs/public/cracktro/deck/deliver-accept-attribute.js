@@ -1,7 +1,7 @@
 window.CracktroDeck.slide({
   id: "deliver-accept-attribute",
   scope: true,
-  build: ({ deckChildren, h, letters, resetIndex, sfx, svgElement, valueIcon }) => {
+  build: ({ deckChildren, h, letters, resetIndex, sfx, svgElement, timedStep, valueIcon }) => {
     // Deliver · Accept · Attribute: one Schema Feature Coverage pull request on its GitHub timeline, from delivery and a person's merge, through daily windows around the merge and files that stayed, to +5 attributed fields
     resetIndex();
     // measured: refresh/from-delivery-to-value.mjs (window "Sep 28"), the pull request itself and gh aw audit --adoption; times UTC
@@ -113,9 +113,7 @@ window.CracktroDeck.slide({
       A0 = 4000,
       STEP = 380,
       END = 8200;
-    let t0 = 0,
-      now = 0,
-      quiet = false,
+    let quiet = false,
       seen = new Set(),
       merged = null;
     // true when cond holds; plays snd the first time, unless the presenter skipped ahead
@@ -126,7 +124,8 @@ window.CracktroDeck.slide({
       }
       return cond;
     };
-    const paint = e => {
+    const paint = (e, silent) => {
+      quiet = silent;
       evs.forEach((node, i) =>
         node.classList.toggle(
           "on",
@@ -154,30 +153,14 @@ window.CracktroDeck.slide({
       under: "value",
       notes:
         "What: One real Schema Feature Coverage pull request on its GitHub timeline, measured by a retrospective replay (snapshot 17 November 2026); the maintainer is shown as Mona, which is illustrative. On 28 September 2026 at 07:08 UTC a safe output opened it with five demo files (delivery); at 16:37 a maintainer merged it, which gh-aw's native adoption record classifies as an explicit human decision (acceptance). Daily samples seven days before and after count schema fields still missing an example: five before; 63 of 68 covered at the exact first parent, 68 of 68 at the merge. A later one-day gap came from a new schema field: everyone's work, not credited here.\nWhy: Credit needs gates: none of 257 commits on main up to 5 October touched its files, and no other merge of the workflow fell within seven days, so it earns five fields.\nWhen: Apply such gates before crediting any workflow. This is event-aligned, not exclusive causation; the check is textual presence, not working examples, fewer defects or saved hours.",
-      enter() {
-        t0 = 0;
-        quiet = false;
+      ...timedStep(END, paint, elapsed => {
         seen = new Set();
         merged = null;
         el.classList.add("vg-now");
-        paint(0);
+        paint(elapsed, true);
         void el.offsetWidth;
         el.classList.remove("vg-now");
-      },
-      steps: () => [!t0 || now - t0 >= END ? 1 : 0, 1],
-      onNext() {
-        if (!t0 || now - t0 >= END) return false;
-        t0 = now - END;
-        quiet = true;
-        paint(END);
-        quiet = false;
-        return true;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        now = t;
-        paint(t - t0);
-      },
+      }),
       el,
     };
   },

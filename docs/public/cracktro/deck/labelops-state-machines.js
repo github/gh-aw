@@ -1,7 +1,7 @@
 window.CracktroDeck.slide({
   id: "labelops-state-machines",
   scope: true,
-  build: ({ aw, deckChildren, endGroup, h, letters, resetIndex, sfx, slideEngines, startGroup, svgElement }) => {
+  build: ({ aw, cycledSteps, deckChildren, endGroup, h, letters, resetIndex, sfx, slideEngines, startGroup, svgElement }) => {
     // LabelOps state machines: labels are states on the issue; label commands let triage-role people move a state,
     // and replace-label with allowed-transitions limits each agent to the edges it owns
     resetIndex();
@@ -144,10 +144,7 @@ window.CracktroDeck.slide({
     const who = svg.querySelector("#lsmWho"),
       no = svg.querySelector("#lsmNo");
     const ease = aw.ease;
-    let t0 = 0,
-      cyc = -1,
-      seen = -1,
-      skip = false;
+    let seen = -1;
     const reset = () => {
       svg.querySelectorAll(".on, .hot, .seen").forEach(e => e.classList.remove("on", "hot", "seen"));
       who.style.opacity = 0;
@@ -165,41 +162,15 @@ window.CracktroDeck.slide({
       under: "commands",
       notes:
         "What: An illustrative process with synthetic labels; Ducky stands in for a community helper with the triage role and Mona for a maintainer. Each issue carries one state label. The replace-label safe output swaps states, and allowed-transitions restricts agents to declared edges, so new to done is rejected.\nWhy: State stays visible to people, boards and searches. Roles default to admin, maintainer and write, so this workflow adds triage to on.roles, letting helpers act without push or merge access.\nWhen: Choose this for multi-stage processes mixing human and agent steps, with one workflow per edge.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-        skip = false;
-        reset();
-      },
-      steps: () => [seen + 1, SEQ.length],
-      onNext() {
-        if (seen >= SEQ.length - 1) return false;
-        skip = true;
-        return true;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        if (skip) {
-          skip = false;
-          const u = (t - t0) % CYCLE;
-          const k = Math.max(0, Math.floor((u - START) / STEP) + 1);
-          t0 -= Math.max(0, START + k * STEP - u);
-        }
-        const e = t - t0,
-          c = Math.floor(e / CYCLE),
-          u = e % CYCLE;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
-        }
-        const s = Math.min(SEQ.length - 1, Math.floor((u - START) / STEP));
-        if (s < 0) return;
-        const [edge, node, k, text] = SEQ[s],
-          f = (u - START - s * STEP) / STEP;
+      ...cycledSteps(SEQ.length, START, STEP, CYCLE, reset, (s, f, quiet) => {
+        const [edge, node, k, text] = SEQ[s];
         if (s !== seen) {
           for (let j = seen + 1; j < s; j++) {
             const [pe, pn] = SEQ[j];
-            if (pe) svg.querySelector(`#lsm_${pe}`).classList.add("seen");
+            if (pe) {
+              svg.querySelector(`#lsm_${pe}`).classList.add("seen");
+              svg.querySelector(`#lsm_${pe}t`).classList.add("seen");
+            }
             if (pn) svg.querySelector(`#lsm_${pn}`).classList.add("seen");
           }
           svg.querySelectorAll(".lsm-n.on, .lsm-e.hot, .lsm-el.hot").forEach(x => {
@@ -214,8 +185,10 @@ window.CracktroDeck.slide({
             svg.querySelector(`#lsm_${edge}`).classList.add("hot");
             svg.querySelector(`#lsm_${edge}t`).classList.add("hot");
           }
-          if (k === "a") sfx.pop(s);
-          else sfx.review();
+          if (!quiet) {
+            if (k === "a") sfx.pop(s);
+            else sfx.review();
+          }
         }
         if (!edge) {
           svg.querySelector(`#lsm_${node}`).classList.add("on");
@@ -230,10 +203,13 @@ window.CracktroDeck.slide({
         place(pt.x, pt.y, k);
         if (f > 0.72) {
           if (rej) {
-            if (!no.classList.contains("on")) (no.classList.add("on"), sfx.step(-1));
+            if (!no.classList.contains("on")) {
+              no.classList.add("on");
+              if (!quiet) sfx.step(-1);
+            }
           } else svg.querySelector(`#lsm_${node}`).classList.add("on");
         }
-      },
+      }),
       el: h(
         "section",
         { class: "slide lsm" },

@@ -530,9 +530,10 @@ window.CracktroDeck.slide({
       experimental: "user-rate-limit",
       notes:
         "What: Illustrative, synthetic runs passing three layers. Execution controls: experimental user-rate-limit, concurrency, and outputs that don't trigger more workflows. A daily budget, max-daily-ai-credits, skips the agent once the rolling 24-hour total is exceeded, except manual dispatch, slash or label command, workflow_call and repository_dispatch runs. Per-run stops: max-ai-credits, max-turns, timeout-minutes; defaults are 1,000 AIC per run, 5,000 per workflow per day, 20 minutes.\nWhy: Guardrails bound what a loop or misbehaving agent can spend.\nWhen: Tighten defaults for frequent triggers. Optional OpenID Connect (OIDC) admission is cooperative, not a hard spending cap.",
-      enter() {
+      enter(dir) {
         last = 0;
-        jump(0);
+        jump(dir < 0 ? ACTS.length - 1 : 0);
+        if (dir < 0) flush();
       },
       steps: () => [stage, ACTS.length - 1],
       onNext() {

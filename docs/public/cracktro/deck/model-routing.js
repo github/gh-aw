@@ -368,7 +368,7 @@ window.CracktroDeck.slide({
       sec.classList.toggle("side", b >= 1);
       proof.classList.toggle("on", b >= 1);
       rep.classList.toggle("on", b >= 2);
-      if (b === 1 && was < 1) {
+      if (b >= 1 && was < 1) {
         savedAt = t;
         saved = false;
         big.textContent = "0%";
@@ -416,7 +416,7 @@ window.CracktroDeck.slide({
       },
       notes:
         "What: With model: router, a router reads each run's task before the agent starts, labels its kind, scope and difficulty, weighs the stakes (economy, balanced or robust) and picks the cheapest model and reasoning effort it judges good enough, using benchmarks shipped with the AWF firewall. Tasks, labels, picks and the week of runs in the animation are illustrative. The results panel is measured on gh-aw's own workflows: 127 routed workflows and 3,097 runs through 12 November 2026, each against its own two weeks before routing: AI credits per run 65 to 16, run success 87.6% to 88.5%, judged quality 83.9 to 83.6 out of 100.\nWhy: Pinning one strong model overpays for easy runs. That before-and-after comparison is not a controlled experiment, so read it as evidence, not a guaranteed saving.\nWhen: Try it on repeated, unattended workflows within your model policy, or choose a fixed level with router/economy, router/balanced or router/robust. Eligible workflows on GitHub Copilot inference that set no model already route this way; omit model and set model-routing: false to opt out. gh aw audit shows what it picked and why.",
-      enter() {
+      enter(dir) {
         t0 = last = build = si = 0;
         run = null;
         // jump straight back to the centred layout instead of gliding there
@@ -442,6 +442,11 @@ window.CracktroDeck.slide({
         no = 4180 + ((Math.random() * 60) | 0);
         sfx.mr.reset();
         cx.clearRect(0, 0, 1920, 1080);
+        if (dir < 0) {
+          setBuild(2, CracktroDeck.now());
+          savedAt = 0;
+          big.textContent = "−75%";
+        }
       },
       steps: () => [build, 2],
       onNext() {

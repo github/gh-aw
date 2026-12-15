@@ -297,9 +297,9 @@ window.CracktroDeck.slide({
       now = 0,
       k = -1,
       man = 0;
-    const show = n => {
+    const show = (n, quiet = false) => {
       if (n === k) return;
-      if (n > k && n > 0) sfx.pop(n);
+      if (!quiet && n > k && n > 0) sfx.pop(n);
       k = n;
       ts = now;
       GEN.forEach((_, i) => {
@@ -323,24 +323,24 @@ window.CracktroDeck.slide({
       under: "improvers",
       notes:
         "What: Delight is a daily agent that samples a few user-facing touchpoints (docs pages, CLI help, workflow messages, validation errors) and may file at most one issue per run, labelled cookie and expiring after two days; Issue Monster hands cookie issues to Copilot. Each fortune cookie on the slide is one real issue: cracked with its slip showing = closed by a merged Copilot pull request, dashed and whole = closed without one, plain outline = still open. Measured on gh-aw, snapshot 5 December 2026. January: 4 broad plan issues; all closed, none by a pull request. March to October: 13 one-file task issues grouped under a parent while the report lived in a discussion; Copilot merged 6, and 7 expired as not planned. 20 October to 29 November: 21 discussion reports and no task issues. Since 29 November: one cookie issue holds the report and one or two one-file tasks; 4 of the 5 closed through merged Copilot pull requests, 3 to 10 hours after filing (median 7), and the one filed on 4 December is still open. After the last batch, click a gen 3 cookie to crack it.\nWhy: The issue is the agent's interface to Copilot and reviewers: small scope, context and a checklist in one place turned findings into merges. Caveats: 5 issues in 5 days is a small sample; expiry closes unfixed issues as not planned, which is not a rejection; and each task names one file, yet the merged fixes touched 2 to 5 files. Titles are shortened.\nWhen: Use it when an audit agent's findings stall; read how its issues close and reshape the template.",
-      enter() {
+      enter(dir) {
         t0 = 0;
         k = -1;
-        man = 0;
+        man = dir < 0 ? 1 : 0;
         sel = -1;
-        show(0);
-        count(0);
+        show(man ? LAST : 0, true);
+        count(man);
       },
       tick(t) {
         now = t;
         if (CracktroDeck.reducedMotion()) {
-          if (k < GEN.length) show(GEN.length);
+          if (!man && k < GEN.length) show(GEN.length);
           count(1);
           return;
         }
         if (!t0) t0 = ts = t;
         const e = t - t0;
-        count(Math.min(1, Math.max(0, (e - 600) / 2200)));
+        count(man && k === LAST ? 1 : Math.min(1, Math.max(0, (e - 600) / 2200)));
         if (!man) show(Math.min(LAST, Math.floor(e / STEP)));
         if (k >= 0 && k < GEN.length && t - ts > BAKE) svg.querySelector("#dltGen" + k).classList.add("done");
       },

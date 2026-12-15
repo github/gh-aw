@@ -320,6 +320,7 @@ window.CracktroDeck.slide({
     let stage = 0,
       tS = 0,
       last = 0,
+      holdEnd = false,
       done = null,
       fadeAt = null,
       q = [];
@@ -396,9 +397,11 @@ window.CracktroDeck.slide({
       group: "cost",
       notes:
         "What: An illustrative run with a synthetic conversation, fast-forwarded near its budget. Agents cannot see their budget, so the firewall's API proxy, which prices each model request, appends a short notice after the latest tool result at 80, 90, 95 and 99 percent of the credit or time limit. Here the agent opens its pull request after the second notice.\nWhy: A run cut off without warning loses work; notices after tool results keep the prompt cache hitting.\nWhen: Leave it on, the default. Steering never changes the model or raises the budget.",
-      enter() {
+      enter(dir) {
         last = 0;
-        jump(0);
+        holdEnd = dir < 0;
+        jump(holdEnd ? STEPS.length - 1 : 0);
+        if (holdEnd) flush();
       },
       steps: () => [stage, STEPS.length - 1],
       onNext() {
@@ -429,7 +432,7 @@ window.CracktroDeck.slide({
         if (stage < STEPS.length - 1 && done !== null && now - done > HOLD[stage]) {
           begin(stage + 1);
           sfx.step(1);
-        } else if (stage === STEPS.length - 1 && done !== null && now - done > HOLD[stage]) {
+        } else if (stage === STEPS.length - 1 && !holdEnd && done !== null && now - done > HOLD[stage]) {
           // loop: fade the finished run out, then start again from an empty session and an empty budget
           if (fadeAt === null) {
             fadeAt = now;

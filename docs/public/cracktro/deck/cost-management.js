@@ -329,13 +329,14 @@ window.CracktroDeck.slide({
       key: "context-economics",
       notes:
         "What: Five illustrative ways to cut the cost of a daily pull request summary, stepped with Space: run weekly; fetch data in a plain gh step; cap spend with AI-credit limits and optional central admission; fan work out to a sub-agent on a smaller model; and choose a model per run with model: router. AIC means AI credits; about 2,800 to 110 AIC a week is illustrative, not usage or billing data.\nWhy: Every run costs credits; frequency, input, limits and model each trade against freshness or quality.\nWhen: Walk through these in order before you tune prompts.",
-      enter() {
+      enter(dir) {
         t0 = last = spawn = 0;
         pk = [];
         hist = [];
         seen = new Set();
-        shown = BASE;
-        setStep(0);
+        const entry = dir < 0 ? STEPS.length : 0;
+        shown = entry ? STEPS[entry - 1].aic : BASE;
+        setStep(entry);
       },
       steps: () => [step, STEPS.length],
       onNext() {

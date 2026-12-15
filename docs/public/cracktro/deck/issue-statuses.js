@@ -1,7 +1,7 @@
 window.CracktroDeck.slide({
   id: "issue-statuses",
   scope: true,
-  build: ({ aw, deckChildren, endGroup, h, letters, resetIndex, sfx, slideEngines, startGroup, svgElement }) => {
+  build: ({ aw, cycledSteps, deckChildren, endGroup, h, letters, resetIndex, sfx, slideEngines, startGroup, svgElement }) => {
     // Issue statuses: native statuses are the issue's own state machine; GitHub advances them on assignment and linked
     // pull requests, agents move them only through create-issue planning-status and set-issue-status, and closing is opt-in
     resetIndex();
@@ -153,10 +153,7 @@ window.CracktroDeck.slide({
       no = svg.querySelector("#istNo"),
       trg = svg.querySelector("#istTrg");
     const ease = aw.ease;
-    let t0 = 0,
-      cyc = -1,
-      seen = -1,
-      skip = false;
+    let seen = -1;
     const reset = () => {
       svg.querySelectorAll(".on, .hot, .seen").forEach(e => e.classList.remove("on", "hot", "seen"));
       who.style.opacity = 0;
@@ -184,41 +181,15 @@ window.CracktroDeck.slide({
       under: "commands",
       notes:
         "What: An illustrative lifecycle of a synthetic issue; Mona stands in for a maintainer. GitHub's native issue statuses (public preview) give each issue one status in a category: Backlog, Todo, In progress and In review keep it open; Done, Not planned and Duplicate close it. GitHub advances the status itself when a person or Copilot is assigned or a pull request is linked. Agents change it only through safe outputs: create-issue sets an initial open status with planning-status (limited by allowed-statuses), and set-issue-status moves existing issues to statuses on its allowed list. Closing needs allow-close, reopening needs allow-reopen, and Duplicate needs duplicate_of, which is verified. The issues trigger accepts status_changed, filtered by status-categories or status-ids before the agent starts.\nWhy: Status is native to the issue, its search and synced project boards, so people, GitHub and agents share one state machine without label conventions, and an agent cannot close work it was not allowed to close.\nWhen: Use statuses where the repository has the preview; keep LabelOps state machines for custom states. Select explicit issue types, because an unrestricted issues trigger also wakes on every automatic status change.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-        skip = false;
-        reset();
-      },
-      steps: () => [seen + 1, SEQ.length],
-      onNext() {
-        if (seen >= SEQ.length - 1) return false;
-        skip = true;
-        return true;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        if (skip) {
-          skip = false;
-          const u = (t - t0) % CYCLE;
-          const k = Math.max(0, Math.floor((u - START) / STEP) + 1);
-          t0 -= Math.max(0, START + k * STEP - u);
-        }
-        const e = t - t0,
-          c = Math.floor(e / CYCLE),
-          u = e % CYCLE;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
-        }
-        const s = Math.min(SEQ.length - 1, Math.floor((u - START) / STEP));
-        if (s < 0) return;
-        const [edge, node, k, text, fires] = SEQ[s],
-          f = (u - START - s * STEP) / STEP;
+      ...cycledSteps(SEQ.length, START, STEP, CYCLE, reset, (s, f, quiet) => {
+        const [edge, node, k, text, fires] = SEQ[s];
         if (s !== seen) {
           for (let j = seen + 1; j < s; j++) {
             const [pe, pn] = SEQ[j];
-            if (pe) svg.querySelector(`#ist_${pe}`).classList.add("seen");
+            if (pe) {
+              svg.querySelector(`#ist_${pe}`).classList.add("seen");
+              svg.querySelector(`#ist_${pe}t`).classList.add("seen");
+            }
             if (pn) svg.querySelector(`#ist_${pn}`).classList.add("seen");
           }
           svg.querySelectorAll(".ist-n.on, .ist-e.hot, .ist-el.hot").forEach(x => {
@@ -234,8 +205,10 @@ window.CracktroDeck.slide({
             svg.querySelector(`#ist_${edge}`).classList.add("hot");
             svg.querySelector(`#ist_${edge}t`).classList.add("hot");
           }
-          if (k === "a") sfx.pop(s);
-          else sfx.review();
+          if (!quiet) {
+            if (k === "a") sfx.pop(s);
+            else sfx.review();
+          }
         }
         if (!edge) {
           svg.querySelector(`#ist_${node}`).classList.add("on");
@@ -250,10 +223,13 @@ window.CracktroDeck.slide({
         place(pt.x, pt.y, k);
         if (f > 0.72) {
           if (rej) {
-            if (!no.classList.contains("on")) (no.classList.add("on"), sfx.step(-1));
+            if (!no.classList.contains("on")) {
+              no.classList.add("on");
+              if (!quiet) sfx.step(-1);
+            }
           } else svg.querySelector(`#ist_${node}`).classList.add("on");
         }
-      },
+      }),
       el: h(
         "section",
         { class: "slide ist" },

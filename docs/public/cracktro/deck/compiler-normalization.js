@@ -91,9 +91,10 @@ window.CracktroDeck.slide({
     const REVEAL = 1.6,
       GAP = 2.4,
       HOT = 2.6;
-    let t0 = 0,
+    let t0,
+      offset = 0,
       seen = 0,
-      skip = false,
+      held = false,
       hot = -2;
     const focus = k => {
       if (k === hot) return;
@@ -119,37 +120,51 @@ window.CracktroDeck.slide({
       chips[k].classList.toggle("on", on);
       if (FIXES[k].reject) rej.classList.toggle("on", on);
     };
+    const reveal = (n, quiet = false) => {
+      while (seen < n) {
+        fix(seen, true);
+        if (!quiet) sfx.pop(FIXES[seen].reject ? 0 : seen * 2 + 4);
+        seen++;
+      }
+      focus(seen - 1);
+    };
     return {
       group: "security",
       under: "supply-chain",
       notes:
         "What: A synthetic workflow as a coding agent might write it, beside an excerpt of what gh aw compile emits. gh aw lint flags three rules in the draft: action-pin, template-injection and custom-job-detection. The compiler pins the action to a commit SHA (shortened here), binds the issue title as environment data in the shell and the prompt, and gates the custom job on threat detection. contents: write is not rewritten: compilation fails and points to safe outputs.\nWhy: Agents copy common but unsafe patterns. Lint names them and the compiler fixes or blocks them, so the lock file passes lint and actionlint.\nWhen: Let agents draft workflows, run gh aw lint, then review the lock file diff.",
-      enter() {
-        t0 = 0;
+      enter(dir) {
+        t0 = undefined;
+        offset = 0;
         seen = 0;
-        skip = false;
+        held = dir < 0;
         hot = -2;
         FIXES.forEach((_, k) => fix(k, false));
-        focus(-1);
+        reveal(held ? FIXES.length : 0, true);
       },
       steps: () => [seen, FIXES.length],
       onNext() {
         if (seen >= FIXES.length) return false;
-        skip = true;
+        t0 = undefined;
+        offset = REVEAL + seen * GAP;
+        reveal(seen + 1);
+        return true;
+      },
+      onPrev() {
+        if (!seen) return false;
+        held = true;
+        fix(--seen, false);
+        focus(seen - 1);
         return true;
       },
       tick(t) {
-        if (!t0) t0 = t;
-        if (skip) ((skip = false), (t0 = Math.min(t0, t - (REVEAL + seen * GAP) * 1000)));
-        const e = (t - t0) / 1000;
+        if (held) return;
+        t0 ??= t;
+        const e = offset + (t - t0) / 1000;
         const n = Math.max(0, Math.min(FIXES.length, Math.floor((e - REVEAL) / GAP) + 1));
-        while (seen < n) {
-          fix(seen, true);
-          sfx.pop(FIXES[seen].reject ? 0 : seen * 2 + 4);
-          seen++;
-        }
+        if (n > seen) reveal(n);
         const done = REVEAL + FIXES.length * GAP;
-        focus(seen < FIXES.length || e < done ? seen - 1 : Math.floor((e - done) / HOT) % FIXES.length);
+        if (seen === FIXES.length && e >= done) focus(Math.floor((e - done) / HOT) % FIXES.length);
       },
       el: h(
         "section",
