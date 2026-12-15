@@ -39,9 +39,9 @@ exit "$ACTIONLINT_TEST_EXIT"
 `
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "actionlint"), []byte(script), 0o755))
 	t.Setenv("PATH", dir)
-	originalVersion, originalStats := actionlintVersion, actionlintStats
-	actionlintVersion, actionlintStats = "", nil
-	t.Cleanup(func() { actionlintVersion, actionlintStats = originalVersion, originalStats })
+	originalVersion := actionlintVersion
+	actionlintVersion = ""
+	t.Cleanup(func() { actionlintVersion = originalVersion })
 	for _, tt := range []struct {
 		name           string
 		run            string

@@ -318,19 +318,27 @@ describe("assessment preparation", () => {
     expect(compare(formatPatch)).toHaveLength(1);
   });
 
-  it("converts at most four bundles and serializes their diffs as untrusted evidence", () => {
+  it("serializes inspected bundle diffs as untrusted evidence and warns on other inspection errors", () => {
     const diff = "+heading\n## Bundle marker";
     const read = vi.spyOn(bundleReader, "readBundleDiff").mockReturnValue(diff);
     read.mockImplementationOnce(() => {
       throw new Error("bad bundle");
     });
-    for (let i = 0; i < 5; i++) write(`aw-${i}.bundle`, "bundle");
+    for (let i = 0; i < 4; i++) write(`aw-${i}.bundle`, "bundle");
     const result = prepare();
     expect(read).toHaveBeenCalledTimes(4);
     expect(read).toHaveBeenCalledWith(path.join(dir, "aw-1.bundle"));
     expect(evidence(result).BUNDLE_DIFFS).toHaveLength(3);
     expect(evidence(result).BUNDLE_DIFFS[0].diff).toBe(diff);
     expect(result.prompt).not.toContain("\n## Bundle marker");
-    expect(result.warnings).toContainEqual(expect.objectContaining({ field: "patch", message: expect.stringMatching(/offline diff unavailable.*four-bundle preparation limit/) }));
+    expect(result.warnings).toContainEqual(expect.objectContaining({ field: "patch", message: expect.stringContaining("offline diff unavailable") }));
+  });
+
+  it("refuses to prepare a verdict when a bundle would exceed the inspection budget", () => {
+    vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
+    const read = vi.spyOn(bundleReader, "readBundleDiff").mockReturnValue("+fixture document");
+    for (let i = 0; i < 5; i++) write(`aw-${i}.bundle`, "bundle");
+    expect(() => prepare()).toThrow("four-bundle preparation limit exceeded");
+    expect(read).toHaveBeenCalledTimes(4);
   });
 });

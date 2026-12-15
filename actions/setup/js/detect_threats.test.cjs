@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const cases = require("./testdata/threat-detector/v053.json");
 
 // Run these same fixtures against the release executable when explicitly provided.
@@ -73,6 +73,44 @@ describe.each(producers)("%s sandbox producer to host conclusion", producer => {
     expect(outputs).toContain(`reason=${spec.hostReason}`);
     expect(outputs).toContain(`threat_kinds=${spec.exit === 1 ? "secret_leak" : ""}`);
   });
+});
+
+it("reports an incremental bundle with a missing prerequisite as uninspected in warn mode", () => {
+  const root = fixture();
+  const git = (...args) =>
+    execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.com", ...args], {
+      cwd: root,
+      env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
+    });
+  git("init", "-q", "--template=", "source");
+  git("-C", "source", "commit", "--allow-empty", "-qm", "initial fixture");
+  fs.writeFileSync(path.join(root, "source/doc"), "fixture content\n");
+  git("-C", "source", "add", "doc");
+  git("-C", "source", "commit", "-qm", "add fixture document");
+  git("-C", "source", "bundle", "create", path.join(root, "artifacts/aw-doc.bundle"), "HEAD^..HEAD");
+  git("init", "-q", "--template=", "replay");
+
+  const env = {
+    ...process.env,
+    PATH: root + path.delimiter + process.env.PATH,
+    GITHUB_WORKSPACE: path.join(root, "replay"),
+    GH_AW_DETECTION_CHECKOUT_PATHS: '["."]',
+    GH_AW_DETECTION_CONTINUE_ON_ERROR: "true",
+    GH_AW_DETECTION_CONTINUE_ON_WARNING: "true",
+    SCENARIO: "clean",
+  };
+  const child = run(root, process.execPath, [path.join(__dirname, "detect_threats.cjs"), "--launch-config", "launch.json", "--output", "detection_result.json", "artifacts"], env);
+  expect(child.status, child.stderr).toBe(2);
+  expect(child.stderr).toContain("missing prerequisite commit in the replayed checkouts");
+  for (const file of ["attempts", "detection_result.json", "detection_result_full.json"]) {
+    expect(fs.existsSync(path.join(root, file))).toBe(false);
+  }
+
+  fs.writeFileSync(path.join(root, "detection.log"), child.stderr);
+  const output = path.join(root, "github-output");
+  const host = run(root, process.execPath, [path.join(__dirname, "conclude_threat_detection.cjs"), "detection_result.json"], { ...env, RUN_DETECTION: "true", GITHUB_OUTPUT: output });
+  expect(host.status, host.stderr).toBe(0);
+  expect(fs.readFileSync(output, "utf8").split("\n")).toEqual(expect.arrayContaining(["conclusion=warning", "success=false", "reason=agent_failure"]));
 });
 
 describe("bundled detector claim transports", () => {

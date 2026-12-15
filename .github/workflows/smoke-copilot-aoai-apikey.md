@@ -22,7 +22,7 @@ permissions:
   discussions: read
   actions: read
 name: Smoke Copilot - AOAI (apikey)
-model: o4-mini-aw
+model: gpt-6-luna
 engine:
   id: copilot
   max-continuations: 2
@@ -30,9 +30,7 @@ engine:
   env:
     COPILOT_PROVIDER_BASE_URL: ${{ secrets.FOUNDRY_OPENAI_ENDPOINT }}
     COPILOT_PROVIDER_API_KEY: ${{ secrets.FOUNDRY_API_KEY }}
-    # o4-mini is a reasoning (o-series) model: the Copilot CLI defaults custom
-    # providers to the legacy "completions" wire API, which the Azure o4-mini
-    # deployment rejects with HTTP 400. Force the "responses" wire API instead.
+    # Use the Responses API explicitly for the Azure OpenAI deployment.
     COPILOT_PROVIDER_WIRE_API: responses
 imports:
   - shared/github-guard-policy.md

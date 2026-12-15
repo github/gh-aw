@@ -59,6 +59,8 @@ describe("create_pull_request - body sanitization", () => {
       getExecOutput: vi.fn().mockResolvedValue({ exitCode: 0, stdout: "", stderr: "" }),
     };
 
+    vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("a".repeat(40));
+
     // Clear module cache so globals are picked up fresh
     delete require.cache[require.resolve("./create_pull_request.cjs")];
   });
@@ -79,7 +81,7 @@ describe("create_pull_request - body sanitization", () => {
     delete global.github;
     delete global.context;
     delete global.exec;
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it.each(requiredExecutionEnvKeys)("should not publish a PR or fallback issue when %s is missing", async key => {
