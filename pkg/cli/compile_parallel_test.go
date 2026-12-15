@@ -197,7 +197,7 @@ esac
 			require.NoError(t, err)
 			return string(data)
 		}
-		assert.Equal(t, seed, read(path), "per-file validation must not save the cache")
+		assert.Equal(t, seed, read(path), "per-file validation must not save the cache") //nolint:testifylint // A rewrite can change bytes without changing JSON values.
 		first, second := read(stringutil.MarkdownToLockFile(files[0])), read(stringutil.MarkdownToLockFile(files[1]))
 		assert.Contains(t, second, "uses: example/tool@"+pinned)
 		root, err := os.Getwd()
