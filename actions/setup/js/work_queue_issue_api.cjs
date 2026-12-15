@@ -6,7 +6,7 @@ const { renderSizedReport } = require("./report_size.cjs");
 const { MAX_COMMENT_LENGTH } = require("./comment_limit_helpers.cjs");
 const { expectedGitHubHost } = require("./work_queue_host.cjs");
 const { appendReportExecutionProvenance } = require("./execution_provenance.cjs");
-const { PLANNING_STATUS_HEADERS, listPlanningStatuses } = require("./planning_status.cjs");
+const { PLANNING_STATUS_HEADERS, isDraftIssueStatusName, listPlanningStatuses } = require("./planning_status.cjs");
 
 // Comment-marker idempotence only inspects the most recent comments of an Issue.
 const RECENT_COMMENTS = 30;
@@ -97,14 +97,14 @@ async function addLabels(githubClient, repo, number, labels) {
 }
 
 /**
- * Status name per category (the first in display order) of a repository with issue statuses.
+ * Status name per category (the first non-Draft status in display order) of a repository with issue statuses.
  * @param {any} githubClient @param {{owner: string, repo: string}} repo
  * @returns {Promise<Map<string, string>>}
  */
 async function statusNames(githubClient, repo) {
   const names = new Map();
   for (const status of await listPlanningStatuses(githubClient, repo.owner, repo.repo)) {
-    if (typeof status?.name === "string" && typeof status.category === "string" && !names.has(status.category)) names.set(status.category, status.name);
+    if (typeof status?.name === "string" && !isDraftIssueStatusName(status.name) && typeof status.category === "string" && !names.has(status.category)) names.set(status.category, status.name);
   }
   return names;
 }

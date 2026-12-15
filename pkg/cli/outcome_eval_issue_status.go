@@ -92,11 +92,14 @@ func nativeIssueStatusState(snapshot map[string]any, allowAbsent bool) (map[stri
 	if !ok {
 		return nil, false
 	}
+	category := mutableString(status["category"])
 	id, ok := nativeStatusID(status["id"])
+	if mutableString(status["id"]) == "0" && category == "backlog" && strings.EqualFold(strings.TrimSpace(mutableString(status["name"])), "Draft") {
+		id, ok = "0", true
+	}
 	if !ok {
 		return nil, false
 	}
-	category := mutableString(status["category"])
 	switch category {
 	case "backlog", "planned", "started":
 		if state != "open" {

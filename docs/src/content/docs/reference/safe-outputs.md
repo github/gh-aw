@@ -340,6 +340,25 @@ identity if the requested status was not applied. The issue can therefore exist
 despite that failure; do not retry creation blindly. It is not automatically
 deleted or reported as a verified status effect.
 
+##### Draft issues (experimental)
+
+Set `features.issues-draft: true` in the main workflow to use the native Draft
+status. A draft issue is an open repository issue, not a private issue or a
+Projects draft item. Use the name `Draft`, not the preview API's numeric ID `0`.
+
+```aw wrap
+features:
+  issues-draft: true
+safe-outputs:
+  create-issue:
+    planning-status: Draft
+    allowed-statuses: [Draft]
+```
+
+An agent can also request `planning_status: Draft` when the allowlist permits it.
+Draft must be available to the workflow's token in the target repository. To find
+draft issues during the preview, use `status:Draft`, not `is:draft`.
+
 > [!TIP]
 > Use `footer: false` to omit the visible AI-generated footer while preserving workflow grouping markers and machine-readable execution provenance. See [Footer Control](/gh-aw/reference/footers/) for details.
 
@@ -895,6 +914,10 @@ ID), and accepts `issue_number` and `repo` subject to the configured target and
 repository restrictions. Names resolve case-insensitively, ignoring surrounding whitespace, against the target
 repository's available planning statuses; numeric IDs must also be present in
 that repository. Statuses cannot be cleared.
+
+With the [experimental Draft issue flag](#draft-issues-experimental), the agent
+can also request `status: Draft` if permitted by `allowed`. Moving a closed issue
+to Draft still requires `allow-reopen: true`.
 
 | Configuration | Default | Meaning |
 |---|---|---|

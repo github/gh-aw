@@ -1,6 +1,7 @@
 // @ts-check
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { projectIssues } from "./work_queue_issues.cjs";
+import { statusNames } from "./work_queue_issue_api.cjs";
 import { issueBody, issueTitle } from "./work_queue_issue_messages.cjs";
 import { redactReport } from "./report_redaction.cjs";
 import { renderSizedReport } from "./report_size.cjs";
@@ -42,6 +43,11 @@ const STATUSES = [
   { id: 7, name: "Duplicate", category: "duplicate" },
 ];
 const OPEN_CATEGORIES = new Set(["backlog", "planned", "started"]);
+
+it("keeps Backlog as the work queue's backlog status when Draft is listed first", async () => {
+  const githubClient = { request: vi.fn().mockResolvedValue({ data: [{ id: 0, name: "Draft", category: "backlog" }, ...STATUSES] }) };
+  expect((await statusNames(githubClient, context.repo)).get("backlog")).toBe("Backlog");
+});
 
 /**
  * In-memory Issues REST API on top of the fake queue client; `as(id, write)` writes as another account.

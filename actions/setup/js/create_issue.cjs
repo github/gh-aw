@@ -919,7 +919,7 @@ async function main(config = {}) {
     const planningStatusSelector = message.planning_status !== undefined ? message.planning_status : config.planning_status;
     if (planningStatusSelector !== undefined) {
       try {
-        planningStatus = await resolvePlanningStatus(githubClient, repoParts.owner, repoParts.repo, planningStatusSelector, config.allowed_statuses || [], true);
+        planningStatus = await resolvePlanningStatus(githubClient, repoParts.owner, repoParts.repo, planningStatusSelector, config.allowed_statuses || [], { initial: true, allowDraft: config.allow_draft === true });
       } catch (error) {
         return { success: false, error: getErrorMessage(error) };
       }

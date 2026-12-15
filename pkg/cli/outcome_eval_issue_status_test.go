@@ -22,6 +22,7 @@ func TestEvalSetIssueStatus(t *testing.T) {
 	}
 	before := snapshot(2, "Backlog", "backlog", "open", nil)
 	after := snapshot(4, "In progress", "started", "open", nil)
+	draft := snapshot(0, "Draft", "backlog", "open", nil)
 	duplicate := snapshot(7, "Duplicate", "duplicate", "closed", "duplicate")
 	duplicate["duplicate_issue_id"] = 900
 	retargeted := snapshot(7, "Duplicate", "duplicate", "closed", "duplicate")
@@ -36,6 +37,9 @@ func TestEvalSetIssueStatus(t *testing.T) {
 		signal   string
 	}{
 		{"retained", after, before, after, nil, OutcomeStatusAccepted, "state_retained"},
+		{"draft retained", snapshot(float64(0), "Draft", "backlog", "open", nil), before, draft, nil, OutcomeStatusAccepted, "state_retained"},
+		{"moved out of draft", after, draft, after, nil, OutcomeStatusAccepted, "state_retained"},
+		{"zero ID for non-draft status", snapshot(0, "Backlog", "backlog", "open", nil), before, after, nil, OutcomeStatusError, ""},
 		{"renamed and JSON numeric ID", snapshot(float64(4), "Renamed", "started", "open", nil), before, after, nil, OutcomeStatusAccepted, "state_retained"},
 		{"reverted", before, before, after, nil, OutcomeStatusRejected, "state_reverted"},
 		{"replaced", snapshot(8, "In review", "started", "open", nil), before, after, nil, OutcomeStatusRejected, "state_replaced"},

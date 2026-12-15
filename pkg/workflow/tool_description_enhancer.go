@@ -97,7 +97,11 @@ func buildToolDescriptionConstraints(toolName string, safeOutputs *SafeOutputsCo
 	if !ok || handler.typed.constraints == nil {
 		return nil
 	}
-	return handler.typed.constraints(safeOutputs)
+	constraints := handler.typed.constraints(safeOutputs)
+	if safeOutputs != nil && safeOutputs.allowDraftIssueStatus && (toolName == "create_issue" || toolName == "set_issue_status") {
+		constraints = append(constraints, `Use the name "Draft" for Draft issues, if available in the repository and allowed by this workflow.`)
+	}
+	return constraints
 }
 
 func createIssueConstraints(config *CreateIssuesConfig) []string {

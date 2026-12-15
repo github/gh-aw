@@ -1,8 +1,16 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/github/gh-aw/pkg/logger"
+)
 
 var setIssueStatusLog = logger.New("workflow:set_issue_status")
+
+const draftIssueStatusFeature = "issues-draft"
 
 // SetIssueStatusConfig controls planning-status changes independently of legacy issue state.
 type SetIssueStatusConfig struct {
@@ -20,4 +28,34 @@ func (c *Compiler) parseSetIssueStatusConfig(outputMap map[string]any) *SetIssue
 			setIssueStatusLog.Printf("Failed to unmarshal set-issue-status config, disabling handler: %v", err)
 			return nil
 		})
+}
+
+func resolveDraftIssueStatus(data *WorkflowData) error {
+	outputs := data.SafeOutputs
+	if outputs == nil {
+		return nil
+	}
+	outputs.allowDraftIssueStatus, _ = data.Slices.WorkflowPolicy.MainFeatures[draftIssueStatusFeature].(bool)
+	if outputs.allowDraftIssueStatus {
+		return nil
+	}
+	isDraft := func(selector any) bool {
+		name, ok := selector.(string)
+		return ok && strings.EqualFold(strings.TrimSpace(name), "Draft")
+	}
+	draftRequiresOptIn := func(field string) error {
+		return fmt.Errorf("%s: Draft requires features.%s: true in the main workflow", field, draftIssueStatusFeature)
+	}
+	if cfg := outputs.CreateIssues; cfg != nil {
+		if isDraft(cfg.PlanningStatus) {
+			return draftRequiresOptIn("safe-outputs.create-issue.planning-status")
+		}
+		if slices.ContainsFunc(cfg.AllowedStatuses, isDraft) {
+			return draftRequiresOptIn("safe-outputs.create-issue.allowed-statuses")
+		}
+	}
+	if cfg := outputs.SetIssueStatus; cfg != nil && slices.ContainsFunc(cfg.Allowed, isDraft) {
+		return draftRequiresOptIn("safe-outputs.set-issue-status.allowed")
+	}
+	return nil
 }

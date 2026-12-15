@@ -41,6 +41,7 @@ type BaseSafeOutputConfig struct {
 // SafeOutputsConfig holds configuration for automatic output routes
 type SafeOutputsConfig struct {
 	authored                               safeOutputMergePresence
+	allowDraftIssueStatus                  bool
 	Authorization                          *SafeOutputAuthorization `yaml:"authorization,omitempty"`
 	authorizationParseError                error
 	importedCustomAuthorizations           map[string]*SafeOutputAuthorization

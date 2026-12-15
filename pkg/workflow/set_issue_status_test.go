@@ -180,6 +180,64 @@ Triage issues using native planning status.
 	assert.Equal(t, false, config["allow_reopen"])
 }
 
+func TestCompileDraftIssueStatus(t *testing.T) {
+	const feature = "features:\n  issues-draft: true\n"
+	const draftDefault = "  create-issue:\n    planning-status: ' dRaFt '\n"
+	const draftCreateAllowlist = "  create-issue:\n    allowed-statuses: [Draft]\n"
+	const draftUpdateAllowlist = "  set-issue-status:\n    allowed: [Draft, Todo]\n"
+	for _, tt := range []struct {
+		name, features, outputs, wantError string
+	}{
+		{"enabled", feature, draftDefault + draftUpdateAllowlist, ""},
+		{"normal statuses", "", "  create-issue:\n    planning-status: Todo\n  set-issue-status:\n", ""},
+		{"missing flag", "", draftDefault, "safe-outputs.create-issue.planning-status: Draft requires features.issues-draft: true"},
+		{"disabled flag", "features:\n  issues-draft: false\n", draftCreateAllowlist, "safe-outputs.create-issue.allowed-statuses: Draft requires features.issues-draft: true"},
+		{"environment is not an opt-in", "", draftUpdateAllowlist, "safe-outputs.set-issue-status.allowed: Draft requires features.issues-draft: true"},
+		{"string value", "features:\n  issues-draft: 'true'\n", draftDefault, "issues-draft"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.name == "environment is not an opt-in" {
+				t.Setenv("GH_AW_FEATURES", "issues-draft")
+			}
+			compiler := NewCompiler(WithVersion("1.0.0"))
+			path := filepath.Join(t.TempDir(), "status.md")
+			source := "---\non: issues\nengine: copilot\n" + tt.features + "safe-outputs:\n" + tt.outputs + "---\nTriage issues.\n"
+			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+			data, err := compiler.ParseWorkflowFile(path)
+			if tt.wantError != "" {
+				require.ErrorContains(t, err, tt.wantError)
+				return
+			}
+			require.NoError(t, err)
+			compiled, _, _, err := compiler.generateYAML(data, path)
+			require.NoError(t, err)
+			wantFlags := 0
+			if tt.features == feature {
+				wantFlags = 2
+			}
+			assert.Equal(t, wantFlags, strings.Count(extractJobSection(compiled, "safe_outputs"), `\"allow_draft\":true`))
+			for _, handler := range []string{"create_issue", "set_issue_status"} {
+				config := runtimeSafeOutputBuilder(handler)(data.SafeOutputs)
+				if tt.features == feature {
+					assert.Equal(t, true, config["allow_draft"], handler)
+					assert.Contains(t, enhanceToolDescription(handler, "Update issue.", data.SafeOutputs), `Use the name "Draft"`)
+				} else {
+					assert.NotContains(t, config, "allow_draft", handler)
+				}
+			}
+		})
+	}
+
+	t.Run("an import cannot opt in", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\n"+feature+"safe-outputs:\n"+draftDefault+"---\nDraft issues.\n"), 0600))
+		path := filepath.Join(dir, "status.md")
+		require.NoError(t, os.WriteFile(path, []byte("---\non: issues\nengine: copilot\nimports:\n  - ./shared.md\n---\nTriage issues.\n"), 0600))
+		_, err := NewCompiler().ParseWorkflowFile(path)
+		require.ErrorContains(t, err, "Draft requires features.issues-draft: true in the main workflow")
+	})
+}
+
 func TestPublicAgentOutputIssuePlanningStatus(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join("..", "..", "schemas", "agent-output.json"))
 	require.NoError(t, err)

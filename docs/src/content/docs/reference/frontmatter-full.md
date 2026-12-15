@@ -2486,6 +2486,11 @@ features:
   # (optional)
   intentional-failure: true
 
+  # Enable the experimental Draft repository issue status for create-issue and
+  # set-issue-status. Set this flag in the main workflow, not an import.
+  # (optional)
+  issues-draft: true
+
   # Internal hidden feature. Replace the agentic step with the deterministic
   # safe-outputs samples replay driver for this workflow, exactly as the hidden `gh
   # aw compile --use-samples` flag does globally. Use it for workflows that are
