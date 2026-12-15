@@ -26,13 +26,36 @@ const core = require(path.join(root, "node_modules/@actions/core"));
 const github = require(path.join(root, "node_modules/@actions/github"));
 const { registerQueueLedgerClient } = load("work_queue_git_transport.cjs");
 
-/** A real Octokit whose requests reach the fake GitHub; it is also the queue ledger client. */
+/** Branch refs advertised before the step (the Git transport's ls-remote). */
+let advertised = new Map();
+
+/**
+ * A real Octokit whose requests reach the fake GitHub; it is also the queue ledger
+ * client, with the Git transport's Claim-branch pruning over the fake's leased deletion.
+ */
 function fakeOctokit(token) {
   const client = github.getOctokit(token || "scenario-token", {
     request: {
       fetch: (url, options) => fetch(String(url).replace(/^https:\/\/[^/]+(\/api\/v3)?/, input.api), options),
     },
   });
+  const branch = "work-queue";
+  client.claimRefMatches = (ref, expected, prefix) =>
+    ref !== "refs/heads/main" &&
+    ref !== `refs/heads/${branch}` &&
+    typeof prefix === "string" &&
+    /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(prefix) &&
+    ref.startsWith(`refs/heads/${prefix}/claims/`) &&
+    /^[a-f0-9]{64}$/.test(ref.slice(`refs/heads/${prefix}/claims/`.length)) &&
+    /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(expected) &&
+    advertised.get(ref) === expected;
+  client.pruneClaimRef = async (ref, expected, prefix) => {
+    if (!client.claimRefMatches(ref, expected, prefix)) return false;
+    const [owner, repo] = process.env.GITHUB_REPOSITORY.split("/");
+    await client.request(`DELETE /repos/{owner}/{repo}/git/${ref}?sha=${expected}`, { owner, repo });
+    advertised.delete(ref);
+    return true;
+  };
   registerQueueLedgerClient(client, client);
   return client;
 }
@@ -69,6 +92,9 @@ async function run() {
   global.core = core;
   global.context = new Context();
   global.github = fakeOctokit(process.env.GH_AW_WORK_QUEUE_TOKEN || process.env.GITHUB_TOKEN);
+  const [owner, repo] = process.env.GITHUB_REPOSITORY.split("/");
+  const refs = await global.github.request("GET /repos/{owner}/{repo}/git/matching-refs/heads/", { owner, repo });
+  advertised = new Map(refs.data.map(ref => [ref.ref, ref.object.sha]));
   global.getOctokit = token => fakeOctokit(token);
   global.exec = require(path.join(root, "node_modules/@actions/exec"));
   global.io = require(path.join(root, "node_modules/@actions/io"));

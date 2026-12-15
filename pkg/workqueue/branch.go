@@ -3,6 +3,7 @@ package workqueue
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strconv"
@@ -28,6 +29,12 @@ var errLedgerConflict = errors.New("work queue head changed")
 type ledgerStore interface {
 	// head returns the branch head commit, or "" when the branch does not exist.
 	head(ctx context.Context) (string, error)
+	// defaultBranch is the repository default branch, "" when unknown.
+	defaultBranch(ctx context.Context) (string, error)
+	// advertisedRef is the commit of a full ref name, "" when absent.
+	advertisedRef(ctx context.Context, ref string) (string, error)
+	// deleteRef deletes a full ref name leased at expected.
+	deleteRef(ctx context.Context, ref, expected string) error
 	// read returns the log bytes and tree of a head commit.
 	read(ctx context.Context, head string) ([]byte, string, error)
 	// write commits content as the whole log with parent (or as a root when
@@ -296,11 +303,24 @@ type CheckpointResult struct {
 	Tip          string `json:"tip"`
 
 	State Projection `json:"-"`
+	// CleanupPending reports a checkpoint deferred by its beforeCheckpoint hook.
+	CleanupPending bool `json:"-"`
+	// RetainedClaims are the Claims the published checkpoint keeps.
+	RetainedClaims map[string]*ClaimState `json:"-"`
 }
+
+// BeforeCheckpoint runs before each checkpoint write with the current state and
+// the Claims the checkpoint would keep; pending defers the checkpoint.
+type BeforeCheckpoint func(ctx context.Context, state Projection, retainedClaims map[string]*ClaimState) (pending bool, err error)
 
 // Checkpoint replaces the whole log with one Checkpoint commit (the Git parent
 // keeps the prior content) when the log has more than minimumLines lines.
 func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (CheckpointResult, error) {
+	return b.CheckpointWith(ctx, actor, minimumLines, nil)
+}
+
+// CheckpointWith is Checkpoint with a hook run before every checkpoint write.
+func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines int, before BeforeCheckpoint) (CheckpointResult, error) {
 	if err := b.checkActor(actor); err != nil {
 		return CheckpointResult{}, err
 	}
@@ -322,6 +342,19 @@ func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (
 		if err != nil {
 			return CheckpointResult{}, err
 		}
+		retained, err := checkpointRetainedClaims(commit)
+		if err != nil {
+			return CheckpointResult{}, err
+		}
+		if before != nil {
+			pending, err := before(ctx, current.State, retained)
+			if err != nil {
+				return CheckpointResult{}, err
+			}
+			if pending {
+				return CheckpointResult{Head: current.Head, Lines: lines, Tip: current.State.Tip, State: current.State, CleanupPending: true}, nil
+			}
+		}
 		line, err := CanonicalValue(commit)
 		if err != nil {
 			return CheckpointResult{}, err
@@ -332,11 +365,69 @@ func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (
 			if err != nil {
 				return CheckpointResult{}, err
 			}
-			return CheckpointResult{Checkpointed: true, Head: head, Lines: lines, Tip: commit.ID, State: state}, nil
+			return CheckpointResult{Checkpointed: true, Head: head, Lines: lines, Tip: commit.ID, State: state, RetainedClaims: retained}, nil
 		}
 		if !errors.Is(err, errLedgerConflict) {
 			return CheckpointResult{}, err
 		}
 	}
 	return CheckpointResult{}, queueError("cas_exhausted", "work queue head changed on all %d checkpoint attempts", CASAttempts)
+}
+
+// checkpointRetainedClaims decodes the Claims a checkpoint commit keeps.
+func checkpointRetainedClaims(commit QueueCommit) (map[string]*ClaimState, error) {
+	var operation struct {
+		State struct {
+			Claims map[string]*ClaimState `json:"claims"`
+		} `json:"state"`
+	}
+	if err := json.Unmarshal(commit.Operations[0], &operation); err != nil {
+		return nil, err
+	}
+	return operation.State.Claims, nil
+}
+
+// claimRefPrefixPattern is a branch prefix of Claim branches.
+var claimRefPrefixPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$`)
+
+var claimRefNamespacePattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+// ClaimRefMatches reports whether ref is a Claim branch under prefix, not the
+// default or queue branch, currently at expected.
+func (b Branch) ClaimRefMatches(ctx context.Context, ref, expected, prefix string) (bool, error) {
+	b, cleanup, err := b.open(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer cleanup()
+	return b.claimRefMatches(ctx, ref, expected, prefix)
+}
+
+func (b Branch) claimRefMatches(ctx context.Context, ref, expected, prefix string) (bool, error) {
+	defaultBranch, err := b.store.defaultBranch(ctx)
+	if err != nil || defaultBranch == "" {
+		return false, err
+	}
+	claims := "refs/heads/" + prefix + "/claims/"
+	if ref == "refs/heads/"+defaultBranch || ref == "refs/heads/"+b.Name || !claimRefPrefixPattern.MatchString(prefix) ||
+		!strings.HasPrefix(ref, claims) || !claimRefNamespacePattern.MatchString(ref[len(claims):]) || !revisionPattern.MatchString(expected) {
+		return false, nil
+	}
+	advertised, err := b.store.advertisedRef(ctx, ref)
+	return advertised == expected, err
+}
+
+// PruneClaimRef deletes a matching Claim branch leased at expected; false when it
+// does not match.
+func (b Branch) PruneClaimRef(ctx context.Context, ref, expected, prefix string) (bool, error) {
+	b, cleanup, err := b.open(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer cleanup()
+	matches, err := b.claimRefMatches(ctx, ref, expected, prefix)
+	if err != nil || !matches {
+		return false, err
+	}
+	return true, b.store.deleteRef(ctx, ref, expected)
 }
