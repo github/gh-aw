@@ -309,12 +309,15 @@ async function main(config = {}) {
     const usePayloadPR = payloadPR && payloadPR.number === prNum && payloadPR.head?.sha && repo === `${context.repo.owner}/${context.repo.repo}`;
 
     if (usePayloadPR) {
-      buffer.setReviewContext({
-        repo,
-        repoParts,
-        pullRequestNumber: payloadPR.number,
-        pullRequest: payloadPR,
-      });
+      buffer.setReviewContext(
+        {
+          repo,
+          repoParts,
+          pullRequestNumber: payloadPR.number,
+          pullRequest: payloadPR,
+        },
+        githubClient
+      );
       core.info(`Set review context from triggering PR: ${repo}#${payloadPR.number}`);
     } else {
       try {
@@ -324,12 +327,15 @@ async function main(config = {}) {
           pull_number: prNum,
         });
         if (fetchedPR?.head?.sha) {
-          buffer.setReviewContext({
-            repo,
-            repoParts,
-            pullRequestNumber: fetchedPR.number,
-            pullRequest: fetchedPR,
-          });
+          buffer.setReviewContext(
+            {
+              repo,
+              repoParts,
+              pullRequestNumber: fetchedPR.number,
+              pullRequest: fetchedPR,
+            },
+            githubClient
+          );
           core.info(`Set review context from target: ${repo}#${fetchedPR.number}`);
         } else {
           core.warning("Fetched PR missing head.sha - cannot set review context");

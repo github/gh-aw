@@ -291,6 +291,74 @@ describe("pr_review_buffer (factory pattern)", () => {
   });
 
   describe("submitReview", () => {
+    describe("handler authentication", () => {
+      afterEach(() => vi.unstubAllGlobals());
+
+      it.each([
+        ["default", false, false, false],
+        ["App", true, false, false],
+        ["App pending submit", true, true, false],
+        ["App summary update", true, true, "existing"],
+        ["App pending cleanup", true, true, "rejected"],
+      ])("uses the %s client for buffered review writes", async (_name, useApp, pending, failure) => {
+        const target = { owner: "owner", repo: "repo", pull_number: 42 };
+        const pr = { number: 42, head: { sha: "abc" } };
+        vi.stubGlobal("context", { eventName: "pull_request", repo: { owner: "owner", repo: "repo" }, payload: { pull_request: pr } });
+        const review = { id: 808, html_url: "https://github.com/owner/repo/pull/42#pullrequestreview-808" };
+        const inline = { path: "src/a.ts", line: 42, body: "First finding" };
+        const commentUrl = "https://github.com/owner/repo/pull/42#discussion_r101";
+        const jobPulls = mockGithub.rest.pulls;
+        const appPulls = {
+          ...jobPulls,
+          createReview: vi.fn(),
+          submitReview: vi.fn(),
+          updateReview: vi.fn(),
+          deletePendingReview: vi.fn(),
+          dismissReview: vi.fn(),
+        };
+        const getOctokit = vi.fn().mockReturnValue({ rest: { pulls: appPulls } });
+        vi.stubGlobal("getOctokit", getOctokit);
+        const writes = ["createReview", "submitReview", "updateReview", "deletePendingReview", "dismissReview"];
+        for (const pulls of [jobPulls, appPulls]) {
+          pulls.createReview.mockResolvedValue({ data: review });
+          pulls.submitReview.mockResolvedValue({ data: review });
+        }
+        jobPulls.listCommentsForReview.mockResolvedValue({ data: [{ ...inline, id: 101, html_url: commentUrl }] });
+        const expectedPulls = useApp ? appPulls : jobPulls;
+        const otherPulls = useApp ? jobPulls : appPulls;
+        if (failure === "existing") expectedPulls.createReview.mockRejectedValueOnce(new Error("User can only have one pending review per pull request"));
+        if (failure === "rejected") expectedPulls.submitReview.mockRejectedValueOnce(new Error("Review submission failed"));
+
+        const registry = createPrReviewBufferRegistry();
+        const config = { _prReviewBufferRegistry: registry, ...(useApp ? { "github-token": "fixture-app-token" } : {}) };
+        const addComment = await require("./create_pr_review_comment.cjs").main(config);
+        const submit = await require("./submit_pr_review.cjs").main(config);
+        const addInline = () => addComment({ type: "create_pull_request_review_comment", ...inline, ...(pending ? { temporary_id: "aw_find1" } : {}) }, {});
+        const submitSummary = () => submit({ type: "submit_pull_request_review", event: "COMMENT", body: pending ? "[Finding](#aw_find1)" : "Summary" }, {});
+        // Exercise both handlers as the one that establishes the review context.
+        for (const handle of pending ? [submitSummary, addInline] : [addInline, submitSummary]) {
+          expect(await handle()).toMatchObject({ success: true });
+        }
+
+        const [{ buffer: reviewBuffer }] = registry.drainEntries();
+        expect(await reviewBuffer.submitReview()).toMatchObject({ success: failure !== "rejected" });
+        expect(getOctokit).toHaveBeenCalledTimes(useApp ? 2 : 0);
+        expect(expectedPulls.createReview).toHaveBeenCalledTimes(failure === "existing" ? 2 : 1);
+        expect(expectedPulls.createReview).toHaveBeenCalledWith(expect.objectContaining({ ...target, comments: [expect.objectContaining(inline)], ...(pending ? {} : { event: "COMMENT", body: expect.stringContaining("Summary") }) }));
+        const reviewParams = { ...target, review_id: review.id };
+        if (pending && failure !== "existing") {
+          expect(expectedPulls.submitReview).toHaveBeenCalledExactlyOnceWith({ ...reviewParams, event: "COMMENT", body: expect.stringContaining(commentUrl) });
+        }
+        if (failure === "existing") {
+          expect(expectedPulls.updateReview).toHaveBeenCalledExactlyOnceWith({ ...reviewParams, body: expect.stringContaining(commentUrl) });
+        }
+        if (failure === "rejected") {
+          expect(expectedPulls.deletePendingReview).toHaveBeenCalledExactlyOnceWith(reviewParams);
+        }
+        for (const write of writes) expect(otherPulls[write]).not.toHaveBeenCalled();
+      });
+    });
+
     describe("fresh review snapshots", () => {
       const head = "a".repeat(40);
       const base = "b".repeat(40);
