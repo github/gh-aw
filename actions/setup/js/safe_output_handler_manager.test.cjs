@@ -91,6 +91,28 @@ describe("Safe Output Handler Manager", () => {
     fs.rmSync("/tmp/gh-aw/actions", { recursive: true, force: true });
   });
 
+  it.each(["prepared", "script"])("previews a staged %s Claim adapter without authorization or effects", async mode => {
+    const config = {
+      custom: { staged: true },
+      claim_adapters: { custom: { mode } },
+    };
+    const handlers = await loadHandlers(config);
+    const effect = vi.fn().mockResolvedValue({ success: true });
+    handlers.set("custom", effect);
+    const result = await processMessages(handlers, [{ type: "custom" }]);
+    expect(result.results[0]).toMatchObject({ type: "custom", success: true, staged: true });
+    expect(effect).not.toHaveBeenCalled();
+  });
+
+  it("executes a non-staged prepared Claim adapter", async () => {
+    const handlers = await loadHandlers({ custom: { staged: false }, claim_adapters: { custom: { mode: "prepared" } } });
+    const effect = vi.fn().mockResolvedValue({ success: true });
+    handlers.set("custom", effect);
+    const result = await processMessages(handlers, [{ type: "custom" }]);
+    expect(result.results[0]).toMatchObject({ type: "custom", success: true });
+    expect(effect).toHaveBeenCalledOnce();
+  });
+
   describe("main with no safe-output messages", () => {
     it("writes an empty ledger transaction artifact when ledger appends are enabled", async () => {
       const runnerTemp = fs.mkdtempSync(path.join("/tmp", "gh-aw-empty-ledger-"));
