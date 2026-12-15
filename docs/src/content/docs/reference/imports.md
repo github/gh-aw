@@ -218,7 +218,7 @@ Languages: ${{ github.aw.import-inputs.languages }}.
 
 | Type | Description | Extra fields |
 |------|-------------|--------------|
-| `string` | Plain text value | — |
+| `string` | Plain text value | `maxLength`, `pattern` |
 | `number` | Numeric value | — |
 | `integer` | Whole numeric value | `minimum`, `maximum` |
 | `boolean` | `true`/`false` | — |
@@ -229,6 +229,9 @@ Languages: ${{ github.aw.import-inputs.languages }}.
 Each field supports `required: true` and an optional `default` value. Numeric
 and integer fields may set inclusive `minimum` and `maximum` bounds.
 For string array items, `items.maxLength` limits the number of Unicode code points.
+String fields may set `maxLength` (Unicode code points) and `pattern`, a Go RE2
+regular expression; anchor it with `^` and `$` to constrain the whole value.
+Both apply only to supplied `with` values, not to defaults.
 
 ### Accessing inputs in shared workflows
 

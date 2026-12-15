@@ -14807,6 +14807,16 @@
                   "type": "string"
                 }
               },
+              "maxLength": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Maximum Unicode code points in a string input."
+              },
+              "pattern": {
+                "type": "string",
+                "maxLength": 1024,
+                "description": "Go RE2 regular expression, at most 1024 bytes, that a provided string input must match. Anchor it with ^ and $ to constrain the whole value. Defaults are not checked."
+              },
               "items": {
                 "type": "object",
                 "description": "Schema for individual array elements. Typically {\"type\": \"string\"}.",
