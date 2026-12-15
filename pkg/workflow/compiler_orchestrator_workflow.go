@@ -158,11 +158,11 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	ctx.workflowData.Slices.WorkflowPolicy = workflowPolicy
+	ctx.workflowData.WorkflowPolicy = workflowPolicy
 	ctx.workflowData.Metadata = metadata
-	ctx.workflowData.Slices.Sandbox.DockerImagePullPolicy = pullPolicy
+	ctx.workflowData.Sandbox.DockerImagePullPolicy = pullPolicy
 	ctx.workflowData.GitHubApp = app
-	ctx.workflowData.Slices.Skills = ctx.skills
+	ctx.workflowData.Skills = ctx.skills
 	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, engineSetup.importsResult); err != nil {
 		return c.formatWorkflowSettingsError(ctx, err)
 	}
@@ -185,7 +185,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
 	ctx.workflowData.engineCatalog = c.engineCatalog
-	ctx.workflowData.SourceDocument = ctx.document
+	ctx.workflowData.Document.Source = ctx.document
 	return nil
 }
 
@@ -271,16 +271,16 @@ func validateProtectedSessionCaptureEvals(engine CodingAgentEngine, cfg evals.Co
 
 func (c *Compiler) validateWorkflowModelAliasMap(ctx *workflowBuildContext) error {
 	var engineModel string
-	if ctx.workflowData.EngineConfig != nil {
+	if ctx.workflowData.Engine != nil {
 		engineModel = ctx.workflowData.Model
 	}
 	// Imported alias maps get the same key and entry checks as the main workflow's.
-	for _, imported := range ctx.workflowData.Slices.ModelPolicy.ImportedAliases {
+	for _, imported := range ctx.workflowData.ModelPolicy.ImportedAliases {
 		if err := c.validateUserModelAliases(imported, ctx.cleanPath); err != nil {
 			return err
 		}
 	}
-	return c.validateModelAliasMap(ctx.workflowData.Slices.ModelPolicy.Aliases, ctx.workflowData.Slices.ModelPolicy.MainAliases, engineModel, ctx.cleanPath)
+	return c.validateModelAliasMap(ctx.workflowData.ModelPolicy.Aliases, ctx.workflowData.ModelPolicy.MainAliases, engineModel, ctx.cleanPath)
 }
 
 func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData) error {
@@ -319,24 +319,24 @@ func (c *Compiler) validateWorkflowToolConfigurations(ctx *workflowBuildContext)
 				"Remove 'inlined-imports: true' or do not import agent files.",
 				ctx.engineSetup.importsResult.AgentFile), nil)
 	}
-	if err := validateBashToolConfig(ctx.workflowData.Tools, ctx.workflowData.Name); err != nil {
+	if err := validateBashToolConfig(ctx.workflowData.Tools, ctx.workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
-	if err := validateCLIProxyBashCompatibility(ctx.workflowData.Tools, ctx.workflowData.Name); err != nil {
+	if err := validateCLIProxyBashCompatibility(ctx.workflowData.Tools, ctx.workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
-	if err := validateGitHubToolConfig(ctx.workflowData.Tools, ctx.workflowData.Name); err != nil {
+	if err := validateGitHubToolConfig(ctx.workflowData.Tools, ctx.workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
-	if err := validateGitHubReadOnly(ctx.workflowData.Tools, ctx.workflowData.Name); err != nil {
+	if err := validateGitHubReadOnly(ctx.workflowData.Tools, ctx.workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
-	if err := validateGitHubGuardPolicy(ctx.workflowData.Tools, ctx.workflowData.Name); err != nil {
+	if err := validateGitHubGuardPolicy(ctx.workflowData.Tools, ctx.workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	emitGitHubLockdownGuardPolicyWarning(c, ctx.workflowData.Tools, ctx.cleanPath)
 	emitMinIntegrityNoneBashWarning(c, ctx.workflowData.Tools, ctx.cleanPath)
-	if err := validateIntegrityReactions(ctx.workflowData.Tools, ctx.workflowData.Name, ctx.workflowData, ctx.workflowData.Slices.Sandbox.MCP); err != nil {
+	if err := validateIntegrityReactions(ctx.workflowData.Tools, ctx.workflowData.DisplayName, ctx.workflowData, ctx.workflowData.Sandbox.MCP); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	return nil
@@ -503,8 +503,8 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 	for key := range topEnv {
 		envSources[key] = "(main workflow)"
 	}
-	workflowData.EnvSources = envSources
-	workflowData.Env = c.extractTopLevelYAMLSection(map[string]any{"env": mergedEnvMap}, "env")
+	workflowData.Env.Sources = envSources
+	workflowData.Env.YAML = c.extractTopLevelYAMLSection(map[string]any{"env": mergedEnvMap}, "env")
 	return nil
 }
 
@@ -592,7 +592,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	if err := c.attachConnectorInputSchemas(workflowData); err != nil {
 		return err
 	}
-	if workflowData.SafeOutputs == nil && workflowData.Slices.Memory.Ledger != nil && workflowData.Slices.Memory.Ledger.Enabled() {
+	if workflowData.SafeOutputs == nil && workflowData.effectiveTools().Memory.Ledger != nil && workflowData.effectiveTools().Memory.Ledger.Enabled() {
 		workflowData.SafeOutputs = &SafeOutputsConfig{}
 	}
 
@@ -612,7 +612,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// Force-disable threat detection during parse only for authored/imported
 	// features.samples: true; host --use-samples is bound at compile time so
 	// parsed WorkflowData remains reusable by non-samples compilers.
-	if workflowData.Slices.WorkflowPolicy.SamplesEnabled() && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
+	if workflowData.WorkflowPolicy.SamplesEnabled() && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
 		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled")
 		workflowData.SafeOutputs.ThreatDetection = nil
 	}
@@ -639,9 +639,9 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// The one exception (the activation job's own info step) rewrites this again locally.
 	// RewriteExperimentsReferenceForDownstreamJobs is a no-op when there are no experiments
 	// or workflowData.Model is empty, so no extra guard is needed here.
-	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Slices.Experiments.Variants())
+	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Experiments.Variants())
 
-	if err := validateExperimentMetricReferences(workflowData.Slices.Experiments.Experiments, workflowData.Slices.Evals, &workflowData.Slices.Graders); err != nil {
+	if err := validateExperimentMetricReferences(workflowData.Experiments.Experiments, workflowData.Evals, &workflowData.Graders); err != nil {
 		return fmt.Errorf("invalid experiments configuration: %w", err)
 	}
 
@@ -705,7 +705,7 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 
 	// Inline slash commands can add labeled to existing event types. Their
 	// filters were captured from the merged events during command lowering.
-	if !workflowData.Slices.Commands.Slash.Enabled() {
+	if !workflowData.Triggers.Commands.Slash.Enabled() {
 		workflowData.Triggers.labelFilters = decodeLabelFilters(onMap)
 	}
 	c.applyLabelFilter(workflowData)

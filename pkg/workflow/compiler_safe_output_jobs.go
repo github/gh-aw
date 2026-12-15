@@ -18,7 +18,7 @@ var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
 // (one per allowed worker workflow) that run after safe_outputs.
 func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPath string) error {
 	if data.SafeOutputs == nil {
-		if len(data.Slices.Graders.CustomGraderIDs()) > 0 {
+		if len(data.Graders.CustomGraderIDs()) > 0 {
 			return errors.New("custom graders require a conclusion job publishing the unified session")
 		}
 		compilerSafeOutputJobsLog.Print("No safe outputs configured, skipping safe outputs jobs")

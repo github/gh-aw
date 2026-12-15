@@ -796,7 +796,7 @@ func TestRunStepShellEvaluationImportedSteps(t *testing.T) {
 			step := map[string]any{"run": `bash -c "${{ vars.VALUE }}"`}
 			switch field {
 			case "custom":
-				data.CustomSteps = steps
+				data.Steps = steps
 			case "pre":
 				data.PreSteps = steps
 			case "pre-agent":
@@ -810,7 +810,7 @@ func TestRunStepShellEvaluationImportedSteps(t *testing.T) {
 			case "detection-post":
 				data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{PostSteps: []any{step}}}
 			case "secret-masking":
-				data.Slices.SecretMasking = secretmasking.Config{Steps: []map[string]any{step}}
+				data.SecretMasking = secretmasking.Config{Steps: []map[string]any{step}}
 			}
 			require.Error(t, validateAuthoredShellCodeEvaluation(data))
 		})

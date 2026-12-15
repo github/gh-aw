@@ -53,7 +53,7 @@ func TestExtractEngineConfig_InlineDriverEmptySourcePreserved(t *testing.T) {
 
 func TestValidateEngineDriver_EmptyInlineSourceIsRejected(t *testing.T) {
 	err := NewCompiler().validateEngineDriver(&WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 			InlineDriver: &InlineEngineDriver{
 				Runtime: "python",
@@ -69,7 +69,7 @@ func TestValidateEngineDriver_EmptyInlineSourceIsRejected(t *testing.T) {
 
 func TestValidateEngineDriver_InlineSourceRejectsNonCopilot(t *testing.T) {
 	err := NewCompiler().validateEngineDriver(&WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "claude",
 			InlineDriver: &InlineEngineDriver{
 				Runtime: "node",
@@ -126,7 +126,7 @@ func TestCopilotEngineInstallationWithInlineDriver(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:           "copilot",
 					CopilotSDK:   true,
 					InlineDriver: &InlineEngineDriver{Runtime: tt.runtime, Source: tt.source},
@@ -146,8 +146,8 @@ func TestCopilotEngineInstallationWithInlineDriver(t *testing.T) {
 func TestCopilotEngineExecutionStepsWithInlineDriver(t *testing.T) {
 	engine := NewCopilotEngine()
 	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{
-		Name: "inline-driver-test",
-		EngineConfig: &EngineConfig{
+		DisplayName: "inline-driver-test",
+		Engine: &EngineConfig{
 			ID:           "copilot",
 			CopilotSDK:   true,
 			InlineDriver: &InlineEngineDriver{Runtime: "python", Source: "print('hello')"},
@@ -166,7 +166,7 @@ func TestDetectRuntimeRequirements_InlineDriver(t *testing.T) {
 	for _, runtimeID := range []string{"node", "python", "go", "java"} {
 		t.Run(runtimeID, func(t *testing.T) {
 			requirements := DetectRuntimeRequirements(&WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:           "copilot",
 					InlineDriver: &InlineEngineDriver{Runtime: runtimeID, Source: "inline"},
 				},
@@ -190,7 +190,7 @@ func TestInlineJavaInstallStep_BootstrapsMaven(t *testing.T) {
 	engine := NewCopilotEngine()
 
 	steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:           "copilot",
 			CopilotSDK:   true,
 			InlineDriver: &InlineEngineDriver{Runtime: "java", Source: "class Main {}"},
@@ -209,16 +209,16 @@ func TestInlineGoDriverWriteStep_UsesEffectiveGoVersion(t *testing.T) {
 	// The generated go.mod must reflect an explicitly pinned runtimes.go.version
 	// rather than always emitting the repository-default Go version.
 	step := buildInlineCopilotSDKDriverWriteStep(NewMainEngineRun(&WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:           "copilot",
 			CopilotSDK:   true,
 			InlineDriver: &InlineEngineDriver{Runtime: "go", Source: "package main"},
 			Driver:       inlineCopilotSDKDriverWrapperPath,
 		},
-		Slices: FeatureSlices{Runtimes: runtimes.Resolved{
+		Runtimes: runtimes.Resolved{
 			Main:   map[string]runtimes.Entry{"go": {Version: "1.22"}},
 			Merged: map[string]runtimes.Entry{"go": {Version: "1.25"}},
-		}},
+		},
 	}))
 
 	content := strings.Join(step, "\n")
@@ -238,7 +238,7 @@ func TestValidateEngineDriver_MultipleRuntimeKeysRejected(t *testing.T) {
 	// A driver map containing more than one runtime key should be rejected with a clear error,
 	// not silently pick the first key.
 	err := NewCompiler().validateEngineDriver(&WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 			InlineDriver: &InlineEngineDriver{
 				Runtime:         "node",
@@ -279,7 +279,7 @@ func TestInlineGoInstallStep_CompilesBinary(t *testing.T) {
 	engine := NewCopilotEngine()
 
 	steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:           "copilot",
 			CopilotSDK:   true,
 			InlineDriver: &InlineEngineDriver{Runtime: "go", Source: "package main\nfunc main(){}"},
@@ -320,7 +320,7 @@ func TestHeredocWrite_TrailingNewlineDoesNotProduceBlankLine(t *testing.T) {
 	// A source that ends with "\n" must not produce an extra blank line between
 	// the last content line and the heredoc delimiter in the generated step.
 	wd := &WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID:           "copilot",
 			CopilotSDK:   true,
 			InlineDriver: &InlineEngineDriver{Runtime: "python", Source: "print('hello')\n"},

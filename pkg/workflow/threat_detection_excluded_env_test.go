@@ -20,8 +20,8 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			copy(backing, []string{"HOST_ONLY", "COPILOT_GITHUB_TOKEN", "HOST_ONLY", "OTEL_EXPORTER_OTLP_HEADERS"})
 			before := slices.Clone(backing)
 			data := &WorkflowData{
-				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: backing[:4]}},
-				EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{
+				ExcludedEnv: excludedenv.Config{Names: backing[:4]},
+				Engine: &EngineConfig{ID: "copilot", Env: map[string]string{
 					"HOST_ONLY":   "static-value",
 					"AUTO_SECRET": "${{ secrets.DETECTOR_SECRET }}",
 					"AUTO_TOKEN":  "${{ needs.token.outputs.token }}",
@@ -29,7 +29,7 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 				}},
 			}
 			if otlp {
-				data.Env = "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n"
+				data.Env.YAML = "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n"
 			}
 			detector := bundledDetectorSetup(data, "copilot")
 			policies := make(map[string][]string)

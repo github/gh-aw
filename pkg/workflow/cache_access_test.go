@@ -191,7 +191,7 @@ func TestBuildMainJobRejectsMalformedDependencyCache(t *testing.T) {
 
 func TestCachePublisherRequiresDetectionAcceptance(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
+		Tools: &ToolsConfig{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
 	}
 	compiler := NewCompiler()
 	job, err := compiler.buildUpdateCacheMemoryJob(data, true)

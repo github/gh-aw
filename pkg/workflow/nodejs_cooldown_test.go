@@ -208,10 +208,12 @@ func TestResolveRuntimeCooldownPrecedence(t *testing.T) {
 		{"main enables despite import", new(true), new(false), true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{
-				Main:   map[string]runtimes.Entry{"node": {Cooldown: tt.main}},
-				Merged: map[string]runtimes.Entry{"node": {Cooldown: tt.merged}},
-			}}}
+			data := &WorkflowData{
+				Runtimes: runtimes.Resolved{
+					Main:   map[string]runtimes.Entry{"node": {Cooldown: tt.main}},
+					Merged: map[string]runtimes.Entry{"node": {Cooldown: tt.merged}},
+				},
+			}
 			assert.Equal(t, tt.want, resolveRuntimeCooldown(data, "node"))
 		})
 	}

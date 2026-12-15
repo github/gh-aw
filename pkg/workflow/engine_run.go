@@ -143,38 +143,38 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 	if data == nil {
 		return nil
 	}
-	s := &data.Slices
+	tools := data.effectiveTools()
 	run := &EngineRun{
-		phase: runPhaseAgent, Name: data.Name, WorkflowID: data.WorkflowID,
+		phase: runPhaseAgent, Name: data.DisplayName, WorkflowID: data.WorkflowID,
 		engineDefinition: data.engineDefinition, Model: data.Model,
-		PromptPath: constants.AwPromptsFile, Env: data.Env,
+		PromptPath: constants.AwPromptsFile, Env: data.Env.YAML,
 		Tools: data.Tools, webFetchFallback: data.webFetchFallback,
-		ToolsTimeout: data.ToolsTimeout, ToolsStartupTimeout: data.ToolsStartupTimeout,
+		ToolsTimeout: tools.ResolvedTimeout, ToolsStartupTimeout: tools.ResolvedStartupTimeout,
 		SubAgents: data.SubAgents, Connectors: data.Connectors,
 		safeOutputsEnabled: HasSafeOutputsEnabled(data.SafeOutputs),
 		brokerTasks:        usesTokenBrokerTasks(data), brokerSafeOutputs: usesTokenBrokerSafeOutputs(data),
 		copilotRequestsWrite:       data.Permissions.HasCopilotRequestsWrite(),
-		workflowCallNetworkAllowed: s.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
+		workflowCallNetworkAllowed: data.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
 		TimeoutMinutes:             data.TimeoutMinutes, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
-		ActionPinSourceVersions: data.ActionPinSourceVersions,
-		SkipQuestions:           s.SkipIfDecision.Questions, admissionOutputs: data.Slices.RunGating.Admission,
-		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.SamplesEnabled(),
+		ActionPinSourceVersions: data.Document.ActionPinSourceVersions,
+		SkipQuestions:           data.SkipIfDecision.Questions, admissionOutputs: data.Triggers.RunGating.Admission,
+		features: data.WorkflowPolicy.Features, skipTimeoutHeadroom: data.WorkflowPolicy.SamplesEnabled(),
 		Slices: engineRunSlices{
-			ModelPolicy: s.ModelPolicy, Network: s.Network, Sandbox: s.Sandbox, Budgets: s.Budgets,
-			Enclaves: s.Enclaves, ExcludedEnv: s.ExcludedEnv, Experiments: s.Experiments,
-			MCPScripts: s.MCPScripts, Memory: s.Memory, Plugins: s.Plugins, Runner: s.Runner,
-			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkQueue: s.WorkQueue,
+			ModelPolicy: data.ModelPolicy, Network: data.Network, Sandbox: data.Sandbox, Budgets: data.Budgets,
+			Enclaves: data.Enclaves, ExcludedEnv: data.ExcludedEnv, Experiments: data.Experiments,
+			MCPScripts: data.MCPScripts, Memory: tools.Memory, Plugins: data.Plugins, Runner: data.Runner,
+			Runtimes: data.Runtimes, TokenBroker: data.TokenBroker, WorkQueue: tools.WorkQueue,
 		},
 	}
-	if data.EngineConfig != nil {
-		cfg := *data.EngineConfig
+	if data.Engine != nil {
+		cfg := *data.Engine
 		run.EngineConfig = &cfg
 	}
 	if data.engineCatalog != nil {
 		run.engineRegistry = data.engineCatalog.registry
 	}
 	run.Slices.ModelPolicy.AdaptiveSetting.Enabled = adaptiveRoutingActive(data)
-	if expr := s.Budgets.EffectiveCreditExpression(); expr != "" {
+	if expr := data.Budgets.EffectiveCreditExpression(); expr != "" {
 		run.creditExpression = expr
 	}
 	return run
@@ -201,8 +201,8 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 	useSamples := effectiveSamplesFlag(data, pins.useSamples)
 	run.skipTimeoutHeadroom = useSamples
 	run.Slices.ModelPolicy.AdaptiveSetting.Enabled = !useSamples && adaptiveRoutingActive(data)
-	run.Slices.Network = data.Slices.Network.Clone()
-	run.Slices.Sandbox = data.Slices.Sandbox.Clone()
+	run.Slices.Network = data.Network.Clone()
+	run.Slices.Sandbox = data.Sandbox.Clone()
 	run.SkipQuestions = slices.Clone(run.SkipQuestions)
 	run.otlpEnabled = isOTLPEnabled(data)
 	run.promptIsolation = systemPromptIsolation(data, useSamples)
@@ -213,8 +213,8 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 		applySafeOutputEnvToMap(run.safeOutputEnv, data, pins.safeOutputsInputEnvVars, pins.trial)
 	}
 
-	if data.EngineConfig != nil {
-		cfg := *data.EngineConfig
+	if data.Engine != nil {
+		cfg := *data.Engine
 		cfg.Env = maps.Clone(cfg.Env)
 		run.EngineConfig = &cfg
 	}
@@ -259,11 +259,11 @@ func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentE
 	}
 
 	run.Slices.Network.ExplicitlyDefined = true
-	run.Slices.Network.Blocked = slices.Clone(data.Slices.Network.Blocked)
+	run.Slices.Network.Blocked = slices.Clone(data.Network.Blocked)
 
 	c.resolveDetectorVersion(data, run.EngineConfig)
 	run.PromptPath = constants.ThreatDetectionInputDir
-	run.Slices.ModelPolicy.DefaultPricing = data.Slices.ModelPolicy.DefaultPricing
+	run.Slices.ModelPolicy.DefaultPricing = data.ModelPolicy.DefaultPricing
 	run.codexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, id)
 	run.hostPublishesDetectorCandidate = detectorUsesHostPublication(id) || run.codexDetectorAWFSandbox
 	if !run.hostPublishesDetectorCandidate {
@@ -298,21 +298,21 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 		EngineConfig:         &EngineConfig{ID: id},
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
-		ContainerPinMappings: maps.Clone(pins.containers), admissionOutputs: data.Slices.RunGating.Admission,
+		ContainerPinMappings: maps.Clone(pins.containers), admissionOutputs: data.Triggers.RunGating.Admission,
 		Slices: engineRunSlices{
 			Sandbox:     SandboxConfig{Agent: agent},
 			Network:     NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),
-			TokenBroker: data.Slices.TokenBroker, Runner: data.Slices.Runner,
+			TokenBroker: data.TokenBroker, Runner: data.Runner,
 		},
-		features: data.Slices.WorkflowPolicy.Features,
+		features: data.WorkflowPolicy.Features,
 	}
 	if fw := run.Slices.Network.Firewall; fw != nil {
 		agent.Version = fw.Version
 	}
-	run.Slices.ModelPolicy.Costs = data.Slices.ModelPolicy.Costs
+	run.Slices.ModelPolicy.Costs = data.ModelPolicy.Costs
 	if sameThreatDetectionEngine(data, id) {
 		agent.Targets = cloneAgentAPITargets(data)
-		run.Slices.ModelPolicy.Aliases = modelpolicy.MergeAliases(nil, data.Slices.ModelPolicy.Aliases, nil)
+		run.Slices.ModelPolicy.Aliases = modelpolicy.MergeAliases(nil, data.ModelPolicy.Aliases, nil)
 		if usesConnectorInference(data) {
 			disabled := "false"
 			agent.ModelFallback = &disabled

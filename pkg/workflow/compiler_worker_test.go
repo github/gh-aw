@@ -520,11 +520,11 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 		for _, engine := range []string{"copilot", "codex", "copilot"} {
 			w := parent.CloneForWorker()
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: engine},
-				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
+				Engine:      &EngineConfig{ID: engine},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Version: "v0.1.0"},
-				}},
+				},
 			}
 			w.repositoryPins.containers = map[string]string{source: target}
 			require.NoError(t, w.validateBYOKProviderHostAllowlist(data, "test.md"))

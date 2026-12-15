@@ -42,7 +42,10 @@ func TestGenerateDynamicLedgerTools(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: &LedgerToolConfig{Ledgers: tt.ledgers}}}}
+			data := &WorkflowData{
+				SafeOutputs: &SafeOutputsConfig{},
+				Tools:       &ToolsConfig{Memory: memory.Config{Ledger: &LedgerToolConfig{Ledgers: tt.ledgers}}},
+			}
 			tools, err := generateDynamicTools(new(workflowReadRecorder), data, "")
 			require.NoError(t, err)
 			require.Len(t, tools, 4)
@@ -90,7 +93,7 @@ func TestGenerateDynamicLedgerToolsMissingTypes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tools, err := generateDynamicTools(new(workflowReadRecorder), &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: tt.config}}}, "")
+			tools, err := generateDynamicTools(new(workflowReadRecorder), &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: &ToolsConfig{Memory: memory.Config{Ledger: tt.config}}}, "")
 			require.NoError(t, err)
 			require.Len(t, tools, len(tt.toolNames))
 			for i, name := range tt.toolNames {

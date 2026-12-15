@@ -676,7 +676,7 @@ func (c *Compiler) runPostEngineValidations(
 	if err := validateMaxToolCallsConfig(engineConfig, budgetsSlice, agenticEngine); err != nil {
 		return networkSlice, sandboxSlice, err
 	}
-	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{Slices: FeatureSlices{Sandbox: sandboxSlice, Network: networkSlice}}); err != nil {
+	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{Sandbox: sandboxSlice, Network: networkSlice}); err != nil {
 		return networkSlice, sandboxSlice, err
 	}
 	err := c.withStrictMode(strict, func() error {

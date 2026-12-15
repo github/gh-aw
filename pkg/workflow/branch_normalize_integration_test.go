@@ -13,7 +13,7 @@ func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
 
 	// Create test workflow data with upload-assets configured
 	data := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "on:\n  push:\n"},
 		Permissions: NewPermissionsContentsRead(),
 		SafeOutputs: &SafeOutputsConfig{
@@ -23,9 +23,8 @@ func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
 				AllowedExts: []string{".png", ".jpg"},
 			},
 		},
-
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		MarkdownContent: "Test content",
+		Engine: &EngineConfig{ID: "copilot"},
+		Prompt: PromptConfig{MarkdownContent: "Test content"},
 	}
 
 	// Build the main job
@@ -54,15 +53,14 @@ func TestBranchNormalizationStepNotAddedWhenNoUploadAssets(t *testing.T) {
 
 	// Create test workflow data WITHOUT upload-assets
 	data := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "on:\n  push:\n"},
 		Permissions: NewPermissionsContentsRead(),
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
-
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		MarkdownContent: "Test content",
+		Engine: &EngineConfig{ID: "copilot"},
+		Prompt: PromptConfig{MarkdownContent: "Test content"},
 	}
 
 	// Build the main job

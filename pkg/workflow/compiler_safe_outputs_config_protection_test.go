@@ -162,7 +162,7 @@ func TestProtectedFilesExclude(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreatePullRequests: &CreatePullRequestsConfig{
 						BaseSafeOutputConfig:  BaseSafeOutputConfig{Max: strPtr("1")},
@@ -242,7 +242,7 @@ func TestProtectedFilesExclude(t *testing.T) {
 func TestProtectedFilesExcludePushToPRBranch(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			PushToPullRequestBranch: &PushToPullRequestBranchConfig{
 				ProtectedFilesExclude: []string{"AGENTS.md", "/pyproject.toml"},
@@ -356,7 +356,7 @@ func extractHandlerManagerConfigJSON(t *testing.T) map[string]map[string]any {
 	t.Helper()
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -405,10 +405,10 @@ func TestProtectTopLevelDotFolders(t *testing.T) {
 func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 	t.Run("injects mapping when target-repo is wildcard", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world"},
 				{Repository: "octocat/Spoon-Knife", Path: "./spoon-knife"},
-			}}},
+			}},
 		}
 		handlerCfg := map[string]any{"target-repo": "*"}
 		injectCheckoutMapping("create_pull_request", handlerCfg, data)
@@ -420,9 +420,9 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 
 	t.Run("skips when target-repo is not wildcard", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world"},
-			}}},
+			}},
 		}
 		handlerCfg := map[string]any{"target-repo": "octocat/Hello-World"}
 		injectCheckoutMapping("create_pull_request", handlerCfg, data)
@@ -432,9 +432,9 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 
 	t.Run("skips wiki checkouts", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world", Wiki: true},
-			}}},
+			}},
 		}
 		handlerCfg := map[string]any{"target-repo": "*"}
 		injectCheckoutMapping("create_pull_request", handlerCfg, data)
@@ -444,9 +444,9 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 
 	t.Run("skips unrelated handlers", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world"},
-			}}},
+			}},
 		}
 		handlerCfg := map[string]any{"target-repo": "*"}
 		injectCheckoutMapping("create_issue", handlerCfg, data)
@@ -458,14 +458,14 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 func TestHandlerConfigInjectsCurrentCheckoutPatchWorkspacePath(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+		DisplayName: "Test Workflow",
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Repository: "caido/proxy-frontend",
 				Path:       "./proxy-frontend",
 				Current:    true,
 			},
-		}}},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -536,7 +536,7 @@ func TestProtectTopLevelMdFiles(t *testing.T) {
 func TestProtectedDotFolderExcludes(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig:  BaseSafeOutputConfig{Max: strPtr("1")},
@@ -592,7 +592,7 @@ func TestProtectedDotFolderExcludes(t *testing.T) {
 func TestNoProtectedDotFolderExcludesWhenNoneDotFolderExcluded(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig:  BaseSafeOutputConfig{Max: strPtr("1")},

@@ -17,10 +17,8 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 		deprecatedMaxTurns: "10", Agent: "main-only", Cwd: "/main-only",
 	}
 	data := &WorkflowData{
-		EngineConfig: config,
-		Slices: FeatureSlices{
-			Budgets: budgets.Config{MaxTurns: "10", MaxAICredits: budgets.CreditLimit{Numeric: 50}},
-		},
+		Engine:      config,
+		Budgets:     budgets.Config{MaxTurns: "10", MaxAICredits: budgets.CreditLimit{Numeric: 50}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	step := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
@@ -35,12 +33,12 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 	assert.Empty(t, external.Agent)
 	assert.Empty(t, external.Cwd)
 	assert.Equal(t, "main-only", config.Agent)
-	assert.Equal(t, int64(50), data.Slices.Budgets.MaxAICredits.Numeric)
+	assert.Equal(t, int64(50), data.Budgets.MaxAICredits.Numeric)
 }
 
 func TestDetectionDoesNotEnableMainCopilotSDK(t *testing.T) {
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot", CopilotSDK: true}}
 	config := resolveExternalDetectorEngineConfig(data, "copilot")
 	assert.False(t, config.CopilotSDK)
-	assert.True(t, data.EngineConfig.CopilotSDK)
+	assert.True(t, data.Engine.CopilotSDK)
 }

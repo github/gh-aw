@@ -17,7 +17,7 @@ func TestYAMLFinalizationInventoriesAndVerification(t *testing.T) {
 	mapped := strings.Replace(checkout, "actions/", "mirror/actions-", 1)
 	doc := yamlFinalization{
 		compiler: compiler,
-		data:     &WorkflowData{Name: "Reusable", Triggers: TriggerSummary{YAML: "on:\n  workflow_call:"}},
+		data:     &WorkflowData{DisplayName: "Reusable", Triggers: TriggerSummary{YAML: "on:\n  workflow_call:"}},
 		content: `env:
   KEEP: ${{ secrets.ENV_ONLY }}
 jobs:

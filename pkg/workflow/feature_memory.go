@@ -124,7 +124,7 @@ func (c *Compiler) resolveMemory(tools map[string]any, markdownDir string, workf
 	// Cross-feature checkout/permissions validation stays in the compiler adapter
 	// and runs before comment-backed ledger resolution to preserve error precedence.
 	if decoded.Ledger.Enabled() {
-		if workflowData.Slices.Checkout.Disabled || workflowData.Slices.Checkout.SkipDefault || workflowData.Permissions.isExplicitEmpty() {
+		if workflowData.Checkout.Disabled || workflowData.Checkout.SkipDefault || workflowData.Permissions.isExplicitEmpty() {
 			return errors.New("tools.ledger requires the workflow repository checkout and contents: read permission")
 		}
 	}
@@ -136,7 +136,8 @@ func (c *Compiler) resolveMemory(tools map[string]any, markdownDir string, workf
 		return wrapMemoryValidationError(err)
 	}
 
-	workflowData.Slices.Memory = resolved
+	workflowData.Tools = workflowData.effectiveTools()
+	workflowData.Tools.Memory = resolved
 
 	// Cross-feature sandbox allowWrite path additions stay in the compiler adapter.
 	applySandboxCacheMemoryWritePaths(workflowData, resolved.Cache)

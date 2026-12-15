@@ -484,7 +484,7 @@ func resolveRuntimeCooldown(workflowData *WorkflowData, runtimeID string) bool {
 		return true
 	}
 
-	settings := workflowData.Slices.Runtimes
+	settings := workflowData.Runtimes
 	if cooldown := settings.Main[runtimeID].Cooldown; cooldown != nil {
 		return *cooldown
 	}

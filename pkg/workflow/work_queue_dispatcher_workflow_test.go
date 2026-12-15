@@ -203,7 +203,11 @@ func TestWorkQueueDispatcherWorkflowStaleAndForeignFiles(t *testing.T) {
 
 func TestWorkQueueDispatcherWorkflowNotInMaintenance(t *testing.T) {
 	directory := t.TempDir()
-	data := &WorkflowData{Name: "worker", WorkflowID: "worker", Slices: FeatureSlices{WorkQueue: workQueueWorkerPolicySlice()}}
+	data := &WorkflowData{
+		DisplayName: "worker",
+		WorkflowID:  "worker",
+		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerPolicySlice()},
+	}
 	require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 		WorkflowDataList:  []*WorkflowData{data},
 		WorkQueuePolicies: WorkQueuePolicies{{PolicyJSON: `{"version":5}`}},

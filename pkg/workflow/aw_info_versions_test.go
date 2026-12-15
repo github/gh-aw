@@ -135,7 +135,7 @@ func TestCLIVersionInAwInfo(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			}
 
 			var yaml strings.Builder
@@ -212,11 +212,11 @@ func TestAwfVersionInAwInfo(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			}
 
 			if tt.firewallEnabled {
-				workflowData.Slices.Network = NetworkPermissions{
+				workflowData.Network = NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: tt.firewallVersion,
@@ -224,7 +224,7 @@ func TestAwfVersionInAwInfo(t *testing.T) {
 				}
 			}
 			if tt.agentVersion != "" {
-				workflowData.Slices.Sandbox = SandboxConfig{
+				workflowData.Sandbox = SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Type:    SandboxTypeAWF,
 						Version: tt.agentVersion,
@@ -262,13 +262,13 @@ func TestBothVersionsInAwInfo(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		DisplayName: "Test Workflow",
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 				Version: "v0.5.0",
 			},
-		}},
+		},
 	}
 
 	var yaml strings.Builder
@@ -331,15 +331,15 @@ func TestAwmgVersionInAwInfo(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			}
 			if tt.name == "Dynamic enclave without explicit MCP Gateway version" {
 				workflowData = dynamicEnclaveWorkflowData()
-				workflowData.Slices.Sandbox.MCP.Version = ""
+				workflowData.Sandbox.MCP.Version = ""
 			}
 
 			if tt.mcpGatewayVersion != "" {
-				workflowData.Slices.Sandbox = SandboxConfig{
+				workflowData.Sandbox = SandboxConfig{
 					MCP: &sandbox.MCPConfig{
 						Version: tt.mcpGatewayVersion,
 					},
@@ -376,18 +376,18 @@ func TestAllVersionsInAwInfo(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
-					Version: "v0.5.0",
-				},
-			}, Sandbox: SandboxConfig{
-				MCP: &sandbox.MCPConfig{
-					Version: "v0.0.12",
-				},
-			}},
+		DisplayName: "Test Workflow",
+		Network: NetworkPermissions{
+			Firewall: &FirewallConfig{
+				Enabled: true,
+				Version: "v0.5.0",
+			},
+		},
+		Sandbox: SandboxConfig{
+			MCP: &sandbox.MCPConfig{
+				Version: "v0.0.12",
+			},
+		},
 	}
 
 	var yaml strings.Builder
@@ -446,8 +446,8 @@ func TestFeaturesInAwInfo(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:   "Test Workflow",
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
+				DisplayName:    "Test Workflow",
+				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
 
 			var yaml strings.Builder

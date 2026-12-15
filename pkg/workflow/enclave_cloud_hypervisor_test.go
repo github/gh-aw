@@ -18,7 +18,7 @@ import (
 
 func TestEnclaveCloudHypervisorAWFConfig(t *testing.T) {
 	data := enclaveWorkflowData(true, true, 45, 180)
-	for _, enclave := range data.Slices.Enclaves.Entries {
+	for _, enclave := range data.Enclaves.Entries {
 		enclave.Runtime = "cloud-hypervisor"
 	}
 	config := AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data), UsesTTY: true}
@@ -65,7 +65,7 @@ func TestEnclaveCloudHypervisorAWFConfig(t *testing.T) {
 
 func TestEnclaveCloudHypervisorConfigExpandsBundlePaths(t *testing.T) {
 	data := enclaveWorkflowData(true, false, 45, 0)
-	data.Slices.Enclaves.Entries[0].Runtime = "cloud-hypervisor"
+	data.Enclaves.Entries[0].Runtime = "cloud-hypervisor"
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	require.NoError(t, err)
 	cmd := exec.Command("bash", "-c", "printf '%s' "+buildAWFConfigPrintfArg(configJSON, false))

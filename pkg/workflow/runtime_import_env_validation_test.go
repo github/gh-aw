@@ -153,7 +153,7 @@ func TestRuntimeImportAnalysisBindsAuthorEnv(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "fragment.md"), []byte("Value: ${{ env.MY_VAR || 'fallback' }}"), 0o600))
 	compiler := NewCompiler()
 	compiler.markdownPath = filepath.Join(workflowsDir, "test.md")
-	data := &WorkflowData{MarkdownContent: "{{#runtime-import fragment.md}}"}
+	data := &WorkflowData{Prompt: PromptConfig{MarkdownContent: "{{#runtime-import fragment.md}}"}}
 	assert.Contains(t, compiler.collectRuntimeImportMarkdownForCompilerAnalysis(data), "env.MY_VAR")
 	mappings, err := compiler.enrichExpressionMappings(data, nil, nil)
 	require.NoError(t, err)

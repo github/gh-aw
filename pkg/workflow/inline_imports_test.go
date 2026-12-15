@@ -89,9 +89,9 @@ Skill says ` + message + `.
 				compiler.inlinePrompt = mode == "inline-prompt"
 				data, err := compiler.ParseWorkflowFile(workflowPath)
 				require.NoError(t, err)
-				assert.NotContains(t, data.MarkdownContent, "Say hello from greeter.")
-				assert.NotContains(t, data.MainWorkflowMarkdown, "Say hello from greeter.")
-				assert.Contains(t, data.PromptMarkdown, "Say hello from greeter.")
+				assert.NotContains(t, data.Prompt.MarkdownContent, "Say hello from greeter.")
+				assert.NotContains(t, data.Prompt.MainWorkflowMarkdown, "Say hello from greeter.")
+				assert.Contains(t, data.Prompt.PromptMarkdown, "Say hello from greeter.")
 				warnings := compiler.BatchReport().WarningCount
 				compiler.validatePromptTools(data, workflowPath)
 				assert.Equal(t, warnings, compiler.BatchReport().WarningCount, "inline definitions must not affect main-prompt tool validation")
@@ -295,5 +295,5 @@ func TestInlinedImports_AgentFileCleared(t *testing.T) {
 
 	// AgentFile should be cleared (content inlined via ImportPaths instead)
 	assert.Empty(t, wd.AgentFile, "AgentFile should be cleared when inlined-imports is true")
-	assert.Empty(t, wd.AgentImportSpec, "AgentImportSpec should be cleared when inlined-imports is true")
+	assert.Empty(t, wd.Document.AgentImportSpec, "AgentImportSpec should be cleared when inlined-imports is true")
 }

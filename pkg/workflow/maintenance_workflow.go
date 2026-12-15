@@ -210,7 +210,7 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 	hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(workflowDataList, repoConfig)
 	compactionLedgers := collectMaintenanceCompactionLedgers(workflowDataList)
 	hasWorkQueue := slices.ContainsFunc(workflowDataList, func(data *WorkflowData) bool {
-		return data != nil && data.Slices.WorkQueue.RequiresMaintenance()
+		return data != nil && data.effectiveTools().WorkQueue.RequiresMaintenance()
 	})
 	hasSteering := slices.ContainsFunc(workflowDataList, isSteeringIssueEnabled)
 
@@ -318,7 +318,7 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 		issueLabel = repoConfig.IssueLabel
 	}
 	for _, data := range workflowDataList {
-		if data != nil && data.Slices.Memory.Cache != nil && len(data.Slices.Memory.Cache.Caches) > 0 {
+		if data != nil && data.effectiveTools().Memory.Cache != nil && len(data.effectiveTools().Memory.Cache.Caches) > 0 {
 			hasCacheMemory = true
 			break
 		}
@@ -449,7 +449,7 @@ func handleMaintenanceDisabled(workflowDataList []*WorkflowData, workflowDir str
 		if usesExpires {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
 				fmt.Sprintf("Workflow '%s' uses the 'expires' field but maintenance is disabled in aw.json. "+
-					"Expiration will not run until maintenance is re-enabled.", workflowData.Name)))
+					"Expiration will not run until maintenance is re-enabled.", workflowData.DisplayName)))
 		}
 	}
 
@@ -527,8 +527,8 @@ func scanWorkflowsForExpires(workflowDataList []*WorkflowData, repoConfig *RepoC
 			if workflowData.SafeOutputs.CreateDiscussions.Expires > 0 {
 				hasExpires = true
 				expires := workflowData.SafeOutputs.CreateDiscussions.Expires
-				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_discussions.expires=%dh", workflowData.Name, expires))
-				maintenanceLog.Printf("Workflow %s has expires field set to %d hours for discussions", workflowData.Name, expires)
+				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_discussions.expires=%dh", workflowData.DisplayName, expires))
+				maintenanceLog.Printf("Workflow %s has expires field set to %d hours for discussions", workflowData.DisplayName, expires)
 				if minExpires == 0 || expires < minExpires {
 					minExpires = expires
 				}
@@ -539,8 +539,8 @@ func scanWorkflowsForExpires(workflowDataList []*WorkflowData, repoConfig *RepoC
 			if workflowData.SafeOutputs.CreateIssues.Expires > 0 {
 				hasExpires = true
 				expires := workflowData.SafeOutputs.CreateIssues.Expires
-				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_issues.expires=%dh", workflowData.Name, expires))
-				maintenanceLog.Printf("Workflow %s has expires field set to %d hours for issues", workflowData.Name, expires)
+				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_issues.expires=%dh", workflowData.DisplayName, expires))
+				maintenanceLog.Printf("Workflow %s has expires field set to %d hours for issues", workflowData.DisplayName, expires)
 				if minExpires == 0 || expires < minExpires {
 					minExpires = expires
 				}
@@ -551,8 +551,8 @@ func scanWorkflowsForExpires(workflowDataList []*WorkflowData, repoConfig *RepoC
 			if workflowData.SafeOutputs.CreatePullRequests.Expires > 0 {
 				hasExpires = true
 				expires := workflowData.SafeOutputs.CreatePullRequests.Expires
-				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_pull_requests.expires=%dh", workflowData.Name, expires))
-				maintenanceLog.Printf("Workflow %s has expires field set to %d hours for pull requests", workflowData.Name, expires)
+				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_pull_requests.expires=%dh", workflowData.DisplayName, expires))
+				maintenanceLog.Printf("Workflow %s has expires field set to %d hours for pull requests", workflowData.DisplayName, expires)
 				if minExpires == 0 || expires < minExpires {
 					minExpires = expires
 				}
@@ -567,8 +567,8 @@ func scanWorkflowsForExpires(workflowDataList []*WorkflowData, repoConfig *RepoC
 			if isNoOpReportAsIssueEnabled(workflowData.SafeOutputs.NoOp.ReportAsIssue) {
 				hasExpires = true
 				expires := defaultNoOpIssueExpirationHours
-				setTriggerReason(fmt.Sprintf("workflow %q enables no-op issue reporting (default expiration %dh)", workflowData.Name, expires))
-				maintenanceLog.Printf("Workflow %s has no-op report-as-issue enabled, using %d-hour no-op issue expiration", workflowData.Name, expires)
+				setTriggerReason(fmt.Sprintf("workflow %q enables no-op issue reporting (default expiration %dh)", workflowData.DisplayName, expires))
+				maintenanceLog.Printf("Workflow %s has no-op report-as-issue enabled, using %d-hour no-op issue expiration", workflowData.DisplayName, expires)
 				if minExpires == 0 || expires < minExpires {
 					minExpires = expires
 				}

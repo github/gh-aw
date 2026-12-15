@@ -211,9 +211,9 @@ func routedInlineSubAgentRolesWithCache(data *WorkflowData, cache *ActionCache) 
 		roles[agent.name] = agent.role
 	}
 	autoProvider := ""
-	if data.EngineConfig != nil && !data.EngineConfig.ModelRoutingDisabled &&
-		isDirectAutoAliasUnshadowed(data.Slices.ModelPolicy.Aliases) && hasAWFRouterSidecarWithCache(data, cache) {
-		if provider, err := subagentRoutingProvider(data, data.EngineConfig.ID); err == nil {
+	if data.Engine != nil && !data.Engine.ModelRoutingDisabled &&
+		isDirectAutoAliasUnshadowed(data.ModelPolicy.Aliases) && hasAWFRouterSidecarWithCache(data, cache) {
+		if provider, err := subagentRoutingProvider(data, data.Engine.ID); err == nil {
 			autoProvider = provider
 		}
 	}
@@ -415,7 +415,7 @@ func validateSubagentRoutingEnv(data *WorkflowData, workflowEnv map[string]any) 
 	if !hasExplicitRoutedInlineSubAgents(data) {
 		return nil
 	}
-	provider, err := subagentRoutingProvider(data, data.EngineConfig.ID)
+	provider, err := subagentRoutingProvider(data, data.Engine.ID)
 	if err != nil {
 		return err
 	}

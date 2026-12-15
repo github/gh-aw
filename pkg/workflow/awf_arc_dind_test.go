@@ -33,7 +33,7 @@ func TestArcDindDockerHostDetection(t *testing.T) {
 	}
 
 	config := AWFCommandConfig{Run: NewMainEngineRun(&WorkflowData{
-		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Runner: runner.Config{Topology: runner.TopologyArcDind},
 	})}
 	patch, probe, hostRef := buildArcDindDockerHostSettings(config, nil)
 	assert.Equal(t, buildArcDindChrootConfigPatchBody(), patch,
@@ -66,13 +66,13 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			EngineCommand: "copilot --prompt-file /tmp/prompt.txt",
 			LogFile:       "/tmp/gh-aw/agent-stdio.log",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: string(constants.AWFChrootConfigMinVersion),
 					},
-				}},
+				},
 			}),
 		}
 
@@ -96,13 +96,13 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			EngineCommand: "copilot --prompt-file /tmp/prompt.txt",
 			LogFile:       "/tmp/gh-aw/agent-stdio.log",
 			Run: NewMainEngineRun(&WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.27.0",
 					},
-				}},
+				},
 			}),
 		}
 		command := BuildAWFCommand(config)
@@ -157,12 +157,12 @@ func TestArcDindEngineExecutionPrompt(t *testing.T) {
 	for _, engine := range []CodingAgentEngine{harness, NewCodexEngine(), NewClaudeEngine(), NewCopilotEngine()} {
 		t.Run(engine.GetID(), func(t *testing.T) {
 			data := &WorkflowData{
-				Name:         "test",
-				EngineConfig: &EngineConfig{ID: engine.GetID()},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				DisplayName: "test",
+				Engine:      &EngineConfig{ID: engine.GetID()},
+				Network: NetworkPermissions{
 					Allowed:  []string{"defaults"},
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			}
 			const promptExport = `export GH_AW_PROMPT="${RUNNER_TEMP}/gh-aw/aw-prompts/prompt.txt"`
 			const promptEnv = "GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt"
@@ -172,7 +172,7 @@ func TestArcDindEngineExecutionPrompt(t *testing.T) {
 			assert.Contains(t, standard, promptEnv)
 			assert.NotContains(t, standard, promptExport)
 
-			data.Slices.Runner.Topology = runner.TopologyArcDind
+			data.Runner.Topology = runner.TopologyArcDind
 			arc := strings.Join(flattenSteps(engine.GetExecutionSteps(NewMainEngineRun(data), logFile)), "\n")
 			assert.Contains(t, arc, promptExport)
 		})
@@ -206,7 +206,7 @@ func TestBuildAWFImageTagWithDigests(t *testing.T) {
 			buildToolsImage+"@sha256:1111111111111111111111111111111111111111111111111111111111111111",
 		)
 		workflowData := &WorkflowData{
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+			Runner: runner.Config{Topology: runner.TopologyArcDind},
 		}
 		tag := buildAWFImageTagWithDigestsWithCache(imageTag, workflowData, cache)
 
@@ -227,10 +227,10 @@ func TestBuildAWFArgs_ImageTagIncludesDigests(t *testing.T) {
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Engine: &EngineConfig{ID: "copilot"},
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.DefaultFirewallVersion)},
-			}},
+			},
 		}),
 	}
 
@@ -256,12 +256,13 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 		LogFile:       "/tmp/log.txt",
 		PathSetup:     "export PATH=/usr/bin:$PATH",
 		Run: NewMainEngineRun(&WorkflowData{
-			Name:            "Test",
-			EngineConfig:    &EngineConfig{ID: "copilot"},
-			MarkdownContent: "test",
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{
+			DisplayName: "Test",
+			Engine:      &EngineConfig{ID: "copilot"},
+			Prompt:      PromptConfig{MarkdownContent: "test"},
+			Runner:      runner.Config{Topology: runner.TopologyArcDind},
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{ID: "awf"},
-			}},
+			},
 		}),
 	}
 

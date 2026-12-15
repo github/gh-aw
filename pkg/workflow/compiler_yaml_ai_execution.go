@@ -122,7 +122,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 
 	pins := c.pinServices()
 	steps := getEngineExecutionStepsWithPins(engine, newMainEngineRun(data, pins), logFile, pins)
-	if data.EngineConfig != nil && data.EngineConfig.Durable != nil && c.compileState.durableExecutionPlan != nil {
+	if data.Engine != nil && data.Engine.Durable != nil && c.compileState.durableExecutionPlan != nil {
 		steps = c.compileState.durableExecutionPlan.ExecutionSteps
 	}
 	compilerYamlLog.Printf("Generating engine execution steps: engine=%s, steps=%d", engine.GetID(), len(steps))
@@ -232,7 +232,7 @@ func (c *Compiler) generateLogParsing(yaml *strings.Builder, data *WorkflowData,
 }
 
 func generateProtectedSessionCaptureEnv(yaml *strings.Builder, data *WorkflowData) {
-	secretReferences := CollectSecretReferences(data.Env + yaml.String())
+	secretReferences := CollectSecretReferences(data.Env.YAML + yaml.String())
 	yaml.WriteString("          GH_AW_PROTECTED_SESSION_CAPTURE: 1\n")
 	if len(secretReferences) > 0 {
 		yaml.WriteString("          GH_AW_SECRET_NAMES: '" + strings.Join(secretReferences, ",") + "'\n")
@@ -381,8 +381,8 @@ func (c *Compiler) generateTokenUsageSummary(yaml *strings.Builder, data *Workfl
 		} else {
 			yaml.WriteString("          GH_AW_MODEL_ROUTING_ENABLED: \"true\"\n")
 		}
-		if data.EngineConfig != nil {
-			fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: %q\n", data.EngineConfig.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		if data.Engine != nil {
+			fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: %q\n", data.Engine.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
 	}
 	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -502,7 +502,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)
 	}
-	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
+	if data.Engine != nil && data.Engine.Durable != nil {
 		// The durable plan historically precedes MCP setup, so its cached execution
 		// steps do not inherit safe-output input variables. Preserve those lock bytes.
 		plan, planErr := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
@@ -526,7 +526,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	c.buildPluginAgentSteps(data, engine, pins).afterEngineInstall.writeTo(yaml)
 	// A custom engine command skips the engine's own Node.js setup.
 	buildPlaywrightAgentSteps(data.effectiveTools().Playwright, playwrightInstallOptions{
-		needsNodeSetup:  data.EngineConfig != nil && data.EngineConfig.Command != "",
+		needsNodeSetup:  data.Engine != nil && data.Engine.Command != "",
 		cooldownEnabled: resolveRuntimeCooldown(data, "node"),
 	}).afterPlugins.writeTo(yaml)
 
@@ -584,7 +584,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
-	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) || data.Slices.Skills.Enabled() {
+	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) || data.Skills.Enabled() {
 		c.generateRestoreInlineSkillsStep(yaml, data)
 	}
 
@@ -648,7 +648,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	// Emit engine config steps (from RenderConfig) before the AI execution step.
 	// These steps write runtime config files to disk (e.g. provider/model config files).
 	// Most engines return no steps here; only engines that require config files use this.
-	configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.engineDefinition, Config: data.EngineConfig, Runtime: engine})
+	configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.engineDefinition, Config: data.Engine, Runtime: engine})
 	if err != nil {
 		return nil, "", fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
 	}
@@ -683,7 +683,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	useSamples := c.effectiveUseSamples(data)
 	var skills executionStepPair
 	if systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples) {
-		skills = buildSystemPromptSkillSteps(data.EngineConfig.ID, systemPromptIsolation(data, useSamples))
+		skills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))
 	}
 	yaml.WriteString(skills.before)
 	c.generateEngineExecutionSteps(yaml, data, engine, logFileFull)
@@ -744,7 +744,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 		c.generateLogParsing(yaml, data, engine)
 	}
 
-	buildWorkQueueAgentSteps(data.Slices.WorkQueue, c.getActionPin).beforeRedaction.writeTo(yaml)
+	buildWorkQueueAgentSteps(data.effectiveTools().WorkQueue, c.getActionPin).beforeRedaction.writeTo(yaml)
 
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded
@@ -752,7 +752,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	c.generateDurableFileStage(yaml, data)
 	redactionSources := yaml.String()
 	if data.effectiveTools().LSP.StructuralDiffs {
-		redactionSources += data.Env
+		redactionSources += data.Env.YAML
 	}
 	c.generateTrackedSecretRedactionStep(yaml, redactionSources, data, true)
 	c.generateStructuralSnapshotUpload(yaml, data)

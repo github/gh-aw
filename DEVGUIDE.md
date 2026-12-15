@@ -1050,7 +1050,7 @@ decode errors rather than falling back to the authored document.
 
 ```mermaid
 graph LR
-    A[Workflow] --> D[Immutable SourceDocument]
+    A[Workflow] --> D[Document.Source]
     D --> H[Hashes, diagnostics and scans]
     D --> P[Normalize a copy and validate]
     P --> I[Ordered imports]
@@ -1067,7 +1067,7 @@ graph LR
   connectors, triggers and GitHub Actions settings have their own compiler
   code. Normalize connectors before schema validation and expand them after.
   Use `WorkflowData.Triggers` for event facts and `WorkflowData.Slices` for
-  optional features. A builder should read `Slices.Checkout`, not look up
+  optional features. A builder should read `WorkflowData.Checkout`, not look up
   `checkout` in the authored YAML. `WorkflowData.Tools` owns effective tool
   settings. Engine, gateway, and inspection views are derived from those
   settings and the relevant feature slices.
@@ -1155,9 +1155,9 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 - **Minimal types**: Use one `Config` type by default (zero value means not configured), adding a separate `Resolved` type only when resolution changes the shape. Put import merge rules, defaults, and validation in `Resolve(...)`.
 - **Shared decode helpers**: Reuse `pkg/workflow/slicedecode` (`StringList`, `StringOrList`, `Int`, `OnMap`), `actionslanguageservice.IsWholeExpression`, and `githubapp.Decode` / `(*githubapp.Config).Clone` instead of reimplementing YAML type switches, expression span checks, or GitHub App copying inside slices.
 - **Lean adapters**: Reuse the generic helpers in `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`, `decodeImportedOnMappings`, `resolveImportedSection`, `resolveImportedSectionValue`). Put query and immutable-update methods on `Config`. Skip the adapter file when there is no YAML rendering or cross-feature logic. Avoid deprecated alias re-exports unless external packages import them. See the [slice pattern ADR](docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md).
-- **Single storage and phase wiring**: Add one field to `FeatureSlices` (`pkg/workflow/feature_slices.go`, separated by blank lines) and one resolve call in the matching phase (`resolveSettingsFeatures` for settings-only features).
+- **Single storage and phase wiring**: Follow the authored key path on `WorkflowData`: top-level settings live at the root, `on.*` under `Triggers`, and `tools.*` under `Tools`. Keep `check-for-updates` with activation checks and `user-rate-limit` with trigger access. `Document` records provenance separately from authored `Source`; `Prompt` holds prompt fragments and runtime imports. Update the ownership manifest and add one resolve call in the matching phase (`resolveSettingsFeatures` for settings-only features).
 - **Ordered imports**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` or `resolveImportedSection*` so slices stay decoupled from `pkg/parser`.
-- **No hub growth**: Never add flattened fields to `WorkflowData`, per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
+- **Keep compiler state out of the model**: Do not flatten nested settings or add compile-time scratch fields to `WorkflowData`. Do not add per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
 
 ### File Organization Best Practices
 

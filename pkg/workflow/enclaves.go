@@ -147,7 +147,7 @@ func enclaveDynamicRepositoryPolicyConfig(workflowData *WorkflowData) *EnclaveCo
 	if workflowData == nil {
 		return nil
 	}
-	return workflowData.Slices.Enclaves.DynamicPolicyEntry()
+	return workflowData.Enclaves.DynamicPolicyEntry()
 }
 
 func enclaveDynamicRepositoryPolicyEnabled(input engineInput) bool {
@@ -156,21 +156,21 @@ func enclaveDynamicRepositoryPolicyEnabled(input engineInput) bool {
 }
 
 func enclaveGitHubDelegationEnabled(workflowData *WorkflowData) bool {
-	return workflowData != nil && workflowData.Slices.Enclaves.GitHubDelegationEnabled()
+	return workflowData != nil && workflowData.Enclaves.GitHubDelegationEnabled()
 }
 
 func enclaveStaticGitHubAgentConfig(workflowData *WorkflowData) *EnclaveConfig {
 	if workflowData == nil {
 		return nil
 	}
-	return workflowData.Slices.Enclaves.StaticGitHubAgent()
+	return workflowData.Enclaves.StaticGitHubAgent()
 }
 
 func enabledEnclaveTools(workflowData *WorkflowData) []string {
 	if workflowData == nil {
 		return nil
 	}
-	return workflowData.Slices.Enclaves.EnabledTools()
+	return workflowData.Enclaves.EnabledTools()
 }
 
 func enclaveToolTimeout(workflowData *WorkflowData) int {
@@ -184,7 +184,7 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 	if !enclavesEnabled(workflowData) {
 		return nil
 	}
-	enclavesLog.Printf("Validating %d enclave config(s)", len(workflowData.Slices.Enclaves.Entries))
+	enclavesLog.Printf("Validating %d enclave config(s)", len(workflowData.Enclaves.Entries))
 	if err := validateCloudHypervisorEnclavePrimaryRuntime(workflowData); err != nil {
 		return err
 	}
@@ -195,7 +195,7 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 	if !isFirewallEnabled(workflowData) {
 		return errors.New("enclaves requires the AWF firewall; enable network.firewall or remove its false setting")
 	}
-	if err := workflowData.Slices.Enclaves.Validate(); err != nil {
+	if err := workflowData.Enclaves.Validate(); err != nil {
 		return err
 	}
 	if err := validateCloudHypervisorEnclaves(workflowData); err != nil {
@@ -204,7 +204,7 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 	if !awfSupportsExcludeEnv(getFirewallConfig(workflowData)) {
 		return fmt.Errorf("enclaves requires AWF %s or newer to exclude gateway credentials from the agent; update sandbox.agent.version", constants.AWFExcludeEnvMinVersion)
 	}
-	if server := workflowData.Slices.Enclaves.Server(); server != nil {
+	if server := workflowData.Enclaves.Server(); server != nil {
 		// HTTP responses are unmetered. Neither AWF's server broker nor MCPG's
 		// repository guards can enforce a finite disclosure budget on them.
 		switch server.Sensitivity {
@@ -284,7 +284,7 @@ func validateEnclaveComponentVersions(workflowData *WorkflowData, fieldPath stri
 }
 
 func validateEnclaveTrustedSensitivityVersion(workflowData *WorkflowData) error {
-	if workflowData == nil || !workflowData.Slices.Enclaves.HasTrustedSensitivity() {
+	if workflowData == nil || !workflowData.Enclaves.HasTrustedSensitivity() {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)

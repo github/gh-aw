@@ -21,7 +21,7 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 		workflowData.Concurrency = c.extractConcurrencySection(frontmatter)
 	}
 	workflowData.RunName = c.extractTopLevelYAMLSection(frontmatter, "run-name")
-	workflowData.Env = c.extractTopLevelYAMLSection(frontmatter, "env")
+	workflowData.Env.YAML = c.extractTopLevelYAMLSection(frontmatter, "env")
 
 	ifCondition, conclusionCondition, err := c.extractIfCondition(frontmatter)
 	if err != nil {

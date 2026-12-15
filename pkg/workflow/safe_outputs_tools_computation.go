@@ -10,11 +10,11 @@ var safeOutputsToolsComputationLog = logger.New("workflow:safe_outputs_tools_com
 func computeEnabledToolNames(data *WorkflowData) map[string]struct{} {
 	enabledTools := make(map[string]struct{})
 	if data.SafeOutputs == nil {
-		if data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled() {
-			if data.Slices.Memory.Ledger.HasGeneralAppendTool() {
+		if data.effectiveTools().Memory.Ledger != nil && data.effectiveTools().Memory.Ledger.Enabled() {
+			if data.effectiveTools().Memory.Ledger.HasGeneralAppendTool() {
 				enabledTools["ledger_append"] = struct{}{}
 			}
-			if len(data.Slices.Memory.Ledger.CompactionEnabledLedgers()) > 0 {
+			if len(data.effectiveTools().Memory.Ledger.CompactionEnabledLedgers()) > 0 {
 				enabledTools[ledgerRequestCompactionHandlerKey] = struct{}{}
 			}
 		}
@@ -29,15 +29,15 @@ func computeEnabledToolNames(data *WorkflowData) map[string]struct{} {
 	}
 
 	// Add push_repo_memory tool if repo-memory is configured
-	if data.Slices.Memory.Repo != nil && len(data.Slices.Memory.Repo.Memories) > 0 {
+	if data.effectiveTools().Memory.Repo != nil && len(data.effectiveTools().Memory.Repo.Memories) > 0 {
 		enabledTools["push_repo_memory"] = struct {
 		}{}
 	}
-	if data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled() {
-		if data.Slices.Memory.Ledger.HasGeneralAppendTool() {
+	if data.effectiveTools().Memory.Ledger != nil && data.effectiveTools().Memory.Ledger.Enabled() {
+		if data.effectiveTools().Memory.Ledger.HasGeneralAppendTool() {
 			enabledTools["ledger_append"] = struct{}{}
 		}
-		if len(data.Slices.Memory.Ledger.CompactionEnabledLedgers()) > 0 {
+		if len(data.effectiveTools().Memory.Ledger.CompactionEnabledLedgers()) > 0 {
 			enabledTools[ledgerRequestCompactionHandlerKey] = struct{}{}
 		}
 	}

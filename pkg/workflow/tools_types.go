@@ -8,6 +8,8 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/types"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
 var toolsTypesLog = logger.New("workflow:tools_types")
@@ -87,7 +89,11 @@ type ToolsConfig struct {
 	StartupTimeout   *TemplatableInt32           `yaml:"startup-timeout,omitempty"`
 
 	// Resolved settings are not tool declarations. A custom MCP server can also be named "lsp".
-	LSP lsp.Resolved `yaml:"-" json:"-"`
+	LSP                    lsp.Resolved            `yaml:"-" json:"-"`
+	Memory                 memory.Config           `yaml:"-" json:"-"`
+	WorkQueue              workqueueslice.Resolved `yaml:"-" json:"-"`
+	ResolvedTimeout        string                  `yaml:"-" json:"-"`
+	ResolvedStartupTimeout string                  `yaml:"-" json:"-"`
 
 	// Custom MCP tools (anything not in the above list)
 	Custom map[string]MCPServerConfig `yaml:",inline"`

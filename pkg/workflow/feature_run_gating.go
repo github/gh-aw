@@ -28,7 +28,7 @@ func (c *Compiler) resolveRunGating(
 		return err
 	}
 
-	workflowData.Slices.RunGating = cfg
+	workflowData.Triggers.RunGating = cfg
 	// Keep parse-only validation and verbose diagnostics at their original
 	// boundary. Rebind at compilation, since the host or lock may have changed.
 	if cfg.HasStopTime() {
@@ -61,14 +61,14 @@ func (c *Compiler) stopTime(data *WorkflowData) string {
 	if c.compileState.active {
 		return c.compileState.features.gates.StopTime
 	}
-	return data.Slices.RunGating.StopAfter
+	return data.Triggers.RunGating.StopAfter
 }
 
 func (c *Compiler) admissionEnabled(data *WorkflowData) bool {
 	if c.compileState.active {
 		return c.compileState.features.gates.Admission
 	}
-	return data.Slices.RunGating.Admission
+	return data.Triggers.RunGating.Admission
 }
 
 // ExtractStopTimeFromLockFile extracts the STOP_TIME value from a compiled workflow lock file.
@@ -107,12 +107,12 @@ func ExtractStopTimeFromLockFile(lockFilePath string) string {
 }
 
 func (c *Compiler) generateCooldownCheck(data *WorkflowData, steps []string) []string {
-	compilerActivationJobsLog.Printf("Adding cooldown check step: cooldown=%s", data.Slices.RunGating.Cooldown)
+	compilerActivationJobsLog.Printf("Adding cooldown check step: cooldown=%s", data.Triggers.RunGating.Cooldown)
 	steps = append(steps, "      - name: Check workflow cooldown\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCooldownStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_COOLDOWN_SECONDS: \"%d\"\n", data.Slices.RunGating.CooldownSeconds()))
+	steps = append(steps, fmt.Sprintf("          GH_AW_COOLDOWN_SECONDS: \"%d\"\n", data.Triggers.RunGating.CooldownSeconds()))
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          github-token: ${{ secrets.GITHUB_TOKEN }}\n")
 	steps = append(steps, "          script: |\n")
@@ -130,7 +130,7 @@ func (c *Compiler) buildConclusionAdmissionStep(data *WorkflowData) []string {
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionURL, compilerenv.DefaultAdmissionURL),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionOnOutage, compilerenv.DefaultAdmissionOnOutage),
-		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.FrontmatterHash+":"+data.BodyHash),
+		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
 		"          GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}\n",
 		"          GITHUB_ACTOR: ${{ github.actor }}\n",
 		"          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
@@ -145,7 +145,7 @@ func (c *Compiler) buildConclusionAdmissionStep(data *WorkflowData) []string {
 }
 
 func validateAdmissionWorkflowHashes(data *WorkflowData) error {
-	if data == nil || !isSHA256Hex(data.FrontmatterHash) || !isSHA256Hex(data.BodyHash) {
+	if data == nil || !isSHA256Hex(data.Document.FrontmatterHash) || !isSHA256Hex(data.Document.BodyHash) {
 		return errors.New("admission requires 64-character lowercase SHA-256 workflow hashes")
 	}
 	return nil
@@ -183,7 +183,7 @@ func (c *Compiler) addActivationAdmissionStep(ctx *activationJobBuildContext) er
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionURL, compilerenv.DefaultAdmissionURL),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionOnOutage, compilerenv.DefaultAdmissionOnOutage),
-		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.FrontmatterHash+":"+data.BodyHash),
+		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
 		"          GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}\n",
 		"          GITHUB_ACTOR: ${{ github.actor }}\n",
 		"          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",

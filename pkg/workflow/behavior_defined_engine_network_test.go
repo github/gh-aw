@@ -32,14 +32,14 @@ func TestBehaviorDefinedEngineProxyProviderHostsAreNotAgentEgress(t *testing.T) 
 		for provider, host := range definition.Engine.Behaviors.Network.ProviderDomains {
 			t.Run(definition.Engine.ID+"/"+provider, func(t *testing.T) {
 				data := &WorkflowData{
-					Name:         definition.Engine.ID,
-					Model:        provider + "/fixture-model",
-					EngineConfig: &EngineConfig{ID: definition.Engine.ID, Version: definition.Engine.Version},
-					Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: []string{}}},
+					DisplayName: definition.Engine.ID,
+					Model:       provider + "/fixture-model",
+					Engine:      &EngineConfig{ID: definition.Engine.ID, Version: definition.Engine.Version},
+					Network:     NetworkPermissions{Allowed: []string{}},
 				}
 				assert.NotContains(t, emittedAWFAllowedDomains(t, engine, data), host)
 
-				data.Slices.Network.Allowed = []string{host}
+				data.Network.Allowed = []string{host}
 				assert.Contains(t, emittedAWFAllowedDomains(t, engine, data), host)
 			})
 		}
@@ -53,10 +53,10 @@ func TestBehaviorDefinedEngineProxyProviderHostsAreNotAgentEgress(t *testing.T) 
 		engine, err := NewBehaviorDefinedEngine(&definition.Engine)
 		require.NoError(t, err)
 		data := &WorkflowData{
-			Name:         definition.Engine.ID,
-			Model:        "copilot/fixture-model",
-			EngineConfig: &EngineConfig{ID: definition.Engine.ID, Version: definition.Engine.Version},
-			Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: []string{"copilot-vendor"}}},
+			DisplayName: definition.Engine.ID,
+			Model:       "copilot/fixture-model",
+			Engine:      &EngineConfig{ID: definition.Engine.ID, Version: definition.Engine.Version},
+			Network:     NetworkPermissions{Allowed: []string{"copilot-vendor"}},
 		}
 		assert.Contains(t, emittedAWFAllowedDomains(t, engine, data), "api.enterprise.githubcopilot.com")
 	})
@@ -75,9 +75,9 @@ func TestBehaviorDefinedEngineDirectProviderDomainsRemainAvailable(t *testing.T)
 	require.NoError(t, err)
 
 	data := &WorkflowData{
-		Model:        "openai/fixture-model",
-		EngineConfig: &EngineConfig{ID: "direct-provider"},
-		Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: []string{}}},
+		Model:   "openai/fixture-model",
+		Engine:  &EngineConfig{ID: "direct-provider"},
+		Network: NetworkPermissions{Allowed: []string{}},
 	}
 	assert.Contains(t, domainSet(t, engine.allowedDomains(NewMainEngineRun(data))), "api.openai.com")
 }
@@ -125,9 +125,10 @@ func TestNativeEngineVendorOptInPreservesMCPGatewayProxyCompatibility(t *testing
 			require.NotNil(t, definition.Engine.Behaviors.MCP)
 
 			data := &WorkflowData{
-				Name: test.id, Model: test.id + "/auto",
-				EngineConfig: &EngineConfig{ID: test.id},
-				Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: []string{}}},
+				DisplayName: test.id,
+				Model:       test.id + "/auto",
+				Engine:      &EngineConfig{ID: test.id},
+				Network:     NetworkPermissions{Allowed: []string{}},
 			}
 			defaultAllowList := emittedAWFAllowedDomains(t, engine, data)
 			for _, host := range gatewayDomains {
@@ -137,7 +138,7 @@ func TestNativeEngineVendorOptInPreservesMCPGatewayProxyCompatibility(t *testing
 				assert.NotContains(t, defaultAllowList, host, "vendor and download egress must not be granted by default")
 			}
 
-			data.Slices.Network.Allowed = []string{test.vendorSet}
+			data.Network.Allowed = []string{test.vendorSet}
 			optedInAllowList := emittedAWFAllowedDomains(t, engine, data)
 			for _, host := range test.vendorHosts {
 				assert.Contains(t, optedInAllowList, host, "explicit vendor opt-in must restore engine API access")

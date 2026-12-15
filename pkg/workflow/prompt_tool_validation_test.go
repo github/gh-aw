@@ -132,11 +132,13 @@ func TestPromptToolArtifactExamples(t *testing.T) {
 	require.Equal(t, []promptToolRequirement{{command: "curl example.com"}}, promptToolRequirements(prompt+"\nRun `curl example.com`."))
 
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Tools:        NewTools(map[string]any{"bash": []any{"echo"}, "github": false}),
-		MarkdownContent: "- Use the `edit` tool to modify the affected file(s)\n" +
-			"- Use the issue/PR/discussion details and triggering content to determine the target workflow(s)",
-		ImportedMarkdown: prompt,
+		Engine: &EngineConfig{ID: "copilot"},
+		Tools:  NewTools(map[string]any{"bash": []any{"echo"}, "github": false}),
+		Prompt: PromptConfig{
+			MarkdownContent: "- Use the `edit` tool to modify the affected file(s)\n" +
+				"- Use the issue/PR/discussion details and triggering content to determine the target workflow(s)",
+			ImportedMarkdown: prompt,
+		},
 	}
 	compiler := NewCompiler()
 	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
@@ -198,11 +200,11 @@ func TestPromptToolArtifactExamples(t *testing.T) {
 			template := strings.Join(tt.lines, "\n")
 			require.Empty(t, promptToolRequirements(template))
 			data := &WorkflowData{
-				EngineConfig:     &EngineConfig{ID: "copilot"},
-				Tools:            NewTools(map[string]any{"github": false}),
-				ImportedMarkdown: template + "\nCall inventory(lookup).",
+				Engine: &EngineConfig{ID: "copilot"},
+				Tools:  NewTools(map[string]any{"github": false}),
+				Prompt: PromptConfig{ImportedMarkdown: template + "\nCall inventory(lookup)."},
 			}
-			require.Equal(t, []promptToolRequirement{{server: "inventory", tool: "lookup", nativeMCP: true}}, promptToolRequirements(data.ImportedMarkdown))
+			require.Equal(t, []promptToolRequirement{{server: "inventory", tool: "lookup", nativeMCP: true}}, promptToolRequirements(data.Prompt.ImportedMarkdown))
 			compiler := NewCompiler()
 			output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
 			require.Equal(t, 1, compiler.BatchReport().WarningCount)
@@ -256,7 +258,7 @@ func TestPromptToolAvailability(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{Tools: NewTools(tt.tools), EngineConfig: &EngineConfig{ID: tt.engine}}
+			data := &WorkflowData{Tools: NewTools(tt.tools), Engine: &EngineConfig{ID: tt.engine}}
 			data.Tools.bashDisabled = tt.disabled
 			engine, err := NewCompiler().getAgenticEngine(tt.engine)
 			require.NoError(t, err)
@@ -267,10 +269,12 @@ func TestPromptToolAvailability(t *testing.T) {
 
 func TestPromptToolWarningsCountAndDeduplicate(t *testing.T) {
 	data := &WorkflowData{
-		Tools:            NewTools(map[string]any{"bash": []any{"echo"}, "github": false}),
-		MarkdownContent:  "Run `curl example.com`.\nCall github(issue_read).\nUse mcp__github__issue_read.",
-		ImportedMarkdown: "Use shell(curl example.com).",
-		PromptImports:    []parser.PromptImportEntry{{Markdown: "Use shell(curl example.com)."}},
+		Tools: NewTools(map[string]any{"bash": []any{"echo"}, "github": false}),
+		Prompt: PromptConfig{
+			MarkdownContent:  "Run `curl example.com`.\nCall github(issue_read).\nUse mcp__github__issue_read.",
+			ImportedMarkdown: "Use shell(curl example.com).",
+			PromptImports:    []parser.PromptImportEntry{{Markdown: "Use shell(curl example.com)."}},
+		},
 	}
 	compiler := NewCompiler()
 	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
@@ -401,11 +405,11 @@ func TestPromptSafeOutputAvailabilityIncludesDynamicTools(t *testing.T) {
 
 func TestPromptToolValidationChecksEveryQualifiedInvocation(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		Engine: &EngineConfig{ID: "copilot"},
 		Tools: NewTools(map[string]any{
 			"inventory": map[string]any{"command": "echo", "args": []any{}, "allowed": []any{"findings"}},
 		}),
-		MarkdownContent: "Call mcp__inventory__findings and mcp__inventory__summary.",
+		Prompt: PromptConfig{MarkdownContent: "Call mcp__inventory__findings and mcp__inventory__summary."},
 	}
 
 	require.NoError(t, data.Tools.ParseError())
@@ -419,9 +423,11 @@ func TestPromptToolValidationChecksEveryQualifiedInvocation(t *testing.T) {
 
 func TestPromptToolTaskFenceSortDenied(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		Tools:           NewTools(map[string]any{"bash": []any{"find"}}),
-		MarkdownContent: "Find all schema files and list them:\n```bash\nfind schemas -name '*.json' | sort\n```",
+		Engine: &EngineConfig{ID: "copilot"},
+		Tools:  NewTools(map[string]any{"bash": []any{"find"}}),
+		Prompt: PromptConfig{
+			MarkdownContent: "Find all schema files and list them:\n```bash\nfind schemas -name '*.json' | sort\n```",
+		},
 	}
 	compiler := NewCompiler()
 	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
@@ -431,7 +437,7 @@ func TestPromptToolTaskFenceSortDenied(t *testing.T) {
 
 func TestPromptToolEngineCapabilities(t *testing.T) {
 	request := promptToolRequirement{command: "jq --version"}
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "custom"}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "custom"}}
 	require.True(t, promptToolAvailable(data, request, EngineCapabilities{}), "unknown allowlist behavior should not imply denial")
 	require.False(t, promptToolAvailable(data, request, EngineCapabilities{BashCommandAllowlist: true}))
 	data.Tools = &ToolsConfig{bashDisabled: true}
@@ -440,25 +446,25 @@ func TestPromptToolEngineCapabilities(t *testing.T) {
 }
 
 func TestPromptToolWorkQueueAvailability(t *testing.T) {
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
 	read := promptToolRequirement{server: "work-queue", tool: "work_queue_read", nativeMCP: true}
 	submit := promptToolRequirement{server: "work-queue", tool: "work_queue_submit", nativeMCP: true}
 	require.False(t, promptToolAvailable(data, read, EngineCapabilities{}))
 
-	data.Slices.WorkQueue = workqueueslice.FromConfig(workqueueslice.Config{Enabled: true}, workqueueslice.ParseFacts{})
+	data.Tools = &ToolsConfig{WorkQueue: workqueueslice.FromConfig(workqueueslice.Config{Enabled: true}, workqueueslice.ParseFacts{})}
 	require.True(t, promptToolAvailable(data, read, EngineCapabilities{}))
 	require.False(t, promptToolAvailable(data, submit, EngineCapabilities{}))
 }
 
 func TestPromptToolCustomCLITransport(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		Engine: &EngineConfig{ID: "copilot"},
 		Tools: NewTools(map[string]any{
 			"cli-proxy": true,
 			"bash":      []any{"echo"},
 			"inventory": map[string]any{"command": "echo", "args": []any{}, "allowed": []any{"lookup"}},
 		}),
-		MarkdownContent: "Call mcp__inventory__lookup.\nCall inventory(lookup).",
+		Prompt: PromptConfig{MarkdownContent: "Call mcp__inventory__lookup.\nCall inventory(lookup)."},
 	}
 
 	require.NoError(t, data.Tools.ParseError())
@@ -493,9 +499,11 @@ func TestPromptToolRuntimeImportsConfinedAndCommentAware(t *testing.T) {
 	require.NoError(t, os.WriteFile(outside, []byte("Call github(issue_read)."), 0600))
 	require.NoError(t, os.Symlink(outside, filepath.Join(prompts, "link.md")))
 	data := &WorkflowData{
-		MarkdownContent: "{{#runtime-import .github/prompts/direct.md}}\n{{#runtime-import .github/prompts/link.md}}\n{{#runtime-import ../outside.md}}",
-		Tools:           NewTools(map[string]any{"bash": false, "github": false}),
-		PromptImports:   []parser.PromptImportEntry{{Markdown: "{{#runtime-import .github/prompts/inline.md}}"}},
+		Prompt: PromptConfig{
+			MarkdownContent: "{{#runtime-import .github/prompts/direct.md}}\n{{#runtime-import .github/prompts/link.md}}\n{{#runtime-import ../outside.md}}",
+			PromptImports:   []parser.PromptImportEntry{{Markdown: "{{#runtime-import .github/prompts/inline.md}}"}},
+		},
+		Tools: NewTools(map[string]any{"bash": false, "github": false}),
 	}
 	compiler := NewCompiler()
 	compiler.markdownPath = mainPath

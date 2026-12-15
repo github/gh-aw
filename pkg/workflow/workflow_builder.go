@@ -37,7 +37,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		return nil, err
 	}
 	triggers := summarizeTriggers(result.Frontmatter)
-	workQueueCfg := captureWorkQueue(result.Frontmatter, toolsResult.tools, triggers)
 
 	// When inlined-imports is true, agent file content is already inlined via ImportPaths → step 1b.
 	// Clear AgentFile/AgentImportSpec so engines don't read it from disk separately at runtime.
@@ -55,60 +54,57 @@ func (c *Compiler) buildInitialWorkflowData(
 	}
 	resolvedSandbox := engineSetup.sandboxSlice.WithDefaults(sandboxEngineID)
 	tools := buildEffectiveTools(toolsResult)
+	tools.WorkQueue = captureWorkQueue(result.Frontmatter, toolsResult.tools, triggers)
+	prompt.ImportedMarkdown = toolsResult.importedMarkdown
+	prompt.ImportPaths = toolsResult.importPaths
+	prompt.PromptImports = toolsResult.promptImports
+	prompt.MainWorkflowMarkdown = toolsResult.mainWorkflowMarkdown
+	prompt.PromptMarkdown = toolsResult.promptMarkdown
+	prompt.MarkdownContent = toolsResult.markdownContent
 
 	workflowData := &WorkflowData{
-		Triggers:                  triggers,
-		Name:                      toolsResult.workflowName,
-		FrontmatterName:           parsedFrontmatter.Name,
-		FrontmatterEmoji:          parsedFrontmatter.Emoji,
-		FrontmatterYAML:           strings.Join(result.FrontmatterLines, "\n"),
-		ResolvedFrontmatterYAML:   result.ResolvedYAML,
-		ActionPinSourceVersions:   sourceActionPinVersions(result, importsResult.ActionPinSourceVersions),
-		FrontmatterFieldLines:     result.FieldLines,
-		RawMarkdown:               result.Markdown,
-		Description:               parsedFrontmatter.Description,
-		Intent:                    parsedFrontmatter.Intent,
-		Source:                    parsedFrontmatter.Source,
-		Redirect:                  parsedFrontmatter.Redirect,
-		TrackerID:                 parsedFrontmatter.TrackerID,
-		Labels:                    parsedFrontmatter.Labels,
-		Resources:                 parsedFrontmatter.Resources,
-		ImportedFiles:             importsResult.ImportedFiles,
-		ImportedMetadataDocuments: importsResult.MetadataDocuments,
-		routingHashImports:        importsResult.RoutingHashImports,
-		ImportedMarkdown:          toolsResult.importedMarkdown, // Only imports WITH inputs
-		ImportPaths:               toolsResult.importPaths,      // Import paths for runtime-import macros (imports without inputs)
-		Prompt:                    prompt,
-		PromptImports:             toolsResult.promptImports, // Ordered prompt contributions from imports
-		MainWorkflowMarkdown:      toolsResult.mainWorkflowMarkdown,
-		PromptMarkdown:            toolsResult.promptMarkdown,
-		IncludedFiles:             toolsResult.allIncludedFiles,
-		ImportInputs:              importsResult.ImportInputs,
-		Tools:                     tools,
-		enginePrerequisites:       toolsResult.enginePrerequisites,
-		MarkdownContent:           toolsResult.markdownContent,
-		SubAgentModels:            append(toolsResult.subAgentModels, importsResult.SubAgentModels...),
-		SubAgents:                 append(subAgents, importsResult.SubAgents...),
-		Model:                     engineSetup.model,
-		EngineConfig:              engineSetup.engineConfig,
-		AgentFile:                 agentFile,
-		AgentImportSpec:           agentImportSpec,
-		RepositoryImports:         importsResult.RepositoryImports,
-		NeedsTextOutput:           toolsResult.needsTextOutput,
-		ToolsTimeout:              toolsResult.toolsTimeout,
-		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
-
-		ThreatDetectionSuppressions: parsedFrontmatter.ThreatDetectionSuppressions,
-		Slices: FeatureSlices{
-			Network:     engineSetup.networkSlice,
-			Sandbox:     resolvedSandbox,
-			Runner:      runnerCfg,
-			Enclaves:    enclavesCfg,
-			ModelPolicy: engineSetup.modelPolicy,
-			Budgets:     engineSetup.budgetsSlice,
-			WorkQueue:   workQueueCfg,
-			Runtimes:    toolsResult.runtimes,
+		Triggers:    triggers,
+		DisplayName: toolsResult.workflowName,
+		Name:        parsedFrontmatter.Name,
+		Emoji:       parsedFrontmatter.Emoji,
+		Document: WorkflowDocument{
+			FrontmatterYAML:           strings.Join(result.FrontmatterLines, "\n"),
+			ResolvedFrontmatterYAML:   result.ResolvedYAML,
+			ActionPinSourceVersions:   sourceActionPinVersions(result, importsResult.ActionPinSourceVersions),
+			FrontmatterFieldLines:     result.FieldLines,
+			RawMarkdown:               result.Markdown,
+			ImportedFiles:             importsResult.ImportedFiles,
+			ImportedMetadataDocuments: importsResult.MetadataDocuments,
+			routingHashImports:        importsResult.RoutingHashImports,
+			IncludedFiles:             toolsResult.allIncludedFiles,
+			ImportInputs:              importsResult.ImportInputs,
+			AgentImportSpec:           agentImportSpec,
+			RepositoryImports:         importsResult.RepositoryImports,
 		},
+		Description:                 parsedFrontmatter.Description,
+		Intent:                      parsedFrontmatter.Intent,
+		Source:                      parsedFrontmatter.Source,
+		Redirect:                    parsedFrontmatter.Redirect,
+		TrackerID:                   parsedFrontmatter.TrackerID,
+		Labels:                      parsedFrontmatter.Labels,
+		Resources:                   parsedFrontmatter.Resources,
+		Prompt:                      prompt,
+		Tools:                       tools,
+		enginePrerequisites:         toolsResult.enginePrerequisites,
+		SubAgentModels:              append(toolsResult.subAgentModels, importsResult.SubAgentModels...),
+		SubAgents:                   append(subAgents, importsResult.SubAgents...),
+		Model:                       engineSetup.model,
+		Engine:                      engineSetup.engineConfig,
+		AgentFile:                   agentFile,
+		NeedsTextOutput:             toolsResult.needsTextOutput,
+		ThreatDetectionSuppressions: parsedFrontmatter.ThreatDetectionSuppressions,
+		Network:                     engineSetup.networkSlice,
+		Sandbox:                     resolvedSandbox,
+		Runner:                      runnerCfg,
+		Enclaves:                    enclavesCfg,
+		ModelPolicy:                 engineSetup.modelPolicy,
+		Budgets:                     engineSetup.budgetsSlice,
+		Runtimes:                    toolsResult.runtimes,
 	}
 
 	if timeout := parsedFrontmatter.TimeoutMinutes; timeout != nil && *timeout != "" {
@@ -140,6 +136,8 @@ func buildEffectiveTools(result *toolsProcessingResult) *ToolsConfig {
 	}
 	config := NewTools(tools)
 	config.LSP = result.lsp
+	config.ResolvedTimeout = result.toolsTimeout
+	config.ResolvedStartupTimeout = result.toolsStartupTimeout
 	// A custom MCP server can shadow a feature name without being owned by that feature.
 	for _, name := range sliceTools {
 		if server, ok := result.tools[name].(map[string]any); ok {

@@ -46,11 +46,10 @@ func TestGooseSampleExecution(t *testing.T) {
 	assert.True(t, engine.GetCapabilities().MaxTurns)
 	assert.True(t, engine.GetCapabilities().ToolsAllowlist)
 	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{
-		Name: "Goose", Model: "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "goose", Version: def.Version},
-		Slices: FeatureSlices{
-			Budgets: budgets.Config{MaxTurns: "30"},
-		},
+		DisplayName: "Goose",
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "goose", Version: def.Version},
+		Budgets:     budgets.Config{MaxTurns: "30"},
 	}), "/tmp/gh-aw/agent-stdio.log")
 	execution := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, execution, "GH_AW_ENGINE_VERSION: 1.54.0")
@@ -411,9 +410,9 @@ func TestGooseDetectionDoesNotInheritCLIVersion(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.engineCatalog.Register(loadGooseSample(t))
 	data := &WorkflowData{
-		Model:        "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "goose", Version: "1.53.0"},
-		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "copilot"}}},
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "goose", Version: "1.53.0"},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "copilot"}}},
 	}
 	for name, steps := range map[string][]string{
 
@@ -425,7 +424,7 @@ func TestGooseDetectionDoesNotInheritCLIVersion(t *testing.T) {
 			assert.NotContains(t, content, "1.53.0")
 		})
 	}
-	assert.Equal(t, "1.53.0", data.EngineConfig.Version)
+	assert.Equal(t, "1.53.0", data.Engine.Version)
 }
 
 func TestGooseHarnessTierSelector(t *testing.T) {

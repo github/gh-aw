@@ -69,7 +69,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 	}
 	policy := workflowData.Triggers.target
 	effectiveStrictMode := c.workflowStrict(workflowData)
-	for _, role := range workflowData.Slices.TriggerAccess.Roles {
+	for _, role := range workflowData.Triggers.TriggerAccess.Roles {
 		if role != "all" && role != "read" {
 			continue
 		}
@@ -83,7 +83,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 			return formatCompilerError(markdownPath, "error", message, nil)
 		}
 		if !dangerouslyAllowsFeatureFlag(
-			workflowData.Slices.WorkflowPolicy.Features,
+			workflowData.WorkflowPolicy.Features,
 			constants.DangerouslyAllowRolesReadAndPullRequestTargetFeatureFlag,
 		) {
 			message += "\nTo suppress this warning in non-strict mode only, set " +
@@ -104,7 +104,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 				"Actor authorization and trusted-checkout restrictions remain mandatory.", nil)
 	}
 	allowUnrestrictedForks := dangerouslyAllowsFeatureFlag(
-		workflowData.Slices.WorkflowPolicy.MainFeatures,
+		workflowData.WorkflowPolicy.MainFeatures,
 		constants.DangerouslyAllowPullRequestTargetForksAllFeatureFlag,
 	)
 	if effectiveStrictMode && policy.unrestrictedForks && !allowUnrestrictedForks {
@@ -154,13 +154,13 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 	// the workflow will not execute PR code — no further action needed.
 	// Auto-disabled checkout (when no checkout key is present) does not count as explicit
 	// acknowledgement of the security risk, so the warning/error is still emitted in that case.
-	if workflowData.Slices.Checkout.ExplicitlyDisabled {
+	if workflowData.Checkout.ExplicitlyDisabled {
 		pullRequestTargetLog.Print("checkout: false is explicitly set by user, skipping insecure-checkout error")
 		return nil
 	}
 
 	// Every checkout must target a supported base ref or a declared literal repository/ref pair.
-	if hasOnlyTrustedPullRequestTargetCheckouts(workflowData.Slices.Checkout.Entries, policy.allowedCheckouts) {
+	if hasOnlyTrustedPullRequestTargetCheckouts(workflowData.Checkout.Entries, policy.allowedCheckouts) {
 		pullRequestTargetLog.Print("checkout config is restricted to trusted repository/ref pairs, skipping insecure-checkout error")
 		return nil
 	}

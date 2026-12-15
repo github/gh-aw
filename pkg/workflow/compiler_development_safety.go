@@ -30,13 +30,13 @@ func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
 			unsupported = append(unsupported, section.name)
 		}
 	}
-	if len(data.Slices.ActivationHooks.Steps) > 0 {
+	if len(data.Triggers.ActivationHooks.Steps) > 0 {
 		unsupported = append(unsupported, "on.steps")
 	}
 	if tools := data.Tools; tools != nil && (len(tools.resolvedMCPServers) > 0 || len(tools.Custom) > 0) {
 		unsupported = append(unsupported, "custom MCP servers")
 	}
-	if data.Slices.MCPScripts.Enabled() {
+	if data.MCPScripts.Enabled() {
 		unsupported = append(unsupported, "mcp-scripts")
 	}
 	unsupported = append(unsupported, dryRunResolvedOutputEffects(data)...)
@@ -47,7 +47,7 @@ func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
 	if level, _ := permissions.Get(PermissionIdToken); level == PermissionWrite {
 		unsupported = append(unsupported, "permissions.id-token")
 	}
-	if data.Slices.ActivationHooks.Permissions.GrantsIDTokenWrite() {
+	if data.Triggers.ActivationHooks.Permissions.GrantsIDTokenWrite() {
 		unsupported = append(unsupported, "on.permissions.id-token")
 	}
 	unsupported = append(unsupported, dryRunBuiltinJobEffects(data.Jobs)...)
@@ -122,7 +122,7 @@ func (c *Compiler) disableDryRunCustomJobs(data *WorkflowData) {
 	}
 	// Reusable calls have no caller-side Outputs map. Capture their consumers'
 	// contract before removing uses, including remote callees we cannot inspect.
-	outputs := dryRunReferencedOutputs(data.Triggers.YAML, data.Env, c.jobManager.GetAllJobs())
+	outputs := dryRunReferencedOutputs(data.Triggers.YAML, data.Env.YAML, c.jobManager.GetAllJobs())
 	for name := range data.Jobs {
 		if !isBuiltinJobName(normalizeBuiltinJobAlias(name)) {
 			c.disableDryRunCustomJob(name, data, outputs[strings.ToLower(name)])

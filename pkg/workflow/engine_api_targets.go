@@ -331,8 +331,8 @@ func getEngineAPIHosts(data *WorkflowData, engine CodingAgentEngine) []string {
 	}
 
 	// Explicit api-target overrides the engine-specific default for all engine types.
-	if data != nil && data.EngineConfig != nil && data.EngineConfig.APITarget != "" {
-		return []string{data.EngineConfig.APITarget}
+	if data != nil && data.Engine != nil && data.Engine.APITarget != "" {
+		return []string{data.Engine.APITarget}
 	}
 
 	switch typedEngine := engine.(type) {

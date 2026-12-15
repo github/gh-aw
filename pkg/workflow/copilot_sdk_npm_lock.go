@@ -32,16 +32,16 @@ func (pin *copilotSDKNPMProjectPin) valid() bool {
 }
 
 func validateCopilotSDKPin(data *WorkflowData) error {
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.CopilotSDKPin == nil {
+	if data == nil || data.Engine == nil || data.Engine.CopilotSDKPin == nil {
 		return nil
 	}
-	if !data.EngineConfig.CopilotSDKPin.valid() {
+	if !data.Engine.CopilotSDKPin.valid() {
 		return errors.New("engine.copilot-sdk requires an exact stable version and a lowercase 64-character sha256")
 	}
-	if ResolveEngineID(data) != "copilot" || selectDefaultCopilotSDKInstallSpec(data.EngineConfig).npm == nil {
+	if ResolveEngineID(data) != "copilot" || selectDefaultCopilotSDKInstallSpec(data.Engine).npm == nil {
 		return errors.New("engine.copilot-sdk version and sha256 are supported only for npm-backed Copilot SDK drivers")
 	}
-	if data.Slices.Checkout.Disabled {
+	if data.Checkout.Disabled {
 		return errors.New("engine.copilot-sdk version and sha256 require a checkout containing .github/aw/copilot-sdk")
 	}
 	return nil

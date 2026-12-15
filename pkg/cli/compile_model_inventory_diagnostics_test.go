@@ -62,7 +62,7 @@ func TestMCPDevelopmentModelInventoryUsesCachedArtifacts(t *testing.T) {
 			if len(test.observed) == 0 {
 				assert.Nil(t, config.activeModels)
 				messages := configuredModelValidationMessages(
-					&workflow.WorkflowData{Slices: workflow.FeatureSlices{ModelPolicy: modelpolicy.Resolved{Allowed: []string{"configured-model"}}}},
+					&workflow.WorkflowData{ModelPolicy: modelpolicy.Resolved{Allowed: []string{"configured-model"}}},
 					config.activeModels,
 					true,
 				)

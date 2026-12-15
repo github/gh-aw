@@ -53,9 +53,9 @@ func applyTopLevelGitHubAppFallbacks(data *WorkflowData) {
 	}
 
 	// Fallback for activation (on.github-app / on.github-token)
-	if updated := data.Slices.ActivationCredentials.WithFallbackApp(fallback); updated != data.Slices.ActivationCredentials {
+	if updated := data.Triggers.ActivationCredentials.WithFallbackApp(fallback); updated != data.Triggers.ActivationCredentials {
 		workflowGitHubAppLog.Print("Applying top-level github-app fallback for activation")
-		data.Slices.ActivationCredentials = updated
+		data.Triggers.ActivationCredentials = updated
 	}
 
 	// Fallback for safe-outputs (safe-outputs.github-app / safe-outputs.github-token)
@@ -65,7 +65,7 @@ func applyTopLevelGitHubAppFallbacks(data *WorkflowData) {
 	}
 
 	// Fallback for checkout configs (checkout.github-app / checkout.github-token per entry)
-	for _, cfg := range data.Slices.Checkout.Entries {
+	for _, cfg := range data.Checkout.Entries {
 		if topLevelFallbackNeeded(cfg.GitHubApp, cfg.GitHubToken) {
 			workflowGitHubAppLog.Print("Applying top-level github-app fallback for checkout")
 			cfg.GitHubApp = fallback

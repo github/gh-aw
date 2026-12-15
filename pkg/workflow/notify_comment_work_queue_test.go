@@ -16,11 +16,11 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		t.Run(map[bool]string{true: "enabled", false: "disabled"}[enabled], func(t *testing.T) {
 			data := &WorkflowData{
-				Name:        "Work queue worker",
+				DisplayName: "Work queue worker",
 				SafeOutputs: &SafeOutputsConfig{},
 			}
 			if enabled {
-				data.Slices.WorkQueue = workQueueObserverSlice()
+				data.Tools = &ToolsConfig{WorkQueue: workQueueObserverSlice()}
 			}
 			compiler := NewCompiler()
 			job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
@@ -47,7 +47,7 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 
 func TestConclusionWorkQueueTerminationUsesOnlyQueuePermissions(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()},
+		Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{},
 		},
@@ -60,11 +60,11 @@ func TestConclusionWorkQueueTerminationUsesOnlyQueuePermissions(t *testing.T) {
 	actions, ok := computeConclusionJobPermissions(data).Get(PermissionActions)
 	require.True(t, ok)
 	require.Equal(t, PermissionRead, actions)
-	data.Slices.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{Audience: "https://otel.example.com"}}
+	data.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{Audience: "https://otel.example.com"}}
 	oidc, ok := computeConclusionJobPermissions(data).Get(PermissionIdToken)
 	require.True(t, ok)
 	require.Equal(t, PermissionWrite, oidc)
-	data.Slices.WorkQueue = workqueueslice.Resolved{}
+	data.Tools.WorkQueue = workqueueslice.Resolved{}
 	level, ok = computeConclusionJobPermissions(data).Get(PermissionContents)
 	require.True(t, ok)
 	require.Equal(t, PermissionWrite, level)
@@ -73,7 +73,7 @@ func TestConclusionWorkQueueTerminationUsesOnlyQueuePermissions(t *testing.T) {
 func TestConclusionWorkerTerminationIsInlineAndAlwaysRuns(t *testing.T) {
 	for _, required := range []bool{true, false} {
 		data := &WorkflowData{
-			Slices:      FeatureSlices{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": required, "issues": true})},
+			Tools:       &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": required, "issues": true})},
 			SafeOutputs: &SafeOutputsConfig{},
 		}
 		compiler := NewCompiler()
@@ -109,12 +109,9 @@ func TestConclusionWorkQueueReferencesOnlyGeneratedSteps(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Slices: FeatureSlices{
-					RunGating: rungating.Resolved{Admission: true},
-					WorkQueue: tc.queue,
-				},
-				FrontmatterHash: strings.Repeat("a", 64),
-				BodyHash:        strings.Repeat("b", 64),
+				Triggers: TriggerSummary{RunGating: rungating.Resolved{Admission: true}},
+				Tools:    &ToolsConfig{WorkQueue: tc.queue},
+				Document: WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 				SafeOutputs: &SafeOutputsConfig{
 					NoOp:             &NoOpConfig{},
 					MissingTool:      &MissingToolConfig{},
@@ -155,7 +152,7 @@ func TestConclusionWorkQueueObserverPreservesOrdinaryPermissions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Slices:      FeatureSlices{WorkQueue: workQueueObserverSlice()},
+				Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 				SafeOutputs: tc.safeOutputs,
 			}
 			require.False(t, isWorkQueueParticipant(data))
@@ -177,7 +174,7 @@ func TestConclusionWorkQueueSummaryArtifactPrefix(t *testing.T) {
 		t.Run(tc.trigger, func(t *testing.T) {
 			data := &WorkflowData{
 				Triggers:    TriggerSummary{YAML: tc.trigger},
-				Slices:      FeatureSlices{WorkQueue: workQueueObserverSlice()},
+				Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 				SafeOutputs: &SafeOutputsConfig{},
 			}
 			job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})

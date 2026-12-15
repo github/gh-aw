@@ -95,9 +95,9 @@ func TestConvertToRemoteActionRef(t *testing.T) {
 			if !tt.nilData {
 				data = &WorkflowData{}
 				if tt.actionTag != "" {
-					data.Slices.WorkflowPolicy.Features = map[string]any{"action-tag": tt.actionTag}
+					data.WorkflowPolicy.Features = map[string]any{"action-tag": tt.actionTag}
 				} else if tt.setEmptyTag {
-					data.Slices.WorkflowPolicy.Features = map[string]any{"action-tag": ""}
+					data.WorkflowPolicy.Features = map[string]any{"action-tag": ""}
 				}
 			}
 
@@ -183,7 +183,7 @@ func TestResolveActionReference(t *testing.T) {
 
 			data := &WorkflowData{}
 			if tt.actionTag != "" {
-				data.Slices.WorkflowPolicy.Features = map[string]any{"action-tag": tt.actionTag}
+				data.WorkflowPolicy.Features = map[string]any{"action-tag": tt.actionTag}
 			}
 			ref := compiler.resolveActionReference(tt.localPath, data)
 
@@ -254,7 +254,7 @@ func TestCompilerActionTag(t *testing.T) {
 
 			data := &WorkflowData{}
 			if tt.frontmatterTag != "" {
-				data.Slices.WorkflowPolicy.Features = map[string]any{"action-tag": tt.frontmatterTag}
+				data.WorkflowPolicy.Features = map[string]any{"action-tag": tt.frontmatterTag}
 			}
 
 			var ref string

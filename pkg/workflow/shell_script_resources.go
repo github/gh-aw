@@ -24,12 +24,12 @@ func (data *WorkflowData) ShellScriptResources() []ShellScriptResource {
 
 	workflowID := data.WorkflowID
 	if workflowID == "" {
-		workflowID = data.Name
+		workflowID = data.DisplayName
 	}
 
 	var resources []ShellScriptResource
-	for _, name := range sliceutil.SortedKeys(data.Slices.MCPScripts.Tools) {
-		tool := data.Slices.MCPScripts.Tools[name]
+	for _, name := range sliceutil.SortedKeys(data.MCPScripts.Tools) {
+		tool := data.MCPScripts.Tools[name]
 		if tool != nil && tool.Run != "" {
 			resources = append(resources, ShellScriptResource{
 				Name:   "mcp-scripts." + name,

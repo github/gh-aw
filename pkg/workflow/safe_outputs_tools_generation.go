@@ -37,9 +37,9 @@ import (
 func generateDynamicTools(reads *workflowReadRecorder, data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) ([]map[string]any, error) {
 	var dynamicTools []map[string]any
 
-	if data.Slices.Memory.Ledger != nil {
+	if data.effectiveTools().Memory.Ledger != nil {
 		ledgerNamesByType := make(map[string][]string)
-		for _, ledger := range data.Slices.Memory.Ledger.Ledgers {
+		for _, ledger := range data.effectiveTools().Memory.Ledger.Ledgers {
 			ledgerNamesByType[ledger.Type] = append(ledgerNamesByType[ledger.Type], ledger.Name)
 		}
 		for ledgerType := range ledgerNamesByType {
@@ -527,7 +527,7 @@ func computePropertyInjections(safeOutputs *SafeOutputsConfig) map[string]map[st
 //
 //nolint:largefunc // Tool metadata assembly is intentionally kept as one flow.
 func generateToolsMetaJSON(reads *workflowReadRecorder, data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) (string, error) {
-	if data.SafeOutputs == nil && !data.Slices.Memory.Ledger.Enabled() {
+	if data.SafeOutputs == nil && !data.effectiveTools().Memory.Ledger.Enabled() {
 		empty := ToolsMeta{
 			DescriptionSuffixes: map[string]string{},
 			RepoParams:          map[string]map[string]any{},

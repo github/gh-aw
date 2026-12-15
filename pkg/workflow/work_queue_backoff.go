@@ -14,7 +14,7 @@ var workQueueBackoffLog = logger.New("workflow:work_queue_backoff")
 // usesPreActivationWorkQueueBackoff reports whether the backoff gate runs in
 // pre_activation. Scheduled workers gate inside their work_queue_schedule job.
 func usesPreActivationWorkQueueBackoff(data *WorkflowData) bool {
-	return data != nil && data.Slices.WorkQueue.HasBackoff() && !isScheduledWorkQueueWorker(data)
+	return data != nil && data.effectiveTools().WorkQueue.HasBackoff() && !isScheduledWorkQueueWorker(data)
 }
 
 // workQueueBackoffSchedules returns the ladder of doubled schedules for one
@@ -48,7 +48,7 @@ func (c *Compiler) generateWorkQueueBackoffCheck(data *WorkflowData, steps []str
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckWorkQueueBackoffStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
-	steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.Slices.WorkQueue.Backoff.Env))
+	steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.effectiveTools().WorkQueue.Backoff.Env))
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          github-token: ${{ secrets.GITHUB_TOKEN }}\n")
 	steps = append(steps, "          script: |\n")

@@ -18,7 +18,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 	for _, policy := range []string{"workspace-only", "workspace-and-tool-cache"} {
 		t.Run(policy, func(t *testing.T) {
 			data := validNVXWorkflowData()
-			data.Slices.Sandbox.Agent.NVX.MountPolicy = policy
+			data.Sandbox.Agent.NVX.MountPolicy = policy
 			command := GetMCPCLIPathSetup(&WorkflowData{SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}}}) +
 				" && " + GetNpmBinPathSetup() + " && " + nodeRuntimeResolutionCommand +
 				` "${RUNNER_TEMP}/gh-aw/actions/copilot_harness.cjs" "${RUNNER_TEMP}/gh-aw/bin/copilot" --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt`
@@ -59,7 +59,7 @@ func TestNVXCopilotGuestAssetSelectionIsCompilerControlled(t *testing.T) {
 	assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
 
 	data = validNVXWorkflowData()
-	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
+	data.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	installation.Reset()
 	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
@@ -76,7 +76,7 @@ func TestNVXGuestCommandPreservesShellArguments(t *testing.T) {
 
 func TestNVXDefaultGuestWorkDir(t *testing.T) {
 	data := validNVXWorkflowData()
-	data.Slices.Sandbox.Agent.NVX = nil
+	data.Sandbox.Agent.NVX = nil
 	command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	assert.Contains(t, command, "--container-workdir /workspace")
 	assert.NotContains(t, command, `--container-workdir "${GITHUB_WORKSPACE}"`)
@@ -98,7 +98,7 @@ func TestNVXNpmEngineAssets(t *testing.T) {
 	for _, engine := range []CodingAgentEngine{NewCodexEngine(), NewGeminiEngine(), NewPiEngine()} {
 		t.Run(engine.GetID(), func(t *testing.T) {
 			data := validNVXWorkflowData()
-			data.EngineConfig.ID = engine.GetID()
+			data.Engine.ID = engine.GetID()
 			var installation strings.Builder
 			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
@@ -111,7 +111,7 @@ func TestNVXNpmEngineAssets(t *testing.T) {
 
 func TestDockerEngineCommandIsNotRewrittenForNVX(t *testing.T) {
 	data := validNVXWorkflowData()
-	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
+	data.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	command := BuildAWFCommand(AWFCommandConfig{
 		EngineName: "copilot", EngineCommand: GetNpmBinPathSetup(), Run: NewMainEngineRun(data),
 	})
@@ -134,8 +134,8 @@ func TestNVXBehaviorDefinedNpmEngineAssets(t *testing.T) {
 			engine, err := NewBehaviorDefinedEngine(definition)
 			require.NoError(t, err)
 			data := validNVXWorkflowData()
-			data.EngineConfig.ID = definition.ID
-			data.EngineConfig.Version = "2.3.4"
+			data.Engine.ID = definition.ID
+			data.Engine.Version = "2.3.4"
 			var installation strings.Builder
 			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))

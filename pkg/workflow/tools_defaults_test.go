@@ -54,7 +54,7 @@ func TestEffectiveGitHubTools(t *testing.T) {
 
 func TestEffectiveToolProjections(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		Engine: &EngineConfig{ID: "copilot"},
 		Tools: NewTools(map[string]any{
 			"github":       map[string]any{"allowed": []any{"issue_read"}},
 			"bash":         []any{"echo"},
@@ -285,7 +285,7 @@ func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {
 	require.NoError(t, os.WriteFile(markdownPath, []byte("# Test"), 0644))
 
 	data := &WorkflowData{
-		Name: "Test",
+		DisplayName: "Test",
 		Triggers: TriggerSummary{YAML: `on:
   workflow_dispatch:`},
 	}

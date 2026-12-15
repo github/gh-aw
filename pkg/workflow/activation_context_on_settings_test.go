@@ -5,7 +5,6 @@ package workflow
 import (
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,14 +19,14 @@ func TestActivationContextNotTreatedAsCommandOtherEvent(t *testing.T) {
 		"activation-context": "current",
 	}
 	frontmatter := map[string]any{"on": onMap}
-	data := &WorkflowData{Name: "combined"}
+	data := &WorkflowData{DisplayName: "combined"}
 
 	require.NoError(t, NewCompiler().parseOnSection(frontmatter, data, "combined.md"), "parseOnSection should succeed")
 
-	assert.NotContains(t, data.Slices.Commands.Slash.OtherEvents, "activation-context", "activation-context must not be a command other event")
-	assert.NotContains(t, data.Slices.Commands.Label.OtherEvents, "activation-context", "activation-context must not be a label-command other event")
-	assert.Empty(t, data.Slices.Commands.Slash.OtherEvents, "no other events should be recorded for a command-only workflow")
-	assert.Empty(t, data.Slices.Commands.Label.OtherEvents, "no other events should be recorded for a label-command-only workflow")
+	assert.NotContains(t, data.Triggers.Commands.Slash.OtherEvents, "activation-context", "activation-context must not be a command other event")
+	assert.NotContains(t, data.Triggers.Commands.Label.OtherEvents, "activation-context", "activation-context must not be a label-command other event")
+	assert.Empty(t, data.Triggers.Commands.Slash.OtherEvents, "no other events should be recorded for a command-only workflow")
+	assert.Empty(t, data.Triggers.Commands.Label.OtherEvents, "no other events should be recorded for a label-command-only workflow")
 }
 
 // TestActivationContextDoesNotAddRoleCheckToDispatchOnlyWorkflow verifies that setting
@@ -35,15 +34,17 @@ func TestActivationContextNotTreatedAsCommandOtherEvent(t *testing.T) {
 // workflows with default roles.
 func TestActivationContextDoesNotAddRoleCheckToDispatchOnlyWorkflow(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}}}}
+	defaultRoles := []string{"admin", "maintainer", "write"}
 
 	baseline := map[string]any{"on": map[string]any{"workflow_dispatch": nil}}
-	data.Triggers = summarizeTriggers(baseline)
+	data := &WorkflowData{Triggers: summarizeTriggers(baseline)}
+	data.Triggers.TriggerAccess.Roles = defaultRoles
 	require.False(t, compiler.needsRoleCheck(data), "dispatch-only workflow should not need a role check")
 
 	for _, value := range []string{"base", "current"} {
 		frontmatter := map[string]any{"on": map[string]any{"workflow_dispatch": nil, "activation-context": value}}
 		data.Triggers = summarizeTriggers(frontmatter)
+		data.Triggers.TriggerAccess.Roles = defaultRoles
 		assert.False(t, compiler.needsRoleCheck(data), "activation-context: %s should not add a role check", value)
 	}
 }

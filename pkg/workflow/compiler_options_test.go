@@ -52,7 +52,7 @@ func TestCompilerHostPolicyOnEngineRuns(t *testing.T) {
 	c.gitRoot = t.TempDir()
 	writeAWJSON(t, c.gitRoot, `{"action_pins":{"actions/checkout@v4":"internal/checkout@v4"}}`)
 	c.resetForParse("example.md")
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
 	pins := c.pinServices()
 	main := newMainEngineRun(data, pins)
 	assert.True(t, main.ValidateAWFConfig)

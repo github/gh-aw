@@ -115,7 +115,7 @@ func (c *Compiler) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowDat
 func hasPlaywrightBrowserInstallStep(workflowData *WorkflowData) bool {
 	sections := []string{
 		workflowData.PreSteps,
-		workflowData.CustomSteps,
+		workflowData.Steps,
 		workflowData.PreAgentSteps,
 		workflowData.PostSteps,
 	}

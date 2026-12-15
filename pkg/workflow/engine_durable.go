@@ -73,22 +73,22 @@ func durableCheckpointName(data *EngineRun) string {
 }
 
 func (c *Compiler) validateEngineDurable(data *WorkflowData) error {
-	if data.EngineConfig == nil {
+	if data.Engine == nil {
 		return nil
 	}
-	if data.EngineConfig.durableError != nil {
-		return data.EngineConfig.durableError
+	if data.Engine.durableError != nil {
+		return data.Engine.durableError
 	}
-	if data.EngineConfig.Durable == nil {
+	if data.Engine.Durable == nil {
 		return nil
 	}
-	if data.EngineConfig.Durable.RetentionDays < 1 || data.EngineConfig.Durable.RetentionDays > 90 {
+	if data.Engine.Durable.RetentionDays < 1 || data.Engine.Durable.RetentionDays > 90 {
 		return errors.New("engine.durable.retention-days must be an integer from 1 to 90")
 	}
-	if data.Concurrency != "" || data.EngineConfig.Concurrency != "" {
+	if data.Concurrency != "" || data.Engine.Concurrency != "" {
 		return errors.New("engine.durable manages workflow concurrency; remove explicit concurrency settings to serialize checkpoint publication")
 	}
-	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.Slices.WorkQueue.HasPolicy() {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.effectiveTools().WorkQueue.HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
 	engine, err := c.getAgenticEngine(ResolveEngineID(data))

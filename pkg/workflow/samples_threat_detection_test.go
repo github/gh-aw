@@ -96,7 +96,7 @@ Replay sample outputs.
 	if err != nil {
 		t.Fatalf("ParseWorkflowString failed: %v", err)
 	}
-	if !data.Slices.WorkflowPolicy.SamplesEnabled() {
+	if !data.WorkflowPolicy.SamplesEnabled() {
 		t.Fatal("expected features.samples: true to enable samples replay")
 	}
 	if data.SafeOutputs == nil {

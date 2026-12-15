@@ -65,7 +65,7 @@ func rewriteLocalhostToDockerHost(rawURL string) string {
 // running on the host. Rewriting is enabled whenever the agent sandbox is active
 // (i.e. sandbox.agent is not explicitly disabled).
 func shouldRewriteLocalhostToDocker(workflowData *WorkflowData) bool {
-	result := workflowData != nil && !workflowData.Slices.Sandbox.AgentDisabled()
+	result := workflowData != nil && !workflowData.Sandbox.AgentDisabled()
 	mcpRenderingLog.Printf("shouldRewriteLocalhostToDocker: %v (agent sandbox active)", result)
 	return result
 }

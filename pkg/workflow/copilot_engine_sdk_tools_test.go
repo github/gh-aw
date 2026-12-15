@@ -39,8 +39,8 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 		{
 			name: "absent tools remain unavailable",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{CopilotSDK: true},
-				Tools:        NewTools(map[string]any{}),
+				Engine: &EngineConfig{CopilotSDK: true},
+				Tools:  NewTools(map[string]any{}),
 			},
 			capabilities: copilotSDKToolCapabilities{},
 			permissions:  []string{"read"},
@@ -48,7 +48,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 		{
 			name: "explicit false remains distinguishable from absence",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{CopilotSDK: true},
+				Engine: &EngineConfig{CopilotSDK: true},
 				Tools: &Tools{
 					bashDisabled: true,
 					explicitlyDisabledTools: map[string]struct{}{
@@ -63,7 +63,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 		{
 			name: "enabled tools map to permissions and capabilities",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{CopilotSDK: true},
+				Engine: &EngineConfig{CopilotSDK: true},
 				Tools: NewTools(map[string]any{
 					"bash":       []any{"*"},
 					"edit":       true,
@@ -87,8 +87,8 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 		{
 			name: "LSP MCP tools enable SDK MCP capability",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{CopilotSDK: true},
-				Tools:        &ToolsConfig{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
+				Engine: &EngineConfig{CopilotSDK: true},
+				Tools:  &ToolsConfig{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 			},
 			args: []string{
 				"--allow-tool", "lsp(list_symbols)",
@@ -102,8 +102,8 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 		{
 			name: "empty bash allowlist is explicitly disabled",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{CopilotSDK: true},
-				Tools:        &Tools{Bash: &BashToolConfig{AllowedCommands: []string{}}, bashDisabled: true},
+				Engine: &EngineConfig{CopilotSDK: true},
+				Tools:  &Tools{Bash: &BashToolConfig{AllowedCommands: []string{}}, bashDisabled: true},
 			},
 			capabilities: copilotSDKToolCapabilities{},
 			permissions:  []string{"read"},
@@ -112,7 +112,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 		{
 			name: "web-search hidden for older pinned Copilot CLI",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{CopilotSDK: true, Version: "1.0.86"},
+				Engine: &EngineConfig{CopilotSDK: true, Version: "1.0.86"},
 				Tools: NewTools(map[string]any{
 					"web-search": nil,
 				}),
@@ -126,7 +126,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			// honor the explicit refusal and keep MCP/github out of the visible capabilities.
 			name: "explicit github false stays disabled despite steering issue comments re-adding github",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{CopilotSDK: true},
+				Engine: &EngineConfig{CopilotSDK: true},
 				Tools: &Tools{
 					GitHub:                  &GitHubToolConfig{Allowed: GitHubAllowedTools{"issue_read"}, ReadOnly: true},
 					explicitlyDisabledTools: map[string]struct{}{"github": {}},
@@ -169,7 +169,7 @@ func TestBuildCopilotSDKToolConfigDynamicWorkflows(t *testing.T) {
 		{name: "disabled", setting: &disabled},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{EngineConfig: &EngineConfig{CopilotSDK: true, DynamicWorkflows: tt.setting}}
+			data := &WorkflowData{Engine: &EngineConfig{CopilotSDK: true, DynamicWorkflows: tt.setting}}
 			config := buildCopilotSDKToolConfig(NewMainEngineRun(data), nil)
 			if config.Capabilities.DynamicWorkflows != tt.want {
 				t.Errorf("DynamicWorkflows = %v, want %v", config.Capabilities.DynamicWorkflows, tt.want)
@@ -187,8 +187,8 @@ func TestBuildCopilotSDKToolConfigDynamicWorkflows(t *testing.T) {
 
 func TestBuildCopilotSDKToolConfigJSONOnlyForSDKMode(t *testing.T) {
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{CopilotSDK: false},
-		Tools:        NewTools(map[string]any{"edit": true}),
+		Engine: &EngineConfig{CopilotSDK: false},
+		Tools:  NewTools(map[string]any{"edit": true}),
 	}
 
 	if actual := buildCopilotSDKToolConfigJSON(NewMainEngineRun(workflowData), []string{"--allow-tool", "write"}); actual != "" {
@@ -199,10 +199,8 @@ func TestBuildCopilotSDKToolConfigJSONOnlyForSDKMode(t *testing.T) {
 
 func TestBuildCopilotSDKToolConfigIncludesAggregateToolCallLimit(t *testing.T) {
 	config := buildCopilotSDKToolConfig(NewMainEngineRun(&WorkflowData{
-		EngineConfig: &EngineConfig{CopilotSDK: true},
-		Slices: FeatureSlices{
-			Budgets: budgets.Config{MaxToolCalls: "24"},
-		},
+		Engine:  &EngineConfig{CopilotSDK: true},
+		Budgets: budgets.Config{MaxToolCalls: "24"},
 	}), nil)
 	if config.MaxToolCalls != "24" {
 		t.Fatalf("MaxToolCalls = %q, want %q", config.MaxToolCalls, "24")
@@ -222,7 +220,7 @@ func TestValidateCopilotSDKEngineArgs(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateCopilotSDKEngineArgs(&WorkflowData{EngineConfig: tt.config})
+			err := validateCopilotSDKEngineArgs(&WorkflowData{Engine: tt.config})
 			if tt.wantError && err == nil {
 				t.Fatal("validateCopilotSDKEngineArgs() error = nil, want error")
 			}
@@ -235,9 +233,11 @@ func TestValidateCopilotSDKEngineArgs(t *testing.T) {
 
 func TestCopilotSDKExplicitEditDisableOverridesDriveMemory(t *testing.T) {
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{CopilotSDK: true},
-		Tools:        &Tools{explicitlyDisabledTools: map[string]struct{}{"edit": {}}},
-		Slices:       FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}}},
+		Engine: &EngineConfig{CopilotSDK: true},
+		Tools: &Tools{
+			explicitlyDisabledTools: map[string]struct{}{"edit": {}},
+			Memory:                  memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}},
+		},
 	}
 	toolArgs := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(workflowData))
 	if len(toolArgs) != 0 {

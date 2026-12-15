@@ -76,7 +76,7 @@ const decisionsGitHubToken = "${{ github.token }}"
 func (c *Compiler) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
 	input := DecisionsInput{
 		model:     c.resolveEvalsExecutionModel(data),
-		questions: data.Slices.Evals.Questions,
+		questions: data.Evals.Questions,
 		provider:  "github-copilot",
 		baseURL:   "https://api.githubcopilot.com/v1",
 		apiKey:    "${{ secrets.COPILOT_GITHUB_TOKEN }}",
@@ -255,8 +255,8 @@ func (c *Compiler) buildUploadEvalsArtifactStep(data *WorkflowData) []string {
 }
 
 func (c *Compiler) resolveEvalsExecutionModel(data *WorkflowData) string {
-	if data.Slices.Evals.Model != "" {
-		return data.Slices.Evals.Model
+	if data.Evals.Model != "" {
+		return data.Evals.Model
 	}
 	return compilerenv.ResolveDefaultEvalsModel(defaultDecisionsModel)
 }
@@ -278,10 +278,10 @@ func buildEvalsModelFallbackExpression() string {
 }
 
 func collectEvalsSecretReferences(data *WorkflowData, model string) []string {
-	if !data.Slices.Evals.HasEvals() && data.Slices.Evals.Model == "" {
+	if !data.Evals.HasEvals() && data.Evals.Model == "" {
 		return nil
 	}
-	return CollectSecretReferences(marshalEvalsQuestions(data.Slices.Evals.Questions) + "\n" + model)
+	return CollectSecretReferences(marshalEvalsQuestions(data.Evals.Questions) + "\n" + model)
 }
 
 func marshalEvalsQuestions(questions []evals.Question) string {

@@ -14,7 +14,7 @@ import (
 func TestDisplayCentralizedSlashCommandRecommendation(t *testing.T) {
 	slashWorkflow := func(name string, centralized bool) *workflow.WorkflowData {
 		return &workflow.WorkflowData{
-			Slices: workflow.FeatureSlices{
+			Triggers: workflow.TriggerSummary{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{Names: []string{name}, Centralized: centralized},
 				},

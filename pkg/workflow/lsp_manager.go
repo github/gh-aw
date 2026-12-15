@@ -75,7 +75,7 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 	runInstallScripts := false
 	cooldownEnabled := true
 	if workflowData != nil {
-		runInstallScripts = workflowData.Slices.Runtimes.RunInstallScripts
+		runInstallScripts = workflowData.Runtimes.RunInstallScripts
 		cooldownEnabled = resolveRuntimeCooldown(workflowData, "node")
 	}
 

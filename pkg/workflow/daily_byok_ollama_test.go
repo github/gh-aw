@@ -141,10 +141,10 @@ func TestDailyBYOKOllamaDetectionUsesHostedProvider(t *testing.T) {
 	require.NotNil(t, detection.EngineConfig)
 	require.Equal(t, "write", source.Permissions["copilot-requests"])
 	data := &WorkflowData{
-		EngineConfig: &source.Engine,
-		Permissions:  NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
-		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: detection},
-		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+		Engine:      &source.Engine,
+		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: detection},
+		Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 	assert.Equal(t, "http://host.docker.internal:11434/v1", source.Engine.Env["COPILOT_PROVIDER_BASE_URL"])
 	assert.Equal(t, "qwen2.5:0.5b", source.Engine.Env["COPILOT_MODEL"])

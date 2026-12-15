@@ -38,7 +38,7 @@ Say hello to the world!
 	wd, err := compiler.ParseWorkflowString(markdown, "workflow.md")
 	require.NoError(t, err)
 	assert.NotNil(t, wd)
-	assert.Equal(t, "hello-world", wd.Name)
+	assert.Equal(t, "hello-world", wd.DisplayName)
 }
 
 func TestParseWorkflowString_MissingFrontmatter(t *testing.T) {
@@ -706,7 +706,7 @@ String-only prompt body.
 	stringData, err := compiler.ParseWorkflowString(stringWorkflow, "editor.md")
 	require.NoError(t, err)
 	assert.False(t, compiler.inlinePrompt, "ParseWorkflowString must not leave inlinePrompt enabled")
-	assert.Equal(t, "String Mission", stringData.Name)
+	assert.Equal(t, "String Mission", stringData.DisplayName)
 
 	for attempt := range 2 {
 		yamlOut, compileErr := compiler.CompileToYAML(stringData, "editor.md")
@@ -1275,18 +1275,18 @@ steps:
 # Runtime setup
 `, filename)
 	require.NoError(t, err)
-	steps := data.CustomSteps
+	steps := data.Steps
 
 	first, err := compiler.CompileToYAML(data, filename)
 	require.NoError(t, err)
 	const npmCacheLine = `(?m)^[ \t]+cache: ['"]?npm['"]?[ \t]*$`
 	assert.Regexp(t, npmCacheLine, first)
-	require.Equal(t, steps, data.CustomSteps)
+	require.Equal(t, steps, data.Steps)
 
 	second, err := compiler.CompileToYAML(data, filename)
 	require.NoError(t, err)
 	assert.Regexp(t, npmCacheLine, second)
-	assert.Equal(t, steps, data.CustomSteps)
+	assert.Equal(t, steps, data.Steps)
 }
 
 func TestCompileCaches_IsolatedAcrossCompiles(t *testing.T) {

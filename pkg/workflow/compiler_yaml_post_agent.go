@@ -45,10 +45,10 @@ func (c *Compiler) collectPostAgentOutputs(data *WorkflowData, engine CodingAgen
 	if hasSandboxedAgentRunSteps(data) {
 		paths = append(paths, sandboxedRunStepEventArtifact)
 	}
-	if data.Slices.Plugins.Enabled() {
+	if data.Plugins.Enabled() {
 		paths = append(paths, pluginInstallationsPath)
 	}
-	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
+	if data.Engine != nil && data.Engine.Durable != nil {
 		paths = append(paths, constants.TmpGhAwDirSlash+"agent/durable-session.jsonl")
 	}
 	if hasSkillInventory(data, c.effectiveUseSamples(data)) {
@@ -65,7 +65,7 @@ func (c *Compiler) collectPostAgentOutputs(data *WorkflowData, engine CodingAgen
 	// Collect DIFC proxy logs (proxy-tls certs + container stderr) when proxy was injected
 	paths = append(paths, difcProxyLogPaths(data)...)
 
-	scripts := buildMCPScriptsPostAgentOutputs(data.Slices.MCPScripts, func(repo string) string {
+	scripts := buildMCPScriptsPostAgentOutputs(data.MCPScripts, func(repo string) string {
 		return c.getCachedActionPin(repo, data)
 	})
 	paths = append(paths, scripts.artifactPaths...)
@@ -127,7 +127,7 @@ func (c *Compiler) collectPostAgentOutputs(data *WorkflowData, engine CodingAgen
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.SafeOutputsFilename.String())
 		// Processed agent output JSON produced by collect_ndjson_output.cjs
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.AgentOutputFilename.String())
-		if data.Slices.Memory.Comment != nil {
+		if data.effectiveTools().Memory.Comment != nil {
 			paths = append(paths, constants.TmpCommentMemoryDir)
 		}
 		// Custom safe-outputs jobs can declare additional agent-job filesystem paths
@@ -217,7 +217,7 @@ func (c *Compiler) generateSummarySteps(yaml *strings.Builder, data *WorkflowDat
 	// This replaces the previous per-engine blocks (Copilot, Codex, Claude) and extends
 	// support to all engines (including Gemini) so every agentic workflow uploads audit logs.
 	if isFirewallEnabled(data) {
-		firewallLogParsing := generateFirewallLogParsingStep(data.Name, data)
+		firewallLogParsing := generateFirewallLogParsingStep(data.DisplayName, data)
 		for _, line := range firewallLogParsing {
 			yaml.WriteString(line)
 			yaml.WriteByte('\n')

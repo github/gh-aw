@@ -533,7 +533,7 @@ Prompt
 	if err != nil {
 		t.Fatal(err)
 	}
-	wd.SourceDocument = doc
+	wd.Document.Source = doc
 
 	got := buildFrontmatterFromWorkflowData(wd)
 	if _, ok := got["mcp-scripts"]; !ok {

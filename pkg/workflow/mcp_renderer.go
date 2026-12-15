@@ -193,7 +193,7 @@ func RenderJSONMCPConfig(
 			}
 		case "mcp-scripts":
 			if options.Renderers.RenderMCPScripts != nil {
-				options.Renderers.RenderMCPScripts(&configBuilder, &workflowData.Slices.MCPScripts, isLast)
+				options.Renderers.RenderMCPScripts(&configBuilder, &workflowData.MCPScripts, isLast)
 			}
 		case enclaveMCPServerName:
 			if options.Renderers.RenderEnclave != nil {

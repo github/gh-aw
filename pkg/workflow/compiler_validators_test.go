@@ -26,18 +26,18 @@ func TestValidateGitHubCLIProxyVersion(t *testing.T) {
 	}
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 
-	workflowData.Slices.Network = NetworkPermissions{
+	workflowData.Network = NetworkPermissions{
 		Firewall: &FirewallConfig{Enabled: true},
 	}
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 
-	workflowData.Slices.Network.Firewall.Version = "v0.28.12"
+	workflowData.Network.Firewall.Version = "v0.28.12"
 	err := validateGitHubCLIProxyVersion(workflowData)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "tools.github.mode: gh-proxy requires AWF v0.28.13 or newer")
 	assert.Contains(t, err.Error(), "gh issue list or gh pr list")
 
-	workflowData.Slices.Network.Firewall.Version = "v0.28.13"
+	workflowData.Network.Firewall.Version = "v0.28.13"
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 }
 
@@ -112,9 +112,9 @@ func TestValidateExpressions(t *testing.T) {
 
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: tt.markdown,
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: tt.markdown},
+				Engine:      &EngineConfig{ID: "copilot"},
 			}
 
 			err := compiler.validateExpressions(workflowData, markdownPath)
@@ -181,10 +181,10 @@ func TestValidateFeatureConfig(t *testing.T) {
 
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
+				DisplayName:    "Test",
+				Prompt:         PromptConfig{MarkdownContent: "# Test"},
+				Engine:         &EngineConfig{ID: "copilot"},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
 
 			err := compiler.validateFeatureConfig(workflowData, markdownPath)
@@ -225,14 +225,12 @@ func TestCodexDaybreakBlueAWFVersionWarning(t *testing.T) {
 				features["codex-daybreak-blue"] = true
 			}
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: tt.provider, Features: features},
-				Slices: FeatureSlices{
-					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
-					Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{}}},
-				},
+				Engine:  &EngineConfig{ID: "codex", LLMProvider: tt.provider, Features: features},
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{}}},
 			}
 			if tt.apiProxy != "" {
-				data.Slices.Sandbox.Agent.Images[awfImageRoleAPIProxy] = tt.apiProxy
+				data.Sandbox.Agent.Images[awfImageRoleAPIProxy] = tt.apiProxy
 			}
 
 			compiler := NewCompiler()
@@ -291,7 +289,7 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("GH_AW_FEATURES", tt.envFeatures)
 			workflowData := &WorkflowData{
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
 			assert.Equal(t, tt.expectedEnabled, isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData))
 
@@ -312,11 +310,11 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 func TestEmitGeneralToolWarningsCloudHypervisorDoesNotWarn(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Runtime: AgentRuntimeCloudHypervisor,
 			},
-		}},
+		},
 	}
 
 	oldStderr := os.Stderr
@@ -359,14 +357,14 @@ func TestEmitGeneralToolWarningsIgnoredFilesystemAllowWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
+				Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Runtime: tt.runtime,
 						Config: &SandboxRuntimeConfig{
 							Filesystem: &SRTFilesystemConfig{AllowWrite: []string{"/tmp/gh-aw/agent"}},
 						},
 					},
-				}},
+				},
 			}
 
 			oldStderr := os.Stderr
@@ -410,10 +408,10 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "no permissions returns empty Permissions",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Permissions:     nil,
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Permissions: nil,
 			},
 			shouldError:     false,
 			wantPermissions: true,
@@ -421,10 +419,10 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "valid permissions parses successfully",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Permissions:     NewPermissionsContentsRead(),
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Permissions: NewPermissionsContentsRead(),
 			},
 			shouldError:     false,
 			wantPermissions: true,
@@ -432,10 +430,10 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "engine auth github-oidc requires id-token write",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				Permissions:     NewPermissionsContentsRead(),
-				EngineConfig: &EngineConfig{
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Permissions: NewPermissionsContentsRead(),
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Auth: &EngineAuthConfig{
 						Type: "github-oidc",
@@ -449,10 +447,10 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "engine auth github-oidc with id-token write succeeds",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
-				EngineConfig: &EngineConfig{
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Auth: &EngineAuthConfig{
 						Type: "github-oidc",
@@ -465,15 +463,13 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "observability otlp github-app requires id-token write",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Permissions:     NewPermissionsContentsRead(),
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State:     observability.StateConfigured,
-						GitHubApp: &observability.GitHubAppAuth{},
-					},
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Permissions: NewPermissionsContentsRead(),
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					GitHubApp: &observability.GitHubAppAuth{},
 				},
 			},
 			shouldError:     true,
@@ -483,15 +479,13 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "observability otlp github-app with id-token write succeeds",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State:     observability.StateConfigured,
-						GitHubApp: &observability.GitHubAppAuth{},
-					},
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					GitHubApp: &observability.GitHubAppAuth{},
 				},
 			},
 			shouldError:     false,
@@ -500,10 +494,10 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "http mcp github-oidc requires id-token write",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Permissions:     NewPermissionsContentsRead(),
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Permissions: NewPermissionsContentsRead(),
 				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -521,10 +515,10 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "http mcp github-oidc with id-token write succeeds",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -542,10 +536,10 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "http mcp github-oidc with legacy AWF version is rejected",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -555,12 +549,12 @@ func TestValidatePermissions(t *testing.T) {
 						},
 					},
 				}),
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.25.2", // older than AWFExcludeEnvMinVersion (v0.25.3)
 					},
-				}},
+				},
 			},
 			shouldError:     true,
 			errorContains:   "mcp-servers.<name>.auth.type: github-oidc requires AWF v0.25.3 or newer",
@@ -569,10 +563,10 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "http mcp github-oidc with minimum required AWF version succeeds",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -582,12 +576,12 @@ func TestValidatePermissions(t *testing.T) {
 						},
 					},
 				}),
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.25.3", // exactly AWFExcludeEnvMinVersion
 					},
-				}},
+				},
 			},
 			shouldError:     false,
 			wantPermissions: true,
@@ -595,18 +589,16 @@ func TestValidatePermissions(t *testing.T) {
 		{
 			name: "observability otlp GitHub App credentials do not require id-token write",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Permissions:     NewPermissionsContentsRead(),
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State: observability.StateConfigured,
-						GitHubApp: &observability.GitHubAppAuth{
-							Credentials: &GitHubAppConfig{
-								AppID:      "${{ vars.APP_ID }}",
-								PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
-							},
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Permissions: NewPermissionsContentsRead(),
+				Observability: observability.Resolved{
+					State: observability.StateConfigured,
+					GitHubApp: &observability.GitHubAppAuth{
+						Credentials: &GitHubAppConfig{
+							AppID:      "${{ vars.APP_ID }}",
+							PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
 						},
 					},
 				},
@@ -652,9 +644,9 @@ func TestValidateToolConfiguration(t *testing.T) {
 		{
 			name: "minimal workflow passes",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
 			},
 			permissions: "",
 			shouldError: false,
@@ -662,9 +654,9 @@ func TestValidateToolConfiguration(t *testing.T) {
 		{
 			name: "agentic-workflows tool requires actions read permission",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
 				Tools: NewTools(map[string]any{
 					"agentic-workflows": map[string]any{},
 				}),
@@ -677,9 +669,9 @@ func TestValidateToolConfiguration(t *testing.T) {
 		{
 			name: "agentic-workflows tool with actions read succeeds",
 			workflowData: &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
 				Tools: NewTools(map[string]any{
 					"agentic-workflows": map[string]any{},
 				}),
@@ -725,9 +717,9 @@ func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T
 	markdownPath := filepath.Join(tmpDir, "test.md")
 
 	workflowData := &WorkflowData{
-		Name:        "Test",
+		DisplayName: "Test",
 		Permissions: NewPermissionsContentsRead(),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 	}
@@ -757,8 +749,8 @@ func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T
 
 func TestValidatePermissions_BatchCollectsCopilotRequestsTip(t *testing.T) {
 	workflowData := &WorkflowData{
-		Permissions:  NewPermissionsContentsRead(),
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		Permissions: NewPermissionsContentsRead(),
+		Engine:      &EngineConfig{ID: "copilot"},
 	}
 	compiler := NewFileCompiler(CompilerOptions{BatchMode: true, Quiet: true})
 
@@ -775,9 +767,9 @@ func TestValidatePermissions_BatchCollectsCopilotRequestsTip(t *testing.T) {
 
 func TestValidatePermissions_QuietSuppressesCopilotRequestsTip(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:        "Test",
+		DisplayName: "Test",
 		Permissions: NewPermissionsContentsRead(),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 	}
@@ -799,8 +791,8 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "Pi without Copilot authentication",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "pi"},
-				Permissions:  NewPermissionsContentsRead(),
+				Engine:      &EngineConfig{ID: "pi"},
+				Permissions: NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -809,8 +801,8 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "does not warn with copilot requests permission",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "pi"},
-				Permissions:  NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
+				Engine:      &EngineConfig{ID: "pi"},
+				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -819,7 +811,7 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "Pi with token configured only on main engine",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "pi",
 					Env: map[string]string{
 						"COPILOT_GITHUB_TOKEN": "${{ secrets.DETECTION_COPILOT_TOKEN }}",
@@ -834,8 +826,8 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "does not warn with explicit detection Copilot token",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "pi"},
-				Permissions:  NewPermissionsContentsRead(),
+				Engine:      &EngineConfig{ID: "pi"},
+				Permissions: NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -851,7 +843,7 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "does not warn with Copilot BYOK credentials",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "pi",
 				},
 				Permissions: NewPermissionsContentsRead(),
@@ -871,15 +863,15 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "does not warn when threat detection is disabled",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "pi"},
-				Permissions:  NewPermissionsContentsRead(),
+				Engine:      &EngineConfig{ID: "pi"},
+				Permissions: NewPermissionsContentsRead(),
 			},
 		},
 		{
 			name: "does not warn for a non-Copilot detection override",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "pi"},
-				Permissions:  NewPermissionsContentsRead(),
+				Engine:      &EngineConfig{ID: "pi"},
+				Permissions: NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{ID: "codex"},
@@ -891,7 +883,7 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
+			tt.data.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
 			compiler := NewCompiler()
 			stderr := testutil.CaptureStderr(t, func() {
 				compiler.emitGeneralToolWarnings(tt.data, "test.md")
@@ -920,7 +912,7 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 		{
 			name: "non copilot engine",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "claude"},
+				Engine: &EngineConfig{ID: "claude"},
 			},
 			perms:    NewPermissions(),
 			expected: false,
@@ -928,7 +920,7 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 		{
 			name: "copilot engine without permission emits tip",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 			perms:    NewPermissionsContentsRead(),
 			expected: true,
@@ -936,7 +928,7 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 		{
 			name: "copilot engine with permission suppresses tip",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 			perms: func() *Permissions {
 				p := NewPermissionsContentsRead()
@@ -948,7 +940,7 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 		{
 			name: "explicit none suppresses tip",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 			perms: func() *Permissions {
 				p := NewPermissionsContentsRead()
@@ -974,11 +966,9 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 	compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 
 	workflowData := &WorkflowData{
-		Name: "Test",
-		Slices: FeatureSlices{
-			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
-			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
-		},
+		DisplayName:    "Test",
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+		Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -1114,9 +1104,9 @@ func TestValidatePromptTmpPaths(t *testing.T) {
 
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:            "Test",
-				MarkdownContent: tt.markdown,
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Test",
+				Prompt:      PromptConfig{MarkdownContent: tt.markdown},
+				Engine:      &EngineConfig{ID: "copilot"},
 			}
 
 			before := compiler.BatchReport().WarningCount

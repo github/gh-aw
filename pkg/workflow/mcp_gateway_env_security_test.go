@@ -147,7 +147,7 @@ func TestMCPGatewayCustomEnvCommandContract(t *testing.T) {
 		Env:       map[string]string{"API_TOKEN": "value"},
 	}
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{Sandbox: SandboxConfig{MCP: gatewayConfig}},
+		Sandbox: SandboxConfig{MCP: gatewayConfig},
 	}
 
 	command := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{

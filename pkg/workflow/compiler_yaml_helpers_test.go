@@ -107,15 +107,14 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			name: "successful build and validation",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:        "Test Workflow",
+					DisplayName: "Test Workflow",
 					Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 					Permissions: NewPermissionsContentsRead(),
-					EngineConfig: &EngineConfig{
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
-					MarkdownContent: "Test content",
-					FrontmatterHash: strings.Repeat("a", 64),
-					BodyHash:        strings.Repeat("b", 64),
+					Prompt:   PromptConfig{MarkdownContent: "Test content"},
+					Document: WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 				}
 			},
 			shouldError: false,
@@ -197,8 +196,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with imports and includes",
 			data: &WorkflowData{
-				ImportedFiles: []string{"import1.md", "import2.md"},
-				IncludedFiles: []string{"include1.md"},
+				Document: WorkflowDocument{ImportedFiles: []string{"import1.md", "import2.md"}, IncludedFiles: []string{"include1.md"}},
 			},
 			expectInStr: []string{
 				"# Resolved workflow manifest:",
@@ -212,7 +210,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with stop-time",
 			data: &WorkflowData{
-				Slices: FeatureSlices{RunGating: rungating.Resolved{StopAfter: "2026-12-31T23:59:59Z"}},
+				Triggers: TriggerSummary{RunGating: rungating.Resolved{StopAfter: "2026-12-31T23:59:59Z"}},
 			},
 			expectInStr: []string{
 				"# Effective stop-time: 2026-12-31T23:59:59Z",
@@ -221,7 +219,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with manual-approval",
 			data: &WorkflowData{
-				Slices: FeatureSlices{RunGating: rungating.Resolved{ManualApproval: "production"}},
+				Triggers: TriggerSummary{RunGating: rungating.Resolved{ManualApproval: "production"}},
 			},
 			expectInStr: []string{
 				"# Manual approval required: environment 'production'",
@@ -230,9 +228,11 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with env sources from main and import",
 			data: &WorkflowData{
-				EnvSources: map[string]string{
-					"MAIN_VAR":     "(main workflow)",
-					"IMPORTED_VAR": ".github/shared/target.md",
+				Env: WorkflowEnv{
+					Sources: map[string]string{
+						"MAIN_VAR":     "(main workflow)",
+						"IMPORTED_VAR": ".github/shared/target.md",
+					},
 				},
 			},
 			expectInStr: []string{
@@ -327,7 +327,7 @@ func TestGenerateWorkflowBody(t *testing.T) {
 		{
 			name: "basic workflow body",
 			data: &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test Run",
@@ -345,9 +345,9 @@ func TestGenerateWorkflowBody(t *testing.T) {
 		{
 			name: "workflow with env",
 			data: &WorkflowData{
-				Name:     "Test Workflow",
-				Triggers: TriggerSummary{YAML: "on:\n  push:"},
-				Env:      "env:\n  FOO: bar",
+				DisplayName: "Test Workflow",
+				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
+				Env:         WorkflowEnv{YAML: "env:\n  FOO: bar"},
 			},
 			expectInStr: []string{
 				`name: "Test Workflow"`,
@@ -358,9 +358,9 @@ func TestGenerateWorkflowBody(t *testing.T) {
 		{
 			name: "workflow with cache comment",
 			data: &WorkflowData{
-				Name:     "Test Workflow",
-				Triggers: TriggerSummary{YAML: "on:\n  push:"},
-				Cache:    "cache: true",
+				DisplayName: "Test Workflow",
+				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
+				Cache:       "cache: true",
 			},
 			expectInStr: []string{
 				`name: "Test Workflow"`,
@@ -402,18 +402,18 @@ func TestGenerateYAMLRefactored(t *testing.T) {
 		{
 			name: "complete workflow generation",
 			data: &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				Description: "Test description",
 				Source:      "test.md",
 				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 				Permissions: NewPermissionsContentsRead(),
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				MarkdownContent: "Test content",
-				RawMarkdown:     "# Test Workflow",
+				Prompt:   PromptConfig{MarkdownContent: "Test content"},
+				Document: WorkflowDocument{RawMarkdown: "# Test Workflow"},
 			},
 			expectInStr: []string{
 				"# Test description",

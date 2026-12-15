@@ -220,7 +220,7 @@ func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlConten
 	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
-	durableCopilot := stagedDurableFiles && c.compileState.durableExecutionPlan != nil && data.EngineConfig != nil && data.EngineConfig.ID == "copilot"
+	durableCopilot := stagedDurableFiles && c.compileState.durableExecutionPlan != nil && data.Engine != nil && data.Engine.ID == "copilot"
 	writeSecretRedactionScript(yaml, data, durableCopilot)
 
 	if durableCopilot || len(secretReferences) > 0 || len(dynamicSecretReferences) > 0 {

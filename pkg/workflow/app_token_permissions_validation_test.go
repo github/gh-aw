@@ -372,14 +372,12 @@ Test push permissions.
 func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Slices: FeatureSlices{
-			Observability: observability.Resolved{
-				State: observability.StateConfigured,
-				GitHubApp: &observability.GitHubAppAuth{
-					Credentials: &GitHubAppConfig{
-						AppID:      "app-id",
-						PrivateKey: "private-key",
-					},
+		Observability: observability.Resolved{
+			State: observability.StateConfigured,
+			GitHubApp: &observability.GitHubAppAuth{
+				Credentials: &GitHubAppConfig{
+					AppID:      "app-id",
+					PrivateKey: "private-key",
 				},
 			},
 		},

@@ -370,10 +370,10 @@ func (e *CodexEngine) renderConfigurationStep(input engineInput, mcpTools []stri
 }
 
 func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil {
+	if workflowData == nil || workflowData.Engine == nil {
 		return nil
 	}
-	config := workflowData.EngineConfig
+	config := workflowData.Engine
 	engineID := ResolveEngineID(workflowData)
 	if engineID == "" {
 		engineID = config.ID

@@ -71,8 +71,8 @@ func valueUsesCredentialReference(value string) bool {
 }
 
 func validatePromptSecretBindings(data *WorkflowData, localImports string) error {
-	env := parseEnvYAMLSection(data.Env)
-	prompt := removeXMLComments(data.MarkdownContent + "\n" + data.MainWorkflowMarkdown + "\n" + data.PromptMarkdown + "\n" + data.ImportedMarkdown + "\n" + localImports)
+	env := parseEnvYAMLSection(data.Env.YAML)
+	prompt := removeXMLComments(data.Prompt.MarkdownContent + "\n" + data.Prompt.MainWorkflowMarkdown + "\n" + data.Prompt.PromptMarkdown + "\n" + data.Prompt.ImportedMarkdown + "\n" + localImports)
 	for _, ref := range interpolationReferences(wrapExpressionsInTemplateConditionals(prompt)) {
 		if len(ref) < 2 || !strings.EqualFold(ref[0], "env") { //nolint:uncheckedsliceindex // Short-circuiting checks the context bounds.
 			continue
@@ -151,7 +151,7 @@ func writeCredentialFreePromptSteps(output *strings.Builder, content string, dat
 		}
 		// Inherited workflow env is not a prompt capability. Explicit expression
 		// bindings are evaluated by Actions against the enclosing env context.
-		for key := range parseEnvYAMLSection(data.Env) {
+		for key := range parseEnvYAMLSection(data.Env.YAML) {
 			if _, selected := step.Env[key]; !selected {
 				step.Env[key] = ""
 			}

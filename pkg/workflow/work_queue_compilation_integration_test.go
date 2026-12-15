@@ -569,7 +569,7 @@ func TestWorkQueueControlScriptSyntax(t *testing.T) {
 			if worker {
 				wq = workQueueWorkerSlice()
 			}
-			data := &WorkflowData{Slices: FeatureSlices{WorkQueue: wq}, SafeOutputs: &SafeOutputsConfig{}}
+			data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: wq}, SafeOutputs: &SafeOutputsConfig{}}
 			if !worker {
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}

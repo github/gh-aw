@@ -271,10 +271,9 @@ func TestValidateSecretsSerializationExpressions(t *testing.T) {
 			policy, err := resolveWorkflowPolicy(frontmatter, nil)
 			require.NoError(t, err)
 			workflowData := &WorkflowData{
-				MarkdownContent: tt.markdownBody,
-				FrontmatterYAML: tt.frontmatterYAML,
-				SourceDocument:  &aw.Document{Frontmatter: frontmatter},
-				Slices:          FeatureSlices{WorkflowPolicy: policy},
+				Prompt:         PromptConfig{MarkdownContent: tt.markdownBody},
+				Document:       WorkflowDocument{FrontmatterYAML: tt.frontmatterYAML, Source: &aw.Document{Frontmatter: frontmatter}},
+				WorkflowPolicy: policy,
 			}
 
 			err = compiler.validateSecretsSerializationExpressions(workflowData)
@@ -303,9 +302,11 @@ func TestValidateSecretsSerializationDecodedFrontmatter(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.strictMode = true
 	err := compiler.validateSecretsSerializationExpressions(&WorkflowData{
-		SourceDocument: &aw.Document{Frontmatter: map[string]any{
-			"env": map[string]any{"ALL_SECRETS": "${{ format('{0}', toJSON(secrets)) }}"},
-		}},
+		Document: WorkflowDocument{
+			Source: &aw.Document{Frontmatter: map[string]any{
+				"env": map[string]any{"ALL_SECRETS": "${{ format('{0}', toJSON(secrets)) }}"},
+			}},
+		},
 	})
 	require.ErrorContains(t, err, "secrets serialization")
 }
@@ -334,8 +335,8 @@ func TestValidateSecretsSerializationViaValidateExpressions(t *testing.T) {
 	compiler.strictMode = true
 
 	workflowData := &WorkflowData{
-		Name:            "Test",
-		MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}",
+		DisplayName: "Test",
+		Prompt:      PromptConfig{MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}"},
 	}
 
 	err := compiler.validateExpressions(workflowData, "/tmp/test.md")
@@ -349,9 +350,9 @@ func TestValidateSecretsSerializationNonStrictViaValidateExpressions(t *testing.
 		compiler.strictMode = false
 
 		workflowData := &WorkflowData{
-			Name:            "Test",
-			MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}",
-			Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true}},
+			DisplayName:    "Test",
+			Prompt:         PromptConfig{MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}"},
+			WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 		}
 
 		err := compiler.validateExpressions(workflowData, "/tmp/test.md")
@@ -364,9 +365,9 @@ func TestValidateSecretsSerializationNonStrictViaValidateExpressions(t *testing.
 		compiler.strictMode = false
 
 		workflowData := &WorkflowData{
-			Name:            "Test",
-			MarkdownContent: "${{ github.event.constructor || toJSON(secrets) }}",
-			Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true}},
+			DisplayName:    "Test",
+			Prompt:         PromptConfig{MarkdownContent: "${{ github.event.constructor || toJSON(secrets) }}"},
+			WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 		}
 
 		err := compiler.validateExpressions(workflowData, "/tmp/test.md")

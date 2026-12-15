@@ -27,7 +27,7 @@ import (
 // they stay in sync with GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG.
 func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJobNeeds ...string) (string, error) {
 	if data.SafeOutputs == nil {
-		if data.Slices.Memory.Comment == nil && (data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled()) {
+		if data.effectiveTools().Memory.Comment == nil && (data.effectiveTools().Memory.Ledger == nil || !data.effectiveTools().Memory.Ledger.Enabled()) {
 			safeOutputsConfigLog.Print("No safe outputs configuration found, returning empty config")
 			return "", nil
 		}
@@ -39,7 +39,7 @@ func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJob
 
 	safeOutputsConfig := make(map[string]any)
 	addStandardHandlerConfigs(safeOutputsConfig, data, exclusions)
-	if handlerConfig := buildCommentMemoryHandlerConfig(data.Slices.Memory.Comment, data.SafeOutputs.Footer, data.SafeOutputs.BodyFooter); handlerConfig != nil {
+	if handlerConfig := buildCommentMemoryHandlerConfig(data.effectiveTools().Memory.Comment, data.SafeOutputs.Footer, data.SafeOutputs.BodyFooter); handlerConfig != nil {
 		delete(handlerConfig, "github-token")
 		safeOutputsConfig[commentMemoryHandlerKey] = handlerConfig
 	}
@@ -53,12 +53,12 @@ func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJob
 		return "", err
 	}
 	addMentionsConfig(safeOutputsConfig, data.SafeOutputs)
-	addPushRepoMemoryConfig(safeOutputsConfig, data.Slices.Memory.Repo)
-	if ledgerConfig := buildLedgerMutationHandlerConfig(data.Slices.Memory.Repo); ledgerConfig != nil {
+	addPushRepoMemoryConfig(safeOutputsConfig, data.effectiveTools().Memory.Repo)
+	if ledgerConfig := buildLedgerMutationHandlerConfig(data.effectiveTools().Memory.Repo); ledgerConfig != nil {
 		safeOutputsConfig[ledgerMutationHandlerKey] = ledgerConfig
 		safeOutputsConfigLog.Print("Added ledger_mutation config so ledger audit entries are ingested")
 	}
-	addStandaloneLedgerConfigs(safeOutputsConfig, data.Slices.Memory.Ledger)
+	addStandaloneLedgerConfigs(safeOutputsConfig, data.effectiveTools().Memory.Ledger)
 	addSafeOutputAuthorizationRuntimeConfig(safeOutputsConfig, data.SafeOutputs)
 	// Global authority is handler-manager metadata, not an agent-callable tool.
 	delete(safeOutputsConfig, "authorization")
@@ -414,15 +414,15 @@ func addPushRepoMemoryConfig(safeOutputsConfig map[string]any, repoMemoryConfig 
 }
 
 func getEngineAgentFileInfoFromWorkflowData(data *WorkflowData) (manifestFiles []string, pathPrefixes []string) {
-	if data == nil || data.EngineConfig == nil {
+	if data == nil || data.Engine == nil {
 		return nil, nil
 	}
 
 	// This static configuration only includes built-in manifest paths.
 	// The runtime configuration separately handles workflow-local engines.
-	engine, err := builtinRegistry().GetEngine(data.EngineConfig.ID)
+	engine, err := builtinRegistry().GetEngine(data.Engine.ID)
 	if err != nil {
-		safeOutputsConfigLog.Printf("Engine lookup failed for %q: %v — skipping agent manifest file injection", data.EngineConfig.ID, err)
+		safeOutputsConfigLog.Printf("Engine lookup failed for %q: %v — skipping agent manifest file injection", data.Engine.ID, err)
 		return nil, nil
 	}
 	if engine == nil {

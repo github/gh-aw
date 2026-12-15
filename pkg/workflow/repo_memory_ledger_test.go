@@ -32,10 +32,10 @@ func TestRepoMemoryLedgerBareYAMLKey(t *testing.T) {
 func TestRepoMemoryLedgerMCPSetup(t *testing.T) {
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{"repo-memory": map[string]any{"ledger": map[string]any{}}}),
-		Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
-			ID: "default", Ledger: &RepoMemoryLedgerConfig{},
-		}}}}},
 	}
+	data.Tools.Memory = featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+		ID: "default", Ledger: &RepoMemoryLedgerConfig{},
+	}}}}
 	var yaml strings.Builder
 	require.NoError(t, NewCompiler().generateMCPSetup(&yaml, NewClaudeEngine(), data))
 	assert.Contains(t, yaml.String(), `"ledger": {`)
@@ -98,13 +98,13 @@ func TestRepoMemoryLedgerSchema(t *testing.T) {
 func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{"repo-memory": map[string]any{}}),
-		Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
-			ID: "events", Ledger: &RepoMemoryLedgerConfig{
-				Schema: "schemas/events.json", MaxSegmentKB: 1024, MaxRecordKB: 16, MaxPatchKB: 512,
-				Compaction: &RepoMemoryLedgerCompactionConfig{MinSegments: 8, MaxSegments: 16},
-			},
-		}}}}},
 	}
+	data.Tools.Memory = featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+		ID: "events", Ledger: &RepoMemoryLedgerConfig{
+			Schema: "schemas/events.json", MaxSegmentKB: 1024, MaxRecordKB: 16, MaxPatchKB: 512,
+			Compaction: &RepoMemoryLedgerCompactionConfig{MinSegments: 8, MaxSegments: 16},
+		},
+	}}}}
 	assert.Contains(t, data.gatewaySetupServers().names, "ledger")
 	env := collectMCPEnvironmentVariables(data.Tools.ToMap(), data.gatewaySetupServers().names, data, false)
 	assert.Equal(t, "/tmp/gh-aw/repo-memory/events", env["GH_AW_MEMORY_DIR"])
@@ -114,7 +114,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.Equal(t, "512", env["GH_AW_LEDGER_MAX_PATCH_KB"])
 	assert.NotContains(t, env, "GH_AW_LEDGER_SCHEMA_ROOT")
 
-	pushStep := NewCompiler().buildSinglePushRepoMemoryStep(data, data.Slices.Memory.Repo.Memories[0], true, false)
+	pushStep := NewCompiler().buildSinglePushRepoMemoryStep(data, data.effectiveTools().Memory.Repo.Memories[0], true, false)
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_SEGMENT_KB: 1024")
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_RECORD_KB: 16")
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_PATCH_KB: 512")
@@ -208,29 +208,27 @@ func TestRepoMemoryLedgerConfiguration(t *testing.T) {
 
 func TestRepoMemoryLedgerRequiresAWFWriteIsolation(t *testing.T) {
 	memory := &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}
-	require.ErrorContains(t, validateRepoMemoryLedgerIsolation(&WorkflowData{Slices: FeatureSlices{Memory: featurememory.Config{Repo: memory}}}), "cloud-hypervisor")
+	require.ErrorContains(t, validateRepoMemoryLedgerIsolation(&WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: memory}}}), "cloud-hypervisor")
 	for _, allowWrite := range []string{"/tmp/gh-aw/repo-memory", "/tmp/gh-aw/repo-memory/events", "/tmp/gh-aw/repo-memory/events/ledger/shards"} {
 		t.Run(allowWrite, func(t *testing.T) {
 			workflow := &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 					ID: "awf", Runtime: AgentRuntimeCloudHypervisor,
 					Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{AllowWrite: []string{allowWrite}}},
 				}},
-					Memory: featurememory.Config{Repo: memory},
-				},
+				Tools: &ToolsConfig{Memory: featurememory.Config{Repo: memory}},
 			}
 			require.ErrorContains(t, validateRepoMemoryLedgerIsolation(workflow), "overlaps repo-memory ledger storage")
 		})
 	}
 	workflow := &WorkflowData{
-		Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 			ID: "awf", Runtime: AgentRuntimeCloudHypervisor,
 			Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{AllowWrite: []string{
 				"/workspace", "/tmp/gh-aw/agent", "/tmp/gh-aw/repo-memory/events/centralization-baseline.json",
 			}}},
 		}},
-			Memory: featurememory.Config{Repo: memory},
-		},
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: memory}},
 	}
 	require.NoError(t, validateRepoMemoryLedgerIsolation(workflow))
 }

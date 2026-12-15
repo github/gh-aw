@@ -240,10 +240,10 @@ Deploy the application because label "deploy" was added.
 	require.NoError(t, err, "ParseWorkflowFile() should not error")
 
 	// Verify reaction defaults to "eyes" for label_command workflows
-	assert.Equal(t, activationfeedback.ReactionEyes, workflowData.Slices.ActivationFeedback.Reaction.Type, "reaction should default to 'eyes' for label_command workflows")
+	assert.Equal(t, activationfeedback.ReactionEyes, workflowData.Triggers.ActivationFeedback.Reaction.Type, "reaction should default to 'eyes' for label_command workflows")
 
 	// Verify StatusComment defaults to true for label_command workflows
-	assert.True(t, workflowData.Slices.ActivationFeedback.StatusComment.Started(), "StatusComment should default to true for label_command workflows")
+	assert.True(t, workflowData.Triggers.ActivationFeedback.StatusComment.Started(), "StatusComment should default to true for label_command workflows")
 
 	err = compiler.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "CompileWorkflow() should not error")
