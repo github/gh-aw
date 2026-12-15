@@ -45,7 +45,8 @@ func (output *limitedOutput) Write(data []byte) (int, error) {
 	return output.buffer.Write(data)
 }
 
-func newGitLedgerStore(ctx context.Context, host, repository, branch string) (*gitLedgerStore, error) {
+func newGitLedgerStore(ctx context.Context, b Branch) (*gitLedgerStore, error) {
+	host, repository, branch, token := b.Host, b.Remote, b.Name, b.token
 	if host == "" {
 		host, _ = auth.DefaultHost()
 	}
@@ -53,9 +54,11 @@ func newGitLedgerStore(ctx context.Context, host, repository, branch string) (*g
 	if !resourceHostPattern.MatchString(host) {
 		return nil, errors.New("invalid queue Git host")
 	}
-	token, _ := auth.TokenForHost(host)
 	if token == "" {
-		return nil, errors.New("queue Git transport requires credentials for the selected GitHub host")
+		token, _ = auth.TokenForHost(host)
+	}
+	if token == "" {
+		return nil, queueError("repository_unavailable", "queue Git transport requires credentials for the selected GitHub host")
 	}
 	dir, err := os.MkdirTemp("", "gh-aw-workqueue-")
 	if err != nil {
@@ -64,7 +67,10 @@ func newGitLedgerStore(ctx context.Context, host, repository, branch string) (*g
 	if dir, err = filepath.Abs(dir); err != nil {
 		return nil, err
 	}
-	remote := (&url.URL{Scheme: "https", Host: host, Path: repository + ".git"}).String()
+	remote := b.remoteURL
+	if remote == "" {
+		remote = (&url.URL{Scheme: "https", Host: host, Path: repository + ".git"}).String()
+	}
 	store := &gitLedgerStore{dir: dir, remote: remote, ref: "refs/heads/" + branch}
 	for _, value := range os.Environ() {
 		key, _, _ := strings.Cut(value, "=")
