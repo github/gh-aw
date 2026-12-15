@@ -1845,7 +1845,7 @@ async function main(config = {}) {
       /** @type {{branch: string, expectedRemoteHead?: string} | undefined} */
       let pushTarget;
       let existingPullRequest;
-      const checkExistingPullRequest = async expectedRemoteHead =>
+      const checkExistingPullRequest = async (expectedRemoteHead, previousRemoteHead) =>
         findReusablePullRequest({
           githubClient,
           repoParts,
@@ -1853,7 +1853,9 @@ async function main(config = {}) {
           headRepo: pushRepo.toLowerCase() === itemRepo.toLowerCase() ? undefined : pushRepo,
           baseBranch,
           expectedRemoteHead,
+          previousRemoteHead,
           draft,
+          autoMerge,
           requiresReview: Boolean(detectionCaution || manifestProtectionRequestReview?.length),
           assertTransportUnchanged: transport.assertUnchanged,
         });
@@ -2682,8 +2684,17 @@ async function main(config = {}) {
         }
         transport.assertUnchanged();
         if (existingPullRequest) {
-          const current = await checkExistingPullRequest(pushedCommitSha);
-          if (current?.number !== existingPullRequest.number) throw new Error("Open pull request changed after branch replacement");
+          let converged = false;
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const current = await checkExistingPullRequest(pushedCommitSha, existingPullRequest.head.sha);
+            if (current?.number !== existingPullRequest.number) throw new Error("Open pull request changed after branch replacement");
+            if (current.head.sha === pushedCommitSha) {
+              converged = true;
+              break;
+            }
+            if (attempt < 4) await new Promise(resolve => setTimeout(resolve, 200));
+          }
+          if (!converged) throw new Error("Pull request head did not converge after branch replacement");
         }
         const { data: pullRequest, reused } = await createOrUpdatePullRequest({
           assertTransportUnchanged: transport.assertUnchanged,
