@@ -87,18 +87,6 @@ func dependencyReadToken(token string) bool {
 	return token != "" && utf16Length(token) <= 16384 && !strings.ContainsFunc(token, func(r rune) bool { return r < 0x20 || r == 0x7f })
 }
 
-// utf16Length is the JavaScript length of s.
-func utf16Length(s string) int {
-	length := 0
-	for _, r := range s {
-		length++
-		if r > 0xffff {
-			length++
-		}
-	}
-	return length
-}
-
 // dependencyCredential binds one repository to the env variable of its read token.
 type dependencyCredential struct {
 	repository string
