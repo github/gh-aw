@@ -1,0 +1,46 @@
+{
+ "date": "2026-12-15",
+ "window_days": 7,
+ "window_start": "2026-12-08T10:24:29Z",
+ "prs": 66,
+ "messages": 233,
+ "messages_nlp": 189,
+ "duplicates_removed": 4,
+ "templated_removed": 40,
+ "bot_messages_excluded": 835,
+ "avg": 0.04,
+ "median": 0.0,
+ "pos_pct": 32.8,
+ "neu_pct": 56.1,
+ "neg_pct": 11.1,
+ "copilot_avg": 0.045,
+ "human_avg": 0.029,
+ "stage_avg": {
+  "early": 0.011,
+  "mid": 0.046,
+  "late": 0.063
+ },
+ "top_topic": "test / added / commit (42.3%)",
+ "kmeans_k": 6,
+ "kmeans_silhouette": 0.078,
+ "top_keywords": [
+  "test",
+  "fixed",
+  "tests",
+  "review",
+  "regression"
+ ],
+ "prs_no_discussion": 22,
+ "prs_no_discussion_full_access": 3,
+ "prs_partial_access": 19,
+ "response_gap_median_h": {
+  "human_to_copilot_h": 0.4,
+  "copilot_to_human_h": 0.28
+ },
+ "comment_data": true,
+ "comment_source": "live pull_request_read; pre-fetched comment files were empty",
+ "sentiment_tool": "TextBlob",
+ "lemmatizer": false,
+ "run_id": "49516887817",
+ "messages_total_incl_automation": 1068
+}
