@@ -1,4 +1,17 @@
-# Workflow Health Manager — 2026-12-12 (metrics snapshot 2026-12-12T02:49Z)
+# Workflow Health Manager — 2026-12-15 (metrics snapshot 2026-12-15T02:45:38Z)
+
+- Window: 2026-12-14T02:45:38Z–2026-12-15T02:45:38Z. `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, cost, quality metrics unavailable (not zero). Compile status unavailable (`compile-validate.txt` is install-only).
+- Inventory: 381 executable, 381 lock files, 0 missing. Metrics 381 entries. Measured 381.
+- Tiers (non-command 313): Healthy 54, Warning 3 (code-contracts 5/8, daily-declarative-engine-improver 2/3, prompt-clustering-analysis 2/3), Critical 13, Low-sample 130, Inactive 113. Command/mention 68 (activated-run scoring): Healthy 8, Low-sample 5, command gating (expected) 55. Overview: Healthy 62, Warning 3, Critical 13, Low-sample 135, Inactive 113, command gating 55, Unavailable 0. Sum 381.
+- Non-comparable to 2026-12-12 (window and cohort differ). 7/30-day trends unavailable (daily snapshots partial).
+- Critical: scooby-doo-dispatcher 1/24; eslint-monster 0/9; eslint-refiner 0/9; code-architecture 3/8 (recovering: 4 straight successes since 2026-12-14T18:45Z); daily-graft-intelligence, daily-security-observability, daily-workflow-security-model, eslint-miner, issue-triage-agent, jsweep, spec-extractor, squad-game-planner, workflow-normalizer 1/3 each. jsweep failures were 2026-12-14 only; latest 4 runs succeeded.
+- Trackers filed this run: scooby P1 (replaces #87526), eslint pair P1 (replaces #87525), grouped P1 for eight dispatch-failure workflows incl. eslint-miner and spec-extractor (replaces #87527). Dashboard 2026-12-15 filed.
+- Prior 2026-12-12 trackers #87525, #87526, #87527 and dashboard #87528 closed 2026-12-13T06:50Z. Do not cite them as open.
+- Scooby: 12 of 12 latest scheduled runs failed (latest [49457585938](https://github.com/github/gh-aw/actions/runs/49457585938), 2026-12-15T03:45Z). Root cause unverified.
+- Dispatch-failure group: scheduled runs succeed while workflow_dispatch fails on 2026-12-14 (issue-triage-agent, daily-graft-intelligence, squad-game-planner, workflow-normalizer, daily-security-observability, daily-workflow-security-model, spec-extractor, eslint-miner). Failing steps differ. No shared cause established.
+- Root causes are unverified (logs HTTP 403, DIFC).
+
+## Prior run (2026-12-12, metrics snapshot 2026-12-12T02:49Z), superseded
 
 - Window: 2026-12-11T02:43Z–2026-12-12T02:43Z (19.16h). `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, cost metrics unavailable (not zero).
 - Inventory: 378 executable, metrics 378 entries. Non-comparable to 2026-12-11 (window and cohort differ). 7/30-day trends unavailable (daily snapshots partial).

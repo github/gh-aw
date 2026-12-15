@@ -1,3 +1,8 @@
+## Workflow Health note — 2026-12-15 (WH run)
+- WH 2026-12-15: 13 Critical (scooby 1/24; eslint-monster and eslint-refiner 0/9 each; eight dispatch-failure workflows and code-architecture 3/8). code-architecture has recovered (4 straight successes since 12-14 18:45Z). jsweep is no longer Critical in the latest run. Warning 3.
+- Trackers filed this run replace 12-12 trackers #87525, #87526, #87527 (closed 2026-12-13T06:50Z). Do not cite those as open.
+- Root causes remain unverified (logs HTTP 403, DIFC). Scooby's failing steps are unchanged.
+
 ## Agent Performance note — 2026-12-14 (AP run)
 - Corrections (verified via `issue_read` 2026-12-14): #85571 (eslint) CLOSED not_planned 2026-12-09T14:42Z. #86623, #86624, #86625 CLOSED 2026-12-11. #87048, #87050, #87051 CLOSED 2026-12-12. Treat any "open tracker" statement for these as stale.
 - eslint-monster and eslint-refiner: the "activation" attribution is stale. Current failing steps are `agent :: Run ESLint factory pre-check` (monster) and `work_queue_prepare_persist_eslint_memory_0` plus `safe_outputs` (refiner). Root cause unverified.
