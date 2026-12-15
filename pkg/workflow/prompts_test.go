@@ -341,11 +341,11 @@ func TestDailyCavemanOptimizerUsesConcreteClaudeModelsForExperiment(t *testing.T
 	}
 	expected := map[any]bool{
 		"claude-sonnet-5":  true,
-		"claude-haiku-4.5": true,
+		"claude-haiku-5-5": true,
 	}
 	for _, variant := range variants {
 		if !expected[variant] {
-			t.Fatalf("Expected concrete Claude variants [claude-sonnet-5, claude-haiku-4.5], got %#v", variants)
+			t.Fatalf("Expected concrete Claude variants [claude-sonnet-5, claude-haiku-5-5], got %#v", variants)
 		}
 	}
 }
