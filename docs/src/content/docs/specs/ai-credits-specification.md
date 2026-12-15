@@ -486,7 +486,7 @@ The current implementation applies a lower creation-time bound, not an additiona
 | Existing `pull_request_target` producer | Matching workflow ID, path, and repository; no additional head-branch check in this compatibility path |
 | Other events, including `pull_request` | Not trusted |
 
-This describes existing restoration compatibility, not a recommendation to author `pull_request_target` workflows.
+This describes existing restoration compatibility, not a recommendation to author `pull_request_target` workflows. Activation MUST NOT publish `aic-usage-scan-v2` on `pull_request` runs.
 
 Restore excludes the current run, checks recent workflow history, and uses bounded repository history on workflow-history 404. Missing, expired, empty, or unusable snapshot artifacts are misses. API/permission/quota failures during restoration remain errors; exhausted transient restoration failures are not silently converted into a cache miss.
 
@@ -496,11 +496,11 @@ Accepted observation lines MUST have version 2, component-coverage version 2, ma
 
 When merging observations, a newer observation normally wins. Recorded accounting MUST NOT be overwritten by an estimate for the same attempt and creation/update identity. During a fresh scan, reuse additionally requires exact attempt, creation, and update matches and `source: recorded`. Estimates, provenance-less entries, old coverage versions, mismatched reruns, and invalid/expired observations MUST be reinspected.
 
-Individually resolved observations are persisted even if a later historical read fails. Their presence MUST NOT authorize a later scan without another complete authoritative listing. Concurrent incomplete snapshots cause cache misses, not zero usage.
+The scanner resolves uncached runs with bounded concurrency. A quota stop or fatal error stops scheduling new runs; observations resolved by in-flight reads are still persisted. Their presence MUST NOT authorize a later scan without another complete authoritative listing. Concurrent incomplete snapshots cause cache misses, not zero usage.
 
 ### 9.11 Per-Run Accounting and Source Fallbacks
 
-The runtime MUST list billable jobs with all attempts, validate completed job metadata, and independently account for Agent, Detection, and Evaluations. It normalizes display names to component IDs, rejects ambiguous same-attempt jobs, and retains the relevant executed job when a failed-only rerun preserves a successful earlier attempt. A complete empty job list or a list containing only skipped billable jobs proves zero for the run without an artifact read.
+A completed run whose first attempt concluded `skipped` counts as zero without a job lookup. Otherwise, the runtime MUST list billable jobs with all attempts, including for skipped reruns, validate completed job metadata, and independently account for Agent, Detection, and Evaluations. It normalizes display names to component IDs, rejects ambiguous same-attempt jobs, and retains the relevant executed job when a failed-only rerun preserves a successful earlier attempt. A complete empty job list or a list containing only skipped billable jobs proves zero for the run without an artifact read.
 
 Otherwise, the runtime MUST list all artifacts, order aggregate and producer artifacts by `createdAt` descending, and select the first matching `usage` or invocation-prefixed `*-usage` artifact. Artifact ID MUST NOT determine artifact selection. Missing identity, expiry, missing creation time, or incomplete component coverage is unresolved accounting, not zero. An aggregate artifact MUST cover each executed component's start/end timestamps. On reruns, unless the cancelled-attempt exception below applies, the original component producer artifact MUST also exist, be unexpired, and have a creation time from the job start through strictly before its completion plus one second. Repacking old data with a new aggregate timestamp MUST NOT establish coverage.
 

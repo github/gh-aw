@@ -100,7 +100,11 @@ async function withQuotaResetRecovery(operation, { now = Date.now, sleep = delay
 function createAPIBudget(reserve = 100) {
   let requests = 0;
   let latest = {};
+  let quotaStop;
   const budget = {
+    get quotaStop() {
+      return quotaStop;
+    },
     observe(response, cause = undefined) {
       requests++;
       latest = safeResponseHeaders(response.headers);
@@ -114,6 +118,7 @@ function createAPIBudget(reserve = 100) {
         if (reserveStopped) RESERVE_STOPS.add(error);
         const diagnostic = getGitHubAPIDiagnostic(error);
         if (diagnostic) error.message += `: ${diagnostic.message}`;
+        quotaStop = error;
         throw error;
       }
     },
