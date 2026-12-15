@@ -107,7 +107,7 @@ func TestResolveFrontmatterSkillRefs_WarnsWhenNoRefSpecified(t *testing.T) {
 	assert.Equal(t, "githubnext/skills@", data.Slices.Skills.References[0].Skill)
 	assert.Contains(t, output, "has no ref pinned")
 	assert.Contains(t, output, "warning")
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }
 
 func TestResolveFrontmatterSkillRefs_LeavesLocalPathUnchanged(t *testing.T) {
@@ -141,5 +141,5 @@ func TestResolveFrontmatterSkillRefs_WarnsAndKeepsUnpinnedRefOnResolutionFailure
 
 	assert.Equal(t, "githubnext/does-not-exist@no-such-ref", data.Slices.Skills.References[0].Skill)
 	assert.Contains(t, output, "failed to resolve ref")
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }

@@ -408,7 +408,7 @@ func (c *Compiler) buildMainJobEnv(data *WorkflowData) map[string]string { //nol
 // permissions from gh CLI commands found in all agent job step sections.
 func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (*Permissions, error) {
 	permissions := data.Permissions.forJob()
-	needsCheckout := (c.actionMode.IsDev() || c.actionMode.IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0
+	needsCheckout := (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0
 	if needsCheckout || (data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled()) {
 		if level, exists := permissions.Get(PermissionContents); !exists || level == PermissionNone {
 			permissions.Set(PermissionContents, PermissionRead)

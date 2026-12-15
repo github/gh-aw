@@ -612,8 +612,7 @@ updates:
 }
 
 func TestReconcileManagedDependabotIgnores_UsesCustomActionsRepoWildcard(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetActionsRepo("owner/repo")
+	compiler := NewFileCompiler(CompilerOptions{ActionsRepo: "owner/repo"})
 	tempDir := testutil.TempDir(t, "test-*")
 	dependabotPath := filepath.Join(tempDir, "dependabot.yml")
 
@@ -763,8 +762,7 @@ func TestGenerateDependabotManifests_WithDependencies(t *testing.T) {
 }
 
 func TestGenerateDependabotManifests_StrictMode(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetStrictMode(true)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 	tempDir := testutil.TempDir(t, "test-*")
 	workflowDir := filepath.Join(tempDir, ".github", "workflows")
 	os.MkdirAll(workflowDir, 0755)

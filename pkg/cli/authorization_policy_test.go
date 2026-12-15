@@ -89,10 +89,7 @@ func writeAuthorizationTestFile(t *testing.T, path, content string) {
 
 func compileAuthorizationTestSource(t *testing.T, file string) {
 	t.Helper()
-	compiler := workflow.NewCompiler()
-	compiler.SetQuiet(true)
-	compiler.SetApprove(true)
-	compiler.SetReadOnly(true)
+	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{Quiet: true, Approve: true, ReadOnly: true})
 	require.NoError(t, compiler.CompileWorkflow(file))
 }
 

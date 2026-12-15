@@ -528,7 +528,7 @@ func (c *Compiler) resolveMarkdownArtifacts(
 	}
 	mainWorkflowMarkdown := markdownContent
 	promptMarkdown := ""
-	if c.inlinePrompt || inlinedImports {
+	if c.usesInlinePrompt() || inlinedImports {
 		var promptIncludedFiles []string
 		promptMarkdown, promptIncludedFiles, err = parser.ExpandIncludesWithManifest(result.Markdown, markdownDir, false, c.getSharedImportCache())
 		if err != nil {

@@ -219,7 +219,7 @@ func (c *Compiler) buildCustomJobAWFInstallSteps(jobName string, data *WorkflowD
 	var lines []string
 	if includeSetup {
 		setupActionRef := c.resolveActionReference("./actions/setup", data)
-		if setupActionRef == "" && !c.actionMode.IsScript() {
+		if setupActionRef == "" && !c.GetActionMode().IsScript() {
 			return nil, fmt.Errorf("jobs.%s: sandboxed run steps require the setup action but no action ref was found", jobName)
 		}
 		lines = append(lines, c.generateCheckoutActionsFolder(data)...)

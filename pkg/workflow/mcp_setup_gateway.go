@@ -59,7 +59,7 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 	}
 	ensureDefaultMCPGatewayConfig(workflowData)
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows)
-	if err := writeGatewayBootstrap(yaml, workflowData.engineSettings(), workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
+	if err := writeGatewayBootstrap(yaml, pins.settings(workflowData), workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
 		return err
 	}
 	return renderEngineMCPConfigWithPins(engine, yaml, tools, mcpTools, workflowData, pins)
@@ -463,7 +463,7 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	workflowData := opts.workflowData
 	run := opts.run
 	if run == nil {
-		run = workflowData.engineSettings()
+		run = opts.actionPins.settings(workflowData)
 	}
 	gatewayConfig := opts.gatewayConfig
 	mcpEnvVars := opts.mcpEnvVars

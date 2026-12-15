@@ -162,9 +162,9 @@ func buildMCPRendererFactory(workflowData *WorkflowData, format string, includeC
 			InlineArgs:                 inlineArgs,
 			Format:                     format,
 			IsLast:                     isLast,
-			ActionMode:                 GetActionModeFromWorkflowData(workflowData),
+			ActionMode:                 pins.actionMode,
 			WriteSinkGuardPolicies:     deriveWriteSinkGuardPolicyFromWorkflow(workflowData),
-			ContainerPinMappings:       workflowData.getContainerPinMappings(),
+			ContainerPinMappings:       pins.containers,
 			actionPins:                 pins,
 		})
 	}

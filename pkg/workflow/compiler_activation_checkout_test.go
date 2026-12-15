@@ -96,7 +96,7 @@ safe-outputs:
 
 			compiler := NewCompiler(WithVersion("dev"))
 			// Use dev mode to use local action paths
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			// Compile the workflow
 			require.NoError(t, compiler.CompileWorkflow(testFile), "Failed to compile workflow")

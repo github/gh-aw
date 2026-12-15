@@ -50,9 +50,9 @@ This is a test workflow for trial mode compilation.
 	t.Run("Normal Mode", func(t *testing.T) {
 		compiler := NewCompiler()
 		// Use dev mode to test with local action paths
-		compiler.SetActionMode(ActionModeDev)
-		compiler.SetTrialMode(false)     // Normal mode
-		compiler.SetSkipValidation(true) // Skip validation for test
+		compiler.actionMode = ActionModeDev
+		compiler.trialMode = false     // Normal mode
+		compiler.skipValidation = true // Skip validation for test
 
 		// Parse the workflow file to get WorkflowData
 		workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
@@ -109,9 +109,9 @@ This is a test workflow for trial mode compilation.
 	t.Run("Trial Mode", func(t *testing.T) {
 		compiler := NewCompiler()
 		// Use dev mode to test with local action paths
-		compiler.SetActionMode(ActionModeDev)
-		compiler.SetTrialMode(true)      // Trial mode
-		compiler.SetSkipValidation(true) // Skip validation for test
+		compiler.actionMode = ActionModeDev
+		compiler.trialMode = true      // Trial mode
+		compiler.skipValidation = true // Skip validation for test
 
 		// Parse the workflow file to get WorkflowData
 		workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
@@ -290,9 +290,9 @@ This is a test workflow for trial mode compilation.
 
 			compiler := NewCompiler()
 			// Use dev mode to test with local action paths
-			compiler.SetActionMode(ActionModeDev)
-			compiler.SetTrialMode(true)      // Trial mode
-			compiler.SetSkipValidation(true) // Skip validation for test
+			compiler.actionMode = ActionModeDev
+			compiler.trialMode = true      // Trial mode
+			compiler.skipValidation = true // Skip validation for test
 
 			// Parse the workflow file to get WorkflowData
 			workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
@@ -331,7 +331,7 @@ This is a test workflow for trial mode compilation.
 func TestTrialModeSetterAndGetter(t *testing.T) {
 	compiler := NewCompiler()
 	// Use dev mode to test with local action paths
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	// Test default value
 	if compiler.trialMode {
@@ -339,13 +339,13 @@ func TestTrialModeSetterAndGetter(t *testing.T) {
 	}
 
 	// Test setting trial mode to true
-	compiler.SetTrialMode(true)
+	compiler.trialMode = true
 	if !compiler.trialMode {
 		t.Error("Expected trialMode to be true after setting")
 	}
 
 	// Test setting trial mode to false
-	compiler.SetTrialMode(false)
+	compiler.trialMode = false
 	if compiler.trialMode {
 		t.Error("Expected trialMode to be false after setting to false")
 	}

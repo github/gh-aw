@@ -117,7 +117,7 @@ imports:
 		require.NoError(t, err)
 	})
 	assert.Contains(t, stderr, "models.allowed must be an array")
-	assert.Positive(t, compiler.GetWarningCount())
+	assert.Positive(t, compiler.BatchReport().WarningCount)
 }
 
 func TestParseFrontmatterConfig_IgnoresRetiredModelSections(t *testing.T) {

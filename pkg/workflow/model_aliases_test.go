@@ -447,7 +447,7 @@ func TestMainWorkflowModelAliasesMerged(t *testing.T) {
 	lock, compiler := compileModelAliasWorkflow(t, "engine: codex\nmodel: copilot/luna\nmodels:\n  luna: [\"copilot/gpt-5.6*\"]\n  allowed: [\"copilot/*\"]\n")
 	assert.Contains(t, lock, `\"luna\":[\"copilot/gpt-5.6*\"]`, "workflow-defined alias should be merged into the AWF config")
 	assert.NotContains(t, lock, `\"allowed\":[`, "reserved models keys must not become aliases")
-	assert.Zero(t, compiler.GetWarningCount(), "Codex resolves aliases at runtime, so no compatibility warning is expected")
+	assert.Zero(t, compiler.BatchReport().WarningCount, "Codex resolves aliases at runtime, so no compatibility warning is expected")
 
 	decoded := modelpolicy.Decode(modelPolicySection(map[string]any{"models": map[string]any{
 		"luna":                       []any{"copilot/gpt-5.6*"},

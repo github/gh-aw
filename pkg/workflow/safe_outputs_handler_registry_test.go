@@ -188,7 +188,7 @@ func TestPullRequestInitialCommitConfig(t *testing.T) {
 				t.Fatalf("parsed initial-commit = %q, want %q", config.CreatePullRequests.InitialCommit, mode)
 			}
 			runtimeConfig := map[string]any{}
-			addStandardHandlerConfigs(runtimeConfig, &WorkflowData{SafeOutputs: config})
+			addStandardHandlerConfigs(runtimeConfig, &WorkflowData{SafeOutputs: config}, nil)
 			handlerConfig, ok := runtimeConfig["create_pull_request"].(map[string]any)
 			if !ok {
 				t.Fatalf("runtime handler config has type %T, want map[string]any", runtimeConfig["create_pull_request"])

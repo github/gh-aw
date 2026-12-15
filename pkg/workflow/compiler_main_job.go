@@ -31,8 +31,8 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 	var steps []string
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
-		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.actionMode.IsScript())
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
+		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.GetActionMode().IsScript())
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		agentTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		agentParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
@@ -76,13 +76,13 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
 	}
 
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
 	cacheMode := ""
-	if !data.GHES && (data.DryRun || (IsDetectionJobEnabled(data.SafeOutputs) && !hasDependencyCaches)) {
+	if !c.ghesArtifactCompat && (data.DryRun || (IsDetectionJobEnabled(data.SafeOutputs) && !hasDependencyCaches)) {
 		// Restore-only actions alone do not restrict the job's scoped cache token.
 		// Dependency caches use the runner's trigger-scoped default instead:
 		// trusted events can save, while low-trust events retain read-only access.

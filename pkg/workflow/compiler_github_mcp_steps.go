@@ -104,7 +104,7 @@ func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder,
 	pinnedAction, err := c.getActionPinWithData(actionRepo, actionVersion, data)
 	if err != nil {
 		githubConfigLog.Printf("Failed to resolve %s@%s: %v", actionRepo, actionVersion, err)
-		if hasExactActionPinMapping(actionRepo, actionVersion, data) {
+		if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
 			return fmt.Errorf("failed to resolve mapped action %s@%s: %w", actionRepo, actionVersion, err)
 		} else {
 			// In strict mode, this error would have been returned by getActionPinWithData.
@@ -112,7 +112,7 @@ func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder,
 			pinnedAction = fmt.Sprintf("%s@%s", actionRepo, actionVersion)
 		}
 	}
-	if pinnedAction == "" && hasExactActionPinMapping(actionRepo, actionVersion, data) {
+	if pinnedAction == "" && c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
 		return fmt.Errorf("failed to resolve mapped action %s@%s: target has no available pin", actionRepo, actionVersion)
 	}
 
@@ -120,7 +120,7 @@ func (c *Compiler) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder,
 
 	// Generate the step using the determine_automatic_lockdown.cjs action
 	stepName := "      - name: Determine automatic lockdown mode for GitHub MCP Server"
-	if hasExactActionPinMapping(actionRepo, actionVersion, data) {
+	if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
 		stepName += exactPinMappingMarker
 	}
 	yaml.WriteString(stepName + "\n")

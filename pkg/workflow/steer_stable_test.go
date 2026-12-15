@@ -61,8 +61,7 @@ safe-outputs:
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err := compiler.CompileWorkflow(testFile)
 
 			w.Close()
@@ -80,8 +79,8 @@ safe-outputs:
 			if strings.Contains(stderrOutput, experimentalWarning) {
 				t.Errorf("did not expect warning %q, but got stderr:\n%s", experimentalWarning, stderrOutput)
 			}
-			if compiler.GetExperimentalWarningCount() != 0 {
-				t.Errorf("expected no experimental warnings but got %d", compiler.GetExperimentalWarningCount())
+			if compiler.BatchReport().ExperimentalWarnings != 0 {
+				t.Errorf("expected no experimental warnings but got %d", compiler.BatchReport().ExperimentalWarnings)
 			}
 		})
 	}

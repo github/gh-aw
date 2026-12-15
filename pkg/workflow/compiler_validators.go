@@ -202,7 +202,7 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 					return formatCompilerError(markdownPath, "error", fmt.Sprintf("invalid action-mode feature flag '%s'. Must be 'dev', 'release', or 'script'", actionModeStr), nil)
 				}
 				workflowLog.Printf("Overriding action mode from feature flag: %s", mode)
-				c.SetActionMode(mode)
+				c.actionModeOverride = mode
 			}
 		}
 	}
@@ -384,7 +384,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 	// turns the same validation result into either an error or a warning.
 	workflowLog.Printf("Validating safe-outputs steps for shell expansion patterns")
 	if err := validateSafeOutputsStepsShellExpansion(workflowData.SafeOutputs); err != nil {
-		if c.strictMode {
+		if c.effectiveStrictMode() {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", err.Error()))
@@ -888,7 +888,7 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := c.getThreatDetectionEngineID(workflowData)
-		detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorPinNotices())
+		detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorSetupPins())
 		detectionData.Model = inheritedDetectionModel(workflowData, engineID)
 		if workflowData.SafeOutputs.ThreatDetection.Model != "" {
 			detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model
@@ -1050,7 +1050,7 @@ func (c *Compiler) validateThreatDetectionOpenAIWIFEngineAuth(workflowData *Work
 		return nil
 	}
 	engineID := c.getThreatDetectionEngineID(workflowData)
-	detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorPinNotices())
+	detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorSetupPins())
 	detectionData.Model = inheritedDetectionModel(workflowData, engineID)
 	if workflowData.SafeOutputs.ThreatDetection.Model != "" {
 		detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model

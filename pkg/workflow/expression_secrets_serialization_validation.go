@@ -181,7 +181,7 @@ func (c *Compiler) validateSecretsSerializationExpressions(workflowData *Workflo
 	effectiveStrict := c.workflowStrict(workflowData)
 	expressionSecretsSerializationLog.Printf(
 		"Validating secrets serialization expressions (strictMode=%t, effectiveStrictMode=%t)",
-		c.strictMode,
+		c.effectiveStrictMode(),
 		effectiveStrict,
 	)
 

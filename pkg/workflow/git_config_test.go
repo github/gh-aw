@@ -39,7 +39,6 @@ This is a test workflow to verify git configuration is included.
 
 	// Compile the workflow
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	if err != nil {
@@ -88,7 +87,6 @@ This is a test workflow to verify git credentials cleaner is included.
 
 	// Compile the workflow
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	if err != nil {
@@ -213,7 +211,6 @@ This workflow uses API tools only and does not need the repository to be checked
 	}
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	if err != nil {
@@ -398,7 +395,6 @@ checkout:
 	}
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	if err != nil {

@@ -37,7 +37,7 @@
 //
 // # Strict Mode
 //
-// When the Compiler is running in strict mode (c.strictMode == true), missing
+// When the Compiler is running in strict mode (c.effectiveStrictMode() == true), missing
 // permissions for GitHub MCP toolsets are promoted to hard errors, except when all
 // enabled toolsets are default-only toolsets (which are downgraded back to warnings
 // to avoid blocking legacy workflows that relied on automatic permission injection).
@@ -133,11 +133,11 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 
 			if validationResult.HasValidationIssues {
 				// Format the validation message
-				message := FormatValidationMessage(validationResult, c.strictMode)
+				message := FormatValidationMessage(validationResult, c.effectiveStrictMode())
 
 				if len(validationResult.MissingPermissions) > 0 {
-					downgradeToWarning := c.strictMode && shouldDowngradeDefaultToolsetPermissionError(workflowData.Tools.GitHub)
-					if c.strictMode && !downgradeToWarning {
+					downgradeToWarning := c.effectiveStrictMode() && shouldDowngradeDefaultToolsetPermissionError(workflowData.Tools.GitHub)
+					if c.effectiveStrictMode() && !downgradeToWarning {
 						// In strict mode, missing permissions are errors
 						return nil, formatCompilerError(markdownPath, "error", message, nil)
 					}

@@ -41,7 +41,7 @@ func serviceNowImportCompiler(t *testing.T, with, selection string) (*Compiler, 
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-gdc0f368c6c"
 	return compiler, path
 }
@@ -126,7 +126,7 @@ func TestServiceNowMarkdownDocumentation(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-gdc0f368c6c"
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)

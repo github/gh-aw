@@ -21,7 +21,7 @@ func TestLedgerMutationSafeOutputConfig(t *testing.T) {
 	configJSON, err := generateSafeOutputsConfig(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
 		Slices:      FeatureSlices{Memory: memory.Config{Repo: withLedger}},
-	})
+	}, nil)
 	require.NoError(t, err)
 	var config map[string]any
 	require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
@@ -30,7 +30,7 @@ func TestLedgerMutationSafeOutputConfig(t *testing.T) {
 	configJSON, err = generateSafeOutputsConfig(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
 		Slices:      FeatureSlices{Memory: memory.Config{Repo: withoutLedger}},
-	})
+	}, nil)
 	require.NoError(t, err)
 	config = map[string]any{}
 	if configJSON != "" {
@@ -95,7 +95,7 @@ func TestLedgerOnlyEnablesAuditWithoutIssueCreation(t *testing.T) {
 	assert.NotNil(t, data.SafeOutputs.NoOp)
 	assert.True(t, HasSafeOutputsEnabled(data.SafeOutputs))
 	assert.NotNil(t, data.SafeOutputs.ThreatDetection)
-	config, err := generateSafeOutputsConfigIfEnabled(data)
+	config, err := generateSafeOutputsConfigIfEnabled(data, nil)
 	require.NoError(t, err)
 	assert.Contains(t, config, "ledger_mutation")
 }

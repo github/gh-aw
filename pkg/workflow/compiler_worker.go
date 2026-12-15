@@ -41,16 +41,8 @@ func (c *Compiler) CloneForWorker() *Compiler {
 		cache.SetLocalOnlyRoot(w.gitRoot)
 	}
 
-	w.ResetWarningCount()
-	w.diagnostics = nil
-	w.scheduleWarnings = nil
-	w.safeUpdateWarnings = nil
-	w.copilotTipNeeded = false
-	w.defaultRoutingCount = 0
-	w.featureUsage = make(map[string]int)
+	w.batchState = newBatchState()
 	w.actionPinWarnings = make(map[string]bool)
-	w.engineReleaseWarnings = nil
-	w.tipsShown = make(map[string]bool)
 	return &w
 }
 

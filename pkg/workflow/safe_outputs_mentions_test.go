@@ -342,7 +342,7 @@ func TestGenerateSafeOutputsConfig_WithMentions(t *testing.T) {
 				},
 			}
 
-			configJSON, err := generateSafeOutputsConfig(data)
+			configJSON, err := generateSafeOutputsConfig(data, nil)
 			require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 			var parsed map[string]any
 			err = json.Unmarshal([]byte(configJSON), &parsed)

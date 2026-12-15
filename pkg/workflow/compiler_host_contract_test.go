@@ -96,17 +96,17 @@ Run the task.
 	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
 	_, err = compileContractHost(c, "string", "bad.md", bad+strings.Repeat("x", MaxExpressionSize+1))
 	require.ErrorContains(t, err, "expression size validation failed")
-	before := len(c.GetDiagnostics())
+	before := len(c.BatchReport().Diagnostics)
 	got, err := c.CompileToYAML(data, "valid.md")
 	require.NoError(t, err)
 	fresh := newHostContractCompiler(t, "string", "valid.md")
 	parsed, err := fresh.ParseWorkflowString(source, "valid.md")
 	require.NoError(t, err)
-	start := len(fresh.GetDiagnostics())
+	start := len(fresh.BatchReport().Diagnostics)
 	want, err := fresh.CompileToYAML(parsed, "valid.md")
 	require.NoError(t, err)
 	require.Equal(t, want, got)
-	require.Equal(t, fresh.GetDiagnostics()[start:], c.GetDiagnostics()[before:])
+	require.Equal(t, fresh.BatchReport().Diagnostics[start:], c.BatchReport().Diagnostics[before:])
 	again, err := c.CompileToYAML(data, "valid.md")
 	require.NoError(t, err)
 	require.Equal(t, want, again, "custom job step numbering must restart after the parsed agent steps")
@@ -203,8 +203,9 @@ Summarize changes.
 	host := newHostContractCompiler(t, "string", "example.md", WithDiagnosticSink(&sink))
 	require.Empty(t, compile(host))
 	require.Equal(t, want, sink.String())
-	require.Equal(t, cli.GetWarningCount(), host.GetWarningCount())
-	require.Equal(t, cli.GetDiagnostics(), host.GetDiagnostics())
+	wantReport, gotReport := cli.BatchReport(), host.BatchReport()
+	require.Equal(t, wantReport.WarningCount, gotReport.WarningCount)
+	require.Equal(t, wantReport.Diagnostics, gotReport.Diagnostics)
 }
 
 func TestCompilerHostInvalidOutput(t *testing.T) {
@@ -265,7 +266,7 @@ func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, sour
 		output, err = compileContractHost(c, host, path, source)
 	})
 	fmt.Fprintf(baseline, "stderr: %q\n", filepath.ToSlash(stderr))
-	for _, d := range c.GetDiagnostics() {
+	for _, d := range c.BatchReport().Diagnostics {
 		fmt.Fprintf(baseline, "diagnostic: %s %s %q\n", filepath.ToSlash(d.Path), d.Level, d.Message)
 	}
 	if name == "invalid" {
@@ -299,13 +300,13 @@ func newHostContractCompiler(t *testing.T, host, path string, options ...Compile
 		c = NewAuthorizationVerificationCompiler(".")
 	} else {
 		c = NewCompiler(append(options, WithWorkflowIdentifier(filepath.ToSlash(path)))...)
-		c.SetNoEmit(host == "no-emit")
+		c.noEmit = host == "no-emit"
 		c.gitRoot = "."
 		c.GetSharedActionResolver().offline = true
 		c.getSharedImportCache().SetLocalOnlyRoot(".")
-		c.SetPriorManifests(map[string]*GHAWManifest{
+		c.priorManifests = map[string]*GHAWManifest{
 			stringutil.MarkdownToLockFile(path): {Version: currentGHAWManifestVersion},
-		})
+		}
 	}
 	c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 	c.engineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}

@@ -79,7 +79,7 @@ func compileContinuation(t *testing.T, dir, name, source string) (continuationCo
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
 	compiler.gitRoot = filepath.Dir(filepath.Dir(dir))
-	compiler.SetApprove(true)
+	compiler.approve = true
 	if err := compiler.CompileWorkflow(path); err != nil {
 		return continuationCompiled{}, err
 	}

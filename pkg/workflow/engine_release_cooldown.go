@@ -58,7 +58,7 @@ func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPa
 		if ResolveEngineID(data) == id {
 			def = data.engineDefinition
 		}
-		if err := c.validateReleaseCooldown(bundledDetectorConfig(data, id), def, markdownPath, data.stringSource); err != nil {
+		if err := c.validateReleaseCooldown(bundledDetectorConfig(data, id), def, markdownPath, c.stringInput || c.stringRun); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
@@ -133,7 +133,7 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if data == nil {
 		return nil
 	}
-	return c.validateReleaseCooldown(data.EngineConfig, data.engineDefinition, markdownPath, data.stringSource)
+	return c.validateReleaseCooldown(data.EngineConfig, data.engineDefinition, markdownPath, c.stringInput || c.stringRun)
 }
 
 func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefinition, markdownPath string, offline bool) error {
@@ -265,11 +265,6 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 		c.IncrementWarningCount()
 		c.engineReleaseMetadataWarnings++
 	}
-}
-
-// EngineReleaseMetadataWarningCount counts unverified release ages, not known cooldown violations.
-func (c *Compiler) EngineReleaseMetadataWarningCount() int {
-	return c.engineReleaseMetadataWarnings
 }
 
 func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string) (time.Time, error) {

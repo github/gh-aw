@@ -46,7 +46,7 @@ func hasNetworkRestrictions(networkPermissions *NetworkPermissions) bool {
 // checkNetworkSupport validates that the selected engine supports network restrictions
 // when network restrictions are defined in the workflow
 func (c *Compiler) checkNetworkSupport(engine CodingAgentEngine, networkPermissions *NetworkPermissions) error {
-	engineFirewallSupportLog.Printf("Checking network support: engine=%s, strict_mode=%t", engine.GetID(), c.strictMode)
+	engineFirewallSupportLog.Printf("Checking network support: engine=%s, strict_mode=%t", engine.GetID(), c.effectiveStrictMode())
 
 	// First, check for explicit firewall disable
 	if err := c.checkFirewallDisable(networkPermissions); err != nil {
@@ -80,7 +80,7 @@ func (c *Compiler) checkFirewallDisable(networkPermissions *NetworkPermissions) 
 		if hasRestrictions {
 			message := "Firewall is disabled but network restrictions are specified (network.allowed). Network may not be properly sandboxed."
 
-			if c.strictMode {
+			if c.effectiveStrictMode() {
 				// In strict mode, this is an error
 				return errors.New("strict mode: cannot disable firewall when network restrictions (network.allowed) are set")
 			}

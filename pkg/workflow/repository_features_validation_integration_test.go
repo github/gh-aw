@@ -154,7 +154,7 @@ Test workflow for discussions validation.
 
 	// Try to compile the workflow
 	compiler := NewCompiler()
-	compiler.SetNoEmit(true) // Don't write lock file
+	compiler.noEmit = true // Don't write lock file
 
 	err = compiler.CompileWorkflow(workflowPath)
 

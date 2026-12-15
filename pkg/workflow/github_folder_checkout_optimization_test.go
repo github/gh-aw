@@ -112,7 +112,7 @@ This workflow uses runtime imports: {{runtime-import:shared/example.md}}
 
 			// Compile workflow
 			compiler := NewCompiler()
-			compiler.SetActionMode(ActionModeDev) // Use dev mode with local action paths
+			compiler.actionMode = ActionModeDev // Use dev mode with local action paths
 			err = compiler.CompileWorkflow(workflowPath)
 			require.NoError(t, err, "Failed to compile workflow")
 

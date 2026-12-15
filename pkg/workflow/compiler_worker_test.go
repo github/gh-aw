@@ -78,15 +78,18 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			require.NotSame(t, parent.jobManager, worker.jobManager)
 			require.NotSame(t, parent.stepOrderTracker, worker.stepOrderTracker)
 			require.NotSame(t, parent.artifactManager, worker.artifactManager)
-		case "importCache", "priorManifests", "actionPinWarnings", "tipsShown", "featureUsage",
+		case "importCache", "priorManifests", "actionPinWarnings",
 			"permissionWarningShown", "allowedDomainsCache", "worker":
 			require.False(t, b.IsNil(), "missing private state %s", name)
 			require.NotEqual(t, a.Pointer(), b.Pointer(), "shared mutable state %s", name)
-		case "markdownPath", "fileTracker", "warningCount", "experimentalWarnings", "lowSeverityWarnings",
-			"workflowIdentifier", "scheduleWarnings", "safeUpdateWarnings",
-			"copilotTipNeeded", "defaultRoutingCount",
-			"engineReleaseWarnings", "engineReleaseDetails", "diagnostics", "workflowReads",
-			"engineReleaseMetadataWarnings":
+		case "repositoryPins":
+			require.Equal(t, parent.repositoryPins, worker.repositoryPins)
+		case "batchState":
+			require.Equal(t, newBatchState(), worker.batchState)
+			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
+		case "stringInput":
+			require.True(t, a.Equal(b))
+		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
 			t.Errorf("classify Compiler.%s as copied, synchronized or isolated", name)
@@ -149,7 +152,7 @@ Run the task.
 		}
 		c := newHostContractCompiler(t, "file", paths[0], options...)
 		c.SetRepositorySlug("")
-		c.SetBatchMode(true)
+		c.batchMode = true
 		return c
 	}
 	compile := func(c *Compiler, path string) error {
@@ -161,8 +164,9 @@ Run the task.
 		c.addScheduleWarning(path)
 		c.featureUsage["example"]++
 		c.IncrementExperimentalWarningCount()
-		data := &WorkflowData{ActionPinPrefixes: map[string]string{"example/": "mirror/"}}
+		data := &WorkflowData{}
 		pins := c.pinServices()
+		pins.prefixes = map[string]string{"example/": "mirror/"}
 		warnIfOutdatedActionVersionWithPins("example/action", "v1", "v2", data, pins)
 		actionpins.ApplyResolvedActionPinPrefix("example/action", "example/action@sha", pins.pinContext(data))
 		return c.CompileWorkflow(path)
@@ -195,7 +199,7 @@ Run the task.
 	require.Empty(t, before)
 	require.Empty(t, captured.String())
 	require.Empty(t, pinWarnings)
-	require.Zero(t, parent.GetWarningCount())
+	require.Zero(t, parent.BatchReport().WarningCount)
 	for _, path := range paths {
 		require.NoFileExists(t, stringutil.MarkdownToLockFile(path))
 	}
@@ -216,20 +220,20 @@ Run the task.
 	}
 	require.True(t, pinWarnings["prefix:example/action"])
 	require.True(t, pinWarnings["outdated:example/action@v1"])
-	require.Len(t, parent.GetSafeUpdateWarnings(), 2)
-	require.Contains(t, parent.GetSafeUpdateWarnings()[0], "A_TOKEN")
-	require.Contains(t, parent.GetSafeUpdateWarnings()[1], "B_TOKEN")
-	require.Equal(t, serial.GetSafeUpdateWarnings(), parent.GetSafeUpdateWarnings())
-	require.Equal(t, serial.GetWarningCount(), parent.GetWarningCount())
-	require.Equal(t, serial.GetExperimentalWarningCount(), parent.GetExperimentalWarningCount())
-	require.Equal(t, serial.GetLowSeverityWarningCount(), parent.GetLowSeverityWarningCount())
-	require.Equal(t, serial.GetExperimentalFeatureUsage(), parent.GetExperimentalFeatureUsage())
-	require.Equal(t, serial.GetScheduleWarnings(), parent.GetScheduleWarnings())
-	require.Equal(t, serial.CopilotRequestsTipNeeded(), parent.CopilotRequestsTipNeeded())
-	require.Equal(t, serial.DefaultModelRoutingWorkflowCount(), parent.DefaultModelRoutingWorkflowCount())
-	require.Equal(t, serial.GetDiagnostics(), parent.GetDiagnostics())
-	require.Equal(t, serial.GetEngineReleaseMetadataWarnings(), parent.GetEngineReleaseMetadataWarnings())
-	require.Equal(t, 1, parent.EngineReleaseMetadataWarningCount())
+	require.Len(t, parent.BatchReport().SafeUpdateWarnings, 2)
+	require.Contains(t, parent.BatchReport().SafeUpdateWarnings[0], "A_TOKEN")
+	require.Contains(t, parent.BatchReport().SafeUpdateWarnings[1], "B_TOKEN")
+	require.Equal(t, serial.BatchReport().SafeUpdateWarnings, parent.BatchReport().SafeUpdateWarnings)
+	require.Equal(t, serial.BatchReport().WarningCount, parent.BatchReport().WarningCount)
+	require.Equal(t, serial.BatchReport().ExperimentalWarnings, parent.BatchReport().ExperimentalWarnings)
+	require.Equal(t, serial.BatchReport().LowSeverityWarnings, parent.BatchReport().LowSeverityWarnings)
+	require.Equal(t, serial.BatchReport().FeatureUsage, parent.BatchReport().FeatureUsage)
+	require.Equal(t, serial.BatchReport().ScheduleWarnings, parent.BatchReport().ScheduleWarnings)
+	require.Equal(t, serial.BatchReport().CopilotTipNeeded, parent.BatchReport().CopilotTipNeeded)
+	require.Equal(t, serial.BatchReport().DefaultRoutingCount, parent.BatchReport().DefaultRoutingCount)
+	require.Equal(t, serial.BatchReport().Diagnostics, parent.BatchReport().Diagnostics)
+	require.Equal(t, serial.BatchReport().EngineReleaseDetails, parent.BatchReport().EngineReleaseDetails)
+	require.Equal(t, 1, parent.BatchReport().EngineReleaseMetadataWarnings)
 	parent.FinishWorkerBatch()
 	require.NotContains(t, parent.priorManifests, "discard.lock.yml")
 	captured.Reset()
@@ -269,7 +273,7 @@ func TestCompilerWorkerPermissionWarningReplay(t *testing.T) {
 		require.NoError(t, worker.CompileWorkflow("test.md"))
 		_, err := parent.MergeBatchState(worker.WorkerOutcome())
 		require.NoError(t, err)
-		require.Positive(t, worker.GetWarningCount())
+		require.Positive(t, worker.BatchReport().WarningCount)
 	}
 	require.NoError(t, parent.CompileWorkflow("test.md"))
 	require.Equal(t, 1, strings.Count(output.String(), "Reduce the required toolsets"), output.String())
@@ -278,10 +282,10 @@ func TestCompilerWorkerPermissionWarningReplay(t *testing.T) {
 func TestCompilerWorkerAdvisoryFailure(t *testing.T) {
 	parent := NewCompiler()
 	calls := 0
-	parent.SetActionAdvisoryChecker(NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
+	parent.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
 		calls++
 		return nil, errors.New("offline")
-	}))
+	})
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
 	first, second := parent.CloneForWorker(), parent.CloneForWorker()
@@ -325,7 +329,7 @@ func TestCompilerWorkerSnapshotDependencies(t *testing.T) {
 func TestCompilerWorkerFailureReplay(t *testing.T) {
 	t.Chdir(t.TempDir())
 	parent := newHostContractCompiler(t, "file", "caller.md")
-	parent.SetBatchMode(true)
+	parent.batchMode = true
 	parent.PrepareWorkerBatch()
 	writeWorkflowFile(t, ".", "caller.md", "---\non: workflow_dispatch\nsafe-outputs:\n  call-workflow:\n    workflows: [absent]\n---\nRun.\n")
 	w := parent.CloneForWorker()
@@ -347,7 +351,7 @@ func TestCompilerWorkerFailureReplay(t *testing.T) {
 	body := strings.Repeat("x", MaxExpressionSize+1)
 	writeWorkflowFile(t, ".", "bad.md", "---\non: workflow_dispatch\nengine: copilot\nstrict: false\ninlined-imports: true\n---\n# Oversized\n\n"+body+"\n")
 	for _, noEmit := range []bool{true, false} {
-		parent.SetNoEmit(noEmit)
+		parent.noEmit = noEmit
 		w := parent.CloneForWorker()
 		before := testutil.CaptureStderr(t, func() {
 			require.ErrorContains(t, w.CompileWorkflow("bad.md"), "expression size validation failed")
@@ -401,12 +405,13 @@ func TestCompilerWorkerGatewayPinNotices(t *testing.T) {
 	const github = "ghcr.io/github/github-mcp-server:v1.0.0"
 	const custom = "example.com/custom:v1"
 	mirror := "registry.example.com/server@sha256:" + strings.Repeat("a", 64)
-	data := &WorkflowData{ContainerPinMappings: map[string]string{github: mirror, custom: mirror}}
+	data := &WorkflowData{}
 	parent := NewCompiler()
 	parent.PrepareWorkerBatch()
 	render := func(c *Compiler) {
 		pins := c.pinServices()
 		var output strings.Builder
+		pins.containers = map[string]string{github: mirror, custom: mirror}
 		r := buildMCPRendererFactory(data, "json", false, false, pins)(true)
 		r.RenderGitHubMCP(&output, map[string]any{"type": "local", "version": "v1.0.0"}, data)
 		require.NoError(t, renderCustomMCPConfigWrapperWithContext(&output, "custom", map[string]any{"container": custom}, true, data, pins))
@@ -447,8 +452,8 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Version: "v0.1.0"},
 				}},
-				ContainerPinMappings: map[string]string{source: target},
 			}
+			w.repositoryPins.containers = map[string]string{source: target}
 			require.NoError(t, w.validateBYOKProviderHostAllowlist(data, "test.md"))
 			require.NoError(t, w.validateWIFEngineAuth(data))
 			job, err := w.buildDetectionJob(data)
@@ -470,8 +475,7 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 
 func TestCompilerWorkerLockChange(t *testing.T) {
 	t.Chdir(t.TempDir())
-	parent := NewCompiler()
-	parent.SetQuiet(true)
+	parent := NewFileCompiler(CompilerOptions{Quiet: true})
 	parent.PrepareWorkerBatch()
 	writeWorkflowFile(t, ".", "a.lock.yml", "GH_AW_NAME_0123456789abcdef_EOF")
 	w := parent.CloneForWorker()

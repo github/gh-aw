@@ -50,7 +50,7 @@ Agent instructions.
 				fullPath:   importedAgentPath,
 				importPath: ".github/agents/imported.md",
 				inputs:     test.inputs,
-			}, state)
+			}, state, nil)
 			require.NoError(t, err)
 			require.True(t, handled)
 			require.Equal(t, []SubAgentModel{{Name: "imported.md", Model: test.wantModel}}, state.acc.subAgentModels)

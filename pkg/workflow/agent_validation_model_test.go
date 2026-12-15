@@ -94,13 +94,13 @@ func TestValidateContextWindowSupport(t *testing.T) {
 	t.Run("missing context-window does not warn", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.validateContextWindowSupport(&EngineConfig{}, NewCodexEngine())
-		assert.Zero(t, compiler.GetWarningCount())
+		assert.Zero(t, compiler.BatchReport().WarningCount)
 	})
 
 	t.Run("nil engine config does not warn", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.validateContextWindowSupport(nil, NewCodexEngine())
-		assert.Zero(t, compiler.GetWarningCount())
+		assert.Zero(t, compiler.BatchReport().WarningCount)
 	})
 
 	engineConfig := &EngineConfig{ContextWindow: 1000000}
@@ -108,7 +108,7 @@ func TestValidateContextWindowSupport(t *testing.T) {
 	t.Run("Pi supports context-window", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.validateContextWindowSupport(engineConfig, NewPiEngine())
-		assert.Zero(t, compiler.GetWarningCount())
+		assert.Zero(t, compiler.BatchReport().WarningCount)
 	})
 
 	for _, engine := range []CodingAgentEngine{
@@ -120,7 +120,7 @@ func TestValidateContextWindowSupport(t *testing.T) {
 		t.Run(engine.GetID()+" warns when context-window is unsupported", func(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.validateContextWindowSupport(engineConfig, engine)
-			assert.Equal(t, 1, compiler.GetWarningCount())
+			assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 		})
 	}
 }
@@ -142,7 +142,7 @@ Run the workflow.
 
 		compiler := NewCompiler(WithVersion("dev"))
 		require.NoError(t, compiler.CompileWorkflow(workflowPath))
-		return compiler.GetWarningCount()
+		return compiler.BatchReport().WarningCount
 	}
 
 	baseline := compileWithSharedEngine(t, "  id: codex\n")

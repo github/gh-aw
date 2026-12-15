@@ -12,12 +12,12 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
-func (state *importBFSState) extractImportFields(content []byte, item importQueueItem) error {
+func (state *importBFSState) extractImportFields(content []byte, item importQueueItem, cache *ImportCache) error {
 	acc := state.acc
 	parserLog.Printf("Extracting all import fields: path=%s, section=%s, inputs=%d, content_size=%d bytes", item.fullPath, item.sectionName, len(item.inputs), len(content))
 
 	// Phase 1: Parse, apply defaults, substitute inputs, validate frontmatter, and extract markdown.
-	origFm, imported, err := acc.prepareFrontmatter(content, item)
+	origFm, imported, err := acc.prepareFrontmatter(content, item, cache)
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func validateImportedRouting(fm map[string]any, fullPath string) error {
 // Returns: origFm (parsed from unsubstituted content, used for schema validation),
 // the prepared import (parsed from possibly-substituted content), and
 // any error that should abort processing for this import.
-func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueueItem) (map[string]any, ImportedFrontmatter, error) {
+func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueueItem, cache *ImportCache) (map[string]any, ImportedFrontmatter, error) {
 	origContent := RemoveConnectorDocumentation(string(content))
 	documentationRemoved := origContent != string(content)
 	origParsed, origParseErr := parseOriginalFrontmatter([]byte(origContent), item.fullPath, origContent)
@@ -126,7 +126,7 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 	imported := ImportedFrontmatter{Path: item.importPath}
 	referencesResolved := len(item.content) > 0 && !bytes.Equal(content, item.content)
 	if !wasSubstituted && !documentationRemoved && !referencesResolved {
-		relaxed, err := validateImportedFrontmatter(item.fullPath, origFm, origParseErr, acc.cache)
+		relaxed, err := validateImportedFrontmatter(item.fullPath, origFm, origParseErr, cache)
 		if err != nil {
 			return nil, ImportedFrontmatter{}, err
 		}

@@ -140,6 +140,14 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 	return resolver.ResolveLLMProvider(data), true
 }
 
+// Detector setup inherits container redirects without consulting the live pin
+// cache. Mapping notices still belong to the worker.
+func (c *Compiler) detectorSetupPins() actionPinServices {
+	pins := c.pinWarningServices()
+	pins.repositoryPins.containers = c.repositoryPins.containers
+	return pins
+}
+
 // Installation and provider validation need the detector's setup settings,
 // without execution-only mounts or runtime model fallback expressions.
 func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {

@@ -291,9 +291,9 @@ func TestValidateSecretsSerializationExpressions(t *testing.T) {
 			}
 
 			if tt.wantWarning {
-				assert.Equal(t, 1, compiler.GetWarningCount(), "expected exactly one warning")
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount, "expected exactly one warning")
 			} else {
-				assert.Equal(t, 0, compiler.GetWarningCount(), "expected no warnings")
+				assert.Equal(t, 0, compiler.BatchReport().WarningCount, "expected no warnings")
 			}
 		})
 	}
@@ -356,7 +356,7 @@ func TestValidateSecretsSerializationNonStrictViaValidateExpressions(t *testing.
 
 		err := compiler.validateExpressions(workflowData, "/tmp/test.md")
 		require.NoError(t, err, "non-strict toJSON(secrets) should warn but not error")
-		assert.Equal(t, 1, compiler.GetWarningCount(), "expected one warning")
+		assert.Equal(t, 1, compiler.BatchReport().WarningCount, "expected one warning")
 	})
 
 	t.Run("neutralization keeps other unsafe operands visible to allowlist", func(t *testing.T) {
@@ -372,6 +372,6 @@ func TestValidateSecretsSerializationNonStrictViaValidateExpressions(t *testing.
 		err := compiler.validateExpressions(workflowData, "/tmp/test.md")
 		require.Error(t, err, "dangerous constructor operand should still be rejected")
 		require.ErrorContains(t, err, "constructor")
-		assert.Equal(t, 1, compiler.GetWarningCount(), "secrets serialization warning should still be emitted")
+		assert.Equal(t, 1, compiler.BatchReport().WarningCount, "secrets serialization warning should still be emitted")
 	})
 }

@@ -321,7 +321,7 @@ func TestWebhookExperimentalNotices(t *testing.T) {
 			if len(events) > 0 {
 				expected++
 			}
-			assert.Equal(t, expected, compiler.GetExperimentalWarningCount())
+			assert.Equal(t, expected, compiler.BatchReport().ExperimentalWarnings)
 			if expected > 0 {
 				assert.Contains(t, output.String(), "Using experimental feature: on.gateway-dispatch (approved webhook bridge required)")
 				assert.Contains(t, output.String(), "approved webhook bridge required")

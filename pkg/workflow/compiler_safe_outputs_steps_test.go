@@ -288,10 +288,10 @@ func TestBuildSharedPRCheckoutSteps(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			if tt.trialMode {
-				compiler.SetTrialMode(true)
+				compiler.trialMode = true
 			}
 			if tt.trialRepo != "" {
-				compiler.SetTrialLogicalRepoSlug(tt.trialRepo)
+				compiler.trialLogicalRepoSlug = tt.trialRepo
 			}
 
 			workflowData := &WorkflowData{

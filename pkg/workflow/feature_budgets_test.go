@@ -188,10 +188,7 @@ imports:
 Run dry-run with imported expression budget.
 `), 0o600))
 
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
-	compiler.SetDryRun(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 	require.NoError(t, compiler.CompileWorkflow(mainPath))
 
 	lock, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))

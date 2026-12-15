@@ -47,7 +47,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				require.NoError(t, err)
 				enabled := repo == "true" || (repo != "false" && workflow == "true")
 				require.Equal(t, enabled, data.Slices.RunGating.Admission)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 				output, err := compiler.compileToYAML(data, filepath.Join(root, "workflow.md"))
 				require.NoError(t, err)
 				var header strings.Builder
@@ -128,11 +128,11 @@ func TestAdmissionOutputGatingCompilesWithLint(t *testing.T) {
 					require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 					compiler := NewCompiler(WithLint(true))
 					compiler.gitRoot = dir
-					compiler.SetReadOnly(true)
-					compiler.SetSkipValidation(true)
-					compiler.SetDryRun(dryRun)
+					compiler.readOnly = true
+					compiler.skipValidation = true
+					compiler.dryRun = dryRun
 					require.NoError(t, compiler.compileWorkflow(path))
-					require.Zero(t, compiler.GetWarningCount())
+					require.Zero(t, compiler.BatchReport().WarningCount)
 					lock, err := os.ReadFile(filepath.Join(dir, "admission.lock.yml"))
 					require.NoError(t, err)
 					require.Equal(t, admission, strings.Contains(string(lock), "needs.activation.outputs.admission-"))

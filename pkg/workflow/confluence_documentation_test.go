@@ -81,8 +81,8 @@ func confluencePublicConsumer(t *testing.T, source string, local bool) (*Compile
 	compiler := NewCompiler(WithVersion("v0.0.0-1-gabcdef0"))
 	compiler.gitRoot = root
 	installConnectorTestSources(t, root)
-	compiler.SetActionMode(ActionModeDev)
-	compiler.SetStrictMode(true)
+	compiler.actionMode = ActionModeDev
+	compiler.strictMode = true
 	return compiler, path
 }
 

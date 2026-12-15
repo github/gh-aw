@@ -21,7 +21,7 @@ func TestGHESArtifactPinsIntegration(t *testing.T) {
 		{
 			name: "compile flag",
 			configure: func(_ *testing.T, compiler *Compiler, _ string) {
-				compiler.SetGHESCompat(true)
+				compiler.ghesCompatFromCLI = true
 			},
 		},
 		{

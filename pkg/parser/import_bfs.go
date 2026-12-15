@@ -36,7 +36,6 @@ func processImportsFromFrontmatterWithManifestAndSource(frontmatter map[string]a
 	}
 	parserLog.Printf("Found %d direct imports to process", len(importSpecs))
 	state := newImportBFSState()
-	state.acc.cache = cache
 	if err := seedInitialImportQueue(importSpecs, baseDir, cache, workflowFilePath, yamlContent, state); err != nil {
 		return nil, err
 	}
@@ -286,7 +285,7 @@ func processQueueItem(item importQueueItem, baseDir string, cache *ImportCache, 
 	state.processedOrder = append(state.processedOrder, item.fullPath)
 	state.importPaths[item.fullPath] = item.importPath
 	state.processedItems[item.fullPath] = item
-	handled, err := handleAgentImportItem(item, state)
+	handled, err := handleAgentImportItem(item, state, cache)
 	if handled || err != nil {
 		return err
 	}
@@ -297,7 +296,7 @@ func processQueueItem(item importQueueItem, baseDir string, cache *ImportCache, 
 	return handleStandardImportItem(item, baseDir, cache, workflowFilePath, yamlContent, state)
 }
 
-func handleAgentImportItem(item importQueueItem, state *importBFSState) (bool, error) {
+func handleAgentImportItem(item importQueueItem, state *importBFSState, cache *ImportCache) (bool, error) {
 	fullPathSlash := filepath.ToSlash(item.fullPath)
 	isAgentFile := strings.Contains(fullPathSlash, "/.github/agents/") && strings.HasSuffix(strings.ToLower(fullPathSlash), ".md")
 	if !isAgentFile {
@@ -331,7 +330,7 @@ func handleAgentImportItem(item importQueueItem, state *importBFSState) (bool, e
 		return true, nil
 	}
 	parserLog.Printf("Agent file has inputs - will be inlined instead of runtime-imported")
-	markdownContent, err := processIncludedFileWithVisited(item.fullPath, item.sectionName, false, state.visited, state.acc.cache)
+	markdownContent, err := processIncludedFileWithVisited(item.fullPath, item.sectionName, false, state.visited, cache)
 	if err != nil {
 		return true, fmt.Errorf("failed to process markdown from agent file '%s': %w", item.fullPath, err)
 	}
@@ -405,7 +404,7 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 		}
 		content = []byte("---\n" + string(literals) + "---\n" + original.Markdown)
 	}
-	if err := state.extractImportFields(content, item); err != nil {
+	if err := state.extractImportFields(content, item, cache); err != nil {
 		return err
 	}
 	idx := len(state.acc.frontmatters) - 1

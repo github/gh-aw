@@ -12,7 +12,7 @@
 //
 // # Basic Usage
 //
-//	compiler := workflow.NewCompiler(workflow.CompilerOptions{
+//	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{
 //		Verbose: true,
 //	})
 //	err := compiler.CompileWorkflow("path/to/workflow.md")

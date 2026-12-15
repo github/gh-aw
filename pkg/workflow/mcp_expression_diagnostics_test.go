@@ -133,7 +133,7 @@ func TestMCPCompatibilityDiagnosticsCompilerPaths(t *testing.T) {
 						require.NoError(t, compileErr)
 						assert.Contains(t, stderr, "mcp-servers.example.headers.X-Value")
 						assert.Equal(t, 1, strings.Count(stderr, "shell computations and parameter operators remain literal"))
-						assert.Positive(t, compiler.GetWarningCount())
+						assert.Positive(t, compiler.BatchReport().WarningCount)
 						assert.NotContains(t, stderr, "WORKSPACE_FALLBACK")
 					}
 				})

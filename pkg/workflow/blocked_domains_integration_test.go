@@ -50,7 +50,7 @@ Test workflow with blocked domains.
 
 		// Compile the workflow
 		compiler := NewCompiler(WithVersion("test-blocked-domains"))
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Failed to compile workflow: %v", err)
@@ -129,7 +129,7 @@ Test workflow with blocked ecosystem.
 
 		// Compile the workflow
 		compiler := NewCompiler(WithVersion("test-blocked-ecosystem"))
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Failed to compile workflow: %v", err)
@@ -199,7 +199,7 @@ Test workflow without blocked domains.
 
 		// Compile the workflow
 		compiler := NewCompiler(WithVersion("test-no-blocked"))
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Failed to compile workflow: %v", err)
@@ -264,7 +264,7 @@ Test Claude workflow with blocked domains.
 
 		// Compile the workflow
 		compiler := NewCompiler(WithVersion("test-claude-blocked"))
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Failed to compile workflow: %v", err)
@@ -327,7 +327,7 @@ Test Codex workflow with blocked domains.
 
 		// Compile the workflow
 		compiler := NewCompiler(WithVersion("test-codex-blocked"))
-		compiler.SetSkipValidation(true)
+		compiler.skipValidation = true
 
 		if err := compiler.CompileWorkflow(workflowPath); err != nil {
 			t.Fatalf("Failed to compile workflow: %v", err)

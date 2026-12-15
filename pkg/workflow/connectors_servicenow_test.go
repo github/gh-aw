@@ -26,7 +26,7 @@ func serviceNowCompilerFixture(t *testing.T, name string) (*Compiler, string, st
 	}
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-gabcdef0"
 	return compiler, path, string(content)
 }

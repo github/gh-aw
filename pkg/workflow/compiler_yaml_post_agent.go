@@ -366,7 +366,7 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 	// "Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under .../actions/setup".
 	// We add a restore checkout step (if: always()) as the final step so the post-step
 	// can always find action.yml and complete its /tmp/gh-aw cleanup.
-	if c.actionMode.IsDev() && checkoutMgr.HasExternalRootCheckout() {
+	if c.GetActionMode().IsDev() && checkoutMgr.HasExternalRootCheckout() {
 		yaml.WriteString(c.generateRestoreActionsSetupStep())
 		compilerYamlLog.Print("Added restore actions folder step to agent job (dev mode with external root checkout)")
 	}

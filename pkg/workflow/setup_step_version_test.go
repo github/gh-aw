@@ -167,8 +167,7 @@ func TestGenerateSetupStepIncludesAWContextForCallAndDispatchTriggers(t *testing
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeScript} {
 		for _, tt := range tests {
 			t.Run(string(mode)+"/"+tt.name, func(t *testing.T) {
-				c := NewCompiler()
-				c.SetActionMode(mode)
+				c := NewFileCompiler(CompilerOptions{ActionMode: mode})
 				data := &WorkflowData{Name: "my-workflow", Triggers: summarizeTriggers(map[string]any{"on": tt.on})}
 
 				combined := strings.Join(c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", ""), "")
@@ -297,8 +296,7 @@ func TestGenerateSetupStepIncludesEngineID(t *testing.T) {
 }
 
 func TestGenerateSetupStepIncludesEngineIDInScriptModeFromAIField(t *testing.T) {
-	c := NewCompiler()
-	c.SetActionMode(ActionModeScript)
+	c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeScript})
 	data := &WorkflowData{
 		Name:         "my-workflow",
 		EngineConfig: &EngineConfig{ID: "claude"},
@@ -373,8 +371,7 @@ func TestGenerateSetupStepIncludesOTLPOIDCMintingFromSlice(t *testing.T) {
 }
 
 func TestGenerateSetupStepIncludesOTLPOIDCTokenInScriptMode(t *testing.T) {
-	c := NewCompiler()
-	c.SetActionMode(ActionModeScript)
+	c := NewFileCompiler(CompilerOptions{ActionMode: ActionModeScript})
 	data := &WorkflowData{
 		Name: "my-workflow",
 		Slices: FeatureSlices{

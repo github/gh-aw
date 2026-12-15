@@ -1079,9 +1079,7 @@ func TestFetchFrontmatterImportsRecursive_PreservesRelativeLayout(t *testing.T) 
 			}
 			assert.NoDirExists(t, filepath.Join(targetDir, ".github"))
 
-			compiler := workflow.NewCompiler()
-			compiler.SetQuiet(true)
-			compiler.SetStrictMode(true)
+			compiler := workflow.NewFileCompiler(workflow.CompilerOptions{Quiet: true, StrictMode: true})
 			require.NoError(t, compiler.CompileWorkflow(workflowPath))
 			assert.FileExists(t, filepath.Join(targetDir, "review.lock.yml"))
 
