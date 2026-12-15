@@ -68,6 +68,9 @@ func TestCompilerFailedRunIsolation(t *testing.T) {
 on: workflow_dispatch
 engine: copilot
 strict: false
+sandbox:
+  mcp:
+    version: "v0.5.19"
 steps:
   - run: echo agent
     network: {}
