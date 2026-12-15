@@ -67,11 +67,12 @@ fi
 # subdirectories, so without trusting them git aborts with "dubious ownership"
 # (surfacing as errors such as "Failed to pin branch").
 MANIFEST_PATH="${GH_AW_CHECKOUT_MANIFEST:-}"
+NODE="${GH_AW_NODE:-node}"
 if [ -z "${MANIFEST_PATH}" ] && [ -n "${RUNNER_TEMP:-}" ]; then
   MANIFEST_PATH="${RUNNER_TEMP}/gh-aw/safeoutputs/checkout-manifest.json"
 fi
-if [ -n "${GITHUB_WORKSPACE:-}" ] && [ -n "${MANIFEST_PATH}" ] && [ -f "${MANIFEST_PATH}" ] && command -v node >/dev/null 2>&1; then
-  GH_AW_MANIFEST_PATH="${MANIFEST_PATH}" node -e '
+if [ -n "${GITHUB_WORKSPACE:-}" ] && [ -n "${MANIFEST_PATH}" ] && [ -f "${MANIFEST_PATH}" ] && command -v "${NODE}" >/dev/null 2>&1; then
+  GH_AW_MANIFEST_PATH="${MANIFEST_PATH}" "${NODE}" -e '
     const fs = require("fs");
     const path = require("path");
     const ws = process.env.GITHUB_WORKSPACE || "";

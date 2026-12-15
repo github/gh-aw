@@ -11,8 +11,9 @@ if command -v curl >/dev/null 2>&1; then
 else
   echo "curl: unavailable"
 fi
-if command -v node >/dev/null 2>&1; then
-  if ! node -p '"Node " + process.version + "; OpenSSL " + process.versions.openssl'; then
+NODE="${GH_AW_NODE:-node}"
+if command -v "${NODE}" >/dev/null 2>&1; then
+  if ! "${NODE}" -p '"Node " + process.version + "; OpenSSL " + process.versions.openssl'; then
     echo "WARNING: Node/OpenSSL version inspection failed; trust status unknown" >&2
   fi
 else

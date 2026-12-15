@@ -24,7 +24,7 @@ function runScript(env, cwd, shellFlags = []) {
   return spawnSync("sh", [...shellFlags, SCRIPT_PATH], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, GITHUB_TOKEN: "", GIT_TOKEN: "", GH_AW_GIT_REPOSITORY: undefined, GH_AW_GIT_CREDENTIALS_DEBUG: "", RUNNER_DEBUG: "", ...env },
+    env: { ...process.env, GITHUB_TOKEN: "", GIT_TOKEN: "", GH_AW_NODE: undefined, GH_AW_GIT_REPOSITORY: undefined, GH_AW_GIT_CREDENTIALS_DEBUG: "", RUNNER_DEBUG: "", ...env },
   });
 }
 
@@ -438,6 +438,25 @@ describe("configure_git_credentials.sh checkout manifest trust", () => {
     expect(entries).toContain(workspace);
     expect(entries).toContain(path.join(workspace, "github"));
     expect(entries).toContain(path.join(workspace, "vendor", "tools"));
+  });
+
+  it("uses setup-provided Node to trust checkout paths when Node is absent from PATH", () => {
+    const { home, workspace, runnerTemp } = setup({
+      "owner/repo": { path: "github" },
+      "evil/repo": { path: "../escape" },
+    });
+    const bin = tempDir("cfg-git-bin-");
+    for (const command of ["sh", "git"]) {
+      const lookup = spawnSync("sh", ["-c", 'command -v "$1"', "sh", command], { encoding: "utf8" });
+      expect(lookup.status).toBe(0);
+      fs.symlinkSync(lookup.stdout.trim(), path.join(bin, command));
+    }
+    const node = path.join(bin, "setup node");
+    fs.symlinkSync(process.execPath, node);
+
+    const result = runScript({ HOME: home, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: runnerTemp, PATH: bin, GH_AW_NODE: node }, workspace);
+    expect(result.status, result.stderr).toBe(0);
+    expect(readSafeDirectories(home)).toEqual([workspace, path.join(workspace, "github")]);
   });
 
   it("skips manifest entries with an empty path", () => {
