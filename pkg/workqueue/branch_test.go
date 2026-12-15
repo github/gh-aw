@@ -119,7 +119,7 @@ func TestBranchRejectsV3HeadWithConversionGuidance(t *testing.T) {
 	store.install([]byte(`{"actor":{},"operations":[],"version":3}` + "\n"))
 	_, err := testBranch(store).Read(context.Background())
 	requireCode(t, err, "unsupported_protocol")
-	require.Contains(t, err.Error(), "agentics-maintenance")
+	require.Contains(t, err.Error(), "maintenance run converts the ledger")
 	require.Equal(t, 3, LedgerProtocol([]byte(`{"x":1,"version":3}`+"\n")))
 }
 
@@ -128,7 +128,7 @@ func TestBranchRejectsV5HeadWithConversionGuidance(t *testing.T) {
 	store.install([]byte(`{"actor":{},"operations":[],"version":5}` + "\n"))
 	_, err := testBranch(store).Read(context.Background())
 	requireCode(t, err, "unsupported_protocol")
-	require.Contains(t, err.Error(), "converts it to v6")
+	require.Contains(t, err.Error(), "maintenance run converts the ledger")
 	require.Equal(t, 5, LedgerProtocol([]byte(`{"x":1,"version":5}`+"\n")))
 }
 

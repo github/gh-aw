@@ -120,8 +120,8 @@ func soleOperation(operations []operationRecord) (operationRecord, bool) {
 }
 
 // restoreCheckpointValue validates a root Checkpoint commit and restores its projection.
-func restoreCheckpointValue(value any) (Projection, error) {
-	record, err := validateCommitRecord(value)
+func restoreCheckpointValue(value any, version int) (Projection, error) {
+	record, err := validateCommitRecord(value, version)
 	if err != nil {
 		return Projection{}, err
 	}
@@ -136,7 +136,7 @@ func restoreCheckpointValue(value any) (Projection, error) {
 	}
 	state := NewProjection()
 	state.Repository = commit.Actor.Repository
-	if err := restoreWorks(&state, snapshot.sections["works"], snapshot.commits); err != nil {
+	if err := restoreWorks(&state, snapshot.sections["works"], snapshot.commits, version); err != nil {
 		return Projection{}, err
 	}
 	dispatches := snapshot.sections["dispatches"]
@@ -263,9 +263,13 @@ func restoreWorkCreators(state *Projection, creators object) error {
 	return nil
 }
 
-func restoreWorks(state *Projection, works object, commits int64) error {
+func restoreWorks(state *Projection, works object, commits int64, version int) error {
+	required := workRecordRequired
+	if version == 5 {
+		required = slices.DeleteFunc(slices.Clone(workRecordRequired), func(field string) bool { return field == "admitted_at" })
+	}
 	for _, id := range sortedKeys(works) {
-		record, err := closed(works[id], workRecordRequired, workRecordOptional, "checkpoint Work", "checkpoint_invalid")
+		record, err := closed(works[id], required, workRecordOptional, "checkpoint Work", "checkpoint_invalid")
 		if err != nil {
 			return err
 		}
@@ -302,8 +306,10 @@ func restoreWorks(state *Projection, works object, commits int64) error {
 		if _, err := integer(position["operation"], 0, OperationsPerCommit-1, "Work position operation"); err != nil {
 			return err
 		}
-		if _, err := integer(record["admitted_at"], 0, maxSafeInteger, "Work admission time"); err != nil {
-			return err
+		if version != 5 {
+			if _, err := integer(record["admitted_at"], 0, maxSafeInteger, "Work admission time"); err != nil {
+				return err
+			}
 		}
 		if (recordState == "claimed") != has(record, "claim_id") && recordState != "completed" {
 			return checkpointInvalid("only claimed or completed Work names a Claim")
@@ -521,7 +527,7 @@ func CheckpointCommit(state Projection, actor Actor, at int64) (QueueCommit, err
 	if err != nil {
 		return QueueCommit{}, err
 	}
-	if _, err := restoreCheckpointValue(value); err != nil {
+	if _, err := restoreCheckpointValue(value, Version); err != nil {
 		return QueueCommit{}, err
 	}
 	return commit, nil

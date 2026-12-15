@@ -73,6 +73,11 @@ const ENTRIES = {
     const { state } = await queue.read();
     core.setOutput("projection", load("work_queue_codec.cjs").canonical(load("work_queue_replay.cjs").serializeProjection(state)));
   },
+  operator_convert: async () => {
+    const { loadQueue } = load("work_queue_binding.cjs");
+    const { state } = await loadQueue({ githubClient: global.github, context: global.context, role: "administrator", core });
+    core.setOutput("projection", load("work_queue_codec.cjs").canonical(load("work_queue_replay.cjs").serializeProjection(state)));
+  },
   dispatch: options => load("workqueue.cjs").main(options),
   schedule: options => load("work_queue_schedule.cjs").main(options),
   backoff: () => load("check_work_queue_backoff.cjs").main(),

@@ -173,7 +173,7 @@ func (r *Runtime) Branch() (Branch, error) {
 	if name == "" {
 		name = DefaultBranch
 	}
-	branch := Branch{Remote: repository, Name: name, Host: host, token: token, clock: r.Now}
+	branch := Branch{Remote: repository, Name: name, Host: host, token: token, clock: r.Now, getenv: r.Getenv}
 	if r.openStore != nil {
 		store, err := r.openStore(context.Background(), repository, name, token)
 		if err != nil {

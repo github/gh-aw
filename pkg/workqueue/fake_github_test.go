@@ -29,6 +29,9 @@ type fakeGitHub struct {
 	writes []fakeWrite
 	// failures are injected HTTP failures, consumed in order of match.
 	failures []fakeFailure
+	// races are ledgers a concurrent writer commits just before each of the next
+	// queue-branch updates, so that update loses its compare-and-swap.
+	races []string
 
 	owner, repo, branch string
 	serial              int
@@ -104,6 +107,11 @@ func newFakeGitHub(repository, branch string, data map[string]any, ledger string
 	if failures, ok := data["fail"]; ok {
 		encoded, _ := json.Marshal(failures)
 		_ = json.Unmarshal(encoded, &f.failures)
+	}
+	if races, ok := data["race"].([]any); ok {
+		for _, race := range races {
+			f.races = append(f.races, fakeString(race))
+		}
 	}
 	if ledger != "" {
 		f.installLedger(ledger, "")
@@ -387,6 +395,9 @@ func init() {
 	})
 	registerFakeRoute(http.MethodPatch, repo+`/git/refs/(.+)`, true, func(f *fakeGitHub, request fakeRequest) (int, any) {
 		ref, _ := url.PathUnescape(request.Match[3])
+		if ref == "heads/"+f.branch {
+			f.race()
+		}
 		body, _ := request.Body.(map[string]any)
 		sha := fakeString(body["sha"])
 		if force, _ := body["force"].(bool); !force {
@@ -432,6 +443,7 @@ func (s fakeGitHubLedger) read(_ context.Context, head string) ([]byte, string, 
 func (s fakeGitHubLedger) write(_ context.Context, parent, _ string, content []byte, message string) (string, error) {
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
+	s.f.race()
 	if s.f.refs["heads/"+s.f.branch] != parent {
 		return "", errLedgerConflict
 	}
@@ -467,4 +479,14 @@ func (s fakeGitHubLedger) deleteRef(_ context.Context, ref, expected string) err
 func (f *fakeGitHub) nextRunID() string {
 	f.runSerial++
 	return strconv.Itoa(f.runSerial - 1)
+}
+
+// race commits the next racing ledger on the queue branch head (caller holds mu).
+func (f *fakeGitHub) race() {
+	if len(f.races) == 0 {
+		return
+	}
+	content := f.races[0]
+	f.races = f.races[1:]
+	f.installLedger(content, f.refs["heads/"+f.branch])
 }

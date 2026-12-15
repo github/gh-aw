@@ -1,0 +1,16 @@
+{"ok":true,"value":{"repository":"owner/repo","role":"dispatcher","run_attempt":2,"run_id":"100","workflow":".github/workflows/dispatcher.lock.yml"}}
+{"ok":true,"value":{"repository":"owner/repo","role":"worker","run_attempt":2,"run_id":"100","workflow":".github/workflows/dispatcher.lock.yml"}}
+{"code":"request_invalid","ok":false}
+{"ok":true,"value":{"repository":"owner/repo","role":"producer","run_attempt":2,"run_id":"100","workflow":".github/workflows/x.yml"}}
+{"ok":true,"value":{"repository":"owner/repo","role":"producer","run_attempt":2,"run_id":"100"}}
+{"code":"request_invalid","ok":false}
+{"code":"request_invalid","ok":false}
+{"code":"request_invalid","ok":false}
+{"code":"request_invalid","ok":false}
+{"ok":true,"value":{"repository":"owner/repo","role":"reconciler","run_attempt":2,"run_id":"42","workflow":".github/workflows/dispatcher.lock.yml"}}
+{"code":"ledger_invalid","ok":false}
+{"code":"ledger_invalid","ok":false}
+{"ok":true,"value":{"repository":"owner/repo","role":"reconciler","run_attempt":3,"run_id":"100","workflow":".github/workflows/dispatcher.lock.yml"}}
+{"code":"request_invalid","ok":false}
+{"ok":true,"value":{"repository":"owner/repo","role":"observer","run_attempt":2,"run_id":"100","workflow":".github/workflows/dispatcher.lock.yml"}}
+{"code":"Error: context.repo requires a GITHUB_REPOSITORY environment variable like 'owner/repo'","ok":false}

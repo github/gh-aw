@@ -12,6 +12,8 @@ type Queue struct {
 	Branch Branch
 	Actor  Actor
 	Policy *PolicyEnv
+	// runtime prints the store's step-visible lines (JS core); nil prints none.
+	runtime *Runtime
 }
 
 // OpenQueue binds the runtime's queue branch to an actor of role.
@@ -24,13 +26,22 @@ func (r *Runtime) OpenQueue(role string, policy *PolicyEnv) (Queue, error) {
 	if err != nil {
 		return Queue{}, err
 	}
-	return Queue{Branch: branch, Actor: actor, Policy: policy}, nil
+	return Queue{Branch: branch, Actor: actor, Policy: policy, runtime: r}, nil
+}
+
+// branch is the queue branch printing through the queue's runtime.
+func (q Queue) branch() Branch {
+	b := q.Branch
+	if q.runtime != nil {
+		b.info, b.warn = q.runtime.Info, q.runtime.Warning
+	}
+	return b
 }
 
 // Load reads the replayed ledger. A v3 or v5 head is converted first when the
 // role may write the ledger; other roles get unsupported_protocol.
 func (q Queue) Load(ctx context.Context) (Snapshot, error) {
-	b, cleanup, err := q.Branch.open(ctx)
+	b, cleanup, err := q.branch().open(ctx)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -45,7 +56,13 @@ func (q Queue) Load(ctx context.Context) (Snapshot, error) {
 		}
 		administrator := q.Actor
 		administrator.Role = "administrator"
-		if err := convertLedger(ctx, b, current, administrator, q.Policy); err != nil {
+		policy := q.Policy
+		if current.Protocol == 3 && policy == nil && q.runtime != nil {
+			if policy, err = ReadPolicyEnv(q.runtime.Env); err != nil {
+				return Snapshot{}, err
+			}
+		}
+		if err := convertLedger(ctx, b, current, administrator, policy); err != nil {
 			return Snapshot{}, err
 		}
 		if current, err = b.snapshot(ctx); err != nil {
@@ -58,7 +75,12 @@ func (q Queue) Load(ctx context.Context) (Snapshot, error) {
 // Publish publishes one request as the queue's actor; operationsFor is re-planned
 // on every compare-and-swap retry and returning none commits nothing.
 func (q Queue) Publish(ctx context.Context, kind string, parameters any, operationsFor OperationsFor) (Publication, error) {
-	return q.Branch.Publish(ctx, q.Actor, kind, parameters, operationsFor)
+	return q.branch().Publish(ctx, q.Actor, kind, parameters, operationsFor)
+}
+
+// Checkpoint checkpoints the ledger as the queue's actor (see Branch.CheckpointWith).
+func (q Queue) Checkpoint(ctx context.Context, minimumLines int, before BeforeCheckpoint) (CheckpointResult, error) {
+	return q.branch().CheckpointWith(ctx, q.Actor, minimumLines, before)
 }
 
 // ReleaseAssignment releases a non-closed Dispatch as reconciler while stillApplies
