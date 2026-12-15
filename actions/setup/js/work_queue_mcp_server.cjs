@@ -260,6 +260,17 @@ function createWorkQueueSubmitTool(snapshot, options = {}) {
       required: ["nodes"],
       additionalProperties: false,
     },
+    schemaValidationError: args => {
+      if (!Array.isArray(args?.nodes)) return undefined;
+      for (const node of args.nodes) {
+        try {
+          validateStagedNode(node);
+        } catch (error) {
+          return error instanceof Error ? error.message : String(error);
+        }
+      }
+      return undefined;
+    },
     handler: args => {
       if (snapshot.role === "worker" && !workerSubmitAllowed()) throw new Error("work_queue_worker_submit_disabled");
       closed(args, ["nodes"], ["claim_handle"], "work_queue_submit");

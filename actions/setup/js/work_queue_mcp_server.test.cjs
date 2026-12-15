@@ -220,9 +220,34 @@ describe("work queue MCP server", () => {
     const schema = submit.inputSchema.properties.nodes.items;
     expect(schema).toMatchObject({ required: ["payload"], additionalProperties: false, properties: { payload: { type: "object" }, priority: { minimum: 1, maximum: 5 } } });
     expect(Object.keys(schema.properties)).toEqual(["payload", "graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"]);
-    const invalid = () => submit.handler({ nodes: [{ data: "private", expires_at: 1 }] });
-    expect(invalid).toThrow(/missing: payload; unknown: \["data","expires_at"\]; allowed: payload, graph_id/);
-    expect(invalid).not.toThrow(/private/);
+  });
+
+  it("reports detailed Work field diagnostics through MCP schema validation", async () => {
+    const test = setup();
+    const server = createServer({ name: "work-queue", version: "6.0.0" });
+    server.debug = vi.fn();
+    server.writeMessage = vi.fn();
+    registerTool(server, createWorkQueueSubmitTool(test.snapshot, { intentPath: test.intentPath }));
+
+    await handleMessage(server, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "work_queue_submit", arguments: { nodes: [{ data: "private", expires_at: 1 }] } },
+    });
+    await handleMessage(server, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "work_queue_submit", arguments: { nodes: [{ payload: {}, expires_at: 1 }] } },
+    });
+
+    const firstError = server.writeMessage.mock.calls[0][0].error.message;
+    const secondError = server.writeMessage.mock.calls[1][0].error.message;
+    expect(firstError).toMatch(/missing: payload; unknown: \["data","expires_at"\]; allowed: payload, graph_id/);
+    expect(secondError).toMatch(/unknown: \["expires_at"\]; allowed: payload, graph_id/);
+    expect(firstError).not.toContain("private");
+    expect(readStagedIntents(test.intentPath)).toEqual([]);
   });
 
   it("stages dispatch_next and submit intents without Work selectors", () => {

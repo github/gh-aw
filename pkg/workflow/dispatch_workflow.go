@@ -30,23 +30,40 @@ func (c *Compiler) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath
 	}
 
 	dispatch := outputs.DispatchWorkflow
-	token := resolveHandlerGitHubToken(dispatch.GitHubApp, "dispatch-workflow", dispatch.GitHubToken)
+	workQueue := data.Slices.WorkQueue.Enabled()
+	token := dispatch.GitHubToken
+	if !workQueue {
+		token = resolveHandlerGitHubToken(dispatch.GitHubApp, "dispatch-workflow", token)
+	}
 	if token == "" {
-		if outputs.GitHubApp != nil || outputs.TokenBroker {
+		if outputs.TokenBroker || (outputs.GitHubApp != nil && !outputs.GitHubApp.IgnoreIfMissing) {
 			return
 		}
-		token = outputs.GitHubToken
+		token = resolveSafeOutputGitHubToken(outputs.GitHubToken)
 	}
-	if token != "" && !isGitHubActionsToken(strings.TrimSpace(token)) {
+	token = strings.TrimSpace(token)
+	conditionalFallback := strings.Contains(token, "secrets.GH_AW_GITHUB_TOKEN") && strings.Contains(token, "secrets.GITHUB_TOKEN")
+	if !isGitHubActionsToken(token) && !conditionalFallback && !strings.Contains(token, "secrets.GITHUB_TOKEN") {
 		return
 	}
 
 	source := "safe-outputs.dispatch-workflow"
-	if data.Slices.WorkQueue.Enabled() {
+	if workQueue {
 		source += " with tools.work-queue"
 	}
-	message := "When on.workflow_run triggers " + source + " with the default GITHUB_TOKEN, downstream workflow_run events may be suppressed. " +
-		"Configure safe-outputs.dispatch-workflow.github-app or set safe-outputs.dispatch-workflow.github-token to a personal access token with Actions: write."
+	tokenDescription := "the configured GITHUB_TOKEN"
+	if conditionalFallback {
+		tokenDescription = "the `GH_AW_GITHUB_TOKEN` fallback, which uses `GITHUB_TOKEN` when that secret is unset"
+	}
+	appSetting := "safe-outputs.dispatch-workflow.github-app"
+	if workQueue {
+		appSetting = "safe-outputs.github-app (global; handler-level Apps are minted after work-queue controls)"
+	}
+	message := "When on.workflow_run triggers " + source + " with " + tokenDescription + ", downstream workflow_run events may be suppressed. " +
+		"Configure " + appSetting + " or set safe-outputs.dispatch-workflow.github-token to a personal access token with Actions: write."
+	if conditionalFallback {
+		message += " Alternatively, set the GH_AW_GITHUB_TOKEN secret to a PAT with Actions: write."
+	}
 	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 	c.IncrementWarningCount()
 }
