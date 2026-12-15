@@ -41,6 +41,9 @@ func (c *Compiler) buildCaptureDetectionCheckoutStateStep(data *WorkflowData) st
 		if checkout.stepID != "" {
 			writeYAMLEnv(&env, "          ", fmt.Sprintf("GH_AW_CHECKOUT_STATE_%d_OUTCOME", count), "${{ steps."+checkout.stepID+".outcome }}")
 		}
+		if entry.fetchDepth != nil && *entry.fetchDepth == 0 {
+			writeYAMLEnv(&env, "          ", fmt.Sprintf("GH_AW_CHECKOUT_STATE_%d_FETCH_DEPTH", count), "0")
+		}
 		add(checkout.key, repository, entry.key.path, dynamic)
 	}
 	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_STATE_COUNT", strconv.Itoa(count))

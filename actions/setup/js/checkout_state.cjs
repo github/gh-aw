@@ -10,17 +10,18 @@ const { workspacePath, validateSingleRepository } = require("./checkout_dynamic.
 /** @typedef {{repository: string, path: string, sha: string, refs?: CheckoutRef[]}} CheckoutState */
 
 const MAX_STATE_BYTES = 128 * 1024;
-const MAX_REF_LIST_BYTES = 64 * 1024 * 1024;
+const MAX_STATE_ERROR = "Pre-agent checkout state exceeds 128 KiB; reduce checkout.fetch or split the repository selection across workflows";
 const VALID_REF_NAME = /^refs\/(remotes|tags)\//;
 const INVALID_REF_CHARS = /[\s\x00-\x1f\x7f:]/;
 const COMMIT_SHA = /^[a-f0-9]{40}$/;
+const PULL_REF_PREFIX = "refs/remotes/origin/pull/";
 
 /** @param {string | undefined} input
  * @returns {Record<string, CheckoutState[]>}
  */
 function validate(input) {
   if (!input) throw new Error("Missing pre-agent checkout state");
-  if (Buffer.byteLength(input) > MAX_STATE_BYTES) throw new Error("Pre-agent checkout state exceeds 128 KiB; reduce checkout.fetch or split the repository selection across workflows");
+  if (Buffer.byteLength(input) > MAX_STATE_BYTES) throw new Error(MAX_STATE_ERROR);
   let state;
   try {
     state = JSON.parse(input);
@@ -65,10 +66,21 @@ function parseRefLines(output) {
     });
 }
 
-/** @param {(args: string[], overrides?: Partial<import('child_process').ExecFileSyncOptionsWithStringEncoding>) => string} git
+/** @param {unknown} error
  * @returns {boolean}
  */
-function isFullHistoryCheckout(git) {
+function isBufferOverflow(error) {
+  return Boolean(error && typeof error === "object" && "code" in error && error.code === "ENOBUFS");
+}
+
+/** Trim refs only when detection is configured for full-history replay (fetch-depth: 0)
+ * and the local checkout is non-shallow.
+ * @param {(args: string[]) => string} git
+ * @param {string} configuredDepth
+ * @returns {boolean}
+ */
+function canTrimFullHistoryRefs(git, configuredDepth) {
+  if (configuredDepth !== "0") return false;
   try {
     return git(["rev-parse", "--is-shallow-repository"]) === "false";
   } catch {
@@ -76,15 +88,15 @@ function isFullHistoryCheckout(git) {
   }
 }
 
-/** Keep only default/active workflow refs when a full-history checkout has too many refs
- * to serialize into a 128 KiB job output. Detection replays fetch-depth: 0 with full
- * history, so its object store already contains all branch ancestors; threat_bundle_diff
- * still fails closed if any bundle prerequisite is missing.
- * @param {(args: string[], overrides?: Partial<import('child_process').ExecFileSyncOptionsWithStringEncoding>) => string} git
+/** Collect unrecoverable PR refs (e.g. from checkout.fetch: ["refs/pulls/open/*"]) plus
+ * default/active workflow context refs when a full-history checkout exceeds 128 KiB.
+ * Detection replays fetch-depth: 0 with full branch and tag history; PR head refs are
+ * never dropped because full branch/tag fetch does not recover fork PR commits.
+ * @param {(args: string[]) => string} git
  * @param {CheckoutRef[] | null} allRefs
  * @returns {CheckoutRef[]}
  */
-function selectPriorityRefs(git, allRefs) {
+function selectRetainedFullHistoryRefs(git, allRefs) {
   /** @type {Set<string>} */
   const wanted = new Set(["refs/remotes/origin/HEAD"]);
   try {
@@ -99,15 +111,27 @@ function selectPriorityRefs(git, allRefs) {
     wanted.add(`refs/tags/${name}`);
   }
   if (allRefs !== null) {
-    return allRefs.filter(ref => wanted.has(ref.name));
+    return allRefs.filter(ref => ref.name.startsWith(PULL_REF_PREFIX) || wanted.has(ref.name));
   }
   /** @type {CheckoutRef[]} */
-  const resolved = [];
+  let pullRefs;
+  try {
+    pullRefs = parseRefLines(git(["for-each-ref", "--format=%(refname) %(objectname)", PULL_REF_PREFIX]));
+  } catch (error) {
+    if (isBufferOverflow(error)) throw new Error(MAX_STATE_ERROR, { cause: error });
+    throw error;
+  }
+  const seen = new Set(pullRefs.map(ref => ref.name));
+  /** @type {CheckoutRef[]} */
+  const resolved = [...pullRefs];
   for (const name of wanted) {
-    if (!VALID_REF_NAME.test(name) || INVALID_REF_CHARS.test(name)) continue;
+    if (seen.has(name) || !VALID_REF_NAME.test(name) || INVALID_REF_CHARS.test(name)) continue;
     try {
       const sha = git(["rev-parse", "--verify", "--quiet", `${name}^{object}`]);
-      if (COMMIT_SHA.test(sha)) resolved.push({ name, sha });
+      if (COMMIT_SHA.test(sha)) {
+        seen.add(name);
+        resolved.push({ name, sha });
+      }
     } catch {
       /* Candidate ref does not exist in this checkout. */
     }
@@ -123,8 +147,8 @@ function capture() {
   if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid checkout capture count");
   /** @type {Record<string, CheckoutState[]>} */
   const state = {};
-  /** @type {Map<CheckoutState, (args: string[], overrides?: Partial<import('child_process').ExecFileSyncOptionsWithStringEncoding>) => string>} */
-  const checkoutGit = new Map();
+  /** @type {Map<CheckoutState, { git: (args: string[]) => string, configuredDepth: string }>} */
+  const checkoutMeta = new Map();
   for (let i = 0; i < count; i++) {
     const prefix = `GH_AW_CHECKOUT_STATE_${i}_`;
     const key = process.env[`${prefix}KEY`] || "";
@@ -135,6 +159,7 @@ function capture() {
     }
     const dynamic = process.env[`${prefix}DYNAMIC`] || "";
     if (dynamic && !/^\d+$/.test(dynamic)) throw new Error("Invalid dynamic checkout index");
+    const configuredDepth = process.env[`${prefix}FETCH_DEPTH`] || "";
     try {
       const entries = dynamic ? JSON.parse(fs.readFileSync(path.join(runnerTemp, "gh-aw", "dynamic-checkouts", `${dynamic}.json`), "utf8")) : [{ repository: process.env[`${prefix}REPOSITORY`], path: process.env[`${prefix}PATH`] || "." }];
       state[key] = entries
@@ -151,7 +176,7 @@ function capture() {
             maxBuffer: MAX_STATE_BYTES,
             env: { PATH: process.env.PATH, HOME: runnerTemp, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1" },
           };
-          const git = (/** @type {string[]} */ args, /** @type {Partial<import('child_process').ExecFileSyncOptionsWithStringEncoding>} */ overrides = {}) => execGitFileSync(["-C", dir, ...args], { ...options, ...overrides }).trim();
+          const git = (/** @type {string[]} */ args) => execGitFileSync(["-C", dir, ...args], options).trim();
           // A later authored checkout may have replaced a configured repository at
           // the same path. Only its matching descriptor can supply replay credentials.
           let origin = "";
@@ -166,31 +191,32 @@ function capture() {
           /** @type {CheckoutRef[]} */
           let refs;
           try {
-            refs = parseRefLines(git(["for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/", "refs/tags/"], { maxBuffer: MAX_REF_LIST_BYTES }));
+            refs = parseRefLines(git(["for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/", "refs/tags/"]));
           } catch (error) {
-            if (error && typeof error === "object" && "code" in error && error.code === "ENOBUFS" && isFullHistoryCheckout(git)) {
-              refs = selectPriorityRefs(git, null);
-            } else {
-              throw error;
+            if (!isBufferOverflow(error)) throw error;
+            if (!canTrimFullHistoryRefs(git, configuredDepth)) {
+              throw new Error(MAX_STATE_ERROR, { cause: error });
             }
+            refs = selectRetainedFullHistoryRefs(git, null);
           }
           const checkoutPath = relative === "./" ? "." : relative;
           // Keep only the final occupant of each destination, including root aliases.
           for (const entries of Object.values(state)) {
             for (let n = entries.length - 1; n >= 0; n--) {
               if (entries[n].path === checkoutPath) {
-                checkoutGit.delete(entries[n]);
+                checkoutMeta.delete(entries[n]);
                 entries.splice(n, 1);
               }
             }
           }
           /** @type {CheckoutState} */
           const recorded = { repository: entry.repository, path: checkoutPath, sha, refs };
-          checkoutGit.set(recorded, git);
+          checkoutMeta.set(recorded, { git, configuredDepth });
           return recorded;
         })
         .filter(Boolean);
     } catch (cause) {
+      if (cause instanceof Error && cause.message === MAX_STATE_ERROR) throw cause;
       throw new Error(`Unable to record prepared checkout ${key} for detection`, { cause });
     }
   }
@@ -198,15 +224,18 @@ function capture() {
   if (Buffer.byteLength(serialized) > MAX_STATE_BYTES) {
     /** @type {CheckoutState[]} */
     const fullHistoryEntries = [];
-    for (const [recorded, git] of checkoutGit.entries()) {
+    for (const [recorded, meta] of checkoutMeta.entries()) {
       if (!recorded.refs || recorded.refs.length === 0) continue;
-      if (!isFullHistoryCheckout(git)) continue;
+      if (!canTrimFullHistoryRefs(meta.git, meta.configuredDepth)) continue;
       fullHistoryEntries.push(recorded);
-      recorded.refs = selectPriorityRefs(git, recorded.refs);
+      recorded.refs = selectRetainedFullHistoryRefs(meta.git, recorded.refs);
     }
     serialized = JSON.stringify(state);
     if (Buffer.byteLength(serialized) > MAX_STATE_BYTES) {
-      for (const recorded of fullHistoryEntries) recorded.refs = [];
+      // Never drop PR head refs that full-history branch/tag replay cannot recover.
+      for (const recorded of fullHistoryEntries) {
+        recorded.refs = (recorded.refs || []).filter(ref => ref.name.startsWith(PULL_REF_PREFIX));
+      }
       serialized = JSON.stringify(state);
     }
   }

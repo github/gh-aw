@@ -160,7 +160,10 @@ Make a change.
 		if id == "capture_checkout_state" {
 			env := step["env"].(map[string]any)
 			require.Equal(t, "${{ steps.initial.outcome }}", env["GH_AW_CHECKOUT_STATE_0_OUTCOME"])
+			require.Equal(t, "0", env["GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH"])
 			require.Equal(t, "${{ steps.gh-aw-captured-checkout-1.outcome }}", env["GH_AW_CHECKOUT_STATE_1_OUTCOME"])
+			_, hasDepth1 := env["GH_AW_CHECKOUT_STATE_1_FETCH_DEPTH"]
+			require.False(t, hasDepth1, "positive-depth checkout must not mark full-history replay")
 		}
 	}
 	require.True(t, ids["initial"])
