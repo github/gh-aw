@@ -33,10 +33,9 @@ func TestCompileDirectoryWorkers(t *testing.T) {
 
 func directoryCompileFixture(t *testing.T, names ...string) []string {
 	t.Helper()
-	root := t.TempDir()
-	initGitRepo(t, root)
-	t.Chdir(root)
-	dir := filepath.Join(root, ".github", "workflows")
+	setupGitRepo(t)
+	dir, err := filepath.Abs(filepath.Join(".github", "workflows"))
+	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	var files []string
 	for _, name := range names {
