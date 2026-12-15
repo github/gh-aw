@@ -101,7 +101,12 @@ function createAPIBudget(reserve = 100) {
   let requests = 0;
   let latest = {};
   let quotaStop;
+  let stopNewRequestsOnQuota = false;
   const budget = {
+    beginConcurrentScan() {
+      quotaStop = undefined;
+      stopNewRequestsOnQuota = true;
+    },
     get quotaStop() {
       return quotaStop;
     },
@@ -118,7 +123,7 @@ function createAPIBudget(reserve = 100) {
         if (reserveStopped) RESERVE_STOPS.add(error);
         const diagnostic = getGitHubAPIDiagnostic(error);
         if (diagnostic) error.message += `: ${diagnostic.message}`;
-        quotaStop = error;
+        quotaStop ??= error;
         throw error;
       }
     },
@@ -128,6 +133,7 @@ function createAPIBudget(reserve = 100) {
       }
       const operationName = readOperation ?? "unknown";
       for (let attempt = 0; ; attempt++) {
+        if (stopNewRequestsOnQuota && quotaStop) throw quotaStop;
         try {
           let response;
           try {

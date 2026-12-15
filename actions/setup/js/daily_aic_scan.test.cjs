@@ -152,6 +152,11 @@ describe("concurrent daily AIC resolution", () => {
     await vi.waitFor(() => expect(f.getRunAIC).toHaveBeenCalledTimes(5));
     fail.resolve();
     await new Promise(setImmediate);
+    if (kind === "quota") {
+      const read = vi.fn(async () => response({}));
+      await expect(f.budget.request(read)).rejects.toMatchObject({ code: "DAILY_AIC_QUOTA_STOP" });
+      expect(read).not.toHaveBeenCalled();
+    }
     finish.resolve();
     await new Promise(setImmediate);
     propagate.resolve();
@@ -392,7 +397,15 @@ describe("complete daily AIC phase recovery", () => {
       sourceRunCount: 3,
       lookupMode: "workflow_id",
     });
-    f.getRunAIC.mockResolvedValueOnce(2).mockRejectedValueOnce(quotaFailure()).mockResolvedValueOnce(4).mockResolvedValueOnce(6);
+    f.getRunAIC
+      .mockResolvedValueOnce(2)
+      .mockImplementationOnce(() =>
+        f.budget.request(async () => {
+          throw quotaFailure();
+        })
+      )
+      .mockResolvedValueOnce(4)
+      .mockResolvedValueOnce(6);
     const result = await scanDailyAIC({ ...f, recovery });
     expect(recovery.sleep).toHaveBeenCalledOnce();
     expect(f.github.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(2);

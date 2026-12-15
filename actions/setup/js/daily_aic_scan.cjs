@@ -17,6 +17,7 @@ const UNFILTERED_HISTORY_PAGE_SIZE = 100;
  * Missing entries and concurrent snapshots are safe misses, never zero usage.
  */
 async function scanDailyAICOnce({ github, context, budget, artifactClient, getRunAIC, listPage, token, fallbackAIC = 0, cachePath = AIC_SCAN_CACHE_FILE_PATH, now = Date.now() }) {
+  budget.beginConcurrentScan();
   const { owner, repo } = context.repo;
   const repository = `${owner}/${repo}`;
   const currentResponse = await budget.request(() => github.rest.actions.getWorkflowRun({ owner, repo, run_id: context.runId }), true, API_READ_OPERATIONS.CURRENT_RUN);
@@ -171,11 +172,10 @@ async function scanDailyAICOnce({ github, context, budget, artifactClient, getRu
   let cacheHits = 0;
   let nextIndex = 0;
   let failure;
-  const previousQuotaStop = budget.quotaStop;
   const worker = async () => {
     try {
       // A quota stop can still be propagating through an in-flight resolution.
-      while (!failure && budget.quotaStop === previousQuotaStop && nextIndex < runs.length) {
+      while (!failure && !budget.quotaStop && nextIndex < runs.length) {
         const index = nextIndex++;
         const run = runs[index];
         const cached = entries.get(run.id);
@@ -245,7 +245,7 @@ async function scanDailyAICOnce({ github, context, budget, artifactClient, getRu
   try {
     await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENT_RUNS, runs.length) }, worker));
     if (failure) throw failure.error;
-    if (budget.quotaStop !== previousQuotaStop) throw budget.quotaStop;
+    if (budget.quotaStop) throw budget.quotaStop;
   } finally {
     // This runs even after an API error. Partial snapshots accelerate recovery but
     // cannot authorize a later run without a new complete authoritative listing.
