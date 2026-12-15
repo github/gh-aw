@@ -1,8 +1,8 @@
 # ADR-89106: Verify Serial and Parallel Compilation Parity with One End-to-End Test
 
 **Date**: 2026-12-15
-**Status**: Draft
-**Deciders**: rabeckett (PR author, pending review)
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 **Linked issue**: [#89101](https://github.com/github/gh-aw/issues/89101)
 
 ---
@@ -15,7 +15,7 @@ The existing parallel tests in `pkg/cli/compile_parallel_test.go` each cover one
 
 Issue #89101 asks for a single offline fixture batch covering multiple engines (including an imported custom engine), shared imports, a cross-workflow dispatch replay, pin mappings, warning generation, orphan lock purge, auxiliary workflow generation, and action lockfile pruning.
 
-The PR is test-only. It adds 137 lines to `pkg/cli/compile_parallel_test.go` and changes no production compiler code.
+The PR adds regression coverage and changes no production compiler code.
 
 ### Decision
 
@@ -23,7 +23,8 @@ Add `TestCompileParallelMultiFeatureParity` to the fast unit suite. The test:
 
 - builds one self-contained fixture under `.github/workflows` with a stubbed `gh` and no network access;
 - runs `CompileWorkflows` with `Workers: 1` and `Workers: 4` at the same directory path, restoring the full repository to the same baseline before each run;
-- asserts equal `--json` output, aggregate warning counts, ordered buffered stderr, sorted direct stderr lines, and generated lock, auxiliary, and `actions-lock.json` contents.
+- compares `--json` output, ordered buffered stderr, sorted direct stderr lines, and generated lock, auxiliary, and `actions-lock.json` contents;
+- compares nonzero aggregate warning counts separately using in-process directory compilation because `--json` omits them.
 
 The test is skipped on Windows because the `gh` stub is a shell script. Compiler behavior is unchanged.
 
@@ -37,13 +38,13 @@ The test is skipped on Windows because the `gh` stub is a shell script. Compiler
 
 **Positive**
 
-- Every pull request runs a deterministic, offline serial-versus-parallel check across the features that share compiler state.
+- The fast unit suite can check serial-versus-parallel parity offline across the features that share compiler state.
 - Regressions in shared state, merge order, or post-processing surface in the unit suite instead of only in later full-corpus runs.
 
 **Negative**
 
 - The fixture asserts on user-visible strings such as `Install Codex CLI` and `safe update mode detected unapproved changes`. Rewording those messages breaks the test.
-- The test adds runtime to the fast suite. The issue sets a budget of under 10 seconds uninstrumented. The PR evidence does not include a measured timing, so the actual cost is unknown.
+- The test adds runtime to the fast suite. It took 4.64 seconds in the offline WSL run, below the 10-second budget, and passed with the race detector in 24.10 seconds.
 - The shell-script `gh` stub means Windows receives no parity coverage from this test.
 
-Reviewed by the PR author: pending.
+Reviewed by the PR author: rabeckett.
