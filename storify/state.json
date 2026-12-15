@@ -1,23 +1,18 @@
 {
   "last_run_window": {
-    "start": "2026-12-12T07:53:04Z",
-    "end": "2026-12-13T07:53:04Z",
-    "coverage": "Partial: 330 cached records from 2026-12-12T19:58:22Z through 2026-12-13T07:53:04Z. The continuation count limit left 2026-12-12T07:56:01Z through 19:58:22Z uncollected. Failure investigation covered 11 of 21 eligible clusters; 10 remain without selected audit coverage. Five selected cached audits were reviewed. Overall AIC coverage is partial."
+    "start": "2026-12-14T07:53:07Z",
+    "end": "2026-12-15T07:53:07Z",
+    "coverage": "Partial: 238 cached run records created 2026-12-15T02:34:43Z to 07:53:07Z. Count limit left the earlier part of the window uncollected; no fleet refetch. Failure plan selected five cached audits, covering 12 of 19 eligible clusters; seven uncovered. Total AIC is partial."
   },
   "key_themes": [
-    "PR #87850: human /review-specs and /review commands triggered two episodes; three of eight fan-out workflows completed, producing one temp-directory finding and a partial security review. A scheduled PR Sous Chef run assigned Copilot; fix completion is unverified.",
-    "Scooby Doo Dispatcher: 12 unique scheduled runs repeated Prepare scooby-snack issue work and Process trusted work queue controls; issue #87048 expired and no recovery is verified.",
-    "Checkout recording: five failures across PR Projections, Daily Safe Outputs Git Simulator, and Daily Workflow Security Model repeated Record checkouts for threat detection; issue #87042 expired and cause is unknown.",
-    "Open issue #87419 still labels router fallback and Claude CLI clusters unverified; Smoke Claude Copilot Auto again failed at Execute Claude Code CLI, Parse agent logs for step summary, and Assert router fallback evidence.",
-    "Step Name Alignment repeated GitHub App token generation failures in safe_outputs and conclusion; no cause or recovery is confirmed.",
-    "The 24-hour collection is partial: the first roughly 12 hours were not fetched after the collector hit its continuation count limit; total AIC is unavailable."
+    "Six unique cached dispatcher runs failed both preparation and trusted controls; a replacement issue opened after the previous tracker expired, and three cached failures followed. No cause or recovery verified.",
+    "Three cached runs failed checkout recording and skipped their agent CLI; simulator memory validation and push also failed. Shared cause unverified.",
+    "Agent succeeded, then GitHub App token generation failed in safe_outputs and conclusion again; cause unknown."
   ],
   "carry_forward_questions": [
-    "Did the Copilot assignment resolve the pkg/workqueue/runtime.go:527 cleanup finding, and has a full security review covered the remaining PR #87850 files on the updated head?",
-    "What causes the Scooby Doo Dispatcher preparation and trusted-control failures, and does a scheduled run pass after issue #87048 expired?",
-    "What causes Record checkouts for threat detection across three workflows, and does the first post-fix run reach agent execution after issue #87042 expired?",
-    "Can issue #87419 verify the separate router fallback and Claude CLI failure signatures, including the latest Smoke Claude Copilot Auto run?",
-    "Did Step Name Alignment recover from the repeated GitHub App token generation failures?",
-    "Can the next prepared collection cover 2026-12-12T07:53:04Z through 19:58:22Z without crossing the log count limit?"
+    "What causes dispatcher preparation and trusted-control failures, and do runs recover after tracker #88856?",
+    "What causes checkout recording failures across simulator and work-queue runs, and does simulator memory publish after startup succeeds?",
+    "Does Step Name Alignment recover from token generation failures?",
+    "Can the full 24-hour window be collected without hitting count limits?"
   ]
 }
