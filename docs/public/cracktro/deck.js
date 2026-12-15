@@ -177,13 +177,17 @@
   .active .cai-foot div { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(1.6s + var(--i) * .15s); }
 
   /* --- central agentic ops --- */
-  .cao-steps { position: absolute; left: 114px; top: 276px; width: 560px; display: flex; flex-direction: column; gap: 20px; }
-  .cao-step { display: grid; grid-template-columns: 64px 1fr; column-gap: 18px; opacity: 0; }
-  .active .cao-step { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 500ms); }
-  .cao-step i { grid-row: span 2; font: 600 22px/1 var(--mono); color: var(--c); padding-top: 8px; font-style: normal; }
+  .cc .slide-head h2 { font-size: 64px; line-height: 1; max-width: 1400px; }
+  .cao-steps { position: absolute; left: 114px; top: 330px; width: 560px; display: flex; flex-direction: column; gap: 34px; }
+  .cao-step { display: grid; grid-template-columns: 64px 1fr; column-gap: 18px; opacity: .35; transition: opacity .4s; }
+  .cao-step.on, .cao-step.done { opacity: 1; }
+  .cao-step i { grid-row: span 2; align-self: start; width: 46px; height: 46px; border-radius: 50%; border: 2px solid #3d444d; display: grid; place-items: center; font: 600 18px/1 var(--mono); color: #9198a1; font-style: normal; transition: all .4s; }
+  .cao-step.on i { border-color: #56d4dd; color: #56d4dd; }
+  .cao-step.done i, .cao-step.on:last-child i { border-color: #3fb950; background: #3fb950; color: #0d1117; }
   .cao-step b { font-size: 40px; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .cao-step.on:last-child b { color: #3fb950; }
   .cao-step span { font-size: 22px; color: #9198a1; line-height: 1.35; }
-  .cao-canvas { position: absolute; left: 700px; top: 262px; width: 1180px; height: 690px; }
+  .cao-canvas { position: absolute; left: 700px; top: 300px; width: 1180px; height: 690px; }
   .psd { --lg: #d2a8ff; }
   .psd-tag { position: absolute; left: 110px; top: 300px; font-size: 30px; color: #9198a1; }
   .psd-tag b { color: #f0f6fc; }
@@ -852,38 +856,41 @@
   .tso-rh { font: 700 16px var(--mono); letter-spacing: .08em; }
   .tso-rt { fill: #f0f6fc; font: 600 22px var(--sans); }
   .wqm { --lg: #79c0ff; }
-  .wqm-svg { left: 60px; top: 290px; width: 1800px; height: 710px; }
-  .wqm-pan rect { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; transition: stroke .4s, filter .4s; }
-  .wqm-pan.hot rect { stroke: #4493f8; filter: drop-shadow(0 0 12px #1f6feb55); }
-  .wqm-pt { fill: #9198a1; font: 700 17px var(--mono); letter-spacing: .1em; transition: fill .4s; } .wqm-pan.hot .wqm-pt { fill: #f0f6fc; }
-  .wqm-ps { fill: #9198a1; font: 500 17px var(--sans); }
-  .wqm-gh { fill: #6e7681; font: 700 13px var(--mono); letter-spacing: .14em; }
-  .wqm-m { fill: #6e7681; font: 500 18px var(--mono); transition: fill .3s; } .wqm-m.hot { fill: #79c0ff; font-weight: 700; }
-  .wqm-sw { opacity: 0; transition: opacity .35s; } .wqm-sw.on { opacity: 1; }
-  .wqm-st rect { fill: #161b22; stroke: #6e7681; stroke-width: 2; transition: stroke .3s, fill .3s, filter .3s; }
-  .wqm-st rect.in { fill: none; stroke-width: 1.5; }
-  .wqm-st.hot rect { stroke: #4493f8; fill: #1f6feb33; filter: drop-shadow(0 0 8px #1f6feb44); } .wqm-st.hot rect.in { fill: none; filter: none; }
-  .wqm-st.bad rect { stroke: #ffa657; stroke-dasharray: 8 5; fill: #db6d2822; }
-  .wqm-sn { fill: #f0f6fc; font: 700 19px var(--mono); text-anchor: middle; }
-  .wqm-ss { fill: #9198a1; font: 500 15px var(--mono); text-anchor: middle; }
-  .wqm-el { fill: #9198a1; font: 600 15px var(--mono); text-anchor: middle; }
-  .wqm-inv { fill: #c9d1d9; font: 600 16px var(--mono); }
-  .wqm-e { fill: none; stroke: #6e7681; stroke-width: 2; opacity: .5; transition: stroke .3s, opacity .3s; }
-  .wqm-e.hot { stroke: #4493f8; stroke-width: 3; opacity: 1; }
-  .wqm-e.bad { stroke: #ffa657; stroke-width: 3; stroke-dasharray: 8 6; opacity: 1; }
-  .wqm-e.wqm-h { opacity: 0; } .wqm-e.wqm-h.hot { opacity: 1; }
-  .wqm-c { fill: #161b22; stroke: #4493f8; stroke-width: 2; }
-  .wqm-cl { fill: #f0f6fc; font: 700 14px var(--mono); text-anchor: middle; }
-  .wqm-new { opacity: 0; transition: opacity .3s; } .wqm-new.on { opacity: 1; }
-  .wqm-ghost { fill: #db6d2822; stroke: #ffa657; stroke-width: 2; stroke-dasharray: 5 4; }
-  .wqm-snap { stroke: #9198a1; stroke-width: 1.5; stroke-dasharray: 4 5; opacity: 0; transition: opacity .3s; } .wqm-snap.on { opacity: .7; }
-  .wqm-pr rect { stroke-width: 2; }
-  .wqm-row { opacity: 0; transition: opacity .3s; } .wqm-row.on { opacity: 1; }
-  .wqm-row rect { fill: transparent; stroke: transparent; stroke-width: 1.5; transition: all .3s; }
-  .wqm-row.bad rect { fill: #db6d2814; stroke: #ffa65788; stroke-dasharray: 6 4; } .wqm-row.wit rect { fill: #8957e51a; stroke: #ab7df888; }
-  .wqm-rn { fill: #f0f6fc; font: 600 17px var(--mono); } .wqm-ri { fill: #c9d1d9; font: 500 17px var(--mono); }
-  .wqm-rs { font: 700 17px var(--mono); text-anchor: end; }
-  .wqm-dot { fill: #79c0ff; opacity: 0; filter: drop-shadow(0 0 8px #4493f855); }
+  .wqm .slide-head h2 { font-size: 66px; line-height: 1; }
+  .wqm-svg { left: 60px; top: 290px; width: 1800px; height: 690px; --c: #79c0ff; }
+  .wqm-pan rect { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; }
+  .wqm-pan.bad rect { stroke: #ffa657; stroke-dasharray: 8 6; }
+  .wqm-pt { fill: #9198a1; font: 700 17px var(--mono); letter-spacing: .1em; }
+  .wqm-ps { fill: #9198a1; font: 500 18px var(--sans); }
+  .wqm-snapl { fill: #9198a1; font: 600 17px var(--mono); }
+  .wqm-cm circle { fill: #161b22; stroke: #6e7681; stroke-width: 2.5; }
+  .wqm-cm.cb circle { stroke: #4493f8; fill: #1f6feb33; }
+  .wqm-cm.co circle { stroke: #ffa657; fill: #db6d2833; }
+  .wqm-cid { fill: #f0f6fc; font: 700 20px var(--mono); text-anchor: middle; }
+  .wqm-clab { fill: #c9d1d9; font: 500 17px var(--mono); text-anchor: middle; }
+  .wqm-link { stroke: #6e7681; stroke-width: 3; } .wqm-link.bad { stroke: #ffa657; }
+  .wqm-hl { fill: #79c0ff; font: 700 16px var(--mono); text-anchor: middle; letter-spacing: .08em; }
+  .wqm-w { fill: none; stroke: #4493f8; stroke-width: 3; } .wqm-w.co { stroke: #ffa657; stroke-dasharray: 8 6; }
+  .wqm-tag { font: 600 17px var(--mono); text-anchor: middle; }
+  .wqm-svg .wqm-tag.cb { fill: #79c0ff; } .wqm-svg .wqm-tag.co, .wqm-svg .wqm-cid.co { fill: #ffa657; }
+  .wqm-ghost circle { fill: #db6d2822; stroke: #ffa657; stroke-width: 2; stroke-dasharray: 5 4; }
+  .wqm-lost rect { fill: #db6d2814; stroke: #ffa65788; stroke-width: 2; stroke-dasharray: 6 4; }
+  .wqm-lt { fill: #9198a1; font: 700 20px var(--mono); text-anchor: middle; } .wqm-ls { fill: #ffa657; font: 600 16px var(--mono); text-anchor: middle; }
+  .wqm-strike { stroke: #ff7b72; stroke-width: 3; }
+  .wqm-verdict rect { fill: #0d1117d9; stroke-width: 2.5; }
+  .wqm-verdict.ok rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #23863655); } .wqm-verdict.bad rect { stroke: #f85149; filter: drop-shadow(0 0 12px #f8514966); }
+  .wqm-vh { fill: #9198a1; font: 700 17px var(--mono); letter-spacing: .1em; }
+  .wqm-vt { fill: #f0f6fc; font: 700 28px var(--sans); } .wqm-verdict.bad .wqm-vt { fill: #ff7b72; }
+  .wqm-vi { fill: #3fb950; font: 600 19px var(--mono); }
+  .wqm-vs { fill: #c9d1d9; font: 500 18px var(--sans); } .wqm-vm { fill: #9198a1; font: 500 15px var(--mono); }
+  .wqm-svg [data-at], .wqm-head { opacity: 0; transition: opacity .45s; }
+  .wqm-svg [data-at].on, .wqm-head.on { opacity: 1; }
+  .wqm-mut { transform: translateY(24px); transition: opacity .6s, transform .6s cubic-bezier(.2,.9,.2,1); } .wqm-mut.on { transform: none; }
+  .wqm-con { position: absolute; left: 60px; top: 996px; width: 1800px; display: flex; gap: 18px; align-items: baseline; font: 500 23px var(--mono); color: #c9d1d9; }
+  .wqm-ill { color: #ffa657; font-weight: 700; font-size: 16px; letter-spacing: .12em; border: 1.5px solid #ffa65788; border-radius: 6px; padding: 2px 8px; }
+  .wqm-con-n { color: #79c0ff; font-weight: 700; }
+  .motion-off .wqm-svg *, .motion-off .wqm-mut { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { .wqm-svg *, .wqm-mut { transition: none !important; } }
   .smt-led { position: absolute; right: 60px; top: 50px; width: 640px; padding: 16px 24px 12px; border: 2px solid #3d444d; border-radius: 16px; background: #0d1117d9; font: 500 17px var(--mono); color: #9198a1; }
   .active .smt-led { animation: mra-in .8s .2s both; }
   .smt-evb { position: absolute; z-index: 5; }
@@ -1662,11 +1669,6 @@
   .bd-res { opacity: 0; transition: opacity .6s; } .bd-res.on { opacity: 1; }
   .bd-res text { fill: #3fb950; font: 800 34px var(--sans); } .bd-res text.s { font: 600 18px var(--mono); fill: #9198a1; }
   .cao-tag { position: absolute; font: 600 16px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; }
-  /* centred under the CAO diagram (canvas left 700px + its centre 590px), right below its success rate */
-  .rollout { position: absolute; left: 1290px; bottom: 70px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; font: 600 20px/1 var(--mono); }
-  .rollout em { font-style: normal; padding: 10px 18px; border: 1px solid #3d444d; border-radius: 999px; color: #9198a1; transition: all .4s; }
-  .rollout em.on { color: #0d1117; background: #3fb950; border-color: #3fb950; }
-  .rollout s { text-decoration: none; color: #3d444d; }
   .cg > .xbadge, .xp > .xbadge { top: 24px; }
   .ek > .xbadge { right: 560px; }
   /* --- gh cao: dispatcher & worker fan-out (one repo per worker inside shared control) --- */
@@ -1729,41 +1731,39 @@
   .dw.s3 .dw-pl.keep { border-color: #56d4dd; color: #f0f6fc; }
   .dw.still * { transition: none !important; }
   /* --- gh cao: hyperscale agentics --- */
-  .hyp-scale, .hyp-cv, .hyp-sinks, .hyp-outs { position: absolute; opacity: 0; }
-  .active .hyp-scale, .active .hyp-cv, .active .hyp-sinks, .active .hyp-outs { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 300ms); }
+  .hyp-scale, .hyp-cv { position: absolute; opacity: 0; }
+  .active .hyp-scale, .active .hyp-cv { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 300ms); }
   .hyp-scale { left: 110px; top: 300px; width: 760px; display: flex; align-items: baseline; gap: 18px; }
-  .hyp-scale b { font: 700 64px/1 var(--mono); color: #56d4dd; min-width: 380px; }
+  .hyp-scale b { font: 700 64px/1 var(--mono); color: #56d4dd; }
   .hyp-scale span { font: 600 20px/1.1 var(--mono); color: #c9d1d9; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-  .hyp-ruler { position: absolute; left: 110px; top: 384px; width: 740px; height: 26px; }
-  .hyp-ruler i { position: absolute; top: 0; height: 4px; left: 0; right: 0; background: #30363d; border-radius: 2px; }
-  .hyp-ruler i + i { right: auto; width: 0; background: linear-gradient(90deg, #1b9aaa, #56d4dd); }
-  .hyp-ruler em { position: absolute; top: 12px; font: 600 16px/1 var(--mono); font-style: normal; color: #6e7681; transform: translateX(-50%); transition: color .3s; }
-  .hyp-ruler em.on { color: #56d4dd; }
-  .hyp-ruler em:first-of-type { transform: none; }
-  .hyp-ruler em:last-of-type { transform: translateX(-100%); }
+  .hyp-ill { align-self: center; padding: 4px 7px; border-radius: 5px; border: 1px solid #3d444d; font: 600 11px/1 var(--mono); font-style: normal; letter-spacing: .12em; color: #9198a1; white-space: nowrap; }
   .hyp-cv { left: 110px; top: 300px; width: 1700px; height: 740px; pointer-events: none; }
-  .hyp-per { position: absolute; left: 110px; top: 972px; font: 500 17px/1 var(--mono); color: #9198a1; }
-  .hyp-sinks { left: 1010px; top: 440px; width: 300px; display: flex; flex-direction: column; gap: 35px; }
-  .hyp-sink { position: relative; height: 150px; box-sizing: border-box; padding: 18px 22px; border: 2px solid var(--c); border-radius: 14px; background: #0d1117e6; display: flex; flex-direction: column; gap: 8px; transition: box-shadow .2s; }
-  .hyp-sink.hot { box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); }
-  .hyp-sink b { font-size: 28px; }
-  .hyp-sink span { font: 500 16px/1.2 var(--mono); color: #9198a1; }
-  .hyp-sink strong { font: 700 24px/1 var(--mono); color: var(--c); margin-top: auto; }
-  .hyp-sink em { position: absolute; top: -13px; right: 14px; padding: 5px 10px; border-radius: 999px; background: #0d1117; border: 1px solid var(--c); font: 700 13px/1 var(--mono); font-style: normal; color: var(--c); letter-spacing: .08em; text-transform: uppercase; }
-  .hyp-outs { left: 1380px; top: 300px; width: 430px; display: flex; flex-direction: column; gap: 16px; }
-  .hyp-outs > i { font: 600 17px/1 var(--mono); letter-spacing: .12em; color: #56d4dd; font-style: normal; text-transform: uppercase; }
-  .hyp-out { padding: 16px 22px; border: 1px solid #30363d; border-left: 4px solid var(--c); border-radius: 12px; background: #0d1117e6; display: flex; flex-direction: column; gap: 8px; }
-  .hyp-out header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .hyp-per { position: absolute; left: 110px; top: 968px; font: 500 17px/1 var(--mono); color: #9198a1; }
+  .hyp-strip { position: absolute; left: 900px; top: 440px; width: 240px; height: 520px; box-sizing: border-box; padding: 14px 18px; border: 1px solid #30363d; border-radius: 14px; background: #0d1117e6; display: flex; flex-direction: column; justify-content: space-around; opacity: 0; transform: translateX(-12px); transition: opacity .5s, transform .5s; }
+  .hyp-strip.on { opacity: 1; transform: none; }
+  .hyp-strip > i { font: 600 13px/1 var(--mono); font-style: normal; letter-spacing: .12em; text-transform: uppercase; color: #6e7681; }
+  .hyp-strip div { display: flex; flex-direction: column; gap: 6px; }
+  .hyp-strip b { font-size: 22px; color: #c9d1d9; }
+  .hyp-strip span { font: 500 14px/1.2 var(--mono); color: #8b949e; }
+  .hyp-outs { position: absolute; left: 1200px; top: 300px; width: 610px; height: 640px; }
+  .hyp-out, .hyp-val { position: absolute; left: 0; right: 0; top: calc(var(--n) * 132px); box-sizing: border-box; border-radius: 12px; background: #0d1117e6; display: flex; flex-direction: column; gap: 8px; opacity: 0; transform: translateY(14px); transition: opacity .5s, transform .5s; }
+  .hyp-out { height: 118px; padding: 16px 22px; border: 1px solid #30363d; border-left: 4px solid #56d4dd; }
+  .hyp-out:nth-child(3) { height: 150px; }
+  .hyp-out.on, .hyp-val.on { opacity: 1; transform: none; }
+  .hyp-out header, .hyp-val header { display: flex; align-items: baseline; gap: 12px; }
   .hyp-out b { font-size: 28px; }
-  .hyp-out strong { font: 700 22px/1 var(--mono); color: var(--c); white-space: nowrap; }
+  .hyp-out strong { margin-left: auto; font: 700 22px/1 var(--mono); color: #56d4dd; white-space: nowrap; }
   .hyp-out span { font: 500 16px/1.3 var(--mono); color: #9198a1; }
-  .hyp-spark { position: relative; height: 54px; display: flex; align-items: flex-end; gap: 6px; border-bottom: 1px solid #30363d; }
+  .hyp-spark { position: relative; height: 40px; display: flex; align-items: flex-end; gap: 8px; border-bottom: 1px solid #30363d; }
   .hyp-spark::before { content: "budget"; position: absolute; left: 0; right: 0; top: 0; border-top: 2px dashed #e3b341; font: 600 12px/1 var(--mono); color: #e3b341; text-align: right; padding-top: 3px; }
-  .hyp-spark i { flex: 0 0 34px; background: linear-gradient(180deg, #56d4dd, #1b9aaa); border-radius: 3px 3px 0 0; transition: height .4s; }
-  .hyp-val { padding: 18px 22px; border: 2px solid #3fb950; border-radius: 14px; background: color-mix(in srgb, #3fb950 10%, #0d1117); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 0 30px #3fb95022; }
-  .hyp-val > b { font-size: 34px; color: #3fb950; }
-  .hyp-val div { display: flex; justify-content: space-between; font: 500 18px/1 var(--mono); color: #c9d1d9; }
-  .hyp-val strong { font: 700 22px/1 var(--mono); color: #f0f6fc; }
+  .hyp-spark i { position: relative; flex: 0 0 54px; height: 0; background: linear-gradient(180deg, #56d4dd, #1b9aaa); border-radius: 3px 3px 0 0; transition: height .4s calc(.4s + var(--k) * .25s); }
+  .hyp-out.on .hyp-spark i { height: var(--h); }
+  .hyp-spark span { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font: 700 12px/1 var(--mono); color: #0d1117; }
+  .hyp-val { top: 428px; padding: 18px 22px; border: 2px solid #3fb950; background: color-mix(in srgb, #3fb950 10%, #0d1117); gap: 12px; box-shadow: 0 0 30px #3fb95022; }
+  .hyp-val > header b { font-size: 34px; color: #3fb950; }
+  .hyp-val > div { display: flex; justify-content: space-between; font: 500 20px/1 var(--mono); color: #c9d1d9; }
+  .hyp-val strong { font: 700 26px/1 var(--mono); color: #f0f6fc; }
+  .hyp.still .hyp-strip, .hyp.still .hyp-out, .hyp.still .hyp-val, .hyp.still .hyp-spark i { transition: none; }
   /* --- gh cao: AW maintenance --- */
   .mnt-msg { position: absolute; left: 110px; top: 258px; width: 1700px; font-size: 44px; line-height: 1.1; color: #f0f6fc; font-variation-settings: "wght" 650, "wdth" var(--wdth); }
   .mnt-msg.in { animation: rise .5s cubic-bezier(.2,.9,.2,1) both; }
@@ -1808,34 +1808,42 @@
   .mnt-key .k-bad::before { border: 2px dashed #db6d28; background: color-mix(in srgb, #db6d28 12%, #0d1117); }
   .mnt-key .k-fix::before { border-color: #56d4dd; background: color-mix(in srgb, #56d4dd 16%, #0d1117); }
   /* --- gh cao: session data lake --- */
-  .lake-wrap { position: absolute; left: 110px; top: 300px; width: 1700px; height: 660px; opacity: 0; }
+  .lake .slide-head h2 { font-size: 76px; line-height: 1; }
+  .lake-msg { position: absolute; left: 110px; top: 318px; font: 600 30px/1.2 var(--sans); color: #b3f0f5; }
+  .lake-msg.in { animation: rise .5s cubic-bezier(.2,.9,.2,1) both; }
+  .lake.peak .lake-msg { color: #ffa657; }
+  .lake-wrap { position: absolute; left: 110px; top: 384px; width: 1700px; height: 540px; opacity: 0; }
   .active .lake-wrap { animation: rise .9s cubic-bezier(.2,.9,.2,1) both 300ms; }
   .lake-svg { width: 100%; height: 100%; overflow: visible; }
   .lake-svg text { text-anchor: middle; fill: #f0f6fc; font-family: var(--sans); }
-  .lake-rail { stroke: #30363d; stroke-width: 4; stroke-dasharray: 2 10; stroke-linecap: round; }
-  .lake-stage rect { fill: #0d1117e6; stroke: var(--c); stroke-width: 2.5; transition: fill .25s; }
-  .lake-stage.hot rect { fill: color-mix(in srgb, var(--c) 22%, #0d1117); }
-  .lake-t { font-size: 34px; font-weight: 700; }
-  .lake-t.sm { font-size: 28px; }
-  .lake-s { font-family: var(--mono); font-size: 19px; fill: #9198a1 !important; }
-  .lake-n { font-family: var(--mono); font-size: 22px; fill: #c9d1d9 !important; }
-  .lake-l { font-family: var(--mono); font-size: 18px; fill: #b3f0f5 !important; }
-  .lake-l.red { fill: #c9d1d9 !important; }
-  .lake-l.no { fill: #ffa657 !important; }
-  .lake-gen { font-family: var(--mono); font-size: 19px; font-weight: 600; fill: #56d4dd !important; }
-  .lake-part { fill: #161b22; stroke: #56d4dd66; stroke-width: 1.5; transition: fill .3s; }
-  .lake-part.on { fill: #1b9aaa66; }
-  .lake-part.new { fill: #56d4dd; }
-  .lake-q { font-family: var(--mono); font-size: 20px; font-weight: 600; fill: #f0f6fc !important; }
-  .lake-r { font-family: var(--mono); font-size: 19px; fill: #9198a1 !important; }
-  .lake-dot { fill: #b3f0f5; filter: drop-shadow(0 0 6px #56d4dd55); }
-  .lake-dot.red { fill: #8b949e; }
-  .lake-dot.drop { fill: #ffa657; }
-  .lake-store rect { fill: #0d1117e6; stroke: #9198a1; stroke-width: 2; stroke-dasharray: 8 6; }
-  .lake-wall { fill: none; stroke: #ffa657; stroke-width: 2.5; stroke-dasharray: 6 8; }
-  .lake-x { font-family: var(--mono); font-size: 21px; font-weight: 600; fill: #ffa657 !important; }
-  .lake-foot { position: absolute; left: 110px; bottom: 76px; display: flex; gap: 14px; }
-  .lake-foot span { padding: 10px 20px; border: 1px solid #3d444d; border-radius: 999px; font: 600 19px/1 var(--mono); color: #c9d1d9; background: #0d1117cc; }
+  .lake-zone { opacity: .22; transition: opacity .45s; }
+  .lake-zone.on { opacity: 1; }
+  .lake-zone > rect { fill: #0d1117e6; stroke: #3d444d; stroke-width: 2; }
+  .lake-zone.now > rect { stroke: #56d4dd; stroke-width: 2.5; }
+  .lake-zone.dash > rect { stroke: #9198a1; stroke-dasharray: 8 6; }
+  .lake-t { font-size: 32px; font-weight: 700; }
+  .lake-s { font-family: var(--mono); font-size: 18px; fill: #9198a1 !important; }
+  .lake-n { font-family: var(--mono); font-size: 20px; fill: #c9d1d9 !important; }
+  .lake-bar { fill: #56d4dd; }
+  .lake-slot { fill: #161b22; stroke: #56d4dd55; stroke-width: 1.5; }
+  .lake-slot.old { fill: #1b9aaa44; }
+  .lake-gl { font-family: var(--mono); font-size: 18px; fill: #9198a1 !important; }
+  .lake-gl.cur { fill: #56d4dd !important; font-weight: 600; }
+  .lake-ptr { font-family: var(--mono); font-size: 20px; font-weight: 600; fill: #56d4dd !important; }
+  .lake-dbar { fill: #30363d; }
+  .lake-dot circle { fill: #b3f0f5; }
+  .lake-dot text { font: 700 16px/1 var(--mono); fill: #0d1117 !important; dominant-baseline: central; }
+  .lake-dot.red circle { fill: #8b949e; }
+  .lake-dot.drop circle { fill: #ffa657; }
+  .lake-ghost { fill: none; stroke: #b3f0f5; stroke-width: 3; stroke-dasharray: 4 4; opacity: 0; }
+  .lake.peak .lake-ghost { opacity: 1; }
+  .lake-wall { stroke: #ffa657; stroke-width: 4; stroke-dasharray: 10 8; opacity: .22; transition: opacity .3s; }
+  .lake-x { font-family: var(--mono); font-size: 20px; font-weight: 600; fill: #ffa657 !important; opacity: 0; transition: opacity .3s; }
+  .lake-xm { font: 700 40px/1 var(--mono); fill: #ffa657 !important; dominant-baseline: central; opacity: 0; transition: opacity .3s; }
+  .lake.hit .lake-wall, .lake.hit .lake-x, .lake.hit .lake-xm { opacity: 1; }
+  .lake-foot { position: absolute; left: 110px; bottom: 54px; display: flex; gap: 14px; align-items: center; }
+  .lake-foot span { padding: 10px 20px; border: 1px solid #3d444d; border-radius: 999px; font: 600 18px/1 var(--mono); color: #c9d1d9; background: #0d1117cc; }
+  .lake-foot b { font: 700 18px/1 var(--mono); letter-spacing: .06em; color: #f0f6fc; border: 1px solid #9198a1; padding: 9px 14px; border-radius: 6px; }
   /* --- gh cao: ops data for agents --- */
   .oql .slide-head h2 { font-size: 76px; line-height: 1; }
   .oql-ask { position: absolute; left: 110px; top: 330px; width: 540px; display: flex; flex-direction: column; gap: 18px; transition: opacity .5s; }
@@ -4550,25 +4558,29 @@
   .sir-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
   .sir-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
   .sir-h { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .1em; }
-  .sir-ax { fill: #6e7681; font: 500 15px var(--mono); }
+  .sir-ax { fill: #8b949e; font: 500 16px var(--mono); }
   .sir-base { stroke: #3d444d; stroke-width: 2; }
-  .sir-ms line { stroke: #6e7681; stroke-width: 1.5; stroke-dasharray: 4 5; transition: stroke .4s; }
-  .sir-ms text { fill: #6e7681; font: 600 15px var(--mono); transition: fill .4s; }
-  .sir-ms circle { fill: #6e7681; transition: fill .4s; }
-  .sir-ms.on line { stroke: #f0f6fc; } .sir-ms.on text { fill: #f0f6fc; } .sir-ms.on circle { fill: #f0f6fc; }
-  .sir-cur { stroke: #f0f6fc; stroke-width: 2; opacity: .5; }
-  .sir-v { fill: #f0f6fc; font: 700 50px var(--display); }
-  .sir-l { fill: #9198a1; font: 500 17px var(--mono); }
-  .sir-k { fill: #c9d1d9; font: 500 16px var(--mono); }
-  .sir-k.dim { fill: #6e7681; }
-  .sir-n { fill: #f0f6fc; font: 600 16px var(--mono); }
-  .sir-n.dim { fill: #6e7681; }
-  .sir-bar { transform-box: fill-box; transform-origin: left center; transform: scaleX(0); transition: transform 1s cubic-bezier(.2,.9,.2,1); }
-  .sir-in .sir-bar { transform: scaleX(1); }
-  .sir-fade { opacity: 0; transition: opacity .6s; } .sir-in .sir-fade { opacity: 1; }
-  .sir-ev { fill: #a5d6ff; font: 600 17px var(--mono); }
+  .sir-k { fill: #c9d1d9; font: 500 19px var(--mono); }
+  .sir-n { fill: #f0f6fc; font: 600 19px var(--mono); }
+  .sir-q { fill: #9198a1; font: 600 34px var(--display); }
+  .sir-pk { fill: #d2a8ff; font-weight: 700; }
+  .sir-pv { fill: #d2a8ff; font: 700 34px var(--display); }
+  .sir-cell { fill: #21262d; stroke: #3d444d; stroke-width: 1.5; transition: fill .35s, stroke .35s; }
+  .sir.s2 .sir-cell.hit { fill: #d2a8ff; stroke: #d2a8ff; }
+  .sir-trk { fill: #21262d; }
+  .sir-bar { fill: #8b949e; transform-box: fill-box; transform-origin: left center; transform: scaleX(0); transition: transform 1s cubic-bezier(.2,.9,.2,1); }
+  .sir-bar.sir-cop { fill: #6e7681; }
+  .sir-bar.sir-acc { fill: #d2a8ff; }
+  .sir.s1 .sir-b1, .sir.s2 .sir-b2 { transform: scaleX(1); }
+  .sir-f0 { transition: opacity .4s; } .sir.s1 .sir-f0 { opacity: 0; }
+  .sir-f1, .sir-f2, .sir-f3 { opacity: 0; transition: opacity .6s; }
+  .sir.s1 .sir-f1, .sir.s2 .sir-f2, .sir.s3 .sir-f3 { opacity: 1; }
+  .sir-wk { fill: #6e7681; }
+  .sir-pin { stroke: #8b949e; stroke-width: 1.5; stroke-dasharray: 4 5; }
   .sir-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
-  .sir-evb { position: absolute; z-index: 5; }
+  .sir-evb { position: absolute; z-index: 5; transition: opacity .4s; }
+  .sir:not(.s1) .sir-e1, .sir:not(.s3) .sir-e3 { opacity: 0; visibility: hidden; }
+  .sir-now, .sir-now * { transition: none !important; }
   .ij { --lg: #d2a8ff; }
   .ij-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
   .ij-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
@@ -4784,64 +4796,29 @@
   .xsv .oin-n { transition: fill .4s; }
   .oin-cap[hidden] { display: none; }
 
-  /* --- enterprise ready --- */
-  .er { --ec: #4493f8; --lg: #79c0ff; }
-  .er .slide-head h2 { font-size: 96px; }
-  .er-tag { position: absolute; left: 110px; right: 110px; top: 250px; font: 500 30px/1.3 var(--sans); color: #9198a1; opacity: 0; }
-  .er-tag b { color: #f0f6fc; font-weight: 700; }
-  .active .er-tag { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .5s; }
-  .er-ed { position: absolute; left: 110px; top: 330px; width: 720px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
-  .active .er-ed { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
-  .er-ed .ae-code { font-size: 21px; line-height: 26px; }
-  .er-ed .ae-row { transition: background .4s; }
-  .er-ed .ae-row.hot { background: linear-gradient(90deg, color-mix(in srgb, var(--ec) 24%, transparent), transparent 85%); }
-  .er-ed .ae-row.lit { background: linear-gradient(90deg, #4493f840, transparent 85%); box-shadow: inset 4px 0 0 #4493f8; }
-  .er-arrow { position: absolute; left: 846px; top: 430px; width: 150px; text-align: center; font: 500 17px/1 var(--mono); color: #9198a1; opacity: 0; }
-  .er-arrow svg { display: block; width: 150px; height: 40px; margin-top: 12px; overflow: visible; }
-  .er-arrow path { fill: none; stroke: #9198a1; stroke-width: 3; stroke-dasharray: 10 8; animation: ae-flow .8s linear infinite; }
-  .er-arrow small { display: block; margin-top: 10px; white-space: nowrap; font: 600 15px/1 var(--mono); color: #79c0ff; letter-spacing: .06em; }
-  .active .er-arrow { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .er-card { position: absolute; width: 390px; height: 230px; padding: 24px 26px; border-radius: 20px; background: #161b22e8; border: 2px solid #3d444d; opacity: 0;
-    transition: border-color .4s, box-shadow .4s, background .4s; }
-  .active .er-card { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(.5s + var(--i) * 120ms); }
-  .er-card.on { border-color: var(--rc); background: color-mix(in srgb, var(--rc) 9%, #0d1117f0); box-shadow: 0 0 60px -14px color-mix(in srgb, var(--rc) 33%, transparent), inset 0 0 40px -24px color-mix(in srgb, var(--rc) 33%, transparent); }
-  .er-card svg.ic { position: absolute; right: 24px; top: 22px; width: 56px; height: 56px; fill: none; stroke: #656c76; stroke-width: 2; stroke-linejoin: round; transition: stroke .4s; }
-  .er-card.on svg.ic { stroke: var(--rc); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--rc) 33%, transparent)); }
-  .er-card i { display: block; font: normal 600 16px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #9198a1; }
-  .er-card.on i { color: var(--rc); }
-  .er-card h3 { margin: 14px 56px 0 0; font: 700 34px/1 var(--sans); white-space: nowrap; color: #f0f6fc; }
-  .er-card code { display: block; margin-top: 16px; font: 500 20px/1 var(--mono); color: #9198a1; }
-  .er-card.on code { color: var(--rc); }
-  .er-st { position: absolute; left: 26px; bottom: 22px; font: 600 17px/1 var(--mono); color: #656c76; letter-spacing: .04em; }
-  .er-st::before { content: "○ idle"; }
-  .er-card.on .er-st::before { content: "◌ job queued…"; color: #d29922; }
-  .er-card.run .er-st::before { content: "● agent job running"; color: var(--rc); }
-  .er-card.eco .er-st { display: none; }
-  .er-card.fw .er-st::before { content: "○ sandbox idle"; color: #656c76; }
-  .er-card.fw.run .er-st::before { content: "● agent sandboxed"; color: var(--rc); }
-  .er-fw { position: absolute; left: 26px; top: 138px; display: flex; gap: 6px; }
-  .er-fw b { padding: 6px 9px; border-radius: 8px; border: 1.5px solid #3d444d; font: 500 15px/1 var(--mono); color: #656c76; white-space: nowrap; transition: all .3s; }
-  .er-card.fw.run .er-fw b { border-color: #4493f8; color: #f0f6fc; background: #4493f822; }
-  .er-card.fw.run .er-fw b.no { border-color: #ffa657; color: #ffa657; background: #ffa65718; text-decoration: line-through; }
-  .er-steps { position: absolute; left: 26px; right: 26px; bottom: 20px; display: flex; gap: 6px; }
-  .er-steps b { padding: 7px 8px; border-radius: 8px; border: 1.5px solid #3d444d; font: 500 14px/1 var(--mono); color: #656c76; white-space: nowrap; transition: all .3s; }
-  .er-steps b::before { content: "○ "; }
-  .er-steps b.up { border-color: var(--rc); color: #f0f6fc; background: color-mix(in srgb, var(--rc) 30%, transparent); box-shadow: 0 0 14px -2px color-mix(in srgb, var(--rc) 33%, transparent); }
-  .er-steps b.up::before { content: "✓ "; color: var(--rc); }
-  .er-card.otel .er-st::before { content: "○ waiting for spans"; color: #656c76; }
-  .er-card.otel.run .er-st::before { content: "● trace exported"; color: var(--rc); }
-  .er-spans { position: absolute; right: 26px; bottom: 20px; width: 150px; display: flex; flex-direction: column; gap: 5px; }
-  .er-spans b { display: block; height: 9px; margin-left: var(--x); width: var(--w); border-radius: 3px; background: #3d444d; transform-origin: left; }
-  .er-card.otel.run .er-spans b { background: var(--rc); box-shadow: 0 0 10px color-mix(in srgb, var(--rc) 33%, transparent); animation: er-span .5s cubic-bezier(.2,.9,.2,1) both calc(var(--j) * 140ms); }
-  @keyframes er-span { from { transform: scaleX(0); } to { transform: none; } }
-  .er-job.er-trace { width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #79c0ff; box-shadow: 0 0 22px #79c0ff55, 0 0 4px #fff; }
-  .er-job { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 8px; background: var(--ec); box-shadow: 0 0 26px color-mix(in srgb, var(--ec) 33%, transparent), 0 0 6px #fff; opacity: 0; z-index: 3; pointer-events: none; }
-  .er-chips { position: absolute; left: 110px; right: 110px; top: 880px; display: flex; align-items: center; gap: 12px; }
-  .er-chips > i { font: normal 600 17px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #4493f8; margin-right: 6px; white-space: nowrap; opacity: 0; }
-  .active .er-chips > i { animation: rise .7s cubic-bezier(.2,.9,.2,1) both 1s; }
-  .er-chip { padding: 10px 16px; border-radius: 99px; border: 1.5px solid #4493f855; background: #4493f810; font: 500 19px/1 var(--mono); color: #c9d1d9; white-space: nowrap; opacity: 0; transition: all .35s; }
-  .active .er-chip { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(1.1s + var(--i) * 90ms); }
-  .er-chip.lit { border-color: #4493f8; background: #4493f830; color: #f0f6fc; box-shadow: 0 0 30px -6px #4493f855; }
+  /* --- infrastructure as code (iac-): triage.md → triage.lock.yml, one blue accent --- */
+  .iac { --lg: #79c0ff; }
+  .iac .slide-head h2 { font-size: 64px; line-height: 1; }
+  .xsv .iac-s { fill: #e6edf3; font: 500 18px var(--mono); }
+  .xsv .iac-c { fill: #e6edf3; font: 500 15px var(--mono); }
+  .xsv .iac-d { fill: #9198a1; font: 500 16px var(--mono); }
+  .xsv .iac-hl { stroke-width: 1.5; }
+  .xsv .iac-row { fill: #161b22e8; stroke-width: 2; }
+  .xsv .iac-lock { transition: stroke .45s; }
+  .xsv .iac-lock.on { stroke: #79c0ff; stroke-width: 2; }
+  .xsv .iac-wire { stroke-width: 2.5; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .xsv .iac-wire.on { stroke-dashoffset: 0; transition: opacity .45s, stroke-dashoffset .6s cubic-bezier(.2, .8, .2, 1); }
+  .xsv .iac-ch { fill: #656c76; font: 600 20px var(--mono); }
+  .xsv .iac-job rect { fill: #0d1117; stroke: #3d444d; stroke-width: 1.5; transition: stroke .4s, fill .4s; }
+  .xsv .iac-job text { fill: #656c76; font: 600 15px var(--mono); transition: fill .4s; }
+  .xsv .iac-job.on rect { stroke: #79c0ff; fill: #79c0ff22; }
+  .xsv .iac-job.on text { fill: #f0f6fc; }
+  .iac-cap { opacity: 0; transition: opacity .45s; }
+  .active .iac-cap { animation: none; }
+  .iac-cap.on { opacity: 1; }
+  .iac-cap b { color: #79c0ff; }
+  @media (prefers-reduced-motion: reduce) { .xsv .iac-wire.on, .xsv .iac-lock, .xsv .iac-job rect, .xsv .iac-job text, .iac-cap { transition: none; } }
+  .motion-off .xsv .iac-wire.on, .motion-off .iac-cap { transition: none; }
 
   /* --- first commit to GA (measured history) --- */
   .hist-tiles { position: absolute; left: 110px; top: 300px; width: 640px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 22px; }
@@ -18761,7 +18738,7 @@
       el,
     });
   }
-  // Skills in review: measured history of the Matt Pocock Skills Reviewer on gh-aw's own pull requests: weekly inline comments by skill tag, what happened to them, and the skill events each run exports to OpenTelemetry
+  // Skills in review: did the skills reviewer's comments matter? Measured outcomes of 7,696 skill-tagged inline comments on gh-aw's own pull requests, built in steps to the 46% that got a reply, a code change after, or a resolved thread
   {
     resetIndex();
     // [tag, colour, comments, retired after the 29–30 Jun switch to pinned skills: front matter]
@@ -18807,16 +18784,17 @@
       [122, 84, 109, 55, 0, 0, 1, 6],
       [5, 1, 0, 0, 0, 0, 0, 0],
     ];
-    // [days after 4 May, label, label row, text-anchor]
-    const MS = [
-      [0, "workflow added", 0, "start"],
-      [19, "triage sub-agent", 1, "start"],
-      [53, "asks @copilot", 0, "end"],
-      [57, "front matter skills", 1, "start"],
-      [102, "triage fallback", 0, "start"],
-      [161, "skill events", 1, "start"],
-      [183, "OTLP session logs", 0, "end"],
+    // what happened next, per comment thread; a comment can show several signals, so rows overlap
+    const N = 7696,
+      ACTED = 3540,
+      COPILOT = 1956;
+    const NEXT = [
+      ["any reply", 2423],
+      ["code changed after", 2071],
+      ["thread resolved", 1081],
     ];
+    // [days after 4 May, label]: the 29–30 Jun switch to pinned skills: front matter
+    const PIN = [57, "skills pinned"];
     const MONTHS = [
       [0, "May"],
       [28, "Jun"],
@@ -18826,99 +18804,102 @@
       [150, "Oct"],
       [181, "Nov"],
     ];
-    const TOT = [
-      [3954, "", "reviews on 3,877 PRs"],
-      [7696, "", "inline comments · median 2/PR"],
-      [32, "%", "of 11,961 new PRs reviewed"],
-    ];
-    // [label, comments, colour]; share of all 7,696 comments
-    const NEXT = [
-      ["author replied", 2423, "#f0f6fc"],
-      ["  by Copilot", 1956, "#ab7df8"],
-      ["code changed after", 2071, "#79c0ff"],
-      ["thread resolved", 1081, "#a5d6ff"],
-      ["any of these", 3540, "#9198a1"],
-    ];
-    const VERD = [
-      ["approve", 847, "#4493f8"],
-      ["request changes", 492, "#db6d28"],
-      ["comment", 1969, "#9198a1"],
-      ["dismissed", 646, "#656c76"],
-    ];
-    // [event type, measured value, meaning]
-    const OTEL = [
-      ["skill.inventory", "418", "5 installed skills, sha256 each"],
-      ["skill.conflict", "2", "/reporting: same name, two scopes"],
-      ["skill.invoked", "1", "skill tool; other runs read via bash"],
-    ];
-    const N = 7696,
-      X0 = 40,
-      XW = 1180,
-      STEP = XW / WEEKS.length,
-      BASE = 318,
-      MAXW = Math.max(...WEEKS.map(w => w.reduce((a, b) => a + b, 0))),
-      SC = 214 / MAXW,
-      dx = d => X0 + (d / 7) * STEP,
-      fmt = n => n.toLocaleString("en-US");
-    let g = `<defs><clipPath id="sirClip"><rect id="sirClipR" x="0" y="0" width="0" height="360"/></clipPath></defs>`;
-    g += `<rect class="sir-card" x="0" y="0" width="1700" height="360" rx="16"/><text class="sir-h" x="24" y="34">HISTORY · INLINE REVIEW COMMENTS PER WEEK, BY SKILL TAG</text>`;
-    g += `<g clip-path="url(#sirClip)">`;
-    WEEKS.forEach((w, i) => {
-      let y = BASE;
-      w.forEach((n, k) => {
-        if (!n) return;
-        const hh = n * SC;
-        y -= hh;
-        g += `<rect x="${(X0 + i * STEP + 4).toFixed(1)}" y="${y.toFixed(1)}" width="${(STEP - 8).toFixed(1)}" height="${hh.toFixed(1)}" fill="${TAGS[k][1]}"/>`;
-      });
-    });
-    g += `</g><line class="sir-base" x1="${X0}" y1="${BASE}" x2="${X0 + XW}" y2="${BASE}"/>`;
-    MONTHS.forEach(([d, m]) => (g += `<text class="sir-ax" x="${dx(d) + 4}" y="${BASE + 26}">${m}</text>`));
-    MS.forEach(([d, lab, row, an], i) => {
-      const x = dx(d) + 2,
-        y = 62 + row * 24;
-      g += `<g class="sir-ms" id="sirM${i}"><line x1="${x}" y1="${y + 6}" x2="${x}" y2="${BASE}"/><circle cx="${x}" cy="${y + 6}" r="4"/><text x="${an === "end" ? x - 8 : x + 8}" y="${y}" text-anchor="${an}">${lab}</text></g>`;
-    });
-    g += `<line class="sir-cur" id="sirCur" x1="${X0}" y1="56" x2="${X0}" y2="${BASE}"/>`;
-    g += `<line class="sir-base" x1="1262" y1="28" x2="1262" y2="332"/>`;
-    TOT.forEach(([, , lab], i) => (g += `<text class="sir-v" id="sirT${i}" x="1296" y="${104 + i * 100}">0</text><text class="sir-l" x="1296" y="${132 + i * 100}">${lab}</text>`));
+    // [reviews, reviewed PRs, new PRs in the window]
+    const TOT = [3954, 3877, 11961];
+    // reviewer run sessions 6–15 Nov 2026 and how many of them fired skill.invoked
+    const OTEL = [419, 1];
+    const NS = "http://www.w3.org/2000/svg",
+      fmt = n => n.toLocaleString("en-US"),
+      pct = n => Math.round((n / N) * 100),
+      sv = (tag, attrs, text) => {
+        const e = document.createElementNS(NS, tag);
+        for (const k in attrs) e.setAttribute(k, attrs[k]);
+        if (text != null) e.textContent = text;
+        return e;
+      },
+      add = (p, ...kids) => (kids.forEach(k => p.appendChild(k)), p);
+    const svg = sv("svg", { class: "sir-svg", viewBox: "0 0 1700 790", role: "img" });
 
-    g += `<g class="sir-low"><rect class="sir-card" x="0" y="380" width="600" height="360" rx="16"/><text class="sir-h" x="24" y="414">WHICH SKILL · COMMENTS BY TAG</text>`;
-    TAGS.forEach(([t, c, n, old], i) => {
-      const y = 452 + i * 33;
-      g += `<text class="sir-k${old ? " dim" : ""}" x="24" y="${y}">/${t}</text><rect class="sir-bar" style="transition-delay:${i * 0.08}s" x="344" y="${y - 15}" width="${((n / TAGS[0][2]) * 170).toFixed(1)}" height="18" rx="3" fill="${c}"${old ? ' opacity=".5"' : ""}/><text class="sir-n sir-fade${old ? " dim" : ""}" x="${344 + (n / TAGS[0][2]) * 170 + 10}" y="${y}">${fmt(n)}</text>`;
-    });
-    g += `<text class="sir-ax sir-fade" x="24" y="${452 + TAGS.length * 33 + 6}">dimmed: retired at the 29–30 Jun switch</text>`;
+    // 1 · the population: 100 squares, one per percent of comments, filled in reading order at the Peak
+    const LIT = pct(ACTED);
+    add(
+      svg,
+      sv("rect", { class: "sir-card", x: 0, y: 0, width: 690, height: 740, rx: 16 }),
+      sv("text", { class: "sir-h", x: 24, y: 40 }, `${fmt(N)} SKILL-TAGGED COMMENTS`),
+      sv("text", { class: "sir-ax", x: 24, y: 64 }, "1 square = 1% of inline review comments")
+    );
+    for (let i = 0; i < 100; i++)
+      svg.appendChild(sv("rect", { class: `sir-cell${i < LIT ? " hit" : ""}`, x: 34 + (i % 10) * 62, y: 82 + Math.floor(i / 10) * 62, width: 54, height: 54, rx: 6, style: `transition-delay:${(i < LIT ? i * 0.018 : 0).toFixed(3)}s` }));
+    add(
+      svg,
+      sv("text", { class: "sir-k sir-f2", x: 34, y: 726 }, `${LIT} in 100 got a follow-up · ${100 - LIT} got none visible`)
+    );
 
-    g += `<rect class="sir-card" x="620" y="380" width="560" height="360" rx="16"/><text class="sir-h" x="644" y="414">WHAT HAPPENED NEXT · SHARE OF COMMENTS</text>`;
-    NEXT.forEach(([lab, n, c], i) => {
-      const y = 456 + i * 36,
-        p = n / N;
-      g += `<text class="sir-k" x="644" y="${y}" xml:space="preserve">${lab}</text><rect x="862" y="${y - 15}" width="160" height="18" rx="3" fill="#21262d"/><rect class="sir-bar" style="transition-delay:${0.2 + i * 0.1}s" x="862" y="${y - 15}" width="${(p * 160).toFixed(1)}" height="18" rx="3" fill="${c}"/><text class="sir-n sir-fade" x="1034" y="${y}">${Math.round(p * 100)}% · ${fmt(n)}</text>`;
+    // 2 · the signals, on one shared 0–100% scale
+    const LX = 734,
+      BX = 1004,
+      BW = 500;
+    add(
+      svg,
+      sv("rect", { class: "sir-card", x: 710, y: 0, width: 990, height: 440, rx: 16 }),
+      sv("text", { class: "sir-h", x: LX, y: 40 }, "WHAT HAPPENED NEXT · SHARE OF ALL COMMENTS"),
+      sv("text", { class: "sir-q sir-f0", x: LX, y: 230 }, "Did anyone act on them?")
+    );
+    NEXT.forEach(([lab, n], i) => {
+      const y = 104 + i * 80,
+        w = (n / N) * BW;
+      add(
+        svg,
+        sv("text", { class: "sir-k sir-f1", x: LX, y }, lab),
+        sv("rect", { class: "sir-trk sir-f1", x: BX, y: y - 18, width: BW, height: 24, rx: 4 }),
+        sv("rect", { class: "sir-bar sir-b1", x: BX, y: y - 18, width: w.toFixed(1), height: 24, rx: 4, style: `transition-delay:${(i * 0.15).toFixed(2)}s` }),
+        sv("text", { class: "sir-n sir-f1", x: (BX + w + 14).toFixed(1), y }, `${pct(n)}% · ${fmt(n)}`)
+      );
+      if (!i)
+        add(
+          svg,
+          sv("rect", { class: "sir-bar sir-cop sir-b1", x: BX, y: y - 18, width: ((COPILOT / N) * BW).toFixed(1), height: 24, rx: 4 }),
+          sv("text", { class: "sir-ax sir-f1", x: BX, y: y + 30 }, `${pct(COPILOT)}% · ${fmt(COPILOT)} had a Copilot reply · each comment asks @copilot`)
+        );
     });
-    g += `<text class="sir-h" x="644" y="648">VERDICTS · ${fmt(VERD.reduce((a, v) => a + v[1], 0))} REVIEWS</text>`;
-    let vx = 644;
-    VERD.forEach(([lab, n, c], i) => {
-      const w = (n / 3954) * 512;
-      g += `<rect class="sir-bar" style="transition-delay:${0.6 + i * 0.12}s" x="${vx.toFixed(1)}" y="660" width="${(w - 3).toFixed(1)}" height="16" rx="3" fill="${c}"/>`;
-      vx += w;
-    });
-    const vl = VERD.map(([l, n]) => `${fmt(n)} ${l}`);
-    g += `<text class="sir-ax sir-fade" x="644" y="702">${vl.slice(0, 2).join(" · ")}</text><text class="sir-ax sir-fade" x="644" y="724">${vl.slice(2).join(" · ")}</text>`;
+    const PY = 380,
+      pw = (ACTED / N) * BW;
+    add(
+      svg,
+      sv("text", { class: "sir-ax sir-f1", x: LX, y: 318 }, "rows overlap: one comment can show several signals"),
+      sv("line", { class: "sir-base sir-f2", x1: LX, y1: 340, x2: 1676, y2: 340 }),
+      sv("text", { class: "sir-k sir-pk sir-f2", x: LX, y: PY }, "at least one"),
+      sv("rect", { class: "sir-trk sir-f2", x: BX, y: PY - 22, width: BW, height: 30, rx: 4 }),
+      sv("rect", { class: "sir-bar sir-acc sir-b2", x: BX, y: PY - 22, width: pw.toFixed(1), height: 30, rx: 4 }),
+      sv("text", { class: "sir-pv sir-f2", x: (BX + pw + 16).toFixed(1), y: PY + 6 }, `${LIT}% · ${fmt(ACTED)}`)
+    );
 
-    g += `<rect class="sir-card" x="1200" y="380" width="500" height="360" rx="16"/><text class="sir-h" x="1224" y="414">OTEL · EVERY REVIEWER RUN</text><text class="sir-l" x="1224" y="444">session events → Sentry · Grafana</text>`;
-    OTEL.forEach(([ev, v, lab], i) => {
-      const y = 496 + i * 62;
-      g += `<g class="sir-fade" style="transition-delay:${0.3 + i * 0.2}s"><text class="sir-ev" x="1224" y="${y}">${ev}</text><text class="sir-n" x="1676" y="${y}" text-anchor="end">${v}</text><text class="sir-l" x="1224" y="${y + 26}">${lab}</text></g>`;
-    });
-    g += `<text class="sir-ax sir-fade" style="transition-delay:1s" x="1224" y="700">gh-aw.session.event_type</text><text class="sir-ax sir-fade" style="transition-delay:1s" x="1224" y="722">419 run sessions · 6–15 Nov 2026</text></g>`;
-    g += `<text class="sir-cap" x="0" y="776">MEASURED · gh-aw PRs created 4 May – 15 Nov 2026 (196 days) · snapshot 16 Nov 2026 · comments by review footer and skill tag</text>`;
-
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "sir-svg");
-    svg.setAttribute("viewBox", "0 0 1700 790");
-    svg.innerHTML = g;
-    // Show evidence beside each part of the chart: the trigger, every milestone, the counters and the three lower cards
+    // 3 · muted context: why the comments are countable, and why telemetry is not the usage signal
+    const CX = 734,
+      CW = 600,
+      BASE = 690,
+      STEP = CW / WEEKS.length,
+      wk = WEEKS.map(w => w.reduce((a, b) => a + b, 0)),
+      SC = 130 / Math.max(...wk),
+      dx = d => CX + (d / 7) * STEP,
+      ctx = sv("g", { class: "sir-f3" });
+    add(svg, sv("rect", { class: "sir-card", x: 710, y: 460, width: 990, height: 280, rx: 16 }), sv("text", { class: "sir-h", x: CX, y: 498 }, "CONTEXT · COMMENTS PER WEEK, EACH TAGGED WITH ITS SKILL"), ctx);
+    wk.forEach((n, i) => ctx.appendChild(sv("rect", { class: "sir-wk", x: (CX + i * STEP + 2).toFixed(1), y: (BASE - n * SC).toFixed(1), width: (STEP - 4).toFixed(1), height: (n * SC).toFixed(1) })));
+    add(ctx, sv("line", { class: "sir-base", x1: CX, y1: BASE, x2: CX + CW, y2: BASE }));
+    MONTHS.forEach(([d, m]) => ctx.appendChild(sv("text", { class: "sir-ax", x: dx(d) + 2, y: BASE + 24 }, m)));
+    add(
+      ctx,
+      sv("line", { class: "sir-pin", x1: dx(PIN[0]), y1: 524, x2: dx(PIN[0]), y2: BASE }),
+      sv("text", { class: "sir-ax", x: dx(PIN[0]) + 8, y: 536 }, PIN[1]),
+      sv("text", { class: "sir-k", x: 1370, y: 560 }, `top tag /${TAGS[0][0]}`),
+      sv("text", { class: "sir-n", x: 1370, y: 588 }, `${fmt(TAGS[0][2])} comments`),
+      sv("text", { class: "sir-k", x: 1370, y: 636 }, "skill.invoked"),
+      sv("text", { class: "sir-n", x: 1370, y: 664 }, `${OTEL[1]} of ${OTEL[0]} runs`),
+      sv("text", { class: "sir-ax", x: 1370, y: 692 }, "the tag, not telemetry,"),
+      sv("text", { class: "sir-ax", x: 1370, y: 714 }, "is the usage signal")
+    );
+    svg.appendChild(sv("text", { class: "sir-cap", x: 0, y: 776 }, `MEASURED · ${fmt(N)} inline comments in ${fmt(TOT[0])} reviews on ${fmt(TOT[1])} of ${fmt(TOT[2])} gh-aw PRs created 4 May – 15 Nov 2026 · snapshot 16 Nov 2026`));
+    // Show evidence beside the parts it supports: the trigger and comment tag, the @copilot ask, the counted reviews and the telemetry note
     const EV = {
       head: CracktroDeck.evidence({
         kind: "yaml",
@@ -18938,137 +18919,6 @@
         mark: [36,37],
         note: "The reviewer runs when a pull request is marked ready for review, so the weekly bars count comments from those runs.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L30-L37",
-      }),
-      ms0: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Skills reviewer front matter",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 7,
-        lines: [
-          "description: Reviews pull requests using Matt Pocock's engineering skills to provide targeted, high-quality improvement suggestions based on the type of changes",
-          "emoji: 🔍",
-          "model: router/economy",
-          "engine:",
-          "  id: copilot",
-          "  copilot-sdk: true",
-          "  max-continuations: 6",
-        ],
-        mark: [7,11],
-        note: "The workflow added on 4 May describes itself as a reviewer that applies Matt Pocock's engineering skills.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L7-L13",
-      }),
-      ms1: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "pr-triage sub-agent",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 173,
-        lines: [
-          "## agent: `pr-triage`",
-          "---",
-          "model: claude-haiku-4.5",
-          "description: Classifies PR change type, recommends Matt Pocock skills, and ranks high-impact files.",
-          "---",
-          "You are a deterministic PR triage assistant for the Matt Pocock skills reviewer workflow.",
-        ],
-        mark: [173,176],
-        note: "The triage sub-agent classifies each pull request and recommends which skills to apply.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L173-L178",
-      }),
-      ms2: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Allowed @copilot mention",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 55,
-        lines: [
-          "  create-pull-request-review-comment:",
-          "    max: 10",
-          "  mentions:",
-          "    allowed:",
-          "    - \"@copilot\"",
-        ],
-        mark: [58,59],
-        note: "Inline comments may mention @copilot, the only allowed mention, so Copilot is asked to act on findings.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L55-L59",
-      }),
-      ms3: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Pinned skills front matter",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 67,
-        lines: [
-          "skills:",
-          "- mattpocock/skills/diagnosing-bugs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-          "- mattpocock/skills/tdd@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-          "- mattpocock/skills/improve-codebase-architecture@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-          "- mattpocock/skills/grill-with-docs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-        ],
-        mark: [67,68],
-        note: "Since the 29–30 Jun switch, the skills are pinned in skills: front matter at one upstream commit.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L67-L71",
-      }),
-      ms4: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "Triage fallback skill",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 230,
-        lines: [
-          "## skill: `triage-fallback`",
-          "---",
-          "description: Select review skills when the pr-triage agent fails.",
-          "---",
-          "Read `/tmp/gh-aw/agent/pr-meta.json` and `/tmp/gh-aw/agent/pr-diff.patch`. Classify the change using the `change_type` categories and skill mapping in the `pr-triage` agent definition. Rank non-generated changed files by `additions + deletions`, most-changed first, and treat `key_signals` as empty. Log that triage was unavailable and mention in the overall review that skills were selected by this fallback. Continue normally.",
-        ],
-        mark: [230,234],
-        note: "When triage fails, a fallback skill picks the skills itself and the review continues.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L230-L234",
-      }),
-      ms5: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "Skill inventory and invoked events",
-        file: "docs/src/content/docs/specs/acs-agbom-implementation-specification.md",
-        first: 156,
-        lines: [
-          "| Capabilities and knowledge | Manifest MCP configuration can supply a declared capability. Firewall inventory can indicate available or explicitly unavailable inference providers. Successful agent `history.retrieval` records use of the `session-history` knowledge source (`source_type: \"other\"`). | Declared or available capabilities can be native; request-only inference metadata stays partial or supplemental. History retrieval does not inventory arbitrary knowledge providers, data, or schemas. |",
-          "| Memory | Declared cache memory, named historical manifest memories, and memory-origin `memory.push` observations. | Native placement requires a known store type and evidenced session scope in this projection. A cache store type alone or a push does not establish scope, contents, or complete coverage. |",
-          "| Skills | Historical manifest declarations; `skill.inventory` with source, scope, and available SHA-256 of `SKILL.md`; agent `skill.invoked` for use. | Always partial with current evidence. The `SKILL.md` digest is not the ACS digest of the complete loadable artifact. No definition body is exported. |",
-        ],
-        mark: [158],
-        note: "Each run records installed skills as skill.inventory and skill tool use as skill.invoked.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/acs-agbom-implementation-specification.md?plain=1#L156-L158",
-      }),
-      ms6: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "OTLP session log events",
-        file: "docs/src/content/docs/reference/compiler-enterprise-environment-controls.md",
-        first: 152,
-        lines: [
-          "Each retained event is a structured log body with `type`, `data`, optional",
-          "`timestamp`, and provenance. Filter on the `gh-aw.session.event_type` log",
-          "attribute or the `gh-aw.session` instrumentation scope. Records carry the",
-          "existing trace/span IDs when valid, so vendors can correlate session metadata",
-          "with traces. Resource attributes report the compact format version, included",
-        ],
-        mark: [152,153],
-        note: "Session events are exported as OTLP logs, filterable by the gh-aw.session.event_type attribute.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L156",
-      }),
-      tot: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Reviewer footer and outputs",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 60,
-        lines: [
-          "  messages:",
-          "    footer: \"> 🧠 *Reviewed using Matt Pocock's skills by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}\"",
-          "    run-failure: 🧠 [{workflow_name}]({run_url}) {status} during the skills-based review.",
-          "    run-started: 🧠 [{workflow_name}]({run_url}) is reviewing this {event_type} using Matt Pocock's engineering skills...",
-          "    run-success: 🧠 [{workflow_name}]({run_url}) has completed the skills-based review. ✅",
-          "  submit-pull-request-review:",
-          "    max: 1",
-        ],
-        mark: [61,65],
-        note: "Every review carries this footer and is one submitted review, which is how reviews were counted.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L66",
       }),
       tag: CracktroDeck.evidence({
         kind: "markdown",
@@ -19099,23 +18949,37 @@
         note: "Each comment ends by asking @copilot to address it, which is why Copilot replies so often.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L256-L258",
       }),
-      verd: CracktroDeck.evidence({
+      ms5: CracktroDeck.evidence({
         kind: "markdown",
-        title: "One overall review verdict",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 260,
+        title: "Skill inventory and invoked events",
+        file: "docs/src/content/docs/specs/acs-agbom-implementation-specification.md",
+        first: 156,
         lines: [
-          "Submit exactly one overall review using the same JSON/shell rules:",
-          "",
-          "```bash",
-          "printf '%s' '{\"pull_request_number\":123,\"event\":\"COMMENT\",\"body\":\"Review summary\"}' | safeoutputs submit_pull_request_review .",
-          "```",
-          "",
-          "Use `APPROVE` only for solid changes with minor suggestions, `REQUEST_CHANGES` for important issues, and `COMMENT` for observations. Keep the visible review summary brief with details collapsed. Submit approvals before any optional `create_check_run`, and create a check only when its success summary is useful.",
+          "| Capabilities and knowledge | Manifest MCP configuration can supply a declared capability. Firewall inventory can indicate available or explicitly unavailable inference providers. Successful agent `history.retrieval` records use of the `session-history` knowledge source (`source_type: \"other\"`). | Declared or available capabilities can be native; request-only inference metadata stays partial or supplemental. History retrieval does not inventory arbitrary knowledge providers, data, or schemas. |",
+          "| Memory | Declared cache memory, named historical manifest memories, and memory-origin `memory.push` observations. | Native placement requires a known store type and evidenced session scope in this projection. A cache store type alone or a push does not establish scope, contents, or complete coverage. |",
+          "| Skills | Historical manifest declarations; `skill.inventory` with source, scope, and available SHA-256 of `SKILL.md`; agent `skill.invoked` for use. | Always partial with current evidence. The `SKILL.md` digest is not the ACS digest of the complete loadable artifact. No definition body is exported. |",
         ],
-        mark: [263,266],
-        note: "The agent submits exactly one overall review: APPROVE, COMMENT or REQUEST_CHANGES.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L260-L266",
+        mark: [158],
+        note: "Each run records installed skills as skill.inventory and skill tool use as skill.invoked.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/acs-agbom-implementation-specification.md?plain=1#L156-L158",
+      }),
+      tot: CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Reviewer footer and outputs",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 60,
+        lines: [
+          "  messages:",
+          "    footer: \"> 🧠 *Reviewed using Matt Pocock's skills by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}\"",
+          "    run-failure: 🧠 [{workflow_name}]({run_url}) {status} during the skills-based review.",
+          "    run-started: 🧠 [{workflow_name}]({run_url}) is reviewing this {event_type} using Matt Pocock's engineering skills...",
+          "    run-success: 🧠 [{workflow_name}]({run_url}) has completed the skills-based review. ✅",
+          "  submit-pull-request-review:",
+          "    max: 1",
+        ],
+        mark: [61,65],
+        note: "Every review carries this footer and is one submitted review, which is how reviews were counted.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L66",
       }),
       otel: CracktroDeck.evidence({
         kind: "yaml",
@@ -19137,86 +19001,71 @@
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L13",
       }),
     };
-    // [key, x, y] in SVG units; the SVG sits at 110,258 at 1:1 scale
+    // [key, x, y, first step shown] in SVG units; the SVG sits at 110,258 at 1:1 scale
     const EVAT = [
-      ["head", 740, 14],
-      ["ms0", 24, 100],
-      ["ms1", 134, 100],
-      ["ms2", 332, 100],
-      ["ms3", 566, 63],
-      ["ms4", 617, 100],
-      ["ms5", 960, 100],
-      ["ms6", 1088, 100],
-      ["tot", 1650, 70],
-      ["tag", 556, 394],
-      ["next", 1136, 394],
-      ["verd", 1136, 628],
-      ["otel", 1656, 394],
+      ["head", 596, 14, 0],
+      ["tag", 640, 14, 0],
+      ["next", 1660, 76, 1],
+      ["ms5", 1616, 470, 3],
+      ["otel", 1660, 470, 3],
+      ["tot", 1660, 752, 0],
     ];
-    const evbs = EVAT.map(([k, x, y]) => {
+    const evbs = EVAT.map(([k, x, y, s]) => {
       const b = EV[k];
       b.classList.add("sir-evb");
+      if (s) b.classList.add(`sir-e${s}`);
       b.style.left = 110 + x + "px";
       b.style.top = 258 + y + "px";
       return b;
     });
-    const $ = id => svg.querySelector("#" + id),
-      clip = $("sirClipR"),
-      cur = $("sirCur"),
-      ms = MS.map((_, i) => $("sirM" + i)),
-      tot = TOT.map((_, i) => $("sirT" + i));
     const el = h(
       "section",
       { class: "slide sir" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Matt Pocock Skills Reviewer · six months on gh-aw's own pull requests"), h("h2", {}, letters("Skills in review", "l-grad"))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Skills reviewer · did its comments matter? · gh-aw's own pull requests"), h("h2", {}, letters("Nearly half of skill-tagged review comments got a follow-up", "l-grad"))),
       svg,
       ...evbs
     );
-    // ms: chart sweep starts, sweep length, lower cards appear
-    const SWEEP_AT = 500,
-      SWEEP = 3600,
-      LOW_AT = 1800;
-    let t0 = 0,
-      lit = -1,
-      low = false;
-    const set = p => {
-      const x = X0 + p * XW;
-      clip.setAttribute("width", x.toFixed(1));
-      cur.setAttribute("x1", x.toFixed(1));
-      cur.setAttribute("x2", x.toFixed(1));
-      cur.style.opacity = p > 0 && p < 1 ? "" : "0";
-      ms.forEach((m, i) => {
-        const on = dx(MS[i][0]) <= x;
-        if (on && i > lit) {
-          lit = i;
-          sfx.pop(i);
-        }
-        m.classList.toggle("on", on);
-      });
-      const e = 1 - (1 - p) ** 3;
-      TOT.forEach(([v, suf], i) => (tot[i].textContent = fmt(Math.round(v * e)) + suf));
+    const LAST = 3,
+      ARIA = [
+        `${fmt(N)} skill-tagged inline review comments from the skills reviewer, shown as 100 squares, one per percent.`,
+        `Of all comments, ${pct(2423)}% got a reply (${pct(COPILOT)}% a Copilot reply), the code changed after ${pct(2071)}%, and ${pct(1081)}% of threads were resolved. The signals overlap.`,
+        `${LIT}% of comments, ${fmt(ACTED)} of ${fmt(N)}, got at least one follow-up: a reply, a code change after, or a resolved thread. ${100 - LIT}% got none visible.`,
+        `Context: comments per week from May to November, each tagged with its skill; /${TAGS[0][0]} leads with ${fmt(TAGS[0][2])}. The skill.invoked event fired in ${OTEL[1]} of ${OTEL[0]} runs, so the tag is the usage signal.`,
+      ];
+    let step = 0;
+    const show = (k, instant) => {
+      step = Math.max(0, Math.min(LAST, k));
+      const inst = !!instant || CracktroDeck.reducedMotion();
+      el.classList.toggle("sir-now", inst);
+      for (let s = 1; s <= LAST; s++) el.classList.toggle(`s${s}`, step >= s);
+      svg.setAttribute("aria-label", ARIA[step]);
+      if (inst) return;
+      if (step === 2) sfx.notify(false);
+      else if (step) sfx.pop(step * 2);
     };
     slides.push({
+      id: "skills-in-review",
       group: "engineering",
       under: "skills",
       notes:
-        "What: Measured history of gh-aw's Matt Pocock Skills Reviewer workflow on gh-aw's own pull requests, 4 May to 15 November 2026, snapshot 16 November: 3,954 reviews on 3,877 of 11,961 pull requests, 7,696 inline comments. Each comment starts with the skill it applied, so the bars stack weekly comments by skill; test-driven development leads. Visible shifts mark a triage sub-agent in May and, on 29 and 30 June, renamed upstream skills plus pinned skills front matter. Across the measured window, authors replied to 31 percent of comments, Copilot to 25 percent, the code changed under 27 percent, 14 percent were resolved, and 46 percent saw at least one of these.\nWhy: Tagging comments with their skill makes a reviewer auditable. Session telemetry under-counts here: skill invoked fired once in 419 sessions because the agent reads skill files with bash, so the tag is the reliable signal.\nWhen: Tag outputs whenever you need to know which guidance drove them.",
-      enter() {
-        t0 = 0;
-        lit = -1;
-        low = false;
-        svg.classList.remove("sir-in");
-        set(0);
+        "What: Measured outcomes of the skills reviewer's 7,696 skill-tagged inline comments on gh-aw's own pull requests created 4 May to 15 November 2026, snapshot 16 November, from 3,954 reviews on 3,877 of 11,961 pull requests. 31 percent got a reply, 25 percent a Copilot reply because every comment asks @copilot, the code changed after 27 percent and 14 percent were resolved. The Peak: 46 percent, 3,540 comments, got at least one follow-up.\nWhy: Because every comment carries its skill tag, a reviewer's impact is countable. A code change after a comment is not proof the comment caused it, and skill.invoked fired in only 1 of 419 runs, so the tag, not telemetry, is the usage signal.\nWhen: Tag agent outputs whenever you need to know which guidance drove them and whether anyone acted.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, true);
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0;
-        set(Math.min(1, Math.max(0, (e - SWEEP_AT) / SWEEP)));
-        if (!low && e >= LOW_AT) {
-          low = true;
-          svg.classList.add("sir-in");
-          sfx.compile();
-        }
+      steps: () => [step, LAST],
+      describe: s => ARIA[s],
+      still() {
+        show(LAST, true);
+      },
+      onNext() {
+        if (step >= LAST) return false;
+        show(step + 1);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1, true);
+        return true;
       },
       el,
     });
@@ -24946,280 +24795,172 @@
     });
   }
 
-  // Infrastructure as code: one Markdown workflow compiles to plain Actions YAML, so it runs on any runner (larger, self-hosted), keeps the agent behind the egress firewall (optionally in a microVM), reuses any action from the ecosystem, exports OpenTelemetry traces, and keeps Apps, OIDC and governance
+  // Infrastructure as code: Code ↔ consequence split staged as a transform pipeline. A synthetic triage.md on the left;
+  // each press lights one frontmatter block and the excerpt the compiler writes for it in triage.lock.yml (real
+  // compiler output, excerpted): an ordinary trigger, read-only agent permissions, the AWF firewall step and a separate
+  // safe_outputs write job. The last press lights the lock file's whole job chain: plain Actions YAML, committed with
+  // its source.
   {
     resetIndex();
-    const RUN = [
-      { k: "[self-hosted, linux]", c: "#4493f8" },
-      { k: "[self-hosted, arm64]", c: "#79c0ff" },
-      { k: "[self-hosted, gpu]", c: "#a5d6ff" },
+    const B = "#79c0ff",
+      LAST = 4;
+    const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const sp = s => esc(s).replace(/ /g, "&#160;");
+    // [source line, row it compiles into]
+    const SRC = [
+      ["---"],
+      ["on:", 0],
+      ["  issues:", 0],
+      ["    types: [opened]", 0],
+      ["permissions:", 1],
+      ["  contents: read", 1],
+      ["  issues: read", 1],
+      ["engine: copilot"],
+      ["network:", 2],
+      ["  allowed: [defaults, node]", 2],
+      ["safe-outputs:", 3],
+      ["  add-comment:", 3],
+      ["---"],
+      ["# Triage new issues"],
+      ["Read the issue, then post one comment."],
     ];
-    const OTEL = { c: "#79c0ff", ic: '<path d="M8 14h22M16 26h30M24 38h24M12 50h16"/><circle cx="8" cy="14" r="3"/><circle cx="16" cy="26" r="3"/><circle cx="24" cy="38" r="3"/><circle cx="12" cy="50" r="3"/>' };
-    const SRV =
-      '<rect x="10" y="10" width="44" height="13" rx="3"/><rect x="10" y="26" width="44" height="13" rx="3"/><rect x="10" y="42" width="44" height="13" rx="3"/><path d="M17 16.5h2M17 32.5h2M17 48.5h2M40 16.5h8M40 32.5h8M40 48.5h8"/>';
-    const FW = { c: "#4493f8", ic: '<path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14Z"/><path data-cracktro-arrow="ignore" d="M22 32l7 7 13-14"/>' };
-    const ECO = {
-      c: "#a5d6ff",
-      ic: '<rect x="8" y="8" width="20" height="20" rx="4"/><rect x="36" y="8" width="20" height="20" rx="4"/><rect x="8" y="36" width="20" height="20" rx="4"/><rect x="38" y="38" width="20" height="20" rx="4" transform="rotate(12 48 48)"/>',
+    // [lock excerpt lines, consequence title, consequence detail lines, jobs it lights]
+    const ROWS = [
+      [["on:", "  issues:", "    types:", "      - opened"], "An ordinary Actions trigger", ["same events, same Actions tab,", "same run logs"], []],
+      [["permissions: {}", "  agent:", "    permissions:", "      contents: read", "      issues: read"], "The agent job can only read", ["every job starts from {} and", "gets only the scopes it declares"], ["agent"]],
+      [["  agent:", "    - name: Execute GitHub Copilot CLI", "        printf … allowDomains … npmjs.org …", "        awf --config awf-config.json -- …"], "The agent runs inside a firewall", ["an ordinary step in the agent job;", "only listed domains get out"], ["agent"]],
+      [["  safe_outputs:", "    needs: [activation, agent, detection]", "    permissions:", "      issues: write"], "Writes happen in a separate job", ["it runs only after threat", "detection passes"], ["detection", "safe_outputs"]],
+    ];
+    const JOBS = ["pre_activation", "activation", "agent", "detection", "safe_outputs", "conclusion"];
+    const sy = i => 92 + i * 39;
+    const RX = 780,
+      RW = 920,
+      ry = k => 118 + k * 146,
+      RH = 134;
+    let g = `<defs><marker id="iac-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path data-cracktro-arrow="ignore" d="M0 0L10 5L0 10z" fill="${B}"/></marker></defs>`;
+    // the source you write
+    g += `<rect class="card iac-src" x="0" y="0" width="620" height="700" rx="14"/><text class="k" x="24" y="38">triage.md · you write</text>`;
+    ROWS.forEach((_, k) => {
+      const ls = SRC.map((r, i) => (r[1] === k ? i : -1)).filter(i => i >= 0);
+      g += `<rect class="iac-hl x" data-s="${k}" data-e="${k + 1}" x="12" y="${sy(ls[0]) - 26}" width="596" height="${(ls.length - 1) * 39 + 36}" rx="8" style="--hc:${B};fill:${B}1f;stroke:${B}"/>`;
+    });
+    SRC.forEach(([t], i) => {
+      const c = t.startsWith("#") ? "#f0f6fc" : i > 12 ? "#9198a1" : null;
+      g += `<text class="iac-s" x="28" y="${sy(i)}"${c ? ` style="fill:${c}"` : ""}>${sp(t)}</text>`;
+    });
+    // the compile step and the lock file it writes
+    g += `<text class="k" x="700" y="64" text-anchor="middle" style="fill:${B}">gh aw</text><text class="k" x="700" y="86" text-anchor="middle" style="fill:${B}">compile</text>`;
+    g += `<rect class="card iac-lock" x="${RX}" y="0" width="${RW}" height="100" rx="14"/><text class="k" x="${RX + 24}" y="38">triage.lock.yml · the compiler writes</text>`;
+    g += `<text class="k x" data-s="${LAST}" x="${RX + RW - 24}" y="38" text-anchor="end" style="fill:${B};--hc:${B}">6 plain Actions jobs</text>`;
+    let jx = RX + 24;
+    const pills = JOBS.map((j, i) => {
+      const w = j.length * 9 + 26;
+      if (i) g += `<text class="iac-ch" x="${jx - 9}" y="79" text-anchor="middle">›</text>`;
+      g += `<g class="iac-job" data-job="${j}"><rect x="${jx}" y="56" width="${w}" height="32" rx="16"/><text x="${jx + w / 2}" y="78" text-anchor="middle">${j}</text></g>`;
+      jx += w + 18;
+      return j;
+    });
+    ROWS.forEach(([lock, title, detail], k) => {
+      const y = ry(k),
+        ls = SRC.map((r, i) => (r[1] === k ? i : -1)).filter(i => i >= 0),
+        sm = sy(ls[0]) - 26 + ((ls.length - 1) * 39 + 36) / 2,
+        lh = lock.length > 4 ? 22 : 25;
+      g += `<path class="ln iac-wire x" data-s="${k}" pathLength="1" d="M612 ${sm} C700 ${sm} 690 ${y + RH / 2} ${RX - 6} ${y + RH / 2}" marker-end="url(#iac-ah)" style="stroke:${B};--hc:${B}"/>`;
+      g += `<g class="x" data-s="${k}" style="--hc:${B}"><rect class="iac-row" x="${RX}" y="${y}" width="${RW}" height="${RH}" rx="14" style="stroke:${B}"/>`;
+      lock.forEach((t, i) => (g += `<text class="iac-c" x="${RX + 22}" y="${y + 32 + i * lh}">${sp(t)}</text>`));
+      g += `<path d="M${RX + 478} ${y + 20} V${y + RH - 20}" style="stroke:#3d444d;stroke-width:1.5"/>`;
+      g += `<text class="t" x="${RX + 500}" y="${y + 50}">${esc(title)}</text>`;
+      detail.forEach((t, i) => (g += `<text class="iac-d" x="${RX + 500}" y="${y + 84 + i * 24}">${esc(t)}</text>`));
+      g += `</g>`;
+    });
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "xsv iac-sv");
+    svg.setAttribute("viewBox", "0 0 1700 700");
+    svg.setAttribute("role", "img");
+    svg.innerHTML = g;
+    const ARIA = [
+      "Illustrative workflow triage.md; the lock lines are real compiler output, excerpted. The on: issues, types opened trigger compiles to the same on: block in triage.lock.yml: an ordinary Actions trigger with the same events, Actions tab and run logs.",
+      "permissions contents read and issues read compile to permissions: {} for the workflow and read-only permissions on the agent job: every job starts from nothing and gets only the scopes it declares.",
+      "network allowed defaults and node compiles to an awf-config.json allow list and an Execute GitHub Copilot CLI step that runs the agent through the AWF firewall: an ordinary step in the agent job, and only listed domains get out.",
+      "safe-outputs add-comment compiles to a separate safe_outputs job with issues: write that needs the agent and detection jobs, so writes run only after threat detection passes.",
+      "The lock file is six plain Actions jobs: pre_activation, activation, agent, detection, safe_outputs and conclusion. Commit triage.md and triage.lock.yml together; review the YAML in a pull request, and it runs wherever your Actions run.",
+    ];
+    const parts = [...svg.querySelectorAll("[data-s]")];
+    const jobs = [...svg.querySelectorAll(".iac-job")];
+    const lockCard = svg.querySelector(".iac-lock");
+    const cap = h("div", { class: "xcap iac-cap" }, h("b", {}, "Commit both files"), h("span", {}, "review the YAML in a pull request"), h("span", {}, "run it wherever your Actions run"));
+    let cur = 0;
+    const show = k => {
+      cur = k;
+      parts.forEach(q => {
+        const s = +q.dataset.s,
+          e = q.dataset.e === undefined ? Infinity : +q.dataset.e;
+        q.classList.toggle("on", s <= k && k < e);
+        q.classList.toggle("now", s === k);
+      });
+      const lit = k >= LAST ? JOBS : ROWS[k][3];
+      jobs.forEach(j => j.classList.toggle("on", lit.includes(j.dataset.job)));
+      lockCard.classList.toggle("on", k >= LAST);
+      cap.classList.toggle("on", k >= LAST);
+      svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
     };
-    const STEPS = ["checkout", "setup-node", "cache"];
-    const CHIPS = [
-      ["GitHub Apps", [6, 7, 8]],
-      ["OIDC", [4, 5]],
-      ["Runner groups", [3]],
-      ["Environments", []],
-      ["Org secrets", [8]],
-      ["OpenTelemetry", [13, 14, 15]],
-      ["Rulesets", []],
-      ["Audit log", []],
-    ];
-    const K = "#ff7b72",
-      D = "#656c76",
-      T = "#f0f6fc",
-      V = "#a5d6ff",
-      E = "#d2a8ff";
-    const vRun = h("span", { class: "ae-val" });
-    const LINES = [
-      [["---", D]],
-      [
-        ["on: ", K],
-        ["issues", V],
-      ],
-      [["runs-on: ", K], vRun],
-      [["permissions:", K]],
-      [
-        ["  id-token: ", K],
-        ["write", V],
-      ],
-      [["github-app:", K]],
-      [
-        ["  client-id: ", K],
-        ["${{ vars.APP_ID }}", E],
-      ],
-      [
-        ["  private-key: ", K],
-        ["${{ secrets.APP_KEY }}", E],
-      ],
-      [["network:", K]],
-      [
-        ["  allowed: ", K],
-        ["[defaults, node]", V],
-      ],
-      [["steps:", K]],
-      [
-        ["  - uses: ", K],
-        ["actions/setup-node@v4", V],
-      ],
-      [["observability:", K]],
-      [["  otlp:", K]],
-      [
-        ["    endpoint: ", K],
-        ["${{ secrets.OTLP_ENDPOINT }}", E],
-      ],
-      [["---", D]],
-      [["# Triage new issues for the platform team", T]],
-    ];
-    const rows = LINES.map((parts, i) =>
-      h(
-        "div",
-        { class: "ae-row" + (i === 2 ? " hot" : "") },
-        h("span", { class: "no" }, String(i + 1)),
-        h(
-          "span",
-          {},
-          parts.map(p => (p instanceof Node ? p : h("span", { style: { color: p[1] } }, p[0])))
-        )
-      )
-    );
-    const ed = h("div", { class: "er-ed" }, h("div", { class: "ae-tab" }, "platform-triage.md", h("span", {}, "SYNTHETIC")), h("div", { class: "ae-code" }, rows));
-    const arrow = h("div", { class: "er-arrow" }, "gh aw compile");
-    arrow.innerHTML += '<svg viewBox="0 0 150 40"><path d="M4 20 H136 M120 6 L140 20 L120 34"/></svg><small>.lock.yml</small>';
-    const SB = 1,
-      RN = 2,
-      EC = 3;
-    const POS = [0, 1, 2, 3].map(i => [1010 + (i % 2) * 420, 330 + Math.floor(i / 2) * 260]);
-    const MID = i => [POS[i][0] + 195, POS[i][1] + 115];
-    const steps = STEPS.map((x, j) => h("b", { "--j": j }, x));
-    const card = (i, c, tag, title, code, ic, extra) => {
-      const el = h("div", { class: "er-card", "--rc": c, "--i": i, style: { left: `${POS[i][0]}px`, top: `${POS[i][1]}px` } }, h("i", {}, tag), h("h3", {}, title), h("code", {}, code), h("span", { class: "er-st" }), extra);
-      el.insertAdjacentHTML("afterbegin", `<svg class="ic" viewBox="0 0 64 64" aria-hidden="true">${ic}</svg>`);
-      return el;
+    const step = d => {
+      const k = cur + d;
+      if (k < 0 || k > LAST) return false;
+      show(k);
+      if (d > 0) k === LAST ? sfx.pop(k) : sfx.compile();
+      return true;
     };
-    const spans = h(
-      "div",
-      { class: "er-spans" },
-      [
-        [0, 100],
-        [8, 46],
-        [30, 58],
-        [62, 30],
-      ].map(([x, w], j) => h("b", { "--x": `${x}%`, "--w": `${w}%`, "--j": j }))
-    );
-    const otel = card(0, OTEL.c, "Observability · OTLP", "OpenTelemetry", "observability.otlp", OTEL.ic, spans);
-    otel.classList.add("otel");
-    const cRun = h("span");
-    const runner = card(RN, RUN[0].c, "Your network", "Self Hosted", cRun, SRV);
-    const fw = card(
-      SB,
-      FW.c,
-      "Egress firewall",
-      "microVM",
-      "network.allowed",
-      FW.ic,
-      h(
-        "div",
-        { class: "er-fw" },
-        ["✓ defaults", "✓ node", "✕ other"].map(x => h("b", { class: x[0] === "✕" ? "no" : "" }, x))
-      )
-    );
-    fw.classList.add("fw");
-    const eco = card(EC, ECO.c, "Actions · Marketplace", "Ecosystem", "uses: any action", ECO.ic, h("div", { class: "er-steps" }, steps));
-    eco.classList.add("eco");
-    const job = h("div", { class: "er-job" });
-    const trace = h("div", { class: "er-job er-trace" });
-    const chips = CHIPS.map(([x], i) => h("span", { class: "er-chip", "--i": i }, x));
     const el = h(
       "section",
-      { class: "slide er" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "All the goodness of GitHub Actions"), h("h2", {}, letters("Infrastructure "), letters("as code", "l-grad"))),
-      h("div", { class: "er-tag" }, "It compiles to ", h("b", {}, "plain GitHub Actions"), ", so it runs wherever your Actions already run."),
-      ed,
-      arrow,
-      otel,
-      fw,
-      runner,
-      eco,
-      job,
-      trace,
-      h("div", { class: "er-chips" }, h("i", {}, "Identity · governance"), chips)
+      { class: "slide iac" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Infrastructure as code", h("span", { class: "sx-tag" }, "ILLUSTRATIVE · REAL COMPILER OUTPUT")),
+        h("h2", {}, letters("Agentic workflows compile to plain Actions, "), h("br"), letters("so everything you run Actions on still applies", "l-grad"))
+      ),
+      svg,
+      cap
     );
-    const fly = (dot, [x0, y0], [x1, y1]) => {
-      dot.style.transition = "none";
-      Object.assign(dot.style, { left: `${x0}px`, top: `${y0}px`, opacity: "1" });
-      void dot.offsetWidth;
-      dot.style.transition = "left .7s cubic-bezier(.5,0,.2,1), top .7s cubic-bezier(.5,0,.2,1), opacity .3s .7s";
-      Object.assign(dot.style, { left: `${x1}px`, top: `${y1}px`, opacity: "0" });
-    };
-    let cur = 0,
-      phase = "hold",
-      since = 0,
-      typed = "",
-      arriveAt = 0,
-      otelAt = 0,
-      chipAt = 0,
-      sbAt = 0,
-      chip = -1;
-    const setRunner = (i, t) => {
-      cur = i;
-      el.style.setProperty("--ec", RUN[i].c);
-      runner.style.setProperty("--rc", RUN[i].c);
-      cRun.textContent = RUN[i].k;
-      runner.classList.add("on");
-      for (const c of [runner, eco, fw]) c.classList.remove("run");
-      eco.classList.remove("on");
-      fw.classList.remove("on");
-      steps.forEach(p => p.classList.remove("up"));
-      fly(job, [840, 460], MID(RN));
-      arriveAt = t + 700;
-      sbAt = otelAt = Infinity;
-    };
-    const setChip = i => {
-      chip = i;
-      chips.forEach((c, j) => c.classList.toggle("lit", j === i));
-      const lit = CHIPS[i][1];
-      rows.forEach((r, j) => r.classList.toggle("lit", lit.includes(j + 1) && j !== 2));
-    };
+    show(0);
     slides.push({
       group: "enterprise",
+      id: "infrastructure-as-code",
       evidence: {
         kind: "yaml",
-        title: "A real workflow on an Arm runner",
-        file: ".github/workflows/smoke-copilot-arm.md",
-        first: 23,
-        lines: ["name: Smoke Copilot ARM64", "engine:", "  id: copilot", "  fallback-models:", "    - copilot/gpt-5.6-luna", "    - copilot/claude-sonnet-5", "runs-on: ubuntu-24.04-arm"],
-        mark: [29],
-        note: "This repository's ARM64 smoke workflow chooses its runner with an ordinary runs-on line, which the compiler carries into the plain Actions lock file.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29",
+        title: "A real lock file: the write job",
+        file: ".github/workflows/daily-assign-issue-to-user.lock.yml",
+        first: 2544,
+        lines: [
+          "  safe_outputs:",
+          "    name: safe_outputs",
+          "    needs:",
+          "      - activation",
+          "      - agent",
+          "      - detection",
+          "    if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'",
+          "    runs-on: ubuntu-slim",
+          "    # Permissions for the safe_outputs job (workflow permissions default to none).",
+          "    permissions:",
+          "      issues: write # Create or update issues and comments.",
+        ],
+        mark: [2550, 2554],
+        note: "This repository's daily-assign-issue-to-user workflow declares an assign-to-user safe output; its committed lock file compiles that into an ordinary safe_outputs job that waits for threat detection and alone holds issues: write.",
+        href: "https://github.com/github/gh-aw/blob/77d4eda69671e9c55efa179a80e12a62771b3da3/.github/workflows/daily-assign-issue-to-user.lock.yml?plain=1#L2544-L2554",
       },
       notes:
-        "What: A synthetic, illustrative workflow compiled to a plain Actions lock file, on hosted, larger, Arm or self-hosted runners. The agent sits behind an egress firewall allowing only listed domains, optionally in an experimental micro-VM on eligible hosted runners. Traces export over the OpenTelemetry Protocol (OTLP) to your backend.\nWhy: Identity and governance stay standard: GitHub App tokens, OpenID Connect (OIDC) for short-lived cloud credentials, organisation secrets, environments with reviewers, rulesets and the audit log.\nWhen: Use it when security teams must review agents with the same Actions controls as other CI.",
-      enter() {
-        typed = RUN[0].k;
-        vRun.textContent = typed;
-        phase = "hold";
-        since = chipAt = 0;
-        chip = -1;
-        chips.forEach(c => c.classList.remove("lit"));
-        rows.forEach(r => r.classList.remove("lit"));
-        otel.classList.remove("on", "run");
-        for (const c of [runner, eco, fw]) c.classList.remove("on", "run");
-        steps.forEach(p => p.classList.remove("up"));
-        cRun.textContent = RUN[0].k;
-        sbAt = Infinity;
-        for (const d of [job, trace]) {
-          d.style.transition = "none";
-          d.style.opacity = "0";
-        }
-        cur = 0;
-        arriveAt = otelAt = Infinity;
-      },
-      tick(t) {
-        if (!since) {
-          since = t;
-          chipAt = t + 1800;
-          setRunner(0, t + 900);
-        }
-        if (t > arriveAt && !runner.classList.contains("run")) {
-          runner.classList.add("run");
-          sbAt = t + 900;
-        }
-        if (t > sbAt) {
-          sbAt = Infinity;
-          fw.classList.remove("run");
-          void fw.offsetWidth;
-          fw.classList.add("on", "run");
-          fly(trace, MID(SB), MID(0));
-          otelAt = t + 700;
-        }
-        if (t > otelAt) {
-          otelAt = Infinity;
-          otel.classList.remove("run");
-          void otel.offsetWidth;
-          otel.classList.add("on", "run");
-        }
-        if (t > arriveAt) {
-          const n = Math.min(steps.length, Math.floor((t - arriveAt) / 260) + 1);
-          steps.forEach((p, j) => p.classList.toggle("up", j < n));
-          eco.classList.add("on");
-          eco.classList.toggle("run", n === steps.length);
-        }
-        if (t > chipAt) {
-          chipAt = t + 1500;
-          setChip((chip + 1) % CHIPS.length);
-        }
-        const el2 = t - since;
-        const next = RUN[(cur + 1) % RUN.length].k;
-        if (phase === "hold" && el2 > 3400) {
-          phase = "del";
-          since = t;
-        } else if (phase === "del" && el2 > 28) {
-          since = t;
-          typed = typed.slice(0, -1);
-          vRun.textContent = typed;
-          if (!typed) phase = "type";
-        } else if (phase === "type" && el2 > 70) {
-          since = t;
-          typed = next.slice(0, typed.length + 1);
-          vRun.textContent = typed;
-          sfx.key(0.7);
-          if (typed === next) {
-            setRunner((cur + 1) % RUN.length, t);
-            sfx.pop(cur * 2);
-            phase = "hold";
-          }
-        }
-      },
+        "What: An illustrative workflow, triage.md, compiled by gh aw compile into triage.lock.yml; the lock lines are real compiler output, excerpted. The trigger stays an ordinary on: block. permissions become read-only scopes on the agent job, with permissions: {} as the workflow default. network.allowed becomes an AWF firewall config and the step that runs the agent through it. safe-outputs becomes a separate safe_outputs job that alone can write, after threat detection.\nWhy: The result is six plain Actions jobs in a committed YAML file, so reviews, runners, policies, environments, rulesets, secrets and logs apply as for any other workflow; the next slides show those controls. Caveat: the agent still needs model access, and the lock file must be recompiled when its source changes.\nWhen: Whenever someone asks what an agentic workflow really runs: open the lock file.",
       el,
+      enter(dir) {
+        show(dir < 0 ? LAST : 0);
+      },
+      onNext: () => step(1),
+      onPrev: () => step(-1),
+      steps: () => [cur, LAST],
+      still() {
+        show(LAST);
+      },
     });
   }
 
@@ -26027,8 +25768,10 @@
     });
   }
 
-  // Hyperscale Agentics: 1K → 1M repositories running agents report into OTEL and an on-prem ops database and session lake;
-  // gh cao answers with campaigns that ripple across the fleet, drift reappears, and each next ripple clears it within budget and cheaper
+  // Hyperscale Agentics: an illustrative fleet of 128,701 repositories as a unit chart (1 square ≈ 87 repos). Step 0: one
+  // highlighted square is all a person can watch. Step 1: runs report into three stores (one muted strip). Steps 2–4: the
+  // gh cao loop cards arrive one at a time (drift found, fix campaign ripples from the control repo, cost per wave falls).
+  // Step 5 (Peak): Value. Every KPI is synthetic and tagged ILLUSTRATIVE. Deterministic: no random draws, no wall time.
   {
     resetIndex();
     const CW = 1700,
@@ -26037,105 +25780,226 @@
       GH = 520,
       GY = 140,
       LANE = 718,
-      LX = 1240,
+      LX = 1060,
       GX = 370,
       DPR = 1.25,
-      SPEED = 0.08,
-      RING = 400,
-      MAXC = 64;
-    const SINKS = [
-      { name: "OpenTelemetry", sub: "traces · metrics · logs", unit: "spans", c: "#b3f0f5", k: 42 },
-      { name: "Ops database", sub: "runs · campaigns · budgets", unit: "runs", c: "#56d4dd", k: 1, prem: 1 },
-      { name: "Session data lake", sub: "aw_session.jsonl → Parquet", unit: "events", c: "#39c5cf", k: 180, prem: 1 },
-    ];
-    const CAMP = [
-      { name: "cost", c: "#56d4dd" },
-      { name: "upgrade", c: "#b3f0f5" },
-      { name: "fix", c: "#39c5cf" },
-    ];
-    const ORDER = [0, 1, 0, 2];
-    const cv = h("canvas", { class: "hyp-cv", width: CW * DPR, height: CH * DPR, style: "--i:1" });
-    const ctx = cv.getContext("2d");
-    const num = h("b", {}, "1,000");
-    const fill = h("i", {});
-    const ticks = ["1K", "10K", "100K", "1M"].map((l, i) => h("em", { style: `left:${(i / 3) * 100}%` }, l));
-    const per = h("div", { class: "hyp-per" }, "");
-    const sinkEls = SINKS.map(k => {
-      const v = h("strong", {}, "0");
-      const e = h("div", { class: "hyp-sink", style: `--c:${k.c}` }, k.prem ? h("em", {}, "on prem") : "", h("b", {}, k.name), h("span", {}, k.sub), v);
-      return { e, v };
-    });
-    const card = (name, c, sub, ...extra) => {
-      const v = h("strong", {}, "");
-      const e = h("div", { class: "hyp-out", style: `--c:${c}` }, h("header", {}, h("b", {}, name), v), h("span", {}, sub), ...extra);
-      return { e, v };
-    };
-    const spark = h("div", { class: "hyp-spark" });
-    const outEls = [
-      card("Cost control", "#56d4dd", "each campaign capped · optimize as you go", spark),
-      card("Evolution", "#b3f0f5", "upgrade campaigns recompile the fleet"),
-      card("Monitoring", "#39c5cf", "drift detected → next campaign"),
-    ];
-    const vals = [0, 1, 2].map(() => h("strong", {}, ""));
-    const valBox = h("div", { class: "hyp-val" }, h("b", {}, "Value"), h("div", {}, "healthy repositories", vals[0]), h("div", {}, "changes landed", vals[1]), h("div", {}, "cost per fix", vals[2]));
-    const el = h(
-      "section",
-      { class: "slide hyp", "--lg": "#56d4dd" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · agentic workflows at enterprise scale"), h("h2", {}, letters("Hyperscale "), letters("Agentics", "l-grad"))),
-      h("div", { class: "hyp-scale", style: "--i:0" }, num, h("span", {}, "repositories running agents")),
-      h("div", { class: "hyp-ruler" }, h("i", {}), fill, ...ticks),
-      cv,
-      per,
-      h("div", { class: "hyp-sinks", style: "--i:2" }, ...sinkEls.map(s => s.e)),
-      h("div", { class: "hyp-outs", style: "--i:3" }, h("i", {}, "gh cao closes the loop"), ...outEls.map(o => o.e), valBox)
-    );
-    const fmt = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : Math.round(n).toLocaleString("en-US"));
-    const ease = aw.ease;
+      CELL = 16,
+      COLS = Math.floor(GW / CELL),
+      ROWS = Math.floor(GH / CELL),
+      SPEED = 0.36,
+      LAST = 5,
+      FLEET = 128701;
+    const ACC = "#56d4dd",
+      AMBER = "#d29922",
+      GREEN = "#3fb950";
+    const PER = FLEET / (COLS * ROWS);
     const hash = (i, j) => {
       const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
       return x - Math.floor(x);
     };
+    const caoI = COLS >> 1,
+      caoJ = ROWS >> 1,
+      caoX = caoI * CELL,
+      caoY = GY + caoJ * CELL;
+    const isCao = (i, j) => i >= caoI - 1 && i < caoI + 1 && j >= caoJ - 1 && j < caoJ + 1;
+    // synthetic fleet state per square: about one in seven drifts; a few stragglers survive the fix campaign
+    const cells = [];
+    for (let i = 0; i < COLS; i++)
+      for (let j = 0; j < ROWS; j++) {
+        if (isCao(i, j)) continue;
+        const x = i * CELL + CELL / 2,
+          y = GY + j * CELL + CELL / 2,
+          drift = hash(i, j) < 0.15;
+        cells.push({ i, j, x, y, drift, stay: drift && hash(j + 7, i + 3) < 0.08, dly: hash(i + 11, j + 5) * 900, dist: Math.hypot(x - caoX, y - caoY) });
+      }
+    const drifted = cells.filter(c => c.drift).length,
+      stays = cells.filter(c => c.stay).length;
+    const approx = n => `≈${(Math.round(n / 100) * 100).toLocaleString("en-US")}`;
+    const DRIFT = approx(drifted * PER),
+      FIXED = approx((drifted - stays) * PER),
+      HEALTHY = `${Math.round((1 - stays / cells.length) * 100)}%`;
+    const WAVES = [0.92, 0.81, 0.71, 0.62];
+    const CUT = `−${Math.round((1 - WAVES[WAVES.length - 1] / WAVES[0]) * 100)}%`;
+    const WATCH = { i: 7, j: 5 };
+    const STORES = [
+      ["OpenTelemetry", "traces · metrics · logs"],
+      ["Ops database", "runs · campaigns · budgets"],
+      ["Session data lake", "aw_session.jsonl → Parquet"],
+    ];
+    const storeY = STORES.map((_, k) => GY + ((k + 0.5) * GH) / STORES.length);
+    const tag = () => h("em", { class: "hyp-ill" }, "ILLUSTRATIVE");
+    const cv = h("canvas", { class: "hyp-cv", width: CW * DPR, height: CH * DPR, style: "--i:1" });
+    const ctx = cv.getContext("2d");
+    const strip = h("div", { class: "hyp-strip" }, h("i", {}, "every run reports into"), ...STORES.map(([b, s]) => h("div", {}, h("b", {}, b), h("span", {}, s))));
+    const card = (n, name, kpi, sub, ...extra) => h("div", { class: "hyp-out", style: `--n:${n}` }, h("header", {}, h("b", {}, name), h("strong", {}, kpi), tag()), h("span", {}, sub), ...extra);
+    const bars = WAVES.map((v, k) => h("i", { style: `--h:${v * 100}%;--k:${k}` }, h("span", {}, v.toFixed(2))));
+    const outs = [
+      card(0, "Monitoring", `${DRIFT} drifted`, "one query over the stores finds the drift"),
+      card(1, "Evolution", `${FIXED} fixed`, "a fix campaign ripples out from the control repo"),
+      card(2, "Cost control", "under budget", "AI Credits per repo, wave by wave", h("div", { class: "hyp-spark" }, ...bars)),
+      h(
+        "div",
+        { class: "hyp-val", style: "--n:3" },
+        h("header", {}, h("b", {}, "Value"), tag()),
+        h("div", {}, "healthy repositories", h("strong", {}, HEALTHY)),
+        h("div", {}, "repositories fixed", h("strong", {}, FIXED)),
+        h("div", {}, "cost per fix", h("strong", {}, CUT))
+      ),
+    ];
+    const el = h(
+      "section",
+      { class: "slide hyp", "--lg": ACC },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "gh cao · agentic workflows at fleet scale", h("span", { class: "sx-tag" }, "RESEARCH PROTOTYPE · ILLUSTRATIVE FLEET")),
+        h("h2", {}, letters("At 128,701 repos you can't watch runs, "), letters("only aggregates", "l-grad"))
+      ),
+      h("div", { class: "hyp-scale", style: "--i:0" }, h("b", {}, FLEET.toLocaleString("en-US")), h("span", {}, "repositories running agents"), tag()),
+      cv,
+      h("div", { class: "hyp-per" }, `1 square ≈ ${Math.round(PER)} repositories · amber outline = drifted`),
+      strip,
+      h("div", { class: "hyp-outs" }, ...outs)
+    );
     const mono = () => font("mono");
-    const CYCLE = 22000,
-      GROW = 13000;
-    let t0 = 0,
-      cyc = -1,
-      decade = 3,
-      parts = [],
-      ups = [],
-      backs = [],
-      waves = [],
-      costs = [],
-      tot = [0, 0, 0],
-      hot = [0, 0, 0];
-    let nextUp = 0,
-      nextBack = 0,
-      nWave = 0,
-      landed = 0,
-      outY = [],
-      sinkY = [];
-    // per-cell state, keyed i * MAXC + j: drifted, seen, upgraded, last fix time, last flash
-    const bad = new Uint8Array(MAXC * MAXC),
-      seen = new Uint8Array(MAXC * MAXC),
-      upg = new Uint8Array(MAXC * MAXC);
-    const fixT = new Float64Array(MAXC * MAXC),
-      flashT = new Float64Array(MAXC * MAXC);
-    let lastT = 0,
-      work = [];
-    const reset = () => {
-      [bad, seen, upg, fixT, flashT].forEach(a => a.fill(0));
-      work = [];
-      lastT = 0;
-      parts = [];
-      ups = [];
-      backs = [];
-      waves = [];
-      costs = [];
-      tot = [0, 0, 0];
-      nWave = landed = 0;
-      decade = 3;
-      spark.replaceChildren();
-      ticks.forEach((e, i) => e.classList.toggle("on", i === 0));
+    const ease = aw.ease;
+    // cur is the step; ms is time since that step began (Infinity paints it finished)
+    let cur = 0,
+      ms = Infinity,
+      t0 = null,
+      anim = false;
+    const draw = () => {
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.clearRect(0, 0, CW, CH);
+      ctx.textBaseline = "alphabetic";
+      const sz = CELL - 4,
+        off = 2,
+        front = cur === 3 ? ms * SPEED : cur > 3 ? Infinity : -1;
+      for (const c of cells) {
+        if (cur === 0 && ms < c.i * 25) continue;
+        const shown = cur > 2 || (cur === 2 && ms >= c.dly),
+          fixed = c.drift && !c.stay && front >= c.dist,
+          bad = c.drift && shown && !fixed,
+          ring = cur === 3 && c.dist <= front && front - c.dist < 60;
+        const x = c.i * CELL + off,
+          y = GY + c.j * CELL + off;
+        ctx.fillStyle = ring ? ACC : fixed ? "#2a8f99" : bad ? "#3d2c0a" : "#1d4c56";
+        ctx.fillRect(x, y, sz, sz);
+        if (bad) {
+          ctx.strokeStyle = AMBER;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 1, y + 1, sz - 2, sz - 2);
+        }
+      }
+      // the CAO control repository fills a 2x2 block in the middle of the fleet
+      const cs = 2 * CELL - 6;
+      ctx.fillStyle = cur === 3 && ms < 700 ? ACC : "#f0f6fc";
+      ctx.beginPath();
+      ctx.roundRect(caoX - cs / 2, caoY - cs / 2, cs, cs, 4);
+      ctx.fill();
+      ctx.font = `700 13px ${mono()}`;
+      const ct = "cao",
+        ctw = ctx.measureText(ct).width;
+      ctx.fillStyle = "#0d1117cc";
+      ctx.fillRect(caoX - ctw / 2 - 4, caoY - cs / 2 - 24, ctw + 8, 17);
+      ctx.fillStyle = "#f0f6fc";
+      ctx.fillText(ct, caoX - ctw / 2, caoY - cs / 2 - 11);
+      // step 0: the one square a person can actually watch
+      if (cur === 0) {
+        const a = Math.min(1, Math.max(0, (ms - 1200) / 400));
+        const wx = WATCH.i * CELL,
+          wy = GY + WATCH.j * CELL;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = "#f0f6fc";
+        ctx.fillRect(wx + off, wy + off, sz, sz);
+        ctx.strokeStyle = "#f0f6fc";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wx - 4, wy - 4, CELL + 8, CELL + 8);
+        ctx.beginPath();
+        ctx.moveTo(wx + CELL + 4, wy + CELL / 2);
+        ctx.lineTo(wx + CELL + 40, wy + CELL / 2);
+        ctx.stroke();
+        const txt = `the runs you can watch: 1 of ${FLEET.toLocaleString("en-US")} repos`;
+        ctx.font = `600 17px ${mono()}`;
+        const tw = ctx.measureText(txt).width;
+        ctx.fillStyle = "#0d1117e6";
+        ctx.fillRect(wx + CELL + 44, wy - 6, tw + 16, 30);
+        ctx.fillStyle = "#f0f6fc";
+        ctx.fillText(txt, wx + CELL + 52, wy + 15);
+        ctx.globalAlpha = 1;
+      }
+      // step 1+: runs report into the stores; packets travel once, then faint guides remain
+      if (cur >= 1) {
+        ctx.strokeStyle = "#3d444d";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 7]);
+        for (const y of storeY) {
+          ctx.beginPath();
+          ctx.moveTo(GW + 8, y);
+          ctx.lineTo(790, y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      if (cur === 1 && ms < 2600)
+        for (let n = 0; n < 120; n++) {
+          const c = cells[Math.floor(hash(n, 3) * cells.length)],
+            v = (ms - n * 14) / 1000;
+          if (v <= 0 || v >= 1) continue;
+          const k = n % 3,
+            e = ease(v),
+            x = c.x + (790 - c.x) * e,
+            y = c.y + (storeY[k] - c.y) * (1 - (1 - v) ** 2);
+          ctx.fillStyle = ACC;
+          ctx.globalAlpha = 0.35 + 0.65 * v;
+          ctx.beginPath();
+          ctx.arc(x, y, 2.5 + v * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      // step 3+: the feedback lane from the Evolution card back into the control repository
+      if (cur >= 3) {
+        const ey = 191;
+        ctx.strokeStyle = "#56d4dd88";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 10]);
+        ctx.lineDashOffset = cur === 3 && ms < 1500 ? -(ms / 30) % 20 : 0;
+        ctx.beginPath();
+        ctx.moveTo(1090, ey);
+        ctx.lineTo(LX, ey);
+        ctx.lineTo(LX, LANE);
+        ctx.lineTo(GX, LANE);
+        ctx.lineTo(GX, GY + GH + 14);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+        ctx.fillStyle = ACC;
+        ctx.beginPath();
+        ctx.moveTo(GX, GY + GH + 4);
+        ctx.lineTo(GX - 9, GY + GH + 18);
+        ctx.lineTo(GX + 9, GY + GH + 18);
+        ctx.fill();
+        ctx.font = `600 16px ${mono()}`;
+        ctx.fillText("↺ the control repo sends a fix campaign back into the fleet", GX + 24, LANE - 14);
+      }
+    };
+    const SAY = [
+      `A unit chart of an illustrative fleet: ${FLEET.toLocaleString("en-US")} repositories, one square for about ${Math.round(PER)}. One square is highlighted: the runs a person can watch.`,
+      "Packets flow from the squares into a muted strip of three stores: OpenTelemetry, an ops database and a session data lake.",
+      `Monitoring arrives: one query over the stores outlines drifted squares in amber, ${DRIFT} repositories.`,
+      `Evolution arrives: a fix campaign ripples out from the control repository and turns most amber squares teal, ${FIXED} fixed.`,
+      `Cost control arrives: four campaign waves under a budget line, each costing fewer AI Credits per repository, from ${WAVES[0]} to ${WAVES[WAVES.length - 1]}.`,
+      `Value, the Peak: ${HEALTHY} healthy repositories, ${FIXED} fixed, cost per fix ${CUT}. All illustrative.`,
+    ];
+    const show = (s, animate) => {
+      cur = s;
+      anim = animate && !CracktroDeck.reducedMotion();
+      ms = anim ? 0 : Infinity;
+      t0 = null;
+      el.classList.toggle("still", !anim);
+      strip.classList.toggle("on", s >= 1);
+      outs.forEach((o, k) => o.classList.toggle("on", s >= k + 2));
+      draw();
     };
     slides.push({
       group: "cao",
@@ -26160,286 +26024,69 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14",
       },
       notes:
-        "What: Illustrative and simulated: counts, telemetry, costs and percentages are synthetic, and each square stands for more repositories as the grid scales to a million. Runs report into OpenTelemetry, an operations database and a session data lake kept on premises. Central Agentic Ops, the gh cao research prototype, reads that data and sends cost, upgrade and fix campaigns across the fleet in waves; drift keeps reappearing and the next wave fixes it.\nWhy: At that scale nobody reads individual runs. The falling cost per fix is an illustrative goal, not a measured result.\nWhen: Think this way once you operate agents across many organisations.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-        outY = [];
-        reset();
+        "What: Illustrative and synthetic: the fleet size, drift, fixes, costs and percentages are invented; gh cao, Central Agentic Ops, is a GitHub Next research prototype. Each square stands for about 87 of 128,701 repositories, and the one highlighted square is all a person can watch. Runs report into OpenTelemetry, an operations database and a session data lake. Press → to add the loop one card at a time: monitoring finds drift with one query, evolution sends a fix campaign from the control repository, cost control keeps each wave under budget, and value closes it.\nWhy: At fleet scale nobody reads individual runs; you manage from aggregates. Only the OpenTelemetry export ships today, shown under Show evidence.\nWhen: Think this way once you operate agents across many organisations; the next slide shows how one campaign rolls out.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, dir >= 0);
+      },
+      steps: () => [cur, LAST],
+      onNext() {
+        if (cur >= LAST) return false;
+        show(cur + 1, true);
+        return true;
+      },
+      onPrev() {
+        if (cur <= 0) return false;
+        show(cur - 1, false);
+        return true;
+      },
+      describe: k => SAY[Math.max(0, Math.min(LAST, k))],
+      still() {
+        show(LAST, false);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const a = t - t0,
-          c = Math.floor(a / CYCLE),
-          r = a % CYCLE;
-        if (c !== cyc) ((cyc = c), reset());
-        if (!outY.length) {
-          outY = outEls.map(o => o.e.offsetTop + o.e.offsetHeight / 2);
-          sinkY = sinkEls.map(s => GY + s.e.offsetTop + s.e.offsetHeight / 2);
+        if (!anim) return;
+        t0 ??= t;
+        ms = t - t0;
+        if (ms > 2800) {
+          anim = false;
+          ms = Infinity;
         }
-        const u = ease(Math.min(1, Math.max(0, (r - 500) / GROW)));
-        const lg = 3 + 3 * u,
-          N = 10 ** lg;
-        num.textContent = Math.round(N).toLocaleString("en-US");
-        fill.style.width = `${(u * 100).toFixed(1)}%`;
-        if (Math.floor(lg + 1e-6) > decade && decade < 6) {
-          decade = Math.floor(lg + 1e-6);
-          ticks.forEach((e, i) => e.classList.toggle("on", i <= decade - 3));
-          sfx.step(1);
-        }
-        // the fleet grid is drawn at full scale from the start; each square stands for more repositories as the fleet grows
-        const cell = 16;
-        const cols = Math.floor(GW / cell),
-          rows = Math.floor(GH / cell),
-          sq = cols * rows,
-          perSq = N / sq;
-        per.textContent = `1 square ≈ ${fmt(perSq)} repositories`;
-        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-        ctx.clearRect(0, 0, CW, CH);
-        const sz = cell - 4,
-          off = (cell - sz) / 2;
-        // the CAO control repository sits in the middle of the fleet
-        // the CAO control repository fills a 2x2 block in the middle of the fleet
-        const caoI = cols >> 1,
-          caoJ = rows >> 1,
-          caoX = caoI * cell,
-          caoY = GY + caoJ * cell;
-        const isCao = (i, j) => i >= caoI - 1 && i < caoI + 1 && j >= caoJ - 1 && j < caoJ + 1;
-        const live = r > 600 && r < CYCLE - 1500;
-        let dirty = 0,
-          upd = 0;
-        for (let i = 0; i < cols; i++)
-          for (let j = 0; j < rows; j++) {
-            if (isCao(i, j)) continue;
-            const idx = i * MAXC + j,
-              cx = i * cell + cell / 2,
-              cy = GY + j * cell + cell / 2;
-            if (!seen[idx]) ((seen[idx] = 1), (bad[idx] = hash(i, j) < 0.55 ? 1 : 0));
-            let front = -1;
-            for (const w of waves) {
-              const pt = w.s + Math.hypot(cx - w.x, cy - w.y) / SPEED;
-              if (pt > t) continue;
-              if (pt > fixT[idx]) {
-                fixT[idx] = pt;
-                work.push({ x: cx, y: cy });
-                if (bad[idx]) ((bad[idx] = 0), (landed += perSq));
-                if (w.k === 1) upg[idx] = 1;
-              }
-              if (t - pt < RING) front = w.k;
-            }
-            if (bad[idx]) dirty++;
-            if (upg[idx]) upd++;
-            ctx.fillStyle = front >= 0 ? CAMP[front].c : t - flashT[idx] < 350 ? "#f0f6fc" : bad[idx] ? "#bb8009" : fixT[idx] ? "#1d5560" : "#16303a";
-            ctx.fillRect(i * cell + off, GY + j * cell + off, sz, sz);
-          }
-        // drift never stops: healthy repositories keep slipping back to amber
-        const dt = lastT ? Math.min(100, t - lastT) : 0;
-        lastT = t;
-        if (live && r > 2500)
-          for (let n = ((2 + 6 * u) * dt) / 1000; n > 0; n--) {
-            if (Math.random() >= n) continue;
-            const i = (Math.random() * cols) | 0,
-              j = (Math.random() * rows) | 0,
-              idx = i * MAXC + j;
-            if (!isCao(i, j) && seen[idx] && !bad[idx]) bad[idx] = 1;
-          }
-        // the CAO block flashes and throws a launch ring in the colour of each campaign it starts
-        const cs = 2 * cell - 6,
-          pr = (t / 20) % 24,
-          lw = waves[waves.length - 1],
-          la = lw ? t - lw.s : 1e9;
-        ctx.strokeStyle = "#f0f6fc";
-        ctx.lineWidth = 1.5;
-        ctx.globalAlpha = 0.7 * (1 - pr / 24);
-        ctx.strokeRect(caoX - cs / 2 - pr / 2, caoY - cs / 2 - pr / 2, cs + pr, cs + pr);
-        if (la < 900) {
-          const g = (la / 900) * 70;
-          ctx.strokeStyle = CAMP[lw.k].c;
-          ctx.lineWidth = 2;
-          ctx.globalAlpha = 1 - la / 900;
-          ctx.strokeRect(caoX - cs / 2 - g / 2, caoY - cs / 2 - g / 2, cs + g, cs + g);
-        }
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = la < 700 ? CAMP[lw.k].c : "#f0f6fc";
-        ctx.shadowColor = la < 900 ? CAMP[lw.k].c : "#f0f6fc55";
-        ctx.shadowBlur = la < 900 ? 18 : 10;
-        ctx.beginPath();
-        ctx.roundRect(caoX - cs / 2, caoY - cs / 2, cs, cs, 4);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.font = `700 13px ${mono()}`;
-        const ct = "cao",
-          ctw = ctx.measureText(ct).width;
-        ctx.fillStyle = "#0d1117cc";
-        ctx.fillRect(caoX - ctw / 2 - 4, caoY - cs / 2 - 24, ctw + 8, 17);
-        ctx.fillStyle = "#f0f6fc";
-        ctx.fillText(ct, caoX - ctw / 2, caoY - cs / 2 - 11);
-        // telemetry: only squares where an agent just worked (a campaign wave) report into the three sinks
-        if (work.length > 300) work.splice(0, work.length - 300);
-        if (live)
-          for (let q = 0, rate = 1 + Math.floor(u * 4); q < rate && work.length && parts.length < 220; q++) {
-            const w = work.splice((Math.random() * work.length) | 0, 1)[0];
-            const k = Math.random() < 0.4 ? 0 : Math.random() < 0.5 ? 1 : 2;
-            parts.push({ x: w.x, y: w.y, k, s: t, d: 900 + Math.random() * 600 });
-          }
-        parts = parts.filter(p => {
-          const v = (t - p.s) / p.d;
-          if (v >= 1) return ((tot[p.k] += SINKS[p.k].k * perSq * (2 + Math.random() * 4)), (hot[p.k] = t), false);
-          const x = p.x + (896 - p.x) * v * v,
-            y = p.y + (sinkY[p.k] - p.y) * (1 - (1 - v) ** 2);
-          ctx.fillStyle = SINKS[p.k].c;
-          ctx.globalAlpha = 0.35 + 0.65 * v;
-          ctx.beginPath();
-          ctx.arc(x, y, 2.5 + v * 2, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = 1;
-          return true;
-        });
-        // sinks → outcome cards
-        ctx.setLineDash([3, 7]);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#3d444d";
-        sinkY.forEach(y => outY.forEach(oy => (ctx.beginPath(), ctx.moveTo(1200, y), ctx.lineTo(1270, oy), ctx.stroke())));
-        if (live && t >= nextUp) {
-          nextUp = t + 160;
-          ups.push({ k: (Math.random() * 3) | 0, o: (Math.random() * 3) | 0, s: t });
-        }
-        ups = ups.filter(p => {
-          const v = (t - p.s) / 500;
-          if (v >= 1) return false;
-          ctx.fillStyle = SINKS[p.k].c;
-          ctx.beginPath();
-          ctx.arc(1200 + 70 * v, sinkY[p.k] + (outY[p.o] - sinkY[p.k]) * v, 3, 0, Math.PI * 2);
-          ctx.fill();
-          return true;
-        });
-        // the feedback lane: outcome cards ↓ lane ← fleet ↑
-        ctx.strokeStyle = "#56d4dd88";
-        ctx.lineWidth = 3;
-        ctx.setLineDash([10, 10]);
-        ctx.lineDashOffset = (t / 30) % 20;
-        ctx.beginPath();
-        ctx.moveTo(1270, outY[0]);
-        ctx.lineTo(LX, outY[0]);
-        ctx.lineTo(LX, LANE);
-        ctx.lineTo(GX, LANE);
-        ctx.lineTo(GX, GY + GH + 6);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.lineDashOffset = 0;
-        ctx.fillStyle = "#56d4dd";
-        ctx.beginPath();
-        (ctx.moveTo(GX, GY + GH + 2), ctx.lineTo(GX - 9, GY + GH + 16), ctx.lineTo(GX + 9, GY + GH + 16));
-        ctx.fill();
-        ctx.font = `600 16px ${mono()}`;
-        ctx.fillText("↺ feedback loop · campaigns ripple back into the fleet", GX + 24, LANE - 14);
-        if (live && r > 1400 && t >= nextBack) {
-          nextBack = t + 5000;
-          const k = ORDER[nWave % ORDER.length];
-          const pts = [
-            [1270, outY[k]],
-            [LX, outY[k]],
-            [LX, LANE],
-            [GX, LANE],
-            [GX, GY + GH],
-            [caoX, caoY],
-          ];
-          let L = 0;
-          const seg = pts.slice(1).map((q, i) => ((L += Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1])), L));
-          backs.push({ k, pts, seg, L, s: t, d: 1500 });
-          nWave++;
-        }
-        backs = backs.filter(p => {
-          const v = Math.min(1, (t - p.s) / p.d),
-            at = v * p.L;
-          let i = p.seg.findIndex(x => x >= at);
-          if (i < 0) i = p.seg.length - 1;
-          const s0 = i ? p.seg[i - 1] : 0,
-            w = (at - s0) / (p.seg[i] - s0 || 1);
-          const [ax, ay] = p.pts[i],
-            [bx, by] = p.pts[i + 1];
-          const x = ax + (bx - ax) * w,
-            y = ay + (by - ay) * w;
-          if (v >= 1) {
-            // a campaign reaches the CAO repository and ripples out from it; each wave costs less per repository than the last
-            const cost = 0.92 * 0.8 ** costs.length;
-            costs.push(cost);
-            waves.push({ x, y, k: p.k, s: t, cost });
-            if (waves.length > 10) waves.shift();
-            const bar = h("i", { style: "height:0" });
-            spark.append(bar);
-            if (spark.children.length > 9) spark.firstChild.remove();
-            requestAnimationFrame(() => (bar.style.height = `${(cost * 100).toFixed(0)}%`));
-            sfx.pop(p.k);
-            return false;
-          }
-          ctx.fillStyle = CAMP[p.k].c;
-          ctx.shadowColor = CAMP[p.k].c;
-          ctx.shadowBlur = 12;
-          ctx.beginPath();
-          ctx.arc(x, y, 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.shadowBlur = 0;
-          return true;
-        });
-        // label each fresh wave at its origin with its per-repository cost
-        ctx.font = `700 15px ${mono()}`;
-        for (const w of waves) {
-          const age = t - w.s;
-          if (age > 2600) continue;
-          ctx.globalAlpha = 1 - age / 2600;
-          ctx.fillStyle = "#0d1117cc";
-          const txt = `${CAMP[w.k].name} campaign · ${w.cost.toFixed(2)} AIC/repo`;
-          const tw = ctx.measureText(txt).width;
-          const lx = Math.min(GW - tw - 12, Math.max(4, w.x - tw / 2));
-          ctx.fillRect(lx - 6, w.y + 24, tw + 12, 24);
-          ctx.fillStyle = CAMP[w.k].c;
-          ctx.fillText(txt, lx, w.y + 42);
-          ctx.globalAlpha = 1;
-        }
-        sinkEls.forEach((s, i) => {
-          s.v.textContent = `${fmt(tot[i])} ${SINKS[i].unit}`;
-          s.e.classList.toggle("hot", t - hot[i] < 160);
-        });
-        const cost = costs.length ? costs[costs.length - 1] : 0;
-        outEls[0].v.textContent = costs.length ? "✓ within budget" : "budget set";
-        outEls[1].v.textContent = `${Math.round((upd / sq) * 100)}% current`;
-        outEls[2].v.textContent = `${fmt(dirty * perSq)} drifted`;
-        vals[0].textContent = `${Math.round((1 - dirty / sq) * 100)}%`;
-        vals[1].textContent = fmt(landed);
-        vals[2].textContent = costs.length > 1 ? `−${Math.round((1 - cost / costs[0]) * 100)}%` : "—";
+        draw();
       },
       el,
     });
   }
 
-  // 11. Central Agentic Ops: a control repo lists its registered campaigns, which dispatch
-  // workers radially to one repo in each enrolled org; each run ends there and leaves its result.
+  // 11. Central Agentic Ops: one control repo promotes a campaign (Repo Assist v2, illustrative) through a staged
+  // rollout. Step 0 review: nothing runs. Step 1 limited live: one pilot repo per enrolled org. Step 2 scheduled live
+  // (Peak): every enrolled repo turns green while the unenrolled @labs org is skipped. Deterministic, no random runs.
   {
     resetIndex();
-    const steps = [
-      ["01", "Observe", "Runs, costs and outcomes from every repo in one dashboard", "#56d4dd"],
-      ["02", "Govern", "Reviewed policy in a control repository: modes, caps, safe outputs", "#56d4dd"],
-      ["03", "Orchestrate", "Discover, rank and cap targets, then dispatch workers", "#56d4dd"],
-      ["04", "Work", "One target per worker, bounded mission, correlated results", "#56d4dd"],
-      ["05", "Evolve", "Each campaign versions its own agents, improving every cycle", "#56d4dd"],
+    const ACC = "#56d4dd",
+      GREEN = "#3fb950",
+      LAST = 2,
+      DUR = 900;
+    const ladder = [
+      ["Review", "Repo Assist v2 waits in the control repo as a reviewed manifest. Nothing runs yet."],
+      ["Limited live", "Dispatch is capped: one pilot repo in each enrolled org."],
+      ["Scheduled live", "Every enrolled repo, on the campaign's schedule. @labs is not enrolled, so it is skipped."],
     ];
+    const rungs = ladder.map(([b, s], i) => h("div", { class: "cao-step" }, h("i", {}, `0${i + 1}`), h("b", {}, b), h("span", {}, s)));
     const CW = 1180,
       CH = 690;
     const cv = h("canvas", { class: "cao-canvas", width: CW * 2, height: CH * 2 });
     const ctx = cv.getContext("2d");
-    const stages = ["review", "limited live", "scheduled live"].map(s => h("em", {}, s));
     // The control repo lists its registered ops, one row per campaign installed from the catalog and tracked by a
     // manifest under .github/aw/campaigns/. The host org owns the repo; an enterprise account owns no repos itself.
     const C = { x: 590, y: 345 };
     const ICON = 16,
       GEAR = 24;
     const campaigns = [
-      { name: "Dependabot", c: "#b3f0f5", rate: 1.3 },
-      { name: "Repo Assist", c: "#56d4dd", rate: 1.1 },
-      { name: "ESLint Factory", c: "#39c5cf", rate: 0.9 },
-      { name: "EU CRA", c: "#8ae4ea", rate: 0.7 },
-    ].map(k => ({ ...k, v: 1 }));
+      { name: "Dependabot", v: 3 },
+      { name: "Repo Assist", v: 2, focus: true },
+      { name: "ESLint Factory", v: 1 },
+      { name: "EU CRA", v: 1 },
+    ];
     const CA = 124,
       CHD = 40,
       ROW_H = 32,
@@ -26533,6 +26180,15 @@
       ctx.lineTo(...at(r, d1));
       ctx.stroke();
     };
+    // Limited live targets the first repo of each enrolled org; scheduled live fills every cluster in parallel.
+    orgs.forEach((o, i) =>
+      o.reps.forEach((p, j) => {
+        p.r = route(p);
+        p.go = o.off ? Infinity : j ? 2 : 1;
+        p.delay = j ? (j - 1) * 110 + i * 25 : i * 90;
+      })
+    );
+    const TOTAL = repos.length;
     const ease = aw.ease;
     const box = (g, x0, y0, x1, y1, o) => {
       const r = o.r ?? 18,
@@ -26636,63 +26292,64 @@
       }
       return c;
     };
-    let packets = [],
-      recent = [],
-      last = 0,
-      t0 = 0,
-      stage = 0,
-      spin = 0,
-      kick = 0;
-    let turn = 0,
-      volley = 0,
-      shooter = null,
-      nextShot = 0;
-    const failP = v => Math.max(0.04, 0.5 - (v - 1) * 0.16);
-    const evolve = (k, t) => {
-      k.v++;
-      k.got = 0;
-      k.evolvedAt = t;
-      k.hold = t + 1100;
-      kick = 1;
-    };
-    const draw = t => {
+    // cur is the rollout stage; el is ms since that stage began (Infinity paints it finished).
+    let cur = 0,
+      el = Infinity,
+      t0 = null;
+    const prog = p => (p.go < cur ? 1 : p.go > cur ? 0 : Math.max(0, Math.min(1, (el - p.delay) / DUR)));
+    const draw = () => {
       ctx.setTransform(2, 0, 0, 2, 0, 0);
       ctx.clearRect(0, 0, CW, CH);
       ctx.textBaseline = "middle";
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.drawImage((bg ??= background()), 0, 0, CW, CH);
+      let done = 0;
+      for (const o of orgs) {
+        o.f = 0;
+        o.live = false;
+        for (const p of o.reps) {
+          p.u = prog(p);
+          if (p.u >= 1) o.f++;
+          if (p.u > 0) o.live = true;
+        }
+        if (!o.off) done += o.f;
+        o.f /= o.n;
+      }
       for (const o of orgs)
         if (!o.off) {
-          ctx.strokeStyle = "#8b949e";
-          ctx.globalAlpha = 0.4 + 0.5 * o.heat;
+          ctx.strokeStyle = o.live ? ACC : "#8b949e";
+          ctx.globalAlpha = o.live ? 0.7 : 0.35;
           ctx.lineWidth = 2;
+          ctx.setLineDash(o.live ? [] : [4, 6]);
           ctx.beginPath();
           ctx.moveTo(...o.tap);
           ctx.lineTo(...P(o, o.dist - 15));
           ctx.stroke();
+          ctx.setLineDash([]);
         }
-      // Packets go under the nodes so their dots and trails never cover an icon.
-      for (const q of packets) {
-        if (q.u >= 1) continue;
-        const d = q.r.L * ease(q.u),
-          a = Math.min(1, d / 10);
-        ctx.strokeStyle = q.k.c;
-        ctx.globalAlpha = 0.55 * a;
-        ctx.lineWidth = 3;
-        trace(q.r, d - 34, d);
-        const [x, y] = at(q.r, d);
-        ctx.globalAlpha = a;
-        ctx.fillStyle = q.k.c;
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, 7);
-        ctx.fill();
-      }
+      // Workers travel under the nodes so their dots and trails never cover an icon.
+      for (const o of orgs)
+        for (const p of o.reps) {
+          if (p.u <= 0 || p.u >= 1) continue;
+          const d = p.r.L * ease(p.u),
+            a = Math.min(1, d / 10);
+          ctx.strokeStyle = ACC;
+          ctx.globalAlpha = 0.55 * a;
+          ctx.lineWidth = 3;
+          trace(p.r, d - 34, d);
+          const [x, y] = at(p.r, d);
+          ctx.globalAlpha = a;
+          ctx.fillStyle = ACC;
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, 7);
+          ctx.fill();
+        }
       for (const o of orgs) {
         ctx.globalAlpha = o.off ? 0.45 : 1;
         for (const p of o.reps) {
-          const col = p.state === 1 ? p.camp.c : p.state === 2 ? "#3fb950" : null;
-          ctx.fillStyle = "#0d1117";
+          const col = p.u >= 1 ? GREEN : null;
+          ctx.fillStyle = col ? "#3fb95022" : "#0d1117";
           ctx.strokeStyle = col || "#30363d";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
@@ -26701,20 +26358,15 @@
           ctx.stroke();
           octicon(ctx, "repo-16", p.x, p.y, ICON, col || "#6e7681");
         }
+        const full = !o.off && o.f >= 1;
         ctx.fillStyle = "#161b22";
-        ctx.strokeStyle = o.off ? "#484f58" : "#8b949e";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = full ? GREEN : o.off ? "#484f58" : o.live ? "#e6edf3" : "#8b949e";
+        ctx.lineWidth = full ? 2.5 : 1.5;
         ctx.beginPath();
         ctx.roundRect(o.x - 15, o.y - 15, 30, 30, 8);
         ctx.fill();
         ctx.stroke();
-        if (!o.off && o.heat > 0.01) {
-          ctx.globalAlpha = o.heat;
-          ctx.strokeStyle = "#e6edf3";
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-        }
-        octicon(ctx, "organization-16", o.x, o.y, ICON, o.off ? "#6e7681" : "#e6edf3");
+        octicon(ctx, "organization-16", o.x, o.y, ICON, full ? GREEN : o.off ? "#6e7681" : "#e6edf3");
       }
       ctx.globalAlpha = 1;
       const cardW = 2 * CA,
@@ -26729,11 +26381,11 @@
       ctx.fillStyle = "#161b22";
       ctx.fillRect(cx0, cy0, cardW, CHD);
       for (const k of campaigns)
-        if (k.fire > 0.02) {
-          ctx.fillStyle = k.c;
-          ctx.globalAlpha = 0.16 * k.fire;
+        if (k.focus) {
+          ctx.fillStyle = ACC;
+          ctx.globalAlpha = 0.16;
           ctx.fillRect(cx0, k.y - ROW_H / 2, cardW, ROW_H);
-          ctx.globalAlpha = k.fire;
+          ctx.globalAlpha = 1;
           ctx.beginPath();
           ctx.roundRect(cx0 + 4, k.y - 10, 3, 20, 1.5);
           ctx.fill();
@@ -26755,135 +26407,96 @@
       ctx.font = `600 16px ${font("mono")}`;
       ctx.fillStyle = "#e6edf3";
       ctx.fillText("control repo", cx0 + 36, hy);
-      ctx.save();
-      ctx.translate(cx0 + cardW - 24, hy);
-      ctx.rotate(spin);
-      octicon(ctx, "gear-24", 0, 0, GEAR, "#c9d1d9");
-      ctx.restore();
+      octicon(ctx, "gear-24", cx0 + cardW - 24, hy, GEAR, "#c9d1d9");
       for (const k of campaigns) {
-        const pop = Math.max(0, 1 - (t - k.evolvedAt) / 1600),
-          vx = cx0 + cardW - 14,
+        const vx = cx0 + cardW - 14,
           vt = `v${k.v}`;
-        octicon(ctx, "workflow-16", cx0 + 20, k.y, ICON, k.c);
+        octicon(ctx, "workflow-16", cx0 + 20, k.y, ICON, k.focus ? ACC : "#6e7681");
         ctx.textAlign = "left";
-        ctx.font = `500 16px ${font("mono")}`;
-        ctx.fillStyle = "#e6edf3";
+        ctx.font = `${k.focus ? 600 : 500} 16px ${font("mono")}`;
+        ctx.fillStyle = k.focus ? "#f0f6fc" : "#9198a1";
         ctx.fillText(k.name, cx0 + 36, k.y + 1);
         ctx.font = `600 13px ${font("mono")}`;
         const vw = ctx.measureText(vt).width;
-        if (pop > 0) {
-          ctx.globalAlpha = pop;
-          ctx.fillStyle = "#56d4dd";
+        if (k.focus) {
+          ctx.fillStyle = ACC;
           ctx.beginPath();
           ctx.roundRect(vx - vw - 7, k.y - 9, vw + 14, 18, 9);
           ctx.fill();
-          ctx.globalAlpha = 1;
         }
         ctx.textAlign = "right";
-        ctx.fillStyle = pop > 0.5 ? "#0d1117" : "#9198a1";
+        ctx.fillStyle = k.focus ? "#0d1117" : "#6e7681";
         ctx.fillText(vt, vx, k.y + 1);
       }
       ctx.textAlign = "center";
-      ctx.font = `600 16px ${font("mono")}`;
-      const sw = 22 + ctx.measureText("success").width,
-        sx = C.x - sw / 2,
-        sy = C.y + RY + 30;
-      octicon(ctx, "north-star-16", sx + 8, sy, ICON, "#9198a1");
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#9198a1";
-      ctx.fillText("success", sx + 22, sy);
-      ctx.textAlign = "center";
-      const rate = recent.length ? Math.round((100 * recent.reduce((a, b) => a + b, 0)) / recent.length) : 0;
-      ctx.fillStyle = recent.length ? "#e6edf3" : "#6e7681";
       ctx.font = `800 40px ${font("display")}`;
-      ctx.fillText(recent.length ? `${rate}%` : "—", C.x, sy + 40);
+      ctx.fillStyle = done >= TOTAL ? GREEN : done ? "#e6edf3" : "#6e7681";
+      const sy = C.y + RY + 30;
+      ctx.fillText(`${done} / ${TOTAL}`, C.x, sy);
+      ctx.font = `500 15px ${font("mono")}`;
+      ctx.fillStyle = "#9198a1";
+      ctx.fillText("enrolled repos on Repo Assist v2", C.x, sy + 34);
+    };
+    const SAY = [
+      "Review: Repo Assist v2 is highlighted in the control repo; every repo in the five enrolled orgs is still grey and @labs is marked not enrolled. 0 of 42 repos.",
+      "Limited live: workers travel along each enrolled org's spoke to one pilot repo, which turns green. 5 of 42 repos.",
+      "Scheduled live: workers fill every enrolled cluster until all five orgs turn green; @labs stays grey. 42 of 42 repos.",
+    ];
+    let anim = false;
+    const show = (s, animate) => {
+      cur = s;
+      anim = animate && !CracktroDeck.reducedMotion();
+      el = anim ? 0 : Infinity;
+      t0 = null;
+      rungs.forEach((r, i) => {
+        r.classList.toggle("on", i === s);
+        r.classList.toggle("done", i < s);
+      });
+      draw();
     };
     slides.push({
       group: "cao",
       notes:
-        "What: An illustrative, simulated campaign network, not operational data; gh cao, Central Agentic Ops, is a GitHub Next research prototype whose interfaces may change. A control repository lists campaigns from a catalog, such as Dependabot and Repo Assist. Each sends bounded one-target workers through enrolled orgs' scoped spokes; @labs is not enrolled, so never connects. Results stay in target repositories.\nWhy: One place to discover, cap and dispatch fleet work, with staged rollout from review to scheduled live.\nWhen: Relevant when one change must reach many organisations with controlled risk.",
-      enter() {
-        repos.forEach(p => (p.state = 0));
-        orgs.forEach(o => (o.heat = 0));
-        campaigns.forEach(k => Object.assign(k, { v: 1, got: 0, fire: 0, evolvedAt: -1e9, hold: 0 }));
-        packets = [];
-        recent = [];
-        t0 = 0;
-        stage = 0;
-        kick = 0;
-        turn = volley = 0;
-        shooter = null;
-        stages.forEach((s, i) => s.classList.toggle("on", i === 0));
+        "What: An illustrative fleet, not operational data; gh cao, Central Agentic Ops, is a GitHub Next research prototype whose interfaces may change. A control repository governs reviewed campaign manifests, such as Repo Assist v2. A new version starts in review, where nothing runs, moves to limited live with dispatch capped to one pilot repo per enrolled org, then to scheduled live across every enrolled repo. @labs is not enrolled, so it is never touched; results stay in the target repositories.\nWhy: One reviewed place to promote a change across many organisations in stages, so a bad version stops at a handful of pilots instead of the whole fleet.\nWhen: Relevant when one change must reach many organisations with controlled risk; the next slide opens a campaign to show how it picks one target per worker.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, false);
+      },
+      steps: () => [cur, LAST],
+      onNext() {
+        if (cur >= LAST) return false;
+        show(cur + 1, true);
+        return true;
+      },
+      onPrev() {
+        if (cur <= 0) return false;
+        show(cur - 1, false);
+        return true;
+      },
+      describe: k => SAY[Math.max(0, Math.min(LAST, k))],
+      still() {
+        show(LAST, false);
       },
       tick(t) {
-        if (!t0) {
-          t0 = last = t;
-          nextShot = t + 500;
+        if (!anim) return;
+        t0 ??= t;
+        el = t - t0;
+        if (el > 1300 + DUR) {
+          anim = false;
+          el = Infinity;
         }
-        const dt = Math.min(50, t - last);
-        last = t;
-        kick *= Math.exp(-dt / 600);
-        spin += dt * (0.0014 + 0.008 * kick);
-        for (const o of orgs) o.heat *= Math.exp(-dt / 600);
-        for (const k of campaigns) k.fire *= Math.exp(-dt / 300);
-        for (const p of repos) if (p.state >= 2 && t - p.t > 2600) p.state = 0;
-        if (t >= nextShot) {
-          if (!volley) {
-            shooter = null;
-            for (let i = 0; i < campaigns.length && !shooter; i++) {
-              const k = campaigns[turn++ % campaigns.length];
-              if (t >= k.hold) shooter = k;
-            }
-            volley = shooter ? Math.max(1, Math.round((2 + Math.random() * 3) * shooter.rate)) : 0;
-          }
-          const idle = repos.filter(p => p.state === 0);
-          if (shooter && t >= shooter.hold && idle.length) {
-            const p = idle[(Math.random() * idle.length) | 0];
-            p.state = 1;
-            p.camp = shooter;
-            shooter.fire = 1;
-            packets.push({ k: shooter, v: shooter.v, p, r: route(p), u: 0, work: 0 });
-            nextShot = --volley ? t + 70 : t + 150 + Math.random() * 120;
-          } else {
-            volley = 0;
-            nextShot = t + 120;
-          }
-        }
-        for (const q of packets) {
-          if (q.u < 1) {
-            q.u = Math.min(1, q.u + dt / (220 + q.r.L * 0.9));
-            if (Math.abs(q.r.L * ease(q.u) - q.r.dOrg) < 24) q.p.o.heat = Math.max(q.p.o.heat, 0.9);
-            if (q.u >= 1) q.work = 200 + Math.random() * 600;
-            continue;
-          }
-          if ((q.work -= dt) > 0) continue;
-          q.fail = Math.random() < failP(q.v);
-          q.p.state = q.fail ? 3 : 2;
-          q.p.t = t;
-          q.done = true;
-          recent.push(q.fail ? 0 : 1);
-          if (recent.length > 24) recent.shift();
-          if (q.v === q.k.v && ++q.k.got >= 8 + 5 * q.k.v) evolve(q.k, t);
-        }
-        packets = packets.filter(q => !q.done);
-        const st = Math.min(2, Math.min(...campaigns.map(k => k.v)) - 1);
-        if (st !== stage) {
-          stage = st;
-          stages.forEach((e, i) => e.classList.toggle("on", i === st));
-        }
-        draw(t);
+        draw();
       },
       el: h(
         "section",
-        { class: "slide", "--lg": "#56d4dd" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · campaigns"), h("h2", {}, letters("Centralized "), letters("campaigns", "l-grad"))),
+        { class: "slide cc", "--lg": ACC },
         h(
           "div",
-          { class: "cao-steps" },
-          steps.map(([n, b, s, c], i) => h("div", { class: "cao-step", "--i": i, "--c": c }, h("i", {}, n), h("b", {}, b), h("span", {}, s)))
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "gh cao · campaigns", h("span", { class: "sx-tag" }, "RESEARCH PROTOTYPE · ILLUSTRATIVE FLEET")),
+          h("h2", {}, letters("One control repo rolls each campaign out "), letters("to every enrolled org", "l-grad"))
         ),
-        cv,
-        h("div", { class: "rollout" }, stages[0], h("s", {}, "→"), stages[1], h("s", {}, "→"), stages[2])
+        h("div", { class: "cao-steps" }, rungs),
+        cv
       ),
     });
   }
@@ -27248,7 +26861,10 @@
     });
   }
 
-  // Session data lake: with explicit opt-in, each run's unified session (aw_session.jsonl) passes a redaction gate, is projected into typed events and lands in immutable Parquet partitions behind a generation pointer, queryable with DuckDB or ADX; the dashboard store stays separate
+  // Session data lake: an illustrative boundary map in four steps. Twelve runs each write one unified session
+  // (aw_session.jsonl); an opt-in gate drops repos that never opted in and redacts secrets; survivors land as a new
+  // immutable Parquet generation published by one pointer flip, while the old generation stays untouched; at the Peak a
+  // session tries to reach the dashboard store and stops at the wall: there is no automatic join (gh cao research prototype)
   {
     resetIndex();
     const NS = "http://www.w3.org/2000/svg";
@@ -27258,87 +26874,156 @@
       if (text != null) e.textContent = text;
       return e;
     };
-    const svg = s("svg", { class: "lake-svg", viewBox: "0 0 1700 660" });
-    const Y = 210,
-      X = [130, 480, 830, 1180, 1540];
-    const STAGES = [
-      ["Runs", "aw_session.jsonl", "#56d4dd"],
-      ["Gate", "opt-in · redact · scope", "#56d4dd"],
-      ["Project", "typed events · trace.tsp", "#56d4dd"],
-      ["Parquet", "immutable · Zstandard", "#56d4dd"],
-      ["Query", "DuckDB · ADX tables", "#56d4dd"],
-    ];
-    svg.append(s("line", { x1: X[0], y1: Y, x2: X[4], y2: Y, class: "lake-rail" }));
-    const boxes = STAGES.map(([t, sub, c], i) => {
-      const g = s("g", { class: "lake-stage", style: `--c:${c};--i:${i}` });
-      g.append(s("rect", { x: X[i] - 130, y: Y - 120, width: 260, height: 240, rx: 18 }), s("text", { x: X[i], y: Y - 70, class: "lake-t" }, t), s("text", { x: X[i], y: Y - 38, class: "lake-s" }, sub));
+    const DROP = [2, 7, 10],
+      RED = [1, 5, 9],
+      N = 12,
+      KEPT = N - DROP.length;
+    const svg = s("svg", { class: "lake-svg", viewBox: "0 0 1700 540", role: "img" });
+    const zone = (x, w, t, sub, extra = "") => {
+      const g = s("g", { class: `lake-zone ${extra}` });
+      g.append(s("rect", { x, y: 20, width: w, height: 450, rx: 20 }), s("text", { x: x + w / 2, y: 70, class: "lake-t" }, t), s("text", { x: x + w / 2, y: 102, class: "lake-s" }, sub));
       svg.append(g);
       return g;
-    });
-    const stat = X.map(x => {
-      const e = s("text", { x, y: Y + 160, class: "lake-n" }, "");
+    };
+    const zA = zone(20, 360, "Runs", "aw_session.jsonl each");
+    const zB = zone(450, 310, "Gate", "opt-in · redact");
+    zB.append(s("rect", { x: 528, y: 132, width: 16, height: 316, rx: 8, class: "lake-bar" }));
+    const zC = zone(830, 430, "Immutable generation", "Parquet · write once");
+    const slot = q => [1080 + (q % 3) * 48 + 20, 160 + Math.floor(q / 3) * 52 + 20];
+    for (let q = 0; q < 9; q++) {
+      zC.append(s("rect", { x: 870 + (q % 3) * 48, y: 160 + Math.floor(q / 3) * 52, width: 40, height: 40, rx: 6, class: "lake-slot old" }));
+      zC.append(s("rect", { x: 1080 + (q % 3) * 48, y: 160 + Math.floor(q / 3) * 52, width: 40, height: 40, rx: 6, class: "lake-slot" }));
+    }
+    const g42 = s("text", { x: 938, y: 340, class: "lake-gl" }, "gen 42 · sealed");
+    const g43 = s("text", { x: 1148, y: 340, class: "lake-gl" }, "gen 43");
+    const ptr = s("text", { x: 1045, y: 410, class: "lake-ptr" }, "");
+    zC.append(g42, g43, ptr);
+    const zD = zone(1400, 290, "Dashboards", "separate store", "dash");
+    [70, 120, 92].forEach((hh, i) => zD.append(s("rect", { x: 1480 + i * 50, y: 330 - hh, width: 32, height: hh, rx: 4, class: "lake-dbar" })));
+    zD.append(s("text", { x: 1545, y: 400, class: "lake-s" }, "minimized run"), s("text", { x: 1545, y: 426, class: "lake-s" }, "records only"));
+    const wall = s("line", { x1: 1330, y1: 20, x2: 1330, y2: 470, class: "lake-wall" });
+    const xm = s("text", { x: 1330, y: 245, class: "lake-xm" }, "✕");
+    const xl = s("text", { x: 1330, y: 510, class: "lake-x" }, "no automatic join");
+    const ghost = s("circle", { r: 18, cx: 1240, cy: 245, class: "lake-ghost" });
+    svg.append(wall, ghost, xm, xl);
+    const cnt = [200, 605, 1045].map(x => {
+      const e = s("text", { x, y: 510, class: "lake-n" }, "");
       svg.append(e);
       return e;
     });
-    // live detail lines inside the Runs, Gate and Project boxes
-    const live = [0, 1, 2].map(i => {
-      const e = s("text", { x: X[i], y: Y + 62, class: "lake-l" }, "");
-      svg.append(e);
-      return e;
-    });
-    const RUNS = ["issue-triage", "ci-doctor", "daily-report", "repo-assist", "docs-sync", "pr-review"];
-    const EVENTS = ["turn · tool_call · tokens", "tool_call · denial · turn", "turn · tokens · model"];
-    // Parquet partitions: a 4x2 shelf of blocks inside the Parquet box
-    const parts = [];
-    for (let r = 0; r < 2; r++)
-      for (let c = 0; c < 4; c++) {
-        const b = s("rect", { x: X[3] - 96 + c * 50, y: Y + 6 + r * 34, width: 42, height: 26, rx: 4, class: "lake-part" });
-        svg.append(b);
-        parts.push(b);
-      }
-    const gen = s("text", { x: X[3], y: Y + 98, class: "lake-gen" }, "");
-    svg.append(gen);
-    const QUERIES = ["p95 tokens by engine", "tool calls per run", "denied tools by repo", "turns by workflow"];
-    const qline = s("text", { x: X[4], y: Y + 30, class: "lake-q" }, "");
-    const qres = s("text", { x: X[4], y: Y + 66, class: "lake-r" }, "");
-    svg.append(qline, qres);
-    // The dashboard store: a separate, minimized operational database with no automatic join to the lake
-    const store = s("g", { class: "lake-store" });
-    store.append(
-      s("rect", { x: 580, y: 500, width: 500, height: 120, rx: 18 }),
-      s("text", { x: 830, y: 548, class: "lake-t sm" }, "Dashboard store · PostgreSQL"),
-      s("text", { x: 830, y: 584, class: "lake-s" }, "minimized campaign and run records"),
-      s("path", { d: `M1080 560 H${X[4]} V${Y + 120}`, class: "lake-wall" }),
-      s("text", { x: 1320, y: 546, class: "lake-x" }, "✕ no automatic join")
-    );
-    svg.append(store);
-    const dots = s("g", {});
-    svg.append(dots);
+    const dots = [];
+    for (let i = 0; i < N; i++) {
+      const g = s("g", { class: "lake-dot" }),
+        mk = s("text", { x: 0, y: 0 }, "");
+      g.append(s("circle", { r: 16, cx: 0, cy: 0 }), mk);
+      svg.append(g);
+      const d = DROP.indexOf(i),
+        q = i - DROP.filter(j => j < i).length;
+      dots.push({ g, mk, i, drop: d >= 0, red: RED.includes(i), d, q, x: 0, y: 0, from: [0, 0], set: false });
+    }
+    const pos = (p, k) => {
+      if (k === 0) return [110 + (p.i % 3) * 90, 170 + Math.floor(p.i / 3) * 80];
+      if (p.drop) return [486, 200 + p.d * 90];
+      if (k === 1) return [690, 152 + p.q * 36];
+      return slot(p.q);
+    };
+    const look = (p, k) => {
+      const cls = k >= 1 && p.drop ? "drop" : k >= 1 && p.red ? "red" : "";
+      p.g.setAttribute("class", `lake-dot ${cls}`);
+      p.mk.textContent = cls === "drop" ? "✕" : cls === "red" ? "▒" : "";
+    };
+    const place = (p, x, y) => {
+      p.x = x;
+      p.y = y;
+      p.g.setAttribute("transform", `translate(${x} ${y})`);
+    };
+    const MSG = [
+      "Every run writes one session file, and none leaves by default",
+      "Only opted-in repos pass the gate, and secrets are redacted on the way",
+      "Survivors land as a new immutable generation, published by one pointer flip",
+      "Sessions land redacted and immutable, walled off from the dashboards",
+    ];
+    const ARIA = [
+      "Illustrative: 12 runs, each with one session file, none collected yet.",
+      "Illustrative: the gate drops 3 sessions from repos that did not opt in and redacts secrets in 3 more; 9 pass.",
+      "Illustrative: the 9 sessions become generation 43, a new immutable Parquet generation; the pointer flips from 42 to 43 and generation 42 is untouched.",
+      "Illustrative: a session heading for the dashboard store stops at the wall; there is no automatic join between the lake and the dashboard store.",
+    ];
+    const CNT = [
+      ["12 session files", "", ""],
+      ["12 session files", "3 dropped · 3 redacted", ""],
+      ["12 session files", "3 dropped · 3 redacted", "9 sessions · gen 43"],
+      ["12 session files", "3 dropped · 3 redacted", "9 sessions · gen 43"],
+    ];
+    const LAST = 3;
+    const msg = h("div", { class: "lake-msg" }, "");
     const el = h(
       "section",
       { class: "slide lake", "--lg": "#56d4dd" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · every run, one queryable history"), h("h2", {}, letters("Session "), letters("data lake", "l-grad"))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · research prototype · session data lake"), h("h2", {}, letters("Sessions land redacted and immutable, "), h("br"), letters("walled off from the dashboards", "l-grad"))),
+      msg,
       h("div", { class: "lake-wrap" }, svg),
-      h("div", { class: "lake-foot" }, h("span", {}, "private"), h("span", {}, "default off"), h("span", {}, "separately approved"), h("span", {}, "atomic generation pointer"))
+      h("div", { class: "lake-foot" }, h("b", {}, "ILLUSTRATIVE"), h("span", {}, "12 simulated runs · synthetic counts"), h("span", {}, "capture default off"), h("span", {}, "separately approved"))
     );
     const ease = aw.ease;
-    const lerp = (a, b, u) => a + (b - a) * ease(Math.min(1, Math.max(0, u)));
-    let t0 = 0,
-      last = 0,
-      next = 0,
-      packs = [],
-      n = { runs: 0, red: 0, drop: 0, ev: 0, ses: 0, part: 0, g: 41, q: 0 },
-      nextQ = 0,
-      flash = {};
-    const glow = (i, t) => (flash[i] = t);
-    const write = () => {
-      stat[0].textContent = `${n.runs} sessions`;
-      stat[1].textContent = `${n.red} redacted · ${n.drop} out of scope`;
-      stat[2].textContent = `${n.ev.toLocaleString("en-US")} events`;
-      stat[3].textContent = `${n.part} partition${n.part === 1 ? "" : "s"}`;
-      gen.textContent = `generation → ${n.g}`;
+    let step = 0,
+      t1 = null,
+      busy = false;
+    const frame = u => {
+      let pending = false;
+      dots.forEach((p, n) => {
+        const [tx, ty] = pos(p, Math.min(step, 2)),
+          v = Math.min(1, Math.max(0, (u - n * 70) / 900)),
+          e = ease(v);
+        if (v < 1) pending = true;
+        place(p, p.from[0] + (tx - p.from[0]) * e, p.from[1] + (ty - p.from[1]) * e);
+        look(p, v >= 0.6 ? step : step - 1);
+      });
+      const live = step === 2 && pending;
+      ptr.textContent = step < 2 ? "readers → gen 42" : live ? "writing gen 43…" : "readers → gen 43";
+      g43.textContent = step < 2 ? "gen 43" : live ? "gen 43 · writing" : "gen 43 · sealed";
+      g42.setAttribute("class", `lake-gl${step < 2 || live ? " cur" : ""}`);
+      g43.setAttribute("class", `lake-gl${step >= 2 && !live ? " cur" : ""}`);
+      if (step === LAST) {
+        const w = Math.min(1, u / 1400),
+          x = w < 0.55 ? 1240 + 66 * ease(w / 0.55) : 1306 - 36 * ease((w - 0.55) / 0.45);
+        ghost.setAttribute("cx", x);
+        el.classList.toggle("hit", w >= 0.5);
+        if (w < 1) pending = true;
+      } else el.classList.remove("hit");
+      return pending;
+    };
+    const show = (k, instant) => {
+      step = Math.max(0, Math.min(LAST, k));
+      const inst = !!instant || CracktroDeck.reducedMotion();
+      dots.forEach(p => {
+        if (inst || !p.set) {
+          p.set = true;
+          p.from = pos(p, Math.min(step, 2));
+        } else p.from = [p.x, p.y];
+      });
+      [zA, zB, zC].forEach((z, i) => {
+        z.classList.toggle("on", step >= i);
+        z.classList.toggle("now", step === i);
+      });
+      zD.classList.toggle("on", step === LAST);
+      el.classList.toggle("peak", step === LAST);
+      cnt.forEach((c, i) => (c.textContent = CNT[step][i]));
+      svg.setAttribute("aria-label", ARIA[step]);
+      msg.textContent = MSG[step];
+      msg.classList.remove("in");
+      if (!inst) {
+        void msg.offsetWidth;
+        msg.classList.add("in");
+      }
+      t1 = null;
+      busy = frame(inst ? Infinity : 0);
+      if (inst) return;
+      if (step === LAST) sfx.notify(false);
+      else if (step) sfx.pop(step * 2);
     };
     slides.push({
+      id: "session-data-lake",
       group: "cao",
       evidence: {
         kind: "markdown",
@@ -27359,101 +27044,34 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521",
       },
       notes:
-        "What: An illustrative, simulated flow with synthetic counts; gh cao is a research prototype. Each gh-aw run writes one session file of prompts, tool calls and tokens. Capture is off by default and separately approved. A gate drops out-of-scope repositories and redacts sensitive fields; the rest becomes immutable Parquet partitions, published atomically so readers see complete snapshots.\nWhy: Fleet questions need session detail, but sessions are sensitive, so collection is opt-in and minimized. The dashboard's PostgreSQL store stays separate, with no automatic join.\nWhen: Consider it when aggregate metrics can't explain agent behaviour.",
-      enter() {
-        t0 = 0;
-        packs.forEach(p => p.els.forEach(e => e.remove()));
-        packs = [];
-        n = { runs: 0, red: 0, drop: 0, ev: 0, ses: 0, part: 0, g: 41, q: 0 };
-        parts.forEach(b => b.classList.remove("on", "new"));
-        qline.textContent = qres.textContent = "";
-        live.forEach(l => (l.textContent = ""));
-        flash = {};
-        write();
+        "What: An illustrative, simulated flow with synthetic counts; gh cao is a research prototype. Each gh-aw run writes one unified session file of prompts, tool calls and tokens. Capture is off by default and separately approved. A gate drops repositories that never opted in and redacts secrets; the rest land as a new immutable Parquet generation, published by one pointer flip so readers only ever see complete snapshots. The Peak is the wall: the dashboard store stays separate, with no automatic join.\nWhy: Fleet questions need session detail, but sessions are sensitive, so collection is opt-in, minimized and kept apart from everyday dashboards.\nWhen: Consider it when aggregate metrics can't explain agent behaviour.",
+      enter(dir) {
+        dots.forEach(p => (p.set = false));
+        show(dir < 0 ? LAST : 0, true);
+      },
+      steps: () => [step, LAST],
+      still() {
+        dots.forEach(p => (p.set = false));
+        show(LAST, true);
+      },
+      onNext() {
+        if (busy) {
+          busy = frame(Infinity);
+          return true;
+        }
+        if (step >= LAST) return false;
+        show(step + 1);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1, true);
+        return true;
       },
       tick(t) {
-        if (!t0) ((t0 = last = t), (next = t + 400), (nextQ = t + 4200));
-        last = t;
-        if (t >= next) {
-          next = t + 520 + Math.random() * 260;
-          const red = Math.random() < 0.35,
-            drop = !red && Math.random() < 0.14;
-          const els = [0, 1, 2].map(k => {
-            const c = s("circle", { r: k ? 7 : 11, class: "lake-dot", style: k ? "opacity:0" : "" });
-            dots.append(c);
-            return c;
-          });
-          packs.push({ t0: t, red, drop, els, done: false, y: Y + (Math.random() * 30 - 15) });
-          n.runs++;
-          live[0].textContent = `${RUNS[n.runs % RUNS.length]} · run ${1200 + n.runs}`;
-          glow(0, t);
-          sfx.key(0.5);
-        }
-        for (const p of packs) {
-          const a = t - p.t0;
-          const [d0, d1, d2] = p.els;
-          let x;
-          if (a < 900) x = lerp(X[0], X[1], a / 900);
-          else if (a < 1300) {
-            x = X[1];
-            if (!p.gated && a >= 1050) {
-              p.gated = true;
-              glow(1, t);
-              if (p.red) (n.red++, d0.classList.add("red"));
-              if (p.drop) (n.drop++, d0.classList.add("drop"));
-              live[1].textContent = p.drop ? "✕ repo not opted in" : p.red ? "▒ secrets redacted" : "✓ in scope";
-              live[1].setAttribute("class", `lake-l${p.drop ? " no" : p.red ? " red" : ""}`);
-            }
-          } else if (p.drop) {
-            x = X[1];
-            d0.style.opacity = String(Math.max(0, 1 - (a - 1300) / 400));
-            if (a > 1700) p.done = true;
-          } else if (a < 2100) x = lerp(X[1], X[2], (a - 1300) / 800);
-          else if (a < 2400) {
-            x = X[2];
-            if (!p.split && a >= 2250) {
-              p.split = true;
-              glow(2, t);
-              n.ev += 40 + ((Math.random() * 80) | 0);
-              live[2].textContent = EVENTS[n.ev % EVENTS.length];
-              [d1, d2].forEach(d => (d.style.opacity = "1"));
-              d0.setAttribute("r", 7);
-            }
-          } else if (a < 3200) x = lerp(X[2], X[3], (a - 2400) / 800);
-          else {
-            x = X[3];
-            p.done = true;
-            n.ses++;
-            glow(3, t);
-            if (n.ses % 3 === 0) {
-              const b = parts[n.part % parts.length];
-              if (n.part && n.part % parts.length === 0) parts.forEach(q => q.classList.remove("on"));
-              parts.forEach(q => q.classList.remove("new"));
-              b.classList.add("on", "new");
-              n.part++;
-              n.g++;
-              sfx.pop(n.part);
-            }
-          }
-          const spread = p.split ? Math.min(1, (a - 2250) / 300) * 26 : 0;
-          [d0, d1, d2].forEach((d, k) => {
-            d.setAttribute("cx", x - (k ? 14 * k : 0) * (p.split ? 1 : 0));
-            d.setAttribute("cy", p.y + (k === 1 ? -spread : k === 2 ? spread : 0));
-          });
-        }
-        packs = packs.filter(p => {
-          if (p.done) p.els.forEach(e => e.remove());
-          return !p.done;
-        });
-        if (t >= nextQ && n.part) {
-          nextQ = t + 3400;
-          qline.textContent = QUERIES[n.q++ % QUERIES.length];
-          qres.textContent = `→ ${(n.ses * 37 + 214).toLocaleString("en-US")} rows · gen ${n.g}`;
-          glow(4, t);
-          sfx.notify(false);
-        }
-        boxes.forEach((b, i) => b.classList.toggle("hot", t - (flash[i] || -1e9) < 260));
-        write();
+        if (!busy) return;
+        if (t1 === null) t1 = t;
+        busy = frame(t - t1);
       },
       el,
     });
@@ -33658,246 +33276,224 @@
     });
   }
 
-  // Work queue models: the work queue's TLA+ modules grouped by concern, then four animated diagrams: the Work lifecycle, compare-and-swap on the git log, DAG and external gates, and mutants that must fail beside witnesses that must be reached
+  // Work queue, modeled: a scenario console on the work queue's compare-and-swap. Two workers read the same head of the
+  // refs/heads/work-queue log and both want w1; the up-to-date write lands, the stale one is rejected, replays and claims w2.
+  // Then the mutant BrokenCAS skips the base check and the stale write erases w1's Completion: TerminalPersistence fails.
+  // The scenario is illustrative; invariant and mutant names are real (specs/work-queue; BrokenCAS is a v3-model mutant in Git history)
   {
     resetIndex();
     const VW = 1800,
-      VH = 710,
-      S = [300, 4500, 8700, 12900],
-      END = 17100,
-      CYC = 19000;
-    const K = (...s) => ((s = s.filter(Boolean)).length ? ` data-k="${s.join(",")}"` : "");
-    // module, invariant, mutant and witness names are real (specs/work-queue); the grouping and diagrams are simplified
-    const GROUPS = [
-      ["PROTOCOL", ["WorkQueue", "FairWorkQueue", "QueueService"]],
-      ["LIFECYCLE", ["QueueLifecycle", "QueueBootstrap", "QueuePoolInstall"]],
-      ["WORKERS", ["ClaimScopedWorker", "WorkerEvolution", "WorkerDeploymentBoundary"]],
-      ["DELIVERY", ["DispatchReservationRecovery", "ClaimDeliveryHealth", "ClaimDeliveryRecovery"]],
-      ["RETIREMENT", ["WorkExpiration", "ObsoleteWorkRetirement", "IssueClosureCancellation", "IssueProjection"]],
-    ];
-    const FOCUS = [
-      ["QueueService", "QueueLifecycle", "ClaimScopedWorker", "WorkExpiration", "ObsoleteWorkRetirement", "IssueClosureCancellation"],
-      ["WorkQueue", "QueueService", "DispatchReservationRecovery", "ClaimDeliveryHealth", "ClaimDeliveryRecovery"],
-      ["FairWorkQueue", "IssueProjection", "IssueClosureCancellation"],
-    ];
-    const mk = (id, c) => aw.arrow(id, c, 6);
-    let g = `<defs>${mk("wqmA", "#9198a1")}${mk("wqmO", "#ffa657")}</defs>`;
-    // module map
-    g += `<g class="wqm-pan"${K(`hot:${END}:${CYC}`)}><rect x="0" y="0" width="380" height="${VH}" rx="16"/><text class="wqm-pt" x="22" y="36">MODULES · BY CONCERN</text></g>`;
-    let y = 78;
-    GROUPS.forEach(([head, mods]) => {
-      g += `<text class="wqm-gh" x="22" y="${y}">${head}</text>`;
-      mods.forEach((m, k) => {
-        const hot = FOCUS.map((f, i) => f.includes(m) && `hot:${S[i]}:${S[i] + 4200}`);
-        g += `<text class="wqm-m"${K(...hot, `hot:${S[3]}:${CYC}`)} x="40" y="${y + 27 * (k + 1)}">${m}</text>`;
-      });
-      y += 27 * (mods.length + 1) + 10;
-    });
-    // four panels
-    [
-      [400, 0, "01 · LIFECYCLE", "one Claim wins; terminal Work is frozen"],
-      [1110, 0, "02 · COMPARE-AND-SWAP", "only safe outputs publish to the git log"],
-      [400, 365, "03 · DAG AND EXTERNAL GATES", "a successor waits for verified Results"],
-      [1110, 365, "04 · MUTANTS AND WITNESSES", "every mutant must fail, every witness be reached"],
-    ].forEach(([x, py, t, s], i) => {
-      g += `<g class="wqm-pan"${K(`hot:${S[i]}:${S[i] + 4200}`)}><rect x="${x}" y="${py}" width="690" height="345" rx="16"/><text class="wqm-pt" x="${x + 22}" y="${py + 36}">${t}</text><text class="wqm-ps" x="${x + 22}" y="${py + 62}">${s}</text></g>`;
-    });
-    const sw = (cls, x, yy, txt, ...k) => `<text class="wqm-sw ${cls}"${K(...k)} x="${x}" y="${yy}">${txt}</text>`;
-    const state = (x, yy, w, hh, name, sub, term, ...k) =>
-      `<g class="wqm-st"${K(...k)}><rect x="${x}" y="${yy}" width="${w}" height="${hh}" rx="12"/>${term ? `<rect class="in" x="${x + 5}" y="${yy + 5}" width="${w - 10}" height="${hh - 10}" rx="8"/>` : ""}<text class="wqm-sn" x="${x + w / 2}" y="${yy + (sub === "" ? 24 : sub ? 26 : 30)}">${name}</text>${sub ? `<text class="wqm-ss" x="${x + w / 2}" y="${yy + 48}">${sub}</text>` : ""}</g>`;
-    const edge = (id, d, ...k) => `<path class="wqm-e"${id ? ` id="${id}"` : ""}${K(...k)} d="${d}" marker-end="url(#wqmA)"/>`;
-    // 01 lifecycle: Available → Claimed → Completed → Effect, with release and cancellation
-    let r = S[0];
-    g += edge("wqT0", "M570 152 H658", `hot:${r + 600}:${CYC}`) + `<text class="wqm-el" x="614" y="142">claim</text>`;
-    g += edge("wqT1", "M810 152 H898", `hot:${r + 1900}:${CYC}`) + `<text class="wqm-el" x="854" y="142">complete</text>`;
-    g += edge("wqT2", "M975 184 V248", `hot:${r + 2900}:${CYC}`) + `<text class="wqm-el" x="987" y="222" style="text-anchor:start">authorize</text>`;
-    g += edge("", "M495 184 V248") + `<text class="wqm-el" x="485" y="222" style="text-anchor:end">cancel</text>`;
-    g += edge("", "M712 184 L574 250");
-    g += edge("", "M735 120 C 715 80 515 80 497 118") + `<text class="wqm-el" x="615" y="84">release</text>`;
-    g += state(420, 120, 150, 64, "Available", "open", false, `hot:${r + 400}:${r + 1100}`);
-    g += state(660, 120, 150, 64, "Claimed", "one winner", false, `hot:${r + 1100}:${r + 2400}`);
-    g += state(900, 120, 150, 64, "Completed", "terminal", true, `hot:${r + 2400}:${CYC}`);
-    g += state(420, 250, 150, 64, "Cancelled", "terminal", true);
-    g += `<g class="wqm-st"${K(`hot:${r + 3300}:${CYC}`)}><rect x="900" y="250" width="150" height="64" rx="12" style="stroke-dasharray:6 5"/><text class="wqm-sn" x="975" y="276">Effect</text></g>`;
-    g += sw("wqm-ss", 975, 298, "needs Completion", `on:0:${r + 3300}`) + sw("wqm-ss cb", 975, 298, "authorized ✓", `on:${r + 3300}:${CYC}`);
-    g += sw("wqm-el co", 790, 236, "rival Claim ✗ loses", `on:${r + 1300}:${CYC}`);
-    g += sw("wqm-inv", 424, 336, "TerminalFreeze · SingleEffectiveClaim · EffectAuthorization", `on:${r + 3400}:${CYC}`);
-    // 02 compare-and-swap: two workers act on the same stale snapshot; only one append wins, the other replays and retries
-    r = S[1];
-    g += `<line class="wqm-e" x1="1186" y1="124" x2="1234" y2="124"/><line class="wqm-e" x1="1266" y1="124" x2="1314" y2="124"/>`;
-    g += `<line class="wqm-e wqm-h"${K(`hot:${r + 1600}:${CYC}`)} x1="1346" y1="124" x2="1454" y2="124"/>`;
-    g += `<line class="wqm-e wqm-h"${K(`hot:${r + 3000}:${CYC}`)} x1="1486" y1="124" x2="1604" y2="124"/>`;
-    [
-      [1170, "c0"],
-      [1250, "c1"],
-      [1330, "c2"],
-    ].forEach(([x, n]) => (g += `<circle class="wqm-c on" cx="${x}" cy="124" r="16"/><text class="wqm-cl" x="${x}" y="129">${n}</text>`));
-    g += `<g class="wqm-new"${K(`on:${r + 1600}:${CYC}`)}><circle class="wqm-c on" cx="1470" cy="124" r="16"/><text class="wqm-cl" x="1470" y="129">c3</text></g>`;
-    g += `<g class="wqm-new"${K(`on:${r + 3000}:${CYC}`)}><circle class="wqm-c on" cx="1620" cy="124" r="16"/><text class="wqm-cl" x="1620" y="129">c4</text></g>`;
-    g += sw("wqm-el", 1330, 96, "head ▾", `on:0:${r + 1600}`) + sw("wqm-el", 1470, 96, "head ▾", `on:${r + 1600}:${r + 3000}`) + sw("wqm-el", 1620, 96, "head ▾", `on:${r + 3000}:${CYC}`);
-    g += `<line class="wqm-snap"${K(`on:${r + 400}:${CYC}`)} x1="1322" y1="140" x2="1282" y2="186"/><line class="wqm-snap"${K(`on:${r + 400}:${CYC}`)} x1="1328" y1="140" x2="1282" y2="266"/>`;
-    g += state(1130, 176, 150, 54, "worker A", "snapshot: c2", false, `hot:${r + 400}:${r + 1600}`);
-    g += state(1130, 256, 150, 54, "worker B", "snapshot: c2", false, `hot:${r + 400}:${r + 3000}`);
-    g += edge("wqA", "M1280 203 C 1400 203 1470 190 1470 142", `hot:${r + 1000}:${CYC}`) + sw("wqm-el cb", 1350, 193, "CAS ✓", `on:${r + 1600}:${CYC}`);
-    g += `<path class="wqm-e" id="wqB"${K(`bad:${r + 1900}:${CYC}`)} d="M1280 283 H1450" marker-end="url(#wqmO)"/>` + sw("wqm-el co", 1366, 273, "CAS ✗ stale base", `on:${r + 2300}:${CYC}`);
-    g += `<g class="wqm-sw"${K(`on:${r + 2300}:${CYC}`)}><circle class="wqm-ghost" cx="1470" cy="283" r="16"/><text class="wqm-cl co" x="1470" y="289">✗</text></g>`;
-    g +=
-      edge("wqR", "M1486 283 C 1580 283 1620 220 1620 142", `hot:${r + 2700}:${CYC}`) +
-      sw("wqm-el cb", 1632, 236, "replay, retry ✓", `on:${r + 3000}:${CYC}`).replace('class="wqm-sw wqm-el cb"', 'class="wqm-sw wqm-el cb" style="text-anchor:start"');
-    g += sw("wqm-inv", 1134, 336, "SingleEffectiveClaim · BrokenCAS breaks TerminalPersistence", `on:${r + 3300}:${CYC}`);
-    // 03 DAG and external gates: C joins on A and B; D also waits for a merged pull request
-    r = S[2];
-    g += edge("", "M570 470 C 610 470 610 515 648 515", `hot:${r + 700}:${CYC}`);
-    g += edge("", "M570 560 C 610 560 610 515 648 515", `hot:${r + 1400}:${CYC}`);
-    g += edge("", "M790 515 C 835 515 835 570 878 570", `hot:${r + 2200}:${CYC}`);
-    g += `<path class="wqm-e"${K(`bad:${r + 2400}:${r + 3200}`, `hot:${r + 3200}:${CYC}`)} d="M810 622 C 845 622 845 580 878 580" marker-end="url(#wqmA)"/>`;
-    g += state(430, 445, 140, 56, "Work A", "", false, `hot:${r + 300}:${r + 700}`);
-    g += state(430, 535, 140, 56, "Work B", "", false, `hot:${r + 300}:${r + 1400}`);
-    g += state(650, 490, 140, 56, "Work C", "", false, `hot:${r + 1800}:${r + 2200}`);
-    g += state(880, 545, 140, 56, "Work D", "", false, `hot:${r + 3500}:${CYC}`);
-    g += `<g class="wqm-st wqm-pr"${K(`bad:${r + 2400}:${r + 3200}`, `hot:${r + 3200}:${CYC}`)}><rect x="640" y="600" width="170" height="44" rx="22"/></g>`;
-    g += sw("wqm-ss", 725, 628, "PR: open", `on:0:${r + 2400}`) + sw("wqm-ss co", 725, 628, "PR: closed ✗", `on:${r + 2400}:${r + 3200}`) + sw("wqm-ss cb", 725, 628, "PR: merged ✓", `on:${r + 3200}:${CYC}`);
-    const sub = (x, yy, steps) => steps.map(([txt, cls, a, b]) => sw(`wqm-ss ${cls}`, x, yy, txt, `on:${a}:${b}`)).join("");
-    g += sub(500, 491, [
-      ["running", "", 0, r + 700],
-      ["Result ✓", "cb", r + 700, CYC],
-    ]);
-    g += sub(500, 581, [
-      ["running", "", 0, r + 1400],
-      ["Result ✓", "cb", r + 1400, CYC],
-    ]);
-    g += sub(720, 536, [
-      ["waits: A, B", "", 0, r + 1800],
-      ["join claimed ◆", "cp", r + 1800, r + 2200],
-      ["Result ✓", "cb", r + 2200, CYC],
-    ]);
-    g += sub(950, 591, [
-      ["gated", "", 0, r + 2400],
-      ["gated: not merged", "co", r + 2400, r + 3500],
-      ["admitted ✓", "cb", r + 3500, CYC],
-    ]);
-    g += sw("wqm-el cp", 720, 480, "DAGJoinWitness", `on:${r + 1800}:${CYC}`);
-    g += sw("wqm-inv", 424, 694, "DependencyAuthorization · ExternalTruth: closed ≠ merged", `on:${r + 3500}:${CYC}`);
-    // 04 mutants must fail their invariant; witnesses must reach a negated goal
-    r = S[3];
-    g += `<text class="wqm-gh" x="1134" y="452">MUTANT / WITNESS</text><text class="wqm-gh" x="1420" y="452">MUST BREAK / REACH</text>`;
-    [
-      ["BrokenCAS", "TerminalPersistence"],
-      ["BrokenClaimEffects", "EffectAuthorization"],
-      ["BrokenBatchRelease", "RunReleaseAuthority"],
-      ["BrokenDAGDependency", "DependencyAuthorization"],
-      ["BrokenPRClosedAsMerged", "ExternalTruth"],
-      ["WeakOrderingWitness", "NoOutOfOrderClaim", 1],
-      ["DAGJoinWitness", "NoJoinClaim", 1],
-    ].forEach(([m, inv, w], i) => {
-      const yy = 484 + i * 32,
-        at = r + 600 + i * 420;
-      g += `<g class="wqm-row"${K(`on:${r + 200 + i * 60}:${CYC}`, `${w ? "wit" : "bad"}:${at}:${CYC}`)}><rect x="1124" y="${yy - 23}" width="662" height="30" rx="6"/><text class="wqm-rn" x="1134" y="${yy}">${m}</text><text class="wqm-el" x="1400" y="${yy}">→</text><text class="wqm-ri" x="1420" y="${yy}">${inv}</text></g>`;
-      g += sw(`wqm-rs ${w ? "cp" : "co"}`, 1778, yy, w ? "◆ reached" : "✗ caught", `on:${at}:${CYC}`);
-    });
-    g += `<circle class="wqm-dot" id="wqDot" r="9"/>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg wqm-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    const items = [...svg.querySelectorAll("[data-k]")].map(el => ({
-      el,
-      ks: el.dataset.k.split(",").map(s => {
-        const [c, a, b] = s.split(":");
-        return [c, +a, b === undefined ? Infinity : +b];
-      }),
-      st: {},
-    }));
-    const apply = u => {
-      for (const it of items) {
-        const want = {};
-        for (const [c, a, b] of it.ks) want[c] = want[c] || (u >= a && u < b);
-        for (const c in want) if (it.st[c] !== want[c]) it.el.classList.toggle(c, (it.st[c] = want[c]));
-      }
+      VH = 690;
+    const s = svgElement;
+    // a local engine sequence, so the deck-wide pickAgent() order is unchanged
+    const pickWorker = aw.pickEngine(0x7151);
+    const engA = pickWorker(),
+      engB = pickWorker();
+    const at = (el, step) => {
+      el.dataset.at = step;
+      return el;
     };
-    const $ = id => svg.querySelector("#" + id),
-      dot = $("wqDot");
-    // the token rides one path at a time
-    const RIDES = [
-      [S[0] + 600, S[0] + 1100, $("wqT0")],
-      [S[0] + 1900, S[0] + 2400, $("wqT1")],
-      [S[0] + 2900, S[0] + 3300, $("wqT2")],
-      [S[1] + 1000, S[1] + 1600, $("wqA")],
-      [S[1] + 1900, S[1] + 2300, $("wqB")],
-      [S[1] + 2700, S[1] + 3000, $("wqR")],
-    ];
-    const EV = [
-      [S[0] + 1100, () => sfx.pop(1)],
-      [S[0] + 1300, () => sfx.block()],
-      [S[0] + 2400, () => sfx.pop(3)],
-      [S[0] + 3300, () => sfx.compile()],
-      [S[1] + 1600, () => sfx.pop(2)],
-      [S[1] + 2300, () => sfx.block()],
-      [S[1] + 3000, () => sfx.compile()],
-      [S[2] + 700, () => sfx.pop(1)],
-      [S[2] + 1400, () => sfx.pop(2)],
-      [S[2] + 1800, () => sfx.notify(false)],
-      [S[2] + 2400, () => sfx.block()],
-      [S[2] + 3500, () => sfx.compile()],
-      ...[0, 1, 2, 3, 4].map(i => [S[3] + 600 + i * 420, () => sfx.bug()]),
-      ...[5, 6].map(i => [S[3] + 600 + i * 420, () => sfx.pop(i)]),
-      [END, () => sfx.review()],
-    ];
-    let t0 = 0,
-      cyc = -1,
-      fired = new Set();
-    slides.push({
-      group: "process",
-      evidence: {
-        kind: "yaml",
-        title: "Real work queue check",
-        file: ".github/workflows/daily-work-queue-formal-verification.md",
-        first: 2,
-        lines: [
-          "name: Daily Work Queue Formal Verification",
-          "engine:",
-          "  id: copilot",
-          "  copilot-sdk: true",
-          "description: Collect bounded TLC evidence for the work queue v4 model (WorkQueueV4) and prepare an artifact handoff for later agents.",
-          "intent: Give maintainers and analysis agents reproducible evidence about unresolved work-queue formal verification without treating partial searches as proofs.",
-        ],
-        mark: [6, 7],
-        note: "A daily job collects bounded TLC evidence for the WorkQueueV4 model and does not treat partial searches as proofs.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7",
+    const txt = (x, y, cls, label, extra) => s("text", { x, y, class: cls, ...extra }, label);
+    const line = (x1, y1, x2, y2, cls) => s("line", { x1, y1, x2, y2, class: cls });
+    const wire = (d, cls, marker) => s("path", { d, class: `wqm-w ${cls}`, "marker-end": `url(#${marker})` });
+    const commit = (x, y, id, label, cls) =>
+      s("g", { class: `wqm-cm ${cls || ""}` }, s("circle", { cx: x, cy: y, r: 30 }), txt(x, y + 7, "wqm-cid", id), txt(x, y + 62, "wqm-clab", label));
+    const panel = (x, y, w, hh, title, sub, cls) =>
+      s("g", { class: `wqm-pan ${cls || ""}` }, s("rect", { x, y, width: w, height: hh, rx: 16 }), txt(x + 24, y + 38, "wqm-pt", title), txt(x + 24, y + 66, "wqm-ps", sub));
+
+    const svg = s(
+      "svg",
+      {
+        class: "fm-svg wqm-svg",
+        viewBox: `0 0 ${VW} ${VH}`,
+        role: "img",
+        "aria-label": "Two workers race to write the work queue's git log; compare-and-swap rejects the stale write, and the BrokenCAS mutant that skips the check loses a completed fact",
       },
+      s("defs", {}, deckAw.arrow("wqmB", "#4493f8", 6), deckAw.arrow("wqmO", "#ffa657", 6))
+    );
+    const add = (...els) => els.forEach(el => svg.append(el));
+
+    // workers
+    const workerA = deckAw.agent({ id: "wqmA", x: 80, y: 130, w: 190, label: "worker A", engine: engA });
+    const workerB = deckAw.agent({ id: "wqmBw", x: 80, y: 300, w: 190, label: "worker B", engine: engB });
+    add(txt(40, 36, "wqm-pt", "WORKERS"), workerA, workerB, txt(50, 196, "wqm-snapl", "read head c1"), at(txt(50, 366, "wqm-snapl", "read head c1"), -3), at(txt(50, 366, "wqm-snapl", "replayed to c2"), 3));
+
+    // real lane: the log on refs/heads/work-queue
+    add(panel(330, 0, 1080, 400, "REAL · refs/heads/work-queue", "a write lands only if its base is still the head"));
+    const Y = 200,
+      CX = [450, 640, 830, 1020, 1210];
+    add(line(CX[0] + 30, Y, CX[1] - 30, Y, "wqm-link"));
+    add(at(line(CX[1] + 30, Y, CX[2] - 30, Y, "wqm-link"), 1), at(line(CX[2] + 30, Y, CX[3] - 30, Y, "wqm-link"), 3), at(line(CX[3] + 30, Y, CX[4] - 30, Y, "wqm-link"), 3));
+    add(commit(CX[0], Y, "c0", "submit w1"), commit(CX[1], Y, "c1", "submit w2"));
+    add(at(commit(CX[2], Y, "c2", "claim w1 · A", "cb"), 1), at(commit(CX[3], Y, "c3", "claim w2 · B", "cb"), 3), at(commit(CX[4], Y, "c4", "complete w1 · A", "cb"), 3));
+    // the head marker, one per range of steps
+    const heads = [
+      [CX[1], 0, 0],
+      [CX[2], 1, 2],
+      [CX[4], 3, 4],
+    ].map(([x, from, to]) => {
+      const g = s("g", { class: "wqm-head" }, txt(x, Y - 48, "wqm-hl", "HEAD ▾"));
+      add(g);
+      return [g, from, to];
+    });
+    // step 1: A's write, based on c1, lands
+    add(at(wire(`M290 128 C 500 132 700 132 ${CX[2] - 20} ${Y - 26}`, "cb", "wqmB"), 1), at(txt(540, 116, "wqm-tag cb", "base c1 = head → CAS ✓"), 1));
+    // step 2: B's write, also based on c1, is rejected
+    add(
+      at(wire(`M290 300 C 520 340 680 336 ${CX[2] - 34} 336`, "co", "wqmO"), 2),
+      at(s("g", { class: "wqm-ghost" }, s("circle", { cx: CX[2], cy: 336, r: 26 }), txt(CX[2], 343, "wqm-cid co", "✗")), 2),
+      at(txt(CX[2] + 42, 330, "wqm-tag co", "claim w1 · B: base c1 ≠ head c2", { "text-anchor": "start" }), 2),
+      at(txt(CX[2] + 42, 358, "wqm-tag co", "CAS ✗ stale, rejected", { "text-anchor": "start" }), 2)
+    );
+    // step 3: B replays c2, sees w1 claimed and claims w2; A completes w1
+    add(at(txt(1000, 112, "wqm-tag cb", "B replays c2 → w1 taken → claims w2"), 3));
+    add(
+      at(
+        s(
+          "g",
+          { class: "wqm-verdict ok" },
+          s("rect", { x: 1440, y: 0, width: 360, height: 400, rx: 16 }),
+          txt(1466, 40, "wqm-vh", "REAL · OUTCOME"),
+          txt(1466, 110, "wqm-vt", "w1: one claim,"),
+          txt(1466, 146, "wqm-vt", "completed once"),
+          txt(1466, 222, "wqm-vi", "OneOpenClaimPerWork ✓"),
+          txt(1466, 256, "wqm-vi", "NoReopenCompleted ✓"),
+          txt(1466, 310, "wqm-vs", "the stale write replayed;"),
+          txt(1466, 338, "wqm-vs", "nothing was overwritten")
+        ),
+        3
+      ),
+      deckAw.box({ id: "wqmCas", x: 1350, y: 52, icon: "repo", evidence: {
+            kind: "markdown",
+            title: "One log, serialized by compare-and-swap",
+            file: "specs/work-queue/README.md",
+            first: 21,
+            lines: [
+              "Each action is one ledger commit. Commits are serialized by compare-and-swap",
+              "on `refs/heads/work-queue`, so the interleaving of actions is the log order.",
+            ],
+            mark: [21, 22],
+            note: "Every queue action is one commit, and a commit lands only if the branch head is still the base it was computed from.",
+            href: "https://github.com/github/gh-aw/blob/cd23057907b20a8525aef8ff4ffddf7ca44190f6/specs/work-queue/README.md?plain=1#L21-L22",
+          } })
+    );
+
+    // mutant lane: BrokenCAS drops the base check
+    const M = 550;
+    add(
+      at(
+        s(
+          "g",
+          { class: "wqm-mut" },
+          panel(330, 430, 1080, 260, "MUTANT · BrokenCAS", "the same race with the base check skipped", "bad"),
+          line(CX[0] + 30, M, CX[1] - 30, M, "wqm-link"),
+          line(CX[1] + 30, M, CX[2] - 30, M, "wqm-link bad"),
+          commit(CX[0], M, "c0", "submit w1"),
+          commit(CX[1], M, "c1", "submit w2"),
+          commit(CX[2], M, "B′", "claim w1 · B (stale)", "co"),
+          wire(`M290 336 C 420 470 640 460 ${CX[2] - 26} ${M - 24}`, "co", "wqmO"),
+          s(
+            "g",
+            { class: "wqm-lost" },
+            s("rect", { x: 960, y: M - 40, width: 410, height: 80, rx: 12 }),
+            txt(1165, M - 6, "wqm-lt", "c2 · c3 · c4"),
+            txt(1165, M + 24, "wqm-ls", "overwritten, incl. complete w1"),
+            line(1080, M - 13, 1250, M - 13, "wqm-strike")
+          ),
+          s(
+            "g",
+            { class: "wqm-verdict bad" },
+            s("rect", { x: 1440, y: 430, width: 360, height: 260, rx: 16 }),
+            txt(1466, 468, "wqm-vh", "MODEL CHECKER"),
+            txt(1466, 522, "wqm-vt", "TerminalPersistence ✗"),
+            txt(1466, 566, "wqm-vs", "a committed Completion"),
+            txt(1466, 592, "wqm-vs", "must stay durable:"),
+            txt(1466, 618, "wqm-vs", "the mutant is caught"),
+            txt(1466, 668, "wqm-vm", "mutant of the v3 model")
+          ),
+          deckAw.box({ id: "wqmMut", x: 1350, y: 474, icon: "xCircle", evidence: {
+            kind: "markdown",
+            title: "The mutant that must fail (v3 model)",
+            file: "specs/work-queue/README.md",
+            first: 1645,
+            lines: ["| `BrokenCAS.cfg` | Bypass the branch-version check and overwrite with a stale snapshot; `TerminalPersistence` fails. |"],
+            mark: [1645],
+            note: "BrokenCAS removes exactly the check this slide shows; the model checker has to report TerminalPersistence failing, or the model has no teeth.",
+            href: "https://github.com/github/gh-aw/blob/219e660c534def0401aa4e069c79d7b7cf954146/specs/work-queue/README.md?plain=1#L1645-L1645",
+          } })
+        ),
+        4
+      )
+    );
+
+    const CONSOLE = [
+      "Both workers read head c1 and want w1, the oldest Work.",
+      "A writes with base c1. The head is still c1, so compare-and-swap accepts it as c2.",
+      "B writes with base c1, but the head is now c2: compare-and-swap rejects the stale write.",
+      "B replays c2, sees w1 claimed and claims w2 instead; A completes w1. Nothing is overwritten.",
+      "Mutant BrokenCAS skips the base check: B's stale write lands and w1's Completion vanishes. The model checker must catch it.",
+    ];
+    const N = CONSOLE.length - 1;
+    const conStep = h("span", { class: "wqm-con-n" }, "");
+    const conText = h("span", { class: "wqm-con-t" }, "");
+    const con = h("div", { class: "wqm-con" }, h("span", { class: "wqm-ill" }, "ILLUSTRATIVE"), conStep, conText);
+    const marked = [...svg.querySelectorAll("[data-at]")].map(el => [el, +el.dataset.at]);
+    let step = 0;
+    const render = () => {
+      for (const [el, a] of marked) el.classList.toggle("on", a < 0 ? step < -a : step >= a);
+      for (const [g, from, to] of heads) g.classList.toggle("on", step >= from && step <= to);
+      workerA.classList.toggle("on", step !== 2 && step !== 4);
+      workerB.classList.toggle("on", step !== 1);
+      conStep.textContent = `${step + 1}/${N + 1}`;
+      conText.textContent = CONSOLE[step];
+    };
+    const SFX = [null, () => sfx.pop(2), () => sfx.block(), () => sfx.compile(), () => sfx.bug()];
+    render();
+    slides.push({
+      id: "work-queue-modeled",
+      group: "process",
       under: "specs",
       notes:
-        "What: An illustrative, simplified grouping of gh-aw's work-queue TLA+ modules; names are real. Lifecycle: work stays open until one claim wins; completion is terminal. Compare-and-swap: the queue branch's git log is the only authority, and appends succeed only if the base still equals the head. Dependencies: successors start after predecessors' verified results. Broken mutants must fail; witnesses must be reached.\nWhy: It shows what a durable agent queue must guarantee. Bounded checks are strong evidence, not a proof.\nWhen: Use it as a template when designing coordination between agents.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: An illustrative race on the work queue's git log. Two workers read head c1 and both want w1. A's write, based on c1, lands as c2; B's write, also based on c1, is rejected because the head moved. B replays c2, sees w1 taken and claims w2. Then the mutant BrokenCAS, from the earlier v3 model, skips the base check: B's stale write overwrites c2 to c4, w1's Completion disappears, and the model checker reports TerminalPersistence failing.\nWhy: Compare-and-swap on one branch lets many workflow runs share a queue without a server, and a mutant proves the model would notice if that check went missing.\nWhen: Use it when agents coordinate through Git; pair the protocol with mutants that must fail.",
+      enter(dir) {
+        step = dir < 0 ? N : 0;
+        render();
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          fired = new Set();
-        }
-        apply(u);
-        EV.forEach(([at, fn], i) => {
-          if (u >= at && !fired.has(i)) {
-            fired.add(i);
-            fn();
-          }
-        });
-        const ride = RIDES.find(([a, b]) => u >= a && u <= b);
-        if (ride) {
-          const [a, b, p] = ride,
-            q = p.getPointAtLength(p.getTotalLength() * ((u - a) / (b - a)));
-          dot.setAttribute("cx", q.x);
-          dot.setAttribute("cy", q.y);
-          dot.style.opacity = 1;
-        } else dot.style.opacity = 0;
+      steps() {
+        return [step, N];
       },
-      el: h("section", { class: "slide wqm" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "One git-backed log; TLC checks every interleaving"), h("h2", {}, letters("Work queue, "), letters("modeled", "l-grad"))), svg),
+      onNext() {
+        if (step >= N) return false;
+        step++;
+        render();
+        SFX[step]();
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        step--;
+        render();
+        return true;
+      },
+      still() {
+        step = N;
+        render();
+      },
+      describe(k) {
+        return CONSOLE[Math.max(0, Math.min(N, k))];
+      },
+      el: h(
+        "section",
+        { class: "slide wqm" },
+        h(
+          "div",
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "Compare-and-swap on one branch, and the mutant that proves it matters"),
+          h("h2", {}, letters("Two workers, one git log:"), h("br"), letters("only the up-to-date claim can win", "l-grad"))
+        ),
+        svg,
+        con
+      ),
     });
   }
 

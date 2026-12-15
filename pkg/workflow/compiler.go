@@ -276,9 +276,7 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 	return slices.Equal(githubTool.Toolset, []GitHubToolset{"default"})
 }
 
-// generateAndValidateYAML generates GitHub Actions YAML and validates
-// the output size and format.
-func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) { //nolint:largefunc // Existing YAML generation and validation remains centralized.
+func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) {
 	if !c.compileState.active {
 		defer c.finishRun(c.engineCatalog)
 		c.resetForCompile(workflowData, markdownPath)
@@ -294,13 +292,16 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		requireSelfHostedRunners = requireSelfHostedRunners || repoConfig.RequireSelfHostedRunners
 	}
 
-	// Generate the YAML content along with the collected body secrets and action refs
-	// (returned to avoid a second scan of the full YAML in the caller for safe update enforcement).
-	yamlContent, bodySecrets, bodyActions, err := c.generateYAML(workflowData, markdownPath)
+	doc, err := c.prepareWorkflowYAML(workflowData, markdownPath)
 	if err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
+	return doc.finalize(markdownPath, func(content string) error {
+		return c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content)
+	})
+}
 
+func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput, requireSelfHostedRunners bool, yamlContent string) error { //nolint:largefunc // Validators share the parsed final document.
 	// Always validate expression sizes - this is a hard limit from GitHub Actions (21KB)
 	// that cannot be bypassed, so we validate it unconditionally
 	workflowLog.Print("Validating expression sizes")
@@ -308,7 +309,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		// Store error first so we can write invalid YAML before returning
 		formattedErr := formatCompilerError(markdownPath, "error", fmt.Sprintf("expression size validation failed: %v", err), err)
 		output.writeInvalid(lockFile, yamlContent, "Invalid workflow YAML written to: ")
-		return "", nil, nil, formattedErr
+		return formattedErr
 	}
 
 	// Template injection validation and GitHub Actions schema validation both require a
@@ -335,7 +336,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 				if requireSelfHostedRunners {
 					reason = "self-hosted runner policy could not inspect compiled workflow"
 				}
-				return "", nil, nil, formatCompilerError(markdownPath, "error",
+				return formatCompilerError(markdownPath, "error",
 					fmt.Sprintf("%s: %v", reason, parseErr), parseErr)
 			}
 			// If parsing fails here the subsequent validators would also fail; keep going
@@ -346,7 +347,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 
 	if requireSelfHostedRunners {
 		if err := validateSelfHostedRunners(parsedWorkflow); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
+			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
 
@@ -359,7 +360,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 
 	if needsAppTokenCheck {
 		if err := c.validateAppTokenPermissions(parsedWorkflow, c.workflowStrict(workflowData), len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
+			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
 
@@ -382,7 +383,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 	}
 	if templateErr != nil {
 		if !isThreatDetectionDiagnosticSuppressed(templateErr, workflowData.ThreatDetectionSuppressions, time.Now()) {
-			return "", nil, nil, templateErr
+			return templateErr
 		}
 		templateInjectionValidationLog.Print("Skipping CTR-006 diagnostic due to active threat-detection-suppress entry")
 	}
@@ -415,7 +416,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 			formattedErr := formatCompilerErrorWithPosition(markdownPath, fieldLine, 1, "error",
 				fmt.Sprintf("invalid workflow: %v", schemaErr), schemaErr)
 			output.writeInvalid(lockFile, yamlContent, "Invalid workflow YAML written to: ")
-			return "", nil, nil, formattedErr
+			return formattedErr
 		}
 
 		// Validate container images used in MCP configurations
@@ -430,30 +431,26 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		// Validate runtime packages (npx, uv)
 		workflowLog.Print("Validating runtime packages")
 		if err := c.validateRuntimePackages(workflowData); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("runtime package validation failed: %v", err), err)
+			return formatCompilerError(markdownPath, "error", fmt.Sprintf("runtime package validation failed: %v", err), err)
 		}
 
 		// Validate firewall configuration (log-level enum)
 		workflowLog.Print("Validating firewall configuration")
 		if err := c.validateFirewallConfig(workflowData); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("firewall configuration validation failed: %v", err), err)
+			return formatCompilerError(markdownPath, "error", fmt.Sprintf("firewall configuration validation failed: %v", err), err)
 		}
 
 		// Validate repository features (discussions, issues)
 		workflowLog.Print("Validating repository features")
 		if err := c.validateRepositoryFeatures(workflowData); err != nil {
-			return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
+			return formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
 		}
 	} else if c.verbose {
 		c.emitDiagnostic(console.FormatWarningMessageStderr("Schema validation available but skipped (use SetSkipValidation(false) to enable)"))
 		c.IncrementWarningCount()
 	}
 
-	if err := c.lintCompiledWorkflow(workflowData, yamlContent, markdownPath); err != nil {
-		return "", nil, nil, err
-	}
-
-	return yamlContent, bodySecrets, bodyActions, nil
+	return c.lintCompiledWorkflow(workflowData, yamlContent, markdownPath)
 }
 
 // A host selects one sink for both successful output and validation failures.

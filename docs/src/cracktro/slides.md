@@ -1981,7 +1981,7 @@ ranked: 2026-12-15
 why: focus: TLA+ source panel and dense measured box (~215 words) bury the point for non-specialists; TLA+/TLC not introduced. Capture: state graph with the red counterexample path to 'TerminalPersistence violated' is a vivid, distinctive Peak.
 fix: Rescaled big number: 1,055,182 states checked in 16 minutes vs one mutant caught in 735 states, TLA+ code moved to notes; title "A model checker tried a million interleavings and caught the broken one in 735"
 
-### Work queue, modeled {#work-queue-modeled}
+### Two workers, one git log: only the up-to-date claim can win {#work-queue-modeled}
 
 #### Notes
 
@@ -1989,18 +1989,30 @@ illustrative
 
 #### Summary
 
-The work queue is specified as TLA+ modules covering lifecycle, compare-and-swap publication on a git log, DAG and external gates; mutants must fail and witnesses must be reached.
+In an illustrative race on the work queue's git log, two workers write from the same head: compare-and-swap lands only the up-to-date write, and the stale one replays. The mutant BrokenCAS skips that check, erases a completed fact and fails TerminalPersistence.
 
 #### Keywords
 
-TLA+, compare-and-swap, git log, DAG, mutants, witnesses, formal, show evidence
+work queue, compare-and-swap, git log, race, stale write, replay, BrokenCAS, mutant, TerminalPersistence, show evidence
 
 #### Captions
 
-- More formal methods now, with a work queue, fully modeled.
-- The queue is specified as TLA+ modules covering lifecycle, compare-and-swap publication on a git log, DAG and external gates.
-- How do they know the model is actually catching problems?
-- Deliberate mutants must fail, and expected witnesses must be reached. The model has to prove it has teeth.
+- Many workflow runs share one queue with no server. What happens when two of them write at once?
+- Both read the same head. The first write still matches it and lands; the second is now stale, so compare-and-swap rejects it.
+- So the loser just retries blindly?
+- It replays the new commit first, sees that Work is taken and claims another. The Peak is the mutant: skip that check and a completed fact vanishes.
+- And the model notices?
+- It has to. The checker reports the broken invariant, which proves the model has teeth.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, comparison
+narrative-pattern: contrast, reveal
+techniques: flow-diagram, timeline
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, direct-labels, evidence-drill
 
 #### Rank
 
@@ -3038,22 +3050,34 @@ ranked: 2026-12-15
 why: Encoding/evidence raised: the trace wire from the [/tdd] comment to skill.invoked tdd carries the message, and 'REAL WORKFLOW · SYNTHETIC PULL REQUEST' plus commit pins are visible.
 fix: Trace across panels: keep the wire as the peak and accent only the tdd row and comment, muting the other four skills; title "Every review comment traces back to the skill that wrote it"
 
-### Skills in review {#skills-in-review}
+### Nearly half of skill-tagged review comments got a follow-up {#skills-in-review}
 
 #### Summary
 
-Because every review comment cites its skill, a skills reviewer's history can be measured: comments by skill week by week, what authors and Copilot did next, and skill inventory and conflict events exported to OpenTelemetry.
+Measured on gh-aw's own pull requests: 46% of the skills reviewer's 7,696 skill-tagged inline comments got a reply, a code change after, or a resolved thread; the signals overlap, and most replies came from Copilot because every comment asks it to act.
 
 #### Keywords
 
-skills reviewer, metrics, OpenTelemetry, inventory, conflicts, show evidence
+skills reviewer, review comments, follow-up, outcomes, Copilot replies, resolved threads, skill tag, unit chart, measured, OpenTelemetry, skill.invoked, show evidence
 
 #### Captions
 
-- Following up on skills, analysts can now grade the reviewer itself.
-- Because every review comment cites its skill, you can track comments by skill week by week.
-- Can you also see what happened after a comment landed?
-- Yes, what authors and Copilot did next, plus skill inventory and conflict events exported to OpenTelemetry.
+- The skills reviewer leaves thousands of tagged comments. Did any of them actually lead somewhere?
+- We counted. Of 7,696 skill-tagged comments, about a third got a reply, mostly from Copilot, because every comment asks it to act.
+- And beyond replies? Did code change or threads close?
+- Code changed after 27% and 14% were resolved. These overlap, so the Peak is the union: 46% got at least one follow-up.
+- So why trust the skill tag rather than session telemetry?
+- Because skill.invoked fired in one of 419 runs; the agent reads skill files directly. The tag on each comment is the reliable usage signal.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole
+narrative-pattern: reveal
+techniques: unit-chart, bar-chart, sparkline
+composition: sequential
+animation: progressive-reveal
+devices: highlight, direct-labels, annotation, evidence-drill
 
 #### Rank
 
@@ -3764,7 +3788,7 @@ ranked: 2026-12-15
 why: 'Any agent, any provider, any scale' repeats the Agentic Engineering slide title and misstates the band (governance, your runners, your identities, your traces); four cards show kicker text ('ILLUSTRATIVE · synthetic trace') instead of headings.
 fix: Boundary map opener: the organisation's perimeter with runners, identity broker, connectors and collector inside it, each lighting its agenda card in turn, labels from slide headings: "Agents run inside your controls: your runners, your identities, your traces".
 
-### Infrastructure as code {#infrastructure-as-code}
+### Agentic workflows compile to plain Actions, so everything you run Actions on still applies {#infrastructure-as-code}
 
 #### Notes
 
@@ -3772,18 +3796,30 @@ illustrative
 
 #### Summary
 
-Workflows compile to plain Actions YAML, so they run on any runner, reuse the Actions ecosystem and keep enterprise controls, with the agent behind the firewall.
+An illustrative triage.md compiles to plain Actions YAML in triage.lock.yml (real compiler lines, excerpted): its trigger stays an ordinary on: block, its permissions become read-only agent job scopes, its network allow list becomes an AWF firewall step in the agent job, and its safe output becomes a separate safe_outputs job that alone can write, after threat detection. The result is six plain Actions jobs committed next to the source, so everything you run Actions on still applies.
 
 #### Keywords
 
-YAML, IaC, runners, actions, enterprise controls, compile, show evidence
+infrastructure as code, IaC, compile, gh aw compile, lock file, .lock.yml, plain Actions YAML, frontmatter, trigger, permissions, network allow list, AWF firewall, safe outputs, safe_outputs job, threat detection, jobs, pull request review, show evidence
 
 #### Captions
 
-- For enterprises: agentic workflows are infrastructure as code at heart.
-- They compile to plain Actions YAML, so they run on any runner and reuse the Actions ecosystem.
-- What about the controls enterprises already depend on?
-- Those stay in place, and the agent keeps running behind the firewall.
+- A Markdown file, then. What does the compiler actually turn it into?
+- Take this illustrative triage workflow. Its trigger stays an ordinary on block, and its permissions become read-only scopes on the agent job.
+- And the parts that sound new, like the network allow list?
+- Ordinary steps. The allow list becomes a firewall config the agent runs through, and the safe output becomes its own job, the only one allowed to write.
+- So the lock file is the real thing?
+- Six plain Actions jobs, committed beside the source and reviewed in a pull request, like any other workflow you already govern.
+
+#### Visualization
+
+slide-type: code
+narrative-pattern: transformation, reveal
+techniques: code-listing, flow-diagram
+composition: juxtaposed
+animation: staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
+continuity: answers the Enterprise header's closing question and hands the lock file to github-native-governance
 
 #### Rank
 
@@ -4238,7 +4274,7 @@ ranked: 2026-12-15
 why: Subtitle 'CAO · gh cao · research prototype' is a label with no claim or question about fleets; captions add only hype ('a whole new level').
 fix: Dense canvas grid opener: hundreds of repository cells each running workflows, a control repository sweeps a campaign across them and one aggregate query lights the costliest cell, keeping the RESEARCH PROTOTYPE badge: "Run a fleet of agentic workflows from one control repository".
 
-### Hyperscale Agentics {#hyperscale-agentics}
+### At 128,701 repos you can't watch runs, only aggregates {#hyperscale-agentics}
 
 #### Notes
 
@@ -4246,18 +4282,35 @@ illustrative
 
 #### Summary
 
-Research prototype: at enterprise scale every agent run reports into telemetry, an operations database and a session data lake, so fleets are managed from aggregates.
+Research prototype, illustrative fleet: at 128,701 repositories (one square ≈ 87) nobody can watch runs. Every run reports into telemetry, an operations database and a session data lake, and the gh cao loop (monitoring, a fix campaign, cost control) manages the fleet from aggregates.
 
 #### Keywords
 
-scale, fleet, telemetry, operations database, data lake, show evidence
+scale, fleet, hyperscale, aggregates, unit chart, telemetry, OpenTelemetry, operations database, data lake, drift, fix campaign, cost control, budget, gh cao, research prototype, show evidence
 
 #### Captions
 
-- Here's a research prototype from the world of hyperscale agentics.
-- At enterprise scale, every agent run reports into telemetry, an operations database and a session data lake.
-- So how does anyone keep track of that many runs?
-- You manage fleets from aggregates, not by staring at individual runs.
+- Picture an illustrative fleet: a hundred and twenty-eight thousand repositories running agents. Could anyone just watch the runs?
+- You would see one square, about eighty-seven repos. So every run reports into telemetry, an operations database and a session data lake instead.
+- Fine, but what does all that data actually buy you?
+- One query outlines the drift. Then the control repo sends a fix campaign, and its ripple turns most amber squares healthy again.
+- And who stops those campaigns from getting expensive?
+- Each wave stays under budget and costs less per repo. That is the peak: ninety-nine percent healthy, all illustrative, managed from aggregates, never one run at a time.
+
+#### Reading
+
+[{"type":"table","caption":"Illustrative fleet managed from aggregates (research prototype; synthetic numbers; 1 square ≈ 87 of 128,701 repos)","columns":["Step","What appears","Illustrative value"],"rows":[["Fleet","Unit chart of 1,472 squares; one highlighted square is all a person can watch","128,701 repos"],["Stores","Runs report into OpenTelemetry, an ops database and a session data lake","—"],["Monitoring","One query over the stores outlines drifted squares","≈18,900 drifted"],["Evolution","A fix campaign ripples out from the control repo","≈17,600 fixed"],["Cost control","Four waves under budget, AI Credits per repo falling","0.92 → 0.62"],["Value","Healthy repositories, repositories fixed, cost per fix","99% · ≈17,600 · −33%"]]}]
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, flow
+narrative-pattern: overview-to-detail, accumulation
+techniques: unit-chart, big-number, flow-diagram, bar-chart
+composition: sequential
+animation: staged-transition
+devices: highlight, direct-labels, annotation
+continuity: opens the CAO band after #central-agentic-ops; ends on acting from aggregates, which centralized-campaigns answers by rolling one campaign out in stages
 
 #### Rank
 
@@ -4269,7 +4322,7 @@ ranked: 2026-12-15
 why: Topic title; the capture is a striking 128,701-repo unit chart with packets streaming into three stores, but it shares the frame with three store KPIs and four loop cards (1.2M spans, 1,224 drifted, 99%, −20%) whose numbers carry only a RESEARCH PROTOTYPE badge, not an illustrative label, and there are no steps.
 fix: Rescaled big number recipe, stepped: unit chart of repos (1 square ≈ 87 repos) → stores as one muted strip → the loop cards one at a time with Value as Peak, an ILLUSTRATIVE tag on every KPI; title "At 128,701 repos you can't watch runs, only aggregates".
 
-### Centralized campaigns {#centralized-campaigns}
+### One control repo rolls each campaign out to every enrolled org {#centralized-campaigns}
 
 #### Notes
 
@@ -4277,18 +4330,35 @@ illustrative
 
 #### Summary
 
-Research prototype: a control repository installs and tracks campaigns that roll agentic processes out across an enterprise's repositories.
+Research prototype, illustrative fleet: a control repository promotes a reviewed campaign version, here Repo Assist v2, from review (nothing runs) to limited live (dispatch capped to one pilot repo per enrolled org) to scheduled live (every enrolled repo), while an org that never enrolled is never touched.
 
 #### Keywords
 
-campaigns, rollout, control repo, fleet, organization
+campaigns, rollout, staged rollout, control repo, campaign manifest, review, limited live, scheduled live, pilot, enrolled org, fleet, organization, hub and spoke, gh cao, research prototype
 
 #### Captions
 
-- Next research prototype: rolling out change across a whole enterprise.
-- A control repository installs and tracks campaigns across the enterprise's repositories.
-- And what exactly do those campaigns carry out to repositories?
-- Agentic processes, rolled out consistently instead of set up one repository at a time.
+- Telemetry tells you where to act. But how does one change reach every organisation without hitting all of them at once?
+- Through a control repo. It governs reviewed campaign manifests, like Repo Assist version two, and a new version starts in review, where nothing runs yet.
+- So when does it actually touch a repository?
+- In limited live. The campaign orchestrates, but dispatch is capped to one pilot repo per enrolled org, each worker bound to a single target.
+- And once those pilots come back green?
+- Promote it to scheduled live, the peak: every enrolled repo turns green, labs, never enrolled, is skipped, and results stay in each repo. An illustrative fleet, observed from one place.
+
+#### Reading
+
+[{"type":"table","caption":"Illustrative rollout of Repo Assist v2 from one control repo (research prototype; invented fleet of 6 orgs, 47 repos)","columns":["Stage","What runs","Enrolled repos reached","@labs (not enrolled)"],"rows":[["Review","Nothing; the reviewed manifest waits in the control repo","0 of 42","untouched"],["Limited live","One pilot repo per enrolled org (@web, @data, @mobile, @payments, @infra)","5 of 42","untouched"],["Scheduled live","Every enrolled repo, on the campaign's schedule","42 of 42","untouched"]]}]
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey, accumulation
+techniques: network-graph, swimlane, big-number
+composition: juxtaposed
+animation: staged-transition
+devices: highlight, direct-labels, annotation
+continuity: answers hyperscale-agentics' question of how to act on a whole fleet; hands one campaign to dispatcher-and-worker, which opens it to show one target per worker
 
 #### Rank
 
@@ -4380,7 +4450,7 @@ rubric: 1
 ranked: 2026-12-15
 fix: One in N unit chart / lockstep dashboard: promote the visible accent subtitle to the heading and trim each loop card to name + delta so the 40/40 grid is the Peak; title "Four loops bring all 40 drifted repos back to healthy".
 
-### Session data lake {#session-data-lake}
+### Sessions land redacted and immutable, walled off from the dashboards {#session-data-lake}
 
 #### Notes
 
@@ -4388,18 +4458,30 @@ illustrative
 
 #### Summary
 
-Research prototype: with opt-in, redacted run sessions land in an immutable, queryable data lake kept separate from the dashboard store.
+Research prototype: run sessions are collected only from repositories that opt in, pass a redaction gate, and land as a new immutable generation published by one pointer flip, with no automatic join to the separate dashboard store.
 
 #### Keywords
 
-data lake, sessions, redaction, analytics, storage, show evidence
+data lake, sessions, aw_session.jsonl, opt-in, redaction, secrets, immutable, Parquet, generation pointer, privacy, boundary, dashboard store, no automatic join, research prototype, show evidence
 
 #### Captions
 
-- Where do run sessions go after the run? Here's a research prototype that answers that.
-- With opt-in, redacted run sessions land in an immutable, queryable data lake.
-- Is that the same place the dashboards use?
-- No, it is kept separate from the dashboard store by design.
+- In this illustrative research prototype, twelve runs each write one session file. Does all of that get collected?
+- No, capture is off by default. Repositories that never opted in are dropped at the gate, and secrets are redacted on the way through.
+- So what happens to the nine sessions that pass?
+- They land as a new immutable generation. One pointer flip publishes it, so readers never see half a write, and the old generation stays untouched.
+- Can the dashboards just join against that detail?
+- No, that's the wall. The dashboard store keeps only minimized run records, with no automatic join to the session lake.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: reveal
+techniques: flow-diagram
+composition: single
+animation: progressive-reveal
+devices: highlight, direct-labels, annotation, evidence-drill
 
 #### Rank
 
