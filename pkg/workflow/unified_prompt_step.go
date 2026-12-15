@@ -57,6 +57,8 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
 	var sections []PromptSection
 	if !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) {
 		sections = append(sections, PromptSection{Content: xpiaPromptFile, IsFile: true})
+	} else {
+		unifiedPromptLog.Print("XPIA section disabled by feature flag")
 	}
 	sections = append(sections, PromptSection{Content: tempFolderPromptFile, IsFile: true})
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
@@ -67,6 +69,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
 		sections = append(sections, buildPlaywrightPromptSections(isFirewallEnabled(data))...)
 	}
 	if c.trialMode {
+		unifiedPromptLog.Print("Adding trial mode section")
 		sections = append(sections, buildTrialPromptSection(c.trialLogicalRepoSlug))
 	}
 	sections = append(sections, buildMemoryPromptSections(data.Slices.Memory)...)
@@ -85,6 +88,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
 		})...)
 	}
 	if section := buildMCPCLIPromptSection(data); section != nil {
+		unifiedPromptLog.Print("Adding MCP CLI tools section")
 		sections = append(sections, *section)
 	}
 	if section := buildConnectorPromptSection(data.Connectors.Resolved); section != nil {
@@ -94,6 +98,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
 	githubEnabled := hasGitHubTool(data.Tools)
 	if githubEnabled {
 		if section := buildGitHubContextSection(c.diagnosticSink, data.Slices.Checkout.Entries, c.effectiveTrial()); section != nil {
+			unifiedPromptLog.Print("Adding GitHub context section")
 			sections = append(sections, *section)
 		}
 	}
@@ -102,6 +107,13 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
 	}
 	if c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && data.Permissions.HasContentsReadAccess() {
 		sections = append(sections, buildPRContextSections(data.SafeOutputs)...)
+	}
+	if unifiedPromptLog.Enabled() {
+		for _, section := range sections {
+			if section.IsFile {
+				unifiedPromptLog.Printf("Adding prompt file section: %s", section.Content)
+			}
+		}
 	}
 	return sections
 }

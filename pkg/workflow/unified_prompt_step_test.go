@@ -47,7 +47,7 @@ func TestCollectPromptSections_Order(t *testing.T) {
 		Permissions: NewPermissionsContentsRead(),
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
 		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{{ID: "default"}},
+			Caches: []CacheMemoryEntry{{ID: "default"}, {ID: "extra"}},
 		}, Repo: &RepoMemoryConfig{
 			Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
 		}}},
@@ -75,7 +75,7 @@ func TestCollectPromptSections_Order(t *testing.T) {
 				sectionTypes = append(sectionTypes, "temp")
 			} else if strings.Contains(section.Content, "playwright") {
 				sectionTypes = append(sectionTypes, "playwright")
-			} else if section.Content == cacheMemoryPromptFile {
+			} else if section.Content == cacheMemoryPromptMultiFile {
 				sectionTypes = append(sectionTypes, "cache")
 			} else if section.Content == repoMemoryPromptFile {
 				sectionTypes = append(sectionTypes, "repo")
@@ -95,6 +95,8 @@ func TestCollectPromptSections_Order(t *testing.T) {
 
 	// Verify expected order (not all may be present, but order should be maintained)
 	expectedOrder := []string{"temp", "playwright", "trial", "cache", "repo", "safe-outputs", "github", "pr-context"}
+	require.Contains(t, sectionTypes, "cache", "Should include the multi-cache prompt")
+	require.Contains(t, sectionTypes, "repo", "Should include the repository memory prompt")
 
 	// Check that the sections we found appear in the expected order
 	lastIndex := -1
