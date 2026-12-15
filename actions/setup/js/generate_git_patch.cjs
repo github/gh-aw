@@ -18,6 +18,7 @@ const {
   sanitizeRepoSlugForPatch,
   getPatchPathForBranch,
   getPatchPathForBranchInRepo,
+  transportWritePath,
   buildExcludePathspecs,
   computeIncrementalDiffSize,
   isAncestorCommit,
@@ -130,7 +131,7 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
     return excludeArgsArr;
   }
   const canonicalPath = options.repoSlug ? getPatchPathForBranchInRepo(branchName, options.repoSlug, options.artifactId) : getPatchPathForBranch(branchName, options.artifactId);
-  const patchPath = process.env.GH_AW_PR_TRANSPORT_EXCHANGE === "1" ? canonicalPath.replace(/^\/tmp\/gh-aw\//, "/tmp/gh-aw-safeoutputs-exchange/") : canonicalPath;
+  const patchPath = transportWritePath(canonicalPath);
 
   if (options.workspacePath !== undefined && options.workspacePath !== null && String(options.workspacePath).trim() !== "") {
     const root = path.resolve(workspaceRoot);
