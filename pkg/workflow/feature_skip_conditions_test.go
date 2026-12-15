@@ -11,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
-	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -179,17 +178,12 @@ func TestResolveSkipConditions(t *testing.T) {
 				"workflow_dispatch": nil,
 			},
 		}
-		data := &WorkflowData{
-			Triggers: TriggerSummary{
-				TriggerAccess: triggeraccess.Config{
-					Roles: []string{"admin", "maintainer", "write"},
-				},
-				SkipConditions: skipconditions.Config{
-					IfMatch: &skipconditions.MatchConfig{Query: "is:issue is:open", Max: 1},
-				},
-			},
+		data := &WorkflowData{Triggers: summarizeTriggers(frontmatter)}
+		data.Triggers.TriggerAccess.Roles = []string{"admin", "maintainer", "write"}
+		require.False(t, c.needsRoleCheck(data), "safe-only triggers should not need a role check without the search gate")
+		data.Triggers.SkipConditions = skipconditions.Config{
+			IfMatch: &skipconditions.MatchConfig{Query: "is:issue is:open", Max: 1},
 		}
-		data.Triggers = summarizeTriggers(frontmatter)
 		assert.True(t, c.needsRoleCheck(data))
 
 		data.Triggers.TriggerAccess.Roles = []string{"all"}
