@@ -30,7 +30,7 @@ type activationMetadataDocument struct {
 	} `yaml:"jobs"`
 }
 
-func compileActivationMetadataWorkflow(t *testing.T, content string) (string, *WorkflowData, map[string]string) {
+func compileActivationMetadataWorkflow(t *testing.T, content string) (string, []string, map[string]string) {
 	t.Helper()
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, ".github", "workflows"), 0o755))
@@ -41,7 +41,8 @@ func compileActivationMetadataWorkflow(t *testing.T, content string) (string, *W
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(source)
 	require.NoError(t, err)
-	generated, err := compiler.CompileToYAML(data, source)
+	defer compiler.finishRun(compiler.engineCatalog)
+	generated, err := compiler.compileToYAML(data, source)
 	require.NoError(t, err)
 	var document activationMetadataDocument
 	require.NoError(t, yaml.Unmarshal([]byte(generated), &document))
@@ -49,7 +50,7 @@ func compileActivationMetadataWorkflow(t *testing.T, content string) (string, *W
 	require.NotContains(t, activation.Env, "GH_AW_INFO_MARKDOWN_METADATA", "only the run info step reads the catalog")
 	for _, step := range activation.Steps {
 		if step.ID == "generate_aw_info" {
-			return generated, data, step.Env
+			return generated, compiler.compileState.compiledPromptMarkdown, step.Env
 		}
 	}
 	require.FailNow(t, "generate_aw_info step missing")
@@ -83,7 +84,7 @@ func TestCompilerEmbedsActivationMarkdownMetadata(t *testing.T) {
 	content := "---\non:\n  workflow_call:\nstrict: false\nengine: copilot\n---\n# Work\n\n" +
 		"## agent: reader\n---\nmodel: ${{ inputs.model }}\ntools: [Read, \"it's-café\"]\n---\nRead files.\n## end agent: reader\n\n" +
 		"## agent: writer\n---\ndescription: Writes files\n---\nWrite files.\n"
-	generated, _, env := compileActivationMetadataWorkflow(t, content)
+	generated, compiledPrompts, env := compileActivationMetadataWorkflow(t, content)
 	embedded := env["GH_AW_INFO_MARKDOWN_METADATA"]
 	require.NotEmpty(t, embedded)
 	require.NotContains(t, embedded, "${{", "the embedded env value must not contain a live expression")
@@ -103,6 +104,20 @@ func TestCompilerEmbedsActivationMarkdownMetadata(t *testing.T) {
 		models = append(models, value.Model)
 	}
 	require.Contains(t, models, "${{ inputs.model }}")
+	var digests []string
+	for _, prompt := range compiledPrompts {
+		for _, block := range parser.ExtractMarkdownMetadataBlocks(prompt) {
+			if strings.Contains(block.Source, "Writes files") {
+				continue
+			}
+			digest := sha256.Sum256([]byte(block.Source))
+			digests = append(digests, hex.EncodeToString(digest[:]))
+		}
+	}
+	require.NotEmpty(t, digests, "expected post-substitution prompt blocks")
+	for _, digest := range digests {
+		require.Contains(t, embedded, digest, "include post-substitution prompt metadata")
+	}
 	require.NotContains(t, generated, "model: ${{ inputs.model }}")
 }
 

@@ -552,6 +552,8 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)
 	}
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
+		// The durable plan historically precedes MCP setup, so its cached execution
+		// steps do not inherit safe-output input variables. Preserve those lock bytes.
 		plan, planErr := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 		if planErr != nil {
 			return nil, planErr
