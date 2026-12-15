@@ -201,13 +201,14 @@ func (result *compileWorkflowFileResult) finish(ctx context.Context, compiler *w
 		return
 	}
 	err := validateCompiledWorkflow(ctx, compiler, resolvedFile, CompileValidationOptions{
-		Verbose:            opts.verbose && !opts.jsonOutput,
-		NoEmit:             opts.noEmit,
-		RunZizmorPerFile:   opts.zizmor && !opts.noEmit,
-		RunPoutinePerFile:  opts.poutine && !opts.noEmit,
-		Strict:             opts.strict,
-		ValidateActionSHAs: opts.validate && !opts.noEmit,
-		FailOnWarnings:     opts.failOnWarnings,
+		Verbose:              opts.verbose && !opts.jsonOutput,
+		NoEmit:               opts.noEmit,
+		RunZizmorPerFile:     opts.zizmor && !opts.noEmit,
+		RunPoutinePerFile:    opts.poutine && !opts.noEmit,
+		Strict:               opts.strict,
+		ValidateActionSHAs:   opts.validate && !opts.noEmit,
+		deferActionCacheSave: true,
+		FailOnWarnings:       opts.failOnWarnings,
 	})
 	if err != nil {
 		result.fail("compilation_error", err)
