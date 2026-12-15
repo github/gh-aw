@@ -221,6 +221,7 @@ func (c *Compiler) getSharedImportCache() *parser.ImportCache {
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
 	c.importCache.SetReadOnly(c.readOnly)
+	c.importCache.SetDiagnosticSink(c.emitDiagnostic)
 	return c.importCache
 }
 
@@ -258,21 +259,32 @@ func (c *Compiler) pinServices() actionPinServices {
 	if c.actionPinWarnings == nil {
 		c.actionPinWarnings = make(map[string]bool)
 	}
-	services := actionPinServices{
-		repositoryPins: c.repositoryPins, actionMode: c.GetActionMode(), strict: c.effectiveStrictMode(),
-		allowRefs: c.allowActionRefs, ghes: c.ghesArtifactCompat, validateAWF: !c.skipValidation,
-		ctx:                     c.requestContext(),
-		cache:                   c.actionCache,
-		resolver:                c.actionResolver,
-		warnings:                c.actionPinWarnings,
-		recordGeneratedRef:      c.recordGeneratedActionRef,
-		recordResolutionFailure: c.recordActionResolutionFailure,
-		compiledVersion:         c.compiledVersionForEmission(),
-		build:                   &c.compilerBuild,
-		allowedDomains:          c.cachedAllowedDomains,
-	}
+	services := c.pinWarningServices()
+	services.repositoryPins = c.repositoryPins
+	services.actionMode = c.GetActionMode()
+	services.strict = c.effectiveStrictMode()
+	services.allowRefs = c.allowActionRefs
+	services.ghes = c.ghesArtifactCompat
+	services.validateAWF = !c.skipValidation
+	services.ctx = c.requestContext()
+	services.cache = c.actionCache
+	services.resolver = c.actionResolver
+	services.warnings = c.actionPinWarnings
+	services.recordGeneratedRef = c.recordGeneratedActionRef
+	services.recordResolutionFailure = c.recordActionResolutionFailure
+	services.compiledVersion = c.compiledVersionForEmission()
+	services.build = &c.compilerBuild
+	services.allowedDomains = c.cachedAllowedDomains
+	return services
+}
+
+func (c *Compiler) pinWarningServices() actionPinServices {
+	services := actionPinServices{diagnosticSink: c.diagnosticSink}
 	if c.worker != nil {
+		services.warnings = c.actionPinWarnings
 		services.emitWarning = c.worker.emitPinWarning
+	} else if c.writer != nil {
+		services.emitWarning = func(_ string, line string) { c.emitDiagnostic(line) }
 	}
 	return services
 }

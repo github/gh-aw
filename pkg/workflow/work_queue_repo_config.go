@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -59,7 +58,7 @@ func (c *Compiler) warnLegacyWorkQueueIssues(data *WorkflowData) {
 	if data == nil || !data.Slices.WorkQueue.Config.WorkflowIssuesDeclared {
 		return
 	}
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
+	c.emitDiagnostic(formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
 	c.IncrementWarningCount()
 }
 

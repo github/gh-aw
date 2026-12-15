@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -57,7 +56,7 @@ func (c *Compiler) validatePromptTools(data *WorkflowData, markdownPath string) 
 			}
 			seen[key] = true
 			message := promptToolWarning(data, requirement)
-			fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 			c.IncrementWarningCount()
 		}
 	}

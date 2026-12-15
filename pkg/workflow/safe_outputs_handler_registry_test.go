@@ -96,7 +96,7 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 		if dynamic {
 			continue
 		}
-		sections := buildSafeOutputsSections(cfg, nil, nil)
+		sections := buildSafeOutputsSections(diagnosticSink{}, cfg, nil, nil)
 		require.NotEmpty(t, sections, key)
 		require.Equal(t, enabled && key != "upload-artifact", strings.Contains(sections[0].Content, toolWithMaxBudget(h.ToolName, h.typed.base(cfg).Max)), key)
 	}
@@ -126,7 +126,7 @@ func TestTypedSafeOutputDispatchAndReportAliases(t *testing.T) {
 	require.Equal(t, map[string]any{"tools": map[string]any{"notify": map[string]any{
 		"event_type": "notify", "max": 2,
 	}}}, dispatchRepositoryHandler.typed.build(cfg))
-	require.Contains(t, buildSafeOutputsSections(cfg, nil, nil)[0].Content, "notify(max:2), report_missing_data(max:3)")
+	require.Contains(t, buildSafeOutputsSections(diagnosticSink{}, cfg, nil, nil)[0].Content, "notify(max:2), report_missing_data(max:3)")
 }
 
 func TestTypedSafeOutputAgentTaskAlias(t *testing.T) {

@@ -80,6 +80,7 @@ func getActionPin(repo string) string {
 // actionPinServices carries the compiler's shared action-pinning runtime services
 // (cache, resolver, and warning deduplication map) without storing them on WorkflowData.
 type actionPinServices struct {
+	diagnosticSink
 	repositoryPins
 	actionMode                           ActionMode
 	strict, allowRefs, ghes, validateAWF bool
@@ -423,10 +424,10 @@ func (pins actionPinServices) resolveGatewayContainerFromMappings(image string, 
 	if len(mappings) == 0 {
 		return image
 	}
-	ctx := &actionpins.PinContext{ContainerMappings: mappings}
+	ctx := &actionpins.PinContext{ContainerMappings: mappings, EmitWarning: pins.emitWarning}
 	// Preserve standalone rendering, but share worker notices with pre-download.
-	if pins.emitWarning != nil {
-		ctx.Warnings, ctx.EmitWarning = pins.warnings, pins.emitWarning
+	if _, deferred := pins.writer.(*deferredWorkflowOutput); deferred {
+		ctx.Warnings = pins.warnings
 	}
 	return actionpins.ApplyContainerPinMapping(image, ctx)
 }

@@ -23,6 +23,7 @@ import (
 // EngineRun describes one engine invocation. Detection must construct its own
 // run rather than inheriting the main agent's tools, mounts or retry policy.
 type EngineRun struct {
+	diagnosticSink
 	phase                          string
 	compiledVersion                string
 	Name                           string
@@ -171,6 +172,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 	if run == nil {
 		return nil
 	}
+	run.diagnosticSink = pins.diagnosticSink
 	run.agentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
 	run.compiledVersion = pins.compiledVersion
 	if pins.allowedDomains != nil {
@@ -281,6 +283,7 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	}
 	delete(agent.Images, awfImageRoleRouter)
 	run := &EngineRun{
+		diagnosticSink:       pins.diagnosticSink,
 		phase:                runPhaseDetection,
 		compiledVersion:      pins.compiledVersion,
 		EngineConfig:         &EngineConfig{ID: id},

@@ -99,7 +99,7 @@ Visible approved instruction.
 					result, err := parser.ProcessImportsFromFrontmatterWithSource(
 						map[string]any{"imports": []any{entry}}, workflows, cache, "", "")
 					require.NoError(t, err)
-					require.NoError(t, scanImportedMarkdownFiles(result.ImportedFiles, workflows, cache))
+					require.NoError(t, scanImportedMarkdownFiles(diagnosticSink{}, result.ImportedFiles, workflows, cache))
 					require.NotContains(t, result.MergedMarkdown, "HIDDEN_DOCUMENTATION_PAYLOAD")
 					require.NotContains(t, result.MergedMarkdown, "ESCAPED_")
 					compiler := NewCompiler()

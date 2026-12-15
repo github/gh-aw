@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -149,7 +148,7 @@ func (c *Compiler) warnBuiltinJobEnvReferences(depends []string, engineEnvConten
 					"this expression will silently evaluate to an empty string at runtime.",
 				builtinJobName,
 			)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+			c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 			c.IncrementWarningCount()
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
@@ -354,7 +355,8 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 	const later = "octo/later"
 	const laterCompare = "/repos/" + later + "/compare/HEAD..." + reachSHA
 	stub := &stubGHAPI{responses: impostorResponses(), errors: map[string]error{laterCompare: errors.New("temporarily offline")}}
-	parent := NewCompiler(WithLint(true))
+	var diagnostics strings.Builder
+	parent := NewCompiler(WithLint(true), WithDiagnosticSink(&diagnostics))
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
 	parent.GetSharedActionResolver().ghAPI = stub.call
@@ -372,11 +374,15 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 	second := compile(later, "b.md")
 	first := compile(reachRepo, "a.md")
 	require.Empty(t, stub.calls, "speculative workers must not query or disable commit reachability")
-	_, err := parent.MergeBatchState(first)
-	require.NoError(t, err)
+	require.Empty(t, diagnostics.String())
+	require.Empty(t, testutil.CaptureStderr(t, func() {
+		_, err := parent.MergeBatchState(first)
+		require.NoError(t, err)
+	}))
+	require.Contains(t, diagnostics.String(), "[impostor-commit]")
 	require.Equal(t, []string{reachCmp, reachRefs}, stub.calls)
 	require.Equal(t, first.warningCount+1, parent.BatchReport().WarningCount)
-	_, err = parent.MergeBatchState(second)
+	_, err := parent.MergeBatchState(second)
 	require.NoError(t, err)
 	require.Equal(t, []string{reachCmp, reachRefs, laterCompare}, stub.calls)
 }

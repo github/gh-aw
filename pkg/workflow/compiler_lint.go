@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -102,12 +101,9 @@ func (c *Compiler) reportCompilerLintDiagnostic(sourcePath string, diagnostic wo
 	if diagnostic.Severity == workflowlint.Error {
 		return errors.New(message)
 	}
-	_, err := fmt.Fprintln(os.Stderr, formatCompilerMessage(sourcePath, "warning", message))
+	err := c.writeCheckedDiagnostic("write workflow lint warning", formatCompilerMessage(sourcePath, "warning", message))
 	c.IncrementWarningCount()
-	if err != nil {
-		return fmt.Errorf("write workflow lint warning: %w", err)
-	}
-	return nil
+	return err
 }
 
 // actionAdvisoryIndex resolves compiled action pins against GitHub Security
@@ -122,7 +118,7 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 		return index
 	}
 	if c.worker != nil {
-		c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+		c.worker.enqueue(func(parent *Compiler) {
 			parent.warnAdvisoryUnavailable(err)
 		})
 	} else {
@@ -133,9 +129,9 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 
 func (c *Compiler) warnAdvisoryUnavailable(err error) {
 	if c.actionAdvisories.reportOnce(err) != nil {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
-			"Skipped GitHub Security Advisory checks for the remaining actions: "+err.Error()+
-				". "+ActionAdvisoryUnavailableHint+"."))
+		c.emitDiagnostic(console.FormatWarningMessage(
+			"Skipped GitHub Security Advisory checks for the remaining actions: " + err.Error() +
+				". " + ActionAdvisoryUnavailableHint + "."))
 	}
 }
 

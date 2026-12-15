@@ -47,7 +47,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -108,11 +107,15 @@ func HandleCustomMCPToolInSwitch(
 	isLast bool,
 	renderFunc RenderCustomMCPToolConfigHandler,
 ) bool {
+	return diagnosticSink{}.handleCustomMCPTool(yaml, toolName, tools, isLast, renderFunc)
+}
+
+func (s diagnosticSink) handleCustomMCPTool(yaml *strings.Builder, toolName string, tools map[string]any, isLast bool, renderFunc RenderCustomMCPToolConfigHandler) bool {
 	// Handle custom MCP tools (those with MCP-compatible type)
 	if toolConfig, ok := tools[toolName].(map[string]any); ok {
 		if hasMcp, _ := hasMCPConfig(toolConfig); hasMcp {
 			if err := renderFunc(yaml, toolName, toolConfig, isLast); err != nil {
-				fmt.Fprintln(os.Stderr, console.FormatErrorMessage(fmt.Sprintf("generating custom MCP configuration for %s: %v", toolName, err)))
+				s.emitDiagnostic(console.FormatErrorMessage(fmt.Sprintf("generating custom MCP configuration for %s: %v", toolName, err)))
 			}
 			return true
 		}
@@ -166,7 +169,7 @@ func RenderJSONMCPConfig(
 					return fmt.Errorf("render LSP MCP: %w", err)
 				}
 			} else {
-				HandleCustomMCPToolInSwitch(&configBuilder, toolName, tools, isLast, options.Renderers.RenderCustomMCPConfig)
+				options.handleCustomMCPTool(&configBuilder, toolName, tools, isLast, options.Renderers.RenderCustomMCPConfig)
 			}
 		case "github":
 			githubTool, ok := tools["github"].(map[string]any)
@@ -198,7 +201,7 @@ func RenderJSONMCPConfig(
 			}
 		default:
 			// Handle custom MCP tools using shared helper
-			HandleCustomMCPToolInSwitch(&configBuilder, toolName, tools, isLast, options.Renderers.RenderCustomMCPConfig)
+			options.handleCustomMCPTool(&configBuilder, toolName, tools, isLast, options.Renderers.RenderCustomMCPConfig)
 		}
 	}
 
