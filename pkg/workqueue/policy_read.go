@@ -3,7 +3,8 @@
 package workqueue
 
 import (
-	"errors"
+	"encoding/json"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -12,6 +13,8 @@ import (
 var (
 	policyPartPattern  = regexp.MustCompile(`^GH_AW_WORK_QUEUE_POLICY_[0-9]+$`)
 	policyCountPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
+	policyRepository   = regexp.MustCompile(`^[^/\s]+/[^/\s]+$`)
+	policyWorkerID     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 )
 
 // ReadPolicyConfig returns the protected policy JSON of env: GH_AW_WORK_QUEUE_POLICY,
@@ -27,31 +30,31 @@ func ReadPolicyConfig(env map[string]string) (string, error) {
 	}
 	if !hasCount {
 		if parts > 0 {
-			return "", errors.New("work-queue: Policy chunks require GH_AW_WORK_QUEUE_POLICY_PARTS")
+			return "", plainError("work-queue: Policy chunks require GH_AW_WORK_QUEUE_POLICY_PARTS")
 		}
 		if !hasRaw {
 			return "", nil
 		}
 		if raw == "" {
-			return "", errors.New("work-queue: protected Policy configuration must be a nonempty JSON string")
+			return "", plainError("work-queue: protected Policy configuration must be a nonempty JSON string")
 		}
 		return raw, nil
 	}
 	if hasRaw {
-		return "", errors.New("work-queue: conflicting complete and chunked Policy configuration")
+		return "", plainError("work-queue: conflicting complete and chunked Policy configuration")
 	}
 	total, err := strconv.Atoi(count)
 	if !policyCountPattern.MatchString(count) || err != nil || total > 256 {
-		return "", errors.New("work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256")
+		return "", plainError("work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256")
 	}
 	if parts != total {
-		return "", errors.New("work-queue: missing or extra protected Policy chunks")
+		return "", plainError("work-queue: missing or extra protected Policy chunks")
 	}
 	var joined strings.Builder
 	for index := range total {
 		part := env["GH_AW_WORK_QUEUE_POLICY_"+strconv.Itoa(index)]
 		if part == "" {
-			return "", errors.New("work-queue: missing or invalid protected Policy chunk " + strconv.Itoa(index))
+			return "", plainError("work-queue: missing or invalid protected Policy chunk " + strconv.Itoa(index))
 		}
 		joined.WriteString(part)
 	}
@@ -64,7 +67,7 @@ func ReadPolicyEnv(env map[string]string) (*PolicyEnv, error) {
 	if err != nil || raw == "" {
 		return nil, err
 	}
-	if _, err := decodeStrict([]byte(raw)); err != nil {
+	if err := validatePolicyEnvJSON([]byte(raw)); err != nil {
 		return nil, err
 	}
 	policy, err := ParsePolicyEnv([]byte(raw))
@@ -78,21 +81,220 @@ func ReadPolicyEnv(env map[string]string) (*PolicyEnv, error) {
 	return &policy, nil
 }
 
-// Actor builds the publishing actor of role from the job's own context. No API
+// policySafeInteger reports a JSON number that is a JavaScript safe integer.
+func policySafeInteger(value any) (float64, bool) {
+	number, isNumber := value.(json.Number)
+	if !isNumber {
+		return 0, false
+	}
+	parsed, err := strconv.ParseFloat(string(number), 64)
+	return parsed, err == nil && parsed == math.Trunc(parsed) && math.Abs(parsed) <= float64(maxSafeInteger)
+}
+
+func policyInteger(value any, minimum, maximum float64, name string) error {
+	if number, ok := policySafeInteger(value); !ok || number < minimum || number > maximum {
+		return queueError("policy_invalid", "%s must be an integer in %v..%v", name, minimum, maximum)
+	}
+	return nil
+}
+
+// policyIdentity is the codec's identity check with a byte bound.
+func policyIdentity(value any, name string, maxBytes int) (string, error) {
+	text, isString := value.(string)
+	if !isString {
+		return "", queueError("invalid_unicode", "strings must contain valid Unicode scalar values")
+	}
+	if text == "" || len(text) > maxBytes || strings.ContainsFunc(text, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return "", queueError("ledger_invalid", "invalid %s", name)
+	}
+	return text, nil
+}
+
+// validatePolicyEnvJSON validates the compiled v6 policy environment exactly as
+// work_queue_policy.cjs#validatePolicyEnv, in its check order.
+func validatePolicyEnvJSON(raw []byte) error {
+	value, err := decodeStrict(raw)
+	if err != nil {
+		return err
+	}
+	policy, isObject := value.(map[string]any)
+	if !isObject {
+		return queueError("policy_invalid", "work queue policy must be an object")
+	}
+	if version, isNumber := policy["version"].(json.Number); !isNumber || jsNumber(version) != PolicyEnvVersion {
+		return queueError("unsupported_protocol", "work queue policy environment v6 required")
+	}
+	if _, err := closed(policy, []string{"version", "pending_limit", "issues", "effect_scope", "workers", "pools"}, []string{"prune_claim_branches"}, "work queue policy", "policy_invalid"); err != nil {
+		return err
+	}
+	if err := policyInteger(policy["pending_limit"], 1, MaxPendingWork, "pending_limit"); err != nil {
+		return err
+	}
+	if prune, present := policy["prune_claim_branches"]; present {
+		if _, isBool := prune.(bool); !isBool {
+			return queueError("policy_invalid", "prune_claim_branches must be a boolean")
+		}
+	}
+	if policy["issues"] != false {
+		issues, err := closed(policy["issues"], []string{"label", "title_prefix"}, []string{"orphaned_after_days"}, "work queue issues", "policy_invalid")
+		if err != nil {
+			return err
+		}
+		if _, err := policyIdentity(issues["label"], "Issue label", 64); err != nil {
+			return err
+		}
+		if _, err := policyIdentity(issues["title_prefix"], "Issue title prefix", 128); err != nil {
+			return err
+		}
+		if days, present := issues["orphaned_after_days"]; present {
+			if err := policyInteger(days, 1, 3650, "orphaned_after_days"); err != nil {
+				return err
+			}
+		}
+	}
+	scope, err := policyIdentity(policy["effect_scope"], "effect scope", 256)
+	if err != nil {
+		return err
+	}
+	if !policyRepository.MatchString(scope) {
+		return queueError("policy_invalid", "effect_scope must be owner/name")
+	}
+	workers, isArray := policy["workers"].([]any)
+	if !isArray || len(workers) == 0 || len(workers) > 256 {
+		return queueError("policy_invalid", "policy must approve 1..256 workers")
+	}
+	for index, value := range workers {
+		worker, err := policyIdentity(value, "worker", 256)
+		if err != nil {
+			return err
+		}
+		if !policyWorkerID.MatchString(worker) || strings.Contains(worker, "..") {
+			return queueError("policy_invalid", "invalid worker %s", worker)
+		}
+		if _, err := policyIdentity(WorkerWorkflow(worker), "worker workflow", 256); err != nil {
+			return err
+		}
+		if previous, _ := workers[max(0, index-1)].(string); index > 0 && previous >= worker {
+			return queueError("policy_invalid", "workers must be sorted and unique")
+		}
+	}
+	pools, isObject := policy["pools"].(map[string]any)
+	if !isObject {
+		return queueError("policy_invalid", "pools must be an object")
+	}
+	if len(pools) == 0 || len(pools) > 64 {
+		return queueError("policy_invalid", "policy must define 1..64 pools")
+	}
+	for _, name := range jsPropertyOrder(jsonObjectKeys(raw, "pools")) {
+		if _, err := policyIdentity(name, "pool", 256); err != nil {
+			return err
+		}
+		pool, err := closed(pools[name], []string{"concurrency", "max_attempts"}, []string{"mode", "deadline"}, "pool "+name, "policy_invalid")
+		if err != nil {
+			return err
+		}
+		if mode, present := pool["mode"]; present && mode != ModeProject {
+			return queueError("policy_invalid", "%s.mode must be project when set", name)
+		}
+		if err := policyInteger(pool["concurrency"], 1, 4096, name+".concurrency"); err != nil {
+			return err
+		}
+		if err := policyInteger(pool["max_attempts"], 1, 16, name+".max_attempts"); err != nil {
+			return err
+		}
+		if deadline, present := pool["deadline"]; present {
+			if err := policyInteger(deadline, 1, DeadlineMinutesMax, name+".deadline"); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// jsParseInt renders parseInt(value, 10) as String(number) does ("NaN" when
+// no digits lead the value).
+func jsParseInt(value string) string {
+	value = strings.TrimLeftFunc(value, jsWhitespace)
+	sign := ""
+	if strings.HasPrefix(value, "-") || strings.HasPrefix(value, "+") {
+		if value[0] == '-' {
+			sign = "-"
+		}
+		value = value[1:]
+	}
+	end := 0
+	for end < len(value) && value[end] >= '0' && value[end] <= '9' {
+		end++
+	}
+	if end == 0 {
+		return "NaN"
+	}
+	number, err := strconv.ParseFloat(sign+value[:end], 64)
+	if err != nil {
+		return "NaN"
+	}
+	if number == 0 {
+		return "0"
+	}
+	return strconv.FormatFloat(number, 'f', -1, 64)
+}
+
+// contextRepository is @actions/github Context.repo: GITHUB_REPOSITORY, else
+// the event payload's repository.
+func (r *Runtime) contextRepository() (string, string, error) {
+	if repository := r.Getenv("GITHUB_REPOSITORY"); repository != "" {
+		parts := strings.Split(repository, "/")
+		owner, name := parts[0], ""
+		if len(parts) > 1 {
+			name = parts[1]
+		}
+		return owner, name, nil
+	}
+	if event, err := r.Event(); err == nil {
+		if repository, ok := event["repository"].(map[string]any); ok {
+			owner, _ := repository["owner"].(map[string]any)
+			login, _ := owner["login"].(string)
+			name, _ := repository["name"].(string)
+			return login, name, nil
+		}
+	}
+	return "", "", plainError("context.repo requires a GITHUB_REPOSITORY environment variable like 'owner/repo'")
+}
+
+// Actor builds the publishing actor of role from the job's own context
+// (work_queue_policy.cjs#actorFromContext over @actions/github Context). No API
 // call proves it: write access to the queue branch is the only authority.
 func (r *Runtime) Actor(role string) (Actor, error) {
-	repository, err := r.FullRepository()
+	owner, name, err := r.contextRepository()
 	if err != nil {
 		return Actor{}, err
 	}
-	actor := Actor{Role: role, Repository: repository}
+	if owner == "" || name == "" {
+		return Actor{}, queueError("request_invalid", "actor requires the repository context")
+	}
+	repository := owner + "/" + name
+	actor := map[string]any{"role": role, "repository": repository}
 	prefix := repository + "/"
-	if ref := r.Getenv("GITHUB_WORKFLOW_REF"); len(ref) >= len(prefix) && strings.EqualFold(ref[:len(prefix)], prefix) {
-		actor.Workflow, _, _ = strings.Cut(ref[len(prefix):], "@")
+	if ref, present := r.LookupEnv("GITHUB_WORKFLOW_REF"); present && len(ref) >= len(prefix) && strings.EqualFold(ref[:len(prefix)], prefix) {
+		actor["workflow"], _, _ = strings.Cut(ref[len(prefix):], "@")
 	}
-	if runID := r.RunID(); runID != "" {
-		actor.RunID = runID
-		actor.RunAttempt = r.RunAttempt()
+	// Context.runId and runAttempt are parseInt values, never absent.
+	actor["run_id"] = jsParseInt(r.Getenv("GITHUB_RUN_ID"))
+	if attempt := jsParseInt(r.Getenv("GITHUB_RUN_ATTEMPT")); attempt != "NaN" {
+		actor["run_attempt"] = json.Number(attempt)
+	} else {
+		actor["run_attempt"] = attempt
 	}
-	return actor, ValidateActor(actor)
+	value, err := genericValue(actor)
+	if err != nil {
+		return Actor{}, err
+	}
+	if _, _, err := validateActorValue(value); err != nil {
+		return Actor{}, err
+	}
+	var result Actor
+	if err := decodeInto(value, &result); err != nil {
+		return Actor{}, err
+	}
+	return result, nil
 }

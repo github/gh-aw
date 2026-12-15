@@ -200,12 +200,12 @@ type commitRecord struct {
 }
 
 // validateCommitRecord validates one generic commit record and returns its typed form.
-func validateCommitRecord(value any) (commitRecord, error) {
+func validateCommitRecord(value any, version int) (commitRecord, error) {
 	record, ok := value.(map[string]any)
 	if !ok {
 		return commitRecord{}, queueError("ledger_invalid", "QueueCommit must be an object")
 	}
-	id, previous, err := validateCommitHeader(record)
+	id, previous, err := validateCommitHeader(record, version)
 	if err != nil {
 		return commitRecord{}, err
 	}
@@ -242,8 +242,8 @@ func validateCommitRecord(value any) (commitRecord, error) {
 
 // validateCommitHeader checks the protocol version, the closed commit fields, the
 // commit identity, its predecessor and its informational time.
-func validateCommitHeader(record object) (string, *string, error) {
-	if version, isNumber := record["version"].(json.Number); !isNumber || string(version) != strconv.Itoa(Version) {
+func validateCommitHeader(record object, version int) (string, *string, error) {
+	if recorded, isNumber := record["version"].(json.Number); !isNumber || string(recorded) != strconv.Itoa(version) {
 		return "", nil, queueError("unsupported_protocol", "work queue protocol v6 required; the next dispatcher, producer or maintenance run converts the ledger")
 	}
 	if _, err := closed(record, []string{"version", "id", "previous", "request", "actor", "at", "operations"}, nil, "QueueCommit", "ledger_invalid"); err != nil {
@@ -323,7 +323,12 @@ func NewProjection() Projection {
 
 // applyCommitValue validates and applies one generic commit to state in place.
 func (state *Projection) applyCommitValue(value any) error {
-	record, err := validateCommitRecord(value)
+	return state.applyCommitVersion(value, Version)
+}
+
+// applyCommitVersion applies a commit of protocol version (5 only while converting a v5 ledger).
+func (state *Projection) applyCommitVersion(value any, version int) error {
+	record, err := validateCommitRecord(value, version)
 	if err != nil {
 		return err
 	}
@@ -506,17 +511,22 @@ func isCheckpointRecord(value any) bool {
 
 // replayValues replays generic commit records in file order. A Checkpoint may only be line 1.
 func replayValues(records []any) (Projection, error) {
+	return replayValuesVersion(records, Version)
+}
+
+// replayValuesVersion replays records of protocol version (5 only while converting a v5 ledger).
+func replayValuesVersion(records []any, version int) (Projection, error) {
 	state := NewProjection()
 	for index, record := range records {
 		if index == 0 && isCheckpointRecord(record) {
-			restored, err := restoreCheckpointValue(record)
+			restored, err := restoreCheckpointValue(record, version)
 			if err != nil {
 				return Projection{}, err
 			}
 			state = restored
 			continue
 		}
-		if err := state.applyCommitValue(record); err != nil {
+		if err := state.applyCommitVersion(record, version); err != nil {
 			return Projection{}, err
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -110,6 +111,9 @@ func ControlErrorCode(err error) string {
 	var graphQL *GraphQLError
 	if errors.As(err, &graphQL) {
 		for _, item := range graphQL.Errors {
+			if len(graphQL.Errors) > 50 {
+				break
+			}
 			if item.Type == "RATE_LIMITED" {
 				return "queue_control_github_rate_limited"
 			}
@@ -132,8 +136,9 @@ func ControlErrorCode(err error) string {
 	}
 	if status == 403 {
 		notAccessible := message == "Resource not accessible by integration" || message == "Resource not accessible by personal access token"
-		rateLimited := httpErr.Headers.Get("X-RateLimit-Remaining") == "0" && !notAccessible
-		retryAfter := httpErr.Headers.Get("Retry-After") != ""
+		remaining, limited := controlHeaderInteger(httpErr.Headers.Get("X-RateLimit-Remaining"))
+		rateLimited := limited && remaining == 0 && !notAccessible
+		_, retryAfter := controlHeaderInteger(httpErr.Headers.Get("Retry-After"))
 		if rateLimited || retryAfter || strings.HasPrefix(message, "API rate limit exceeded") ||
 			strings.HasPrefix(message, "You have exceeded a secondary rate limit") || strings.HasPrefix(message, "You have triggered an abuse detection mechanism") {
 			return "queue_control_github_rate_limited"
@@ -171,4 +176,15 @@ func logFailure(log *logger.Logger, event string, err error) {
 		requestID = " GitHub request ID: " + cmp.Or(GitHubRequestID(err), "unknown") + "."
 	}
 	log.Printf("%s failed=true http_status=%d %s=true -- %s%s", event, status, code, ControlErrorExplanation(code), requestID)
+}
+
+var controlHeaderIntegerPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,15})$`)
+
+// controlHeaderInteger parses a rate-limit header as a nonnegative safe integer.
+func controlHeaderInteger(value string) (int64, bool) {
+	if !controlHeaderIntegerPattern.MatchString(value) {
+		return 0, false
+	}
+	parsed, err := strconv.ParseInt(value, 10, 64)
+	return parsed, err == nil && parsed <= maxSafeInteger
 }

@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,33 +15,34 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 )
 
-var branchLog = logger.New("workqueue:branch")
+var branchLog = logger.New("workqueue:store")
 
 var (
-	branchPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
-	repoPattern     = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-	revisionPattern = regexp.MustCompile(`^[0-9a-f]{40}(?:[0-9a-f]{24})?$`)
-	protocolPattern = regexp.MustCompile(`,"version":[0-9]+}\r?$`)
+	repoPartPattern      = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+	branchForbiddenChars = regexp.MustCompile(`[\s~^:?*\[\\]`)
+	revisionPattern      = regexp.MustCompile(`^[0-9a-f]{40}(?:[0-9a-f]{24})?$`)
+	protocolPattern      = regexp.MustCompile(`,"version":([0-9]+)}\r?$`)
 )
 
-// errLedgerConflict reports a lost compare-and-swap: the queue head moved.
-var errLedgerConflict = errors.New("work queue head changed")
+// errLedgerConflict reports a lost compare-and-swap: the leased ref moved.
+var errLedgerConflict error = &ProtocolError{Code: "publication_conflict", Message: "reference update failed: queue head changed"}
 
 // ledgerStore reads and writes the single queue log file of the queue branch.
 type ledgerStore interface {
-	// head returns the branch head commit, or "" when the branch does not exist.
+	// head returns the branch head commit, or "" when the branch does not exist
+	// and the repository proves it absent (else repository_unavailable).
 	head(ctx context.Context) (string, error)
 	// defaultBranch is the repository default branch, "" when unknown.
 	defaultBranch(ctx context.Context) (string, error)
 	// advertisedRef is the commit of a full ref name, "" when absent.
 	advertisedRef(ctx context.Context, ref string) (string, error)
-	// deleteRef deletes a full ref name leased at expected.
+	// deleteRef deletes a full ref name leased at expected; errLedgerConflict when it moved.
 	deleteRef(ctx context.Context, ref, expected string) error
-	// read returns the log bytes and tree of a head commit.
+	// read returns the log bytes and tree of a commit of the branch history.
 	read(ctx context.Context, head string) ([]byte, string, error)
 	// write commits content as the whole log with parent (or as a root when
-	// parent is "") and moves the branch without force; errLedgerConflict when
-	// the head moved.
+	// parent is "") on baseTree (none when "") and moves the branch leased at
+	// parent; errLedgerConflict when the head moved.
 	write(ctx context.Context, parent, baseTree string, content []byte, message string) (string, error)
 	close()
 }
@@ -56,6 +59,11 @@ type Branch struct {
 	store     ledgerStore
 	// clock stamps commits; nil is time.Now.
 	clock func() time.Time
+	// getenv reads the job environment (telemetry); nil is os.Getenv.
+	getenv func(string) string
+	// info and warn print step-visible lines (JS core.info/core.warning); nil drops
+	// info and prints warnings to stderr (console.warn).
+	info, warn func(string)
 }
 
 // now is the commit time in Unix milliseconds.
@@ -64,6 +72,26 @@ func (b Branch) now() int64 {
 		return b.clock().UnixMilli()
 	}
 	return time.Now().UnixMilli()
+}
+
+func (b Branch) infof(format string, args ...any) {
+	if b.info != nil {
+		b.info(fmt.Sprintf(format, args...))
+	}
+}
+
+func (b Branch) warnf(format string, args ...any) {
+	message := fmt.Sprintf(format, args...)
+	if b.warn != nil {
+		b.warn(message)
+		return
+	}
+	fmt.Fprintln(os.Stderr, message)
+}
+
+// observe runs execute as one telemetry operation of this branch.
+func (b Branch) observe(ctx context.Context, operation string, execute func(context.Context) (telemetryResult, error)) error {
+	return observeQueueOperation(ctx, b.getenv, b.Remote, b.Name, operation, execute)
 }
 
 // Snapshot is one read of the queue branch.
@@ -106,23 +134,31 @@ func newPublication(committed, recovered bool, commit *QueueCommit, state Projec
 // is re-evaluated after every lost compare-and-swap. No operations commits nothing.
 type OperationsFor func(state Projection, request Request) ([]Operation, error)
 
+// validateQueueBranchName applies the queue branch rules of the JS store.
+func validateQueueBranchName(name string) error {
+	if _, err := identity(name, "queue branch"); err != nil {
+		return err
+	}
+	if name == "@" || strings.HasPrefix(name, "-") || strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") ||
+		strings.Contains(name, "//") || strings.Contains(name, "..") || branchForbiddenChars.MatchString(name) || strings.Contains(name, "@{") {
+		return queueError("branch_invalid", "invalid queue branch")
+	}
+	for part := range strings.SplitSeq(name, "/") {
+		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return queueError("branch_invalid", "invalid queue branch")
+		}
+	}
+	return nil
+}
+
 func (b Branch) validate() error {
-	if !repoPattern.MatchString(b.Remote) {
-		return errors.New("repo must be owner/repo")
+	if err := validateQueueBranchName(b.Name); err != nil {
+		return err
 	}
-	for part := range strings.SplitSeq(b.Remote, "/") {
-		if part == "." || part == ".." {
-			return errors.New("repo must be owner/repo")
-		}
-	}
-	if !branchPattern.MatchString(b.Name) || strings.Contains(b.Name, "..") || strings.Contains(b.Name, "//") ||
-		strings.HasSuffix(b.Name, ".") || strings.HasSuffix(b.Name, "/") {
-		return errors.New("invalid queue branch")
-	}
-	for part := range strings.SplitSeq(b.Name, "/") {
-		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
-			return errors.New("invalid queue branch")
-		}
+	owner, repo, ok := strings.Cut(b.Remote, "/")
+	if !ok || !repoPartPattern.MatchString(owner) || !repoPartPattern.MatchString(repo) ||
+		owner == "." || owner == ".." || repo == "." || repo == ".." {
+		return queueError("repository_scope_invalid", "invalid queue repository")
 	}
 	return nil
 }
@@ -143,22 +179,30 @@ func (b Branch) open(ctx context.Context) (Branch, func(), error) {
 	return b, store.close, nil
 }
 
-// LedgerProtocol returns the protocol version of a canonical log, read from the end
-// of its first line (canonical JSON sorts version last), or 0 when unknown.
-func LedgerProtocol(data []byte) int {
+// ledgerProtocol is the protocol version of a canonical log, read from the end of
+// its first line (canonical JSON sorts version last); ok is false when unknown.
+func ledgerProtocol(data []byte) (int, bool) {
+	if len(data) == 0 {
+		return 0, false
+	}
 	line, _, _ := bytes.Cut(data, []byte{'\n'})
 	if len(line) > 32 {
 		line = line[len(line)-32:]
 	}
-	match := protocolPattern.Find(line)
+	match := protocolPattern.FindSubmatch(line)
 	if match == nil {
-		return 0
+		return 0, false
 	}
-	digits := bytes.TrimRight(bytes.TrimPrefix(match, []byte(`,"version":`)), "}\r")
-	version, err := strconv.Atoi(string(digits))
+	version, err := strconv.Atoi(string(match[1]))
 	if err != nil {
-		return 0
+		return 0, false
 	}
+	return version, true
+}
+
+// LedgerProtocol returns the protocol version of a canonical log, or 0 when unknown.
+func LedgerProtocol(data []byte) int {
+	version, _ := ledgerProtocol(data)
 	return version
 }
 
@@ -169,6 +213,19 @@ func (b Branch) snapshot(ctx context.Context) (Snapshot, error) {
 // readLedger reads the head; allowLegacy returns a v3 or v5 ledger unreplayed
 // for its converter instead of rejecting it.
 func (b Branch) readLedger(ctx context.Context, allowLegacy bool) (Snapshot, error) {
+	var snapshot Snapshot
+	err := b.observe(ctx, "read", func(ctx context.Context) (telemetryResult, error) {
+		var err error
+		snapshot, err = b.readLedgerOnce(ctx, allowLegacy)
+		if err != nil || snapshot.State.Works == nil {
+			return telemetryResult{}, err
+		}
+		return telemetryResult{State: &snapshot.State}, nil
+	})
+	return snapshot, err
+}
+
+func (b Branch) readLedgerOnce(ctx context.Context, allowLegacy bool) (Snapshot, error) {
 	head, err := b.store.head(ctx)
 	if err != nil {
 		return Snapshot{}, err
@@ -180,25 +237,28 @@ func (b Branch) readLedger(ctx context.Context, allowLegacy bool) (Snapshot, err
 	if err != nil {
 		return Snapshot{}, err
 	}
-	snapshot := Snapshot{Head: head, Tree: tree, Data: data}
+	snapshot := Snapshot{Head: head, Tree: tree, Data: data, Protocol: Version}
+	// A conversion that carried no Work leaves an empty log.
 	if len(data) == 0 {
 		snapshot.State = NewProjection()
 		return snapshot, nil
 	}
-	if version := LedgerProtocol(data); version == 4 {
-		return Snapshot{}, queueError("unsupported_protocol", "the %s branch holds a v4 ledger and v6 has no converter: archive and delete the branch, then let producers resubmit", b.Name)
-	} else if allowLegacy && (version == 3 || version == 5) {
-		snapshot.Protocol = version
-		return snapshot, nil
-	} else if version != 0 && version < Version {
-		return Snapshot{}, queueError("unsupported_protocol", "the %s branch holds a v%d ledger; the next dispatcher or agentics-maintenance run converts it to v6", b.Name, version)
+	if version, known := ledgerProtocol(data); known && version < Version {
+		if allowLegacy && (version == 3 || version == 5) {
+			snapshot.Protocol = version
+			return snapshot, nil
+		}
+		if version == 4 {
+			return Snapshot{}, queueError("unsupported_protocol", "the work queue ledger is protocol v4 and v6 has no converter: archive and delete the queue branch, then let producers resubmit")
+		}
+		return Snapshot{}, queueError("unsupported_protocol", "work queue protocol v6 required; the next dispatcher, producer or maintenance run converts the ledger")
 	}
 	snapshot.State, err = ReplayLedger(data)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	snapshot.Protocol = Version
-	branchLog.Printf("read %s at %s: %d commits", b.Name, head, len(snapshot.State.Transactions))
+	b.infof("Work queue: replayed %d commits", len(snapshot.State.Transactions))
+	branchLog.Printf("ledger.read.complete bytes=%d transactions=%d works=%d", len(data), len(snapshot.State.Transactions), len(snapshot.State.Works))
 	return snapshot, nil
 }
 
@@ -216,6 +276,21 @@ func (b Branch) Read(ctx context.Context) (Snapshot, error) {
 	return snapshot, err
 }
 
+// ReadAt returns the unreplayed log and tree of a commit of the queue branch
+// history (JS readQueueContentsAtSHA).
+func (b Branch) ReadAt(ctx context.Context, sha string) (Snapshot, error) {
+	b, cleanup, err := b.open(ctx)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	defer cleanup()
+	data, tree, err := b.store.read(ctx, sha)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return Snapshot{Head: sha, Tree: tree, Data: data}, nil
+}
+
 func (b Branch) checkActor(actor Actor) error {
 	if err := ValidateActor(actor); err != nil {
 		return err
@@ -230,24 +305,55 @@ func (b Branch) checkActor(actor Actor) error {
 // Each attempt re-reads the ledger (the re-read is the only backoff) and first
 // recovers a request that is already committed.
 func (b Branch) Publish(ctx context.Context, actor Actor, kind string, parameters any, operationsFor OperationsFor) (Publication, error) {
+	return b.publish(ctx, actor, kind, parameters, operationsFor, "")
+}
+
+// publish is Publish with a commit message override ("" is "work queue: <kind>").
+func (b Branch) publish(ctx context.Context, actor Actor, kind string, parameters any, operationsFor OperationsFor, message string) (Publication, error) {
+	if err := validateQueueBranchName(b.Name); err != nil {
+		return Publication{}, err
+	}
 	if err := b.checkActor(actor); err != nil {
 		return Publication{}, err
 	}
-	request, err := NewRequest(kind, actor, parameters)
-	if err != nil {
-		return Publication{}, err
+	if operationsFor == nil {
+		return Publication{}, queueError("request_invalid", "publication requires an operationsFor(state) planner")
 	}
 	b, cleanup, err := b.open(ctx)
 	if err != nil {
 		return Publication{}, err
 	}
 	defer cleanup()
+	var publication Publication
+	err = b.observe(ctx, "publish", func(ctx context.Context) (telemetryResult, error) {
+		var err error
+		publication, err = b.publishOnce(ctx, actor, kind, parameters, operationsFor, message)
+		if err != nil {
+			return telemetryResult{}, err
+		}
+		return telemetryResult{State: &publication.State, Committed: publication.Committed, Recovered: publication.Recovered, Commit: publication.Commit}, nil
+	})
+	return publication, err
+}
+
+func (b Branch) publishOnce(ctx context.Context, actor Actor, kind string, parameters any, operationsFor OperationsFor, message string) (Publication, error) {
+	request, err := NewRequest(kind, actor, parameters)
+	if err != nil {
+		return Publication{}, err
+	}
+	if message == "" {
+		message = "work queue: " + request.Kind
+	}
 	for attempt := 1; attempt <= CASAttempts; attempt++ {
+		publicationAttempt(ctx)
 		current, err := b.snapshot(ctx)
 		if err != nil {
 			return Publication{}, err
 		}
 		if prior, committed := current.State.CommittedRequest(request.ID); committed {
+			if attempt > 1 {
+				publicationRecovery(ctx, "ambiguous")
+			}
 			return newPublication(true, true, prior, current.State, current.Head, request), nil
 		}
 		operations, err := operationsFor(current.State, request)
@@ -267,32 +373,41 @@ func (b Branch) Publish(ctx context.Context, actor Actor, kind string, parameter
 			return Publication{}, err
 		}
 		content := append(append(bytes.Clone(current.Data), line...), '\n')
-		if len(content) > LedgerBytes {
-			return Publication{}, queueError("ledger_limit", "the ledger would exceed its byte bound; a checkpoint is required")
-		}
-		head, err := b.store.write(ctx, current.Head, current.Tree, content, "work queue: "+kind)
+		head, err := b.writeContent(ctx, current.Head, current.Tree, content, message)
 		if err == nil {
+			b.infof("Work queue: committed %s (%d operations)", request.Kind, len(operations))
 			return newPublication(true, false, &commit, next, head, request), nil
 		}
-		if !errors.Is(err, errLedgerConflict) {
-			return b.recoverPublication(ctx, request, err)
-		}
-		branchLog.Printf("publish %s attempt %d lost the compare-and-swap", kind, attempt)
+		// Every write failure re-reads: a lost lease replans, an unknown outcome
+		// recovers the stable request if it landed.
+		publicationRecovery(ctx, writeFailureKind(err))
+		branchLog.Printf("request.publish.retry attempt=%d conflict=%t", attempt, errors.Is(err, errLedgerConflict))
 	}
-	return b.recoverPublication(ctx, request, queueError("cas_exhausted", "work queue head changed on all %d publication attempts", CASAttempts))
-}
-
-// recoverPublication reports an ambiguous or exhausted write as committed when
-// the re-read ledger already carries the request.
-func (b Branch) recoverPublication(ctx context.Context, request Request, failure error) (Publication, error) {
 	latest, err := b.snapshot(ctx)
 	if err != nil {
-		return Publication{}, errors.Join(failure, err)
+		return Publication{}, err
 	}
 	if prior, committed := latest.State.CommittedRequest(request.ID); committed {
 		return newPublication(true, true, prior, latest.State, latest.Head, request), nil
 	}
-	return Publication{}, failure
+	return Publication{}, queueError("cas_exhausted", "work queue head changed on all %d publication attempts", CASAttempts)
+}
+
+// writeFailureKind classifies a failed write for telemetry: a lost lease is a
+// conflict, anything else an ambiguous outcome.
+func writeFailureKind(err error) string {
+	if errors.Is(err, errLedgerConflict) {
+		return "conflict"
+	}
+	return "ambiguous"
+}
+
+// writeContent writes the whole log within the ledger bound.
+func (b Branch) writeContent(ctx context.Context, parent, baseTree string, content []byte, message string) (string, error) {
+	if len(content) > LedgerBytes {
+		return "", queueError("ledger_limit", "the ledger would exceed its byte bound; a checkpoint is required")
+	}
+	return b.store.write(ctx, parent, baseTree, content, message)
 }
 
 // CheckpointResult is the outcome of a checkpoint publication.
@@ -302,6 +417,7 @@ type CheckpointResult struct {
 	Lines        int    `json:"lines"`
 	Tip          string `json:"tip"`
 
+	// State is the projection the checkpoint folded (the head it read).
 	State Projection `json:"-"`
 	// CleanupPending reports a checkpoint deferred by its beforeCheckpoint hook.
 	CleanupPending bool `json:"-"`
@@ -321,7 +437,10 @@ func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (
 
 // CheckpointWith is Checkpoint with a hook run before every checkpoint write.
 func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines int, before BeforeCheckpoint) (CheckpointResult, error) {
-	if err := b.checkActor(actor); err != nil {
+	if err := validateQueueBranchName(b.Name); err != nil {
+		return CheckpointResult{}, err
+	}
+	if err := ValidateActor(actor); err != nil {
 		return CheckpointResult{}, err
 	}
 	b, cleanup, err := b.open(ctx)
@@ -359,17 +478,12 @@ func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines in
 		if err != nil {
 			return CheckpointResult{}, err
 		}
-		head, err := b.store.write(ctx, current.Head, current.Tree, append(line, '\n'), "work queue: checkpoint")
+		head, err := b.writeContent(ctx, current.Head, current.Tree, append(line, '\n'), "work queue: checkpoint")
 		if err == nil {
-			state, err := ReplayLedger(append(line, '\n'))
-			if err != nil {
-				return CheckpointResult{}, err
-			}
-			return CheckpointResult{Checkpointed: true, Head: head, Lines: lines, Tip: commit.ID, State: state, RetainedClaims: retained}, nil
+			b.infof("Work queue: checkpointed %d lines", lines)
+			return CheckpointResult{Checkpointed: true, Head: head, Lines: lines, Tip: commit.ID, State: current.State, RetainedClaims: retained}, nil
 		}
-		if !errors.Is(err, errLedgerConflict) {
-			return CheckpointResult{}, err
-		}
+		branchLog.Printf("checkpoint.publish.retry conflict=%t", errors.Is(err, errLedgerConflict))
 	}
 	return CheckpointResult{}, queueError("cas_exhausted", "work queue head changed on all %d checkpoint attempts", CASAttempts)
 }
@@ -393,7 +507,7 @@ var claimRefPrefixPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]
 var claimRefNamespacePattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // ClaimRefMatches reports whether ref is a Claim branch under prefix, not the
-// default or queue branch, currently at expected.
+// default or queue branch, currently advertised at expected.
 func (b Branch) ClaimRefMatches(ctx context.Context, ref, expected, prefix string) (bool, error) {
 	b, cleanup, err := b.open(ctx)
 	if err != nil {
@@ -417,8 +531,8 @@ func (b Branch) claimRefMatches(ctx context.Context, ref, expected, prefix strin
 	return advertised == expected, err
 }
 
-// PruneClaimRef deletes a matching Claim branch leased at expected; false when it
-// does not match.
+// PruneClaimRef deletes a matching Claim branch leased at expected (the
+// advertisement is only a prefilter); false when it does not match.
 func (b Branch) PruneClaimRef(ctx context.Context, ref, expected, prefix string) (bool, error) {
 	b, cleanup, err := b.open(ctx)
 	if err != nil {
