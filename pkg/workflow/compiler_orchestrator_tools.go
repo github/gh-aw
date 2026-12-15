@@ -714,6 +714,11 @@ func (c *Compiler) warnDeprecatedFrontmatterFields(frontmatter map[string]any) {
 
 	found := parser.FindDeprecatedFieldsInFrontmatterDeep(frontmatter, deprecatedFields)
 	for _, f := range found {
+		if f.Path == "features.gh-aw-detection" {
+			// Feature validation reports this flag once, including imported values,
+			// with low-severity diagnostics for development compilation.
+			continue
+		}
 		msg := f.DeprecationMessage
 		if msg == "" {
 			msg = f.Description

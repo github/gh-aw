@@ -3397,6 +3397,7 @@
       "properties": {
         "gh-aw-detection": {
           "deprecated": true,
+          "x-deprecation-message": "features.gh-aw-detection is deprecated and ignored. Remove this flag; to disable detection, use safe-outputs.threat-detection: false.",
           "description": "Deprecated and ignored. Omitted, true, and false all use bundled threat detection after recompilation. Remove this flag; a future compiler version will reject it. To disable detection, use safe-outputs.threat-detection: false.",
           "examples": [true, false]
         },
