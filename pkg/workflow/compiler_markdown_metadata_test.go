@@ -81,7 +81,7 @@ func executeActivationMetadataChunks(t *testing.T, generated, runnerTemp string)
 }
 
 func TestCompilerEmbedsActivationMarkdownMetadata(t *testing.T) {
-	content := "---\non:\n  workflow_call:\nstrict: false\nengine: copilot\n---\n# Work\n\n" +
+	content := "---\non:\n  workflow_call:\nstrict: false\ninlined-imports: true\nengine: copilot\n---\n# Work\n\n" +
 		"## agent: reader\n---\nmodel: ${{ inputs.model }}\ntools: [Read, \"it's-café\"]\n---\nRead files.\n## end agent: reader\n\n" +
 		"## agent: writer\n---\ndescription: Writes files\n---\nWrite files.\n"
 	generated, compiledPrompts, env := compileActivationMetadataWorkflow(t, content)
