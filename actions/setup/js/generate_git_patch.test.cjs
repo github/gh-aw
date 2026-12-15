@@ -1054,6 +1054,36 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
     expect(oversizedAm).toMatchObject({ success: false, errorCode: "patch_too_large", error: expect.stringContaining("ENOBUFS") });
   });
 
+  it("omits upstream-only regions of a shared file but retains merge resolutions", async () => {
+    const file = path.join(repoDir, "shared.txt");
+    const lines = Array.from({ length: 100 }, (_, i) => `line ${i}`);
+    fs.writeFileSync(file, lines.join("\n") + "\n");
+    execSync('git add shared.txt && git commit -m "shared base" && git push origin main', { cwd: repoDir });
+    execSync("git checkout -b shared-pr && git push origin shared-pr", { cwd: repoDir });
+    lines[1] = "agent change";
+    fs.writeFileSync(file, lines.join("\n") + "\n");
+    execSync('git add shared.txt && git commit -m "agent change"', { cwd: repoDir });
+    execSync("git checkout main", { cwd: repoDir });
+    lines[1] = "line 1";
+    lines[98] = "upstream-only-" + "x".repeat(50 * 1024);
+    fs.writeFileSync(file, lines.join("\n") + "\n");
+    execSync('git add shared.txt && git commit -m "large upstream change" && git push origin main', { cwd: repoDir });
+    execSync("git checkout shared-pr && git merge --no-commit --no-ff origin/main", { cwd: repoDir });
+    lines[1] = "agent change";
+    lines[50] = "merge resolution";
+    fs.writeFileSync(file, lines.join("\n") + "\n");
+    execSync('git add shared.txt && git commit -m "merge with resolution"', { cwd: repoDir });
+
+    const { generateGitPatch } = require("./generate_git_patch.cjs");
+    const { withGitCommandLimits } = require("./git_helpers.cjs");
+    const result = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => generateGitPatch("shared-pr", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true }));
+    expect(result.success).toBe(true);
+    const preview = fs.readFileSync(result.patchPath, "utf8");
+    expect(preview).toContain("agent change");
+    expect(preview).toContain("merge resolution");
+    expect(preview).not.toContain("upstream-only-");
+  });
+
   it("should preserve correct diffSize when agent does NOT merge base branch", async () => {
     // Verify that the fix does not regress the normal incremental case where
     // the agent simply adds commits on top of the existing PR branch without

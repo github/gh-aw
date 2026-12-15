@@ -3094,10 +3094,14 @@ new file mode 100644
       expect(mockExec.exec.mock.calls.some(([, args]) => args[0] === "update-ref" && args[1] === "refs/heads/feature-branch")).toBe(false);
     });
 
-    it("checks protected history for a signed bundle without regenerating the full patch", async () => {
+    it.each(["compact", "ordinary"].flatMap(format => ["blocked", "fallback-to-issue"].map(policy => [format, policy])))("checks protected history for a signed bundle with a %s preview and %s policy", async (format, policy) => {
       const branch = "signed-compact-merge-preview";
-      createPatchFile(branch, `${BUNDLE_PREVIEW_HEADER}\n`);
+      createPatchFile(branch, format === "compact" ? `${BUNDLE_PREVIEW_HEADER}\n` : "ordinary preview\n");
       fs.writeFileSync(canonicalBundlePath(branch), "bundle content");
+      const promptsDir = path.join(tempDir, "prompts");
+      fs.mkdirSync(promptsDir, { recursive: true });
+      fs.writeFileSync(path.join(promptsDir, "manifest_protection_push_to_pr_fallback.md"), "Protected files:\n\n{files}", "utf8");
+      process.env.GH_AW_PROMPTS_DIR = promptsDir;
       mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {
         if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"a".repeat(40)} HEAD\n`, stderr: "" };
         if (args[0] === "log" && args.includes("--name-only")) return { exitCode: 0, stdout: "package.json\0", stderr: "" };
@@ -3105,9 +3109,35 @@ new file mode 100644
         return { exitCode: 0, stdout: "remote-head\n", stderr: "" };
       });
       const module = await loadModule();
-      const handler = await module.main({ protected_files: ["package.json"] });
-      expect(await handler({ branch }, {})).toMatchObject({ success: false, error: expect.stringContaining("bundle modifies protected files (package.json)") });
+      const handler = await module.main({ protected_files: ["package.json"], protected_files_policy: policy });
+      const result = await handler({ branch }, {});
+      if (policy === "blocked") expect(result).toMatchObject({ success: false, error: expect.stringContaining("bundle modifies protected files (package.json)") });
+      else expect(result.fallback_used).toBe(true);
       expect(mockExec.getExecOutput.mock.calls.some(([, args]) => args[0] === "log" && args.includes("--patch"))).toBe(false);
+    });
+
+    it.each([false, true])("excludes verified upstream history only from the signed octopus check (new octopus: %s)", async newOctopus => {
+      const branch = "signed-octopus";
+      const trustedTip = "b".repeat(40);
+      createPatchFile(branch, `${BUNDLE_PREVIEW_HEADER}\n`);
+      fs.writeFileSync(canonicalBundlePath(branch), "bundle content");
+      (await mockGithub.rest.pulls.get()).data.base.ref = "main";
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {
+        if (args[0] === "ls-remote") return { exitCode: 0, stdout: `${trustedTip}\trefs/heads/main\n`, stderr: "" };
+        if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"a".repeat(40)} HEAD\n`, stderr: "" };
+        if (args[0] === "rev-list" && args[1] === "--min-parents=3") return { exitCode: 0, stdout: newOctopus ? `${"c".repeat(40)}\n` : "", stderr: "" };
+        if (args[0] === "log" || args[0] === "diff" || args[0] === "merge-base") return { exitCode: 0, stdout: "", stderr: "" };
+        return { exitCode: 0, stdout: "remote-head\n", stderr: "" };
+      });
+      const module = await loadModule();
+      const handler = await module.main({});
+      const result = await handler({ branch }, {});
+      if (newOctopus) expect(result.error).toContain("octopus merge");
+      else expect(result.success).toBe(true);
+      expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["rev-list", "--min-parents=3", "refs/bundles/push-feature-branch", "--not", "remote-head", trustedTip], expect.any(Object));
+      if (!newOctopus) {
+        expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["log", "--format=", "--name-only", "--no-renames", "--diff-merges=remerge", "-z", "refs/bundles/push-feature-branch", "--not", "remote-head"], expect.any(Object));
+      }
     });
 
     it("should reject patches exceeding max size", async () => {
@@ -3127,7 +3157,11 @@ new file mode 100644
     it("should accept patches within max size", async () => {
       const patchPath = createPatchFile("should-accept-patches-within-max-size"); // Small valid patch
 
-      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => ({ exitCode: 0, stdout: args[0] === "bundle" && args[1] === "unbundle" ? `${"a".repeat(40)} HEAD\n` : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", stderr: "" }));
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => ({
+        exitCode: 0,
+        stdout: args[1] === "--min-parents=3" ? "" : args[0] === "bundle" && args[1] === "unbundle" ? `${"a".repeat(40)} HEAD\n` : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+        stderr: "",
+      }));
 
       const module = await loadModule();
       const handler = await module.main({ max_patch_size: 1024 });
@@ -3196,7 +3230,11 @@ new file mode 100644
       const patchPath = createPatchFile("should-prefer-diff-size-over-bundle-file-size-for-the-limit-", "small patch content");
       fs.writeFileSync(bundlePath, Buffer.alloc(2 * 1024 * 1024));
 
-      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => ({ exitCode: 0, stdout: args[0] === "bundle" && args[1] === "unbundle" ? `${"a".repeat(40)} HEAD\n` : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", stderr: "" }));
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => ({
+        exitCode: 0,
+        stdout: args[1] === "--min-parents=3" ? "" : args[0] === "bundle" && args[1] === "unbundle" ? `${"a".repeat(40)} HEAD\n` : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+        stderr: "",
+      }));
 
       const module = await loadModule();
       const handler = await module.main({ max_patch_size: 1024 }); // 1 MB max
@@ -3270,7 +3308,7 @@ new file mode 100644
             return Promise.resolve({ exitCode: prereqFetched ? 0 : 1, stdout: "", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3343,7 +3381,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: `${actualFiles.join("\0")}\0`, stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3385,7 +3423,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: "false\n", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3438,7 +3476,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 1, stdout: "", stderr: `error: Repository lacks these prerequisite commits:\nerror: ${prerequisiteSha}` });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "1\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "1\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3487,7 +3525,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "1\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "1\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3535,7 +3573,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 1, stdout: "", stderr: "invalid ref" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "1\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "1\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3761,7 +3799,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: "README.md\n", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3833,7 +3871,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: "src/index.js\n", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3875,7 +3913,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: "0\n", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
@@ -3931,7 +3969,7 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
             return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
           }
           if (cmd === "git" && args[0] === "rev-list") {
-            return Promise.resolve({ exitCode: 0, stdout: "2\n", stderr: "" });
+            return Promise.resolve({ exitCode: 0, stdout: args[1] === "--min-parents=3" ? "" : "2\n", stderr: "" });
           }
           return Promise.resolve({ exitCode: 0, stdout: args?.[0] === "bundle" && args[1] === "unbundle" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\n" : "", stderr: "" });
         });
