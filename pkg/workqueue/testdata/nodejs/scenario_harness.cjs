@@ -88,6 +88,10 @@ const ENTRIES = {
   terminate: options => load("reconcile_work_queue_run.cjs").main({ core, githubClient: global.github, context: global.context, ...options }),
   maintain: options => load("reconcile_work_queue_run.cjs").maintenance({ projectIssues: true, ...options }),
   issue_event: options => load("work_queue_issue_events.cjs").main(options),
+  project_issues: async () => {
+    const result = await load("work_queue_issues.cjs").projectIssues({ githubClient: global.github, context: global.context, core, policy: load("work_queue_policy.cjs").readWorkQueuePolicyEnv() });
+    core.setOutput("projection", JSON.stringify(result));
+  },
   summary: options => load("work_queue_summary.cjs").main({ core, githubClient: global.github, context: global.context, ...options }),
   prepare_claim_adapter: options => load("work_queue_prepare_claim_adapter.cjs").main(options),
 };
