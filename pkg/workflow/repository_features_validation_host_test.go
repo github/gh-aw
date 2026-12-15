@@ -100,4 +100,13 @@ func TestCompilerRepositoryFeaturesUseInstanceHost(t *testing.T) {
 			t.Fatalf("repository = %#v, want owner/repo on %s", repo, host)
 		}
 	}
+	t.Setenv("GH_REPO", "github.example.com/owner/repo")
+	t.Setenv("GH_HOST", "github.com")
+	repo, err := NewCompiler().currentRepositoryDetails()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.host != "github.example.com" {
+		t.Fatalf("repository = %#v, want explicit repository host", repo)
+	}
 }

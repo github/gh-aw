@@ -182,7 +182,9 @@ func (c *Compiler) currentRepositoryDetails() (currentRepository, error) {
 	if err != nil {
 		return currentRepository{}, err
 	}
-	repo.host = host
+	if strings.Count(lookupProcessEnv("GH_REPO"), "/") != 2 {
+		repo.host = host
+	}
 	return repo, nil
 }
 

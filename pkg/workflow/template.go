@@ -135,9 +135,9 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 	engineID := resolveActivationEngineID(data)
 	baseDir := c.engineConfigBaseDir(engineID)
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_DIR", path.Join(baseDir, "agents")))
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_EXT", parser.GetEngineSubAgentExt(engineID)))
+	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_EXT", parser.GetEngineSubAgentExt(c.engineRuntimeID(engineID))))
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_DIR", path.Join(baseDir, "skills")))
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_EXT", engineInlineSkillExt(engineID)))
+	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_EXT", engineInlineSkillExt(c.engineRuntimeID(engineID))))
 
 	// Add environment variables for extracted expressions (deduplicated by EnvVar)
 	seen := make(map[string]struct{})

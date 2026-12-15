@@ -17,12 +17,16 @@ func engineConfigBaseDir(engineID string) string {
 }
 
 func (c *Compiler) engineConfigBaseDir(engineID string) string {
+	return engineConfigBaseDirForRegistry(c.engineRegistry, c.engineRuntimeID(engineID))
+}
+
+func (c *Compiler) engineRuntimeID(engineID string) string {
 	if c.engineCatalog != nil {
 		if def := c.engineCatalog.Get(engineID); def != nil && def.RuntimeID != "" {
-			engineID = def.RuntimeID
+			return def.RuntimeID
 		}
 	}
-	return engineConfigBaseDirForRegistry(c.engineRegistry, engineID)
+	return engineID
 }
 
 func engineConfigBaseDirForRegistry(registry *EngineRegistry, engineID string) string {
