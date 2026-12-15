@@ -1172,7 +1172,7 @@ imply that an engine selected the wrong skill.
 
 `firewall.token_usage` and its `usage.report` alias expose the following
 source-dependent fields: `provider`, `model`, `purpose` (for example `agent`,
-`subagent`, or `routing_classification`), `agentName`, `callerSource`, `path`,
+`subagent`, `routing_classification`, `evals`, or `routing_judge`), `agentName`, `callerSource`, `path`,
 `xInitiator`, `requestId`,
 `status`, `durationMs`, `aic`, `totalAic`, `premiumRequests`, `steering`,
 `steeringDelivery`, and `usage`. `firewall.token_usage` additionally exposes
