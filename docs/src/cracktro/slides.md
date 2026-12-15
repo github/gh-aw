@@ -240,7 +240,7 @@ ranked: 2026-12-15
 why: Thesis: topic label; focus: five callouts, four colour bands and the compile chip all visible at once. Capture shows colour bands, brackets and dotted leaders mapping each front-matter block to its callout, a strong annotated-code encoding.
 fix: Code ↔ consequence split with stepped highlight: one front-matter block per step (schedule, tools, steps, safe outputs, prompt) with context muted, then compile to the lock file as the Peak, plus a visible illustrative label; title "Settings on top, the prompt below: one Markdown file"
 
-### Reuse your CI {#reuse-your-ci}
+### Eight pieces carry over, only the sandbox is new {#reuse-your-ci}
 
 #### Notes
 
@@ -248,18 +248,38 @@ illustrative
 
 #### Summary
 
-Agentic workflows compile to plain GitHub Actions, so teams keep their environments, runners, Entra ID and Vault OIDC, GitHub Apps, marketplace actions, custom jobs and reusable workflow calls: all Actions infrastructure is reused.
+gh aw compile turns an agentic workflow into a plain GitHub Actions run, so the pieces a platform team already owns carry over unchanged: self-hosted runners and environment approvals (compute), Entra ID and Vault through OIDC and GitHub App tokens (identity), and marketplace actions, custom jobs after detection and reusable workflow calls (integration). Your steps and jobs run outside the agent's sandbox with standard Actions security; the sandbox is the only new box. One limit: self-hosted runners must be Linux with Docker. The workflow, names and wiring are illustrative.
 
 #### Keywords
 
-runners, OIDC, Entra ID, Vault, GitHub Apps, marketplace, reusable workflows, custom jobs, show evidence
+Reuse your CI, platform teams, boundary map, runners, self-hosted runners, environments, required reviewers, OIDC, Entra ID, Vault, GitHub Apps, marketplace, reusable workflows, custom jobs, agent sandbox, firewall, lock file, show evidence
 
 #### Captions
 
-- Good news for platform teams: your existing CI investment is not going anywhere.
-- Agentic workflows compile to plain GitHub Actions, so environments, runners, GitHub Apps and marketplace actions all carry over.
-- What about the identity plumbing, things like Entra ID and Vault OIDC, or custom jobs?
-- All reused, along with reusable workflow calls. Every piece of your Actions infrastructure keeps doing its job.
+- One Markdown file is neat. But our platform team already runs runners, vaults and approval gates. Do we start over?
+- No. gh aw compile turns it into plain GitHub Actions, so the run lands on your runners and waits for your production reviewers.
+- And identity? We sign in to Azure with Entra ID, pull secrets from Vault and mint GitHub App tokens.
+- Same steps you use today, over OIDC. They run in the agent job before the agent starts, outside its sandbox.
+- What about our deploy job, and the chat-ops workflow we call afterwards?
+- Plain Actions too, after detection, next to marketplace actions. Eight pieces carry over and one box is new, the sandbox. Next: letting an agent write that Markdown.
+
+#### Steps
+
+- A compiled run: activation, agent, detection and safe outputs, all plain Actions jobs
+- Compute: your self-hosted runners (Linux with Docker) and the production environment's reviewers
+- Identity: Entra ID, Vault and GitHub App token steps run outside the sandbox
+- Integration: a marketplace action, a custom deploy job and a reusable workflow call
+- Eight existing pieces carry over; the agent sandbox is the only new box
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, part-to-whole
+narrative-pattern: accumulation
+techniques: flow-diagram, custom:boundary-map
+composition: nested
+animation: progressive-reveal, custom:travelling-packets
+devices: highlight, direct-labels, annotation
 
 #### Rank
 

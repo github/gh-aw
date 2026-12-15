@@ -3430,32 +3430,52 @@
   .an-call p { margin: 0; font-size: 21px; line-height: 1.3; color: #d1d7e0; }
   .an-call p code { font: 500 18px var(--mono); color: var(--c); }
 
-  /* --- compatible with actions --- */
-  .cwa .slide-head h2 { --lg: #5fed83; }
-  .cwa-file { position: absolute; left: 110px; top: 280px; width: 880px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; }
-  .cwa-file .file { height: 52px; box-sizing: border-box; padding: 0 24px; display: flex; align-items: center; border-bottom: 1px solid #3d444d; font: 500 19px/1 var(--mono); color: #d1d7e0; }
-  .cwa-file .file span { margin-left: auto; color: #656c76; font-size: 15px; letter-spacing: .14em; }
-  .cwa-code { position: relative; padding: 14px 0; font: 500 20px/28px var(--mono); white-space: pre; }
-  .cwa-ln { position: relative; z-index: 1; padding: 0 26px; height: 28px; opacity: .45; transition: opacity .5s; }
-  .cwa-ln.on { opacity: 1; }
-  .cwa-ln .no { display: inline-block; width: 34px; color: #656c76; }
-  .cwa-band { position: absolute; left: 0; right: 0; height: 28px; background: color-mix(in srgb, var(--c) 10%, transparent); border-left: 4px solid var(--c); opacity: 0; transition: opacity .5s, background .5s, box-shadow .5s; }
-  .cwa-band.on { opacity: 1; }
-  .cwa-band.hot { background: color-mix(in srgb, var(--c) 26%, transparent); box-shadow: inset 0 0 40px -12px color-mix(in srgb, var(--c) 33%, transparent); }
-  .cwa-band b { position: absolute; right: 14px; top: 3px; min-width: 22px; height: 22px; border-radius: 99px; background: var(--c); color: #0d1117; font: 700 14px/22px var(--mono); text-align: center; }
-  .cwa-grid { position: absolute; left: 1040px; top: 280px; width: 780px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; }
-  .cwa-tile { position: relative; height: 140px; box-sizing: border-box; padding: 16px 18px 0 70px; border-radius: 16px; background: #161b22e8; border: 1px solid #3d444d;
-    opacity: 0; transform: translateY(18px) scale(.97); transition: opacity .6s, transform .7s cubic-bezier(.2,.9,.2,1), border-color .5s, box-shadow .5s; }
-  .cwa-tile.on { opacity: 1; transform: none; }
-  .cwa-tile.hot { border-color: var(--c); box-shadow: 0 0 50px -16px color-mix(in srgb, var(--c) 33%, transparent); }
-  .cwa-tile .n { position: absolute; left: 18px; top: 18px; width: 36px; height: 36px; border-radius: 10px; background: var(--c); color: #0d1117; font: 700 18px/36px var(--mono); text-align: center; }
-  .cwa-tile h3 { margin: 0 0 4px; font-size: 26px; line-height: 1.15; color: #f0f6fc; }
-  .cwa-tile code { display: block; margin-bottom: 6px; font: 500 16px/1.2 var(--mono); color: var(--c); }
-  .cwa-tile p { margin: 0; font-size: 18px; line-height: 1.3; color: #d1d7e0; }
-  .cwa-msg { position: absolute; left: 110px; right: 100px; top: 908px; height: 84px; box-sizing: border-box; padding: 0 34px; display: flex; align-items: center; gap: 28px; border-radius: 18px;
-    background: #2ea0431f; border: 1px solid #2ea04366; opacity: 0; transform: translateY(16px); transition: opacity .7s, transform .8s cubic-bezier(.2,.9,.2,1); }
-  .cwa-msg.on { opacity: 1; transform: none; }
-  .cwa-msg span { font: 500 26px/1.35 var(--mono); color: #9198a1; }
+  /* --- reuse your CI: a boundary map of one compiled run --- */
+  .cwa { --cw-ink: light-dark(#1f2328, #f0f6fc); --cw-mut: light-dark(#59636e, #9198a1); --cw-card: light-dark(#ffffff, #161b22); --cw-line: light-dark(#d1d9e0, #3d444d);
+    --cw-run: light-dark(#f6f8fa, #0d1117); --cw-cmp: light-dark(#1a7f37, #3fb950); --cw-id: light-dark(#0969da, #4493f8); --cw-int: light-dark(#8250df, #ab7df8); --cw-sb: light-dark(#9a6700, #e3b341); }
+  .cwa .slide-head { top: 66px; }
+  .cwa .slide-head h2 { --lg: #e3b341; font-size: 76px; line-height: 1; }
+  .cwa .slide-head h2 .line { display: block; }
+  .cwa-g { position: absolute; top: 290px; font: 600 20px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--c); opacity: .35; transition: opacity .5s; }
+  .cwa-g.on { opacity: 1; }
+  .cwa-card { position: absolute; height: 96px; box-sizing: border-box; padding: 16px 20px 0 22px; border-radius: 14px; background: var(--cw-card); border: 1px solid var(--cw-line);
+    border-left: 6px solid var(--c); opacity: .3; transition: opacity .5s, box-shadow .5s, border-color .5s; }
+  .cwa-card.on { opacity: 1; border-color: var(--c); box-shadow: 0 0 44px -14px var(--c); }
+  .cwa-card h3 { margin: 0 0 8px; font-size: 26px; line-height: 1.1; color: var(--cw-ink); white-space: nowrap; }
+  .cwa-card code { display: block; font: 500 19px/1.2 var(--mono); color: var(--c); white-space: nowrap; overflow: hidden; }
+  .cwa-card i { position: absolute; right: 14px; top: 14px; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: var(--cw-card); font: 700 19px/30px var(--sans);
+    font-style: normal; text-align: center; opacity: 0; transform: scale(.4); transition: opacity .4s, transform .5s cubic-bezier(.2,1.6,.4,1); }
+  .cwa.peak .cwa-card i { opacity: 1; transform: none; }
+  .cwa.peak .cwa-card.on { border-color: var(--cw-line); border-left-color: var(--c); box-shadow: none; }
+  .cwa.peak .cwa-w.on { opacity: .5; }
+  .cwa-g small { margin-left: 18px; font: 500 17px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--cw-mut); }
+  .cwa-run { position: absolute; left: 620px; top: 470px; width: 680px; height: 424px; box-sizing: border-box; border-radius: 16px; background: var(--cw-run); border: 2px solid var(--cw-line); }
+  .cwa-run .file { height: 48px; box-sizing: border-box; padding: 0 20px 0 44px; display: flex; align-items: center; border-bottom: 1px solid var(--cw-line); font: 500 19px/1 var(--mono); color: var(--cw-ink); }
+  .cwa-run .file span { margin-left: auto; color: var(--cw-mut); font-size: 16px; letter-spacing: .1em; text-transform: uppercase; }
+  .cwa-spine { position: absolute; left: 18px; top: 60px; bottom: 34px; width: 3px; border-radius: 2px; background: var(--cw-line); }
+  .cwa-job { position: absolute; left: 38px; right: 22px; box-sizing: border-box; padding: 0 16px; border-radius: 10px; border: 1px solid var(--cw-line); font: 500 20px/44px var(--mono); color: var(--cw-ink); }
+  .cwa-job em { float: right; font-style: normal; font-size: 16px; color: var(--cw-mut); }
+  .cwa-steps { position: absolute; left: 16px; right: 16px; top: 44px; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; border: 2px solid var(--cw-line);
+    font: 500 18px/40px var(--mono); color: var(--cw-mut); transition: border-color .5s, color .5s, background .5s; }
+  .cwa-steps.on { border-color: var(--c); color: var(--cw-ink); background: color-mix(in srgb, var(--c) 10%, transparent); }
+  .cwa-sb { position: absolute; left: 16px; right: 16px; top: 96px; height: 72px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; border: 2px dashed var(--cw-line);
+    display: flex; align-items: center; gap: 12px; font: 600 19px/1.2 var(--mono); color: var(--cw-mut); transition: box-shadow .6s, background .6s, border-color .6s, color .6s; }
+  .cwa.peak .cwa-sb { border-color: var(--cw-sb); color: var(--cw-sb); background: color-mix(in srgb, var(--cw-sb) 14%, transparent); box-shadow: 0 0 46px -10px var(--cw-sb); }
+  .cwa-sb span { margin-left: auto; font-weight: 500; font-size: 16px; color: var(--cw-mut); }
+  .cwa-note { position: absolute; top: 732px; width: 430px; margin: 0; font-size: 21px; line-height: 1.35; color: var(--cw-mut); opacity: 0; transition: opacity .6s; }
+  .cwa-note b { color: var(--c); font-weight: 600; }
+  .cwa-note.on { opacity: 1; }
+  .cwa-svg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
+  .cwa-w { fill: none; stroke: var(--c); stroke-width: 3; stroke-linejoin: round; opacity: .22; transition: opacity .5s; }
+  .cwa-w.on { opacity: 1; }
+  .cwa-w.lane { visibility: hidden; }
+  .cwa-p { fill: var(--c); visibility: hidden; }
+  .cwa-p.halo { opacity: .3; }
+  .cwa-tally { position: absolute; left: 110px; right: 110px; top: 928px; height: 80px; box-sizing: border-box; padding: 0 32px; display: flex; align-items: center; gap: 40px; border-radius: 16px;
+    border: 1px solid var(--cw-line); background: var(--cw-card); font: 600 28px/1 var(--sans); color: var(--cw-ink); opacity: 0; transform: translateY(14px); transition: opacity .6s, transform .7s cubic-bezier(.2,.9,.2,1); }
+  .cwa.peak .cwa-tally { opacity: 1; transform: none; }
+  .cwa-tally b { color: var(--cw-cmp); } .cwa-tally .nw b { color: var(--cw-sb); }
+  .cwa-tally .nw { margin-left: auto; }
 
   /* --- cost management --- */
   .cm .slide-head h2 { --lg: #e3b341; }
@@ -5737,142 +5757,118 @@
     });
   }
 
-  // Reuse your CI: a synthetic workflow mixes the agent with environments, self-hosted runners, Microsoft Entra ID
-  // and HashiCorp Vault through OIDC, GitHub App tokens, marketplace actions, custom jobs and chat bots; all Actions infrastructure is reused
+  // Reuse your CI: a boundary map of one compiled run. Eight pieces a platform team already owns (compute, identity,
+  // integration) wire into a plain Actions run and light up group by group; the agent sandbox is the only new box.
+  // The workflow, names and wiring are illustrative.
   {
     resetIndex();
-    const TILES = [
-      ["env", "#3fb950", "Environments", "environment: production", "Required reviewers and environment secrets gate the run."],
-      ["run", "#3fb950", "Runners", "runs-on:", "GitHub-hosted, larger or self-hosted runners and runner groups."],
-      ["entra", "#3fb950", "Microsoft Entra ID", "azure/login", "OIDC federation into Azure: no long-lived cloud keys."],
-      ["vault", "#3fb950", "HashiCorp Vault", "hashicorp/vault-action", "Fetch secrets with the job's own OIDC identity."],
-      ["app", "#3fb950", "GitHub Apps", "create-github-app-token", "Short-lived, scoped installation tokens instead of PATs."],
-      ["mkt", "#3fb950", "Marketplace actions", "uses:", "Any existing action: setup, cache, scan, sign, deploy."],
-      ["job", "#3fb950", "Custom jobs", "jobs: + needs:", "Build, deploy or gate around the agent in extra jobs."],
-      ["bot", "#3fb950", "Workflow calls", "uses: reusable workflow", "Call existing workflows for Slack, Teams and other bots."],
+    const CW_C = { run: "var(--cw-ink)", cmp: "var(--cw-cmp)", id: "var(--cw-id)", int: "var(--cw-int)" };
+    const CW_ORDER = ["run", "cmp", "id", "int"];
+    const CW_LAST = 4;
+    const CW_PERIOD = 1700;
+    // [group, left, top, width, title, code]
+    const CW_CARDS = [
+      ["cmp", 620, 330, 330, "Runners", "runs-on: self-hosted"],
+      ["cmp", 970, 330, 330, "Environment", "environment: production"],
+      ["id", 110, 330, 430, "Microsoft Entra ID", "azure/login · OIDC"],
+      ["id", 110, 470, 430, "HashiCorp Vault", "hashicorp/vault-action"],
+      ["id", 110, 610, 430, "GitHub App token", "create-github-app-token"],
+      ["int", 1380, 330, 430, "Marketplace action", "actions/setup-node@v4"],
+      ["int", 1380, 470, 430, "Custom deploy job", "needs: detection"],
+      ["int", 1380, 610, 430, "Reusable workflow", "uses: …/chatops.yml"],
     ];
-    const K = "#ff7b72",
-      D = "#656c76",
-      V = "#a5d6ff",
-      T = "#f0f6fc";
-    // [text parts, tile index or -1]
-    const LINES = [
-      [[["---", D]], -1],
-      [
-        [
-          ["on: ", K],
-          ["pull_request", V],
-        ],
-        -1,
-      ],
-      [
-        [
-          ["environment: ", K],
-          ["production", V],
-        ],
-        0,
-      ],
-      [
-        [
-          ["runs-on: ", K],
-          ["[self-hosted, linux]", V],
-        ],
-        1,
-      ],
-      [[["permissions:", K]], -1],
-      [
-        [
-          ["  id-token: ", K],
-          ["write", V],
-        ],
-        2,
-      ],
-      [[["steps:", K]], -1],
-      [
-        [
-          ["  - uses: ", K],
-          ["azure/login@v2", V],
-        ],
-        2,
-      ],
-      [
-        [
-          ["  - uses: ", K],
-          ["hashicorp/vault-action@v3", V],
-        ],
-        3,
-      ],
-      [
-        [
-          ["  - uses: ", K],
-          ["actions/create-github-app-token@v2", V],
-        ],
-        4,
-      ],
-      [
-        [
-          ["  - uses: ", K],
-          ["actions/setup-node@v4", V],
-        ],
-        5,
-      ],
-      [[["jobs:", K]], -1],
-      [
-        [
-          ["  deploy-preview: ", K],
-          ["{ needs: detection }", V],
-        ],
-        6,
-      ],
-      [[["  notify:", K]], 7],
-      [
-        [
-          ["    needs: ", K],
-          ["deploy-preview", V],
-        ],
-        7,
-      ],
-      [
-        [
-          ["    uses: ", K],
-          ["./.github/workflows/chatops.yml", V],
-        ],
-        7,
-      ],
-      [[["---", D]], -1],
-      [[["# Review the preview deployment and comment", T]], -1],
+    // [group, polyline in stage px]: the run's job lane, then each piece's wire into the job that uses it
+    const CW_WIRES = [
+      ["run", [[641, 532], [641, 878]]],
+      ["cmp", [[785, 426], [785, 450], [641, 450], [641, 532]]],
+      ["cmp", [[1040, 426], [1040, 530]]],
+      ["id", [[540, 378], [590, 378], [590, 653], [677, 653]]],
+      ["id", [[540, 518], [590, 518], [590, 653], [677, 653]]],
+      ["id", [[540, 658], [590, 658], [590, 653], [677, 653]]],
+      ["int", [[1380, 378], [1330, 378], [1330, 653], [1259, 653]]],
+      ["int", [[1276, 799], [1352, 799], [1352, 518], [1380, 518]]],
+      ["int", [[1810, 518], [1846, 518], [1846, 658], [1810, 658]]],
     ];
-    const LH = 28,
-      TOP = 14;
-    const lines = LINES.map(([parts], i) =>
-      h(
-        "div",
-        { class: "cwa-ln" },
-        h("span", { class: "no" }, String(i + 1)),
-        parts.map(([t, c]) => h("span", { style: { color: c } }, t))
-      )
-    );
-    const bandsOf = TILES.map(() => []);
-    const bands = [];
-    LINES.forEach(([, k], i) => {
-      if (k < 0) return;
-      const b = h("div", { class: "cwa-band", "--c": TILES[k][1], style: { top: `${TOP + i * LH}px` } }, h("b", {}, String(k + 1)));
-      bandsOf[k].push([b, i]);
-      bands.push(b);
+    const cwCards = CW_CARDS.map(([g, x, y, w, title, code]) => ({
+      g,
+      el: h("div", { class: "cwa-card", "--c": CW_C[g], style: { left: `${x}px`, top: `${y}px`, width: `${w}px` } }, h("i", { "aria-hidden": "true" }, "✓"), h("h3", {}, title), h("code", {}, code)),
+    }));
+    const cwLabels = [
+      ["cmp", 620, "Compute"],
+      ["id", 110, "Identity"],
+      ["int", 1380, "Integration"],
+    ].map(([g, x, t]) => ({ g, el: h("div", { class: "cwa-g", "--c": CW_C[g], style: { left: `${x}px` } }, t, g === "cmp" ? h("small", {}, "self-hosted needs Linux + Docker") : null) }));
+    const cwSvg = svgElement("svg", { class: "cwa-svg", viewBox: "0 0 1920 1080", "aria-hidden": "true" });
+    const cwWires = CW_WIRES.map(([g, pts], k) => {
+      const seg = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+      const w = {
+        g,
+        pts,
+        seg,
+        len: seg.reduce((a, b) => a + b, 0),
+        off: (k % 3) * 0.22,
+        path: svgElement("path", { class: g === "run" ? "cwa-w lane" : "cwa-w", "--c": CW_C[g], d: "M" + pts.map(p => p.join(" ")).join(" L") }),
+        halo: svgElement("circle", { class: "cwa-p halo", "--c": CW_C[g], r: 13 }),
+        dot: svgElement("circle", { class: "cwa-p", "--c": CW_C[g], r: 6 }),
+      };
+      cwSvg.append(w.path);
+      return w;
     });
-    const tiles = TILES.map(([, c, title, chip, text], i) => h("div", { class: "cwa-tile", "--c": c }, h("div", { class: "n" }, String(i + 1)), h("h3", {}, title), h("code", {}, chip), h("p", {}, text)));
-    const msg = h("div", { class: "cwa-msg" }, h("span", {}, "Same runners, secrets, environments, rulesets and audit log. Custom steps and jobs run outside the agent sandbox."));
-    const N = TILES.length,
-      REVEAL = 0.6,
-      GAP = 0.9,
-      CYCLE = REVEAL + GAP * (N + 1),
-      HOT = 2;
-    let t0 = 0,
-      seen = -1,
-      skip = false;
-    const lit = (k, on) => {
-      tiles[k].classList.toggle("on", on);
-      bandsOf[k].forEach(([b, i]) => (b.classList.toggle("on", on), lines[i].classList.toggle("on", on)));
+    cwWires.forEach(w => cwSvg.append(w.halo, w.dot));
+    const cwPoint = (w, f) => {
+      let d = f * w.len;
+      for (let i = 0; i < w.seg.length; i++) {
+        if (d <= w.seg[i] || i === w.seg.length - 1) {
+          const u = w.seg[i] ? Math.min(1, d / w.seg[i]) : 0,
+            a = w.pts[i],
+            b = w.pts[i + 1];
+          return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+        }
+        d -= w.seg[i];
+      }
+      return w.pts[0];
+    };
+    const cwStepsBox = h("div", { class: "cwa-steps", "--c": CW_C.id }, "your steps · outside the sandbox");
+    const cwRun = h(
+      "div",
+      { class: "cwa-run" },
+      h("div", { class: "file" }, "📄 preview-review.lock.yml", h("span", {}, "generated Actions")),
+      h("div", { class: "cwa-spine" }),
+      h("div", { class: "cwa-job", style: { top: "58px", height: "46px" } }, "activation", h("em", {}, "waits for reviewers")),
+      h("div", { class: "cwa-job", style: { top: "114px", height: "180px" } }, "agent", cwStepsBox, h("div", { class: "cwa-sb" }, "🔒 agent sandbox", h("span", {}, "network firewall"))),
+      h("div", { class: "cwa-job", style: { top: "304px", height: "46px" } }, "detection", h("em", {}, "threat scan")),
+      h("div", { class: "cwa-job", style: { top: "360px", height: "46px" } }, "safe outputs", h("em", {}, "review comment"))
+    );
+    const cwNoteId = h("p", { class: "cwa-note", "--c": CW_C.id, style: { left: "110px" } }, h("b", {}, "Your steps:"), " standard Actions security, as today");
+    const cwNoteInt = h("p", { class: "cwa-note", "--c": CW_C.int, style: { left: "1380px" } }, h("b", {}, "After detection:"), " ordinary Actions jobs");
+    const cwTally = h("div", { class: "cwa-tally" }, h("span", {}, h("b", {}, "✓ 8"), " pieces you already run, unchanged"), h("span", { class: "nw" }, h("b", {}, "+ 1"), " new box: the agent sandbox"));
+    const cwEl = h(
+      "section",
+      { class: "slide cwa" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Illustrative · one compiled run"), h("h2", {}, letters("Eight pieces carry over, "), letters("only the sandbox is new", "l-grad"))),
+      cwLabels.map(l => l.el),
+      cwCards.map(c => c.el),
+      cwRun,
+      cwSvg,
+      cwNoteId,
+      cwNoteInt,
+      cwTally
+    );
+    let cwStep = 0,
+      cwT0 = 0,
+      cwStill = false;
+    const cwHide = () => cwWires.forEach(w => (w.dot.style.visibility = w.halo.style.visibility = "hidden"));
+    const cwShow = k => {
+      cwStep = k;
+      cwT0 = 0;
+      const lit = g => CW_ORDER.indexOf(g) <= k;
+      for (const x of [...cwCards, ...cwLabels]) x.el.classList.toggle("on", lit(x.g));
+      for (const w of cwWires) w.path.classList.toggle("on", lit(w.g));
+      cwStepsBox.classList.toggle("on", k >= 2);
+      cwNoteId.classList.toggle("on", k >= 2);
+      cwNoteInt.classList.toggle("on", k >= 3);
+      cwEl.classList.toggle("peak", k === CW_LAST);
+      cwHide();
     };
     slides.push({
       group: "platform",
@@ -5897,47 +5893,45 @@
         note: "A custom job runs on its own Actions runner after activation, with its own write permissions and a marketplace action, outside the agent's sandbox.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30",
       },
+      id: "reuse-your-ci",
       under: "anatomy",
       notes:
-        "What: An illustrative, synthetic workflow mixing the agent with existing Actions features: environments with required reviewers, hosted, larger or self-hosted runners, OpenID Connect (OIDC) into Microsoft Entra ID, HashiCorp Vault, GitHub App tokens, marketplace actions, custom jobs and reusable workflows.\nWhy: An agentic workflow compiles to plain Actions YAML. Custom steps and jobs run outside the agent's sandbox with standard Actions security, so credentials stay out of the agent's reach.\nWhen: Choose this when your organisation already has Actions infrastructure and approvals it must keep.",
-      enter() {
-        t0 = 0;
-        seen = -1;
-        skip = false;
-        [...lines, ...bands, ...tiles, msg].forEach(e => e.classList.remove("on", "hot"));
-        LINES.forEach(([, tile], i) => {
-          if (tile < 0) lines[i].classList.add("on");
-        });
+        "What: An illustrative boundary map of one compiled run; the workflow, names and wiring are synthetic. Press → to light each group in turn: compute (self-hosted runners and the production environment's reviewers), identity (Microsoft Entra ID and HashiCorp Vault through OpenID Connect (OIDC), and a GitHub App token), then integration (a marketplace action, a custom deploy job after detection and a reusable workflow call).\nWhy: gh aw compile turns the Markdown into a plain GitHub Actions lock file. Your steps and jobs are ordinary Actions steps and jobs: they run outside the agent's firewall sandbox with standard Actions security, so the only new box is the sandbox itself.\nWhen: Use this with platform and security teams that already run runners, vaults and approvals and must keep them.",
+      enter(dir) {
+        cwStill = false;
+        cwShow(dir < 0 ? CW_LAST : 0);
       },
-      steps: () => [seen >= N ? 1 : 0, 1],
+      steps: () => [cwStep, CW_LAST],
       onNext() {
-        if (seen >= N) return false;
-        skip = true;
+        if (cwStep >= CW_LAST) return false;
+        cwShow(cwStep + 1);
+        sfx.pop(cwStep * 2);
         return true;
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        if (skip) ((skip = false), (t0 = Math.min(t0, t - CYCLE * 1000)));
-        const e = (t - t0) / 1000;
-        const n = Math.min(N, Math.floor((e - REVEAL) / GAP));
-        while (seen < n) {
-          seen++;
-          if (seen < N) lit(seen, true);
-          else msg.classList.add("on");
-          sfx.pop(seen * 2);
-        }
-        const hot = e >= CYCLE ? Math.floor((e - CYCLE) / HOT) % N : -1;
-        tiles.forEach((el, i) => el.classList.toggle("hot", hot === i));
-        bandsOf.forEach((list, i) => list.forEach(([b]) => b.classList.toggle("hot", hot === i)));
+      onPrev() {
+        if (cwStep <= 0) return false;
+        cwShow(cwStep - 1);
+        return true;
       },
-      el: h(
-        "section",
-        { class: "slide cwa" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Bring your ecosystem"), h("h2", { class: "pf-h" }, letters("Reuse your "), letters("CI", "l-grad"))),
-        h("div", { class: "cwa-file" }, h("div", { class: "file" }, "📄 .github/workflows/preview-review.md", h("span", {}, "SYNTHETIC")), h("div", { class: "cwa-code" }, bands, lines)),
-        h("div", { class: "cwa-grid" }, tiles),
-        msg
-      ),
+      still() {
+        cwStill = true;
+        cwShow(CW_LAST);
+      },
+      tick(t) {
+        if (cwStill || CracktroDeck.reducedMotion()) return;
+        if (!cwT0) cwT0 = t;
+        const e = t - cwT0,
+          live = e < CracktroDeck.animationLoops() * CW_PERIOD;
+        for (const w of cwWires) {
+          const on = live && (cwStep === CW_LAST || w.g === CW_ORDER[cwStep]);
+          w.dot.style.visibility = w.halo.style.visibility = on ? "visible" : "hidden";
+          if (!on) continue;
+          const u = (e / CW_PERIOD + w.off) % 1,
+            [x, y] = cwPoint(w, u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+          for (const c of [w.dot, w.halo]) (c.setAttribute("cx", x), c.setAttribute("cy", y));
+        }
+      },
+      el: cwEl,
     });
   }
 

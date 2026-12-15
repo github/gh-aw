@@ -6,7 +6,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "ci-cd-meets-continuous-ai":["abb52e5f",22.721],
   "continuous-ai":["8ca75417",24.163],
   "anatomy-of-a-workflow":["62083a6a",22.466],
-  "reuse-your-ci":["d688c84a",27.892],
+  "reuse-your-ci":["89d1e72b",46.901],
   "turn-intent-to-workflow":["8438628e",22.325],
   "agentic-workflows-router":["983e3936",24.492],
   "authoring-loop":["b345f7d3",24.467],

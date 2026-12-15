@@ -547,13 +547,13 @@ test("gives every navigation button a keyboard shortcut", async ({ page }) => {
 
 test("hangs CI reuse below workflow anatomy", async ({ page }) => {
   const parent = slideNo("Anatomy of a workflow");
-  const child = slideNo("Reuse your CI");
+  const child = slideNo("Eight pieces carry over, only the sandbox is new");
   const count = page.locator(CURRENT);
   await page.goto(`/gh-aw/cracktro/#${parent}`);
   await expect(page.getByRole("button", { name: "1 example below", exact: true })).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await expect(count).toHaveAttribute("aria-label", at(child));
-  await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText("Reuse your CI");
+  await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText("Eight pieces carry over, only the sandbox is new");
   await page.keyboard.press("ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(parent));
   await page.locator(".cr-vnb").click();
@@ -565,10 +565,10 @@ test("hangs CI reuse below workflow anatomy", async ({ page }) => {
   await expect(kids.getByRole("button", { name: new RegExp(`^Go to slide ${child}:`) })).toBeVisible();
 });
 
-test("keeps the CI reuse workflow inside its code panel", async ({ page }) => {
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Reuse your CI")}`);
+test("keeps the CI reuse card text inside its cards", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${slideNo("Eight pieces carry over, only the sandbox is new")}`);
   await page.evaluate(() => document.fonts.ready);
-  const overflowing = await page.locator(".cwa-ln").evaluateAll(lines => lines.filter(line => line.scrollWidth > line.clientWidth).map(line => line.textContent));
+  const overflowing = await page.locator(".cwa-card h3, .cwa-card code, .cwa-job, .cwa-steps").evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent));
   expect(overflowing).toEqual([]);
 });
 
@@ -1152,7 +1152,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["GitHub Actions, in five steps", "A real plain Actions workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15"],
   ["CI/CD meetsContinuous AI", "A real agent job in a compiled lock file", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L580-L588"],
   ["Anatomy of a workflow", "A real workflow: front matter, then prompt", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dev.md?plain=1#L21-L30"],
-  ["Reuse your CI", "A real custom Actions job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30"],
+  ["Eight pieces carry over, only the sandbox is new", "A real custom Actions job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30"],
   ["Turn Intent to Workflows", "A real compiled lock file header", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L20-L22"],
   [
     "Workflows evolve. Runs select.",
