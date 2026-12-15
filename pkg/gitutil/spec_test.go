@@ -4,6 +4,7 @@ package gitutil_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -473,4 +474,81 @@ func TestSpec_PublicAPI_CreateSourceTempDir(t *testing.T) {
 	info, err := os.Stat(dir)
 	require.NoError(t, err, "the returned temporary directory should exist")
 	assert.True(t, info.IsDir(), "the returned path should identify a directory")
+}
+
+// TestSpec_DesignDecision_FindGitRootWithoutGit enforces the README's pure-Go
+// discovery guarantee for both the current directory and an explicit start.
+func TestSpec_DesignDecision_FindGitRootWithoutGit(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err, "the temporary repository root should resolve")
+	child := filepath.Join(root, "nested")
+	require.NoError(t, os.Mkdir(child, 0o755), "the nested directory should be created")
+	require.NoError(t, os.Mkdir(filepath.Join(root, ".git"), 0o755), "the repository marker should be created")
+	t.Chdir(child)
+	t.Setenv("PATH", "")
+
+	tests := []struct {
+		name string
+		find func() (string, error)
+	}{
+		{name: "current directory", find: gitutil.FindGitRoot},
+		{name: "explicit start", find: func() (string, error) { return gitutil.FindGitRootFrom(child) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := tt.find()
+			require.NoError(t, err, "repository discovery should work without git on PATH")
+			assert.Equal(t, root, got, "discovery should locate the marker above the nested directory")
+		})
+	}
+}
+
+// TestSpec_PublicAPI_ReadFileFromHEAD_LiteralCommittedContent enforces the
+// README's contract to resolve literal tree entries from HEAD.
+func TestSpec_PublicAPI_ReadFileFromHEAD_LiteralCommittedContent(t *testing.T) {
+	t.Parallel()
+	gitPath, err := exec.LookPath("git")
+	require.NoError(t, err, "git is required for the documented HEAD-reading API")
+	root := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command(gitPath, args...)
+		cmd.Dir = root
+		// This disposable local fixture uses no user configuration or hooks.
+		cmd.Env = []string{
+			"GIT_CONFIG_NOSYSTEM=1",
+			"GIT_CONFIG_SYSTEM=" + os.DevNull,
+			"GIT_CONFIG_GLOBAL=" + os.DevNull,
+		}
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "local fixture git command %v should succeed: %s", args, output)
+	}
+	runGit("init", "--quiet", "--template=")
+	files := []struct {
+		name    string
+		content string
+	}{
+		{name: "spec.txt", content: "committed specification\n"},
+		{name: "literal[1].txt", content: "literal brackets in filename\n"},
+		{name: "literal1.txt", content: "a different tree entry\n"},
+	}
+	for _, file := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(root, file.name), []byte(file.content), 0o600),
+			"the committed fixture %q should be written", file.name)
+	}
+	runGit("add", "--", ".")
+	runGit("-c", "user.name=Specification Test", "-c", "user.email=spec@example.invalid",
+		"-c", "core.hooksPath="+os.DevNull, "-c", "commit.gpgsign=false",
+		"commit", "--quiet", "-m", "Create README contract fixture")
+
+	for _, file := range files {
+		t.Run(file.name, func(t *testing.T) {
+			path := filepath.Join(root, file.name)
+			require.NoError(t, os.WriteFile(path, []byte("uncommitted change\n"), 0o600),
+				"the working copy should differ from HEAD")
+			got, err := gitutil.ReadFileFromHEAD(path, root)
+			require.NoError(t, err, "ReadFileFromHEAD should resolve the literal filename %q", file.name)
+			assert.Equal(t, file.content, got, "ReadFileFromHEAD should return committed bytes for %q", file.name)
+		})
+	}
 }
