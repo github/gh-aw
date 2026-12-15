@@ -171,9 +171,11 @@ class CodeReviewWorkflowTests(unittest.TestCase):
 
     def test_both_workflows_skip_dot_dirs_and_dts_and_contracts_sweep_prefers_activity(self):
         (self.repo / ".devcontainer").mkdir()
-        (self.repo / ".devcontainer" / "setup.sh").write_text("#!/bin/sh\necho hi\n")
+        (self.repo / ".devcontainer" / "setup.sh").write_text("#!/bin/sh\necho 0\n")
         (self.repo / ".claude").mkdir()
-        (self.repo / ".claude" / "smoke.js").write_text("export const x = 1;\n")
+        (self.repo / ".claude" / "hidden.ts").write_text(
+            "export interface HiddenConfig {\n a: string;\n b: string;\n c: string;\n d: string;\n e: string;\n f: string;\n}\n"
+        )
         (self.repo / "types").mkdir()
         (self.repo / "types" / "ambient.d.ts").write_text(
             "export interface AmbientRecord {\n a: string;\n b: string;\n c: string;\n d: string;\n e: string;\n f: string;\n}\n"
@@ -181,10 +183,14 @@ class CodeReviewWorkflowTests(unittest.TestCase):
         (self.repo / "pkg").mkdir()
         (self.repo / "pkg" / "alpha.go").write_text("package pkg\n")
         (self.repo / "pkg" / "zeta.go").write_text("package pkg\n")
-        self.commit(20)
-        # Give zeta.go more historical commits outside the 7d recent-drift window.
+        self.commit(25)
+        # Give .devcontainer/setup.sh more historical commits than pkg/zeta so removing dot-dir exclusion fails.
+        for i, day in enumerate((22, 20, 18, 16), start=1):
+            (self.repo / ".devcontainer" / "setup.sh").write_text(f"#!/bin/sh\necho {i}\n")
+            self.commit(day)
+        # Give zeta.go more historical commits than alpha.go outside the 7d recent-drift window.
         (self.repo / "pkg" / "zeta.go").write_text("package pkg\nvar v = 1\n")
-        self.commit(15)
+        self.commit(14)
         (self.repo / "pkg" / "zeta.go").write_text("package pkg\nvar v = 2\n")
         self.commit(10)
 
@@ -193,9 +199,12 @@ class CodeReviewWorkflowTests(unittest.TestCase):
         self.assertEqual(contracts["family"], "pkg/zeta")
         self.assertEqual(contracts["selection_mode"], "lru-sweep")
 
-        # Architecture skips ambient .d.ts declarations even with many callers.
+        # Architecture skips both dot-dir types and ambient .d.ts declarations even with many callers.
         for i in range(6):
-            (self.repo / "pkg" / f"user{i}.ts").write_text("export const u: AmbientRecord = {} as AmbientRecord;\n")
+            (self.repo / "pkg" / f"user{i}.ts").write_text(
+                "export const u: AmbientRecord = {} as AmbientRecord;\n"
+                "export const h: HiddenConfig = {} as HiddenConfig;\n"
+            )
         self.commit(10)
         arch = self.select("code-architecture", mode="type")
         self.assertTrue(arch["skip"])
@@ -206,7 +215,11 @@ class CodeReviewWorkflowTests(unittest.TestCase):
         caller_dir = self.repo / "actions" / "caller"
         caller_dir.mkdir(parents=True)
 
-        (proxy / "alpha_one.js").write_text("function a() {}\nfunction b() {}\nmodule.exports = { a, b };\n")
+        (proxy / "alpha_one.js").write_text(
+            "function a() {}\nfunction c() {}\n"
+            'module.exports = { a: { nested: 1, url: "https://example.com" }, '
+            "b: function() { return { inner: 2 }; }, c, };\n"
+        )
         (proxy / "beta_one.js").write_text("exports.run = () => {};\n")
         (proxy / "gamma_one.js").write_text("export function go() {}\n")
         (proxy / "delta_one.js").write_text("module.exports = function solo() {};\n")
@@ -223,7 +236,7 @@ class CodeReviewWorkflowTests(unittest.TestCase):
             self.commit(day)
 
         result = self.select("code-architecture", mode="boundary", target="containers/api-proxy")
-        self.assertEqual(result["exported_top_level_declarations"], 5)
+        self.assertEqual(result["exported_top_level_declarations"], 6)
         self.assertEqual(result["external_importer_dirs"], [{"dir": "actions/caller", "files": 1}])
         self.assertEqual(result["most_changed_files"][0]["commits"], 2)
         self.assertEqual(len(result["multi_file_commits_sample"]), 2)

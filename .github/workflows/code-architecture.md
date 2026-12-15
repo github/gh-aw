@@ -149,13 +149,9 @@ steps:
 
       src_set = set(src_files)
 
-      now = time.time()
-      cooled = set()
-      recent_items = []
+      now, cooled, recent_items = time.time(), set(), []
       footer_re = re.compile(r"(?im)^\W*code-architecture\s+target\W*:?\s*`*([^\s`*]+)")
-
-      def parse_ts(s):
-        return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() if s else 0
+      parse_ts = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() if s else 0
 
       for path, label, is_open in (
         ("/tmp/gh-aw/agent/open_arch.json", "code-architecture", True),
@@ -163,25 +159,17 @@ steps:
         ("/tmp/gh-aw/agent/open_contracts.json", "code-contracts", True),
       ):
         for it in load_json(path):
-          body = it.get("body") or ""
-          m = footer_re.search(body)
+          m = footer_re.search(it.get("body") or "")
           tgt = m.group(1).replace(r"\_", "_") if m else ""
           age = (now - parse_ts(it.get("closedAt"))) / 86400.0 if it.get("closedAt") else 0
           if is_open or age <= 90:
-            recent_items.append({
-              "label": label,
-              "number": it.get("number"),
-              "state": (it.get("state") or "").upper(),
-              "title": it.get("title", ""),
-              "target": tgt,
-            })
-            if label == "code-architecture" and tgt and (is_open or age <= 90):
+            recent_items.append({"label": label, "number": it.get("number"), "state": (it.get("state") or "").upper(), "title": it.get("title", ""), "target": tgt})
+            if label == "code-architecture" and tgt:
               cooled.add(tgt)
 
       run_number = int(os.environ["GITHUB_RUN_NUMBER"])
       try:
-        with open(state_path) as fh:
-          state = json.load(fh)
+        state = json.load(open(state_path))
         if (not isinstance(state, dict)
           or any(type(state.get(k, 0)) is not int or state.get(k, 0) < 0 for k in ("completed_runs", "last_run"))
           or state.get("last_run", 0) > run_number
@@ -193,29 +181,17 @@ steps:
       except ValueError as exc:
         print(f"Ignoring {state_path}: {exc}", file=sys.stderr)
         state = {}
-      visited = state.get("visited", {})
-      completed_runs = state.get("completed_runs", 0)
-      # Keep the top rank after a saved visit; advance for each unsaved run.
+      visited, completed_runs = state.get("visited", {}), state.get("completed_runs", 0)
       offset = run_number - 1 - state.get("last_run", 0)
-
-      busy = set()
-      try:
-        with open("/tmp/gh-aw/agent/busy_pr_files.txt") as fh:
-          busy.update(l.strip() for l in fh if l.strip())
-      except FileNotFoundError:
-        pass
+      busy = {l.strip() for l in read_text("/tmp/gh-aw/agent/busy_pr_files.txt").splitlines() if l.strip()}
 
       # The shallow boundary has no parent on disk; don't count its tree as a mass addition.
       log_out = subprocess.run(
-        ("git", "-c", "log.showRoot=false", "log", "--max-count=300", "--first-parent", "--no-renames",
-        "--name-only", "--format=%x00%ct\t%an\t%h\t%s"),
+        ("git", "-c", "log.showRoot=false", "log", "--max-count=300", "--first-parent", "--no-renames", "--name-only", "--format=%x00%ct\t%an\t%h\t%s"),
         stdout=subprocess.PIPE, text=True, check=True,
       ).stdout
-      window_days = 180
-      history_times = []
-      commits_in_window = 0
-      commits_by_file = defaultdict(list)
-      sampled_commits_list = []
+      window_days, history_times, commits_in_window = 180, [], 0
+      commits_by_file, sampled_commits_list = defaultdict(list), []
       for block in log_out.split("\0")[1:]:
         lines = block.splitlines()
         timestamp, author, sha, subj = lines[0].split("\t", 3)
@@ -383,13 +359,43 @@ steps:
         }
 
       # Boundary fact sheet.
+      def count_cjs_exports(txt):
+        m = re.search(r"module\.exports\s*=\s*\{", txt)
+        if not m:
+          return 1 if re.search(r"^module\.exports\s*=\s*[A-Za-z_]\w*\b", txt, re.M) else 0
+        s, i, n = txt[m.end():], 0, len(txt) - m.end()
+        depth, quote, top = 1, "", []
+        while i < n and depth > 0:
+          ch = s[i]
+          if quote:
+            if ch == "\\":
+              i += 1
+            elif ch == quote:
+              quote = ""
+          elif s[i:i + 2] == "//":
+            i = s.find("\n", i)
+            if i == -1:
+              break
+          elif s[i:i + 2] == "/*":
+            end = s.find("*/", i + 2)
+            if end == -1:
+              break
+            i = end + 1
+          elif ch in ("'", '"', "`"):
+            quote = ch
+          elif ch in "{[(":
+            depth += 1
+          elif ch in "}])":
+            depth -= 1
+          elif depth == 1:
+            top.append(ch)
+          i += 1
+        return sum(1 for item in "".join(top).split(",") if re.match(r"^\s*['\"]?[A-Za-z_]\w*", item))
+
       def build_boundary_factsheet(target_dir):
         dir_files = sorted(f for f in src_files if os.path.dirname(f) == target_dir)
         dir_set = set(dir_files)
         exported, total_loc = 0, 0
-        cjs_obj_re = re.compile(r"module\.exports\s*=\s*\{([^}]*)\}", re.S)
-        cjs_key_re = re.compile(r"(?:^|,)\s*([A-Za-z_]\w*)\s*(?=[:,]|$)", re.M)
-        cjs_single_re = re.compile(r"^module\.exports\s*=\s*([A-Za-z_]\w*)\b", re.M)
         go_exp_re = re.compile(r"^(?:func|type)\s+[A-Z]\w*\b")
         ts_exp_re = re.compile(r"^export\s+(?:default\s+)?(?:(?:async\s+)?function|class|const|type|interface)\s+[A-Za-z_]\w*\b")
         cjs_prop_re = re.compile(r"^(?:module\.)?exports\.[A-Za-z_]\w*\s*=")
@@ -400,12 +406,7 @@ steps:
           lines = txt.splitlines()
           total_loc += len(lines)
           exported += sum(1 for l in lines if go_exp_re.match(l) or ts_exp_re.match(l) or cjs_prop_re.match(l))
-          m_obj = cjs_obj_re.search(txt)
-          if m_obj:
-            cleaned = re.sub(r"//[^\n]*|/\*.*?\*/", "", m_obj.group(1), flags=re.S)
-            exported += len(cjs_key_re.findall(cleaned))
-          elif cjs_single_re.search(txt):
-            exported += 1
+          exported += count_cjs_exports(txt)
 
         prefix_groups, file_prefix = defaultdict(list), {}
         for f in dir_files:
