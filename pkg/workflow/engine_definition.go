@@ -402,13 +402,6 @@ func (c *EngineCatalog) clone() *EngineCatalog {
 	return &catalog
 }
 
-func (d *WorkflowData) runtimeRegistry() *EngineRegistry {
-	if d != nil && d.engineCatalog != nil {
-		return d.engineCatalog.registry
-	}
-	return builtinRegistry()
-}
-
 type unknownEngineError struct {
 	message string
 }
