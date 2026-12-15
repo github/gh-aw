@@ -230,8 +230,9 @@ func (r Resolved) HasBackoff() bool {
 // Bound is the repository policy for one workflow. Observers can mirror
 // Issues even when they have no worker policy to publish.
 type Bound struct {
-	Issues     *IssuesConfig
-	PolicyJSON string
+	Issues        *IssuesConfig
+	PolicyJSON    string
+	ApprovalReads bool
 }
 
 // Bind applies only an explicitly configured repository issues section.

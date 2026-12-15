@@ -369,7 +369,7 @@ func (c *Compiler) populateWorkflowHashes(data *WorkflowData, markdownPath strin
 
 // cloneRenderSafeOutputs isolates render-time action, dispatch-workflow, and call-workflow
 // resolution fields on a shallow copy so emission never mutates the caller's WorkflowData.
-func cloneRenderSafeOutputs(data *WorkflowData) *WorkflowData {
+func cloneRenderSafeOutputs(data *WorkflowData, approvalReads bool) *WorkflowData {
 	outputs := data.SafeOutputs
 	if outputs == nil {
 		return data
@@ -391,6 +391,7 @@ func cloneRenderSafeOutputs(data *WorkflowData) *WorkflowData {
 		}
 	}
 	if outputs.DispatchWorkflow != nil {
+		working.workQueueApprovalReads = approvalReads
 		dispatch := *outputs.DispatchWorkflow
 		dispatch.WorkflowFiles = maps.Clone(dispatch.WorkflowFiles)
 		dispatch.AwContextWorkflows = slices.Clone(dispatch.AwContextWorkflows)
@@ -464,7 +465,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, err
 	}
 	c.compileState.dryRunNarrowed = c.activePolicy(renderData).DryRun
-	renderData = cloneRenderSafeOutputs(renderData)
+	renderData = cloneRenderSafeOutputs(renderData, c.compileState.features.queue.ApprovalReads)
 
 	// Build all jobs and validate dependencies
 	if err := c.buildJobsAndValidate(renderData, markdownPath); err != nil {
