@@ -1,12 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
-import { ensureCracktro } from "../../.github/scripts/prepare_cracktro.mjs";
+import { loadCracktroMetadata } from "../../.github/scripts/prepare_cracktro.mjs";
 
-const requireCracktro = createRequire(join(ensureCracktro(), "build", "index.js"));
-const { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } = requireCracktro("./slides.js");
-const { readVoiceFingerprint } = requireCracktro("./voiceFingerprint.js");
+const { slides: { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts }, readVoiceFingerprint } = await loadCracktroMetadata();
 
 function readGeneratedAssignment<T>(source: string, name: string): T {
   const assignment = source.split("\n").filter(line => !line.startsWith("//")).join("\n").trim();

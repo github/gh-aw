@@ -63,6 +63,15 @@ export function ensureCracktro() {
   });
 }
 
+export async function loadCracktroMetadata() {
+  const build = pathToFileURL(join(ensureCracktro(), "build") + "/");
+  const [slides, voice] = await Promise.all([
+    import(new URL("slides.js", build).href),
+    import(new URL("voiceFingerprint.js", build).href),
+  ]);
+  return { slides, readVoiceFingerprint: voice.readVoiceFingerprint };
+}
+
 export function refreshSkill() {
   if (!process.env.GH_AW_WORKFLOW_ID_SANITIZED) return ensureCracktro();
   if (!existsSync(join(WORKFLOW_SKILL, "SKILL.md"))) throw new Error(`The workflow did not restore Cracktro to ${WORKFLOW_SKILL}`);
