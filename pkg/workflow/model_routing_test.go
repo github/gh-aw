@@ -437,11 +437,11 @@ func TestBuildAWFConfigJSON_ModelRoutingUsesEffectiveAWFVersion(t *testing.T) {
 func assertModelRoutingImagesInManifest(t *testing.T, data *WorkflowData, images map[string]any) {
 	t.Helper()
 
-	manifestImages := collectDockerImages(map[string]any{}, data, ActionModeRelease)
+	manifestImages, manifestPins := collectDockerImagesWithInventory(map[string]any{}, data, ActionModeRelease, actionPinServices{})
 	for _, role := range []string{awfImageRoleAgent, awfImageRoleAPIProxy, awfImageRoleSquid, awfImageRoleRouter} {
 		image := images[role].(string)
 		require.Contains(t, manifestImages, image, role)
-		require.Contains(t, data.DockerImagePins, GHAWManifestContainer{Image: image}, role)
+		require.Contains(t, manifestPins, GHAWManifestContainer{Image: image}, role)
 	}
 }
 

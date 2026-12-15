@@ -55,6 +55,7 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 	if err := c.generateMainJobSteps(&stepBuilder, data, &checkoutStarts); err != nil {
 		return nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
+	data = c.withInstalledEngineVersion(data)
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].fragment = len(steps)

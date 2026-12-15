@@ -30,7 +30,7 @@ type activationMetadataDocument struct {
 	} `yaml:"jobs"`
 }
 
-func compileActivationMetadataWorkflow(t *testing.T, content string) (string, *WorkflowData, map[string]string) {
+func compileActivationMetadataWorkflow(t *testing.T, content string) (string, []string, map[string]string) {
 	t.Helper()
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, ".github", "workflows"), 0o755))
@@ -41,7 +41,8 @@ func compileActivationMetadataWorkflow(t *testing.T, content string) (string, *W
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(source)
 	require.NoError(t, err)
-	generated, err := compiler.CompileToYAML(data, source)
+	defer compiler.finishRun(compiler.engineCatalog)
+	generated, err := compiler.compileToYAML(data, source)
 	require.NoError(t, err)
 	var document activationMetadataDocument
 	require.NoError(t, yaml.Unmarshal([]byte(generated), &document))
@@ -49,7 +50,7 @@ func compileActivationMetadataWorkflow(t *testing.T, content string) (string, *W
 	require.NotContains(t, activation.Env, "GH_AW_INFO_MARKDOWN_METADATA", "only the run info step reads the catalog")
 	for _, step := range activation.Steps {
 		if step.ID == "generate_aw_info" {
-			return generated, data, step.Env
+			return generated, compiler.compileState.compiledPromptMarkdown, step.Env
 		}
 	}
 	require.FailNow(t, "generate_aw_info step missing")
@@ -80,10 +81,10 @@ func executeActivationMetadataChunks(t *testing.T, generated, runnerTemp string)
 }
 
 func TestCompilerEmbedsActivationMarkdownMetadata(t *testing.T) {
-	content := "---\non:\n  workflow_call:\nstrict: false\nengine: copilot\n---\n# Work\n\n" +
+	content := "---\non:\n  workflow_call:\nstrict: false\ninlined-imports: true\nengine: copilot\n---\n# Work\n\n" +
 		"## agent: reader\n---\nmodel: ${{ inputs.model }}\ntools: [Read, \"it's-café\"]\n---\nRead files.\n## end agent: reader\n\n" +
 		"## agent: writer\n---\ndescription: Writes files\n---\nWrite files.\n"
-	generated, data, env := compileActivationMetadataWorkflow(t, content)
+	generated, compiledPrompts, env := compileActivationMetadataWorkflow(t, content)
 	embedded := env["GH_AW_INFO_MARKDOWN_METADATA"]
 	require.NotEmpty(t, embedded)
 	require.NotContains(t, embedded, "${{", "the embedded env value must not contain a live expression")
@@ -93,23 +94,29 @@ func TestCompilerEmbedsActivationMarkdownMetadata(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(embedded), &catalog))
 	require.Equal(t, 2, catalog.Version)
 	require.NotEmpty(t, catalog.Records)
+	var models []string
 	for _, record := range catalog.Records {
 		require.Empty(t, record.References, "embedded records must be self-contained")
 		require.NotContains(t, []string{"{}", "null"}, string(record.Value), "empty records are implied by absence")
 		require.NotContains(t, string(record.Value), "repo-model", "repository agents are recovered from the checkout")
+		var value struct{ Model string }
+		require.NoError(t, json.Unmarshal(record.Value, &value))
+		models = append(models, value.Model)
 	}
-	var value struct{ Model string }
-	require.NoError(t, json.Unmarshal(catalog.Records[0].Value, &value))
-	require.Equal(t, "${{ inputs.model }}", value.Model)
-	require.NotEmpty(t, data.CompiledPromptMarkdown)
-	for _, prompt := range data.CompiledPromptMarkdown {
+	require.Contains(t, models, "${{ inputs.model }}")
+	var digests []string
+	for _, prompt := range compiledPrompts {
 		for _, block := range parser.ExtractMarkdownMetadataBlocks(prompt) {
 			if strings.Contains(block.Source, "Writes files") {
 				continue
 			}
 			digest := sha256.Sum256([]byte(block.Source))
-			require.Contains(t, embedded, hex.EncodeToString(digest[:]), "include post-substitution prompt metadata")
+			digests = append(digests, hex.EncodeToString(digest[:]))
 		}
+	}
+	require.NotEmpty(t, digests, "expected post-substitution prompt blocks")
+	for _, digest := range digests {
+		require.Contains(t, embedded, digest, "include post-substitution prompt metadata")
 	}
 	require.NotContains(t, generated, "model: ${{ inputs.model }}")
 }
@@ -314,11 +321,11 @@ func TestCompilerMarkdownMetadataManifest(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "agents", "import.txt"), []byte("---\n{description: Imported text, tools: [Read]}\n---\nBody"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "guidance", "reader", "SKILL.md"), []byte("---\ndescription: Custom directory\n---\nBody"), 0o644))
 	c := &Compiler{markdownPath: filepath.Join(root, ".github", "workflows", "main.md")}
+	c.compileState.compiledPromptMarkdown = []string{"## skill: `dynamic`\n---\ndescription: __GH_AW_EXPR_TEST__\n---\nBody"}
 	data := &WorkflowData{
-		RawMarkdown:            "## agent: `inline`\n---\nmodel: large\ntools: [Read]\n---\nBody",
-		CompiledPromptMarkdown: []string{"## skill: `dynamic`\n---\ndescription: __GH_AW_EXPR_TEST__\n---\nBody"},
-		MainWorkflowMarkdown:   "{{#runtime-import .github/agents/import.txt}}",
-		Slices:                 FeatureSlices{Skills: skills.Config{References: []skills.Reference{{Skill: "guidance"}}}},
+		RawMarkdown:          "## agent: `inline`\n---\nmodel: large\ntools: [Read]\n---\nBody",
+		MainWorkflowMarkdown: "{{#runtime-import .github/agents/import.txt}}",
+		Slices:               FeatureSlices{Skills: skills.Config{References: []skills.Reference{{Skill: "guidance"}}}},
 	}
 
 	manifest := c.collectMarkdownMetadata(data)
@@ -479,9 +486,9 @@ func TestCompilerMarkdownMetadataAcrossPromptChunks(t *testing.T) {
 	}
 	var output strings.Builder
 	require.NoError(t, c.generatePrompt(&output, data, false, nil))
-	require.Len(t, data.CompiledPromptMarkdown, 1)
-	require.Greater(t, len(data.CompiledPromptMarkdown[0]), 21000)
-	blocks := parser.ExtractMarkdownMetadataBlocks(data.CompiledPromptMarkdown[0])
+	require.Len(t, c.compileState.compiledPromptMarkdown, 1)
+	require.Greater(t, len(c.compileState.compiledPromptMarkdown[0]), 21000)
+	blocks := parser.ExtractMarkdownMetadataBlocks(c.compileState.compiledPromptMarkdown[0])
 	require.Len(t, blocks, 1)
 	require.Contains(t, blocks[0].Source, "__GH_AW_")
 	digest := sha256.Sum256([]byte(blocks[0].Source))
@@ -512,9 +519,9 @@ func TestCompilerMarkdownMetadataScopesWorkflowConfiguration(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(workflows, "unrelated.md"), []byte("---\nmodel: unrelated\n---\n"+strings.ReplaceAll(body, "small", "unrelated")), 0o644))
 	imported := "---\nmodels:\n  local: [openai/model]\nsteps:\n  - run: " + strings.Repeat("irrelevant ", 3000) + "\n---\n"
 	c := &Compiler{markdownPath: filepath.Join(workflows, "main.md")}
+	c.compileState.compiledPromptMarkdown = []string{"{{#runtime-import .github/workflows/main.md}}"}
 	data := &WorkflowData{
 		FrontmatterYAML: frontmatter, RawMarkdown: body, MainWorkflowMarkdown: body,
-		CompiledPromptMarkdown:    []string{"{{#runtime-import .github/workflows/main.md}}"},
 		ImportedMetadataDocuments: map[string]string{filepath.Join(root, ".github", "aw", "nested", "models.md"): imported},
 	}
 	result := c.collectMarkdownMetadata(data)

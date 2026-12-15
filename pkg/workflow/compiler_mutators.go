@@ -272,6 +272,8 @@ func (c *Compiler) pinServices() actionPinServices {
 	services.warnings = c.actionPinWarnings
 	services.recordGeneratedRef = c.recordGeneratedActionRef
 	services.recordResolutionFailure = c.recordActionResolutionFailure
+	services.recordDockerImages = c.recordDockerImages
+	services.safeOutputsInputEnvVars = c.compileState.safeOutputsInputEnvVars
 	services.compiledVersion = c.compiledVersionForEmission()
 	services.build = &c.compilerBuild
 	services.allowedDomains = c.cachedAllowedDomains

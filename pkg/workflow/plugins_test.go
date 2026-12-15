@@ -311,7 +311,7 @@ func TestPluginInstallationFollowsEngineInstallation(t *testing.T) {
 	}
 	var generated strings.Builder
 
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, false)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, data.CustomSteps, data.PreAgentSteps, false)
 	require.NoError(t, err)
 
 	output := generated.String()

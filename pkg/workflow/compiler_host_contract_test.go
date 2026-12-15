@@ -239,13 +239,35 @@ safe-outputs:
   staged: true
   create-issue:
     max: 1`},
+		{"gemini-steering", `on: workflow_dispatch
+engine:
+  id: gemini-experimental
+  cooldown: 0
+safe-outputs:
+  steer: true`},
+		{"durable-input", `on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        type: string
+engine:
+  id: copilot
+  durable:
+    retention-days: 7
+safe-outputs:
+  create-pull-request:
+    target-repo: example/${{ inputs.repo }}`},
 		{"invalid", `on: workflow_dispatch
 engine: copilot
 safe-outputs:
   dispatch-workflow:
     workflows: [invalid, missing]`},
 	} {
-		source := "---\n" + fixture.frontmatter + "\npermissions:\n  contents: read\n  copilot-requests: none\n---\n# Host contract\nSummarize changes.\n"
+		permissions := "\npermissions:\n  contents: read\n  copilot-requests: none\n"
+		if fixture.name == "gemini-steering" {
+			permissions += "  issues: read\n"
+		}
+		source := "---\n" + fixture.frontmatter + permissions + "---\n# Host contract\nSummarize changes.\n"
 		for _, host := range []string{"file", "string", "verification"} {
 			t.Logf("%s/%s", fixture.name, host)
 			fmt.Fprintf(&baseline, "[%s/%s]\n", fixture.name, host)
@@ -415,7 +437,7 @@ func compileContractHost(c *Compiler, host, path, source string) (string, error)
 		}
 		return c.CompileToYAML(data, path)
 	default:
-		_, output, err := c.CompileAuthorizationSnapshot(path)
+		_, output, _, err := c.CompileAuthorizationSnapshot(path)
 		return output, err
 	}
 }

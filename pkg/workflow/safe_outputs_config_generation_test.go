@@ -346,7 +346,7 @@ func TestGenerateSafeOutputsConfigCommentMemoryToolsOnly(t *testing.T) {
 	result, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	require.NotEmpty(t, result)
-	require.NotNil(t, data.SafeOutputs)
+	assert.Nil(t, data.SafeOutputs, "generating comment-memory tools must not mutate the workflow")
 
 	var parsed map[string]any
 	require.NoError(t, json.Unmarshal([]byte(result), &parsed))

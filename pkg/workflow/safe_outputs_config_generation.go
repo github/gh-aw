@@ -31,7 +31,9 @@ func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJob
 			safeOutputsConfigLog.Print("No safe outputs configuration found, returning empty config")
 			return "", nil
 		}
-		data.SafeOutputs = &SafeOutputsConfig{}
+		copied := *data
+		copied.SafeOutputs = &SafeOutputsConfig{}
+		data = &copied
 	}
 	safeOutputsConfigLog.Print("Generating safe outputs configuration for workflow")
 

@@ -68,7 +68,7 @@ func (c *Compiler) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowD
 	}
 	c.generateDescriptiveHeader(yaml, data, shouldIncludeLockFileLogo(repoConfig, c.noLogo))
 	generateSourceHeader(yaml, data)
-	generateConfigHeader(yaml, data, secrets, actions)
+	generateConfigHeader(yaml, data, secrets, actions, c.compileState.dockerImages)
 	generateApprovalHeader(yaml, data)
 	return nil
 }
@@ -118,7 +118,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	// Embed the gh-aw-manifest immediately after gh-aw-metadata for easy machine parsing.
 	// The manifest records safe-update inventory and normalized webhook declarations
 	// for CAO discovery without interpreting generated workflow steps.
-	manifest := NewGHAWManifest(secrets, actions, c.allActionResolutionFailures(data), data.DockerImagePins, data.Redirect, data.Slices.Skills.Specs(), data.Slices.Plugins.Strings(), data.Triggers.hasPullRequest, data.Triggers.hasPullRequestTarget)
+	manifest := NewGHAWManifest(secrets, actions, c.allActionResolutionFailures(data), c.compileState.dockerImagePins, data.Redirect, data.Slices.Skills.Specs(), data.Slices.Plugins.Strings(), data.Triggers.hasPullRequest, data.Triggers.hasPullRequestTarget)
 	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(c.compileState.dynamicSecretReferences)
 	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
 	metadata := c.compileState.compiledMarkdownMetadata
@@ -244,7 +244,7 @@ func generateSourceHeader(yaml *strings.Builder, data *WorkflowData) {
 	}
 }
 
-func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, actions []string) {
+func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, actions, dockerImages []string) {
 	// Add frontmatter-declared env vars with source attribution.
 	// Note: programmatically injected env vars (e.g. OTEL_* from OTLP config) are not listed here.
 	if len(data.EnvSources) > 0 {
@@ -276,10 +276,10 @@ func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, ac
 	}
 
 	// Add list of container images used in the workflow
-	if len(data.DockerImages) > 0 {
+	if len(dockerImages) > 0 {
 		yaml.WriteString("#\n")
 		yaml.WriteString("# Container images used:\n")
-		for _, img := range data.DockerImages {
+		for _, img := range dockerImages {
 			fmt.Fprintf(yaml, "#   - %s\n", img) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
 	}

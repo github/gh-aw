@@ -25,6 +25,17 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 	return collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
 }
 
+func collectDockerImagesWithInventory(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) ([]string, []GHAWManifestContainer) {
+	var collectedImages []string
+	var collectedPins []GHAWManifestContainer
+	pins.recordDockerImages = func(images []string, imagePins []GHAWManifestContainer) {
+		collectedImages = mergeDockerImages(collectedImages, images)
+		collectedPins = mergeDockerImagePins(collectedPins, imagePins)
+	}
+	collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
+	return collectedImages, collectedPins
+}
+
 func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inventory *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
 	var images []string
 	imageSet := make(map[string]struct{}) // Use a set to avoid duplicates
@@ -213,11 +224,10 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 		imagePins = mergeDockerImagePins(imagePins, []GHAWManifestContainer{{Image: image, PinnedImage: pinned}})
 	}
 
-	// Store pinned image refs and full pin info in WorkflowData so they can be
-	// included in the compiled lock file header and gh-aw-manifest for auditability.
-	if inventory != nil {
-		inventory.DockerImages = mergeDockerImages(inventory.DockerImages, pinnedImages)
-		inventory.DockerImagePins = mergeDockerImagePins(inventory.DockerImagePins, imagePins)
+	// Record pinned image refs and full pin info on the compile phase owner so they
+	// can be included in the compiled lock file header and gh-aw-manifest for auditability.
+	if pins.recordDockerImages != nil {
+		pins.recordDockerImages(pinnedImages, imagePins)
 	}
 
 	return pinnedImages

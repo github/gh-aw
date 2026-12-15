@@ -114,9 +114,9 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 			"DryRun", "TrialMode", "TrialLogicalRepo",
 		},
 		"run": {
-			"GeneratedPreSteps", "engineDefinition", "SafeOutputsInputEnvVars",
+			"engineDefinition",
 		},
-		"result": {"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures"},
+		"result": {"parseActionResolutionFailures"},
 	}
 
 	var fields []string

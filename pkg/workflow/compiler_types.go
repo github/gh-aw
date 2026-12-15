@@ -156,15 +156,23 @@ type CompileResult struct {
 type compileState struct {
 	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
 	forceStrict               *bool                           // CLI or repo override from the public compile entry point
+	hashesReady               bool                            // true when source fingerprints were computed before rendering
+	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
+	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
 	durableExecutionPlan      *DurableExecutionPlan           // durable execution plan for the current compile's agent job
+	installedEngineVersion    string                          // version selected during agent installation, if any
 	deferredPromptExpressions []*ExpressionMapping            // prompt values resolved after activation in the agent job
 	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
 	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
 	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
-	compiledVersion           string                          // emitted compiler version (GetCompiledVersionForEmission(c.version))
-	runtimeRequirements       []RuntimeRequirement            // cached runtime requirements detected for the current compile
+	dockerImages              []string                        // container images collected during compile (pinned refs when pins are cached)
+	dockerImagePins           []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
+	safeOutputsInputEnvVars   map[string]string               // sanitized GH_AW_INPUT_* forwarding allowlist for gateway, MCP renderers, engine runs, and sample replay
+	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
+	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))
+	runtimeRequirements       []RuntimeRequirement
 	runtimeRequirementsReady  bool
 	allowedDomainsReady       bool
 	allowedDomains            string // Agent policy only, never sanitization-only domains.

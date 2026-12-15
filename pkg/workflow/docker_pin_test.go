@@ -145,9 +145,10 @@ func TestApplyContainerPins_DefaultFirewallVersion(t *testing.T) {
 	}
 }
 
-// TestCollectDockerImages_StoresInWorkflowData verifies that collectDockerImages
-// populates workflowData.DockerImages and DockerImagePins with the collected image refs.
-func TestCollectDockerImages_StoresInWorkflowData(t *testing.T) {
+// TestCollectDockerImages_RecordsInventoryWithoutMutatingWorkflowData verifies
+// that collectDockerImagesWithInventory returns collected image refs and pins
+// without writing them back onto WorkflowData.
+func TestCollectDockerImages_RecordsInventoryWithoutMutatingWorkflowData(t *testing.T) {
 	workflowData := &WorkflowData{
 		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			MCP: &sandbox.MCPConfig{
@@ -158,15 +159,11 @@ func TestCollectDockerImages_StoresInWorkflowData(t *testing.T) {
 
 	tools := map[string]any{}
 
-	images := collectDockerImages(tools, workflowData, ActionModeRelease)
+	images, imagePins := collectDockerImagesWithInventory(tools, workflowData, ActionModeRelease, actionPinServices{})
 
-	// DockerImages on workflowData should now be populated (MCP gateway from sandbox config).
-	require.NotEmpty(t, workflowData.DockerImages, "DockerImages should be populated after collectDockerImages")
-	assert.Equal(t, images, workflowData.DockerImages, "DockerImages should match the returned slice")
-
-	// DockerImagePins should also be populated with matching Image fields.
-	require.NotEmpty(t, workflowData.DockerImagePins, "DockerImagePins should be populated")
-	assert.Len(t, workflowData.DockerImagePins, len(workflowData.DockerImages), "pin count should match image count")
+	require.NotEmpty(t, images, "DockerImages should be collected")
+	require.NotEmpty(t, imagePins, "DockerImagePins should be collected")
+	assert.Len(t, imagePins, len(images), "pin count should match image count")
 }
 
 func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
@@ -201,10 +198,10 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
 	workflowData := &WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: true}}}
 
-	images := collectDockerImages(map[string]any{}, workflowData, ActionModeRelease)
+	images, imagePins := collectDockerImagesWithInventory(map[string]any{}, workflowData, ActionModeRelease, actionPinServices{})
 
 	assert.Contains(t, images, isolatedLSPImage)
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{
+	assert.Contains(t, imagePins, GHAWManifestContainer{
 		Image:       "node:24-bookworm-slim",
 		PinnedImage: isolatedLSPImage,
 	})
@@ -244,7 +241,7 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 	}}}
 
 	require.NoError(t, validateSandboxAgentImages(workflowData))
-	images := collectDockerImagesWithPins(map[string]any{"agentic-workflows": map[string]any{}}, workflowData, ActionModeRelease, pins)
+	images, imagePins := collectDockerImagesWithInventory(map[string]any{"agentic-workflows": map[string]any{}}, workflowData, ActionModeRelease, pins)
 
 	assert.Contains(t, images, pinnedSquid, "sandbox.agent.images squid override should be used for pre-pull")
 	assert.Contains(t, images, pinnedAgent, "sandbox.agent.images agent override should be used for pre-pull")
@@ -253,10 +250,10 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 	assert.NotContains(t, images, mappedSquid, "project mapping must not replace an authoritative AWF manifest role")
 	assert.NotContains(t, images, constants.DefaultFirewallRegistry+"/squid:0.28.4", "default squid image should not be collected when overridden")
 	assert.NotContains(t, images, constants.DefaultFirewallRegistry+"/agent:0.28.4", "default agent image should not be collected when overridden")
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: pinnedSquid})
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: pinnedAgent})
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: pinnedAPIProxy})
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: mappedAlpine})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedSquid})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedAgent})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedAPIProxy})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: mappedAlpine})
 }
 
 func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *testing.T) {
@@ -285,12 +282,12 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 		},
 	}
 
-	images := collectDockerImagesWithPins(tools, workflowData, ActionModeRelease, pins)
+	images, imagePins := collectDockerImagesWithInventory(tools, workflowData, ActionModeRelease, pins)
 
 	assert.Contains(t, images, pinnedSquid, "AWF must predownload its authoritative manifest reference")
 	assert.Contains(t, images, mappedMCP, "the colliding non-AWF container must still use its project mapping")
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: pinnedSquid})
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{Image: mappedMCP})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedSquid})
+	assert.Contains(t, imagePins, GHAWManifestContainer{Image: mappedMCP})
 }
 
 func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
@@ -360,15 +357,15 @@ func TestCollectDockerImages_SafeOutputsAddsGhAwNodeImage(t *testing.T) {
 		},
 	}
 
-	images := collectDockerImages(map[string]any{}, workflowData, ActionModeRelease)
+	images, imagePins := collectDockerImagesWithInventory(map[string]any{}, workflowData, ActionModeRelease, actionPinServices{})
 
 	pinnedGhAwNodeImage := resolveContainerImage(constants.DefaultGhAwNodeImage, nil)
 	ghAwNodePin, ok := getEmbeddedContainerPin(constants.DefaultGhAwNodeImage)
 	require.True(t, ok, "embedded pin must exist for %s", constants.DefaultGhAwNodeImage)
 	assert.Contains(t, images, pinnedGhAwNodeImage,
 		"safe-outputs should add the gh-aw-node container image to the Docker pull list")
-	require.NotEmpty(t, workflowData.DockerImagePins, "DockerImagePins should be populated")
-	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{
+	require.NotEmpty(t, imagePins, "DockerImagePins should be collected")
+	assert.Contains(t, imagePins, GHAWManifestContainer{
 		Image:       constants.DefaultGhAwNodeImage,
 		Digest:      ghAwNodePin.Digest,
 		PinnedImage: ghAwNodePin.PinnedImage,

@@ -513,7 +513,7 @@ func (c *Compiler) generateDetectAgentErrorsStep(yaml *strings.Builder, data *Wo
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the resolved CodingAgentEngine for use in subsequent phases.
-func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, data *WorkflowData, needsGitConfig bool) (CodingAgentEngine, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps string, needsGitConfig bool) (CodingAgentEngine, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
 	// present when the repository was checked out. Skip these steps when checkout is disabled
@@ -536,20 +536,24 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		return nil, fmt.Errorf("agentic engine could not be resolved from the 'engine' field, expected a supported engine id such as 'copilot' or 'claude': %w", err)
 	}
 
-	// Ensure MCP gateway defaults are set before generating aw_info.json
-	// This is needed so that awmg_version is populated correctly
-	if HasMCPServers(data) {
-		ensureDefaultMCPGatewayConfig(data)
-	}
-
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
 	pins := c.pinServices()
-	installSteps := getEngineInstallationStepsWithPins(engine, pins.settings(data), pins)
+	installRun := pins.settings(data)
+	if HasMCPServers(data) {
+		installRun.Slices.Sandbox = resolvedMCPGatewaySandbox(data)
+	}
+	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins)
+	if installRun.EngineConfig != nil {
+		c.compileState.installedEngineVersion = installRun.EngineConfig.Version
+		data = c.withInstalledEngineVersion(data)
+	}
 	c.compileState.durableExecutionPlan = nil
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)
 	}
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
+		// The durable plan historically precedes MCP setup, so its cached execution
+		// steps do not inherit safe-output input variables. Preserve those lock bytes.
 		plan, planErr := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 		if planErr != nil {
 			return nil, planErr
@@ -641,7 +645,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 
 	// Stop DIFC proxy before starting the MCP gateway. The proxy must be stopped first
 	// to avoid double-filtering: the gateway uses the same guard policy for the agent phase.
-	c.generateStopDIFCProxyStep(yaml, data)
+	c.generateStopDIFCProxyStep(yaml, data, customSteps)
 
 	// Stop-time safety checks are now handled by a dedicated job (stop_time_check)
 	// No longer generated in the main job steps
@@ -682,7 +686,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	// overwritten by the restore step above in PR context.
 	// Running before MCP setup ensures pre-agent-steps can install/configure MCP
 	// dependencies that the gateway may reference when it starts.
-	c.generatePreAgentSteps(yaml, data)
+	writeStepsSection(yaml, preAgentSteps)
 
 	for _, step := range generateNVXRuntimeSetupSteps(data) {
 		for _, line := range step {

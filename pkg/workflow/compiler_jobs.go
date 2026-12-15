@@ -313,6 +313,7 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 	if err != nil {
 		return err
 	}
+	data = c.withInstalledEngineVersion(data)
 	if err := c.addWorkQueueScheduleJob(data); err != nil {
 		return err
 	}
