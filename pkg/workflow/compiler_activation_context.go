@@ -137,7 +137,8 @@ func cacheActivationPreStepPermissions(ctx *activationJobBuildContext) error {
 }
 
 func (c *Compiler) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuildContext, setupActionRef string) error {
-	ctx.steps = append(ctx.steps, c.generateCheckoutActionsFolder(ctx.data)...)
+	workQueueCLI := isWorkQueueEnabled(ctx.data)
+	ctx.steps = append(ctx.steps, c.generateCheckoutActionsFolderForJob(ctx.data, workQueueCLI)...)
 	activationSetupTraceID, activationSetupParentSpanID := buildActivationSetupParentSpans(ctx.preActivationJob)
 	enableArtifactClient := hasMaxDailyAICGuardrail(ctx.data)
 	artifactClientCondition := ""
@@ -154,6 +155,9 @@ func (c *Compiler) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuil
 		activationSetupParentSpanID,
 		artifactClientCondition,
 	)...)
+	if workQueueCLI {
+		ctx.steps = append(ctx.steps, c.generateWorkQueueCLIInstallSteps(ctx.data)...)
+	}
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"
 	ctx.outputs["setup-span-id"] = "${{ steps.setup.outputs.span-id }}"
 	ctx.outputs["setup-parent-span-id"] = "${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}"

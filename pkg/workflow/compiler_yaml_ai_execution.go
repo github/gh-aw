@@ -844,11 +844,12 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	if isWorkQueueEnabled(data) {
 		yaml.WriteString("      - name: Collect work queue intents\n")
 		yaml.WriteString("        if: always()\n")
-		fmt.Fprintf(yaml, "        uses: %s\n", c.getActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-		yaml.WriteString("        with:\n")
-		yaml.WriteString("          script: |\n")
-		yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/collect_work_queue_intents.cjs');\n")
-		yaml.WriteString("            main({ core });\n")
+		for _, line := range workQueueStepEnv(workQueueCLIDefaultToken, nil) {
+			yaml.WriteString(line)
+		}
+		for _, line := range workQueueStepRun("collect-intents") {
+			yaml.WriteString(line)
+		}
 	}
 
 	// Add secret redaction step BEFORE any artifact uploads

@@ -90,8 +90,9 @@ func TestWorkQueueDispatcherWorkflowPerPool(t *testing.T) {
 	for _, step := range job.Steps {
 		names = append(names, step.Name)
 	}
-	// Headers are masked before the dispatch step can log them.
-	require.Equal(t, []string{"Setup Scripts", "Mask OTLP telemetry headers", "Check OTLP telemetry configuration", "Dispatch work queue pool reports"}, names)
+	// Headers are masked before the dispatch step can log them; the gh-aw binary is
+	// installed before the dispatch step runs it.
+	require.Equal(t, []string{"Setup Scripts", "Mask OTLP telemetry headers", "Check OTLP telemetry configuration", "Install gh-aw extension", "Copy gh-aw binary for MCP Server", "Dispatch work queue pool reports"}, names)
 	setup := job.Steps[0]
 	require.Equal(t, "${{ github.job }}", setup.With["job-name"])
 	require.Equal(t, map[string]string{
@@ -101,7 +102,8 @@ func TestWorkQueueDispatcherWorkflowPerPool(t *testing.T) {
 	require.Contains(t, job.Steps[1].Run, "mask_otlp_headers.sh")
 	require.Contains(t, job.Steps[2].Run, "check_otlp_default_credentials.sh")
 	step := job.Steps[len(job.Steps)-1]
-	require.Contains(t, step.With["script"], "workqueue.cjs")
+	require.Equal(t, "\"${RUNNER_TEMP}/gh-aw/gh-aw\" work-queue step dispatch\n", step.Run)
+	require.Equal(t, "${{ github.token }}", step.Env["GH_AW_WORK_QUEUE_TOKEN"])
 	require.Equal(t, "wq-reports", step.Env["GH_AW_WORKFLOW_ID"])
 	require.Equal(t, `{"version":6}`, step.Env["GH_AW_WORK_QUEUE_POLICY"])
 	require.JSONEq(t, `{"pool":"reports","parallel":2,"retry":4,"frequency":"every 5m"}`, step.Env["GH_AW_WORK_QUEUE_DISPATCHER"])
@@ -214,7 +216,7 @@ func TestWorkQueueDispatcherWorkflowNotInMaintenance(t *testing.T) {
 	}))
 	content, err := os.ReadFile(filepath.Join(directory, "agentics-maintenance.yml"))
 	require.NoError(t, err)
-	require.NotContains(t, string(content), "workqueue.cjs")
+	require.NotContains(t, string(content), "work-queue step dispatch")
 	require.NotContains(t, string(content), "github.event.schedule")
 	require.NoFileExists(t, filepath.Join(directory, "wq-reports.yml"), "maintenance does not generate dispatcher workflows")
 }

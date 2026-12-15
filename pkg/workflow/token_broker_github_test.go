@@ -138,7 +138,7 @@ func TestTokenBrokerWorkQueueActivationSnapshot(t *testing.T) {
 			require.Greater(t, exchange, setup)
 			require.Greater(t, snapshot, exchange)
 			require.Greater(t, cleanup, snapshot)
-			require.Equal(t, "${{ steps.work-queue-activation-broker-token.outputs.token }}", job.Steps[snapshot].With["github-token"])
+			require.Equal(t, "${{ steps.work-queue-activation-broker-token.outputs.token }}", job.Steps[snapshot].Env["GH_AW_WORK_QUEUE_TOKEN"])
 		})
 	}
 }

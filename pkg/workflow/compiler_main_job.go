@@ -33,10 +33,16 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.GetActionMode().IsScript())
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		// A queue agent job installs the CLI right here unless dev mode builds it from the
+		// default workspace checkout (generateAppTokenAndDefaultCheckoutSteps).
+		workQueueCLI := isWorkQueueEnabled(data) && !c.agentBuildsWorkQueueCLIFromWorkspace(data)
+		steps = append(steps, c.generateCheckoutActionsFolderForJob(data, workQueueCLI)...)
 		agentTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		agentParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
 		steps = append(steps, c.generateSetupStepForJob("agent", data, setupActionRef, SetupActionDestination, false, agentTraceID, agentParentSpanID, "")...)
+		if workQueueCLI {
+			steps = append(steps, c.generateAgentWorkQueueCLIInstallSteps(data)...)
+		}
 	}
 	// Set runtime paths that depend on RUNNER_TEMP via $GITHUB_ENV.
 	// These cannot be set in job-level env: because the runner context is not

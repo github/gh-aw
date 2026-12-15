@@ -15,6 +15,9 @@ import (
 
 const conclusionWorkQueueActivationArtifactDir = "${{ runner.temp }}/gh-aw-activation"
 
+// conclusionWorkQueueActivationArtifactDirShell is conclusionWorkQueueActivationArtifactDir in shell form.
+const conclusionWorkQueueActivationArtifactDirShell = "${RUNNER_TEMP}/gh-aw-activation"
+
 func buildDetectionNoVerdictCondition() ConditionNode {
 	job := "needs." + string(constants.DetectionJobName)
 	reason := BuildPropertyAccess(job + ".outputs.detection_reason")
@@ -58,13 +61,17 @@ func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		workQueueCLI := isWorkQueueEnabled(data)
+		steps = append(steps, c.generateCheckoutActionsFolderForJob(data, workQueueCLI)...)
 
 		// Notify comment job doesn't need project support
 		// Conclusion/notify job depends on activation, reuse its trace ID
 		notifyTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		notifyParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
 		steps = append(steps, c.generateSetupStepForJob("conclusion", data, setupActionRef, SetupActionDestination, false, notifyTraceID, notifyParentSpanID, "")...)
+		if workQueueCLI {
+			steps = append(steps, c.generateWorkQueueCLIInstallSteps(data)...)
+		}
 	}
 
 	if usesTokenBrokerSafeOutputs(data) {
@@ -187,14 +194,10 @@ func (c *Compiler) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []str
 		"      - name: Summarize work queue activity\n",
 		"        if: always()\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
+		"        env:\n",
+		"          GH_AW_WORK_QUEUE_TOKEN: "+workQueueCLIDefaultToken+"\n",
 	)
-	return append(steps,
-		"        with:\n",
-		"          script: |\n",
-		"            const { main } = require('${{ runner.temp }}/gh-aw/actions/work_queue_summary.cjs');\n",
-		fmt.Sprintf("            await main({ core, githubClient: github, context, snapshotPath: '%s' });\n", path.Join(conclusionWorkQueueActivationArtifactDir, "work-queue.snapshot.json")),
-	)
+	return append(steps, workQueueStepRun("summary", "--snapshot", `"`+path.Join(conclusionWorkQueueActivationArtifactDirShell, "work-queue.snapshot.json")+`"`)...)
 }
 
 // serializeConclusionMessagesJSON serializes safe-output messages once for reuse.
