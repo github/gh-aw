@@ -342,13 +342,10 @@ func TestKnownEngineImportWithCompilerRef(t *testing.T) {
 
 	originalAPIBaseURL := knownEngineImportsAPIBaseURL
 	originalHTTPClient := knownEngineImportsHTTPClient
-	originalVersion := GetVersion()
 	t.Cleanup(func() {
 		knownEngineImportsAPIBaseURL = originalAPIBaseURL
 		knownEngineImportsHTTPClient = originalHTTPClient
-		SetVersion(originalVersion)
 	})
-	SetVersion(knownEngineImportTestRef)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/repos/owner/repo" {

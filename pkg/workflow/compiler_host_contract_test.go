@@ -42,11 +42,15 @@ func TestCompilerHostServices(t *testing.T) {
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	defer SetIsRelease(IsRelease())
 	SetIsRelease(true)
-	catalog := NewEngineCatalog(NewEngineRegistry())
-	catalog.Register(&EngineDefinition{ID: "host-engine", RuntimeID: "copilot"})
+	registry := NewEngineRegistry()
+	engine := newConfigRenderingEngine(nil)
+	require.NoError(t, registry.Register(engine))
+	catalog := NewEngineCatalog(registry)
+	catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: engine.GetID()})
 	first := NewCompiler(WithVersion("v1.2.3"), WithDefaultGHHost("ghe.example.com"), WithEngineCatalog(catalog))
 	second := NewCompiler(WithVersion("v4.5.6"), WithDefaultGHHost("github.com"), WithEngineCatalog(catalog))
-	catalog.Register(&EngineDefinition{ID: "host-engine", RuntimeID: "claude"})
+	catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: "claude"})
+	require.NoError(t, registry.Register(newConfigRenderingEngine(nil)))
 	SetIsRelease(false)
 
 	type result struct {
@@ -79,9 +83,11 @@ func TestCompilerHostServices(t *testing.T) {
 		require.Equal(t, tc.host != "github.com", tc.c.pinServices().pinContext(&WorkflowData{}).SkipHardcodedFallback)
 		cmd := ExecGHContext(tc.c.requestContext(), "auth", "status")
 		require.Equal(t, tc.host != "github.com", strings.Contains(strings.Join(cmd.Environ(), "\n"), "GH_HOST=ghe.example.com"))
-		parsed, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: host-engine\n---\nRun.\n", "custom.md")
+		parsed, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: config-renderer\n---\nRun.\n", "custom.md")
 		require.NoError(t, err)
-		require.Equal(t, "copilot", parsed.engineCatalog.Get("host-engine").RuntimeID)
+		target, err := parsed.engineCatalog.Resolve(engine.GetID(), parsed.EngineConfig)
+		require.NoError(t, err)
+		require.Same(t, engine, target.Runtime)
 	}
 }
 
