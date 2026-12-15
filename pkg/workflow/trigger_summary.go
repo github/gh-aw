@@ -1,10 +1,30 @@
 package workflow
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+)
 
 // TriggerSummary keeps authored policy facts separate from the effective events
 // and YAML, which can change during command, webhook and dry-run lowering.
 type TriggerSummary struct {
+	SkipConditions        skipconditions.Config
+	ActivationFeedback    activationfeedback.Config
+	ActivationChecks      activationchecks.Config // Also owns check-for-updates.
+	ActivationCredentials activationcredentials.Config
+	ActivationHooks       activationhooks.Config
+	RunGating             rungating.Resolved
+	TriggerAccess         triggeraccess.Config // Also owns user-rate-limit.
+	Commands              commands.Config
+
 	YAML                  string
 	Names                 []string
 	dispatchInputs        map[string]triggerInput // authored inputs for command and reserved-name validation

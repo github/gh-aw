@@ -378,7 +378,7 @@ Diagnose issue.
 		compiler := NewFileCompiler(CompilerOptions{NoEmit: true, DryRun: true})
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
-		data.Env = ""
+		data.Env.YAML = ""
 		compiler.resetForCompile(data, path)
 		defer compiler.finishRun(compiler.engineCatalog)
 		require.NoError(t, compiler.validateWorkflowData(data, path))
@@ -480,7 +480,7 @@ Test failure immutability.
 
 	t.Run("direct generateYAML hash failure leaves WorkflowData unchanged", func(t *testing.T) {
 		compiler := NewCompiler(WithVersion("1.0.0"))
-		data := &WorkflowData{Name: "missing-source"}
+		data := &WorkflowData{DisplayName: "missing-source"}
 		before := snapshotWorkflowData(data)
 		_, _, _, err := compiler.generateYAML(data, filepath.Join(t.TempDir(), "missing.md"))
 		require.Error(t, err)

@@ -64,8 +64,8 @@ Run with imported budgets.
 		MaxTurnCacheMisses: 2,
 		MaxToolDenials:     "6",
 		MaxToolCalls:       "100",
-	}, data.Slices.Budgets)
-	require.NotNil(t, data.EngineConfig)
+	}, data.Budgets)
+	require.NotNil(t, data.Engine)
 }
 
 func TestBudgetsSlice_ExpressionMaxAICreditsPreservedInSlice(t *testing.T) {
@@ -80,8 +80,8 @@ Run with expression budget.
 `, "expr-budget.md")
 	require.NoError(t, err)
 
-	assert.Equal(t, budgets.CreditLimit{Expression: "${{ inputs.budget }}"}, data.Slices.Budgets.MaxAICredits)
-	require.NotNil(t, data.EngineConfig)
+	assert.Equal(t, budgets.CreditLimit{Expression: "${{ inputs.budget }}"}, data.Budgets.MaxAICredits)
+	require.NotNil(t, data.Engine)
 }
 
 func TestBudgetsSlice_ImportedZeroPreservesDefaults(t *testing.T) {
@@ -113,9 +113,9 @@ Run with budget defaults.
 
 	data, err := NewCompiler().ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Empty(t, data.Slices.Budgets.MaxTurns)
-	assert.Empty(t, data.Slices.Budgets.MaxToolDenials)
-	assert.Equal(t, "100", data.Slices.Budgets.MaxToolCalls)
+	assert.Empty(t, data.Budgets.MaxTurns)
+	assert.Empty(t, data.Budgets.MaxToolDenials)
+	assert.Equal(t, "100", data.Budgets.MaxToolCalls)
 }
 
 func TestBudgetsSlice_InvalidMainMaxAICreditsFailsWithLocation(t *testing.T) {
@@ -163,8 +163,8 @@ Run with relaxed import.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Equal(t, "10", data.Slices.Budgets.MaxTurns)
-	assert.Equal(t, int64(20000), data.Slices.Budgets.MaxAICredits.Numeric)
+	assert.Equal(t, "10", data.Budgets.MaxTurns)
+	assert.Equal(t, int64(20000), data.Budgets.MaxAICredits.Numeric)
 }
 
 func TestBudgetsSlice_DryRunPreservesImportedCreditExpression(t *testing.T) {
@@ -240,11 +240,9 @@ func TestBudgetsSlice_AwInfoReadsSlice(t *testing.T) {
 				budgetCfg, _ = budgetCfg.DryRun(budgets.DailyCreditFallback{})
 			}
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Budgets: budgetCfg,
-					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-				},
+				Engine:  &EngineConfig{ID: "copilot"},
+				Budgets: budgetCfg,
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			}
 			encoded, budget := buildAwInfoModelConfigWithCache(data, nil)
 			assert.Equal(t, tt.wantBudget, budget)

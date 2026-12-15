@@ -305,9 +305,9 @@ cross-feature checks need an adapter.
   file when a slice has no YAML rendering or cross-feature logic. Avoid
   deprecated alias re-exports unless external packages import them, and share
   one pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`).
-- **Storage and resolve phases**: Add one exported field to `FeatureSlices` in
-  `pkg/workflow/feature_slices.go` (separated by blank lines to avoid `gofmt`
-  rebase conflicts) and one plain sequential resolve call in the appropriate
+- **Storage and resolve phases**: Add one field on `WorkflowData` by authored
+  path (root, `Triggers` for `on.*`, `Tools` for `tools.*`), update the ownership
+  manifest and add one plain sequential resolve call in the appropriate
   phase function (`resolveSettingsFeatures` before environment merging, or a
   later fact-dependent phase when triggers or commands are needed), passing
   cross-feature facts as plain parameters.

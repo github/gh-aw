@@ -95,9 +95,9 @@ func TestGHAWDetectionFeatureDefaultsToEnabled(t *testing.T) {
 	}
 
 	if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, &WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			string(constants.GHAWDetectionFeatureFlag): false,
-		}}},
+		}},
 	}) {
 		t.Fatal("deprecated gh-aw-detection: false must still use bundled detection")
 	}
@@ -189,11 +189,11 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			var workflowData *WorkflowData
 			if tt.frontmatter != nil {
 				workflowData = &WorkflowData{
-					Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.frontmatter}},
-					EngineConfig: &EngineConfig{ID: tt.workflowAI},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: tt.frontmatter},
+					Engine:         &EngineConfig{ID: tt.workflowAI},
 				}
 				if tt.engineID != "" {
-					workflowData.EngineConfig = &EngineConfig{
+					workflowData.Engine = &EngineConfig{
 						ID: tt.engineID,
 					}
 				}
@@ -224,12 +224,12 @@ func TestIsFeatureEnabledWithDataNilWorkflow(t *testing.T) {
 func TestMergedFeaturesAreUsedByIsFeatureEnabled(t *testing.T) {
 	// Create workflow data with merged features (simulating the result of merging imports)
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			"imported-feature":  true,
 			"another-feature":   false,
 			"string-feature":    "enabled",
 			"top-level-feature": true,
-		}}},
+		}},
 	}
 
 	// Test that imported features are accessible via isFeatureEnabled
@@ -283,10 +283,10 @@ func TestMergedFeaturesTopLevelPrecedence(t *testing.T) {
 
 	// Simulate a workflow where top-level feature overrides an imported one
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			"override-feature": false, // Top-level value (overriding import that had true)
 			"import-only":      true,  // Only from import
-		}}},
+		}},
 	}
 
 	// Verify that the overridden value is what isFeatureEnabled sees
@@ -329,7 +329,7 @@ func TestInlineAgentsFeatureAlwaysEnabled(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}}}
+			workflowData := &WorkflowData{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}}
 			result := isFeatureEnabled("inline-agents", workflowData)
 			if !result {
 				t.Errorf("isFeatureEnabled(%q, %+v) = %v, want true", "inline-agents", tt.features, result)

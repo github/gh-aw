@@ -104,8 +104,8 @@ func subAgentModelPolicyWarnings(data *WorkflowData, allowed, blocked []string) 
 
 func subAgentModelAllowedByPolicy(request string, data *WorkflowData, allowed, blocked []string) bool {
 	namespace := copilotRoutingNamespace
-	if data != nil && data.EngineConfig != nil {
-		namespace = modelRoutingNamespace(data, data.EngineConfig.ID)
+	if data != nil && data.Engine != nil {
+		namespace = modelRoutingNamespace(data, data.Engine.ID)
 	}
 	for _, pattern := range expandSubagentModelPatterns(request, data, namespace) {
 		if len(allowed) > 0 && strings.ContainsAny(pattern, "*[") {
@@ -197,7 +197,7 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *ActionCache
 		warnings = append(warnings, warning)
 	}
 	allowed, blocked := resolveModelPolicyForAWFConfig(data)
-	if groups, err := resolveModelRoutingCandidateGroups(data, data.EngineConfig.ID); err == nil && len(groups) > 0 {
+	if groups, err := resolveModelRoutingCandidateGroups(data, data.Engine.ID); err == nil && len(groups) > 0 {
 		_, excluded, err := intersectModelRoutingPolicy(groups, allowed, blocked, !apiProxySupportsRoutingCandidateModelsWithCache(data, cache))
 		if err == nil && len(excluded) > 0 {
 			warnings = append(warnings, "engine.model-routing.allowed-models entries excluded by models.allowed or models.blocked will not be selected: "+strings.Join(excluded, ", "))
@@ -206,7 +206,7 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *ActionCache
 	if len(data.SubAgentModels) == 0 {
 		return warnings
 	}
-	namespace := modelRoutingNamespace(data, data.EngineConfig.ID)
+	namespace := modelRoutingNamespace(data, data.Engine.ID)
 	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
 	for _, agent := range data.SubAgentModels {
 		if isReservedRouterModelName(agent.Model) {
@@ -216,8 +216,8 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *ActionCache
 			continue
 		}
 		for _, model := range expandSubagentModelPatterns(agent.Model, data, namespace) {
-			if !modelRoutingEngineSupportsModel(data.EngineConfig.ID, model) {
-				warnings = append(warnings, fmt.Sprintf("sub-agent %q model %q may be incompatible with the %s engine's model-routing API", agent.Name, agent.Model, data.EngineConfig.ID))
+			if !modelRoutingEngineSupportsModel(data.Engine.ID, model) {
+				warnings = append(warnings, fmt.Sprintf("sub-agent %q model %q may be incompatible with the %s engine's model-routing API", agent.Name, agent.Model, data.Engine.ID))
 				break
 			}
 		}
@@ -242,19 +242,19 @@ func modelRoutingOverrideWarning(data *WorkflowData) string {
 	if data.Model != "" && !isModelRoutingDynamic(data) {
 		warnings = append(warnings, "model")
 	}
-	if data.EngineConfig != nil {
-		for key := range data.EngineConfig.Env {
+	if data.Engine != nil {
+		for key := range data.Engine.Env {
 			if isModelRoutingOverrideEnvKey(key) {
 				warnings = append(warnings, "engine.env."+key)
 			}
 		}
-		if builtinEnginePolicies[data.EngineConfig.ID].routing.modelConfig && data.EngineConfig.Config != "" {
+		if builtinEnginePolicies[data.Engine.ID].routing.modelConfig && data.Engine.Config != "" {
 			var config struct {
 				Settings struct {
 					DefaultThinkingLevel string `json:"defaultThinkingLevel"`
 				} `json:"settings"`
 			}
-			if decodeModelRoutingJSONDocument(data.EngineConfig.Config, &config) == nil && config.Settings.DefaultThinkingLevel != "" {
+			if decodeModelRoutingJSONDocument(data.Engine.Config, &config) == nil && config.Settings.DefaultThinkingLevel != "" {
 				warnings = append(warnings, "engine.config.settings.defaultThinkingLevel")
 			}
 		}

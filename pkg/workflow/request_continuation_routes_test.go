@@ -83,16 +83,19 @@ func TestRequestContinuationRouteRoles(t *testing.T) {
 	} {
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": entry.route})}}
 		if entry.worker {
-			data.Slices.WorkQueue = worker
+			data.Tools = &ToolsConfig{WorkQueue: worker}
 		} else if entry.wq {
-			data.Slices.WorkQueue = dispatcher
+			data.Tools = &ToolsConfig{WorkQueue: dispatcher}
 		}
 		err := c.validateRequestContinuationRoute(data, "/repo/.github/workflows/source.md")
 		require.ErrorContains(t, err, entry.message)
 		require.ErrorContains(t, err, "safe-outputs.request-continuation.route")
 	}
 	for _, route := range []string{"workqueue", "issue"} {
-		data := &WorkflowData{Slices: FeatureSlices{WorkQueue: worker}, SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": route}})}}
+		data := &WorkflowData{
+			Tools:       &ToolsConfig{WorkQueue: worker},
+			SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": route}})},
+		}
 		require.NoError(t, c.validateRequestContinuationRoute(data, "/repo/.github/workflows/worker.md"))
 	}
 	authorized := &SafeOutputsConfig{RequestContinuation: &RequestContinuationConfig{Route: "dispatch", BaseSafeOutputConfig: BaseSafeOutputConfig{Authorization: &SafeOutputAuthorization{}}}}

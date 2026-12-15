@@ -222,7 +222,8 @@ func TestGeneratePromptRemovesXMLComments(t *testing.T) {
 
 	// Author sources are loaded separately; create_prompt.cjs removes their comments at runtime.
 	data := &WorkflowData{
-		MarkdownContent: `# Workflow Title
+		Prompt: PromptConfig{
+			MarkdownContent: `# Workflow Title
 
 This is some content.
 <!-- This comment should be removed from the prompt -->
@@ -233,8 +234,8 @@ that spans multiple lines
 should also be removed -->
 
 Final content.`,
-		ImportedFiles: []string{},
-		ImportInputs:  nil,
+		},
+		Document: WorkflowDocument{ImportedFiles: []string{}, ImportInputs: nil},
 	}
 
 	var yaml strings.Builder

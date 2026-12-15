@@ -33,7 +33,7 @@ func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
 		{EnvVar: "GH_AW_NEEDS_RELEASE_OUTPUTS_ID", Content: deferred, IsLiteral: true},
 	}
 	data := &WorkflowData{
-		MarkdownContent: "Context: ${GH_AW_EXPR_CONTEXT}",
+		Prompt: PromptConfig{MarkdownContent: "Context: ${GH_AW_EXPR_CONTEXT}"},
 	}
 	var generated strings.Builder
 	compiler := NewCompiler()

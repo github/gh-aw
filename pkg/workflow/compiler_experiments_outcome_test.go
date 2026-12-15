@@ -143,7 +143,7 @@ func TestParseWorkflowExperimentOutcomes(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			cfg := data.Slices.Experiments.Experiments["quality"]
+			cfg := data.Experiments.Experiments["quality"]
 			require.NotNil(t, cfg)
 			if strings.Contains(tt.fields, "metric: adoption:accepted") {
 				assert.Equal(t, "adoption:accepted", cfg.Metric)

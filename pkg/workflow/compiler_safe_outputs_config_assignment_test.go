@@ -84,7 +84,7 @@ func TestAutoEnabledHandlers(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
@@ -169,7 +169,7 @@ func TestCreatePullRequestBaseBranch(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreatePullRequests: &CreatePullRequestsConfig{
 						BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -247,7 +247,7 @@ func TestCreatePullRequestFallbackLabels(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -302,7 +302,7 @@ func TestHandlerConfigAssignToUser(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			AssignToUser: &AssignToUserConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -384,7 +384,7 @@ func TestHandlerConfigAssignToUserWithUnassignFirst(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			AssignToUser: &AssignToUserConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -435,7 +435,7 @@ func TestHandlerConfigUnassignFromUser(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UnassignFromUser: &UnassignFromUserConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -512,7 +512,7 @@ func TestHandlerConfigAssignToUserWithBlocked(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			AssignToUser: &AssignToUserConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -564,7 +564,7 @@ func TestHandlerConfigUnassignFromUserWithBlocked(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UnassignFromUser: &UnassignFromUserConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{

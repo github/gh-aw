@@ -36,14 +36,12 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 			AllowedDomains: "github.com",
 			Run: NewMainEngineRun(&WorkflowData{
 				Model: "auto",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{
-					Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 1000}},
-					Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					},
+				Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 1000}},
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
 				},
 			}),
 		}
@@ -67,16 +65,14 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 
 	t.Run("concrete models keep explicit workflow pricing", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Model:        "gpt-5.1",
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices: FeatureSlices{
-				ModelPolicy: modelpolicy.Resolved{
-					Costs: map[string]any{"providers": map[string]any{
-						"github-copilot": map[string]any{"models": map[string]any{
-							"gpt-5.1": map[string]any{"cost": map[string]any{"input": "1.25e-06", "output": "1e-05"}},
-						}},
+			Model:  "gpt-5.1",
+			Engine: &EngineConfig{ID: "copilot"},
+			ModelPolicy: modelpolicy.Resolved{
+				Costs: map[string]any{"providers": map[string]any{
+					"github-copilot": map[string]any{"models": map[string]any{
+						"gpt-5.1": map[string]any{"cost": map[string]any{"input": "1.25e-06", "output": "1e-05"}},
 					}},
-				},
+				}},
 			},
 		}
 
@@ -85,7 +81,7 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 			AllowedDomains: "github.com",
 			Run:            NewMainEngineRun(workflowData),
 		}
-		workflowData.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+		workflowData.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err)

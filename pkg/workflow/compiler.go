@@ -102,7 +102,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 		c.workflowReads = workflowReadRecorder{}
 	}
 	c.workflowRun = c.newWorkflowRun(workflowData.engineCatalog)
-	c.stringRun = workflowData.SourceDocument != nil && workflowData.SourceDocument.Location.Virtual
+	c.stringRun = workflowData.Document.Source != nil && workflowData.Document.Source.Location.Virtual
 	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
@@ -205,7 +205,7 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 	if triggers.hasPullRequestTarget != (strings.Contains(triggers.YAML, "pull_request_target") && onSectionHasAnyTrigger(triggers.YAML, "pull_request_target")) {
 		return formatCompilerError(markdownPath, "error", "pull_request_target changed after parsing; reparse the workflow before compiling", nil)
 	}
-	if err := checkout.ValidateRuntimeEntries(workflowData.Slices.Checkout.Entries); err != nil {
+	if err := checkout.ValidateRuntimeEntries(workflowData.Checkout.Entries); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := c.validateEngineRuntimeRequirements(workflowData); err != nil {
@@ -230,7 +230,7 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
-	if err := workflowData.Slices.Runner.Validate(); err != nil {
+	if err := workflowData.Runner.Validate(); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -407,7 +407,7 @@ func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, l
 			// the source frontmatter so the error is IDE-navigable.
 			fieldLine := 1
 			if fieldName := extractSchemaErrorField(schemaErr); fieldName != "" {
-				frontmatterLines := strings.Split(strings.ReplaceAll(workflowData.FrontmatterYAML, "\r\n", "\n"), "\n") //nolint:splitlinesonnewline // Normalize CRLF while preserving source line coordinates.
+				frontmatterLines := strings.Split(strings.ReplaceAll(workflowData.Document.FrontmatterYAML, "\r\n", "\n"), "\n") //nolint:splitlinesonnewline // Normalize CRLF while preserving source line coordinates.
 				if line := findFrontmatterFieldLine(frontmatterLines, 2, fieldName); line > 0 {
 					fieldLine = line
 				}
@@ -674,7 +674,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 
 	// Direct callers can reuse WorkflowData and change RunsOn between compiles.
 	// Parsed workflows already distinguish explicit runners from defaults.
-	if workflowData.SourceDocument == nil {
+	if workflowData.Document.Source == nil {
 		workflowData.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(workflowData.RunsOn))
 	}
 
@@ -690,7 +690,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
 	if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {
-		return c.validateStrictFirewall("", nil, &workflowData.Slices.Sandbox)
+		return c.validateStrictFirewall("", nil, &workflowData.Sandbox)
 	}); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
@@ -766,7 +766,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	}
 
 	// Note: Markdown content size is now handled by splitting into multiple steps in generatePrompt
-	workflowLog.Printf("Workflow: %s, Tools: %d", workflowData.Name, len(workflowData.Tools.GetToolNames()))
+	workflowLog.Printf("Workflow: %s, Tools: %d", workflowData.DisplayName, len(workflowData.Tools.GetToolNames()))
 
 	// Note: compute-text functionality is now inlined directly in the task job
 	// instead of using a shared action file

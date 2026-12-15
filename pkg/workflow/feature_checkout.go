@@ -42,6 +42,6 @@ func (c *Compiler) resolveCheckout(
 		c.IncrementWarningCount()
 	}
 
-	workflowData.Slices.Checkout = resolved
+	workflowData.Checkout = resolved
 	return nil
 }

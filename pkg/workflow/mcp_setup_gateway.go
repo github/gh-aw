@@ -826,7 +826,7 @@ func appendMCPGatewayConditionalEnvFlags(containerCmd *strings.Builder, workflow
 	if needsRemoteGitHubTokenAlias(engine, hasGitHub, githubTool) {
 		containerCmd.WriteString(" -e GITHUB_PERSONAL_ACCESS_TOKEN")
 	}
-	if workflowData != nil && workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData != nil && workflowData.MCPScripts.Enabled() {
 		containerCmd.WriteString(" -e GH_AW_MCP_SCRIPTS_PORT")
 		containerCmd.WriteString(" -e GH_AW_MCP_SCRIPTS_API_KEY")
 	}
@@ -910,7 +910,7 @@ func buildAddedGatewayEnvVarSet(workflowData *WorkflowData, customGatewayEnvName
 	if needsRemoteGitHubTokenAlias(engine, hasGitHub, githubTool) {
 		addedEnvVars["GITHUB_PERSONAL_ACCESS_TOKEN"] = struct{}{}
 	}
-	if workflowData != nil && workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData != nil && workflowData.MCPScripts.Enabled() {
 		addedEnvVars["GH_AW_MCP_SCRIPTS_PORT"] = struct{}{}
 		addedEnvVars["GH_AW_MCP_SCRIPTS_API_KEY"] = struct{}{}
 	}

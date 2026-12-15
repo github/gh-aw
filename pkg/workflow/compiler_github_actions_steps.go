@@ -129,8 +129,8 @@ func (c *Compiler) generateDeferredPromptSubstitutionStep(yaml *strings.Builder,
 	fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFile) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	generatePlaceholderEnvironment(yaml, c.compileState.deferredPromptExpressions, "      ")
 	engineID := ""
-	if data.EngineConfig != nil {
-		engineID = data.EngineConfig.ID
+	if data.Engine != nil {
+		engineID = data.Engine.ID
 	}
 	baseDir := c.engineConfigBaseDir(engineID)
 	generatePlaceholderSubstitutionScript(yaml, c.compileState.deferredPromptExpressions, "      ",

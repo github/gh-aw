@@ -143,7 +143,7 @@ func TestCompileSBOMSameBasenameUsesOwnWorkflowData(t *testing.T) {
 		require.NoError(t, os.MkdirAll(dir, 0o755))
 		lockFile := filepath.Join(dir, "test.lock.yml")
 		require.NoError(t, os.WriteFile(lockFile, []byte("name: test\njobs: {}\n"), 0o640))
-		data := &workflow.WorkflowData{WorkflowID: "test", ImportedFiles: []string{name + ".md"}}
+		data := &workflow.WorkflowData{WorkflowID: "test", Document: workflow.WorkflowDocument{ImportedFiles: []string{name + ".md"}}}
 		results = append(results, ValidationResult{Valid: true, CompiledFile: lockFile, workflowData: data})
 	}
 	require.NoError(t, finishCompileSBOM(CompileConfig{SBOM: true}, results))

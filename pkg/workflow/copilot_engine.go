@@ -137,8 +137,8 @@ func (e *CopilotEngine) GetPluginInstallationSteps(workflowData *WorkflowData) [
 
 func (e *CopilotEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	commandName := "copilot"
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		commandName = workflowData.EngineConfig.Command
+	if workflowData != nil && workflowData.Engine != nil && workflowData.Engine.Command != "" {
+		commandName = workflowData.Engine.Command
 	}
 	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{
 		Command:     commandName,
@@ -205,7 +205,7 @@ func (e *CopilotEngine) GetFirewallLogsCollectionStep(workflowData *WorkflowData
 	// This ensures session files are in /tmp/gh-aw/ where secret redaction can scan them
 	sessionCopyStep := generateCopilotSessionFileCopyStep()
 	steps = append(steps, sessionCopyStep)
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Durable != nil {
+	if workflowData.Engine != nil && workflowData.Engine.Durable != nil {
 		steps = append(steps, durableSessionStep(workflowData, "trim-copilot"))
 	}
 

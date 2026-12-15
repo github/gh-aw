@@ -18,18 +18,18 @@ type GraderJobInput struct {
 }
 
 func (c *Compiler) newGraderJobInput(data *WorkflowData) (*GraderJobInput, error) {
-	if len(data.Slices.Graders.CustomGraderIDs()) == 0 {
+	if len(data.Graders.CustomGraderIDs()) == 0 {
 		return nil, nil
 	}
 	if isWorkQueueParticipant(data) {
 		return nil, errors.New("custom graders require a published conclusion session and are not supported for work-queue participant workflows")
 	}
-	env, err := graderEnvironmentForJob(&data.Slices.Graders, true)
+	env, err := graderEnvironmentForJob(&data.Graders, true)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize custom graders: %w", err)
 	}
 	return &GraderJobInput{
-		workflowName:   data.Name,
+		workflowName:   data.DisplayName,
 		actionTag:      getActionTagFromFeatures(data),
 		setupRef:       c.resolveActionReference("./actions/setup", data),
 		artifactPrefix: artifactPrefixExprForDownstreamJob(data),

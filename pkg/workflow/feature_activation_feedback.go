@@ -19,7 +19,7 @@ func (c *Compiler) resolveActivationFeedback(
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.ActivationFeedback = resolved
+	workflowData.Triggers.ActivationFeedback = resolved
 	return nil
 }
 
@@ -27,26 +27,26 @@ func (c *Compiler) addActivationStatusCommentStep(ctx *activationJobBuildContext
 	if !ctx.hasStatusComment {
 		return nil
 	}
-	sc := ctx.data.Slices.ActivationFeedback.StatusComment
+	sc := ctx.data.Triggers.ActivationFeedback.StatusComment
 	statusCommentCondition := BuildStatusCommentCondition(
 		sc.IncludesIssues(),
 		sc.IncludesPullRequests(),
 		sc.IncludesDiscussions(),
-		ctx.data.Slices.Commands.Slash.Centralized,
+		ctx.data.Triggers.Commands.Slash.Centralized,
 	)
 	ctx.steps = append(ctx.steps, "      - name: Add comment with workflow run link\n")
 	ctx.steps = append(ctx.steps, "        id: add-comment\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        if: %s\n", RenderCondition(dailyAICQuotaStepCondition(ctx.data, statusCommentCondition))))
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)))
 	ctx.steps = append(ctx.steps, "        env:\n")
-	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", ctx.data.Name))
-	if ctx.data.FrontmatterEmoji != "" {
-		ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_WORKFLOW_EMOJI: %q\n", ctx.data.FrontmatterEmoji))
+	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", ctx.data.DisplayName))
+	if ctx.data.Emoji != "" {
+		ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_WORKFLOW_EMOJI: %q\n", ctx.data.Emoji))
 	}
 	if ctx.data.TrackerID != "" {
 		ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_TRACKER_ID: %q\n", ctx.data.TrackerID))
 	}
-	if ctx.data.Slices.ActivationFeedback.LockForAgent {
+	if ctx.data.Triggers.ActivationFeedback.LockForAgent {
 		ctx.steps = append(ctx.steps, "          GH_AW_LOCK_FOR_AGENT: \"true\"\n")
 	}
 	addActivationSafeOutputMessagesEnv(ctx)
@@ -64,7 +64,7 @@ func (c *Compiler) addActivationStatusCommentStep(ctx *activationJobBuildContext
 }
 
 func (c *Compiler) addActivationIssueLockStep(ctx *activationJobBuildContext) {
-	if !ctx.data.Slices.ActivationFeedback.LockForAgent {
+	if !ctx.data.Triggers.ActivationFeedback.LockForAgent {
 		return
 	}
 	lockCondition := BuildOr(
@@ -79,7 +79,7 @@ func (c *Compiler) addActivationIssueLockStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps, "          script: |\n")
 	ctx.steps = append(ctx.steps, generateGitHubScriptWithRequire("lock-issue.cjs"))
 	ctx.outputs["issue_locked"] = "${{ steps.lock-issue.outputs.locked }}"
-	if ctx.data.Slices.ActivationFeedback.Reaction.Active() {
+	if ctx.data.Triggers.ActivationFeedback.Reaction.Active() {
 		compilerActivationJobLog.Print("Adding lock notification to reaction message")
 	}
 }
@@ -92,9 +92,9 @@ func (c *Compiler) addActivationReactionStep(ctx *activationJobBuildContext) {
 		ctx.reactionIssues,
 		ctx.reactionPullRequests,
 		ctx.reactionDiscussions,
-		ctx.data.Slices.Commands.Slash.Centralized,
+		ctx.data.Triggers.Commands.Slash.Centralized,
 	)
-	reactionType := ctx.data.Slices.ActivationFeedback.Reaction.Type
+	reactionType := ctx.data.Triggers.ActivationFeedback.Reaction.Type
 	ctx.steps = append(ctx.steps, fmt.Sprintf("      - name: Add %s reaction for immediate feedback\n", reactionType))
 	ctx.steps = append(ctx.steps, "        id: react\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        if: %s\n", RenderCondition(dailyAICQuotaStepCondition(ctx.data, reactionCondition))))
@@ -111,7 +111,7 @@ func (c *Compiler) addActivationReactionStep(ctx *activationJobBuildContext) {
 }
 
 func reactionCleanupEnabled(data *WorkflowData) bool {
-	return data != nil && data.Slices.ActivationFeedback.Reaction.CleanupEnabled()
+	return data != nil && data.Triggers.ActivationFeedback.Reaction.CleanupEnabled()
 }
 
 func addReactionCleanupPermissions(data *WorkflowData, permissions *Permissions) {
@@ -121,7 +121,7 @@ func addReactionCleanupPermissions(data *WorkflowData, permissions *Permissions)
 }
 
 func addReactionCleanupJobPermissions(data *WorkflowData, permissions *Permissions) {
-	if reactionCleanupEnabled(data) && data.Slices.ActivationCredentials.MayUseGitHubToken() {
+	if reactionCleanupEnabled(data) && data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 		addReactionCleanupPermissions(data, permissions)
 	}
 }
@@ -139,7 +139,7 @@ func (c *Compiler) buildReactionCleanupSteps(data *WorkflowData) []string {
 		return nil
 	}
 	var steps []string
-	if app := data.Slices.ActivationCredentials.GitHubApp; app != nil {
+	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
 		permissions := NewPermissions()
 		addReactionCleanupPermissions(data, permissions)
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
@@ -155,7 +155,7 @@ func (c *Compiler) buildReactionCleanupSteps(data *WorkflowData) []string {
 		"        if: always() && needs.activation.outputs.reaction_id != ''\n",
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
-		fmt.Sprintf("          GH_AW_REACTION: %q\n", data.Slices.ActivationFeedback.Reaction.Type),
+		fmt.Sprintf("          GH_AW_REACTION: %q\n", data.Triggers.ActivationFeedback.Reaction.Type),
 		"          GH_AW_REMOVE_REACTION_ID: ${{ needs.activation.outputs.reaction_id }}\n",
 		"        with:\n",
 		fmt.Sprintf("          github-token: %s\n", c.resolveActivationToken(data)),
@@ -168,8 +168,8 @@ func resolveCentralizedEventFeedback(wd *WorkflowData, eventName string) (reacti
 	if wd == nil {
 		return "", false
 	}
-	r := wd.Slices.ActivationFeedback.Reaction
-	sc := wd.Slices.ActivationFeedback.StatusComment
+	r := wd.Triggers.ActivationFeedback.Reaction
+	sc := wd.Triggers.ActivationFeedback.StatusComment
 
 	switch eventName {
 	case "issues", "issue_comment":

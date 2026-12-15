@@ -55,10 +55,10 @@ func piToolPolicyJSON(data *EngineRun) string {
 }
 
 func (c *Compiler) validatePiEngineConfig(data *WorkflowData) error {
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.ID != string(constants.PiEngine) {
+	if data == nil || data.Engine == nil || data.Engine.ID != string(constants.PiEngine) {
 		return nil
 	}
-	config := data.EngineConfig
+	config := data.Engine
 	if isModelRoutingEnabled(data) && config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" {
 		return errors.New("engine.model-routing requires the built-in Pi CLI, SDK, or RPC driver")
 	}

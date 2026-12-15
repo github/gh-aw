@@ -19,7 +19,7 @@ func isBuiltinJobName(jobName string) bool {
 // This job depends on the activation job if it exists, and handles the main workflow logic.
 // The bulk of the construction is delegated to focused helpers in compiler_main_job_helpers.go.
 func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (*Job, error) {
-	workflowLog.Printf("Building main job for workflow: %s", data.Name)
+	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
 	if data.Cache != "" {
 		caches, err := parseCacheStepConfigs(data.Cache)

@@ -148,7 +148,7 @@ func TestDeepSeekSampleProviderExecution(t *testing.T) {
 		{"codex/gpt-5", "openai"}, {"anthropic/claude-sonnet-4-5", "anthropic"},
 	} {
 		t.Run(test.model, func(t *testing.T) {
-			data := &WorkflowData{Name: "DeepSeek", Model: test.model, EngineConfig: &EngineConfig{Version: def.Version}}
+			data := &WorkflowData{DisplayName: "DeepSeek", Model: test.model, Engine: &EngineConfig{Version: def.Version}}
 			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
@@ -890,10 +890,10 @@ func TestDeepSeekHarnessTierSelectorCompilerWiring(t *testing.T) {
 	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 
 	data := &WorkflowData{
-		Name:         "DeepSeek Tier Selector",
-		Model:        "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "deepseek-harness", Version: def.Version, ModelCatalogDisabled: true},
-		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
+		DisplayName: "DeepSeek Tier Selector",
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "deepseek-harness", Version: def.Version, ModelCatalogDisabled: true},
+		ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto},
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")

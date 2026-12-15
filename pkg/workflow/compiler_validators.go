@@ -21,7 +21,7 @@ import (
 // embedded in the workflow's markdown content. It is the first validator called in
 // validateWorkflowData and guards against unsafe GitHub Actions expressions.
 func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath string) error {
-	if envMap := parseEnvYAMLSection(workflowData.Env); len(envMap) > 0 {
+	if envMap := parseEnvYAMLSection(workflowData.Env.YAML); len(envMap) > 0 {
 		if err := validateTopLevelEnvExpressions(envMap); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
@@ -32,7 +32,7 @@ func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath 
 	// In strict mode this returns an error that stops further validation.
 	// In non-strict mode it emits a warning and continues.
 	expressionData := *workflowData
-	expressionData.MarkdownContent += "\n" + workflowData.PromptMarkdown
+	expressionData.Prompt.MarkdownContent += "\n" + workflowData.Prompt.PromptMarkdown
 	if err := c.validateSecretsSerializationExpressions(&expressionData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
@@ -40,7 +40,7 @@ func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath 
 	// Validate expression safety - check that all GitHub Actions expressions are in the allowed list.
 	// In non-strict mode, ${{ toJSON(secrets) }} occurrences were already warned about above;
 	// neutralize them so the allowlist does not re-surface them as errors.
-	markdownForAllowlist := removeXMLComments(expressionData.MarkdownContent)
+	markdownForAllowlist := removeXMLComments(expressionData.Prompt.MarkdownContent)
 	if !c.workflowStrict(workflowData) {
 		markdownForAllowlist = neutralizeSecretsSerializationExpressions(markdownForAllowlist)
 	}
@@ -89,21 +89,21 @@ func runtimeImportValidationMarkdown(workflowData *WorkflowData) string {
 	}
 
 	var seed strings.Builder
-	seed.WriteString(workflowData.MarkdownContent)
-	if workflowData.PromptMarkdown != "" {
+	seed.WriteString(workflowData.Prompt.MarkdownContent)
+	if workflowData.Prompt.PromptMarkdown != "" {
 		seed.WriteByte('\n')
-		seed.WriteString(workflowData.PromptMarkdown)
+		seed.WriteString(workflowData.Prompt.PromptMarkdown)
 	}
-	if workflowData.MainWorkflowMarkdown != "" {
+	if workflowData.Prompt.MainWorkflowMarkdown != "" {
 		seed.WriteByte('\n')
-		seed.WriteString(workflowData.MainWorkflowMarkdown)
+		seed.WriteString(workflowData.Prompt.MainWorkflowMarkdown)
 	}
-	for _, importPath := range workflowData.ImportPaths {
+	for _, importPath := range workflowData.Prompt.ImportPaths {
 		seed.WriteString("\n{{#runtime-import ")
 		seed.WriteString(filepath.ToSlash(importPath))
 		seed.WriteString("}}")
 	}
-	for _, entry := range workflowData.PromptImports {
+	for _, entry := range workflowData.Prompt.PromptImports {
 		if entry.ImportPath == "" {
 			continue
 		}
@@ -150,7 +150,7 @@ func warnPromptTmpPaths(content string) string {
 // validatePromptTmpPaths emits an advisory warning when the workflow markdown body
 // references /tmp/ or /tmp/gh-aw/ instead of the recommended /tmp/gh-aw/agent/ root.
 func (c *Compiler) validatePromptTmpPaths(workflowData *WorkflowData, markdownPath string) {
-	if msg := warnPromptTmpPaths(workflowData.MarkdownContent); msg != "" {
+	if msg := warnPromptTmpPaths(workflowData.Prompt.MarkdownContent); msg != "" {
 		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", msg))
 		c.IncrementWarningCount()
 	}
@@ -159,7 +159,7 @@ func (c *Compiler) validatePromptTmpPaths(workflowData *WorkflowData, markdownPa
 // validateFeatureConfig validates feature flags declared in the workflow frontmatter
 // and applies any action-mode override specified via the "action-mode" feature flag.
 func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPath string) error {
-	features := workflowData.Slices.WorkflowPolicy.Features
+	features := workflowData.WorkflowPolicy.Features
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
 		config := workflowData.SafeOutputs.ThreatDetection.EngineConfig
 		if config != nil && (config.Features != nil || config.featuresError != nil) {
@@ -212,8 +212,8 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 
 func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
 	if workflowData == nil ||
-		workflowData.EngineConfig == nil ||
-		workflowData.EngineConfig.ID != "codex" ||
+		workflowData.Engine == nil ||
+		workflowData.Engine.ID != "codex" ||
 		!codexDaybreakBlueEnabled(workflowData) ||
 		!isFirewallEnabled(workflowData) ||
 		NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderOpenAI ||
@@ -263,7 +263,7 @@ func (c *Compiler) validateToolConfiguration(workflowData *WorkflowData, markdow
 	if err := c.validateBundledDetectionEngine(runtimeData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := validateEngineCooldown(workflowData.EngineConfig); err != nil {
+	if err := validateEngineCooldown(workflowData.Engine); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	c.warnLegacyBehaviorInstallationCooldown(workflowData, markdownPath)
@@ -323,8 +323,8 @@ func (c *Compiler) warnLegacyBehaviorInstallationCooldown(workflowData *Workflow
 		return
 	}
 	definition := workflowData.engineDefinition
-	if definition == nil && workflowData.EngineConfig != nil && c.engineCatalog != nil {
-		definition = c.engineCatalog.Get(workflowData.EngineConfig.ID)
+	if definition == nil && workflowData.Engine != nil && c.engineCatalog != nil {
+		definition = c.engineCatalog.Get(workflowData.Engine.ID)
 	}
 	if definition == nil || definition.Behaviors == nil || definition.Behaviors.Installation == nil ||
 		definition.Behaviors.Installation.Cooldown == nil {
@@ -357,7 +357,9 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		{logMessage: "Validating safe-outputs samples entries against MCP tool schemas", validateFn: func() error { return validateSafeOutputsSamples(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs urls policy", validateFn: func() error { return validateSafeOutputsURLs(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs allowed-domains", validateFn: func() error { return c.validateSafeOutputsAllowedDomains(workflowData.SafeOutputs) }},
-		{logMessage: "Validating safe-outputs merge-pull-request", validateFn: func() error { return validateMergePullRequestPolicies(workflowData.SafeOutputs, workflowData.Name) }},
+		{logMessage: "Validating safe-outputs merge-pull-request", validateFn: func() error {
+			return validateMergePullRequestPolicies(workflowData.SafeOutputs, workflowData.DisplayName)
+		}},
 		{logMessage: "Validating safe-outputs add-labels permissions", validateFn: func() error { return validateAddLabelsPermissions(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs add-labels item schema and samples", validateFn: func() error { return validateAddLabelsItemSchemaAndSamples(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs remove-labels permissions", validateFn: func() error { return validateRemoveLabelsPermissions(workflowData.SafeOutputs) }},
@@ -365,9 +367,9 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		{logMessage: "Validating on.needs declarations", validateFn: func() error { return c.validateOnNeeds(workflowData) }},
 		{logMessage: "Validating safe-job needs declarations", validateFn: func() error { return validateSafeJobNeeds(workflowData) }},
 		{logMessage: "Validating safe-outputs allowed-labels glob scope", validateFn: func() error { return c.validateSafeOutputsAllowedLabelsGlobScope(workflowData.SafeOutputs) }},
-		{logMessage: "Validating network allowed domains", validateFn: func() error { return c.validateNetworkAllowedDomains(&workflowData.Slices.Network) }},
+		{logMessage: "Validating network allowed domains", validateFn: func() error { return c.validateNetworkAllowedDomains(&workflowData.Network) }},
 		{logMessage: "Validating hosted web policy", validateFn: func() error { return c.validateHostedWebPolicy(workflowData) }},
-		{logMessage: "Validating network firewall configuration", validateFn: func() error { return validateNetworkFirewallConfig(&workflowData.Slices.Network) }},
+		{logMessage: "Validating network firewall configuration", validateFn: func() error { return validateNetworkFirewallConfig(&workflowData.Network) }},
 		{logMessage: "Validating safe-outputs allow-workflows", validateFn: func() error { return validateSafeOutputsAllowWorkflows(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs approve-workflow-run authentication", validateFn: func() error { return validateSafeOutputsApproveWorkflowRun(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs create-security-advisory authentication", validateFn: func() error { return validateSafeOutputsCreateSecurityAdvisory(workflowData.SafeOutputs) }},
@@ -400,11 +402,11 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		return err
 	}
 	workflowLog.Printf("Validating cross-repo checkout paths")
-	c.deriveAndWarnCrossRepoCheckoutPaths(workflowData.Slices.Checkout.Entries, markdownPath)
+	c.deriveAndWarnCrossRepoCheckoutPaths(workflowData.Checkout.Entries, markdownPath)
 	c.warnCheckoutRefWithSteps(workflowData, markdownPath)
 	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")
-	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.Slices.Checkout.Entries)
+	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.Checkout.Entries)
 	c.warnNestedPublicationAlerts(workflowData.SafeOutputs, markdownPath)
 	for _, validation := range validations {
 		workflowLog.Printf("%s", validation.logMessage)
@@ -460,11 +462,11 @@ func (c *Compiler) validateConcurrencyConfiguration(workflowData *WorkflowData, 
 		}
 	}
 	workflowLog.Printf("Validating engine-level concurrency configuration")
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Concurrency != "" {
-		if err := validateConcurrencyQueueConfiguration(workflowData.EngineConfig.Concurrency); err != nil {
+	if workflowData.Engine != nil && workflowData.Engine.Concurrency != "" {
+		if err := validateConcurrencyQueueConfiguration(workflowData.Engine.Concurrency); err != nil {
 			return formatCompilerError(markdownPath, "error", "engine.concurrency validation failed: "+err.Error(), err)
 		}
-		groupExpr := extractConcurrencyGroupFromYAML(workflowData.EngineConfig.Concurrency)
+		groupExpr := extractConcurrencyGroupFromYAML(workflowData.Engine.Concurrency)
 		if groupExpr != "" {
 			if err := validateConcurrencyGroupExpression(groupExpr); err != nil {
 				return formatCompilerError(markdownPath, "error", "engine.concurrency validation failed: "+err.Error(), err)
@@ -539,12 +541,12 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 	}
 
 	c.emitExperimentalFeatureWarnings(workflowData)
-	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.Slices.Memory.Repo) {
+	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.effectiveTools().Memory.Repo) {
 		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", warning))
 		c.IncrementWarningCount()
 	}
 	c.emitSamplesCoverageWarnings(workflowData, markdownPath)
-	if workflowData.Slices.Commands.Slash.Enabled() && len(workflowData.Slices.TriggerAccess.Bots) > 0 {
+	if workflowData.Triggers.Commands.Slash.Enabled() && len(workflowData.Triggers.TriggerAccess.Bots) > 0 {
 		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
 			"Both slash_command and bots triggers are configured. If a bot listed in bots: "+
 				"posts a comment that starts with the slash command text (e.g., /command-name), "+
@@ -570,9 +572,9 @@ var experimentalFeatureChecks = []struct {
 }{
 	{"sandboxed-run-steps", hasSandboxedRunSteps},
 	{"copilot-dynamic-workflows", func(w *WorkflowData) bool {
-		return ResolveEngineID(w) == string(constants.CopilotEngine) && w.EngineConfig.DynamicWorkflowsEnabled()
+		return ResolveEngineID(w) == string(constants.CopilotEngine) && w.Engine.DynamicWorkflowsEnabled()
 	}},
-	{"rate-limit", func(w *WorkflowData) bool { return w.Slices.TriggerAccess.RateLimit != nil }},
+	{"rate-limit", func(w *WorkflowData) bool { return w.Triggers.TriggerAccess.RateLimit != nil }},
 	{"skip-if-decision", func(w *WorkflowData) bool { return isSkipIfDecisionEnabled(w.engineSettings()) }},
 	{"token-broker", func(w *WorkflowData) bool { return isTokenBrokerEnabled(w.engineSettings()) }},
 	{"databricks-oidc", func(w *WorkflowData) bool {
@@ -582,15 +584,15 @@ var experimentalFeatureChecks = []struct {
 		if w.SafeOutputs == nil || w.SafeOutputs.ThreatDetection == nil || w.SafeOutputs.ThreatDetection.EngineDisabled {
 			return false
 		}
-		return isDatabricksOIDC(&WorkflowData{EngineConfig: w.SafeOutputs.ThreatDetection.EngineConfig})
+		return isDatabricksOIDC(&WorkflowData{Engine: w.SafeOutputs.ThreatDetection.EngineConfig})
 	}},
-	{"engine-durable", func(w *WorkflowData) bool { return w.EngineConfig != nil && w.EngineConfig.Durable != nil }},
+	{"engine-durable", func(w *WorkflowData) bool { return w.Engine != nil && w.Engine.Durable != nil }},
 	{"gateway-dispatch", func(w *WorkflowData) bool { return len(w.Connectors.WebhookSubscriptions) > 0 }},
 	{"gateway-dispatch-projects-items", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "projects_v2_item") }},
 	{"gateway-dispatch-code-scanning-alert", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "code_scanning_alert") }},
 	{"gateway-dispatch-dependabot-alerts", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "dependabot_alert") }},
 	{"graders", func(w *WorkflowData) bool {
-		return w.Slices.Graders.MainConfigured && w.Slices.Graders.HasGraders()
+		return w.Graders.MainConfigured && w.Graders.HasGraders()
 	}},
 	{"merge-pull-request", func(w *WorkflowData) bool { return w.SafeOutputs != nil && w.SafeOutputs.MergePullRequest != nil }},
 	{"create-issue-artifact", func(w *WorkflowData) bool { return w.SafeOutputs != nil && w.SafeOutputs.CreateIssueArtifact != nil }},
@@ -603,9 +605,9 @@ var experimentalFeatureChecks = []struct {
 	{"enclaves", func(w *WorkflowData) bool { return hasCloudHypervisorEnclaves(w) }},
 	{"plugins", func(w *WorkflowData) bool { return isPluginsEnabled(w) }},
 	{"drive-memory", func(w *WorkflowData) bool {
-		return w.Slices.Memory.Drive != nil && len(w.Slices.Memory.Drive.Drives) > 0
+		return w.effectiveTools().Memory.Drive != nil && len(w.effectiveTools().Memory.Drive.Drives) > 0
 	}},
-	{"continual-experiments", func(w *WorkflowData) bool { return hasContinualExperiment(w.Slices.Experiments.Experiments) }},
+	{"continual-experiments", func(w *WorkflowData) bool { return hasContinualExperiment(w.Experiments.Experiments) }},
 	{"issue-intent", hasIssueIntentEnabled},
 }
 
@@ -749,10 +751,10 @@ func (c *Compiler) validateResourcesAndDispatches(workflowData *WorkflowData, ma
 // shouldWarnSparseInteractionCells reports whether the compiler should emit a
 // sparse-cell interaction warning.
 func shouldWarnSparseInteractionCells(workflowData *WorkflowData) bool {
-	if workflowData == nil || len(workflowData.Slices.Experiments.Experiments) <= 1 {
+	if workflowData == nil || len(workflowData.Experiments.Experiments) <= 1 {
 		return false
 	}
-	return hasWeightedTrafficExperiment(workflowData.Slices.Experiments.Experiments)
+	return hasWeightedTrafficExperiment(workflowData.Experiments.Experiments)
 }
 
 // hasWeightedTrafficExperiment returns true when any declared experiment config
@@ -778,10 +780,10 @@ func hasWeightedTrafficExperiment(configs map[string]*ExperimentConfig) bool {
 // Without these fields the WIF exchange cannot succeed and GEMINI_API_KEY will
 // also be absent, causing a guaranteed runtime failure that is hard to diagnose.
 func validateGCPWIFEngineAuth(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
+	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.Auth == nil {
 		return nil
 	}
-	auth := workflowData.EngineConfig.Auth
+	auth := workflowData.Engine.Auth
 	if auth.Type != "github-oidc" || auth.Provider != "gcp" {
 		return nil
 	}
@@ -1086,10 +1088,10 @@ func isFullSemanticVersion(version string) bool {
 }
 
 func validateAzureWIFEngineAuth(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
+	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.Auth == nil {
 		return nil
 	}
-	auth := workflowData.EngineConfig.Auth
+	auth := workflowData.Engine.Auth
 	if auth.Type != "github-oidc" || auth.Provider != "azure" {
 		return nil
 	}

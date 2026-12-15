@@ -36,10 +36,10 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 		t.Run(map[bool]string{false: "host imports", true: "inlined imports"}[inlined], func(t *testing.T) {
 			compiler := NewCompiler()
 			data := &WorkflowData{
-				Name:         "repository-checkout",
-				Triggers:     TriggerSummary{YAML: "on:\n  workflow_call:\n"},
-				Prompt:       PromptConfig{InlinedImports: inlined},
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				DisplayName: "repository-checkout",
+				Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},
+				Prompt:      PromptConfig{InlinedImports: inlined},
+				Engine:      &EngineConfig{ID: "copilot"},
 			}
 			activation, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
@@ -68,10 +68,10 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	data := &WorkflowData{
-		Name:         "inlined-repository-fallbacks",
-		Triggers:     TriggerSummary{YAML: "on:\n  workflow_call:\n"},
-		Prompt:       PromptConfig{InlinedImports: true},
-		EngineConfig: &EngineConfig{ID: "copilot"},
+		DisplayName: "inlined-repository-fallbacks",
+		Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},
+		Prompt:      PromptConfig{InlinedImports: true},
+		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp:        app,
 			AddComments:      &AddCommentsConfig{},

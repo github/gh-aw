@@ -46,12 +46,12 @@ func (c *Compiler) collectMarkdownMetadata(data *WorkflowData) *GHAWMarkdownMeta
 // checkout and its compiled lock headers.
 func (c *Compiler) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, workflow *GHAWMarkdownMetadata) {
 	records := map[string]GHAWMarkdownMetadataRecord{}
-	includeInlineSkillDescriptions := data.EngineConfig != nil && data.EngineConfig.ID == "pi"
+	includeInlineSkillDescriptions := data.Engine != nil && data.Engine.ID == "pi"
 	scan := func(content, documentKind string) {
 		scanMarkdownMetadata(records, content, documentKind, includeInlineSkillDescriptions)
 	}
-	scan(data.RawMarkdown, "workflow")
-	for _, content := range []string{data.MarkdownContent, data.MainWorkflowMarkdown, data.ImportedMarkdown} {
+	scan(data.Document.RawMarkdown, "workflow")
+	for _, content := range []string{data.Prompt.MarkdownContent, data.Prompt.MainWorkflowMarkdown, data.Prompt.ImportedMarkdown} {
 		scan(content, "artifact")
 	}
 	for _, content := range c.compileState.compiledPromptMarkdown {
@@ -231,13 +231,13 @@ func scanRuntimeImportMetadata(reads *workflowReadRecorder, root string, data *W
 			}
 		}
 	}
-	for _, content := range append([]string{data.RawMarkdown, data.MarkdownContent, data.MainWorkflowMarkdown, data.ImportedMarkdown}, compiledPrompts...) {
+	for _, content := range append([]string{data.Document.RawMarkdown, data.Prompt.MarkdownContent, data.Prompt.MainWorkflowMarkdown, data.Prompt.ImportedMarkdown}, compiledPrompts...) {
 		scanRuntimeImports(content)
 	}
 }
 
 func scanImportedDocumentMetadata(reads *workflowReadRecorder, root, markdownPath string, data *WorkflowData, scan func(string, string)) {
-	for file, content := range data.ImportedMetadataDocuments {
+	for file, content := range data.Document.ImportedMetadataDocuments {
 		kind := "workflow"
 		if strings.Contains(filepath.ToSlash(file), "/agents/") {
 			kind = "artifact"
@@ -246,7 +246,7 @@ func scanImportedDocumentMetadata(reads *workflowReadRecorder, root, markdownPat
 		}
 		scan(content, kind)
 	}
-	for _, imported := range append(append([]string{}, data.ImportedFiles...), data.ImportPaths...) {
+	for _, imported := range append(append([]string{}, data.Document.ImportedFiles...), data.Prompt.ImportPaths...) {
 		imported, _, _ = strings.Cut(imported, "#")
 		candidates := []string{filepath.Join(root, imported), filepath.Join(filepath.Dir(markdownPath), imported)}
 		if filepath.IsAbs(imported) {

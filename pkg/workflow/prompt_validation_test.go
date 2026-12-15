@@ -116,8 +116,8 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 				github := map[string]any{"mode": tc.mode, "min-integrity": "approved"}
 				tools := map[string]any{"github": github, "cli-proxy": tc.cliProxy}
 				data := &WorkflowData{
-					EngineConfig: &EngineConfig{ID: tc.engine},
-					Tools:        NewTools(tools),
+					Engine: &EngineConfig{ID: tc.engine},
+					Tools:  NewTools(tools),
 				}
 				if tc.capabilities != nil {
 					data.engineDefinition = &EngineDefinition{
@@ -222,9 +222,9 @@ func TestPromptToolGuidanceRequiresEnabledTools(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tools := map[string]any{"edit": true, "bash": []any{"*"}}
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: tc.engine},
-				Tools:        NewTools(tools),
-				SafeOutputs:  tc.safeOutputs,
+				Engine:      &EngineConfig{ID: tc.engine},
+				Tools:       NewTools(tools),
+				SafeOutputs: tc.safeOutputs,
 			}
 			var files []string
 			for _, section := range NewCompiler().collectPromptSections(data) {
@@ -444,7 +444,7 @@ func TestComposedPromptForNonMCPEngineStatesCLIIsOnlyTransport(t *testing.T) {
 		RuntimeID: "test-no-mcp",
 	})
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "test-no-mcp"},
+		Engine: &EngineConfig{ID: "test-no-mcp"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -494,7 +494,7 @@ func TestComposedPromptForCompilerRegisteredNonMCPEngineStatesCLIIsOnlyTransport
 		RuntimeID: "test-no-mcp",
 	})
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "custom-no-mcp"},
+		Engine: &EngineConfig{ID: "custom-no-mcp"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},

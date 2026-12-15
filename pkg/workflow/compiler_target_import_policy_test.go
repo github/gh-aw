@@ -221,7 +221,7 @@ func TestDispatchMappingSkipsSourceWithoutClaimInput(t *testing.T) {
 	require.NoError(t, os.WriteFile(target+".md", []byte("---\nimports: [owner/repo/defaults.md@0123456789abcdef0123456789abcdef01234567]\non: workflow_dispatch\n---\n"), 0o600))
 	require.NoError(t, os.WriteFile(target+".lock.yml", []byte("on:\n  workflow_dispatch:\n    inputs:\n      aw_context: {type: string}\n"), 0o600))
 	data := &WorkflowData{
-		Slices:      FeatureSlices{WorkQueue: workQueueObserverSlice()},
+		Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
 	}
 	c := NewAuthorizationVerificationCompiler(root)

@@ -133,7 +133,7 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if data == nil {
 		return nil
 	}
-	return c.validateReleaseCooldown(data.EngineConfig, data.engineDefinition, markdownPath, c.stringInput || c.stringRun)
+	return c.validateReleaseCooldown(data.Engine, data.engineDefinition, markdownPath, c.stringInput || c.stringRun)
 }
 
 func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefinition, markdownPath string, offline bool) error {

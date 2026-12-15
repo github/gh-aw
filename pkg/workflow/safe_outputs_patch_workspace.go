@@ -17,7 +17,7 @@ func injectCurrentCheckoutPatchWorkspacePath(handlerName string, handlerCfg map[
 		return
 	}
 
-	checkoutManager := NewCheckoutManager(data.Slices.Checkout.Entries)
+	checkoutManager := NewCheckoutManager(data.Checkout.Entries)
 	currentPath := normalizeCurrentCheckoutPatchPath(checkoutManager.GetCurrentCheckoutPath())
 	if currentPath == "" {
 		patchWorkspaceLog.Printf("No current checkout path resolved for handler=%s; skipping workspace patch injection", handlerName)
@@ -94,7 +94,7 @@ func injectCheckoutMapping(handlerName string, handlerCfg map[string]any, data *
 
 	// Build the checkout mapping from checkout: configs
 	mapping := make(map[string]string)
-	for _, cfg := range data.Slices.Checkout.Entries {
+	for _, cfg := range data.Checkout.Entries {
 		if cfg == nil || cfg.Repository == "" || cfg.Path == "" || cfg.Wiki {
 			continue
 		}

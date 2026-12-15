@@ -25,7 +25,7 @@ func canAttemptSelfHostedEnclaves(input engineInput) bool {
 }
 
 func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
-	if isCloudHypervisorRuntime(workflowData) && workflowData.Slices.Enclaves.Server() != nil {
+	if isCloudHypervisorRuntime(workflowData) && workflowData.Enclaves.Server() != nil {
 		return validateCloudHypervisorEnclaveVersion(getFirewallConfig(workflowData), constants.AWFEnclaveBackendMatchMinVersion)
 	}
 	if !hasCloudHypervisorEnclaves(workflowData) {
@@ -68,7 +68,7 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 	if err := validateCloudHypervisorEnclaveAWFArgs(args, primaryRuntime); err != nil {
 		return err
 	}
-	for i, enclave := range workflowData.Slices.Enclaves.Entries {
+	for i, enclave := range workflowData.Enclaves.Entries {
 		if !enclave.IsCloudHypervisor() {
 			return errors.New("enclaves cloud-hypervisor runtime cannot be mixed with Docker or default enclave runtimes; set runtime: cloud-hypervisor on every enclave entry")
 		}
@@ -126,7 +126,7 @@ const (
 
 func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *EnclaveConfig) error {
 	// Require a checked-in boolean opt-in, not an ambient GH_AW_FEATURES override.
-	if enabled, ok := data.Slices.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature].(bool); !ok || !enabled {
+	if enabled, ok := data.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature].(bool); !ok || !enabled {
 		return fmt.Errorf("set features.%s: true only for the official acceptance fixture", cloudHypervisorAgentAcceptanceFeature)
 	}
 	if data.WorkflowID != cloudHypervisorAgentAcceptanceWorkflowID ||
@@ -136,7 +136,7 @@ func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *Enclave
 	if !data.Triggers.dispatchOnly {
 		return errors.New("agent acceptance requires on: workflow_dispatch without other triggers")
 	}
-	if len(data.Slices.Enclaves.Entries) != 1 || len(enclave.Repos) != 1 {
+	if len(data.Enclaves.Entries) != 1 || len(enclave.Repos) != 1 {
 		return fmt.Errorf("agent acceptance requires exactly one agent enclave with only the static public %s repository", cloudHypervisorAgentAcceptanceRepo)
 	}
 	for _, repo := range enclave.Repos {

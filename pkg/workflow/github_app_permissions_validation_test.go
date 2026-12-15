@@ -190,9 +190,7 @@ func TestValidateGitHubAppOnlyPermissions(t *testing.T) {
 				Permissions: NewPermissionsParser(tt.permissions).ToPermissions(),
 				Tools:       tt.parsedTools,
 				SafeOutputs: tt.safeOutputs,
-				Slices: FeatureSlices{
-					ActivationCredentials: activationcredentials.Config{GitHubApp: tt.activationApp},
-				},
+				Triggers:    TriggerSummary{ActivationCredentials: activationcredentials.Config{GitHubApp: tt.activationApp}},
 			}
 
 			err := validateGitHubAppOnlyPermissions(workflowData, workflowData.Permissions)

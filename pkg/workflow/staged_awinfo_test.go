@@ -13,7 +13,7 @@ func TestGenerateCreateAwInfoWithStaged(t *testing.T) {
 
 	// Test with staged: true
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")}},
 			Staged:       templatableBoolPtr("true"),

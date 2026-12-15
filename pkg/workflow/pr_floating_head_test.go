@@ -41,7 +41,7 @@ func TestPRCheckoutFloatingHeadEnvironment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, useRequire := range []bool{false, true} {
 				var output strings.Builder
-				writePRReadyForReviewCheckoutAction(&output, &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: tc.configs}}}, useRequire)
+				writePRReadyForReviewCheckoutAction(&output, &WorkflowData{Checkout: checkout.Resolved{Entries: tc.configs}}, useRequire)
 				assert.Equal(t, tc.enabled, strings.Contains(output.String(), `GH_AW_PULL_REQUEST_FLOATING_HEAD: "true"`))
 				assert.LessOrEqual(t, strings.Count(output.String(), "GH_AW_PULL_REQUEST_FLOATING_HEAD"), 1)
 			}
@@ -53,10 +53,10 @@ func TestFloatingHeadDoesNotEnableDisabledPRCheckout(t *testing.T) {
 	disabled := false
 	data := &WorkflowData{
 		Permissions: NewPermissionsContentsRead(),
-		Slices:      FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{PullRequestFloatingHead: true, PullRequest: &disabled}}}},
+		Checkout:    checkout.Resolved{Entries: []*CheckoutConfig{{PullRequestFloatingHead: true, PullRequest: &disabled}}},
 	}
 	assert.False(t, ShouldGeneratePRCheckoutStep(data))
-	data.Slices.Checkout.Entries[0].PullRequest = nil
+	data.Checkout.Entries[0].PullRequest = nil
 	data.Triggers.hasPullRequestTarget = true
 	assert.False(t, ShouldGeneratePRCheckoutStep(data))
 }

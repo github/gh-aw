@@ -97,9 +97,9 @@ func withoutModelRouting(data *WorkflowData) *WorkflowData {
 		return data
 	}
 	copied := *data
-	engineConfig := *data.EngineConfig
+	engineConfig := *data.Engine
 	engineConfig.ModelRouting = nil
-	copied.EngineConfig = &engineConfig
+	copied.Engine = &engineConfig
 	return &copied
 }
 
@@ -148,7 +148,7 @@ func generateModelRoutingDecisionStep(data *WorkflowData) string {
 	if isModelRoutingDynamic(data) {
 		return generateDynamicModelRoutingDecisionStep(data)
 	}
-	agentVar, defaultVar, _ := modelRoutingRuntimeVariables(data.EngineConfig.ID)
+	agentVar, defaultVar, _ := modelRoutingRuntimeVariables(data.Engine.ID)
 	return fmt.Sprintf(`      - name: Resolve model routing
         id: %s
         env:
@@ -160,7 +160,7 @@ func generateModelRoutingDecisionStep(data *WorkflowData) string {
           GH_AW_MODEL_ROUTING_GOAL: %s
           GH_AW_MODEL_ROUTING_MODE: %s
         run: bash "${RUNNER_TEMP}/gh-aw/actions/resolve_model_routing.sh"
-`, modelRoutingDecisionStepID, agentVar, defaultVar, agentVar, defaultVar, agentVar, defaultVar, data.EngineConfig.ModelRouting.Goal, data.EngineConfig.ModelRouting.Mode)
+`, modelRoutingDecisionStepID, agentVar, defaultVar, agentVar, defaultVar, agentVar, defaultVar, data.Engine.ModelRouting.Goal, data.Engine.ModelRouting.Mode)
 }
 
 // declaresModelOrRoutingChoice reports whether the main workflow or its resolved
@@ -195,13 +195,13 @@ func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
 		return
 	}
 	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
-		candidate.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, implicit: true}
+		candidate.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, implicit: true}
 		return modelRoutingValidationFailure(c, candidate, nil)
 	}); reason != "" {
 		modelRoutingDefaultLog.Printf("Implicit model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
 		return
 	}
-	modelRoutingDefaultLog.Printf("Applied implicit model routing (goal=%s, mode=%s) to %s for engine %s", defaultModelRoutingGoal, defaultModelRoutingMode, filepath.Base(ctx.cleanPath), data.EngineConfig.ID)
+	modelRoutingDefaultLog.Printf("Applied implicit model routing (goal=%s, mode=%s) to %s for engine %s", defaultModelRoutingGoal, defaultModelRoutingMode, filepath.Base(ctx.cleanPath), data.Engine.ID)
 }
 
 // reportDefaultModelRouting emits the informational notice for a workflow that
@@ -219,7 +219,7 @@ func (c *Compiler) reportDefaultModelRouting(data *WorkflowData, markdownPath st
 	if c.quiet {
 		return
 	}
-	c.emitDiagnostic(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), data.EngineConfig.ID)))
+	c.emitDiagnostic(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), data.Engine.ID)))
 }
 
 // DefaultModelRoutingBatchNotice is the aggregated informational notice for
@@ -242,10 +242,10 @@ func defaultModelRoutingNotice(workflowFile, engineID string) string {
 // defaultModelRoutingIneligibility returns why the implicit default cannot be
 // applied safely, or "" when the workflow is a candidate.
 func defaultModelRoutingIneligibility(data *WorkflowData) string {
-	if config := data.EngineConfig; config != nil && config.ModelRouting == nil && !config.ModelRoutingDisabled && data.Model != "" {
+	if config := data.Engine; config != nil && config.ModelRouting == nil && !config.ModelRoutingDisabled && data.Model != "" {
 		return "a model is configured"
 	}
-	if len(data.Slices.ModelPolicy.Aliases[""]) > 0 {
+	if len(data.ModelPolicy.Aliases[""]) > 0 {
 		return "a default model alias is configured"
 	}
 	if !apiProxySupportsRoutingFallback(data) {
@@ -257,7 +257,7 @@ func defaultModelRoutingIneligibility(data *WorkflowData) string {
 // modelRoutingRuntimeIneligibility returns why routing decided at run time cannot
 // be applied safely regardless of the configured model, or "" when it can.
 func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
-	config := data.EngineConfig
+	config := data.Engine
 	switch {
 	case config == nil:
 		return "no engine configuration"
@@ -306,7 +306,7 @@ func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
 }
 
 func defaultModelRoutingExecutionIneligibility(data *WorkflowData) string {
-	if data.Slices.TokenBroker.HasCopilotCapability() || enclavesEnabled(data) {
+	if data.TokenBroker.HasCopilotCapability() || enclavesEnabled(data) {
 		return "custom inference credentials or enclaves"
 	}
 	if conflict := modelRoutingRuntimeCompatibility(data); conflict != nil {
@@ -349,10 +349,10 @@ func envMayChooseModel(env map[string]string) bool {
 // Activation would then resolve model variables in a different environment from
 // the agent, so the implicit default is skipped conservatively.
 func manualApprovalEnvironmentDiffers(data *WorkflowData) bool {
-	if !data.Slices.RunGating.HasManualApproval() {
+	if !data.Triggers.RunGating.HasManualApproval() {
 		return false
 	}
-	return jobEnvironmentName(data.Environment) != data.Slices.RunGating.ManualApproval
+	return jobEnvironmentName(data.Environment) != data.Triggers.RunGating.ManualApproval
 }
 
 // jobEnvironmentName returns the environment name from a job `environment:`
@@ -404,14 +404,14 @@ func argsMayChooseModel(args []string) bool {
 // reachable through shared pointers, maps, or slices, must remain read-only.
 func tryModelRouting(data *WorkflowData, resolve func(*WorkflowData) string) string {
 	candidate := *data
-	config := *data.EngineConfig
-	candidate.EngineConfig = &config
+	config := *data.Engine
+	candidate.Engine = &config
 	if reason := resolve(&candidate); reason != "" {
 		return reason
 	}
 	data.Model = candidate.Model
-	data.EngineConfig.LLMProvider = config.LLMProvider
-	data.EngineConfig.ModelRouting = config.ModelRouting
+	data.Engine.LLMProvider = config.LLMProvider
+	data.Engine.ModelRouting = config.ModelRouting
 	return ""
 }
 
@@ -420,7 +420,7 @@ func tryModelRouting(data *WorkflowData, resolve func(*WorkflowData) string) str
 // ineligible. formatErr formats the first validation error, defaulting to
 // error.Error when nil.
 func modelRoutingValidationFailure(c *Compiler, data *WorkflowData, formatErr func(error) string) string {
-	engineID := data.EngineConfig.ID
+	engineID := data.Engine.ID
 	validators := []func() error{
 		func() error { return validateModelRoutingWithCache(data, engineID, c.actionCache) },
 		func() error { return validateSandboxAgentImagesWithCache(data, c.actionCache) },

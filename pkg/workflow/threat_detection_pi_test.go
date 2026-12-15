@@ -11,13 +11,13 @@ import (
 
 func TestPiDetectionEngineSelection(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI},
+	data := &WorkflowData{Engine: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data), "bundled detection inherits the main engine")
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI}
 	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data))
-	data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
+	data.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
 	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data), "deprecated flag also selects bundled detection")
 }
 
@@ -39,7 +39,7 @@ Inspect the repository.
 `
 	data, err := NewCompiler().ParseWorkflowString(source, "pi-detection.md")
 	require.NoError(t, err)
-	data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": true}
+	data.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": true}
 	detection := data.SafeOutputs.ThreatDetection
 	require.Equal(t, "pi", detection.EngineConfig.ID)
 	require.Contains(t, detection.engineFields, "version")
@@ -92,7 +92,7 @@ Inspect the repository.
 }
 
 func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
-	data := &WorkflowData{Model: "openrouter/vendor/model", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI,
+	data := &WorkflowData{Model: "openrouter/vendor/model", Engine: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI,
 		Command: "custom-pi", Driver: "custom-driver.cjs", Config: `{"model":{"api":"openai-completions"},"session":{"enabled":true}}`,
 		Env: map[string]string{"CODEX_API_KEY": "secret", "OPENAI_BASE_URL": "https://openrouter.ai/api/v1"}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
@@ -107,17 +107,17 @@ func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
 	require.Empty(t, detector.EngineConfig.Driver)
 	require.JSONEq(t, `{"model":{"api":"openai-completions"}}`, detector.EngineConfig.Config)
 	require.True(t, detector.EngineConfig.Bare)
-	require.Equal(t, "custom-pi", data.EngineConfig.Command)
-	require.NotContains(t, data.EngineConfig.Env, "GH_AW_PI_GATEWAY_SECRET_ENV")
+	require.Equal(t, "custom-pi", data.Engine.Command)
+	require.NotContains(t, data.Engine.Env, "GH_AW_PI_GATEWAY_SECRET_ENV")
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "pi"}
 	selected := bundledDetectorSetup(data, "pi")
 	require.Equal(t, LLMProviderOpenAI, selected.EngineConfig.LLMProvider, "an omitted provider inherits from the main Pi engine")
-	content := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, SafeOutputs: &SafeOutputsConfig{
-		ThreatDetection: &ThreatDetectionConfig{Model: "openrouter/vendor/model", EngineConfig: data.EngineConfig},
+	content := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}, SafeOutputs: &SafeOutputsConfig{
+		ThreatDetection: &ThreatDetectionConfig{Model: "openrouter/vendor/model", EngineConfig: data.Engine},
 	}}), "")
 	require.Contains(t, content, "GH_AW_PI_MODEL: openrouter/vendor/model")
 	require.NotContains(t, content, "secrets.COPILOT_GITHUB_TOKEN")
-	require.NotContains(t, data.EngineConfig.Env, "GH_AW_PI_GATEWAY_SECRET_ENV", "cross-engine overrides must not mutate the source")
+	require.NotContains(t, data.Engine.Env, "GH_AW_PI_GATEWAY_SECRET_ENV", "cross-engine overrides must not mutate the source")
 }
 
 func TestPiDetectionARCWorkspaceReadOnly(t *testing.T) {

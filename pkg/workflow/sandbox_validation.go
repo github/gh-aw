@@ -43,11 +43,11 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 		return nil
 	}
 
-	if !workflowData.Slices.Sandbox.Configured() {
+	if !workflowData.Sandbox.Configured() {
 		return nil // No sandbox config is valid
 	}
 
-	sandboxConfig := &workflowData.Slices.Sandbox
+	sandboxConfig := &workflowData.Sandbox
 	if err := validateHostGitHubTokenConfig(workflowData); err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 	// This requires the "dangerously-disable-sandbox-agent" feature to be explicitly enabled.
 	if sandboxConfig.Agent != nil && sandboxConfig.Agent.Disabled {
 		flag := string(constants.DangerouslyDisableSandboxAgentFeatureFlag)
-		value, found := getFeatureValueCaseInsensitive(workflowData.Slices.WorkflowPolicy.Features, flag)
+		value, found := getFeatureValueCaseInsensitive(workflowData.WorkflowPolicy.Features, flag)
 		enabled, isBoolean := value.(bool)
 		if !found || !isBoolean || !enabled {
 			return NewValidationError(

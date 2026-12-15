@@ -20,8 +20,8 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 			name: "serialized secrets",
 			validate: func(c *Compiler) error {
 				return c.validateSecretsSerializationExpressions(&WorkflowData{
-					MarkdownContent: "${{ toJSON(secrets) }}",
-					Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true}},
+					Prompt:         PromptConfig{MarkdownContent: "${{ toJSON(secrets) }}"},
+					WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 				})
 			},
 			message: "secrets serialization expression(s) detected",

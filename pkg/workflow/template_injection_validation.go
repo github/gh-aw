@@ -448,7 +448,7 @@ func validateAuthoredShellCodeEvaluation(data *WorkflowData) error {
 	}
 	runBlocks := extractRunBlocks(frontmatter)
 	runBlocks = append(runBlocks, extractRunBlocks(data.Jobs)...)
-	for _, step := range data.Slices.ActivationHooks.Steps {
+	for _, step := range data.Triggers.ActivationHooks.Steps {
 		runBlocks = append(runBlocks, extractRunBlocks(step)...)
 	}
 	if data.SafeOutputs != nil {
@@ -461,7 +461,7 @@ func validateAuthoredShellCodeEvaluation(data *WorkflowData) error {
 	for _, step := range secretMaskingSteps(data) {
 		runBlocks = append(runBlocks, extractRunBlocks(step)...)
 	}
-	for _, steps := range []string{data.CustomSteps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
+	for _, steps := range []string{data.Steps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
 		walkRunBlocks(steps, func(run string) bool {
 			runBlocks = append(runBlocks, run)
 			return false

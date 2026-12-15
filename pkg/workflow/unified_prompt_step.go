@@ -72,16 +72,16 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
 		unifiedPromptLog.Print("Adding trial mode section")
 		sections = append(sections, buildTrialPromptSection(c.trialLogicalRepoSlug))
 	}
-	sections = append(sections, buildMemoryPromptSections(data.Slices.Memory)...)
+	sections = append(sections, buildMemoryPromptSections(data.effectiveTools().Memory)...)
 
 	excluded := getMCPCLIExcludeFromAgentConfig(data)
 	githubCLIOnly := slices.Contains(excluded, constants.GitHubMCPServerID.String())
 	cliProxy := isGitHubCLIModeEnabled(data)
 	safeOutputsEnabled := HasSafeOutputsEnabled(data.SafeOutputs)
-	if safeOutputsEnabled || data.Slices.Memory.Comment != nil || data.Slices.Memory.Ledger.Enabled() {
+	if safeOutputsEnabled || data.effectiveTools().Memory.Comment != nil || data.effectiveTools().Memory.Ledger.Enabled() {
 		sections = append(sections, buildSafeOutputsPromptSections(c.diagnosticSink, data.SafeOutputs, safeOutputsPromptOptions{
-			commentMemory: data.Slices.Memory.Comment,
-			ledger:        data.Slices.Memory.Ledger,
+			commentMemory: data.effectiveTools().Memory.Comment,
+			ledger:        data.effectiveTools().Memory.Ledger,
 			cliOnly: !engineSupportsMCPToolCalls(c.engineCatalog, data) ||
 				slices.Contains(excluded, constants.SafeOutputsMCPServerID.String()),
 			githubCLI: githubCLIOnly || cliProxy,
@@ -97,7 +97,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection {
 
 	githubEnabled := hasGitHubTool(data.Tools)
 	if githubEnabled {
-		if section := buildGitHubContextSection(c.diagnosticSink, data.Slices.Checkout.Entries, c.effectiveTrial()); section != nil {
+		if section := buildGitHubContextSection(c.diagnosticSink, data.Checkout.Entries, c.effectiveTrial()); section != nil {
 			unifiedPromptLog.Print("Adding GitHub context section")
 			sections = append(sections, *section)
 		}

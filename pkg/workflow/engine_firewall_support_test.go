@@ -307,7 +307,7 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 			compiler := NewCompiler(WithFailFast(false))
 			compiler.strictMode = tt.strictMode
 
-			err := compiler.validateCopilotWebToolsSupport(tt.engine, &WorkflowData{EngineConfig: tt.engineConfig, Tools: NewTools(tt.tools)})
+			err := compiler.validateCopilotWebToolsSupport(tt.engine, &WorkflowData{Engine: tt.engineConfig, Tools: NewTools(tt.tools)})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -517,12 +517,12 @@ func TestGenerateFirewallLogParsingStepFixesFirewallPermissions(t *testing.T) {
 
 func TestGenerateFirewallLogParsingStepNetworkIsolationOmitsSudo(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		DisplayName: "test-workflow",
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID: "awf",
 			},
-		}},
+		},
 	}
 	step := generateFirewallLogParsingStep("test-workflow", workflowData)
 	stepContent := strings.Join(step, "\n")
@@ -535,13 +535,13 @@ func TestGenerateFirewallLogParsingStepNetworkIsolationOmitsSudo(t *testing.T) {
 
 func TestGenerateFirewallLogParsingStepWithPrivilegedRuntime(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		DisplayName: "test-workflow",
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID:      "awf",
 				Runtime: AgentRuntimeCloudHypervisor,
 			},
-		}},
+		},
 	}
 	step := generateFirewallLogParsingStep("test-workflow", workflowData)
 	stepContent := strings.Join(step, "\n")
@@ -560,13 +560,13 @@ func TestGenerateFirewallLogParsingStepLegacySecurityOmitsRootless(t *testing.T)
 	// log parsing script must use plain sudo (no --rootless), even though
 	// NetworkIsolation defaults to true.
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		DisplayName: "test-workflow",
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID:      "awf",
 				Runtime: AgentRuntimeDockerSudoIptables,
 			},
-		}},
+		},
 	}
 	step := generateFirewallLogParsingStep("test-workflow", workflowData)
 	stepContent := strings.Join(step, "\n")

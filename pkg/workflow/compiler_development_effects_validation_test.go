@@ -21,7 +21,7 @@ func TestDryRunRejectsResolvedSafeOutputHostEffects(t *testing.T) {
 		{"safe-outputs.steps", WorkflowData{SafeOutputs: &SafeOutputsConfig{Steps: []any{map[string]any{"run": "echo unsafe"}}}}},
 		{"safe-outputs.threat-detection.steps", WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Steps: []any{map[string]any{"run": "echo unsafe"}}}}}},
 		{"safe-outputs.threat-detection.post-steps", WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{PostSteps: []any{map[string]any{"run": "echo unsafe"}}}}}},
-		{"secret-masking.steps", WorkflowData{Slices: FeatureSlices{SecretMasking: secretmasking.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}}}},
+		{"secret-masking.steps", WorkflowData{SecretMasking: secretmasking.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}}},
 		{"safe-outputs.actions", WorkflowData{SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{"publish": {Uses: "./action", Env: map[string]string{"TOKEN": "${{ secrets.TOKEN }}"}}}}}},
 		{"safe-outputs.id-token", WorkflowData{SafeOutputs: &SafeOutputsConfig{IDToken: &write}}},
 	} {

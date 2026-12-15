@@ -10,15 +10,15 @@ import (
 
 func TestModelRoutingCandidateIsolatedDuringResolution(t *testing.T) {
 	config := &EngineConfig{ID: "claude"}
-	data := &WorkflowData{Model: "copilot/auto", EngineConfig: config}
+	data := &WorkflowData{Model: "copilot/auto", Engine: config}
 
 	reason := tryModelRouting(data, func(candidate *WorkflowData) string {
 		candidate.Model = ""
-		candidate.EngineConfig.LLMProvider = LLMProviderGitHub
-		candidate.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: "auto"}
+		candidate.Engine.LLMProvider = LLMProviderGitHub
+		candidate.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: "auto"}
 
 		require.Equal(t, "copilot/auto", data.Model)
-		require.Same(t, config, data.EngineConfig)
+		require.Same(t, config, data.Engine)
 		require.Empty(t, config.LLMProvider)
 		require.Nil(t, config.ModelRouting)
 		return "reject candidate"
@@ -26,23 +26,23 @@ func TestModelRoutingCandidateIsolatedDuringResolution(t *testing.T) {
 
 	require.Equal(t, "reject candidate", reason)
 	require.Equal(t, "copilot/auto", data.Model)
-	require.Same(t, config, data.EngineConfig)
+	require.Same(t, config, data.Engine)
 	require.Equal(t, EngineConfig{ID: "claude"}, *config)
 }
 
 func TestAutoModelRoutingStage1RejectionIsolated(t *testing.T) {
 	config := &EngineConfig{ID: "claude", UserAgent: "test-agent"}
 	firewall := &FirewallConfig{Enabled: true, Version: "v0.29.20"}
-	data := &WorkflowData{Model: "copilot/auto", EngineConfig: config}
-	data.Slices.Network.Firewall = firewall
+	data := &WorkflowData{Model: "copilot/auto", Engine: config}
+	data.Network.Firewall = firewall
 	wantData, wantConfig, wantFirewall := *data, *config, *firewall
 
 	outcome := NewCompiler().resolveAutoModelRouting(data, data.Model, false, false, "test.md")
 
 	require.False(t, outcome.Routed)
 	require.Contains(t, outcome.Reason, "AWF version does not support router fallback")
-	require.Same(t, config, data.EngineConfig)
-	require.Same(t, firewall, data.Slices.Network.Firewall)
+	require.Same(t, config, data.Engine)
+	require.Same(t, firewall, data.Network.Firewall)
 	require.Equal(t, wantData, *data)
 	require.Equal(t, wantConfig, *config)
 	require.Equal(t, wantFirewall, *firewall)
@@ -91,11 +91,11 @@ func TestModelRoutingResolution(t *testing.T) {
 			} {
 				t.Run(trial.name, func(t *testing.T) {
 					config := &EngineConfig{ID: "claude", LLMProvider: path.provider, UserAgent: "test-agent"}
-					data := &WorkflowData{Model: path.model, EngineConfig: config}
-					data.Slices.Network.Firewall = &FirewallConfig{Enabled: true}
-					firewall := data.Slices.Network.Firewall
+					data := &WorkflowData{Model: path.model, Engine: config}
+					data.Network.Firewall = &FirewallConfig{Enabled: true}
+					firewall := data.Network.Firewall
 					wantFirewall := *firewall
-					data.Slices.ModelPolicy.Blocked = trial.blocked
+					data.ModelPolicy.Blocked = trial.blocked
 					ctx := &workflowBuildContext{
 						workflowData: data,
 						engineSetup:  &engineSetupResult{engineConfig: config, modelChoiceDeclared: path.model != ""},
@@ -111,13 +111,13 @@ func TestModelRoutingResolution(t *testing.T) {
 
 					path.apply(NewCompiler(), ctx)
 
-					require.Same(t, ctx.engineSetup.engineConfig, data.EngineConfig)
+					require.Same(t, ctx.engineSetup.engineConfig, data.Engine)
 					require.Equal(t, wantConfig, *config)
 					require.Equal(t, wantModel, data.Model)
-					require.Same(t, firewall, data.Slices.Network.Firewall)
+					require.Same(t, firewall, data.Network.Firewall)
 					require.Equal(t, wantFirewall, *firewall)
 					if path.model == "copilot/auto" {
-						outcome := data.Slices.ModelPolicy.AutoRouting
+						outcome := data.ModelPolicy.AutoRouting
 						require.NotNil(t, outcome)
 						require.Equal(t, accepted, outcome.Routed)
 						if !accepted {

@@ -56,7 +56,7 @@ func TestResolveWorkflowPolicy_RepoStrictOverridesFrontmatterAndMergesImports(t 
 	require.NoError(t, err)
 
 	assert.False(t, policy.Strict(), "workflowpolicy.Resolve must preserve pure authored strict: false")
-	assert.True(t, compiler.workflowStrict(&WorkflowData{Slices: FeatureSlices{WorkflowPolicy: policy}}), "aw.json strict: true must override frontmatter strict: false at compile time")
+	assert.True(t, compiler.workflowStrict(&WorkflowData{WorkflowPolicy: policy}), "aw.json strict: true must override frontmatter strict: false at compile time")
 	assert.True(t, policy.SamplesEnabled())
 
 	assert.Equal(t, map[string]any{
@@ -133,7 +133,7 @@ Shared instructions.
 			require.NoError(t, err)
 			assert.Equal(t, tc.docs, data.Metadata.Docs)
 			assert.Equal(t, tc.inlined, data.Prompt.InlinedImports)
-			assert.Equal(t, tc.pull, data.Slices.Sandbox.WithAgentMounts("extra").DockerImagePullPolicy)
+			assert.Equal(t, tc.pull, data.Sandbox.WithAgentMounts("extra").DockerImagePullPolicy)
 		})
 	}
 }
@@ -224,14 +224,14 @@ Run task.
 	parseCompiler := NewCompiler(WithNoEmit(true))
 	data, err := parseCompiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err)
-	require.False(t, data.Slices.WorkflowPolicy.Strict())
+	require.False(t, data.WorkflowPolicy.Strict())
 
 	// Enabling strict mode after parsing must still be enforced by CompileWorkflowData
 	// without mutating the caller-owned WorkflowData.
 	parseCompiler.strictMode = true
 	err = parseCompiler.CompileWorkflowData(data, workflowPath)
 	require.ErrorContains(t, err, "sandbox.agent: false")
-	assert.False(t, data.Slices.WorkflowPolicy.Strict(), "CompileWorkflowData must not mutate caller-owned WorkflowPolicy")
+	assert.False(t, data.WorkflowPolicy.Strict(), "CompileWorkflowData must not mutate caller-owned WorkflowPolicy")
 
 	// A separate compiler backed by aw.json strict: true must also enforce strict mode.
 	repoRoot := t.TempDir()
@@ -241,7 +241,7 @@ Run task.
 	repoStrictCompiler.gitRoot = repoRoot
 	err = repoStrictCompiler.CompileWorkflowData(data, workflowPath)
 	require.ErrorContains(t, err, "sandbox.agent: false")
-	assert.False(t, data.Slices.WorkflowPolicy.Strict())
+	assert.False(t, data.WorkflowPolicy.Strict())
 }
 
 func TestCompileStrictOverridesPreserveParsedPolicyAndCompileOutputs(t *testing.T) {
@@ -265,7 +265,7 @@ Run task.
 				parser.strictMode = !compileStrict
 				data, err := parser.ParseWorkflowString(content, path)
 				require.NoError(t, err)
-				require.False(t, data.Slices.WorkflowPolicy.Strict(), "parsed WorkflowPolicy must preserve authored strict: false")
+				require.False(t, data.WorkflowPolicy.Strict(), "parsed WorkflowPolicy must preserve authored strict: false")
 
 				compiler := NewCompiler(WithNoEmit(true))
 				compiler.gitRoot = root
@@ -277,7 +277,7 @@ Run task.
 				} else {
 					require.NoError(t, compiler.CompileWorkflowData(data, path))
 				}
-				assert.False(t, data.Slices.WorkflowPolicy.Strict())
+				assert.False(t, data.WorkflowPolicy.Strict())
 				assert.Equal(t, []string{"README.md"}, compiler.protectedFileExclusions())
 			})
 		}

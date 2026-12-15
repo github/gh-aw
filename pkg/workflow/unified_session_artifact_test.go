@@ -27,7 +27,7 @@ func TestConclusionStructuralDiffEvidenceIntake(t *testing.T) {
 		{name: "reusable workflow", enabled: true, on: "on:\n  workflow_call:", prefix: "${{ needs.activation.outputs.artifact_prefix }}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{}, Tools: &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
+			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{}, Tools: &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
 			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
@@ -64,7 +64,7 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 			compiler := NewFileCompiler(CompilerOptions{GHESCompat: tt.ghes})
 			compiler.configureGHESCompatibility()
 			job, err := compiler.buildConclusionJob(&WorkflowData{
-				Name: "Test workflow", Triggers: TriggerSummary{YAML: tt.trigger}, SafeOutputs: &SafeOutputsConfig{},
+				DisplayName: "Test workflow", Triggers: TriggerSummary{YAML: tt.trigger}, SafeOutputs: &SafeOutputsConfig{},
 			}, string(constants.AgentJobName), nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
@@ -98,7 +98,7 @@ func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 			compiler := NewCompiler()
 			engine, err := compiler.getAgenticEngine(id)
 			require.NoError(t, err)
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: id}}
+			data := &WorkflowData{Engine: &EngineConfig{ID: id}}
 			paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
 			assert.Contains(t, paths, "/tmp/gh-aw/agent-session.jsonl")
 			assert.Contains(t, paths, "/tmp/gh-aw/agent-errors.jsonl")
@@ -114,7 +114,7 @@ func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 			assert.Contains(t, paths, "/tmp/gh-aw/aw-prompts/system.txt")
 			assert.Contains(t, paths, agentExecutionExitCodePath)
 			assert.NotContains(t, paths, pluginInstallationsPath)
-			data.Slices.Plugins = testPluginSlices("org/plugin@" + testPluginSHA).Plugins
+			data.Plugins = testPlugins("org/plugin@" + testPluginSHA)
 			assert.Contains(t, compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths, pluginInstallationsPath)
 		})
 	}
@@ -135,7 +135,7 @@ func TestUnifiedArtifactConditionallyIncludesOTLPMetricsMirror(t *testing.T) {
 			compiler := NewCompiler()
 			engine, err := compiler.getAgenticEngine("copilot")
 			require.NoError(t, err)
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Env: tt.env}
+			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Env: WorkflowEnv{YAML: tt.env}}
 
 			paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
 
@@ -165,7 +165,7 @@ func TestOTLPMetricsConclusionRunsBeforeArtifactUploadWithRuntimeGuard(t *testin
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var yaml strings.Builder
-			NewCompiler().generateOTLPMetricsConclusionStep(&yaml, &WorkflowData{Env: tt.env})
+			NewCompiler().generateOTLPMetricsConclusionStep(&yaml, &WorkflowData{Env: WorkflowEnv{YAML: tt.env}})
 
 			if tt.want {
 				assert.Contains(t, yaml.String(), "action_conclusion_otlp.cjs")
@@ -255,11 +255,11 @@ func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 				engine, err := compiler.getAgenticEngine(id)
 				require.NoError(t, err)
 				data := &WorkflowData{
-					EngineConfig: &EngineConfig{ID: id},
-					SafeOutputs:  &SafeOutputsConfig{},
+					Engine:      &EngineConfig{ID: id},
+					SafeOutputs: &SafeOutputsConfig{},
 				}
 				if routed {
-					data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
+					data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
 				}
 				paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
 				steps := strings.Join(compiler.buildConclusionSetupSteps(data), "")
@@ -289,9 +289,9 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 						compiler := NewFileCompiler(CompilerOptions{GHESCompat: ghes})
 						compiler.configureGHESCompatibility()
 						data := &WorkflowData{
-							EngineConfig: &EngineConfig{ID: id},
-							SafeOutputs:  &SafeOutputsConfig{},
-							Triggers:     TriggerSummary{YAML: "workflow_dispatch:"},
+							Engine:      &EngineConfig{ID: id},
+							SafeOutputs: &SafeOutputsConfig{},
+							Triggers:    TriggerSummary{YAML: "workflow_dispatch:"},
 						}
 						if reusable {
 							data.Triggers.YAML = "workflow_call:"

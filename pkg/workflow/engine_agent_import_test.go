@@ -15,8 +15,8 @@ import (
 func TestCopilotEngineWithAgentFromEngineConfig(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:    "copilot",
 			Agent: "my-custom-agent",
 		},
@@ -41,8 +41,8 @@ func TestCopilotEngineWithAgentFromEngineConfig(t *testing.T) {
 func TestCopilotEngineWithAgentFromImports(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 		AgentFile: ".github/agents/test-agent.md",
@@ -66,8 +66,8 @@ func TestCopilotEngineWithAgentFromImports(t *testing.T) {
 func TestCopilotEngineAgentOnlyFromEngineConfig(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:    "copilot",
 			Agent: "explicit-agent",
 		},
@@ -96,8 +96,8 @@ func TestCopilotEngineAgentOnlyFromEngineConfig(t *testing.T) {
 func TestCopilotEngineWithoutAgentFlag(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 	}
@@ -121,8 +121,8 @@ func TestCopilotEngineWithoutAgentFlag(t *testing.T) {
 func TestClaudeEngineWithAgentFromImports(t *testing.T) {
 	engine := NewClaudeEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "claude",
 		},
 		AgentFile: ".github/agents/test-agent.md",
@@ -164,8 +164,8 @@ func TestClaudeEngineWithAgentFromImports(t *testing.T) {
 func TestClaudeEngineWithoutAgentFile(t *testing.T) {
 	engine := NewClaudeEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "claude",
 		},
 	}
@@ -194,8 +194,8 @@ func TestClaudeEngineWithoutAgentFile(t *testing.T) {
 func TestCodexEngineWithAgentFromImports(t *testing.T) {
 	engine := NewCodexEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "codex",
 		},
 		AgentFile: ".github/agents/test-agent.md",
@@ -234,8 +234,8 @@ func TestCodexEngineWithAgentFromImports(t *testing.T) {
 func TestCodexEngineWithoutAgentFile(t *testing.T) {
 	engine := NewCodexEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "codex",
 		},
 	}
@@ -278,14 +278,14 @@ func TestCodexEngineAWFWithAgentFileReadsPromptTxt(t *testing.T) {
 
 	agentSandbox := &AgentSandboxConfig{Type: SandboxTypeAWF}
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "codex",
 		},
 		AgentFile: ".github/agents/test-agent.md",
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: agentSandbox,
-		}},
+		},
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
@@ -324,8 +324,8 @@ func TestGeminiEngineDoesNotSupportNativeAgentFile(t *testing.T) {
 func TestGeminiEngineWithAgentFromImports(t *testing.T) {
 	engine := NewGeminiEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "gemini",
 		},
 		AgentFile: ".github/agents/test-agent.md",
@@ -370,14 +370,14 @@ func TestGeminiEngineAWFWithAgentFileReadsPromptTxt(t *testing.T) {
 
 	agentSandbox := &AgentSandboxConfig{Type: SandboxTypeAWF}
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "gemini",
 		},
 		AgentFile: ".github/agents/test-agent.md",
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: agentSandbox,
-		}},
+		},
 		Tools: NewTools(map[string]any{}),
 	}
 
@@ -445,7 +445,7 @@ This is a test agent file.
 	t.Run("valid_agent_file", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
 			AgentFile: validAgentFilePath,
@@ -462,7 +462,7 @@ This is a test agent file.
 	t.Run("nonexistent_agent_file", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
 			AgentFile: filepath.Join(agentsDir, "nonexistent.md"),
@@ -481,7 +481,7 @@ This is a test agent file.
 	t.Run("no_agent_file", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
 		}
@@ -518,8 +518,8 @@ func TestInvalidAgentFilePathGeneratesFailingStep(t *testing.T) {
 	t.Run("codex_ignores_agent_path_in_step_for_invalid_path", func(t *testing.T) {
 		engine := NewCodexEngine()
 		workflowData := &WorkflowData{
-			Name:      "test-workflow",
-			AgentFile: maliciousPath,
+			DisplayName: "test-workflow",
+			AgentFile:   maliciousPath,
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
@@ -542,8 +542,8 @@ func TestInvalidAgentFilePathGeneratesFailingStep(t *testing.T) {
 	t.Run("claude_ignores_agent_path_in_step_for_invalid_path", func(t *testing.T) {
 		engine := NewClaudeEngine()
 		workflowData := &WorkflowData{
-			Name:      "test-workflow",
-			AgentFile: maliciousPath,
+			DisplayName: "test-workflow",
+			AgentFile:   maliciousPath,
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
@@ -566,7 +566,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 	t.Run("checkout_added_with_agent", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
 			AgentFile:   "/path/to/agent.md",
@@ -582,7 +582,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 	t.Run("checkout_added_with_agent_no_contents_permission", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
 			AgentFile:   "/path/to/agent.md",
@@ -601,7 +601,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 		compiler.actionMode = ActionModeRelease
 
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
 			Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
@@ -616,11 +616,11 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 	t.Run("checkout_with_custom_steps_containing_checkout", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			AgentFile:   "/path/to/agent.md",
-			CustomSteps: "steps:\n  - uses: actions/checkout@v4\n",
+			AgentFile: "/path/to/agent.md",
+			Steps:     "steps:\n  - uses: actions/checkout@v4\n",
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
@@ -648,13 +648,14 @@ func TestCompilerIncludesAgentFileViaImportPaths(t *testing.T) {
 
 	// Simulate what the orchestrator populates: the agent file is in ImportPaths (no inputs).
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		// ImportPaths mirrors what import_bfs.go populates for agent files without inputs.
+
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "claude",
 		},
 		AgentFile: agentFilePath,
-		// ImportPaths mirrors what import_bfs.go populates for agent files without inputs.
-		ImportPaths: []string{agentFilePath},
+		Prompt:    PromptConfig{ImportPaths: []string{agentFilePath}},
 	}
 
 	compiler := NewCompiler()
@@ -696,11 +697,13 @@ func TestGeneratePromptFallsBackWhenPromptImportsIsEmpty(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name:             "test-workflow",
-		EngineConfig:     &EngineConfig{ID: "claude"},
-		ImportedMarkdown: "Legacy parameterized content.",
-		ImportPaths:      []string{"shared/legacy.md"},
-		PromptImports:    []parser.PromptImportEntry{},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{ID: "claude"},
+		Prompt: PromptConfig{
+			ImportedMarkdown: "Legacy parameterized content.",
+			ImportPaths:      []string{"shared/legacy.md"},
+			PromptImports:    []parser.PromptImportEntry{},
+		},
 	}
 
 	compiler := NewCompiler()

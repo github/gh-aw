@@ -239,9 +239,9 @@ func validatePrivateToPublicFlowsServerIDs(workflowData *WorkflowData) error {
 	validIDs := workflowData.Tools.ToMap()
 	// Feature-owned declarations are no longer in Tools. Check declaration
 	// presence, not dry-run suppression or the generated backend list.
-	memory := workflowData.Slices.Memory
+	memory := workflowData.effectiveTools().Memory
 	for name, declared := range map[string]bool{
-		"work-queue":     workflowData.Slices.WorkQueue.Config.Enabled,
+		"work-queue":     workflowData.effectiveTools().WorkQueue.Config.Enabled,
 		"cache-memory":   memory.Cache != nil,
 		"drive-memory":   memory.Drive != nil,
 		"comment-memory": memory.Comment != nil,

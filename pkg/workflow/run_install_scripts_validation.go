@@ -42,7 +42,7 @@ var runInstallScriptsLog = logger.New("workflow:run_install_scripts_validation")
 // when run-install-scripts is enabled in the workflow. This alerts users to the supply chain
 // attack risk introduced by allowing npm pre/post install scripts.
 func (c *Compiler) validateRunInstallScripts(workflowData *WorkflowData) error {
-	if !workflowData.Slices.Runtimes.RunInstallScripts {
+	if !workflowData.Runtimes.RunInstallScripts {
 		runInstallScriptsLog.Print("run-install-scripts not enabled, skipping validation")
 		return nil
 	}

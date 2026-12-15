@@ -41,7 +41,7 @@ func TestResolveActivationHooksPinsActionSteps(t *testing.T) {
 
 	require.NoError(t, c.resolveActivationHooks(frontmatter, data))
 
-	hooks := data.Slices.ActivationHooks
+	hooks := data.Triggers.ActivationHooks
 	require.Len(t, hooks.Steps, 1)
 	uses, _ := hooks.Steps[0]["uses"].(string)
 	assert.Contains(t, uses, "actions/github-script@", "on.steps uses reference should be pinned")
@@ -169,6 +169,6 @@ Test workflow
 
 	data, err := c.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err)
-	require.Len(t, data.Slices.ActivationHooks.Steps, 1)
-	assert.Equal(t, "actions/checkout@"+newerSHA+" # v99", data.Slices.ActivationHooks.Steps[0]["uses"])
+	require.Len(t, data.Triggers.ActivationHooks.Steps, 1)
+	assert.Equal(t, "actions/checkout@"+newerSHA+" # v99", data.Triggers.ActivationHooks.Steps[0]["uses"])
 }

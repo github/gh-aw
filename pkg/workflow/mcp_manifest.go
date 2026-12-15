@@ -76,7 +76,7 @@ func (data *WorkflowData) manifestInventory(useSamples ...bool) []GHAWManifestMC
 		case "work-queue":
 			add(toolName, workQueueMCPToolNames(data))
 		case "mcp-scripts":
-			add(constants.MCPScriptsMCPServerID.String(), sliceutil.SortedKeys(data.Slices.MCPScripts.Tools))
+			add(constants.MCPScriptsMCPServerID.String(), sliceutil.SortedKeys(data.MCPScripts.Tools))
 		case enclaveMCPServerName:
 			add(enclaveMCPServerName, []string{"*"})
 		case "dispatch_workflow", "dispatch_repository", "call_workflow":
@@ -147,7 +147,7 @@ func collectGenericMCPManifestTools(toolConfig map[string]any) []string {
 }
 
 func collectLedgerSafeOutputToolNames(ledgerConfig *LedgerToolConfig) []string {
-	tools := computeEnabledToolNames(&WorkflowData{Slices: FeatureSlices{Memory: memory.Config{Ledger: ledgerConfig}}})
+	tools := computeEnabledToolNames(&WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Ledger: ledgerConfig}}})
 	if ledgerConfig.Enabled() {
 		for _, ledger := range ledgerConfig.Ledgers {
 			switch ledger.Type {
@@ -168,7 +168,7 @@ func collectSafeOutputsManifestTools(data *WorkflowData, useSamples ...bool) []s
 		return []string{"noop"}
 	}
 
-	tools := collectLedgerSafeOutputToolNames(data.Slices.Memory.Ledger)
+	tools := collectLedgerSafeOutputToolNames(data.effectiveTools().Memory.Ledger)
 	safeOutputs := data.SafeOutputs
 	if safeOutputs == nil {
 		return tools

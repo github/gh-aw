@@ -80,7 +80,7 @@ func TestAddCommentDiscussionsFieldIntegration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name: tt.frontmatter["name"].(string),
+				DisplayName: tt.frontmatter["name"].(string),
 			}
 			workflowData.SafeOutputs = compiler.extractSafeOutputsConfig(tt.frontmatter)
 

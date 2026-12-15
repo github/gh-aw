@@ -58,11 +58,11 @@ func (c *Compiler) validateNetworkAllowedDomains(networkPermissions *NetworkPerm
 }
 
 func (c *Compiler) validateHostedWebPolicy(workflowData *WorkflowData) error {
-	if workflowData == nil || (workflowData.Slices.Network.HostedWeb == nil && !workflowData.Slices.Network.ExplicitlyDefined) {
+	if workflowData == nil || (workflowData.Network.HostedWeb == nil && !workflowData.Network.ExplicitlyDefined) {
 		return nil
 	}
 
-	policy := workflowData.Slices.Network.HostedWeb
+	policy := workflowData.Network.HostedWeb
 	capabilityProvider, err := c.resolveHostedWebCapabilityProvider(workflowData, policy)
 	if err != nil {
 		return err
@@ -139,11 +139,11 @@ func (c *Compiler) resolveHostedWebCapabilityProvider(workflowData *WorkflowData
 }
 
 func (c *Compiler) resolveHostedWebEngine(workflowData *WorkflowData) (CodingAgentEngine, error) {
-	if workflowData == nil || workflowData.EngineConfig == nil {
+	if workflowData == nil || workflowData.Engine == nil {
 		return nil, nil
 	}
-	engineID := workflowData.EngineConfig.ID
-	if workflowData.EngineConfig.IsInlineDefinition {
+	engineID := workflowData.Engine.ID
+	if workflowData.Engine.IsInlineDefinition {
 		if c == nil || c.engineRegistry == nil {
 			return nil, nil
 		}
@@ -156,7 +156,7 @@ func (c *Compiler) resolveHostedWebEngine(workflowData *WorkflowData) (CodingAge
 	if c == nil || c.engineCatalog == nil {
 		return nil, nil
 	}
-	resolved, err := c.engineCatalog.Resolve(engineID, workflowData.EngineConfig)
+	resolved, err := c.engineCatalog.Resolve(engineID, workflowData.Engine)
 	if err != nil {
 		if c.engineCatalog.Get(engineID) != nil {
 			return nil, err

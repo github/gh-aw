@@ -64,7 +64,7 @@ func TestSecurityAdvisorySamplesCompile(t *testing.T) {
 				require.NoError(t, err)
 				data, err := compiler.ParseWorkflowFile(path)
 				require.NoError(t, err)
-				assert.True(t, data.Slices.WorkflowPolicy.SamplesEnabled())
+				assert.True(t, data.WorkflowPolicy.SamplesEnabled())
 				assert.Equal(t, []SampleEntry{{Tool: tool.name, Arguments: tool.sample}}, collectSampleEntries(data.SafeOutputs))
 				lock, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
 				require.NoError(t, err)

@@ -44,7 +44,7 @@ func TestResolveRunGatingCooldown(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, data.Slices.RunGating.Cooldown)
+			assert.Equal(t, tt.want, data.Triggers.RunGating.Cooldown)
 		})
 	}
 }

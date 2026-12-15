@@ -112,7 +112,7 @@ jobs:
 // TestRefreshStopTimeBehavior tests that the refreshStopTime flag controls stop time preservation
 func boundDeadline(t *testing.T, c *Compiler, data *WorkflowData, path string) string {
 	t.Helper()
-	gate, _, err := c.bindRunGating(data.Slices.RunGating, path)
+	gate, _, err := c.bindRunGating(data.Triggers.RunGating, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,13 +166,13 @@ jobs:
 			t.Fatalf("resolveRunGating failed: %v", err)
 		}
 
-		if workflowData.Slices.RunGating.StopAfter != "+48h" {
+		if workflowData.Triggers.RunGating.StopAfter != "+48h" {
 			t.Fatal("parse replaced authored stop-after")
 		}
 		if boundDeadline(t, compiler, workflowData, mdFile) != existingStopTime {
 			t.Errorf("Expected stop time to be preserved as %q, got %q", existingStopTime, boundDeadline(t, compiler, workflowData, mdFile))
 		}
-		if !workflowData.Slices.RunGating.AuthoredRelativeStopAfter {
+		if !workflowData.Triggers.RunGating.AuthoredRelativeStopAfter {
 			t.Error("Expected AuthoredRelativeStopAfter to remain true when lock stop time is preserved")
 		}
 	})
@@ -195,7 +195,7 @@ jobs:
 		}
 
 		if boundDeadline(t, compiler, workflowData, mdFile) == existingStopTime {
-			t.Errorf("Expected stop time to be refreshed, but got the same value: %q", workflowData.Slices.RunGating.StopAfter)
+			t.Errorf("Expected stop time to be refreshed, but got the same value: %q", workflowData.Triggers.RunGating.StopAfter)
 		}
 
 		// Verify the new stop time is a valid timestamp
@@ -252,10 +252,10 @@ func TestResolveRunGatingStopAfterGitHubExpression(t *testing.T) {
 		t.Fatalf("resolveRunGating failed: %v", err)
 	}
 
-	if workflowData.Slices.RunGating.StopAfter != "${{ inputs.stop-after }}" {
-		t.Errorf("Expected stop time expression to be passed through verbatim, got %q", workflowData.Slices.RunGating.StopAfter)
+	if workflowData.Triggers.RunGating.StopAfter != "${{ inputs.stop-after }}" {
+		t.Errorf("Expected stop time expression to be passed through verbatim, got %q", workflowData.Triggers.RunGating.StopAfter)
 	}
-	if workflowData.Slices.RunGating.AuthoredRelativeStopAfter {
+	if workflowData.Triggers.RunGating.AuthoredRelativeStopAfter {
 		t.Error("Expected expression stop-after not to set AuthoredRelativeStopAfter")
 	}
 }
@@ -270,11 +270,11 @@ func TestEmptyStopAfterStrippedFromRenderedOn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseWorkflowString failed: %v", err)
 	}
-	if !data.Slices.RunGating.StopAfterDeclared {
+	if !data.Triggers.RunGating.StopAfterDeclared {
 		t.Fatal("Expected StopAfterDeclared to be true for empty stop-after key")
 	}
-	if data.Slices.RunGating.HasStopTime() {
-		t.Fatalf("Expected HasStopTime to be false, got %q", data.Slices.RunGating.StopAfter)
+	if data.Triggers.RunGating.HasStopTime() {
+		t.Fatalf("Expected HasStopTime to be false, got %q", data.Triggers.RunGating.StopAfter)
 	}
 	if strings.Contains(data.Triggers.YAML, "stop-after") {
 		t.Errorf("Expected empty stop-after key to be stripped from rendered on: section, got:\n%s", data.Triggers.YAML)

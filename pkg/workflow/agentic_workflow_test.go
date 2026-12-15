@@ -132,7 +132,7 @@ func workflowDataWithAgenticWorkflows(options ...func(*WorkflowData)) *WorkflowD
 // withImportedFiles is an option for workflowDataWithAgenticWorkflows
 func withImportedFiles(files ...string) func(*WorkflowData) {
 	return func(wd *WorkflowData) {
-		wd.ImportedFiles = files
+		wd.Document.ImportedFiles = files
 	}
 }
 

@@ -39,9 +39,7 @@ func TestGenerateKnownNeedsExpressions(t *testing.T) {
 		{
 			name: "pre_activation with command - includes matched_command",
 			data: &WorkflowData{
-				Slices: FeatureSlices{
-					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"/bot"}}},
-				},
+				Triggers: TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"/bot"}}}},
 			},
 			preActivationJobCreated: true,
 			expectedMinCount:        2, // activated + matched_command

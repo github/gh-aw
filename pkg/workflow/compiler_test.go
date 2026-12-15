@@ -284,10 +284,10 @@ func TestCompileWorkflowData_Success(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "compiler-data-test")
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-		MarkdownContent: "# Test\n\nTest content",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nTest content"},
+		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
 	markdownPath := filepath.Join(tmpDir, "test.md")
@@ -319,10 +319,8 @@ func TestCompileWorkflowData_RejectsDisabledSandboxInStrictMode(t *testing.T) {
 
 	compiler := NewCompiler(WithNoEmit(true))
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{
-			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
-			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
-		},
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+		Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 	}
 
 	err := compiler.CompileWorkflowData(workflowData, markdownPath)
@@ -498,10 +496,10 @@ func TestCompileWorkflowData_ArtifactManagerReset(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "compiler-artifact-reset")
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow 1",
-		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-		MarkdownContent: "# Test 1",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
+		DisplayName: "Test Workflow 1",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test 1"},
+		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
 	markdownPath := filepath.Join(tmpDir, "test1.md")
@@ -525,10 +523,10 @@ engine: copilot
 
 	// Second compilation with different data
 	workflowData2 := &WorkflowData{
-		Name:            "Test Workflow 2",
-		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test2"}}}},
-		MarkdownContent: "# Test 2",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
+		DisplayName: "Test Workflow 2",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test2"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test 2"},
+		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
 	markdownPath2 := filepath.Join(tmpDir, "test2.md")
@@ -560,10 +558,10 @@ func TestValidateWorkflowData(t *testing.T) {
 		{
 			name: "valid workflow",
 			workflowData: &WorkflowData{
-				Name:            "Valid Workflow",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Valid Workflow",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
 			},
 			strictMode:  false,
 			shouldError: false,
@@ -571,15 +569,13 @@ func TestValidateWorkflowData(t *testing.T) {
 		{
 			name: "invalid action-mode feature flag",
 			workflowData: &WorkflowData{
-				Name:            "Invalid Action Mode",
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
-					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
-					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
-						"action-mode": "invalid-mode",
-					}},
-				},
+				DisplayName: "Invalid Action Mode",
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+					"action-mode": "invalid-mode",
+				}},
 			},
 			strictMode:    false,
 			shouldError:   true,
@@ -588,14 +584,16 @@ func TestValidateWorkflowData(t *testing.T) {
 		{
 			name: "missing permissions for agentic-workflows tool",
 			workflowData: &WorkflowData{
-				Name:            "Missing Permissions",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				// No permissions
+
+				DisplayName: "Missing Permissions",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
 				Tools: NewTools(map[string]any{
 					"agentic-workflows": map[string]any{},
 				}),
-				Permissions: nil, // No permissions
+				Permissions: nil,
 			},
 			strictMode:    false,
 			shouldError:   true,
@@ -604,10 +602,10 @@ func TestValidateWorkflowData(t *testing.T) {
 		{
 			name: "workflow with empty markdown content",
 			workflowData: &WorkflowData{
-				Name:            "Empty Content",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Empty Content",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: ""},
+				Engine:      &EngineConfig{ID: "copilot"},
 			},
 			strictMode:  false,
 			shouldError: false, // Validation may not catch this at validateWorkflowData level
@@ -615,10 +613,10 @@ func TestValidateWorkflowData(t *testing.T) {
 		{
 			name: "workflow with unicode in markdown",
 			workflowData: &WorkflowData{
-				Name:            "Unicode Workflow",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test 🚀\n\nContent with unicode: 你好",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Unicode Workflow",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test 🚀\n\nContent with unicode: 你好"},
+				Engine:      &EngineConfig{ID: "copilot"},
 			},
 			strictMode:  false,
 			shouldError: false,
@@ -626,10 +624,10 @@ func TestValidateWorkflowData(t *testing.T) {
 		{
 			name: "workflow with very long name",
 			workflowData: &WorkflowData{
-				Name:            strings.Repeat("LongName", 50),
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: strings.Repeat("LongName", 50),
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
 			},
 			strictMode:  false,
 			shouldError: false, // Long names should be allowed
@@ -637,10 +635,10 @@ func TestValidateWorkflowData(t *testing.T) {
 		{
 			name: "workflow with null AI engine",
 			workflowData: &WorkflowData{
-				Name:            "No Engine",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: ""},
+				DisplayName: "No Engine",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: ""},
 			},
 			strictMode:  false,
 			shouldError: false, // May be caught elsewhere
@@ -682,50 +680,50 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 		{
 			name: "valid workflow generates YAML",
 			workflowData: &WorkflowData{
-				Name:            "Test Workflow",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Test Workflow",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
 			},
 			shouldError: false,
 		},
 		{
 			name: "workflow with unicode content",
 			workflowData: &WorkflowData{
-				Name:            "Unicode Test",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test 🚀\n\nUnicode: 你好世界",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Unicode Test",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test 🚀\n\nUnicode: 你好世界"},
+				Engine:      &EngineConfig{ID: "copilot"},
 			},
 			shouldError: false,
 		},
 		{
 			name: "workflow with special characters",
 			workflowData: &WorkflowData{
-				Name:            "Special Chars",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test\n\nSpecial: <tag> & symbol $ percent%",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Special Chars",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test\n\nSpecial: <tag> & symbol $ percent%"},
+				Engine:      &EngineConfig{ID: "copilot"},
 			},
 			shouldError: false,
 		},
 		{
 			name: "workflow with very long content",
 			workflowData: &WorkflowData{
-				Name:            "Large Workflow",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test\n\n" + strings.Repeat("This is a long line of text for testing.\n", 300),
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Large Workflow",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test\n\n" + strings.Repeat("This is a long line of text for testing.\n", 300)},
+				Engine:      &EngineConfig{ID: "copilot"},
 			},
 			shouldError: false,
 		},
 		{
 			name: "workflow with multiple tools",
 			workflowData: &WorkflowData{
-				Name:            "Multi-Tool",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test",
-				EngineConfig:    &EngineConfig{ID: "copilot"},
+				DisplayName: "Multi-Tool",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test"},
+				Engine:      &EngineConfig{ID: "copilot"},
 				Tools: NewTools(map[string]any{
 					"bash":   []string{"echo", "ls"},
 					"github": map[string]any{"allowed": []string{"list_issues"}},

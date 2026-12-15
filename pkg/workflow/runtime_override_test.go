@@ -299,11 +299,11 @@ func TestDetectRuntimeRequirementsWithOverrides(t *testing.T) {
 		{
 			name: "detect and override node version",
 			workflow: &WorkflowData{
-				CustomSteps: `
+				Steps: `
 - name: Test
   run: npm install
 `,
-				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "22"}}}},
+				Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "22"}}},
 			},
 			expected: map[string]string{
 				"node": "22",
@@ -312,18 +312,18 @@ func TestDetectRuntimeRequirementsWithOverrides(t *testing.T) {
 		{
 			name: "detect python and add ruby from override",
 			workflow: &WorkflowData{
-				CustomSteps: `
+				Steps: `
 - name: Test
   run: python test.py
 `,
-				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{
+				Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{
 					"python": {
 						Version: "3.12",
 					},
 					"ruby": {
 						Version: "3.2",
 					},
-				}}},
+				}},
 			},
 			expected: map[string]string{
 				"python": "3.12",
@@ -333,7 +333,7 @@ func TestDetectRuntimeRequirementsWithOverrides(t *testing.T) {
 		{
 			name: "no overrides",
 			workflow: &WorkflowData{
-				CustomSteps: `
+				Steps: `
 - name: Test
   run: npm install
 `,

@@ -32,7 +32,7 @@ func TestCredentialFreePromptEnvironment(t *testing.T) {
       if (global.core.marker !== "core" || global.context.marker !== "context") throw new Error("Prompt globals missing");
       if (process.env.GITHUB_OUTPUT !== "synthetic-output-path") throw new Error("github-script output path removed");
       process.stdout.write(process.env.GH_AW_PUBLIC);
-`, &WorkflowData{Env: "env:\n  ARBITRARY_SECRET: ${{ secrets.PRIVATE }}\n"}, nil))
+`, &WorkflowData{Env: WorkflowEnv{YAML: "env:\n  ARBITRARY_SECRET: ${{ secrets.PRIVATE }}\n"}}, nil))
 	var steps []WorkflowStep
 	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &steps))
 	require.Len(t, steps, 1)
@@ -151,17 +151,17 @@ func TestValidatePromptContentRoundTrip(t *testing.T) {
 func TestPromptRejectsSecretBackedAuthorBindings(t *testing.T) {
 	for _, value := range []string{"${{ secrets.PRIVATE }}", "${{ secrets['PRIVATE'] || 'fallback' }}", "${{ github.token }}", "${{ github['token'] }}"} {
 		t.Run(value, func(t *testing.T) {
-			data := &WorkflowData{Env: "env:\n  PRIVATE: " + value + "\n"}
+			data := &WorkflowData{Env: WorkflowEnv{YAML: "env:\n  PRIVATE: " + value + "\n"}}
 			require.ErrorContains(t, validatePromptSecretBindings(data, "Local: ${{ env.PRIVATE || 'fallback' }}"), "prompt creation has no secrets")
 			require.ErrorContains(t, validatePromptSecretBindings(data, "Local: ${{ env['private'] }}"), "prompt creation has no secrets")
-			data.MarkdownContent = "{{#if env.PRIVATE}}\nAuthor\n{{/if}}"
+			data.Prompt.MarkdownContent = "{{#if env.PRIVATE}}\nAuthor\n{{/if}}"
 			require.ErrorContains(t, validatePromptSecretBindings(data, ""), "prompt creation has no secrets")
 		})
 	}
 	require.NoError(t, validatePromptSecretBindings(&WorkflowData{
-		Env: "env:\n  PUBLIC: public-value\n  PRIVATE: ${{ secrets.PRIVATE }}\n",
+		Env: WorkflowEnv{YAML: "env:\n  PUBLIC: public-value\n  PRIVATE: ${{ secrets.PRIVATE }}\n"},
 	}, "Local: ${{ env.PUBLIC }}"))
-	require.ErrorContains(t, validatePromptSecretBindings(&WorkflowData{MarkdownContent: "${{ env.GITHUB_TOKEN }}"}, ""), "credential")
+	require.ErrorContains(t, validatePromptSecretBindings(&WorkflowData{Prompt: PromptConfig{MarkdownContent: "${{ env.GITHUB_TOKEN }}"}}, ""), "credential")
 }
 
 func TestPromptValueUsesCredentials(t *testing.T) {

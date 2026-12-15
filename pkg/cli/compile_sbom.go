@@ -31,7 +31,7 @@ func validateCompileSBOMSource(lockFile string, data *workflow.WorkflowData) err
 	if err != nil {
 		return err
 	}
-	if metadata == nil || metadata.BodyHash != data.BodyHash || metadata.FrontmatterHash != data.FrontmatterHash {
+	if metadata == nil || metadata.BodyHash != data.Document.BodyHash || metadata.FrontmatterHash != data.Document.FrontmatterHash {
 		return fmt.Errorf("stale workflow SBOM %s: source no longer matches the recorded workflow body/frontmatter; regenerate with gh aw compile --sbom", compileSBOMPath(lockFile))
 	}
 	return nil

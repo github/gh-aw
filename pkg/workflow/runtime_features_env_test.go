@@ -109,7 +109,7 @@ func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t
 	compiler.repoConfig = &RepoConfig{}
 
 	job, err := compiler.buildActivationJob(&WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true}},
+		WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 	}, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() error = %v", err)
@@ -137,7 +137,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflow
 		t.Fatalf("resolveWorkflowPolicy() error = %v", err)
 	}
 	job, err := compiler.buildActivationJob(&WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: policy},
+		WorkflowPolicy: policy,
 	}, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() error = %v", err)
@@ -176,7 +176,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepWhenCLIStrictFlag
 		t.Fatalf("resolveWorkflowPolicy() error = %v", err)
 	}
 	job, err := compiler.buildActivationJob(&WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: policy},
+		WorkflowPolicy: policy,
 	}, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() error = %v", err)

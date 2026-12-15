@@ -225,7 +225,7 @@ func TestFormal_CTR015_NilConfigAllowed(t *testing.T) {
 
 func TestFormal_CTR014_StrictModeEnabledRejected(t *testing.T) {
 	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
-	err := compiler.validateRunInstallScripts(&WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}}})
+	err := compiler.validateRunInstallScripts(&WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}})
 	require.Error(t, err)
 	require.ErrorContains(t, err, "strict mode")
 }

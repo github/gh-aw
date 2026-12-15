@@ -20,7 +20,7 @@ func TestBuildGitHubScriptStep(t *testing.T) {
 		{
 			name: "basic script step with minimal config",
 			workflowData: &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			},
 			config: GitHubScriptStepConfig{
 				StepName:    "Test Step",
@@ -45,7 +45,7 @@ func TestBuildGitHubScriptStep(t *testing.T) {
 		{
 			name: "script step with custom env vars",
 			workflowData: &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			},
 			config: GitHubScriptStepConfig{
 				StepName:    "Create Issue",
@@ -73,7 +73,7 @@ func TestBuildGitHubScriptStep(t *testing.T) {
 		{
 			name: "script step with safe-outputs.env variables",
 			workflowData: &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					Env: map[string]string{
 						"CUSTOM_VAR_1": "value1",
@@ -101,7 +101,7 @@ func TestBuildGitHubScriptStep(t *testing.T) {
 		{
 			name: "script step with custom token",
 			workflowData: &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			},
 			config: GitHubScriptStepConfig{
 				StepName:    "Secure Action",
@@ -160,7 +160,7 @@ func TestBuildGitHubScriptStep(t *testing.T) {
 func TestBuildGitHubScriptStepMaintainsOrder(t *testing.T) {
 	compiler := &Compiler{}
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Env: map[string]string{
 				"SAFE_OUTPUT_VAR": "value",
@@ -777,7 +777,7 @@ func TestBuildAgentOutputDownloadSteps(t *testing.T) {
 func TestBuildGitHubScriptStepNoWorkingDirectory(t *testing.T) {
 	compiler := &Compiler{}
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 	}
 
 	config := GitHubScriptStepConfig{
@@ -815,8 +815,8 @@ func TestBuildGitHubScriptStepNoWorkingDirectory(t *testing.T) {
 func TestBuildGitHubScriptStepWorkflowCallArtifactPrefix(t *testing.T) {
 	compiler := &Compiler{}
 	workflowData := &WorkflowData{
-		Name:     "Test Workflow",
-		Triggers: TriggerSummary{YAML: "workflow_call"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{YAML: "workflow_call"},
 	}
 
 	config := GitHubScriptStepConfig{
@@ -847,8 +847,8 @@ func TestBuildGitHubScriptStepWorkflowCallArtifactPrefix(t *testing.T) {
 func TestBuildGitHubScriptStepNonWorkflowCallNoArtifactPrefix(t *testing.T) {
 	compiler := &Compiler{}
 	workflowData := &WorkflowData{
-		Name:     "Test Workflow",
-		Triggers: TriggerSummary{YAML: "issues"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{YAML: "issues"},
 	}
 
 	config := GitHubScriptStepConfig{

@@ -378,10 +378,10 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 		config.AuthorizationCoverage[requestContinuationAdmitAuthorization] = coverage
 	}
 	internal := map[string]bool{
-		commentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.Slices.Memory.Comment, config.Footer, config.BodyFooter) != nil,
-		ledgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.Slices.Memory.Repo) != nil,
-		"ledger_append":                   data.Slices.Memory.Ledger.Enabled(),
-		ledgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.Slices.Memory.Ledger) != nil,
+		commentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.effectiveTools().Memory.Comment, config.Footer, config.BodyFooter) != nil,
+		ledgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.effectiveTools().Memory.Repo) != nil,
+		"ledger_append":                   data.effectiveTools().Memory.Ledger.Enabled(),
+		ledgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.effectiveTools().Memory.Ledger) != nil,
 	}
 	for name, enabled := range internal {
 		if !enabled {
@@ -397,8 +397,8 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 		config.AuthorizationRequirements[name] = &requirement
 		config.AuthorizationCoverage[name] = "manager"
 		staged := templatableBoolIsTrue(config.Staged)
-		if name == commentMemoryHandlerKey && data.Slices.Memory.Comment != nil {
-			staged = staged || data.Slices.Memory.Comment.IsStaged()
+		if name == commentMemoryHandlerKey && data.effectiveTools().Memory.Comment != nil {
+			staged = staged || data.effectiveTools().Memory.Comment.IsStaged()
 		}
 		if staged {
 			config.AuthorizationCoverage[name] = "staged"
@@ -725,7 +725,7 @@ func (c *Compiler) buildAuthorizationGateStep(data *WorkflowData, name, executor
 	}
 	env := []string{
 		fmt.Sprintf("          GH_AW_SAFE_OUTPUT_AUTHORIZATION_GATE: %q\n", configuration),
-		fmt.Sprintf("          GH_AW_AUTHORIZATION_WORKFLOW_HASH: %q\n", data.FrontmatterHash+":"+data.BodyHash),
+		fmt.Sprintf("          GH_AW_AUTHORIZATION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
 	}
 	defaultEnv := safeOutputAuthorizationDefaultEnv(data.SafeOutputs)
 	for _, name := range []string{compilerenv.DefaultSafeOutputAuthorizationURL, compilerenv.DefaultSafeOutputAuthorizationAudience} {

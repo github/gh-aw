@@ -96,7 +96,7 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 			return errors.New("safe-outputs.report-issues: false is incompatible with trigger reaction cleanup requiring issues: write; disable reaction cleanup or enable issue reporting")
 		}
 	}
-	if data.Slices.ActivationFeedback.StatusComment.Started() {
+	if data.Triggers.ActivationFeedback.StatusComment.Started() {
 		ctx := newActivationBuildContext(data, false, "", "")
 		ctx.hasReaction = false
 		perms := NewPermissions()
@@ -152,7 +152,7 @@ type conclusionReport struct {
 }
 
 func (c *Compiler) buildConclusionContent(data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
-	memory := memoryConclusion(data.Slices.Memory, mainJobName)
+	memory := memoryConclusion(data.effectiveTools().Memory, mainJobName)
 	job := &Job{Steps: c.buildConclusionSetupSteps(data), Outputs: map[string]string{}, Env: memory.jobEnv}
 	job.Steps = append(job.Steps, c.buildWorkQueueTerminationStep(data)...)
 	job.Steps = append(job.Steps, c.buildConclusionWorkQueueSummaryStep(data)...)
@@ -169,7 +169,7 @@ func (c *Compiler) buildConclusionContent(data *WorkflowData, mainJobName string
 	}
 
 	so := data.SafeOutputs
-	workflowEnv := buildWorkflowMetadataEnvVarsWithTrackerID(data.Name, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))
+	workflowEnv := buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))
 	detection := detectionConclusion(IsDetectionJobEnabled(so), conclusionDetectionMayCreateIssue(data), workflowEnv)
 	participant := isWorkQueueParticipant(data)
 	hasAddCommentJob := slices.Contains(safeOutputJobNames, "add_comment")
@@ -179,7 +179,7 @@ func (c *Compiler) buildConclusionContent(data *WorkflowData, mainJobName string
 		addReport(detection, "always()")
 	} else {
 		condition := conclusionReportStepCondition(data, "", hasAddCommentJob)
-		metadata := slices.Concat(workflowEnv, buildEngineMetadataEnvVars(data.EngineConfig, data.Model, mainJobName))
+		metadata := slices.Concat(workflowEnv, buildEngineMetadataEnvVars(data.Engine, data.Model, mainJobName))
 		addReport(continuationConclusion(so.RequestContinuation), condition)
 		noop := noopConclusion(so.NoOp, noopConclusionFacts{
 			mainJob: mainJobName, workflowID: data.WorkflowID, metadata: metadata,
@@ -208,7 +208,7 @@ func (c *Compiler) buildConclusionContent(data *WorkflowData, mainJobName string
 			return nil, err
 		}
 		job.Steps = append(job.Steps, failedJobs...)
-		if data.Slices.ActivationFeedback.StatusComment.Started() {
+		if data.Triggers.ActivationFeedback.StatusComment.Started() {
 			comment, err := c.buildConclusionStatusComment(data, mainJobName, conclusionCommentInputs{
 				safeOutputJobNames: safeOutputJobNames, hasAddCommentJob: hasAddCommentJob, messagesJSON: messagesJSON,
 				noopEnv: noop.commentEnv, detectionEnv: detection.commentEnv,
@@ -260,7 +260,7 @@ func (c *Compiler) buildConclusionStatusComment(data *WorkflowData, mainJobName 
 }
 
 func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
-	gradersEnv, err := graderEnvironment(&data.Slices.Graders)
+	gradersEnv, err := graderEnvironment(&data.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
 	}
@@ -737,8 +737,8 @@ func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmissio
 // with features.group-concurrency-queue: false.
 func isGroupConcurrencyQueueEnabled(data *WorkflowData) bool {
 	flag := strings.ToLower(strings.TrimSpace(string(constants.GroupConcurrencyQueueFeatureFlag)))
-	if data != nil && data.Slices.WorkflowPolicy.Features != nil {
-		for key, value := range data.Slices.WorkflowPolicy.Features {
+	if data != nil && data.WorkflowPolicy.Features != nil {
+		for key, value := range data.WorkflowPolicy.Features {
 			if strings.EqualFold(key, flag) {
 				return parseGroupConcurrencyQueueFeatureValue(value)
 			}

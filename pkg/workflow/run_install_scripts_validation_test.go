@@ -107,7 +107,7 @@ func TestValidateRunInstallScripts_Warning(t *testing.T) {
 	c := &Compiler{strictMode: false}
 	c.ResetWarningCount()
 
-	workflowData := &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}}}
+	workflowData := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
 	err := c.validateRunInstallScripts(workflowData)
 
 	require.NoError(t, err, "Should not return error in non-strict mode")
@@ -117,7 +117,7 @@ func TestValidateRunInstallScripts_Warning(t *testing.T) {
 func TestValidateRunInstallScripts_StrictModeError(t *testing.T) {
 	c := &Compiler{strictMode: true}
 
-	workflowData := &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}}}
+	workflowData := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
 	err := c.validateRunInstallScripts(workflowData)
 
 	require.Error(t, err, "Should return error in strict mode")

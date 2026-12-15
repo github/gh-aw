@@ -102,7 +102,7 @@ func (c *Compiler) buildWorkQueueFinishStep(data *WorkflowData) []string {
 }
 
 func (c *Compiler) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]string, error) {
-	if !isWorkQueueParticipant(data) || !data.Slices.WorkQueue.HasPolicy() {
+	if !isWorkQueueParticipant(data) || !data.effectiveTools().WorkQueue.HasPolicy() {
 		return nil, nil
 	}
 	names := workQueueControlWorkflows(data)

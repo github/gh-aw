@@ -53,14 +53,12 @@ func TestConformanceTransportsWithoutGitHubMCP(t *testing.T) {
 	source.Tools["cli-proxy"] = true
 	data := &WorkflowData{
 		Tools: NewTools(source.Tools),
-		Slices: FeatureSlices{
-			WorkQueue: mustDecodeWorkQueueTest(t, source.Tools["work-queue"]),
-			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
-				"conformance-challenge": {Script: "return 'nonce';"},
-			}},
-		},
+		MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+			"conformance-challenge": {Script: "return 'nonce';"},
+		}},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
+	data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, source.Tools["work-queue"])
 	require.ElementsMatch(t, []string{"mcpscripts", "safeoutputs", "work-queue"}, getMCPCLIServerNames(data))
 	require.False(t, primaryGitHubMCPEnabled(data))
 }

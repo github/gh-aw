@@ -24,8 +24,8 @@ func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineC
 	if data == nil {
 		return
 	}
-	if data.EngineConfig != nil {
-		visit(data.EngineConfig, data.engineDefinition)
+	if data.Engine != nil {
+		visit(data.Engine, data.engineDefinition)
 	}
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
 		// Manifests are collected after the batch, outside any compile run.

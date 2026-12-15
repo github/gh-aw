@@ -331,7 +331,7 @@ func dockerImagePullPolicy(data *WorkflowData) string {
 	if data == nil {
 		return ""
 	}
-	return string(data.Slices.Sandbox.DockerImagePullPolicy)
+	return string(data.Sandbox.DockerImagePullPolicy)
 }
 
 // generateDownloadDockerImagesStep generates the step to download Docker images

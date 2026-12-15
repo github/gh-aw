@@ -25,7 +25,11 @@ func TestPiProviderOverridesSelectOneConsistentProfile(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.model+"/"+test.override.String(), func(t *testing.T) {
 			for _, firewall := range []bool{false, true} {
-				data := &WorkflowData{Model: test.model, EngineConfig: &EngineConfig{ID: "pi", LLMProvider: test.override}, Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: firewall}}}}
+				data := &WorkflowData{
+					Model:   test.model,
+					Engine:  &EngineConfig{ID: "pi", LLMProvider: test.override},
+					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: firewall}},
+				}
 				assert.Equal(t, test.backend, resolvePiBackend(data))
 				profile := piProviderProfile(data)
 				assert.Contains(t, profile.coreSecretNames, test.secret)

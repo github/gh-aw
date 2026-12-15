@@ -83,7 +83,7 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	}
 
 	mcpInspectLog.Printf("Workflow parsed: name=%s, has_mcp_scripts=%t",
-		workflowData.Name, workflowData.Slices.MCPScripts.Enabled())
+		workflowData.DisplayName, workflowData.MCPScripts.Enabled())
 
 	if verbose {
 		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Workflow parsed successfully"))
@@ -110,9 +110,9 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	// Start mcp-scripts server if present
 	var mcpScriptsServerCmd *exec.Cmd
 	var mcpScriptsTmpDir string
-	if workflowData != nil && workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData != nil && workflowData.MCPScripts.Enabled() {
 		// Start mcp-scripts server and add it to the list of MCP configs
-		config, serverCmd, tmpDir, err := startMCPScriptsServer(ctx, &workflowData.Slices.MCPScripts, verbose)
+		config, serverCmd, tmpDir, err := startMCPScriptsServer(ctx, &workflowData.MCPScripts, verbose)
 		if err != nil {
 			if verbose {
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to start mcp-scripts server: %v", err)))
@@ -328,8 +328,8 @@ func buildFrontmatterFromWorkflowData(workflowData *workflow.WorkflowData) map[s
 	frontmatter := make(map[string]any)
 
 	// Start from immutable SourceDocument to preserve top-level keys like safe-outputs, mcp-scripts, on, etc.
-	if workflowData != nil && workflowData.SourceDocument != nil {
-		maps.Copy(frontmatter, workflowData.SourceDocument.FrontmatterResult().Frontmatter)
+	if workflowData != nil && workflowData.Document.Source != nil {
+		maps.Copy(frontmatter, workflowData.Document.Source.FrontmatterResult().Frontmatter)
 	}
 
 	if workflowData == nil {

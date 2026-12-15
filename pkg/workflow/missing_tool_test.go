@@ -119,7 +119,7 @@ func TestGeneratePromptIncludesGitHubAWPrompt(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		MarkdownContent: "Test workflow content",
+		Prompt: PromptConfig{MarkdownContent: "Test workflow content"},
 	}
 
 	var yaml strings.Builder
@@ -143,7 +143,7 @@ func TestMissingToolPromptGeneration(t *testing.T) {
 
 	// Create workflow data with missing-tool enabled
 	data := &WorkflowData{
-		MarkdownContent: "Test workflow content",
+		Prompt: PromptConfig{MarkdownContent: "Test workflow content"},
 		SafeOutputs: &SafeOutputsConfig{
 			MissingTool: &MissingToolConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("10")}},
 		},

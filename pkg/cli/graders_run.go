@@ -91,7 +91,7 @@ func loadGraderRunDefinitionMode(workflowArg, graderID string, collection bool) 
 	if err != nil {
 		return graderRunDefinition{}, fmt.Errorf("cannot parse graders in %s: %w", workflowPath, err)
 	}
-	definition := data.Slices.Graders.Graders[graderID]
+	definition := data.Graders.Graders[graderID]
 	if definition == nil {
 		return graderRunDefinition{}, fmt.Errorf("workflow %s does not enable grader %q", workflowPath, graderID)
 	}

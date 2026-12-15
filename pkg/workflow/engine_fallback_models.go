@@ -164,7 +164,7 @@ func fallbackProviderValidationStepID(provider LLMProvider) string {
 
 func buildFallbackProviderValidationSteps(data *WorkflowData) []GitHubActionStep {
 	providers := fallbackModelProviders(data)
-	if len(providers) < 2 || data.EngineConfig.Command != "" || strings.TrimSpace(data.Environment) != "" {
+	if len(providers) < 2 || data.Engine.Command != "" || strings.TrimSpace(data.Environment) != "" {
 		return nil
 	}
 	var steps []GitHubActionStep

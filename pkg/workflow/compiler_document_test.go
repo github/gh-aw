@@ -42,14 +42,14 @@ func TestParseWorkflowDocumentEditsAndTypedConfig(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	data, err := compiler.ParseWorkflowDocument(document, "edited.md")
 	require.NoError(t, err)
+	assert.Equal(t, "Edited document", data.DisplayName)
+	assert.Contains(t, data.Document.RawMarkdown, "Use the edited prompt.")
+	require.NotNil(t, data.Document.Source)
 	assert.Equal(t, "Edited document", data.Name)
-	assert.Contains(t, data.RawMarkdown, "Use the edited prompt.")
-	require.NotNil(t, data.SourceDocument)
-	assert.Equal(t, "Edited document", data.FrontmatterName)
-	assert.Equal(t, "copilot", data.SourceDocument.Frontmatter["engine"])
+	assert.Equal(t, "copilot", data.Document.Source.Frontmatter["engine"])
 	require.NotNil(t, data.SafeOutputs)
-	assert.NotSame(t, document, data.SourceDocument)
-	assert.Equal(t, document.Frontmatter, data.SourceDocument.Frontmatter)
+	assert.NotSame(t, document, data.Document.Source)
+	assert.Equal(t, document.Frontmatter, data.Document.Source.Frontmatter)
 }
 
 func TestDocumentConfigurationMatchesFileCompiler(t *testing.T) {
@@ -104,9 +104,9 @@ func TestSourceDocumentRetainedBeforePreprocessing(t *testing.T) {
 				data, err = compiler.ParseWorkflowString(source, path)
 			}
 			require.NoError(t, err)
-			require.NotNil(t, data.SourceDocument)
-			assert.Equal(t, "daily", data.SourceDocument.Frontmatter["on"])
-			emitted, err := aw.Emit(data.SourceDocument)
+			require.NotNil(t, data.Document.Source)
+			assert.Equal(t, "daily", data.Document.Source.Frontmatter["on"])
+			emitted, err := aw.Emit(data.Document.Source)
 			require.NoError(t, err)
 			assert.Equal(t, source, emitted)
 		})
@@ -122,7 +122,7 @@ func TestDocumentRelativeImports(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	data, err := compiler.ParseWorkflowDocument(document, filepath.Join(dir, "workflow.md"))
 	require.NoError(t, err)
-	assert.NotEmpty(t, data.ImportedFiles)
+	assert.NotEmpty(t, data.Document.ImportedFiles)
 	content, err := compiler.CompileToYAML(data, filepath.Join(dir, "workflow.md"))
 	require.NoError(t, err)
 	assert.Contains(t, content, "{{#runtime-import")
@@ -149,7 +149,7 @@ func TestSourceDocumentHashes(t *testing.T) {
 	source := adaptiveRoutingSource(" workflow_dispatch", "inlined-imports: true\nmodel-routing:\n  adaptive: true\n")
 	want := compileAdaptiveRouting(t, source, "", nil)
 	require.NoError(t, want.err)
-	require.NotEmpty(t, want.data.RoutingFrontmatterHash)
+	require.NotEmpty(t, want.data.Document.RoutingFrontmatterHash)
 
 	for _, mode := range []string{"file", "string", "dry-run", "parsed text", "disk fallback"} {
 		t.Run(mode, func(t *testing.T) {
@@ -157,21 +157,21 @@ func TestSourceDocumentHashes(t *testing.T) {
 			compiler, data := parseSourceForCompile(t, mode, source, path)
 			switch mode {
 			case "disk fallback":
-				data.SourceDocument = nil
-				data.RawMarkdown = ""
+				data.Document.Source = nil
+				data.Document.RawMarkdown = ""
 			case "parsed text":
-				data.SourceDocument = nil
+				data.Document.Source = nil
 			default:
-				data.FrontmatterYAML = "on: workflow_dispatch"
+				data.Document.FrontmatterYAML = "on: workflow_dispatch"
 			}
 			_, err := compiler.CompileToYAML(data, path)
 			require.NoError(t, err)
-			assert.Equal(t, want.data.FrontmatterHash, data.FrontmatterHash)
-			assert.Equal(t, want.data.BodyHash, data.BodyHash)
+			assert.Equal(t, want.data.Document.FrontmatterHash, data.Document.FrontmatterHash)
+			assert.Equal(t, want.data.Document.BodyHash, data.Document.BodyHash)
 			if mode == "dry-run" {
-				assert.Empty(t, data.RoutingFrontmatterHash)
+				assert.Empty(t, data.Document.RoutingFrontmatterHash)
 			} else {
-				assert.Equal(t, want.data.RoutingFrontmatterHash, data.RoutingFrontmatterHash)
+				assert.Equal(t, want.data.Document.RoutingFrontmatterHash, data.Document.RoutingFrontmatterHash)
 			}
 		})
 	}
@@ -190,15 +190,15 @@ func TestSourceDocumentDiagnostics(t *testing.T) {
 				compiler, data := parseSourceForCompile(t, mode, source, path)
 				switch mode {
 				case "resolved YAML preferred":
-					data.SourceDocument = nil
-					data.ResolvedFrontmatterYAML = data.FrontmatterYAML
-					data.FrontmatterYAML = "on: workflow_dispatch"
+					data.Document.Source = nil
+					data.Document.ResolvedFrontmatterYAML = data.Document.FrontmatterYAML
+					data.Document.FrontmatterYAML = "on: workflow_dispatch"
 				case "authored YAML only":
-					data.SourceDocument = nil
-					data.ResolvedFrontmatterYAML = ""
+					data.Document.Source = nil
+					data.Document.ResolvedFrontmatterYAML = ""
 				}
 				// Isolate the authored scan from the resolved step scan.
-				data.CustomSteps = ""
+				data.Steps = ""
 				_, err := compiler.CompileToYAML(data, path)
 				require.ErrorContains(t, err, tc.diagnostic, mode)
 				if mode == "file" {

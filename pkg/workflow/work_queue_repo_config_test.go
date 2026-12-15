@@ -32,7 +32,7 @@ func awQueueCompilerFixture(t *testing.T, config string) (*Compiler, string) {
 
 func awQueueDispatcherFixture() *WorkflowData {
 	return &WorkflowData{
-		Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
+		Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 		SafeOutputs: &SafeOutputsConfig{
 			DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"beta"}},
 		},
@@ -91,7 +91,7 @@ func TestAWQueueSharedSchedulingAndGlobalIssues(t *testing.T) {
 	data := awQueueDispatcherFixture()
 	policy := compileAWQueuePolicy(t, c, data, path)
 	require.Equal(t, &workqueue.IssuesEnv{Label: "cookie", TitlePrefix: "[WQ]", OrphanedAfterDays: 7}, policy.Issues)
-	require.Nil(t, data.Slices.WorkQueue.Config.Issues, "repository issues must not become a workflow declaration")
+	require.Nil(t, data.effectiveTools().WorkQueue.Config.Issues, "repository issues must not become a workflow declaration")
 	require.Equal(t, 30, policy.PendingLimit)
 	require.Equal(t, 3, policy.Pools["default"].Concurrency)
 	require.Equal(t, 2, policy.Pools["default"].MaxAttempts)
@@ -164,7 +164,7 @@ func TestAWQueueConfigErrorsDoNotFallBackToDefaults(t *testing.T) {
 func TestAWQueueRejectsGlobalAndWorkflowIssueDefinitions(t *testing.T) {
 	c, _ := awQueueCompilerFixture(t, `{"work_queue":{"issues":true}}`)
 	data := awQueueDispatcherFixture()
-	data.Slices.WorkQueue = workqueueslice.FromConfig(workqueueslice.Config{
+	data.Tools.WorkQueue = workqueueslice.FromConfig(workqueueslice.Config{
 		Enabled:                true,
 		WorkflowIssuesDeclared: true,
 		Issues:                 &workqueueslice.IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
@@ -185,7 +185,7 @@ func TestAWQueueInvalidConfigDoesNotWarnAboutDefaults(t *testing.T) {
 
 func TestAWQueueWorkerCarriesCompiledPolicy(t *testing.T) {
 	c, path := awQueueCompilerFixture(t, `{"work_queue":{"pools":{"default":{"concurrency":2}}}}`)
-	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
+	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 	policy := compileAWQueuePolicy(t, c, data, filepath.Join(filepath.Dir(path), "alpha.md"))
 	require.Equal(t, 2, policy.Pools["default"].Concurrency)
 	require.Contains(t, policy.Workers, "alpha")
