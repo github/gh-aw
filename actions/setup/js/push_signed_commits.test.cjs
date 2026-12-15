@@ -25,6 +25,7 @@ const require = createRequire(import.meta.url);
 
 // Import module once – globals are resolved at call time, not import time.
 const { pushSignedCommits, unquoteCPath } = require("./push_signed_commits.cjs");
+const { linearizeRangeAsCommit } = require("./git_helpers.cjs");
 const { resolveExperimentStateRebaseConflict } = require("./push_experiment_state.cjs");
 const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
 const { withClaimExecution, currentClaimResourceEffects } = require("./work_queue_claim_scope.cjs");
@@ -2541,6 +2542,55 @@ describe("push_signed_commits integration tests", () => {
   });
 
   describe("stale-base and synthesized payload safety", () => {
+    it.each([
+      ["small changes", 16, 16, false, null],
+      ["oversized upstream addition", 2048, 16, false, "exceeds max-patch-size"],
+      ["oversized agent addition", 16, 2048, false, "exceeds max-patch-size"],
+      ["protected resolution", 16, 16, true, "violates file-protection policy"],
+    ])("validates a linearized merge's complete signed payload: %s", async (_name, upstreamSize, agentSize, protectedFile, expectedError) => {
+      const branch = "signed-merge-payload";
+      execGit(["checkout", "-b", branch], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "README.md"), "PR side\n");
+      execGit(["commit", "-am", "PR change"], { cwd: workDir });
+      execGit(["push", "origin", branch], { cwd: workDir });
+      const oldHead = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+
+      execGit(["checkout", "main"], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "README.md"), "base side\n");
+      fs.writeFileSync(path.join(workDir, "upstream.txt"), "u".repeat(upstreamSize));
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "Upstream changes"], { cwd: workDir });
+      execGit(["checkout", branch], { cwd: workDir });
+      expect(execGit(["merge", "--no-ff", "main"], { cwd: workDir, allowFailure: true }).status).not.toBe(0);
+      fs.writeFileSync(path.join(workDir, "README.md"), "resolved\n");
+      fs.writeFileSync(path.join(workDir, "agent.txt"), "a".repeat(agentSize));
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "Resolve merge"], { cwd: workDir });
+      const mergedTree = execGit(["rev-parse", "HEAD^{tree}"], { cwd: workDir }).stdout.trim();
+
+      global.exec = makeRealExec(workDir);
+      await linearizeRangeAsCommit(oldHead, "Resolve merge", global.exec, { gitOpts: { cwd: workDir }, commitFlags: ["--allow-empty", "--no-verify"] });
+      expect(execGit(["rev-parse", "HEAD^{tree}"], { cwd: workDir }).stdout.trim()).toBe(mergedTree);
+      expect(execGit(["rev-parse", "HEAD^"], { cwd: workDir }).stdout.trim()).toBe(oldHead);
+      const githubClient = makeMockGithubClient();
+      const push = pushSignedCommits({
+        githubClient,
+        owner: "test-owner",
+        repo: "test-repo",
+        branch,
+        baseRef: oldHead,
+        cwd: workDir,
+        validationConfig: { max_patch_size: 1, ...(protectedFile ? { protected_files: ["README.md"], protected_files_policy: "blocked" } : {}) },
+      });
+      if (expectedError) {
+        await expect(push).rejects.toThrow(expectedError);
+        expect(githubClient.graphql).not.toHaveBeenCalled();
+      } else {
+        await expect(push).resolves.toBe("signed-oid-abc123");
+        expect(githubClient.graphql).toHaveBeenCalledOnce();
+      }
+    });
+
     it("keeps the rebased branch attached when signing fails and git push fallback is enabled", async () => {
       const branch = "stale-base-delivery";
       execGit(["checkout", "-b", branch], { cwd: workDir });

@@ -4795,6 +4795,7 @@ or review bodies to returned or persisted decision evidence.
 - Protected-file and signed-commit policies defined elsewhere in this specification apply to pushed changes.
 - A compact incremental bundle preview MUST be rejected when the corresponding bundle is absent; the processor MUST NOT attempt to apply the preview with `git am`.
 - Bundle transport validation MUST remain independent of preview generation and MUST continue to enforce protected-file, signed-commit, size, and transport-integrity policies.
+- Signed bundle pushes linearize merge-containing history against the original pull request head. Post-apply content-size validation therefore includes upstream files absent from that head. When `max-patch-size` is explicitly configured, independent signed-payload validation also counts the full decoded contents of every synthesized addition, including upstream files. A compact preview or verified base does not exempt those bytes; an oversized upstream-only addition can prevent publication even when the resolution is small.
 
 **Required Permissions**:
 

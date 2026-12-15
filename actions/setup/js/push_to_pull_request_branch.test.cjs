@@ -2923,6 +2923,41 @@ new file mode 100644
 
   describe("patch size validation", () => {
     const protectedPatch = "diff --git a/package.json b/package.json\n--- a/package.json\n+++ b/package.json\n@@ -1 +1 @@\n-old\n+new\n";
+    it("counts upstream content against the signed bundle's PR-head size baseline", async () => {
+      const branch = "signed-upstream-size";
+      const base = "b".repeat(40);
+      createPatchFile(branch, `${BUNDLE_PREVIEW_HEADER}\nsmall resolution\n`);
+      fs.writeFileSync(canonicalBundlePath(branch), "bundle content");
+      const upstreamPath = path.join(process.cwd(), "upstream-size-test.txt");
+      fs.writeFileSync(upstreamPath, Buffer.alloc(2048));
+      const pr = (await mockGithub.rest.pulls.get()).data;
+      pr.base.sha = base;
+      pr.base.ref = "main";
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {
+        if (args[0] === "ls-remote" && args.includes("--refs")) return { exitCode: 0, stdout: `${base}\trefs/heads/main\n`, stderr: "" };
+        if (args[0] === "merge-base") return { exitCode: args[3] === "remote-head" ? 1 : 0, stdout: "", stderr: "" };
+        if (args[0] === "diff" && args[1] === "--name-only") return { exitCode: 0, stdout: "upstream-size-test.txt\0", stderr: "" };
+        if (args[0] === "rev-list") return { exitCode: 0, stdout: "", stderr: "" };
+        if (args[0] === "log") return { exitCode: 0, stdout: "", stderr: "" };
+        return { exitCode: 0, stdout: args[0] === "bundle" && args[1] === "unbundle" ? `${"a".repeat(40)} HEAD\n` : "remote-head\n", stderr: "" };
+      });
+      const pushSpy = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits");
+      try {
+        const module = await loadModule();
+        const handler = await module.main({ max_patch_size: 1 });
+        const result = await handler({ branch, diff_size: 0 }, {});
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("Changed content size");
+        expect(mockCore.debug).toHaveBeenCalledWith("Bundle validation: pinned trusted base branch tip from remote metadata");
+        expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["merge-base", "--is-ancestor", base, "refs/bundles/push-feature-branch"], expect.any(Object));
+        expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["diff", "--name-only", "--no-renames", "-z", "remote-head..HEAD"], expect.any(Object));
+        expect(pushSpy).not.toHaveBeenCalled();
+      } finally {
+        pushSpy.mockRestore();
+        fs.rmSync(upstreamPath, { force: true });
+      }
+    });
+
     const scenarios = [
       ["small agent change", "small patch\n", 16, "merge-agent.txt", null, false],
       ["oversized agent patch", "x".repeat(2048), 16, "merge-agent.txt", "Patch size", false],
