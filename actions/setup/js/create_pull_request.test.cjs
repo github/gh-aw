@@ -83,8 +83,10 @@ beforeEach(() => {
   cleanupCanonicalTransports();
   ensureDefaultDisclosureHeaderPrompt();
   process.env.GH_AW_PROMPTS_DIR = promptsSourceDir;
+  vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("a".repeat(40));
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanupCanonicalTransports();
 });
 
@@ -547,7 +549,7 @@ describe("create_pull_request - auto-merge configuration", () => {
     ["the push returned a different commit", "a".repeat(40), "b".repeat(40)],
     ["the push returned no commit", undefined, "b".repeat(40)],
     ["the PR response returned no head", "a".repeat(40), undefined],
-  ])("leaves the final head unavailable when %s", async (_scenario, pushedCommitSha, observedHead) => {
+  ])("handles publication when %s", async (_scenario, pushedCommitSha, observedHead) => {
     delete process.env.GH_AW_CI_TRIGGER_TOKEN;
     global.github.rest.pulls.create.mockResolvedValue({
       data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: observedHead } },
@@ -557,10 +559,14 @@ describe("create_pull_request - auto-merge configuration", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ allow_empty: true });
       const result = await handler({ title: "Test PR", body: "Test body" }, {});
+      if (!pushedCommitSha) {
+        expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining("No commits were published") });
+        expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+        return;
+      }
       expect(result).toMatchObject({ success: true, revision_status: "unavailable" });
       expect(result).not.toHaveProperty("head_sha");
-      if (pushedCommitSha) expect(result.commit_sha).toBe(pushedCommitSha);
-      else expect(result).not.toHaveProperty("commit_sha");
+      expect(result.commit_sha).toBe(pushedCommitSha);
     } finally {
       codePush.mockRestore();
     }
@@ -1682,8 +1688,13 @@ index 0000000..abc1234
       expect(pushSignedSpy).toHaveBeenCalledTimes(2);
       if (recreateRef) {
         expect(pushSignedSpy.mock.calls.map(([options]) => options.expectedRemoteHead)).toEqual([oldHead, oldHead]);
-        expect(global.exec.getExecOutput.mock.calls.filter(([, args]) => args[0] === "ls-remote" && args[1] === "--heads")).toHaveLength(1);
+      } else {
+        expect(pushSignedSpy.mock.calls.map(([options]) => [options.expectedRemoteHead, options.requireAbsentBranch])).toEqual([
+          [undefined, true],
+          [undefined, true],
+        ]);
       }
+      expect(global.exec.getExecOutput.mock.calls.filter(([, args]) => args[0] === "ls-remote" && args[1] === "--heads")).toHaveLength(1);
       expect(global.github.rest.pulls.create).toHaveBeenCalled();
       expect(global.github.rest.issues.create).not.toHaveBeenCalled();
     } finally {
@@ -4177,7 +4188,7 @@ describe("create_pull_request - patch apply fallback to original base commit", (
     }
   });
 
-  it("does not create a PR when an absent branch has no signed commits to publish", async () => {
+  it.each([true, false])("does not create a PR when an absent branch has no signed commits to publish (preserve name: %s)", async preserveBranchName => {
     global.exec = {
       exec: vi.fn().mockResolvedValue(0),
       getExecOutput: vi.fn().mockResolvedValue({ exitCode: 0, stdout: "", stderr: "" }),
@@ -4185,9 +4196,9 @@ describe("create_pull_request - patch apply fallback to original base commit", (
     const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(undefined);
     try {
       const { main } = require("./create_pull_request.cjs");
-      const handler = await main({ preserve_branch_name: true, fallback_as_issue: false });
+      const handler = await main({ preserve_branch_name: preserveBranchName, fallback_as_issue: false });
       const result = await handler({ title: "Test PR", branch: "preserve-me" }, {});
-      expect(push).toHaveBeenCalledWith(expect.objectContaining({ requireAbsentBranch: true }));
+      expect(push).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expectedRemoteHead: undefined, requireAbsentBranch: true }));
       expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining("No commits were published") });
       expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
     } finally {
@@ -4310,7 +4321,6 @@ describe("create_pull_request - copilot assignee on fallback issues", () => {
     global.exec = {
       exec: vi.fn().mockResolvedValue(0),
       getExecOutput: vi.fn().mockImplementation(async (program, args) => {
-        // Return empty for rev-list so pushSignedCommits exits early (no commits to replay).
         // These tests focus on copilot assignment, not the signed-commit push path.
         if (program === "git" && args[0] === "rev-list") {
           return { exitCode: 0, stdout: "", stderr: "" };
