@@ -220,6 +220,9 @@ func TestCompileParallelMultiFeatureParity(t *testing.T) {
 		t.Skip("shell script fake gh is not supported on Windows")
 	}
 	setupGitRepo(t)
+	dockerDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dockerDir, "docker"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
+	t.Setenv("PATH", dockerDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	prependFakeGH(t, `case "$*" in
   *"/advisories"*) echo '[]' ;;
   *) exit 1 ;;
@@ -363,6 +366,32 @@ Create an issue.
 	assert.Equal(t, serial.buffered, parallel.buffered)
 	assert.Equal(t, serial.direct, parallel.direct)
 	assert.Equal(t, serial.files, parallel.files)
+}
+
+func TestCompileWatchReportsContainerMappingOncePerBatch(t *testing.T) {
+	files := directoryCompileFixture(t, "a-watch", "b-watch")
+	dir := filepath.Dir(files[0])
+	const image = "ghcr.io/example/analyzer:v1"
+	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	writePackageTestFile(t, dir, "aw.json", `{"container_pins":{"`+image+`":{"image":"mirror.example.com/analyzer:v1","digest":"`+digest+`"}}}`)
+	for _, file := range files {
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nengine: {id: copilot, cooldown: 0}\nmcp-servers:\n  analyzer:\n    container: "+image+"\n---\nRun.\n"), 0o644))
+	}
+	compiler := createAndConfigureCompiler(CompileConfig{Watch: true}, len(files))
+	graph := NewDependencyGraph(dir)
+	require.NoError(t, graph.BuildGraph(compiler))
+	for _, batch := range []string{"first", "second"} {
+		t.Run(batch, func(t *testing.T) {
+			_, stderr := captureOutput(t, func() error {
+				compileModifiedFilesWithDependencies(t.Context(), compiler, graph, files, false)
+				return nil
+			})
+			require.Equal(t, 1, strings.Count(stderr, "Container pin mapping applied: "+image), stderr)
+			for _, file := range files {
+				require.FileExists(t, stringutil.MarkdownToLockFile(file))
+			}
+		})
+	}
 }
 
 func TestCompileParallelReportsInvalidSuppressionOnce(t *testing.T) {

@@ -45,6 +45,18 @@ func ApplyResolvedActionPinPrefix(repo, pinnedRef string, ctx *PinContext) strin
 
 var containerDigestPinPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9/:_.-]*@sha256:[a-f0-9]{64}$`)
 
+const containerMappingNoticePrefix = "container-map:"
+
+// ResetContainerMappingNotices lets a new compilation batch report container
+// redirects again without resetting other pin warnings.
+func ResetContainerMappingNotices(warnings map[string]bool) {
+	for key := range warnings {
+		if strings.HasPrefix(key, containerMappingNoticePrefix) {
+			delete(warnings, key)
+		}
+	}
+}
+
 func (ctx *PinContext) notifyMapping(key, msg string) {
 	actionPinsLog.Printf("%s", msg)
 	ctx.emitOnce(key, msg, console.FormatInfoMessage)
@@ -104,7 +116,7 @@ func ApplyContainerPinMapping(image string, ctx *PinContext) string {
 	}
 
 	// Emit informational message once per source key.
-	notifyKey := "container-map:" + image
+	notifyKey := containerMappingNoticePrefix + image
 	msg := fmt.Sprintf("Container pin mapping applied: %s → %s", image, mapped)
 	ctx.notifyMapping(notifyKey, msg)
 
