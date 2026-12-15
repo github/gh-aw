@@ -4068,7 +4068,7 @@ describe("create_pull_request - patch apply fallback to original base commit", (
     expect(global.core.warning).toHaveBeenCalledWith("No base_commit embedded in patch - fallback not possible");
   });
 
-  it.each(["new PR", "open PR", "signed replay refused"])("guards the replacement of an existing branch (%s)", async outcome => {
+  it.each(["new PR", "open PR", "signed replay refused", "signed replay empty"])("guards the replacement of an existing branch (%s)", async outcome => {
     const oldHead = "a".repeat(40);
     global.exec = {
       exec: vi.fn().mockResolvedValue(0),
@@ -4088,6 +4088,7 @@ describe("create_pull_request - patch apply fallback to original base commit", (
     }
     const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockImplementation(async () => {
       if (outcome === "signed replay refused") throw new Error(outcome);
+      if (outcome === "signed replay empty") return undefined;
       return "b".repeat(40);
     });
     try {
@@ -4098,8 +4099,8 @@ describe("create_pull_request - patch apply fallback to original base commit", (
       expect(push).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ branch: "preserve-me", expectedRemoteHead: oldHead }));
       expect(global.github.rest.git.deleteRef).not.toHaveBeenCalled();
       expect(global.exec.exec.mock.calls.some(([cmd, args]) => cmd === "git" && args[0] === "branch" && args[1] === "-m")).toBe(false);
-      if (outcome === "signed replay refused") {
-        expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining(outcome) });
+      if (outcome === "signed replay refused" || outcome === "signed replay empty") {
+        expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining(outcome === "signed replay empty" ? "No commits were published" : outcome) });
         expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
       } else {
         expect(result.success).toBe(true);

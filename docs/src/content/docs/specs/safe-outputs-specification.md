@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.40.0<br>
+**Version**: 1.41.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-09<br>
+**Publication Date**: 2026-12-15<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -8883,6 +8883,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.41.0** (2026-12-15):
+
+- **Changed**: `create-pull-request` replaces reusable refs in place with a guarded update instead of deleting them; signed replacements stage commits before promotion and unsigned replacements use a lease.
 
 **Version 1.40.0** (2026-12-09):
 

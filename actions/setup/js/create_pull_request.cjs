@@ -1858,7 +1858,7 @@ async function main(config = {}) {
         });
         branchName = pushTarget.branch;
         transport.assertUnchanged();
-        return pushSignedCommits({
+        const pushedSha = await pushSignedCommits({
           assertTransportUnchanged: transport.assertUnchanged,
           githubClient: pushGithubClient,
           owner: pushRepoParts.owner,
@@ -1875,6 +1875,10 @@ async function main(config = {}) {
           currentRepo: itemRepo,
           validationConfig: config,
         });
+        if (signedCommits && pushTarget.expectedRemoteHead && !pushedSha) {
+          throw new Error(`No commits were published to replace branch "${branchName}"`);
+        }
+        return pushedSha;
       };
 
       // Create a new branch using git CLI, ensuring it's based on the correct base branch
