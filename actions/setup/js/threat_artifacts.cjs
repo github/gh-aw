@@ -268,7 +268,9 @@ function readPatches(dir, warn, expandBundles) {
         }
         try {
           bundleDiffs.push({ path: file.path, diff: bundleReader.readBundleDiff(file.path) });
-        } catch {
+        } catch (error) {
+          // Missing replay history must not turn an uninspected bundle into a clean verdict.
+          if (error instanceof bundleReader.MissingBundlePrerequisiteError) throw error;
           unreadable.push(`${JSON.stringify(name)} (offline diff unavailable)`);
           continue;
         }

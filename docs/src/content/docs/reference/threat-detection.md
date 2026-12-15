@@ -383,6 +383,8 @@ Pi detection runs a fresh SDK session with the detector's prompt and reporting t
 
 Newly compiled AI detection jobs use only the bundled detector. Its reporting tool writes structured verdict files; conclusion validates those files before publishing detection outputs. Missing or malformed verdicts are detection failures, never clean results.
 
+If the replayed checkouts cannot supply a prerequisite commit for an incremental Git bundle, the bundled detector fails without issuing a verdict. The configured `continue-on-error` policy still determines how safe outputs are handled.
+
 The local `detection.log` remains available for redaction, usage accounting, and failure diagnostics, including the bundled `THREAT_DETECTION_STATUS:` marker. It is not uploaded as a detection artifact. The `THREAT_DETECTION_RESULT:` log contract remains supported for custom-only scanners (`engine: false`), and audit/log readers continue to understand artifacts from historical inline runs. Existing locks pinned to older actions keep their original behavior until recompiled.
 
 ### Workflows Using a Custom Engine

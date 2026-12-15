@@ -9,10 +9,12 @@ const maxBundle = 8 * 1024 * 1024;
 const maxDiff = 128 * 1024;
 const oid = /^[a-f0-9]{40}$/;
 
+class MissingBundlePrerequisiteError extends Error {}
+
 // Only compiler-selected checkouts are searched. The bundled detector runs before
 // the engine's workspace is redirected to its private result directory.
 function checkoutObjectDirectories(workspace) {
-  if (!workspace) throw new Error("Incremental bundle requires a local base checkout");
+  if (!workspace) throw new MissingBundlePrerequisiteError("Cannot inspect incremental bundle: no local base checkout");
   const root = fs.realpathSync(workspace);
   const paths = process.env.GH_AW_DETECTION_CHECKOUT_PATHS === undefined ? ["."] : JSON.parse(process.env.GH_AW_DETECTION_CHECKOUT_PATHS);
   if (!Array.isArray(paths)) throw new Error("Invalid detection checkout paths");
@@ -71,10 +73,24 @@ function readBundleDiff(file, workspace = process.env.GITHUB_WORKSPACE) {
     git(["init", "--bare", "--quiet", "--template="]);
     if (bases.size) {
       // Git reads prerequisites from this store; it writes new objects only into the disposable repo.
-      const objects = checkoutObjectDirectories(workspace);
+      let objects;
+      try {
+        objects = checkoutObjectDirectories(workspace);
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+        throw new MissingBundlePrerequisiteError("Cannot inspect incremental bundle: replayed checkout is missing", { cause: error });
+      }
       fs.writeFileSync(path.join(repo, "objects/info/alternates"), objects.join("\n") + "\n", { flag: "wx" });
       // Diagnose unavailable bases before importing the pack; never fetch here.
-      for (const base of bases) git(["cat-file", "-e", `${base}^{commit}`]);
+      const queries = [...bases].map(base => `${base}^{commit}`);
+      const types = git(["cat-file", "--batch-check=%(objecttype)"], `${queries.join("\n")}\n`)
+        .trimEnd()
+        .split("\n");
+      if (types.length !== queries.length) throw new Error("Unable to verify bundle prerequisites offline");
+      for (const [index, type] of types.entries()) {
+        if (type === `${queries[index]} missing`) throw new MissingBundlePrerequisiteError("Cannot inspect incremental bundle: missing prerequisite commit in the replayed checkouts");
+        if (type !== "commit") throw new Error("Unable to verify bundle prerequisites offline");
+      }
       // History before the excluded prerequisites is irrelevant to this diff and
       // may be absent in a shallow checkout. Bound traversal in our temporary
       // repository without changing the source checkout's shallow metadata.
@@ -87,4 +103,4 @@ function readBundleDiff(file, workspace = process.env.GITHUB_WORKSPACE) {
   }
 }
 
-module.exports = { readBundleDiff };
+module.exports = { readBundleDiff, MissingBundlePrerequisiteError };

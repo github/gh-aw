@@ -173,7 +173,46 @@ it.each(["skipped", "failure", "cancelled", ""])("ignores an authored checkout w
   }
 });
 
-it("trims oversized JSON ref lists on fetch-depth: 0 checkouts while preserving PR refs", () => {
+it("uses the final successful checkout's depth when a shared destination overflows", () => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-final-depth-")));
+  try {
+    fs.mkdirSync(path.join(temp, ".git"));
+    vi.stubEnv("GITHUB_WORKSPACE", temp);
+    vi.stubEnv("RUNNER_TEMP", temp);
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_COUNT", "3");
+    for (let index = 0; index < 3; index++) {
+      const prefix = `GH_AW_CHECKOUT_STATE_${index}_`;
+      vi.stubEnv(`${prefix}KEY`, index === 0 ? "root" : `checkout_${index}`);
+      vi.stubEnv(`${prefix}PATH`, index === 1 ? "./" : ".");
+      vi.stubEnv(`${prefix}REPOSITORY`, "org/repo");
+      vi.stubEnv(`${prefix}DYNAMIC`, "");
+      vi.stubEnv(`${prefix}OUTCOME`, index === 2 ? "skipped" : "success");
+      vi.stubEnv(`${prefix}FETCH_DEPTH`, index === 1 ? "0" : "");
+    }
+    const sha = "a".repeat(40);
+    vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args) => {
+      if (args.includes("config")) return "https://github.com/org/repo.git";
+      if (args.includes("HEAD^{commit}")) return sha;
+      if (args.includes("--is-shallow-repository")) return "false";
+      if (args.includes("for-each-ref") && args.includes("refs/remotes/")) throw Object.assign(new Error("spawnSync git ENOBUFS"), { code: "ENOBUFS" });
+      if (args.includes("for-each-ref") || args.includes("symbolic-ref")) return "";
+      throw new Error("Ref does not exist");
+    });
+    expect(capture()).toEqual({
+      root: [],
+      checkout_1: [{ repository: "org/repo", path: ".", sha, refs: [] }],
+      checkout_2: [],
+    });
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it.each([
+  ["keeps context refs when they fit", 1, true, false],
+  ["drops only optional context refs", 1377, false, false],
+  ["rejects oversized required PR refs", 1378, false, true],
+])("%s on full-history JSON overflow", (_label, pullCount, keepContext, reject) => {
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-many-refs-")));
   try {
     fs.mkdirSync(path.join(temp, ".git"));
@@ -193,16 +232,18 @@ it("trims oversized JSON ref lists on fetch-depth: 0 checkouts while preserving 
     const mainSha = "b".repeat(40);
     const releaseSha = "c".repeat(40);
     const prSha = "d".repeat(40);
-    // Fits under 128 KiB as raw lines (~112 KiB) but exceeds 128 KiB as JSON (~138 KiB).
-    const branchLines = [
-      `refs/remotes/origin/HEAD ${mainSha}`,
-      `refs/remotes/origin/main ${mainSha}`,
-      `refs/remotes/origin/release ${releaseSha}`,
-      `refs/remotes/origin/pull/42/head ${prSha}`,
-      ...Array.from({ length: 1350 }, (_, i) => `refs/remotes/origin/self-care/branch-${String(i).padStart(4, "0")} ${headSha}`),
+    const context = [
+      { name: "refs/remotes/origin/HEAD", sha: mainSha },
+      { name: "refs/remotes/origin/main", sha: mainSha },
+      { name: "refs/remotes/origin/release", sha: releaseSha },
     ];
-    const refOutput = branchLines.join("\n") + "\n";
+    const required = [{ name: "refs/remotes/origin/pr-head", sha: prSha }, ...Array.from({ length: pullCount }, (_, i) => ({ name: `refs/remotes/origin/pull/${String(i).padStart(4, "0")}/head`, sha: prSha }))];
+    const ordinary = keepContext ? Array.from({ length: 1350 }, (_, i) => ({ name: `refs/remotes/origin/self-care/branch-${String(i).padStart(4, "0")}`, sha: headSha })) : [];
+    const refs = [...context, ...required, ...ordinary];
+    const snapshot = refs => ({ root: [{ repository: "org/large-repo", path: ".", sha: headSha, refs }] });
+    const refOutput = refs.map(({ name, sha }) => `${name} ${sha}\n`).join("");
     expect(Buffer.byteLength(refOutput)).toBeLessThan(128 * 1024);
+    expect(Buffer.byteLength(JSON.stringify(snapshot(refs)))).toBeGreaterThan(128 * 1024);
 
     vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args) => {
       if (args.includes("config")) return "https://github.com/org/large-repo.git\n";
@@ -213,30 +254,21 @@ it("trims oversized JSON ref lists on fetch-depth: 0 checkouts while preserving 
       throw new Error(`Unexpected Git command: ${args.join(" ")}`);
     });
 
-    const state = capture();
-    expect(state.root).toEqual([
-      {
-        repository: "org/large-repo",
-        path: ".",
-        sha: headSha,
-        refs: [
-          { name: "refs/remotes/origin/HEAD", sha: mainSha },
-          { name: "refs/remotes/origin/main", sha: mainSha },
-          { name: "refs/remotes/origin/release", sha: releaseSha },
-          { name: "refs/remotes/origin/pull/42/head", sha: prSha },
-        ],
-      },
-    ]);
+    if (reject) {
+      expect(() => capture()).toThrow(/Pre-agent checkout state exceeds 128 KiB; reduce checkout\.fetch/);
+    } else {
+      expect(capture()).toEqual(snapshot(keepContext ? [...context, ...required] : required));
+    }
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
 });
 
 it.each([
-  ["shallow checkout hitting JSON cap", "true", "", false],
-  ["positive-depth checkout unshallowed locally", "false", "", false],
-  ["shallow checkout hitting ENOBUFS", "true", "", true],
-  ["positive-depth checkout unshallowed locally hitting ENOBUFS", "false", "", true],
+  ["shallow checkout marked for full-history replay hitting JSON cap", "true", "0", false],
+  ["unmarked checkout that was unshallowed locally hitting JSON cap", "false", "", false],
+  ["shallow checkout marked for full-history replay hitting ENOBUFS", "true", "0", true],
+  ["unmarked checkout that was unshallowed locally hitting ENOBUFS", "false", "", true],
 ])("rejects oversized refs with 128 KiB guidance (%s)", (_label, isShallow, configuredDepth, triggerEnobufs) => {
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-reject-refs-")));
   try {
@@ -274,7 +306,7 @@ it.each([
   }
 });
 
-it("handles for-each-ref ENOBUFS on a fetch-depth: 0 checkout and replays a fetched PR prerequisite", () => {
+it.each(["refs/remotes/origin/pull/42/head", "refs/remotes/origin/pr-head"])("replays a fetched PR prerequisite after ENOBUFS (%s)", prRef => {
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-pr-replay-")));
   const agent = path.join(temp, "agent");
   const detection = path.join(temp, "detection");
@@ -294,13 +326,13 @@ it("handles for-each-ref ENOBUFS on a fetch-depth: 0 checkout and replays a fetc
     runGit(agent, "update-ref", "refs/remotes/origin/main", mainSha);
     runGit(agent, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
 
-    // Create a fork PR commit reachable ONLY via refs/remotes/origin/pull/42/head (not any branch/tag).
+    // The fork PR commit is reachable only via the fetched PR ref, not a branch or tag.
     runGit(agent, "checkout", "-q", "--detach", mainSha);
     fs.writeFileSync(path.join(agent, "fork-pr.txt"), "fork pr base\n");
     runGit(agent, "add", ".");
     runGit(agent, "commit", "-qm", "fork pr commit");
     const prSha = runGit(agent, "rev-parse", "HEAD");
-    runGit(agent, "update-ref", "refs/remotes/origin/pull/42/head", prSha);
+    runGit(agent, "update-ref", prRef, prSha);
     runGit(agent, "checkout", "-q", "main");
 
     // Simulate a large repo where full refs/remotes/ + refs/tags/ overflows 128 KiB with ENOBUFS.
@@ -332,12 +364,12 @@ it("handles for-each-ref ENOBUFS on a fetch-depth: 0 checkout and replays a fetc
     captureSpy.mockRestore();
 
     expect(state.root[0].refs).toEqual([
-      { name: "refs/remotes/origin/pull/42/head", sha: prSha },
+      { name: prRef, sha: prSha },
       { name: "refs/remotes/origin/HEAD", sha: mainSha },
       { name: "refs/remotes/origin/main", sha: mainSha },
     ]);
 
-    // Detection replays full branch/tag clone (which lacks refs/remotes/origin/pull/42/head).
+    // A full branch/tag clone does not fetch the PR ref.
     runGit(temp, "clone", "-q", `file://${agent}`, detection);
     runGit(detection, "checkout", "-q", "--detach", mainSha);
 

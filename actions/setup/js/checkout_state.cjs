@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execGitFileSync } = require("./git_helpers.cjs");
 const { workspacePath, validateSingleRepository } = require("./checkout_dynamic.cjs");
+const { PR_HEAD_BASE_REF } = require("./constants.cjs");
 
 /** @typedef {{name: string, sha: string}} CheckoutRef */
 /** @typedef {{repository: string, path: string, sha: string, refs?: CheckoutRef[]}} CheckoutState */
@@ -88,6 +89,11 @@ function canTrimFullHistoryRefs(git, configuredDepth) {
   }
 }
 
+/** @param {CheckoutRef} ref */
+function isRequiredPullRef(ref) {
+  return ref.name === PR_HEAD_BASE_REF || ref.name.startsWith(PULL_REF_PREFIX);
+}
+
 /** Collect unrecoverable PR refs (e.g. from checkout.fetch: ["refs/pulls/open/*"]) plus
  * default/active workflow context refs when a full-history checkout exceeds 128 KiB.
  * Detection replays fetch-depth: 0 with full branch and tag history; PR head refs are
@@ -111,12 +117,14 @@ function selectRetainedFullHistoryRefs(git, allRefs) {
     wanted.add(`refs/tags/${name}`);
   }
   if (allRefs !== null) {
-    return allRefs.filter(ref => ref.name.startsWith(PULL_REF_PREFIX) || wanted.has(ref.name));
+    return allRefs.filter(ref => isRequiredPullRef(ref) || wanted.has(ref.name));
   }
   /** @type {CheckoutRef[]} */
   let pullRefs;
   try {
     pullRefs = parseRefLines(git(["for-each-ref", "--format=%(refname) %(objectname)", PULL_REF_PREFIX]));
+    const prHead = parseRefLines(git(["for-each-ref", "--count=1", "--format=%(refname) %(objectname)", PR_HEAD_BASE_REF]))[0];
+    if (prHead?.name === PR_HEAD_BASE_REF) pullRefs.push(prHead);
   } catch (error) {
     if (isBufferOverflow(error)) throw new Error(MAX_STATE_ERROR, { cause: error });
     throw error;
@@ -147,74 +155,69 @@ function capture() {
   if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid checkout capture count");
   /** @type {Record<string, CheckoutState[]>} */
   const state = {};
-  /** @type {Map<CheckoutState, { git: (args: string[]) => string, configuredDepth: string }>} */
-  const checkoutMeta = new Map();
+  /** @type {Map<string, { key: string, repository: string, git: (args: string[]) => string, configuredDepth: string }>} */
+  const occupants = new Map();
   for (let i = 0; i < count; i++) {
     const prefix = `GH_AW_CHECKOUT_STATE_${i}_`;
     const key = process.env[`${prefix}KEY`] || "";
+    state[key] = [];
     const outcome = process.env[`${prefix}OUTCOME`];
-    if (outcome !== undefined && outcome !== "success") {
-      state[key] = [];
-      continue;
-    }
+    if (outcome !== undefined && outcome !== "success") continue;
     const dynamic = process.env[`${prefix}DYNAMIC`] || "";
     if (dynamic && !/^\d+$/.test(dynamic)) throw new Error("Invalid dynamic checkout index");
     const configuredDepth = process.env[`${prefix}FETCH_DEPTH`] || "";
     try {
       const entries = dynamic ? JSON.parse(fs.readFileSync(path.join(runnerTemp, "gh-aw", "dynamic-checkouts", `${dynamic}.json`), "utf8")) : [{ repository: process.env[`${prefix}REPOSITORY`], path: process.env[`${prefix}PATH`] || "." }];
-      state[key] = entries
-        .map(entry => {
-          const relative = path.posix.normalize(entry.path || ".");
-          const dir = relative === "." || relative === "./" ? fs.realpathSync(workspace) : workspacePath(workspace, entry.path);
-          // A workflow with no local repository may still produce non-patch outputs.
-          // Record no checkout instead of manufacturing an unrelated default checkout.
-          if (!fs.existsSync(path.join(dir, ".git"))) return null;
-          /** @type {import('child_process').ExecFileSyncOptionsWithStringEncoding} */
-          const options = {
-            encoding: "utf8",
-            timeout: 10000,
-            maxBuffer: MAX_STATE_BYTES,
-            env: { PATH: process.env.PATH, HOME: runnerTemp, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1" },
-          };
-          const git = (/** @type {string[]} */ args) => execGitFileSync(["-C", dir, ...args], options).trim();
-          // A later authored checkout may have replaced a configured repository at
-          // the same path. Only its matching descriptor can supply replay credentials.
-          let origin = "";
-          try {
-            origin = git(["config", "--get", "remote.origin.url"]);
-          } catch {
-            /* A local-only checkout may have no origin. */
-          }
-          const originRepo = origin.match(/[:/]([^/:]+\/[^/]+?)(?:\.git)?$/)?.[1];
-          if (originRepo && originRepo.toLowerCase() !== entry.repository.toLowerCase()) return null;
-          const sha = git(["rev-parse", "--verify", "HEAD^{commit}"]);
-          /** @type {CheckoutRef[]} */
-          let refs;
-          try {
-            refs = parseRefLines(git(["for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/", "refs/tags/"]));
-          } catch (error) {
-            if (!isBufferOverflow(error)) throw error;
-            if (!canTrimFullHistoryRefs(git, configuredDepth)) {
-              throw new Error(MAX_STATE_ERROR, { cause: error });
-            }
-            refs = selectRetainedFullHistoryRefs(git, null);
-          }
-          const checkoutPath = relative === "./" ? "." : relative;
-          // Keep only the final occupant of each destination, including root aliases.
-          for (const entries of Object.values(state)) {
-            for (let n = entries.length - 1; n >= 0; n--) {
-              if (entries[n].path === checkoutPath) {
-                checkoutMeta.delete(entries[n]);
-                entries.splice(n, 1);
-              }
-            }
-          }
-          /** @type {CheckoutState} */
-          const recorded = { repository: entry.repository, path: checkoutPath, sha, refs };
-          checkoutMeta.set(recorded, { git, configuredDepth });
-          return recorded;
-        })
-        .filter(Boolean);
+      if (!Array.isArray(entries)) throw new Error("Invalid dynamic checkout manifest");
+      for (const entry of entries) {
+        const relative = path.posix.normalize(entry.path || ".");
+        const checkoutPath = relative === "./" ? "." : relative;
+        const dir = checkoutPath === "." ? fs.realpathSync(workspace) : workspacePath(workspace, entry.path);
+        // A workflow with no local repository may still produce non-patch outputs.
+        if (!fs.existsSync(path.join(dir, ".git"))) continue;
+        /** @type {import('child_process').ExecFileSyncOptionsWithStringEncoding} */
+        const options = {
+          encoding: "utf8",
+          timeout: 10000,
+          maxBuffer: MAX_STATE_BYTES,
+          env: { PATH: process.env.PATH, HOME: runnerTemp, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1" },
+        };
+        const git = (/** @type {string[]} */ args) => execGitFileSync(["-C", dir, ...args], options).trim();
+        // A later authored checkout may have replaced a configured repository at
+        // the same path. Only its matching descriptor can supply replay credentials.
+        let origin = "";
+        try {
+          origin = git(["config", "--get", "remote.origin.url"]);
+        } catch {
+          /* A local-only checkout may have no origin. */
+        }
+        const originRepo = origin.match(/[:/]([^/:]+\/[^/]+?)(?:\.git)?$/)?.[1];
+        if (originRepo && originRepo.toLowerCase() !== entry.repository.toLowerCase()) continue;
+        occupants.delete(checkoutPath);
+        occupants.set(checkoutPath, { key, repository: entry.repository, git, configuredDepth });
+      }
+    } catch (cause) {
+      throw new Error(`Unable to record prepared checkout ${key} for detection`, { cause });
+    }
+  }
+
+  /** @type {{ recorded: CheckoutState, git: (args: string[]) => string, configuredDepth: string }[]} */
+  const checkoutMeta = [];
+  // Apply the depth guard only after identifying the final checkout at each destination.
+  for (const [checkoutPath, { key, repository, git, configuredDepth }] of occupants) {
+    try {
+      const sha = git(["rev-parse", "--verify", "HEAD^{commit}"]);
+      let refs;
+      try {
+        refs = parseRefLines(git(["for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/", "refs/tags/"]));
+      } catch (error) {
+        if (!isBufferOverflow(error)) throw error;
+        if (!canTrimFullHistoryRefs(git, configuredDepth)) throw new Error(MAX_STATE_ERROR, { cause: error });
+        refs = selectRetainedFullHistoryRefs(git, null);
+      }
+      const recorded = { repository, path: checkoutPath, sha, refs };
+      state[key].push(recorded);
+      checkoutMeta.push({ recorded, git, configuredDepth });
     } catch (cause) {
       if (cause instanceof Error && cause.message === MAX_STATE_ERROR) throw cause;
       throw new Error(`Unable to record prepared checkout ${key} for detection`, { cause });
@@ -224,17 +227,17 @@ function capture() {
   if (Buffer.byteLength(serialized) > MAX_STATE_BYTES) {
     /** @type {CheckoutState[]} */
     const fullHistoryEntries = [];
-    for (const [recorded, meta] of checkoutMeta.entries()) {
+    for (const { recorded, git, configuredDepth } of checkoutMeta) {
       if (!recorded.refs || recorded.refs.length === 0) continue;
-      if (!canTrimFullHistoryRefs(meta.git, meta.configuredDepth)) continue;
+      if (!canTrimFullHistoryRefs(git, configuredDepth)) continue;
       fullHistoryEntries.push(recorded);
-      recorded.refs = selectRetainedFullHistoryRefs(meta.git, recorded.refs);
+      recorded.refs = selectRetainedFullHistoryRefs(git, recorded.refs);
     }
     serialized = JSON.stringify(state);
     if (Buffer.byteLength(serialized) > MAX_STATE_BYTES) {
       // Never drop PR head refs that full-history branch/tag replay cannot recover.
       for (const recorded of fullHistoryEntries) {
-        recorded.refs = (recorded.refs || []).filter(ref => ref.name.startsWith(PULL_REF_PREFIX));
+        recorded.refs = (recorded.refs || []).filter(isRequiredPullRef);
       }
       serialized = JSON.stringify(state);
     }
