@@ -338,40 +338,59 @@
   .gdl-term { position: absolute; left: 0; right: 0; bottom: 0; height: 158px; padding: 16px 22px; border-top: 2px solid #30363d; background: #010409; font: 500 19px/1.4 var(--mono); color: #9198a1; }
   .gdl-term p { margin: 0; } .gdl-term p + p { margin-top: 6px; color: #e6edf3; white-space: normal; }
   .gdl-term .gd-bad, .gdl-term .gd-ok { font-weight: 700; }
-  /* The compiler runs in your browser (tbc-): a file box that becomes a live editor on the last step, a read-out and a terminal */
-  .tbc-file { position: absolute; left: 30px; top: 26px; width: 820px; height: 548px; border-radius: 18px; background: #0d1117; border: 2px solid #30363d; overflow: hidden; transition: border-color .25s; }
-  .tbc.live .tbc-file { border-color: #4493f8; }
-  .tbc-tab { height: 48px; padding: 0 12px 0 22px; display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #30363d; font: 500 19px/1 var(--mono); color: #9198a1; }
-  .tbc-tab b { color: #f0f6fc; font-weight: 600; }
-  .tbc-tab i { margin-left: auto; font-style: normal; color: #656c76; visibility: hidden; }
-  .tbc.live .tbc-tab i { visibility: visible; }
-  .tbc-run { height: 34px; padding: 0 16px; border: 2px solid #4493f8; border-radius: 10px; background: #0d2a52; color: #f0f6fc; font: 600 18px/1 var(--mono); cursor: pointer; visibility: hidden; }
-  .tbc.live .tbc-run { visibility: visible; }
-  .tbc-run:hover, .tbc-run:focus-visible { background: #1f6feb; outline: none; }
-  .tbc-run[disabled] { opacity: .6; cursor: progress; }
-  .tbc-ed { position: absolute; left: 0; right: 0; top: 50px; bottom: 0; overflow: hidden; }
-  .tbc-gut { position: absolute; left: 0; top: 0; width: 50px; padding-top: 12px; font: 500 23px/30px var(--mono); color: #656c76; text-align: right; white-space: pre; }
-  .tbc-hl, .tbc-ta { position: absolute; left: 74px; top: 0; right: 0; bottom: 0; margin: 0; padding: 12px 22px 12px 0; border: 0; font: 500 23px/30px var(--mono); white-space: pre; overflow: auto; tab-size: 2; }
-  .tbc-hl { color: #e6edf3; pointer-events: none; overflow: hidden; }
-  .tbc-hl div { height: 30px; padding-left: 8px; }
-  .tbc-hl .k { color: #ff7b72; } .tbc-hl .v { color: #a5d6ff; } .tbc-hl .d { color: #656c76; }
-  .tbc-hl div.bad { background: #3d1d0066; box-shadow: inset 4px 0 #ffa657; }
-  .tbc-gut span { display: block; height: 30px; } .tbc-gut span.bad { color: #ffa657; }
-  .tbc-ta { padding-left: 8px; color: transparent; background: transparent; caret-color: #f0f6fc; resize: none; outline: none; pointer-events: none; }
-  .tbc.live .tbc-ta { pointer-events: auto; cursor: text; }
-  .tbc-ta::selection { background: #4493f855; }
-  .tbc-out { position: absolute; left: 880px; top: 26px; width: 790px; height: 548px; }
-  .tbc-q { position: absolute; left: 0; top: 0; width: 790px; }
-  .tbc-q .gd-lab { position: static; display: block; }
-  .tbc-q b { display: block; margin-top: 14px; font: 700 96px/1 var(--mono); color: #f0f6fc; transition: color .25s; }
-  .tbc-q b.ok { color: #4493f8; } .tbc-q b.bad { color: #ffa657; }
-  .tbc-q p { margin: 12px 0 0; font: 500 24px/1.3 var(--mono); color: #9198a1; }
-  .tbc-jobs { position: absolute; left: 0; top: 236px; width: 790px; display: flex; flex-wrap: nowrap; gap: 8px; overflow: hidden; }
-  .tbc-jobs span { padding: 7px 9px; border: 2px solid #30363d; border-radius: 10px; background: #0d1117; font: 500 15px/1 var(--mono); color: #e6edf3; white-space: nowrap; transition: opacity .25s, border-color .25s; }
-  .tbc-jobs.on span { border-color: #4493f8; } .tbc-jobs.dim span { opacity: .3; }
-  .tbc-term { position: absolute; left: 0; right: 0; bottom: 0; height: 236px; padding: 16px 22px; border-radius: 18px; border: 2px solid #30363d; background: #010409; font: 500 19px/1.4 var(--mono); color: #9198a1; overflow: hidden; }
-  .tbc-term p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .tbc-term p + p { margin-top: 6px; color: #e6edf3; }
-  .tbc-term .gd-bad, .tbc-term .gd-ok { font-weight: 700; }
+  /* 13 lines you write. 2,428 you don't. (wfe-): AW factory editor slide; the live editor is the hero, with proportional length bars, job chips and a terminal; code surfaces stay dark in light mode */
+  .slide-head h2.wfe-h { font-size: 76px; }
+  .wfe-ed { position: absolute; left: 110px; top: 262px; width: 900px; height: 710px; border-radius: 20px; background: #0d1117; border: 2px solid #30363d; overflow: hidden; color: #e6edf3;
+    box-shadow: 0 30px 120px #0008; transition: border-color .25s, box-shadow .25s; }
+  .wfe-ed:focus-within { border-color: #bc8cff; box-shadow: 0 0 0 4px #bc8cff44, 0 30px 120px #0008; }
+  .wfe-bar { height: 62px; padding: 0 12px 0 22px; display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #30363d; font: 500 19px/1 var(--mono); color: #9198a1; }
+  .wfe-bar b { color: #f0f6fc; font-weight: 600; }
+  .wfe-bar .sp { flex: 1; }
+  .wfe-btn { height: 40px; padding: 0 14px; border: 2px solid #30363d; border-radius: 10px; background: #161b22; color: #e6edf3; font: 600 17px/1 var(--mono); }
+  .wfe-btn[aria-pressed="true"] { border-color: #bc8cff; background: #2b1d4a; color: #f0f6fc; }
+  .wfe-btn:hover, .wfe-btn:focus-visible { border-color: #bc8cff; outline: none; }
+  .wfe-run { border-color: #a371f7; background: #3c1e70; color: #f0f6fc; }
+  .wfe-run:hover, .wfe-run:focus-visible { background: #8957e5; }
+  .wfe-run[disabled] { opacity: .6; }
+  .wfe-code { position: absolute; left: 0; right: 0; top: 64px; bottom: 46px; overflow: hidden; }
+  .wfe-gut { position: absolute; left: 0; top: 0; width: 56px; padding-top: 16px; font: 500 26px/36px var(--mono); color: #656c76; text-align: right; }
+  .wfe-gut span { display: block; height: 36px; } .wfe-gut span.bad { color: #ffa657; }
+  .wfe-hl, .wfe-ta { position: absolute; left: 76px; top: 0; right: 0; bottom: 0; margin: 0; padding: 16px 22px 16px 0; border: 0; font: 500 26px/36px var(--mono); white-space: pre; overflow: auto; tab-size: 2; }
+  .wfe-hl { color: #e6edf3; pointer-events: none; overflow: hidden; }
+  .wfe-hl div { height: 36px; padding-left: 8px; }
+  .wfe-hl .k { color: #ff7b72; } .wfe-hl .v { color: #a5d6ff; } .wfe-hl .d { color: #656c76; }
+  .wfe-hl div.bad { background: #3d1d0066; box-shadow: inset 4px 0 #ffa657; }
+  .wfe-ta { padding-left: 8px; color: transparent; background: transparent; caret-color: #f0f6fc; resize: none; outline: none; }
+  .wfe-ta::selection { background: #bc8cff55; }
+  .wfe-st { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; padding: 0 22px; display: flex; align-items: center; gap: 12px; border-top: 2px solid #30363d; background: #010409;
+    font: 500 17px/1 var(--mono); color: #9198a1; }
+  .wfe-st i { width: 10px; height: 10px; border-radius: 50%; background: #656c76; flex: none; }
+  .wfe-st.ld i { background: #d29922; } .wfe-st.ok i { background: #3fb950; } .wfe-st.bad i { background: #ffa657; }
+  .wfe-st .sp { margin-left: auto; color: #656c76; }
+  .wfe-out { position: absolute; left: 1070px; top: 262px; width: 740px; height: 710px; color: light-dark(#1f2328, #f0f6fc); }
+  .wfe-lab { display: block; font: 500 19px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: light-dark(#59636e, #9198a1); }
+  .wfe-big { display: block; margin-top: 14px; font: 700 112px/1 var(--mono); transition: color .25s; }
+  .wfe-big.ok { color: light-dark(#8250df, #d2a8ff); } .wfe-big.bad { color: light-dark(#bc4c00, #ffa657); }
+  .wfe-sub { margin: 12px 0 0; font: 500 23px/1.3 var(--mono); color: light-dark(#59636e, #9198a1); }
+  .wfe-bars { position: absolute; left: 0; top: 262px; width: 740px; }
+  .wfe-row + .wfe-row { margin-top: 22px; }
+  .wfe-rl { display: flex; justify-content: space-between; gap: 16px; font: 500 18px/1 var(--mono); color: light-dark(#59636e, #9198a1); }
+  .wfe-rl b { color: light-dark(#1f2328, #f0f6fc); font-weight: 600; }
+  .wfe-trk { margin-top: 10px; height: 30px; border-radius: 6px; background: light-dark(#eaeef2, #161b22); }
+  .wfe-trk.dash { background: none; outline: 2px dashed light-dark(#afb8c1, #3d444d); outline-offset: -2px; }
+  .wfe-fill { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #8957e5, #bc8cff); transition: width 1.1s cubic-bezier(.2,.9,.25,1), opacity .4s; }
+  .wfe-fill.src { background: light-dark(#1f2328, #f0f6fc); }
+  .wfe-fill.ghost { opacity: .22; }
+  .wfe-jobs { position: absolute; left: 0; top: 432px; width: 740px; display: flex; flex-wrap: nowrap; gap: 8px; overflow: hidden; min-height: 33px; }
+  .wfe-jobs span { padding: 7px 9px; border: 2px solid light-dark(#d0d7de, #30363d); border-radius: 10px; background: light-dark(#ffffff, #0d1117); font: 500 15px/1 var(--mono);
+    color: light-dark(#1f2328, #e6edf3); white-space: nowrap; transition: opacity .25s, border-color .25s; }
+  .wfe-jobs.on span { border-color: #a371f7; } .wfe-jobs.dim span { opacity: .3; }
+  .wfe-term { position: absolute; left: 0; right: 0; bottom: 0; height: 200px; padding: 16px 22px; border-radius: 18px; border: 2px solid #30363d; background: #010409; font: 500 19px/1.4 var(--mono);
+    color: #9198a1; overflow: hidden; }
+  .wfe-term p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .wfe-term p + p { margin-top: 6px; color: #e6edf3; }
+  .wfe-term .ok { color: #3fb950; font-weight: 700; } .wfe-term .bad { color: #ffa657; font-weight: 700; }
+  .dhm-cap.wfe-cap { left: 110px; }
+  @media (prefers-reduced-motion: reduce) { .wfe-fill { transition: none; } }
   /* guide: persona optimization */
   .gdp-chip { left: 40px; width: 360px; height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 23px; font-size: 22px; font-variation-settings: "wght" 540, "wdth" var(--wdth); }
   .gdp-chip svg { width: 22px; height: 22px; fill: #9198a1; flex: none; } .gdp-chip.on svg { fill: #4493f8; }
@@ -6851,224 +6870,6 @@
         h("div", { class: "gd-cap" }, "Illustrative run · real gh aw compile messages (abridged) for a synthetic triage.md · three rounds to a lock file")
       ),
     });
-  }
-
-  // The compiler runs in your browser.: predict the lock size, break the file with one typo, then edit and compile live with the gh-aw WASM build (loaded only on intent)
-  {
-    resetIndex();
-    const SAMPLE = "---\nengine: copilot\non:\n  issues:\n    types: [opened]\npermissions:\n  contents: read\n  issues: read\nsafe-outputs:\n  add-labels:\n    allowed: [bug, docs, question]\n---\nLabel each new issue by area.";
-    const TYPO = SAMPLE.replace("engine: copilot", "engine: copliot");
-    // captured from gh aw compile (dev build at 0164652) on this exact file and on the typo
-    const JOBS = ["pre_activation", "activation", "agent", "detection", "safe_outputs", "conclusion"];
-    const OK = ["\u2713 .github/workflows/triage.md (170.6 KB)", "\u2713 Compiled 1 workflow: 1 succeeded, 0 warnings"];
-    const ERR = ["\u2717 triage.md:2:1: error: invalid engine: copliot.", "Valid engines are: agy, claude, codex, copilot, gemini, pi.\nDid you mean: copilot?"];
-    const LAST = 3;
-    let st = 0,
-      mine = null,
-      bad = -1,
-      comp = null,
-      busy = false;
-    const ta = h("textarea", { class: "tbc-ta", spellcheck: false, autocomplete: "off", autocapitalize: "off", "aria-label": "Workflow Markdown editor; press Escape to return to the slides", readonly: "", tabindex: "-1" });
-    const hl = h("pre", { class: "tbc-hl", "aria-hidden": "true" });
-    const gut = h("div", { class: "tbc-gut", "aria-hidden": "true" });
-    const run = h("button", { class: "tbc-run", type: "button", tabindex: "-1" }, "\u25b6 Compile");
-    const lab = h("span", { class: "gd-lab" }),
-      big = h("b"),
-      sub = h("p");
-    const jobs = h("div", { class: "tbc-jobs" });
-    const t1 = h("p"),
-      t2 = h("p");
-    const term = h("div", { class: "tbc-term", "aria-live": "polite" }, t1, t2);
-    const paint = () => {
-      const src = ta.value.split("\n");
-      let fm = 0;
-      hl.replaceChildren(
-        ...src.map((l, i) => {
-          const d = h("div", i === bad ? { class: "bad" } : {});
-          if (l.trim() === "---" && fm < 2) (fm++, d.append(h("span", { class: "d" }, l)));
-          else if (fm === 1 && /^\s*[\w-]+:/.test(l)) {
-            const m = l.match(/^(\s*[\w-]+:)(.*)$/);
-            d.append(h("span", { class: "k" }, m[1]), h("span", { class: "v" }, m[2]));
-          } else d.append(l || " ");
-          return d;
-        })
-      );
-      gut.replaceChildren(...src.map((_, i) => h("span", i === bad ? { class: "bad" } : {}, String(i + 1))));
-      sync();
-    };
-    const sync = () => {
-      hl.scrollTop = ta.scrollTop;
-      hl.scrollLeft = ta.scrollLeft;
-      gut.style.transform = `translateY(${-ta.scrollTop}px)`;
-    };
-    const say = (a, b, cls, sign) => {
-      t1.replaceChildren(...(sign ? [h("span", { class: cls }, sign + " ")] : []), a);
-      t2.textContent = b;
-    };
-    const read = (l, b, s, cls) => {
-      lab.textContent = l;
-      big.textContent = b;
-      big.className = cls || "";
-      sub.textContent = s;
-    };
-    const chips = (names, cls) => {
-      jobs.replaceChildren(...names.map(n => h("span", {}, n)));
-      jobs.className = "tbc-jobs" + (cls ? " " + cls : "");
-    };
-    const show = k => {
-      st = k;
-      self.el.classList.toggle("live", k === LAST);
-      ta.readOnly = k !== LAST;
-      ta.tabIndex = run.tabIndex = k === LAST ? 0 : -1;
-      if (k !== LAST && document.activeElement === ta) ta.blur();
-      ta.value = k === LAST && mine != null ? mine : k >= 2 ? TYPO : SAMPLE;
-      bad = k >= 2 && ta.value === TYPO ? 1 : -1;
-      ta.scrollTop = ta.scrollLeft = 0;
-      paint();
-      if (k === 0) (read("predict", "?", "13 lines of Markdown in. How many lines of YAML out?"), chips([]), say("$ gh aw compile triage", ""));
-      else if (k === 1) (read("captured \u00b7 gh aw compile", "2,428", "lines of YAML \u00b7 170.6 KB \u00b7 6 jobs"), chips(JOBS, "on"), say(OK[0], OK[1], "", ""));
-      else if (k === 2) (read("captured \u00b7 one letter changed", "2:1", "invalid engine \u00b7 did you mean: copilot?", "bad"), chips(JOBS, "dim"), say(ERR[0].slice(2), ERR[1], "gd-bad", "\u2717"));
-      else (read("your turn \u00b7 live in this tab", "fix it", "Click the file, fix line 2, press Compile. Esc returns to the slides.", "ok"), chips(JOBS, "dim"), say("live \u203a the compiler loads on your first click", "gh-aw built to WebAssembly, in a worker. Nothing downloads until then."));
-    };
-    // the gh-aw WASM compiler is fetched only on intent (focus, typing or Compile), once, then reused
-    const load = () =>
-      (comp ??= (async () => {
-        const base = document.baseURI;
-        const mod = await import(new URL("../wasm/compiler-loader.js", base).href);
-        const c = mod.createWorkerCompiler({ workerUrl: new URL("../wasm/compiler-worker.js", base).href });
-        try {
-          await c.ready;
-        } catch (e) {
-          c.terminate();
-          throw e;
-        }
-        return c;
-      })().catch(e => {
-        comp = null;
-        throw e;
-      }));
-    const fallback = e => {
-      read("live \u00b7 unavailable", "\u2014", "The compiler did not load in this preview. Build it with make build-wasm.", "bad");
-      say("compiler not available", String(e?.message || e).slice(0, 220), "gd-bad", "\u2717");
-    };
-    const warm = () => {
-      if (st !== LAST || comp) return;
-      say("live \u203a loading the compiler\u2026", "One download, then every compile stays in this tab.");
-      load().then(
-        () => !busy && st === LAST && say("live \u203a compiler ready", "Edit the file, then press Compile (or Ctrl+Enter).", "gd-ok", "\u2713"),
-        e => st === LAST && fallback(e)
-      );
-    };
-    const compile = async () => {
-      if (st !== LAST || busy) return;
-      busy = run.disabled = true;
-      say("live \u203a compiling in this tab\u2026", "");
-      try {
-        const c = await load();
-        const t = performance.now();
-        const r = await c.compile(ta.value);
-        const ms = Math.round(performance.now() - t);
-        if (st !== LAST) return;
-        const warns = (r.warnings || []).map(w => (w && w.message) || String(w));
-        if (r.error) {
-          const msg = String(r.error);
-          const at = msg.match(/:(\d+):(\d+): error/);
-          const ln = at ? +at[1] - 1 : -1;
-          bad = ln >= 0 && ln < ta.value.split("\n").length ? ln : -1;
-          paint();
-          read("live \u00b7 error in " + ms + " ms", at ? at[1] + ":" + at[2] : "error", "the same compiler, in this tab", "bad");
-          chips(JOBS, "dim");
-          const [head, ...rest] = msg.split("\n").filter(s => s.trim() && !/^\s*\d+ \||^\s*\^/.test(s));
-          say(head.replace(/^.*?:\d+:\d+: /, ""), rest.slice(0, 3).join("\n"), "gd-bad", "\u2717");
-          sfx.bug();
-        } else {
-          bad = -1;
-          paint();
-          const y = r.yaml || "";
-          const after = y.slice(y.search(/^jobs:\s*$/m));
-          const names = [...after.matchAll(/^ {2}([\w-]+):\s*$/gm)].map(m => m[1]);
-          const kb = (new TextEncoder().encode(y).length / 1024).toFixed(1);
-          read("live \u00b7 compiled in " + ms + " ms", y.split("\n").length.toLocaleString("en-US"), `lines of YAML \u00b7 ${kb} KB \u00b7 ${names.length} jobs`, "ok");
-          chips(names, "on");
-          say(`compiled in this tab \u00b7 ${warns.length} warning${warns.length === 1 ? "" : "s"}`, warns[0] ? warns[0].slice(0, 200) : "", "gd-ok", "\u2713");
-          sfx.compile();
-        }
-      } catch (e) {
-        if (st === LAST) fallback(e);
-      } finally {
-        busy = run.disabled = false;
-      }
-    };
-    // keys typed in the editor never reach the deck; Escape hands them back
-    for (const t of ["keydown", "keyup", "keypress"])
-      ta.addEventListener(t, e => {
-        e.stopPropagation();
-        if (t !== "keydown") return;
-        if (e.key === "Escape") (e.preventDefault(), ta.blur());
-        else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) (e.preventDefault(), compile());
-        else if (e.key === "Tab" && !e.shiftKey) (e.preventDefault(), ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end"), ta.dispatchEvent(new Event("input")));
-      });
-    run.addEventListener("keydown", e => (e.key === "Enter" || e.key === " ") && e.stopPropagation());
-    run.addEventListener("keyup", e => (e.key === "Enter" || e.key === " ") && e.stopPropagation());
-    ta.addEventListener("focus", warm);
-    ta.addEventListener("input", () => {
-      mine = ta.value;
-      bad = -1;
-      paint();
-      warm();
-    });
-    ta.addEventListener("scroll", sync);
-    run.addEventListener("click", compile);
-    const ed = h("div", { class: "tbc-ed" }, gut, hl, ta);
-    for (const t of ["pointerdown", "click", "touchstart", "touchend", "wheel"]) {
-      const opt = t.startsWith("touch") || t === "wheel" ? { passive: true } : undefined;
-      ed.addEventListener(t, e => e.stopPropagation(), opt);
-      run.addEventListener(t, e => e.stopPropagation(), opt);
-    }
-    const self = {
-      group: "platform",
-      under: "intent",
-      id: "try-the-compiler",
-      notes:
-        "What: A synthetic 13-line issue-triage workflow. Steps one and two show real output captured from gh aw compile (dev build at 0164652): the file compiles to a 2,428-line, 170.6 KB lock file with six jobs; changing copilot to copliot on line 2 fails with a located did-you-mean error. The last step turns the file into a live editor that compiles with gh-aw built to WebAssembly, in a Web Worker, downloaded only when you click the file or press Compile.\nWhy: Authors can feel the compiler's strictness and speed without installing anything; the hardening in the lock file is generated, not hand-written. The browser build skips network checks such as action pin resolution and warns about them, so its numbers can differ slightly from the CLI's.\nWhen: Use the docs playground or this slide to explore frontmatter; use gh aw compile locally before committing.",
-      enter(dir) {
-        show(dir < 0 ? LAST : 0);
-      },
-      leave() {
-        if (document.activeElement === ta || document.activeElement === run) document.activeElement.blur();
-      },
-      steps: () => [st, LAST],
-      onNext() {
-        if (st >= LAST) return false;
-        show(st + 1);
-        if (st === 1) sfx.compile();
-        else if (st === 2) sfx.bug();
-        else sfx.step();
-        return true;
-      },
-      onPrev() {
-        if (st <= 0) return false;
-        show(st - 1);
-        return true;
-      },
-      still() {
-        show(LAST);
-      },
-      el: h(
-        "section",
-        { class: "slide gd tbc" },
-        h(
-          "div",
-          { class: "gd-head" },
-          h("div", { class: "kicker" }, "/agentic-workflows \u00b7 try it"),
-          h("h2", {}, "The compiler runs ", h("em", {}, "in your browser.")),
-          h("p", {}, "The same ", h("code", {}, "gh aw compile"), " that corrects the agent, built to WebAssembly: predict the lock file, break one letter, then edit and compile in this tab.")
-        ),
-        h("div", { class: "gd-board" }, h("div", { class: "tbc-file" }, h("div", { class: "tbc-tab" }, h("b", {}, "triage.md"), ".github/workflows/", h("i", {}, "Esc \u203a slides"), run), ed), h("div", { class: "tbc-out" }, h("div", { class: "tbc-q" }, lab, big, sub), jobs, term)),
-        h("div", { class: "gd-cap" }, "Synthetic triage.md \u00b7 steps 1\u20132 captured from gh aw compile at 0164652 \u00b7 step 3 compiles live, loaded on demand")
-      ),
-    };
-    slides.push(self);
   }
 
   // Personas test the guide. Agent fixes it.: Agent Persona Explorer scores /agentic-workflows answers and probes the 8,000-byte prefix (guide style, measured)
@@ -40039,6 +39840,280 @@
         ...evbs,
         strip,
         h("div", { class: "dhm-cap cpf-cap" }, "MEASURED · snapshot 4 Dec 2026 · test PRs 15 May–1 Dec 2026 (200 d) · loop illustrative")
+      ),
+    });
+  }
+
+  // 13 lines you write. 2,428 you don't.: the AW factory's editor slide. A live workflow editor from the first frame: predict the lock size, see it to scale, break one letter; Compile runs the gh-aw WASM build (loaded only on intent)
+  {
+    resetIndex();
+    const SAMPLE = "---\nengine: copilot\non:\n  issues:\n    types: [opened]\npermissions:\n  contents: read\n  issues: read\nsafe-outputs:\n  add-labels:\n    allowed: [bug, docs, question]\n---\nLabel each new issue by area.";
+    const TYPO = SAMPLE.replace("engine: copilot", "engine: copliot");
+    // captured from gh aw compile (dev build at 0164652) on this exact file and on the typo
+    const LOCK = 2428;
+    const JOBS = ["pre_activation", "activation", "agent", "detection", "safe_outputs", "conclusion"];
+    const OK = ["\u2713 .github/workflows/triage.md (170.6 KB)", "\u2713 Compiled 1 workflow: 1 succeeded, 0 warnings"];
+    const ERR = ["\u2717 triage.md:2:1: error: invalid engine: copliot.", "Valid engines are: agy, claude, codex, copilot, gemini, pi.\nDid you mean: copilot?"];
+    const LAST = 2,
+      W = 740;
+    let st = 0,
+      gen = 0,
+      mine = null,
+      bad = -1,
+      comp = null,
+      busy = false;
+    const ta = h("textarea", { class: "wfe-ta", spellcheck: false, autocomplete: "off", autocapitalize: "off", "aria-label": "Workflow Markdown editor; the compiler loads when you edit or press Compile; press Escape to return to the slides" });
+    const hl = h("pre", { class: "wfe-hl", "aria-hidden": "true" });
+    const gut = h("div", { class: "wfe-gut", "aria-hidden": "true" });
+    const presets = [
+      [h("button", { class: "wfe-btn", type: "button", "aria-pressed": "false" }, "Clean"), SAMPLE, 1],
+      [h("button", { class: "wfe-btn", type: "button", "aria-pressed": "false" }, "Typo"), TYPO, LAST],
+    ];
+    const run = h("button", { class: "wfe-btn wfe-run", type: "button" }, "\u25b6 Compile");
+    const stx = h("span", {}, "compiler not loaded \u00b7 loads on your first edit or Compile");
+    const stat = h("div", { class: "wfe-st", "aria-live": "polite" }, h("i"), stx, h("span", { class: "sp" }, "Esc \u203a slides"));
+    const lab = h("span", { class: "wfe-lab" }),
+      big = h("b", { class: "wfe-big" }),
+      sub = h("p", { class: "wfe-sub" });
+    const srcF = h("div", { class: "wfe-fill src" }),
+      lockF = h("div", { class: "wfe-fill" }),
+      lockT = h("div", { class: "wfe-trk" }, lockF),
+      srcN = h("b"),
+      lockN = h("b"),
+      lockR = h("span");
+    const jobs = h("div", { class: "wfe-jobs" });
+    const t1 = h("p"),
+      t2 = h("p");
+    const term = h("div", { class: "wfe-term", "aria-live": "polite" }, t1, t2);
+    const fmt = n => n.toLocaleString("en-US");
+    const lines = () => ta.value.split("\n").length;
+    const paint = () => {
+      const src = ta.value.split("\n");
+      let fm = 0;
+      hl.replaceChildren(
+        ...src.map((l, i) => {
+          const d = h("div", i === bad ? { class: "bad" } : {});
+          if (l.trim() === "---" && fm < 2) (fm++, d.append(h("span", { class: "d" }, l)));
+          else if (fm === 1 && /^\s*[\w-]+:/.test(l)) {
+            const m = l.match(/^(\s*[\w-]+:)(.*)$/);
+            d.append(h("span", { class: "k" }, m[1]), h("span", { class: "v" }, m[2]));
+          } else d.append(l || " ");
+          return d;
+        })
+      );
+      gut.replaceChildren(...src.map((_, i) => h("span", i === bad ? { class: "bad" } : {}, String(i + 1))));
+      for (const [b, text] of presets) b.setAttribute("aria-pressed", String(ta.value === text));
+      sync();
+    };
+    const sync = () => {
+      hl.scrollTop = ta.scrollTop;
+      hl.scrollLeft = ta.scrollLeft;
+      gut.style.transform = `translateY(${-ta.scrollTop}px)`;
+    };
+    const say = (a, b, cls, sign) => {
+      t1.replaceChildren(...(sign ? [h("span", { class: cls }, sign + " ")] : []), a);
+      t2.textContent = b;
+    };
+    const read = (l, b, s, cls) => {
+      lab.textContent = l;
+      big.textContent = b;
+      big.className = "wfe-big" + (cls ? " " + cls : "");
+      sub.textContent = s;
+    };
+    const chips = (names, cls) => {
+      jobs.replaceChildren(...names.map(n => h("span", {}, n)));
+      jobs.className = "wfe-jobs" + (cls ? " " + cls : "");
+    };
+    // one shared scale: bar length is line count; the 13-line source keeps a 4px minimum so it stays visible
+    const bars = (s, l, ghost) => {
+      const m = Math.max(LOCK, s, l || 0);
+      srcF.style.width = Math.max(4, (s / m) * W) + "px";
+      lockF.style.width = l ? Math.max(4, (l / m) * W) + "px" : "0px";
+      lockF.classList.toggle("ghost", !!ghost);
+      lockT.classList.toggle("dash", !l);
+      srcN.textContent = fmt(s) + (s === 1 ? " line" : " lines");
+      lockN.textContent = l ? fmt(l) + " lines" : "? lines";
+      lockR.textContent = !l ? "your guess" : ghost ? "not written \u00b7 compile failed" : "\u00d7" + Math.round(l / s) + " \u00b7 generated";
+    };
+    const status = (cls, text) => {
+      stat.className = "wfe-st" + (cls ? " " + cls : "");
+      stx.textContent = text;
+    };
+    const yours = () => (read("your edit \u00b7 not compiled yet", "?", "Press Compile (or Ctrl+Enter) to build it in this tab."), bars(lines(), 0), chips([]), say("$ gh aw compile triage", ""));
+    const show = k => {
+      st = k;
+      gen++;
+      ta.value = k === LAST && mine != null ? mine : k === LAST ? TYPO : SAMPLE;
+      bad = ta.value === TYPO ? 1 : -1;
+      ta.scrollTop = ta.scrollLeft = 0;
+      paint();
+      if (k === 0) (read("predict", "?", "13 lines of Markdown in. How many lines of YAML out?"), bars(13, 0), chips([]), say("$ gh aw compile triage", ""));
+      else if (k === 1) (read("captured \u00b7 gh aw compile at 0164652", "2,428", "lines of YAML \u00b7 170.6 KB \u00b7 6 jobs", "ok"), bars(13, LOCK), chips(JOBS, "on"), say(OK[0].slice(2), OK[1], "ok", "\u2713"));
+      else if (ta.value === TYPO) (read("captured \u00b7 one letter changed", "line 2", "One typo, located to the line. No lock file is written.", "bad"), bars(13, LOCK, true), chips([]), say(ERR[0].slice(2), ERR[1], "bad", "\u2717"));
+      else yours();
+    };
+    // the gh-aw WASM compiler is fetched only on intent (focus, typing or Compile), once, then reused
+    const load = () =>
+      (comp ??= (async () => {
+        const base = document.baseURI;
+        const mod = await import(new URL("../wasm/compiler-loader.js", base).href);
+        const c = mod.createWorkerCompiler({ workerUrl: new URL("../wasm/compiler-worker.js", base).href });
+        try {
+          await c.ready;
+        } catch (e) {
+          c.terminate();
+          throw e;
+        }
+        return c;
+      })().catch(e => {
+        comp = null;
+        throw e;
+      }));
+    const fallback = e => {
+      status("bad", "compiler not available");
+      read("live \u00b7 unavailable", "\u2014", "The compiler did not load in this preview. Build it with make build-wasm.", "bad");
+      say("compiler not available", String(e?.message || e).slice(0, 220), "bad", "\u2717");
+    };
+    const warm = () => {
+      if (comp) return;
+      status("ld", "loading gh-aw (WebAssembly) \u2026 one download, then every compile stays in this tab");
+      load().then(
+        () => status("ok", "compiler ready \u00b7 Compile or Ctrl+Enter"),
+        e => fallback(e)
+      );
+    };
+    const compile = async () => {
+      if (busy) return;
+      const g = gen;
+      busy = run.disabled = true;
+      if (!comp) warm();
+      say("compiling in this tab\u2026", "");
+      try {
+        const c = await load();
+        const t = performance.now();
+        const r = await c.compile(ta.value);
+        const ms = Math.round(performance.now() - t);
+        if (g !== gen) return;
+        const warns = (r.warnings || []).map(w => (w && w.message) || String(w));
+        if (r.error) {
+          const msg = String(r.error);
+          const at = msg.match(/:(\d+):(\d+): error/);
+          const ln = at ? +at[1] - 1 : -1;
+          bad = ln >= 0 && ln < lines() ? ln : -1;
+          paint();
+          read("live \u00b7 error in " + ms + " ms", at ? "line " + at[1] : "error", "the same compiler, in this tab", "bad");
+          bars(lines(), LOCK, true);
+          chips([]);
+          const [head, ...rest] = msg.split("\n").filter(s => s.trim() && !/^\s*\d+ \||^\s*\^/.test(s));
+          say(head.replace(/^.*?:\d+:\d+: /, ""), rest.slice(0, 3).join("\n"), "bad", "\u2717");
+          sfx.bug();
+        } else {
+          bad = -1;
+          paint();
+          const y = r.yaml || "";
+          const after = y.slice(y.search(/^jobs:\s*$/m));
+          const names = [...after.matchAll(/^ {2}([\w-]+):\s*$/gm)].map(m => m[1]);
+          const kb = (new TextEncoder().encode(y).length / 1024).toFixed(1);
+          const n = y.split("\n").length;
+          read("live \u00b7 compiled in " + ms + " ms", fmt(n), `lines of YAML \u00b7 ${kb} KB \u00b7 ${names.length} jobs \u00b7 browser build skips network checks`, "ok");
+          bars(lines(), n);
+          chips(names, "on");
+          say(`compiled in this tab \u00b7 ${warns.length} warning${warns.length === 1 ? "" : "s"}`, warns[0] ? warns[0].slice(0, 200) : "", "ok", "\u2713");
+          sfx.compile();
+        }
+      } catch (e) {
+        if (g === gen) fallback(e);
+      } finally {
+        busy = run.disabled = false;
+      }
+    };
+    // keys typed in the editor never reach the deck; Escape hands them back
+    for (const t of ["keydown", "keyup", "keypress"])
+      ta.addEventListener(t, e => {
+        e.stopPropagation();
+        if (t !== "keydown") return;
+        if (e.key === "Escape") (e.preventDefault(), ta.blur());
+        else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) (e.preventDefault(), compile());
+        else if (e.key === "Tab" && !e.shiftKey) (e.preventDefault(), ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end"), ta.dispatchEvent(new Event("input")));
+      });
+    const btns = [...presets.map(p => p[0]), run];
+    for (const b of btns)
+      for (const t of ["keydown", "keyup"])
+        b.addEventListener(t, e => {
+          if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+          else if (e.key === "Escape") b.blur();
+        });
+    ta.addEventListener("focus", warm);
+    ta.addEventListener("input", () => {
+      mine = ta.value;
+      bad = -1;
+      gen++;
+      paint();
+      yours();
+      warm();
+    });
+    ta.addEventListener("scroll", sync);
+    run.addEventListener("click", compile);
+    // presets restore a captured frame without loading anything
+    for (const [b, , k] of presets)
+      b.addEventListener("click", () => {
+        mine = null;
+        show(k);
+        sfx.step();
+      });
+    const panel = h(
+      "div",
+      { class: "wfe-ed" },
+      h("div", { class: "wfe-bar" }, h("b", {}, "triage.md"), ".github/workflows/", h("span", { class: "sp" }), ...presets.map(p => p[0]), run),
+      h("div", { class: "wfe-code" }, gut, hl, ta),
+      stat
+    );
+    for (const t of ["pointerdown", "click", "touchstart", "touchend", "wheel"]) panel.addEventListener(t, e => e.stopPropagation(), t.startsWith("touch") || t === "wheel" ? { passive: true } : undefined);
+    const row = (name, n, note, trk) => h("div", { class: "wfe-row" }, h("div", { class: "wfe-rl" }, h("span", {}, name + " \u00b7 ", n), note), trk);
+    slides.push({
+      id: "workflow-editor",
+      group: "data",
+      notes:
+        "What: A live editor holding a synthetic 13-line triage workflow. Steps one and two replay output captured from gh aw compile (dev build at 0164652): a 2,428-line, 170.6 KB lock file with six jobs, drawn to scale; copliot on line 2 fails with a located did-you-mean. Compile runs that same gh-aw compiler as WebAssembly in a Web Worker, downloaded only when you edit or press Compile.\nWhy: The hardening in every factory lock file is generated, not hand-written. The browser build skips network checks such as action pin resolution, so live numbers can differ slightly.\nWhen: Try frontmatter here; run gh aw compile locally before committing.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0);
+      },
+      leave() {
+        if (panel.contains(document.activeElement)) document.activeElement.blur();
+      },
+      steps: () => [st, LAST],
+      onNext() {
+        if (st >= LAST) return false;
+        show(st + 1);
+        if (st === 1) sfx.compile();
+        else sfx.bug();
+        return true;
+      },
+      onPrev() {
+        if (st <= 0) return false;
+        show(st - 1);
+        sfx.step();
+        return true;
+      },
+      still() {
+        show(LAST);
+      },
+      el: h(
+        "section",
+        { class: "slide", "--lg": "#bc8cff" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "your tab runs the factory's compiler \u00b7 gh aw compile as WebAssembly, loaded when you edit"), h("h2", { class: "wfe-h" }, letters("13 lines you write. "), letters("2,428 you don't.", "l-grad"))),
+        panel,
+        h(
+          "div",
+          { class: "wfe-out" },
+          lab,
+          big,
+          sub,
+          h("div", { class: "wfe-bars" }, row("triage.md", srcN, h("span", {}, "you write"), h("div", { class: "wfe-trk" }, srcF)), row("triage.lock.yml", lockN, lockR, lockT)),
+          jobs,
+          term
+        ),
+        h("div", { class: "dhm-cap wfe-cap" }, "ILLUSTRATIVE \u00b7 synthetic triage.md \u00b7 steps captured from gh aw compile at 0164652 \u00b7 Compile runs live, loaded on demand")
       ),
     });
   }

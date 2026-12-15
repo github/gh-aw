@@ -10,7 +10,6 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "turn-intent-to-workflow":["8438628e",22.325],
   "agentic-workflows-router":["983e3936",24.492],
   "authoring-loop":["b345f7d3",24.467],
-  "try-the-compiler":["c9593098",30.698],
   "persona-optimization":["660f8007",19.207],
   "workflows-evolve":["e9dde27b",19.915],
   "turn-workflow-to-value":["81203056",21.712],
@@ -139,5 +138,6 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "how-workflows-evolve":["91757f4a",18.761],
   "patch-to-pr":["349d43cd",20.308],
   "chaos-pr-bundle-fuzzer":["c72261e6",26.139],
+  "workflow-editor":["10f6b3fb",31.118],
   "choose-your-own-workflow":["8cbe6e25",14.759],
   "finale":["c58f21b6",18.512]}};

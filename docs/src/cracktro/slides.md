@@ -359,44 +359,6 @@ rubric: 1
 ranked: 2026-12-15
 fix: Swimlane hand-off loop: keep the three rounds, add a round counter that drops errors 3 → 1 → 0 and land on the lock file as the Peak, captions naming the did-you-mean moment; title "The compiler corrects the agent."
 
-### The compiler runs in your browser. {#try-the-compiler}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-The same gh aw compile, built to WebAssembly, runs in the slide: a synthetic 13-line triage workflow compiles to a 2,428-line, 170.6 KB lock file with six jobs, and changing copilot to copliot fails with a located did-you-mean error (both captured from gh aw compile at 0164652). The last step is a live editor; the compiler downloads only when you click the file or press Compile.
-
-#### Keywords
-
-try it, live editor, playground, WebAssembly, WASM, gh aw compile, browser, lock file, did you mean, compiler errors, predict, lazy loading, hands-on
-
-#### Captions
-
-- If the compiler is that strict, can I feel it myself? Here is a thirteen line triage workflow. Guess how much YAML it becomes.
-- Captured from gh aw compile: about twenty four hundred lines and six jobs. All that hardening is generated, so nobody writes it by hand.
-- Now change one letter, copilot to copliot. Does it just fail?
-- It points at line two and asks, did you mean copilot? On the last step the same compiler runs live in your tab. Next, who tests the guide?
-
-#### Visualization
-
-slide-type: code
-techniques: code-listing, big-number
-composition: juxtaposed
-animation: staged-transition
-devices: predict-reveal, highlight, annotation
-
-#### Rank
-
-total: 83.3
-scores: thesis 2, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
-fingerprint: b8ed68cae6bd
-rubric: 1
-ranked: 2026-12-15
-fix: Apply the Predict, then reveal + Rescaled big number recipe: after the guess, grow a proportional length bar of 13 vs 2,428 lines (with the six job chips filling in) so the scale contrast is drawn, not just stated, and retitle the landing step "13 lines in, 2,428 lines of hardened YAML out."
-
 ### Personas test the guide. Agent fixes it. {#persona-optimization}
 
 #### Notes
@@ -4656,6 +4618,35 @@ rubric: 1
 ranked: 2026-12-15
 why: Focus: the capture confirms seven panels plus a prompt line over the kicker and about a dozen Show evidence icons; the octopus-merge git graph is the memorable peak, but captions repeat 65% of the slide.
 fix: Swimlane hand-off loop archetype (slide-patterns.md): pick → shape → check → draft PR across steps, with the strategy bars, prompt and per-panel evidence icons moved to one Show evidence; title "507 chaos PRs in 200 days push odd git shapes through create-pull-request"
+
+### 13 lines you write. 2,428 you don't. {#workflow-editor}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A live editor holds a synthetic 13-line triage workflow. Captured from gh aw compile at 0164652, it becomes a 2,428-line, 170.6 KB lock file with six jobs, drawn to scale against the source; changing copilot to copliot fails with a located did-you-mean. Compile runs the same compiler, built to WebAssembly, and downloads only when you edit or press Compile.
+
+#### Keywords
+
+workflow editor, live editor, try it, playground, WebAssembly, WASM, gh aw compile, browser, lock file, did you mean, compiler errors, predict, lazy loading, hands-on, AW factory
+
+#### Captions
+
+- So the factory even fuzzes its own safe outputs. What builds each of those workflows? Here are thirteen lines of Markdown. Guess how much YAML they become.
+- About twenty four hundred lines and six jobs, captured from gh aw compile. All that hardening is generated, so nobody writes it by hand.
+- And if I change one letter, copilot to copliot?
+- It points at line two and asks, did you mean copilot? Fix it right here; the compiler loads once you start typing. Ready to write your own?
+
+#### Visualization
+
+slide-type: code
+techniques: code-listing, bar-chart, big-number
+composition: juxtaposed
+animation: staged-transition
+devices: predict-reveal, highlight, direct-labels, annotation
 
 ### Choose your own workflow {#choose-your-own-workflow}
 
