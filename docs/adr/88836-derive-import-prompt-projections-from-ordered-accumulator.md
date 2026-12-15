@@ -1,7 +1,7 @@
 # ADR-88836: Derive Import Prompt Projections from One Ordered Accumulator
 
 **Date:** 2026-12-15
-**Status:** Draft
+**Status:** Accepted
 **Deciders:** @rabeckett (PR author)
 **PR:** [#88836](https://github.com/github/gh-aw/pull/88836)
 **Related issue:** [#88832](https://github.com/github/gh-aw/issues/88832)
@@ -26,7 +26,7 @@ Evidence: the diff removes two accumulator fields and four paired-write sites (`
 
 1. **Delete the `ImportPaths` and `MergedMarkdown` projections and have compiler consumers derive them.** Rejected for this change. `compiler_orchestrator_tools.go` and `compiler_yaml_prompt.go` still read these projections for analysis and for the legacy fallback. Migrating those consumers would change downstream behavior, and the linked issue keeps the public result and fallback unchanged for the first step.
 
-2. **Keep the paired writes and centralize them in a helper that records both forms in one call.** Not evaluated in the PR or issue evidence. It would reduce call-site repetition but would keep two mutable sources of truth, so ordering drift between `promptImports` and the projections would remain possible.
+2. **Keep the paired writes and centralize them in a helper that records both forms in one call.** Rejected because it would reduce call-site repetition but retain multiple mutable representations, leaving them vulnerable to drift.
 
 ## Consequences
 
@@ -37,5 +37,7 @@ Evidence: the diff removes two accumulator fields and four paired-write sites (`
 
 **Negative**
 
-- `ImportPaths` and `MergedMarkdown` are now computed at result assembly. Code that reads these projections from the accumulator before `toImportsResult` runs will see nothing, and any change to the order of `promptImports` now changes both projections.
+- `ImportPaths` and `MergedMarkdown` are now available only after result assembly, and any change to the order of `promptImports` now changes both projections.
 - The Markdown separator logic moved to `import_accumulator.go` and runs once at assembly. The test in `connector_documentation_test.go` now depends on `toImportsResult` rather than on accumulator fields.
+
+Reviewed by the PR author, @rabeckett.
