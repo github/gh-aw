@@ -147,28 +147,34 @@ function resolvePRHeadBaselineForPush(branchName, repoSlug, prNumber, server) {
   };
 }
 
-function resolveVerifiedBaseSha(context, repoSlug, baseBranch, prNumber) {
-  const validSha = value => typeof value === "string" && /^[0-9a-f]{40}$/i.test(value);
+function resolvePRBaseEvidence(context, repoSlug, prNumber) {
   const sameRepo = value => typeof value === "string" && value.toLowerCase() === repoSlug.toLowerCase();
   const pr = context.payload?.pull_request;
-  let matchesPRBase = prNumber != null && pr?.number === prNumber && pr.base?.ref === baseBranch && sameRepo(pr.base?.repo?.full_name);
-  if (matchesPRBase && validSha(pr.base?.sha)) {
-    return pr.base.sha;
-  }
+  const payloadBase = prNumber != null && pr?.number === prNumber && sameRepo(pr.base?.repo?.full_name) ? pr.base : undefined;
+  let recordedBase;
   if (process.env.RUNNER_TEMP && prNumber != null) {
     const baselinePath = path.join(process.env.RUNNER_TEMP, "gh-aw", "safeoutputs", "pr-base-baseline.json");
     try {
       if (fs.lstatSync(baselinePath).isFile()) {
         const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
-        if (baseline.pr_number === prNumber && baseline.base_ref === baseBranch && sameRepo(baseline.base_repo)) {
-          matchesPRBase = true;
-          if (validSha(baseline.base_sha)) return baseline.base_sha;
+        if (baseline.pr_number === prNumber && sameRepo(baseline.base_repo)) {
+          recordedBase = { ref: baseline.base_ref, sha: baseline.base_sha };
         }
       }
     } catch {
       // Missing or malformed evidence must not authorize an exclusion.
     }
   }
+  return [payloadBase, recordedBase];
+}
+
+function resolveVerifiedBaseSha(context, repoSlug, baseBranch, prNumber) {
+  const validSha = value => typeof value === "string" && /^[0-9a-f]{40}$/i.test(value);
+  const sameRepo = value => typeof value === "string" && value.toLowerCase() === repoSlug.toLowerCase();
+  const matchingBases = resolvePRBaseEvidence(context, repoSlug, prNumber).filter(base => base?.ref === baseBranch);
+  const verified = matchingBases.find(base => validSha(base.sha));
+  if (verified) return verified.sha;
+  const matchesPRBase = matchingBases.length > 0;
   if (matchesPRBase && sameRepo(process.env.GITHUB_REPOSITORY) && process.env.GITHUB_REF === `refs/heads/${baseBranch}` && validSha(process.env.GITHUB_SHA)) {
     return process.env.GITHUB_SHA;
   }
@@ -1488,17 +1494,36 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       server.debug(`Selected checkout folder for ${itemRepo}: ${repoCwd}`);
     }
 
+    // Resolve the effective target before selecting trusted PR base evidence.
+    const pushTarget = String(pushConfig.target || "triggering");
+    let effectivePushPRNumber;
+    if (pushTarget === "triggering") {
+      const pushInvocationContext = resolveInvocationContext(context);
+      const { effectivePayload: pushEffectivePayload } = resolveEffectiveContext(pushInvocationContext, context);
+      effectivePushPRNumber = pushEffectivePayload?.pull_request?.number || pushEffectivePayload?.issue?.number || undefined;
+    } else {
+      const targetNumber = pushTarget === "*" ? entry.pull_request_number : pushTarget;
+      if (/^#?[1-9]\d*$/.test(String(targetNumber))) {
+        const parsed = Number(String(targetNumber).replace(/^#/, ""));
+        if (Number.isSafeInteger(parsed)) effectivePushPRNumber = parsed;
+      }
+    }
+
     // Get base branch for the resolved target repository.
     // Priority:
     //   1. Explicit `base-branch` from the workflow config (no I/O, no fetch).
-    //   2. Checkout manifest written by the workflow's setup phase (no network).
-    //   3. Local origin/HEAD metadata in the side-repo checkout (when available).
-    //   4. Payload / GitHub API fallbacks via getBaseBranch.
+    //   2. Matching PR payload or recorded checkout evidence.
+    //   3. Checkout manifest written by the workflow's setup phase (no network).
+    //   4. Local origin/HEAD metadata or getBaseBranch fallbacks.
     let baseBranch;
     const configuredBaseBranch = typeof pushConfig.base_branch === "string" ? pushConfig.base_branch.trim() : "";
+    const trustedBase = resolvePRBaseEvidence(context, itemRepo, effectivePushPRNumber).find(base => typeof base?.ref === "string" && base.ref.trim());
     if (configuredBaseBranch) {
       baseBranch = configuredBaseBranch;
       server.debug(`Using configured base_branch for push_to_pull_request_branch: ${baseBranch}`);
+    } else if (trustedBase) {
+      baseBranch = trustedBase.ref;
+      server.debug(`Using trusted PR base ref for ${itemRepo}: ${baseBranch}`);
     } else {
       const manifestEntry = lookupCheckout(itemRepo);
       if (manifestEntry && manifestEntry.default_branch) {
@@ -1578,23 +1603,6 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     const intentValidationError = validatePushToPullRequestBranchIntent(entry);
     if (intentValidationError) {
       return buildIntentErrorResponse(intentValidationError);
-    }
-
-    // Resolve the effective target PR number so a recorded PR-head baseline can be
-    // validated against it: branch name + repo alone don't uniquely identify a fork PR
-    // (two forks can open identically-named branches against the same base repo).
-    const pushTarget = String(pushConfig.target || "triggering");
-    let effectivePushPRNumber;
-    if (pushTarget === "triggering") {
-      const pushInvocationContext = resolveInvocationContext(context);
-      const { effectivePayload: pushEffectivePayload } = resolveEffectiveContext(pushInvocationContext, context);
-      effectivePushPRNumber = pushEffectivePayload?.pull_request?.number || pushEffectivePayload?.issue?.number || undefined;
-    } else {
-      const targetNumber = pushTarget === "*" ? entry.pull_request_number : pushTarget;
-      if (/^#?[1-9]\d*$/.test(String(targetNumber))) {
-        const parsed = Number(String(targetNumber).replace(/^#/, ""));
-        if (Number.isSafeInteger(parsed)) effectivePushPRNumber = parsed;
-      }
     }
 
     const prHeadBaseline = resolvePRHeadBaselineForPush(entry.branch, itemRepo, effectivePushPRNumber, server);

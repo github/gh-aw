@@ -3749,6 +3749,69 @@ describe("safe_outputs_handlers", () => {
       return targetRepoDir;
     }
 
+    it.each([
+      { name: "PR payload", source: "payload", base: "develop", excludesUpstream: true },
+      { name: "issue comment baseline", source: "baseline", base: "develop", excludesUpstream: true },
+      { name: "explicit configuration", source: "payload", configured: "main", base: "main", excludesUpstream: false },
+      { name: "different payload PR", source: "wrong-pr", base: "main", excludesUpstream: false },
+      { name: "different payload repository", source: "wrong-payload-repo", base: "main", excludesUpstream: false },
+      { name: "different baseline repository", source: "wrong-repo", base: "main", excludesUpstream: false },
+      { name: "different baseline PR", source: "wrong-baseline-pr", base: "main", excludesUpstream: false },
+      { name: "missing baseline SHA", source: "missing-sha", base: "develop", excludesUpstream: false },
+    ])("selects the incremental base using $name", async ({ source, configured, base, excludesUpstream }) => {
+      const cwd = createSideRepoWithMergeCommitInIncrementalRange();
+      const { _resetCache } = require("./checkout_manifest.cjs");
+      const { withGitCommandLimits } = require("./git_helpers.cjs");
+      const originalPayload = mockContext.payload;
+      const originalEventName = mockContext.eventName;
+      const baseSha = execSync("git rev-parse refs/remotes/origin/main", { cwd, encoding: "utf8" }).trim();
+      const safeoutputs = path.join(testWorkspaceDir, "runner", "gh-aw", "safeoutputs");
+      fs.mkdirSync(safeoutputs, { recursive: true });
+      fs.writeFileSync(
+        path.join(safeoutputs, "checkout-manifest.json"),
+        JSON.stringify({
+          "test-owner/test-repo": { repository: "test-owner/test-repo", path: "target-repo-merge", default_branch: "main" },
+        })
+      );
+      vi.stubEnv("RUNNER_TEMP", path.join(testWorkspaceDir, "runner"));
+      vi.stubEnv("GITHUB_BASE_REF", "main");
+      vi.stubEnv("GITHUB_REF", "refs/heads/unrelated");
+      vi.stubEnv("GH_AW_CHECKOUT_MANIFEST", path.join(safeoutputs, "checkout-manifest.json"));
+      _resetCache();
+      const evidence = { base_ref: "develop", base_sha: baseSha, base_repo: "test-owner/test-repo", pr_number: 123 };
+      if (source === "wrong-repo") evidence.base_repo = "other/repo";
+      if (source === "wrong-baseline-pr") evidence.pr_number = 124;
+      if (source === "missing-sha") delete evidence.base_sha;
+      if (["baseline", "wrong-repo", "wrong-baseline-pr", "missing-sha"].includes(source)) {
+        fs.writeFileSync(path.join(safeoutputs, "pr-base-baseline.json"), JSON.stringify(evidence));
+        mockContext.eventName = "issue_comment";
+        mockContext.payload = { issue: { number: 123 } };
+      } else {
+        mockContext.eventName = "pull_request";
+        mockContext.payload = { pull_request: { number: 123, base: { ref: "develop", sha: baseSha, repo: { full_name: source === "wrong-payload-repo" ? "other/repo" : "test-owner/test-repo" } } } };
+      }
+      try {
+        const pushConfig = { target: source === "wrong-pr" ? "124" : "triggering" };
+        if (configured) pushConfig.base_branch = configured;
+        const configuredHandlers = createHandlers(mockServer, mockAppendSafeOutput, { push_to_pull_request_branch: pushConfig });
+        const invoke = () => configuredHandlers.pushToPullRequestBranchHandler({ branch: "feature/test-change", repo: "test-owner/test-repo" });
+        const result = excludesUpstream ? await withGitCommandLimits({ maxBuffer: 8 * 1024 }, invoke) : await invoke();
+        expect(result.isError).toBeFalsy();
+        const response = JSON.parse(result.content[0].text);
+        const preview = fs.readFileSync(response.patch.path, "utf8");
+        const bundleHeader = fs.readFileSync(response.bundle.path).subarray(0, 2048).toString("utf8").split("\n\n")[0];
+        expect(mockAppendSafeOutput.mock.calls[0][0].base_branch).toBe(base);
+        expect(preview).toContain("++resolved edit");
+        expect(preview.includes("main-update.md")).toBe(!excludesUpstream);
+        expect(bundleHeader.includes(`-${baseSha} `)).toBe(excludesUpstream);
+      } finally {
+        mockContext.payload = originalPayload;
+        mockContext.eventName = originalEventName;
+        vi.unstubAllEnvs();
+        _resetCache();
+      }
+    });
+
     it("uses bundle transport by default when patch_format is not set", async () => {
       const cwd = createSideRepoWithMergeCommitInIncrementalRange();
       const { withGitCommandLimits } = require("./git_helpers.cjs");
