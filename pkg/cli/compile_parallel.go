@@ -31,7 +31,8 @@ func (stage *compilePipelineStage) compileParallel(ctx context.Context, files []
 	defer stage.compiler.FinishWorkerBatch()
 	start := time.Now()
 	var workers sync.WaitGroup
-	for range stage.config.directoryWorkers(len(pending)) {
+	count := stage.config.directoryWorkers(len(pending))
+	for range count {
 		workers.Go(func() {
 			for i := range pending {
 				if ctx.Err() != nil {
@@ -48,7 +49,7 @@ func (stage *compilePipelineStage) compileParallel(ctx context.Context, files []
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	compileOrchestrationLog.Debug("Directory workers finished", "duration", time.Since(start))
+	compileOrchestrationLog.Printf("Directory workers (%d) finished in %s", count, time.Since(start))
 
 	start = time.Now()
 	changed := false
@@ -73,6 +74,6 @@ func (stage *compilePipelineStage) compileParallel(ctx context.Context, files []
 		stage.recordFile(file, *result)
 		*stage.results = append(*stage.results, result.validationResult)
 	}
-	compileOrchestrationLog.Debug("Ordered emission and validation finished", "duration", time.Since(start))
+	compileOrchestrationLog.Printf("Ordered emission and validation finished in %s", time.Since(start))
 	return nil
 }
