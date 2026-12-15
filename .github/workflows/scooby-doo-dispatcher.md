@@ -183,22 +183,22 @@ steps:
       script: |
         const fs = require("node:fs");
         const path = require("node:path");
+        const { execFileSync } = require("node:child_process");
         const actions = path.join(process.env.RUNNER_TEMP, "gh-aw/actions");
+        const cli = path.join(process.env.RUNNER_TEMP, "gh-aw/gh-aw");
         const { buildScoobyDooPlan, searchCandidateIssues } = require(path.join(actions, "scooby_doo_portfolio.cjs"));
-        const { stagePlanIntents } = require(path.join(actions, "work_queue_intents.cjs"));
-        const { loadWorkQueueSnapshot } = require(path.join(actions, "work_queue_mcp_server.cjs"));
         // Outputs of the built-in pre_activation job do not reach the agent job, so search again.
         const { candidates } = await searchCandidateIssues(github, core, context.repo);
-        const queue = loadWorkQueueSnapshot();
+        const queue = JSON.parse(execFileSync(cli, ["work-queue", "snapshot", "show"], { encoding: "utf8" }));
         const plan = buildScoobyDooPlan({
           candidates,
-          works: [...queue.projection.works.values()],
+          works: Object.values(queue.projection.works),
           repository: context.payload.repository.full_name,
           repositoryId: String(context.payload.repository.id),
         });
         fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
         fs.writeFileSync("/tmp/gh-aw/agent/scooby-doo-plan.json", JSON.stringify(plan));
-        stagePlanIntents(path.join(process.env.RUNNER_TEMP, "gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl"), plan);
+        execFileSync(cli, ["work-queue", "plan", "stage", "--file", "/tmp/gh-aw/agent/scooby-doo-plan.json"], { encoding: "utf8" });
         core.info(`Scooby Doo: ${plan.candidates} candidate(s), ${plan.admitted} admitted, ${plan.nodes.length} node(s) staged`);
 
 safe-outputs:
