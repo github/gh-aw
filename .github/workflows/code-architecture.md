@@ -582,13 +582,14 @@ To file an issue, **verify all four elements using current source and the availa
 3. **Clear target boundary & concrete first step:** Name the cleaner boundary/owner and quantify what shrinks (e.g. `writers 7 -> 1`, `external surface 450 -> 180`, `disjoint subsystem extracted`). Give a **concrete, behavior-preserving first PR** (touching <=10 files where possible, or explicitly note when a larger staged plan is needed while still giving a standalone PR #1) plus a native unit test or lint check that keeps the boundary from regressing.
 4. **Checked falsifier:** Explicitly verify why this is *not* an intentional data-transfer object, composition root, cohesive state machine, or already-enforced lifecycle.
 
-Write for a maintainer who does not have the files open: name the relevant **design principle(s) by name** (never by number) and avoid brittle line numbers (name components or repository-relative file paths instead). Every issue MUST include:
-- **Named design principle(s) & summary:** name the relevant principle(s) (for example, `State Ownership & Lifetimes`) followed by a 2-sentence plain-English summary of the structural flaw and its present cost.
-- **Concrete example:** a short before/after scenario (such as a real caller sequence, lifecycle interaction, or recent multi-file change) showing how the current boundary hurts today versus how it behaves after the change.
-- **Where & supporting evidence:** affected components or repository-relative file paths (without line numbers), verified counts in a compact table or short bullets, why exceptions do not apply, and the concrete behavior-preserving first PR plus enforcing test or lint check.
+Write for a maintainer who does not have the files open: keep the top summary high-level and easy to scan, then back it up with short verbatim code excerpts from current source so the reader can see the boundary flaw immediately. Name the relevant **design principle(s) by name** (never by number) and avoid brittle line numbers. Every issue MUST follow this layered structure:
+- **Summary:** Name the relevant design principle(s) (for example, `State Ownership & Lifetimes`) followed by a 2-sentence plain-English summary of the structural flaw and its present cost.
+- **What happens today:** A short before/after scenario (a real caller sequence, lifecycle interaction, or recent multi-file change), followed by **2 short verbatim code excerpts (about 4 to 10 lines each)** from current source showing the shared state or duplicated boundary and a concrete caller or test workaround, each headed by its repository-relative file path and symbol name. Show only existing code that illustrates the flaw; do not paste full files or proposed implementation patches.
+- **Scope & evidence:** Affected components or repository-relative file paths and verified counts in a compact table or short bullets (tuck lists of more than 4 files into a collapsible `<details>` block).
+- **Proposed first PR:** The target boundary, what shrinks, a concrete behavior-preserving first PR (optionally a 2 to 3 line call-site sketch), and the enforcing unit test or lint check.
 - A visible footer line at the bottom: plain text `Code-architecture target:` followed by the target key in a single inline code span.
 
-Keep the issue crisp and scannable (**under ~400 words plus one compact evidence table**).
+Keep prose concise while leaving room for the 2 short verbatim code excerpts. Verify falsifiers before filing, but do not print checklist boilerplate (such as "this is not merely a DTO") or cite unrelated commits just to note they are non-causal; mention a caveat only when a human reviewer would genuinely question it.
 
 ### Strictly Banned Outputs (Emit `noop` Instead)
 - Standalone point bugs or edge-case disagreements (those belong in `code-contracts`).
