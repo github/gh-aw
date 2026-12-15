@@ -283,6 +283,29 @@ func TestCompilerWorkerPermissionWarningReplay(t *testing.T) {
 	require.Equal(t, 1, strings.Count(output.String(), "Reduce the required toolsets"), output.String())
 }
 
+func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	parent := NewCompiler()
+	parent.gitRoot = t.TempDir()
+	parent.SetContext(ctx)
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	parent.repositoryPins.actions = map[string]string{"source/action@v1": "mirror/action@v2"}
+	var lookupErr error
+	parent.GetSharedActionResolver().lookup = func(ctx context.Context, _, _ string) (string, error) {
+		cancel()
+		lookupErr = ctx.Err()
+		return "", lookupErr
+	}
+	doc := yamlFinalization{
+		compiler: parent.CloneForWorker(),
+		content:  "        uses: source/action@0123456789012345678901234567890123456789 # v1\n",
+	}
+	require.Error(t, doc.mapPinsAndCollectActions())
+	require.ErrorIs(t, lookupErr, context.Canceled)
+}
+
 func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 	parent := NewCompiler()
 	parent.gitRoot = t.TempDir()
@@ -292,15 +315,22 @@ func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 	require.True(t, cache.Set("example/accepted", "v1", sha))
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
+	parent.repositoryPins.actions = map[string]string{
+		"source/discarded@v1": "example/discarded@v1",
+		"source/accepted@v1":  "example/accepted@v1",
+	}
 	resolver := parent.GetSharedActionResolver()
 	discarded, accepted := parent.CloneForWorker(), parent.CloneForWorker()
 	for _, entry := range []struct {
 		worker *Compiler
-		repo   string
-	}{{discarded, "example/discarded"}, {discarded, "example/accepted"}, {accepted, "example/accepted"}} {
-		got, err := resolver.ResolveSHA(entry.worker.ctx, entry.repo, "v1")
-		require.NoError(t, err)
-		require.Equal(t, sha, got)
+		name   string
+	}{{discarded, "discarded"}, {discarded, "accepted"}, {accepted, "accepted"}} {
+		doc := yamlFinalization{
+			compiler: entry.worker,
+			content:  "        uses: source/" + entry.name + "@" + sha + " # v1\n",
+		}
+		require.NoError(t, doc.mapPinsAndCollectActions())
+		require.Contains(t, doc.content, "example/"+entry.name+"@"+sha)
 	}
 	_, err := parent.MergeBatchState(accepted.WorkerOutcome())
 	require.NoError(t, err)
