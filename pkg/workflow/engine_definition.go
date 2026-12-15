@@ -365,8 +365,8 @@ type EngineDefinition struct {
 	// default version that downstream steps and env vars (such as
 	// GH_AW_ENGINE_VERSION) can rely on even when workflows omit engine.version.
 	Version string `yaml:"version,omitempty"`
-	// DetectionEngine names a built-in replacement, or ID to opt the engine's
-	// own harness into bundled threat detection.
+	// DetectionEngine is accepted for compatibility and ignored. Select a detector
+	// with safe-outputs.threat-detection.engine in the consuming workflow.
 	DetectionEngine string `yaml:"detection-engine,omitempty"`
 	// MCP indicates whether the engine supports MCP. Nil defaults to supported.
 	MCP              *bool  `yaml:"mcp,omitempty"`

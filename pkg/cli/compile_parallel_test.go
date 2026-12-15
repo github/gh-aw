@@ -53,7 +53,7 @@ func TestCompileParallelReplaysLocalIncludes(t *testing.T) {
 				t.Helper()
 				var results []ValidationResult
 				config := CompileConfig{Workers: workers, JSONOutput: true}
-				stage := compilePipelineStage{compiler: createAndConfigureCompiler(config), config: config, stats: &CompilationStats{}, results: &results}
+				stage := compilePipelineStage{compiler: createAndConfigureCompiler(config, len(files)), config: config, stats: &CompilationStats{}, results: &results}
 				require.NoError(t, stage.compile(t.Context(), files, false))
 				require.Len(t, results, 2)
 				require.True(t, results[0].Valid)
@@ -115,10 +115,15 @@ func TestCompileParallelReplay(t *testing.T) {
 		require.NoError(t, os.WriteFile(target, []byte("on: push\n"), 0o644))
 		var results []ValidationResult
 		config := CompileConfig{Workers: workers, Validate: true, JSONOutput: true, ExplicitBoolFlags: map[string]bool{"validate": true}}
-		stage := compilePipelineStage{compiler: createAndConfigureCompiler(config), config: config, stats: &CompilationStats{}, results: &results}
-		stage.compiler.SetActionAdvisoryChecker(workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
-			return nil, nil
-		}))
+		options := workflow.CompilerOptions{
+			Validate: true, Lint: true, BatchMode: true, Quiet: true,
+			ActionMode: compileActionMode(config.ActionMode, config.ActionTag),
+			ActionAdvisoryChecker: workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
+				return nil, nil
+			}),
+		}
+		setupRepositoryContext(&options, config)
+		stage := compilePipelineStage{compiler: workflow.NewFileCompiler(options), config: config, stats: &CompilationStats{}, results: &results}
 		require.NoError(t, stage.compile(t.Context(), files, false))
 		require.Len(t, results, len(files))
 		require.Equal(t, 3, stage.successes)
@@ -138,7 +143,7 @@ func TestCompileParallelReplay(t *testing.T) {
 		require.Equal(t, "unchanged", string(content))
 		output, err := json.Marshal(results)
 		require.NoError(t, err)
-		return output, locks, stage.compiler.GetWarningCount()
+		return output, locks, stage.compiler.BatchReport().WarningCount
 	}
 	want, wantLocks, wantWarnings := run(1)
 	for _, file := range files[1:3] {
@@ -164,7 +169,7 @@ Run.
 	for _, workers := range []int{1, 2} {
 		var results []ValidationResult
 		config := CompileConfig{Workers: workers, JSONOutput: true}
-		stage := compilePipelineStage{compiler: createAndConfigureCompiler(config), config: config, stats: &CompilationStats{}, results: &results}
+		stage := compilePipelineStage{compiler: createAndConfigureCompiler(config, len(files)), config: config, stats: &CompilationStats{}, results: &results}
 		require.NoError(t, stage.compile(t.Context(), files, false))
 		require.Len(t, results, 2)
 		require.False(t, results[1].Valid)
@@ -183,13 +188,14 @@ func TestCompileParallelCancellation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	var calls atomic.Int32
-	compiler := workflow.NewCompiler()
-	compiler.SetConfiguredModelValidator(func(*workflow.WorkflowData) []string {
-		if calls.Add(1) == 2 {
-			cancel()
+	compiler := workflow.NewCompiler(func(options *workflow.CompilerOptions) {
+		options.ConfiguredModelValidator = func(*workflow.WorkflowData) []string {
+			if calls.Add(1) == 2 {
+				cancel()
+			}
+			<-ctx.Done()
+			return nil
 		}
-		<-ctx.Done()
-		return nil
 	})
 	var results []ValidationResult
 	stage := compilePipelineStage{compiler: compiler, config: CompileConfig{Workers: 2}, stats: &CompilationStats{}, results: &results}
@@ -212,21 +218,23 @@ func TestCompileParallelExclusions(t *testing.T) {
 			config.MCPProgressFile = filepath.Join(t.TempDir(), "progress.json")
 		}
 		var results []ValidationResult
-		stage := compilePipelineStage{compiler: workflow.NewCompiler(), config: config, stats: &CompilationStats{}, results: &results}
 		var calls atomic.Int32
-		stage.compiler.SetConfiguredModelValidator(func(*workflow.WorkflowData) []string {
-			if calls.Add(1) == 2 {
-				assert.Len(t, results, 1)
-				if !explicit {
-					data, err := os.ReadFile(config.MCPProgressFile)
-					assert.NoError(t, err)
-					var partial []ValidationResult
-					assert.NoError(t, json.Unmarshal(data, &partial))
-					assert.Len(t, partial, 1)
+		compiler := workflow.NewCompiler(func(options *workflow.CompilerOptions) {
+			options.ConfiguredModelValidator = func(*workflow.WorkflowData) []string {
+				if calls.Add(1) == 2 {
+					assert.Len(t, results, 1)
+					if !explicit {
+						data, err := os.ReadFile(config.MCPProgressFile)
+						assert.NoError(t, err)
+						var partial []ValidationResult
+						assert.NoError(t, json.Unmarshal(data, &partial))
+						assert.Len(t, partial, 1)
+					}
 				}
+				return nil
 			}
-			return nil
 		})
+		stage := compilePipelineStage{compiler: compiler, config: config, stats: &CompilationStats{}, results: &results}
 		require.NoError(t, stage.compile(t.Context(), input, explicit))
 		require.Equal(t, int32(2), calls.Load())
 		require.Equal(t, 2, stage.successes)

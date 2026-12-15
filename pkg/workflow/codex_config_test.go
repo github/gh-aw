@@ -457,21 +457,10 @@ func TestCodexNativeConfigExcludesEnvironmentWithoutOverrides(t *testing.T) {
 	}
 }
 
-func TestCodexDetectionConfigKeepsInferenceSettingsWithoutAgentMCP(t *testing.T) {
-	config, err := NewCodexEngine().buildNativeConfig(testRun(runPhaseDetection, &WorkflowData{
-		EngineConfig: &EngineConfig{
-			Config: "model_reasoning_effort = \"high\"\n[mcp_servers.github]\ntool_timeout_sec = 180\n",
-		},
-	}), nil)
-	require.NoError(t, err)
-	assert.Equal(t, "high", config.Overrides["model_reasoning_effort"])
-	assert.NotContains(t, config.Overrides, "mcp_servers")
-}
-
 func TestCodexModelArgumentsDoNotDuplicateCompilerModel(t *testing.T) {
 	for _, args := range [][]string{{"-m", "gpt-5.4"}, {"--model=gpt-5.4"}, {"--model", "gpt-5.4"}, {"-m=gpt-5.4"}, {"-mgpt-5.4"}} {
 		data := &WorkflowData{EngineConfig: &EngineConfig{Args: args}}
-		command := NewCodexEngine().buildCodexCommand(NewMainEngineRun(data), "codex", "codex_harness.cjs", false, "MODEL", "")
+		command := NewCodexEngine().buildCodexCommand(NewMainEngineRun(data), "codex", "codex_harness.cjs", false, "MODEL")
 		assert.NotContains(t, command, `${MODEL:+ --model "$MODEL"}`)
 		assert.Contains(t, command, strings.Join(args, " "))
 	}

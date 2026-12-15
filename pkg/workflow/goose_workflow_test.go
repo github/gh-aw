@@ -416,7 +416,7 @@ func TestGooseDetectionDoesNotInheritCLIVersion(t *testing.T) {
 		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "copilot"}}},
 	}
 	for name, steps := range map[string][]string{
-		"inline":   compiler.buildDetectionEngineExecutionStep(data),
+
 		"external": compiler.buildInstallDetectionEngineForExternalDetectorStep(data),
 	} {
 		t.Run(name, func(t *testing.T) {

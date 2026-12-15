@@ -516,7 +516,7 @@ safe-outputs:
 }
 
 func TestThreatDetectionCustomPrompt(t *testing.T) {
-	// Test that custom prompt instructions are included in the inline detection steps
+	// Test that custom prompt instructions are included in bundled detection steps
 	compiler := NewCompiler()
 
 	customPrompt := "Look for suspicious API calls to external services and check for backdoor installations."
@@ -532,7 +532,7 @@ func TestThreatDetectionCustomPrompt(t *testing.T) {
 
 	steps := compiler.buildDetectionJobSteps(data)
 	if steps == nil {
-		t.Fatal("Expected inline detection steps to be created")
+		t.Fatal("Expected bundled detection steps to be created")
 	}
 
 	// Check that the custom prompt is included in the generated steps

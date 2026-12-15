@@ -1411,12 +1411,19 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
   const scriptTypes = loadCustomSafeOutputScriptHandlers();
   const trustedRepoSelector = (type, index) => authorizations.get(index)?.reason_code === "target_selector_invalid" || (type === "create_issue" && !scriptTypes.has(type) && !actionTypes.has(type));
   const authorizationConfigured = hasAuthorization(trustedConfig);
+  const preparedClaimAdapterStaged = process.env.GH_AW_CLAIM_ADAPTER_STAGED === "true";
   const protocol = require("./safe_output_authorization.cjs");
   const sourceBatch = authorizationBatchContexts.get(messages);
   const batchDigest = authorizationConfigured ? sourceBatch?.digest || protocol.canonicalDigest(originalMessages) : null;
   const stagedFor = (type, message = null) => isStagedMode(trustedConfig) || isStagedMode(trustedDescriptor(trustedConfig, type, message));
   // A staged routed continuation previews only; its handler never runs.
-  const previewOnly = (type, message) => !!effectiveAuthorization(trustedConfig, type, message) || scriptTypes.has(type) || actionTypes.has(type) || (type === "request_continuation" && isRoutedContinuation(trustedConfig));
+  const previewOnly = (type, message) =>
+    preparedClaimAdapterStaged ||
+    !!effectiveAuthorization(trustedConfig, type, message) ||
+    scriptTypes.has(type) ||
+    actionTypes.has(type) ||
+    ["prepared", "script"].includes(trustedConfig.claim_adapters?.[type]?.mode) ||
+    (type === "request_continuation" && isRoutedContinuation(trustedConfig));
 
   // Claim effects recorded during an invocation carry its safe-output type.
   function executeInvocation(type, index, message, resolvedTemporaryIds, temporaryIdMap, handler, phase = "primary") {

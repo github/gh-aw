@@ -20,7 +20,8 @@ engine:
   model-provider: github
 timeout-minutes: 15
 checkout:
-  # The PR merge commit's two parents are the snapshots the comparison needs.
+  # Compare the exact PR base and head snapshots. A two-dot range avoids
+  # resolving a merge base that this shallow checkout doesn't include.
   fetch-depth: 2
   pull-request: false
 imports:
@@ -59,6 +60,7 @@ steps:
       mkdir -p "$out"
       git cat-file -e "${BASE_SHA}^{commit}"
       git cat-file -e "${HEAD_SHA}^{commit}"
+      comparison_range="${BASE_SHA}..${HEAD_SHA}"
       # Definitions and comparators are read from the base revision, so a pull request
       # cannot change how it is judged. Only the pull request that first adds them
       # falls back to the head. Projections requiring --trust are never run.
@@ -76,12 +78,12 @@ steps:
         exit 0
       fi
       for id in $ids; do
-        if ! "$PROJECTIONS" compare "$BASE_SHA...$HEAD_SHA" -p "$id" > "$out/$id.txt" 2>&1; then
+        if ! "$PROJECTIONS" compare "$comparison_range" -p "$id" > "$out/$id.txt" 2>&1; then
           printf '## %s\n\nStatus: failed\n\n```text\n%s\n```\n\n' "$id" "$(tail -n 20 "$out/$id.txt")" >> "$out/summary.md"
           continue
         fi
         rm -f "$RUNNER_TEMP/$id.comparison.json"
-        "$PROJECTIONS" compare "$BASE_SHA...$HEAD_SHA" -p "$id" --output "$RUNNER_TEMP/$id.comparison.json" > /dev/null
+        "$PROJECTIONS" compare "$comparison_range" -p "$id" --output "$RUNNER_TEMP/$id.comparison.json" > /dev/null
         # Keep only the changed entities and relationships with their before/after values.
         jq --arg id "$id" '. as $d | {
             projection: $id,
@@ -101,7 +103,7 @@ steps:
         renderer_trust="$(jq -r --arg id "$id" '.projections[] | select(.id == $id) | .rendererRequiresTrust // false' "$defs")"
         if [ "$n" -gt 0 ] && [ "$renderer_trust" != "true" ]; then
           rm -f "$out/$id.png"
-          if "$PROJECTIONS" compare "$BASE_SHA...$HEAD_SHA" -p "$id" --png "$out/$id.png" \
+          if "$PROJECTIONS" compare "$comparison_range" -p "$id" --png "$out/$id.png" \
               --frame card --focus changes --theme light --scale 2 > /dev/null 2> "$RUNNER_TEMP/$id.png.log"; then
             image="\`$out/$id.png\`"
           else

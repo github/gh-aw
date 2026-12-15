@@ -490,6 +490,65 @@ func TestSafeOutputAuthorizationPreparedClaimAdapters(t *testing.T) {
 	}
 }
 
+func TestPreparedClaimAdapterStagingWithoutAuthorization(t *testing.T) {
+	for _, kind := range []string{"jobs", "actions", "scripts"} {
+		t.Run(kind, func(t *testing.T) {
+			definition := map[string]any{"staged": "${{ inputs.preview }}"}
+			switch kind {
+			case "jobs":
+				definition["steps"] = []any{map[string]any{"run": "echo prepare"}}
+				definition["permissions"] = map[string]any{"id-token": "none"}
+			case "actions":
+				definition["uses"] = "./reviewed-action"
+			case "scripts":
+				definition["script"] = "return async () => ({success:true})"
+			}
+			config := authorizationTestConfig(t, map[string]any{
+				"staged": "${{ inputs.global_preview }}",
+				kind:     map[string]any{"custom": definition},
+				"claim-adapters": map[string]any{"custom": map[string]any{
+					"mode": "prepared", "effect-type": "update_issue", "target-repo": "owner/repo",
+				}},
+			})
+			data := &WorkflowData{SafeOutputs: config, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
+			job, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", []byte("{}"), false)
+			require.NoError(t, err)
+			require.Contains(t, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"], "inputs.global_preview")
+			require.Contains(t, job.Env["GH_AW_CLAIM_ADAPTER_STAGED"], "inputs.preview")
+			require.NotContains(t, job.Permissions.RenderToYAML(), "id-token: write")
+			require.NotContains(t, strings.Join(job.Steps, ""), "authorize_custom")
+			staged := TemplatableBool("true")
+			config.Staged = &staged
+			switch kind {
+			case "jobs":
+				config.Jobs["custom"].Staged = &staged
+			case "actions":
+				config.Actions["custom"].Staged = &staged
+			case "scripts":
+				config.Scripts["custom"].Staged = &staged
+			}
+			job, err = NewCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", []byte("{}"), false)
+			require.NoError(t, err)
+			require.Equal(t, `"true"`, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
+			require.Equal(t, `"true"`, job.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
+			runtimeConfig := map[string]any{}
+			addSafeOutputAuthorizationRuntimeConfig(runtimeConfig, config)
+			require.Equal(t, true, runtimeConfig["custom"].(map[string]any)["staged"])
+		})
+	}
+}
+
+func TestPreparedRawClaimAdapterGlobalStagingWithoutAuthorization(t *testing.T) {
+	staged := TemplatableBool("true")
+	data := &WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{Staged: &staged, Steps: []any{map[string]any{"run": "echo prepare"}}},
+		Slices:      FeatureSlices{WorkQueue: workQueueWorkerSlice()},
+	}
+	job, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "raw_steps", []byte("{}"), false)
+	require.NoError(t, err)
+	require.Equal(t, `"true"`, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
+}
+
 func TestSafeOutputAuthorizationInjectedMemoryCoverage(t *testing.T) {
 	for _, staged := range []bool{false, true} {
 		config := authorizationTestConfig(t, map[string]any{

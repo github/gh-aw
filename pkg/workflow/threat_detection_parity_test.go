@@ -107,8 +107,8 @@ func TestBundledDetectionGeminiSetupIsRepeatable(t *testing.T) {
 	c := NewCompiler()
 	env := map[string]string{"LANG": "C"}
 	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "gemini", Env: env}}
-	first := c.newDetectionEngineRun(data, NewGeminiEngine(), bundledDetection)
-	second := c.newDetectionEngineRun(data, NewGeminiEngine(), bundledDetection)
+	first := c.newDetectionEngineRun(data, NewGeminiEngine())
+	second := c.newDetectionEngineRun(data, NewGeminiEngine())
 	require.Equal(t, map[string]string{"LANG": "C"}, env, "generated bindings must stay out of the run's environment")
 	require.Contains(t, first.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"], `"allowed":["LANG"]`)
 	require.Equal(t, first.EngineConfig.Env, second.EngineConfig.Env)

@@ -125,13 +125,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 		if err != nil {
 			return nil, err
 		}
-		if workflowRunPhase(workflowData) == runPhaseDetection {
-			// Detection inherits inference settings, not the agent's MCP tool configuration.
-			if _, exists := config.Overrides["mcp_servers"]; exists {
-				codexMCPLog.Print("Skipping inherited agent MCP settings for Codex detection")
-				delete(config.Overrides, "mcp_servers")
-			}
-		}
+
 		if err := validateCodexManagedConfig(config, isFirewallEnabled(workflowData), e.ResolveLLMProvider(workflowData) == LLMProviderGitHub); err != nil {
 			return nil, err
 		}

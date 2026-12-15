@@ -1,25 +1,6 @@
 // @ts-check
 /// <reference types="@actions/github-script" />
 
-/**
- * render_detection_log — Detection log renderer for the detection job.
- *
- * Reads the detection engine log file and pipes it to stdout wrapped in GitHub
- * Actions group (`::group::` / `::endgroup::`) and stop-commands
- * (`::stop-commands::` / `::<token>::`) macros so that:
- *   - the output is folded into a collapsible section in the Actions log UI, and
- *   - any workflow-command-shaped lines inside the log are not interpreted by
- *     the runner (preventing command injection from agent-controlled content).
- *
- * Secret redaction is applied before the content is written so that credential-
- * shaped strings are replaced with `***REDACTED***` and MCP gateway tokens are
- * masked via `::add-mask::` at the runner level.
- *
- * This script is intended to run AFTER redact_secrets so that secrets are
- * redacted from the file on disk before this helper reads and re-emits them.
- * The in-line redaction here is a defence-in-depth layer for the stdout copy.
- */
-
 "use strict";
 
 const fs = require("fs");
@@ -27,9 +8,6 @@ const { redactBuiltInPatterns } = require("./redact_secrets.cjs");
 const { renderLogToStdout } = require("./render_log_to_stdout.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { lstatGuard } = require("./symlink_guard.cjs");
-
-/** Default path to the detection engine log file. */
-const DETECTION_LOG_PATH = "/tmp/gh-aw/threat-detection/detection.log";
 
 /** Maximum number of bytes read from the log file before truncation. */
 const MAX_LOG_BYTES = 1024 * 1024; // 1 MiB
@@ -110,14 +88,4 @@ async function renderLogFromFile(filePath, groupTitle, options) {
   core.info("Log rendered (" + stat.size + " bytes): " + filePath);
 }
 
-/**
- * Renders the detection log file to stdout wrapped in GitHub Actions macros.
- *
- * @param {string} [logPath] - Path to the log file; defaults to DETECTION_LOG_PATH.
- * @returns {Promise<void>}
- */
-async function main(logPath) {
-  await renderLogFromFile(logPath || DETECTION_LOG_PATH, "Detection Log");
-}
-
-module.exports = { main, renderLogFromFile, DETECTION_LOG_PATH, MAX_LOG_BYTES };
+module.exports = { renderLogFromFile, MAX_LOG_BYTES };
