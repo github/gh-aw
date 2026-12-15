@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/stretchr/testify/require"
 )
 
@@ -131,8 +132,8 @@ func TestPromptToolArtifactExamples(t *testing.T) {
 	require.Equal(t, []promptToolRequirement{{command: "curl example.com"}}, promptToolRequirements(prompt+"\nRun `curl example.com`."))
 
 	data := &WorkflowData{
-		AI:    "copilot",
-		Tools: map[string]any{"bash": []any{"echo"}, "github": false},
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		Tools:        NewTools(map[string]any{"bash": []any{"echo"}, "github": false}),
 		MarkdownContent: "- Use the `edit` tool to modify the affected file(s)\n" +
 			"- Use the issue/PR/discussion details and triggering content to determine the target workflow(s)",
 		ImportedMarkdown: prompt,
@@ -141,7 +142,7 @@ func TestPromptToolArtifactExamples(t *testing.T) {
 	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
 	require.Zero(t, compiler.GetWarningCount())
 	require.Empty(t, output)
-	require.Equal(t, map[string]any{"bash": []any{"echo"}, "github": false}, data.Tools)
+	require.Equal(t, map[string]any{"bash": []any{"echo"}, "github": false}, data.Tools.ToMap())
 
 	for _, tt := range []struct {
 		name  string
@@ -197,8 +198,8 @@ func TestPromptToolArtifactExamples(t *testing.T) {
 			template := strings.Join(tt.lines, "\n")
 			require.Empty(t, promptToolRequirements(template))
 			data := &WorkflowData{
-				AI:               "copilot",
-				Tools:            map[string]any{"github": false},
+				EngineConfig:     &EngineConfig{ID: "copilot"},
+				Tools:            NewTools(map[string]any{"github": false}),
 				ImportedMarkdown: template + "\nCall inventory(lookup).",
 			}
 			require.Equal(t, []promptToolRequirement{{server: "inventory", tool: "lookup", nativeMCP: true}}, promptToolRequirements(data.ImportedMarkdown))
@@ -207,7 +208,7 @@ func TestPromptToolArtifactExamples(t *testing.T) {
 			require.Equal(t, 1, compiler.GetWarningCount())
 			require.Contains(t, output, "inventory(lookup)")
 			require.NotContains(t, output, "inventory(example)")
-			require.Equal(t, map[string]any{"github": false}, data.Tools)
+			require.Equal(t, map[string]any{"github": false}, data.Tools.ToMap())
 		})
 	}
 }
@@ -255,7 +256,8 @@ func TestPromptToolAvailability(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{Tools: tt.tools, AI: tt.engine, BashDisabled: tt.disabled}
+			data := &WorkflowData{Tools: NewTools(tt.tools), EngineConfig: &EngineConfig{ID: tt.engine}}
+			data.Tools.bashDisabled = tt.disabled
 			engine, err := NewCompiler().getAgenticEngine(tt.engine)
 			require.NoError(t, err)
 			require.Equal(t, tt.want, promptToolAvailable(data, tt.request, engine.GetCapabilities()))
@@ -265,7 +267,7 @@ func TestPromptToolAvailability(t *testing.T) {
 
 func TestPromptToolWarningsCountAndDeduplicate(t *testing.T) {
 	data := &WorkflowData{
-		Tools:            map[string]any{"bash": []any{"echo"}, "github": false},
+		Tools:            NewTools(map[string]any{"bash": []any{"echo"}, "github": false}),
 		MarkdownContent:  "Run `curl example.com`.\nCall github(issue_read).\nUse mcp__github__issue_read.",
 		ImportedMarkdown: "Use shell(curl example.com).",
 		PromptImports:    []parser.PromptImportEntry{{Markdown: "Use shell(curl example.com)."}},
@@ -278,8 +280,8 @@ func TestPromptToolWarningsCountAndDeduplicate(t *testing.T) {
 	require.Contains(t, output, "Align the prompt")
 	require.Contains(t, output, "tools.bash")
 	require.Contains(t, output, "tools.github.allowed")
-	require.Equal(t, []any{"echo"}, data.Tools["bash"])
-	require.Equal(t, false, data.Tools["github"])
+	require.Equal(t, []any{"echo"}, data.Tools.ToMap()["bash"])
+	require.Equal(t, false, data.Tools.ToMap()["github"])
 }
 
 func TestPromptToolCompilerIntegration(t *testing.T) {
@@ -399,14 +401,14 @@ func TestPromptSafeOutputAvailabilityIncludesDynamicTools(t *testing.T) {
 
 func TestPromptToolValidationChecksEveryQualifiedInvocation(t *testing.T) {
 	data := &WorkflowData{
-		AI: "copilot",
-		Tools: map[string]any{
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		Tools: NewTools(map[string]any{
 			"inventory": map[string]any{"command": "echo", "args": []any{}, "allowed": []any{"findings"}},
-		},
+		}),
 		MarkdownContent: "Call mcp__inventory__findings and mcp__inventory__summary.",
 	}
-	data.ParsedTools = NewTools(data.Tools)
-	require.NoError(t, data.ParsedTools.ParseError())
+
+	require.NoError(t, data.Tools.ParseError())
 
 	compiler := NewCompiler()
 	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
@@ -417,8 +419,8 @@ func TestPromptToolValidationChecksEveryQualifiedInvocation(t *testing.T) {
 
 func TestPromptToolTaskFenceSortDenied(t *testing.T) {
 	data := &WorkflowData{
-		AI:              "copilot",
-		Tools:           map[string]any{"bash": []any{"find"}},
+		EngineConfig:    &EngineConfig{ID: "copilot"},
+		Tools:           NewTools(map[string]any{"bash": []any{"find"}}),
 		MarkdownContent: "Find all schema files and list them:\n```bash\nfind schemas -name '*.json' | sort\n```",
 	}
 	compiler := NewCompiler()
@@ -429,34 +431,44 @@ func TestPromptToolTaskFenceSortDenied(t *testing.T) {
 
 func TestPromptToolEngineCapabilities(t *testing.T) {
 	request := promptToolRequirement{command: "jq --version"}
-	data := &WorkflowData{AI: "custom"}
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "custom"}}
 	require.True(t, promptToolAvailable(data, request, EngineCapabilities{}), "unknown allowlist behavior should not imply denial")
 	require.False(t, promptToolAvailable(data, request, EngineCapabilities{BashCommandAllowlist: true}))
-	data.BashDisabled = true
+	data.Tools = &ToolsConfig{bashDisabled: true}
 	require.False(t, promptToolAvailable(data, request, EngineCapabilities{BashDisable: true}))
 	require.True(t, promptToolAvailable(data, request, EngineCapabilities{}), "an unenforceable disable configuration is not a runtime denial")
 }
 
+func TestPromptToolWorkQueueAvailability(t *testing.T) {
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
+	read := promptToolRequirement{server: "work-queue", tool: "work_queue_read", nativeMCP: true}
+	submit := promptToolRequirement{server: "work-queue", tool: "work_queue_submit", nativeMCP: true}
+	require.False(t, promptToolAvailable(data, read, EngineCapabilities{}))
+
+	data.Slices.WorkQueue = workqueueslice.FromConfig(workqueueslice.Config{Enabled: true}, workqueueslice.ParseFacts{})
+	require.True(t, promptToolAvailable(data, read, EngineCapabilities{}))
+	require.False(t, promptToolAvailable(data, submit, EngineCapabilities{}))
+}
+
 func TestPromptToolCustomCLITransport(t *testing.T) {
 	data := &WorkflowData{
-		AI:           "copilot",
 		EngineConfig: &EngineConfig{ID: "copilot"},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"cli-proxy": true,
 			"bash":      []any{"echo"},
 			"inventory": map[string]any{"command": "echo", "args": []any{}, "allowed": []any{"lookup"}},
-		},
+		}),
 		MarkdownContent: "Call mcp__inventory__lookup.\nCall inventory(lookup).",
 	}
-	data.ParsedTools = NewTools(data.Tools)
-	require.NoError(t, data.ParsedTools.ParseError())
+
+	require.NoError(t, data.Tools.ParseError())
 	require.Contains(t, getMCPCLIExcludeFromAgentConfig(data), "inventory")
 	compiler := NewCompiler()
 	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
 	require.Equal(t, 1, compiler.GetWarningCount())
 	require.Contains(t, output, "use the inventory CLI instead")
-	data.Tools["cli-proxy"] = false
-	data.ParsedTools = NewTools(data.Tools)
+	data.Tools.CLIProxy = false
+
 	compiler.ResetWarningCount()
 	output = testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
 	require.Empty(t, output)
@@ -482,7 +494,7 @@ func TestPromptToolRuntimeImportsConfinedAndCommentAware(t *testing.T) {
 	require.NoError(t, os.Symlink(outside, filepath.Join(prompts, "link.md")))
 	data := &WorkflowData{
 		MarkdownContent: "{{#runtime-import .github/prompts/direct.md}}\n{{#runtime-import .github/prompts/link.md}}\n{{#runtime-import ../outside.md}}",
-		Tools:           map[string]any{"bash": false, "github": false},
+		Tools:           NewTools(map[string]any{"bash": false, "github": false}),
 		PromptImports:   []parser.PromptImportEntry{{Markdown: "{{#runtime-import .github/prompts/inline.md}}"}},
 	}
 	compiler := NewCompiler()

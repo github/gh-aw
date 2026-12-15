@@ -82,7 +82,7 @@ func TestTokenBrokerGitHubCompileConsumers(t *testing.T) {
 			}
 			data, output, jobs := compileGitHubBrokerTest(t, "tools:\n  github:\n    "+mode+"\n    token-broker: true\nsafe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-issue:\n")
 			assert.True(t, data.Slices.TokenBroker.Enabled())
-			assert.True(t, data.ParsedTools.GitHub.TokenBroker)
+			assert.True(t, data.Tools.GitHub.TokenBroker)
 			assert.True(t, data.SafeOutputs.TokenBroker)
 			assertGitHubBrokerConsumer(t, jobs["agent"], "github-mcp-app-token")
 			assert.Contains(t, output, "\n    permissions:\n          contents: read\n          id-token: write")
@@ -246,7 +246,7 @@ func TestTokenBrokerGitHubCredentialConflicts(t *testing.T) {
 
 func TestTokenBrokerGitHubTopLevelAppFallback(t *testing.T) {
 	data, output, _ := compileGitHubBrokerTest(t, "github-app:\n  client-id: ${{ vars.APP_ID }}\n  private-key: ${{ secrets.APP_KEY }}\ntools:\n  github:\n    token-broker: true\nsafe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-issue:\n")
-	assert.Nil(t, data.ParsedTools.GitHub.GitHubApp)
+	assert.Nil(t, data.Tools.GitHub.GitHubApp)
 	assert.Nil(t, data.SafeOutputs.GitHubApp)
 	assert.NotContains(t, output, "id: github-mcp-app-token\n        uses: actions/create-github-app-token")
 	assert.NotContains(t, output, "id: safe-outputs-app-token\n        uses: actions/create-github-app-token")
@@ -387,7 +387,7 @@ func TestTokenBrokerGitHubStrictCopilotAndModelRouting(t *testing.T) {
 	assert.True(t, isModelRoutingImplicit(compiled.data))
 	assert.False(t, usesTokenBrokerInference(compiled.data))
 	env := make(map[string]string)
-	NewCopilotEngine().addCopilotGitHubToolEnv(env, compiled.data)
+	NewCopilotEngine().addCopilotGitHubToolEnv(env, NewMainEngineRun(compiled.data))
 	assert.Equal(t, "${{ steps.github-mcp-app-token.outputs.token }}", env["GITHUB_MCP_SERVER_TOKEN"])
 	assert.NotContains(t, compiled.lock, "getBrokerToken('copilot-request'")
 }

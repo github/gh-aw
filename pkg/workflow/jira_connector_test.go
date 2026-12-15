@@ -96,7 +96,7 @@ func TestJiraConnectorIndependentSelections(t *testing.T) {
 			require.NoError(t, err)
 			if test.name == "registration" {
 				assert.Empty(t, data.Connectors.Resolved)
-				assert.NotContains(t, data.Tools, "jira")
+				assert.NotContains(t, data.Tools.ToMap(), "jira")
 				return
 			}
 			config := data.Connectors.Resolved["jira"]

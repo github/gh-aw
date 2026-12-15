@@ -43,7 +43,7 @@ func TestGenerateDynamicLedgerTools(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: &LedgerToolConfig{Ledgers: tt.ledgers}}}}
-			tools, err := generateDynamicTools(data, "")
+			tools, err := generateDynamicTools(new(workflowReadRecorder), data, "")
 			require.NoError(t, err)
 			require.Len(t, tools, 4)
 			for i, expected := range []struct {
@@ -90,7 +90,7 @@ func TestGenerateDynamicLedgerToolsMissingTypes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tools, err := generateDynamicTools(&WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: tt.config}}}, "")
+			tools, err := generateDynamicTools(new(workflowReadRecorder), &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: tt.config}}}, "")
 			require.NoError(t, err)
 			require.Len(t, tools, len(tt.toolNames))
 			for i, name := range tt.toolNames {
@@ -926,7 +926,7 @@ func TestGenerateDynamicTools_DispatchWorkflow_YAMLExtension(t *testing.T) {
 		},
 	}
 
-	tools, err := generateDynamicTools(data, markdownPath)
+	tools, err := generateDynamicTools(new(workflowReadRecorder), data, markdownPath)
 	require.NoError(t, err)
 
 	// WorkflowFiles must use .yaml, not .yml
@@ -962,7 +962,7 @@ func TestGenerateDynamicTools_CallWorkflow_YAMLExtension(t *testing.T) {
 		},
 	}
 
-	tools, err := generateDynamicTools(data, markdownPath)
+	tools, err := generateDynamicTools(new(workflowReadRecorder), data, markdownPath)
 	require.NoError(t, err)
 
 	// WorkflowFiles relative path must use .yaml, not .yml

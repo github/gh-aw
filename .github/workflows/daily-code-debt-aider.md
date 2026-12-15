@@ -44,8 +44,6 @@ imports:
   - shared/aider.md
   - shared/otlp.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 evals:
   - id: eligible-cleanup
     question: For a proposed cleanup PR, does every resolved TODO or FIXME come from a source comment eligible under the workflow's selection rules? Return UNKNOWN when no PR is proposed.

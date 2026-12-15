@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -189,91 +188,6 @@ func TestDownloadArtifactInputLinesUsePatternOnlyWhenSupported(t *testing.T) {
 	assert.Contains(t, v3Lines, "name: evals")
 	assert.NotContains(t, v3Lines, "pattern: evals")
 	assert.NotContains(t, v3Lines, "merge-multiple: true")
-}
-
-func TestAccessLogUploadConditional(t *testing.T) {
-	compiler := NewCompiler()
-
-	tests := []struct {
-		name        string
-		tools       map[string]any
-		mcpServers  map[string]any
-		expectSteps bool
-	}{
-		{
-			name: "no tools - no access log steps",
-			tools: map[string]any{
-				"github": map[string]any{
-					"allowed": []any{"list_issues"},
-				},
-			},
-			expectSteps: false,
-		},
-		{
-			name: "mcp server with container but no network permissions - no access log steps",
-			mcpServers: map[string]any{
-				"simple": map[string]any{
-					"container": "simple/tool",
-					"allowed":   []any{"test"},
-				},
-			},
-			expectSteps: false,
-		},
-		{
-			name: "mcp server with container - no access log steps (proxy removed)",
-			mcpServers: map[string]any{
-				"fetch": map[string]any{
-					"container": "mcp/fetch",
-					"allowed":   []any{"fetch"},
-				},
-			},
-			expectSteps: false, // Changed from true - per-tool proxy removed
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var yaml strings.Builder
-
-			// Combine tools and mcpServers for testing
-			testTools := tt.tools
-			if testTools == nil {
-				testTools = make(map[string]any)
-			}
-			if tt.mcpServers != nil {
-				// Add mcp servers to tools map for the test
-				maps.Copy(testTools, tt.mcpServers)
-			}
-
-			// Test generateExtractAccessLogs
-			compiler.generateExtractAccessLogs(&yaml, testTools)
-			extractContent := yaml.String()
-
-			// Test generateUploadAccessLogs
-			yaml.Reset()
-			compiler.generateUploadAccessLogs(&yaml, testTools)
-			uploadContent := yaml.String()
-
-			hasExtractStep := strings.Contains(extractContent, "name: Extract squid access logs")
-			hasUploadStep := strings.Contains(uploadContent, "name: Upload squid access logs")
-
-			if tt.expectSteps {
-				if !hasExtractStep {
-					t.Errorf("Expected extract step to be generated but it wasn't")
-				}
-				if !hasUploadStep {
-					t.Errorf("Expected upload step to be generated but it wasn't")
-				}
-			} else {
-				if hasExtractStep {
-					t.Errorf("Expected no extract step but one was generated")
-				}
-				if hasUploadStep {
-					t.Errorf("Expected no upload step but one was generated")
-				}
-			}
-		})
-	}
 }
 
 // TestPullRequestForksArrayFilter tests the pull_request forks: []string filter functionality with glob support

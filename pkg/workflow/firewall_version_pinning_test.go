@@ -125,7 +125,7 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		// Find the AWF installation step
 		var foundAWFStep bool
@@ -173,7 +173,7 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		// Find the AWF installation step
 		var foundAWFStep bool
@@ -228,7 +228,7 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 				}},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		var foundAWFStep bool
 		var awfStepStr string
@@ -264,7 +264,7 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		// Should NOT find the AWF installation step
 		for _, step := range steps {
@@ -285,7 +285,7 @@ func TestCustomEngineCommandFirewallInstallation(t *testing.T) {
 	engines := []struct {
 		name   string
 		engine interface {
-			GetInstallationSteps(*WorkflowData) []GitHubActionStep
+			GetInstallationSteps(*EngineRun) []GitHubActionStep
 		}
 		packageName string
 	}{
@@ -300,7 +300,7 @@ func TestCustomEngineCommandFirewallInstallation(t *testing.T) {
 	for _, test := range engines {
 		t.Run(test.name, func(t *testing.T) {
 			const firewallVersion = "v0.99.0"
-			steps := test.engine.GetInstallationSteps(&WorkflowData{
+			steps := test.engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
 				Name: "custom-command",
 				EngineConfig: &EngineConfig{
 					Command: "/usr/local/bin/custom-engine",
@@ -312,7 +312,7 @@ func TestCustomEngineCommandFirewallInstallation(t *testing.T) {
 							Version: firewallVersion,
 						},
 					}, Runner: runner.Config{Topology: runner.TopologyArcDind}},
-			})
+			}))
 			stepStr := strings.Join(flattenSteps(steps), "\n")
 
 			if !strings.Contains(stepStr, "install_awf_binary.sh") {
@@ -340,7 +340,7 @@ func TestCustomEngineCommandWithoutFirewallDoesNotInstallAWF(t *testing.T) {
 	engines := []struct {
 		name   string
 		engine interface {
-			GetInstallationSteps(*WorkflowData) []GitHubActionStep
+			GetInstallationSteps(*EngineRun) []GitHubActionStep
 		}
 		packageName string
 	}{
@@ -354,10 +354,10 @@ func TestCustomEngineCommandWithoutFirewallDoesNotInstallAWF(t *testing.T) {
 
 	for _, test := range engines {
 		t.Run(test.name, func(t *testing.T) {
-			steps := test.engine.GetInstallationSteps(&WorkflowData{
+			steps := test.engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
 				Name:         "custom-command",
 				EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-engine"},
-			})
+			}))
 			stepStr := strings.Join(flattenSteps(steps), "\n")
 
 			if strings.Contains(stepStr, "install_awf_binary.sh") {

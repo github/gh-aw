@@ -51,8 +51,6 @@ tools:
     toolsets:
     - default
 tracker-id: daily-file-diet
-features:
-  gh-aw-detection: true
 sandbox:
   agent:
     id: awf

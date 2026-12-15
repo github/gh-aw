@@ -293,11 +293,11 @@ func TestCopilotEngineArgsInjection(t *testing.T) {
 				ID:   "copilot",
 				Args: []string{"--add-dir", "/"},
 			},
-			Tools:       make(map[string]any),
+			Tools:       NewTools(make(map[string]any)),
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -340,11 +340,11 @@ func TestCopilotEngineArgsInjection(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			Tools:       make(map[string]any),
+			Tools:       NewTools(make(map[string]any)),
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -376,11 +376,11 @@ func TestCopilotEngineArgsInjection(t *testing.T) {
 				ID:   "copilot",
 				Args: []string{"--add-dir", "/workspace", "--verbose"},
 			},
-			Tools:       make(map[string]any),
+			Tools:       NewTools(make(map[string]any)),
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -420,11 +420,11 @@ func TestClaudeEngineArgsInjection(t *testing.T) {
 				ID:   "claude",
 				Args: []string{"--custom-flag", "value"},
 			},
-			Tools:       make(map[string]any),
+			Tools:       NewTools(make(map[string]any)),
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -456,11 +456,11 @@ func TestClaudeEngineArgsInjection(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "claude",
 			},
-			Tools:       make(map[string]any),
+			Tools:       NewTools(make(map[string]any)),
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -496,11 +496,11 @@ func TestCodexEngineArgsInjection(t *testing.T) {
 				ID:   "codex",
 				Args: []string{"--custom-flag", "value"},
 			},
-			Tools:       make(map[string]any),
+			Tools:       NewTools(make(map[string]any)),
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -542,11 +542,11 @@ func TestCodexEngineArgsInjection(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "codex",
 			},
-			Tools:       make(map[string]any),
+			Tools:       NewTools(make(map[string]any)),
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}

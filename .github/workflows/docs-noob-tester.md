@@ -123,8 +123,6 @@ pre-agent-steps:
       mkdir -p /tmp/gh-aw/agent
       echo "http://localhost:4321/gh-aw/" > /tmp/gh-aw/agent/server-url.txt
       echo "Server URL: http://localhost:4321/gh-aw/"
-features:
-  gh-aw-detection: true
 evals:
   - id: findings-reported
     question: Did the agent report documentation testing findings (via asset upload or report)?

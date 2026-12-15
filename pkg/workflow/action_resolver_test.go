@@ -4,10 +4,12 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -67,6 +69,113 @@ func TestActionResolverCache(t *testing.T) {
 	}
 	if sha != "test-sha-123" {
 		t.Errorf("Expected SHA 'test-sha-123', got '%s'", sha)
+	}
+}
+
+func TestActionResolverConcurrentMisses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := NewActionCache("")
+		cache.Set("actions/checkout", "v1", "cached")
+		resolver := NewActionResolver(cache)
+		release := make(chan struct{})
+		calls := make(chan string, 32)
+		resolver.lookup = func(_ context.Context, repo, version string) (string, error) {
+			calls <- formatActionCacheKey(repo, version)
+			<-release
+			if version == "missing" {
+				return "", errors.New("missing version")
+			}
+			return "resolved-" + version, nil
+		}
+
+		for _, version := range []string{"v1", "v2", "missing"} {
+			for range 8 {
+				go func() {
+					resolver.MarkCompilerGeneratedActionsAsUsed()
+					sha, err := resolver.ResolveSHA(t.Context(), "owner/action", version)
+					if version == "missing" {
+						if err == nil {
+							t.Error("expected failed lookup")
+						}
+					} else if err != nil || sha != "resolved-"+version {
+						t.Errorf("resolution of %s: %q, %v", version, sha, err)
+					}
+				}()
+			}
+		}
+		// All callers are blocked. Distinct keys must have reached the
+		// upstream lookup together, with only one leader per key.
+		synctest.Wait()
+		if len(calls) != 3 {
+			t.Errorf("got %d simultaneous lookups, want 3", len(calls))
+		}
+		close(release)
+		synctest.Wait()
+		if _, err := resolver.ResolveSHA(t.Context(), "owner/action", "missing"); err == nil || !strings.Contains(err.Error(), "previously failed") {
+			t.Errorf("failure not remembered: %v", err)
+		}
+		close(calls)
+		counts := make(map[string]int)
+		for key := range calls {
+			counts[key]++
+		}
+		used := resolver.GetUsedCacheKeys()
+		for _, key := range []string{"owner/action@v1", "owner/action@v2", "owner/action@missing", "actions/checkout@v1"} {
+			if _, ok := used[key]; !ok {
+				t.Errorf("missing used key %q", key)
+			}
+			if key != "actions/checkout@v1" && counts[key] != 1 {
+				t.Errorf("got %d lookups for %s, want 1", counts[key], key)
+			}
+		}
+	})
+}
+
+func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
+	const repo, sha = "owner/action", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	cache := NewActionCache(t.TempDir())
+	resolver := NewActionResolver(cache)
+	calls := 0
+	upstreamSHA := sha
+	resolver.lookup = func(context.Context, string, string) (string, error) {
+		calls++
+		return upstreamSHA, nil
+	}
+	resolve := func(want string) {
+		t.Helper()
+		got, err := resolver.ResolveSHA(t.Context(), repo, "v1")
+		if err != nil || got != want {
+			t.Fatalf("ResolveSHA = %q, %v; want %q", got, err, want)
+		}
+	}
+	resolve(sha)
+	cache.Set(repo, "v1.0.0", sha)
+	if err := cache.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.Get(repo, "v1"); ok {
+		t.Fatal("expected Save to remove the floating alias")
+	}
+	resolve(sha)
+	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys())
+	if got, ok := cache.Get(repo, "v1"); !ok || got != sha {
+		t.Fatalf("pruning lost the restored alias: %q, %t", got, ok)
+	}
+	const newerSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	cache.Set(repo, "v1", newerSHA)
+	resolve(newerSHA)
+	if calls != 1 {
+		t.Fatalf("got %d upstream calls, want 1", calls)
+	}
+	cache.Set(repo, "v1.0.0", newerSHA)
+	if err := cache.Save(); err != nil {
+		t.Fatal(err)
+	}
+	resolver.ResetResolutionMemo()
+	upstreamSHA = newerSHA
+	resolve(newerSHA)
+	if calls != 2 {
+		t.Fatalf("got %d upstream calls across two batches, want 2", calls)
 	}
 }
 

@@ -146,10 +146,22 @@ func enrichGHError(err error) error {
 	return err
 }
 
-// runGHWithSpinnerContext executes a gh CLI command with context support, a spinner,
-// and returns the output. This is the core implementation for all RunGH* functions.
-// If stdin is non-nil it is attached to the command's standard input.
-func runGHWithSpinnerContext(ctx context.Context, spinnerMessage string, combined bool, stdin io.Reader, args ...string) (result []byte, resultErr error) {
+type ghRunOptions struct {
+	stdin     io.Reader
+	combined  bool
+	noSpinner bool
+}
+
+// Workers share a terminal. Suppress only the spinner, not timing or stderr details.
+func (c *Compiler) runMetadataGH(message string, args ...string) ([]byte, error) {
+	if c.worker == nil {
+		return RunGH(message, args...)
+	}
+	return runGHCommand(c.requestContext(), message, ghRunOptions{noSpinner: true}, args...)
+}
+
+// runGHCommand reports the same operation and error with or without a spinner.
+func runGHCommand(ctx context.Context, spinnerMessage string, opts ghRunOptions, args ...string) (result []byte, resultErr error) {
 	var operation strings.Builder
 	operation.WriteString("GitHub CLI: ")
 	operation.WriteString(spinnerMessage)
@@ -164,27 +176,15 @@ func runGHWithSpinnerContext(ctx context.Context, spinnerMessage string, combine
 	finish := ctxutil.StartOperation(ctx, operation.String())
 	defer func() { finish(resultErr) }()
 	cmd := ExecGHContext(ctx, args...)
-	if stdin != nil {
-		cmd.Stdin = stdin
-	}
+	cmd.Stdin = opts.stdin
 
-	// Show spinner in interactive terminals
-	if tty.IsStderrTerminal() {
+	if !opts.noSpinner && tty.IsStderrTerminal() {
 		spinner := console.NewSpinner(spinnerMessage)
 		spinner.Start()
 		defer spinner.Stop()
-		var output []byte
-		var err error
-		if combined {
-			output, err = cmd.CombinedOutput()
-		} else {
-			output, err = cmd.Output()
-			err = enrichGHError(err)
-		}
-		return output, err
 	}
 
-	if combined {
+	if opts.combined {
 		return cmd.CombinedOutput()
 	}
 	output, err := cmd.Output()
@@ -199,7 +199,7 @@ func runGHWithSpinnerContext(ctx context.Context, spinnerMessage string, combine
 //
 //	output, err := RunGHInputContext(ctx, "Creating project...", bytes.NewReader(jsonBody), "api", "graphql", "--input", "-")
 func RunGHInputContext(ctx context.Context, spinnerMessage string, input io.Reader, args ...string) ([]byte, error) {
-	return runGHWithSpinnerContext(ctx, spinnerMessage, false, input, args...)
+	return runGHCommand(ctx, spinnerMessage, ghRunOptions{stdin: input}, args...)
 }
 
 // RunGH executes a gh CLI command with a spinner and returns the stdout output.
@@ -221,7 +221,7 @@ func RunGH(spinnerMessage string, args ...string) ([]byte, error) {
 //
 //	output, err := RunGHContext(ctx, "Fetching user info...", "api", "/user")
 func RunGHContext(ctx context.Context, spinnerMessage string, args ...string) ([]byte, error) {
-	return runGHWithSpinnerContext(ctx, spinnerMessage, false, nil, args...)
+	return runGHCommand(ctx, spinnerMessage, ghRunOptions{}, args...)
 }
 
 // RunGHCombined executes a gh CLI command with a spinner and returns combined stdout+stderr output.
@@ -243,7 +243,7 @@ func RunGHCombined(spinnerMessage string, args ...string) ([]byte, error) {
 //
 //	output, err := RunGHCombinedContext(ctx, "Fetching releases...", "api", "/repos/owner/repo/releases")
 func RunGHCombinedContext(ctx context.Context, spinnerMessage string, args ...string) ([]byte, error) {
-	return runGHWithSpinnerContext(ctx, spinnerMessage, true, nil, args...)
+	return runGHCommand(ctx, spinnerMessage, ghRunOptions{combined: true}, args...)
 }
 
 // RunGHContextWithHost executes a gh CLI command with context support, a spinner,

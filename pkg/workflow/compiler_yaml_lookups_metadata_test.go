@@ -47,8 +47,8 @@ func TestExternalDetectorSDKVersionMetadata(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:     "claude",
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): true}}},
+				EngineConfig: &EngineConfig{ID: "claude"},
+				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): true}}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -83,7 +83,6 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 	compiler := NewCompiler()
 	t.Run("only active main engine versions are included", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
 			EngineConfig: &EngineConfig{
 				ID:         "copilot",
 				Version:    "1.2.3-custom",
@@ -105,7 +104,6 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 
 	t.Run("non-npm drivers keep their own SDK version", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:           "copilot",
 			EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true, Driver: "driver.py"},
 		}
 		versions := compiler.collectEngineVersionsForMetadata(data)
@@ -116,7 +114,6 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 
 	t.Run("includes active detection engine version", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
@@ -142,8 +139,8 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 	t.Run("deprecated flag records bundled SDK versions", func(t *testing.T) {
 		for _, features := range []map[string]any{nil, {string(constants.GHAWDetectionFeatureFlag): true}, {string(constants.GHAWDetectionFeatureFlag): false}} {
 			data := &WorkflowData{
-				AI:     "claude",
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: features}},
+				EngineConfig: &EngineConfig{ID: "claude"},
+				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: features}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
@@ -186,14 +183,12 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		explicitPath := filepath.Join(dir, "explicit.md")
 		require.NoError(t, os.WriteFile(explicitPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		explicitData := &WorkflowData{
-			Name:              "explicit",
-			Triggers:          TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
-			AI:                "copilot",
-			EngineConfig:      &EngineConfig{ID: "copilot"},
-			RunsOn:            "runs-on:\n  - self-hosted\n  - linux",
-			ParsedFrontmatter: &FrontmatterConfig{},
-			RawMarkdown:       "Test.\n",
-			FrontmatterYAML:   "on: workflow_dispatch",
+			Name:            "explicit",
+			Triggers:        TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+			EngineConfig:    &EngineConfig{ID: "copilot"},
+			RunsOn:          "runs-on:\n  - self-hosted\n  - linux",
+			RawMarkdown:     "Test.\n",
+			FrontmatterYAML: "on: workflow_dispatch",
 		}
 		require.NoError(t, NewCompiler().CompileWorkflowData(explicitData, explicitPath))
 		assert.Equal(t, `["self-hosted","linux"]`, explicitData.AgentImageRunner)
@@ -216,13 +211,11 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		defaultPath := filepath.Join(dir, "default.md")
 		require.NoError(t, os.WriteFile(defaultPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		defaultData := &WorkflowData{
-			Name:              "default",
-			Triggers:          TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
-			AI:                "copilot",
-			EngineConfig:      &EngineConfig{ID: "copilot"},
-			ParsedFrontmatter: &FrontmatterConfig{},
-			RawMarkdown:       "Test.\n",
-			FrontmatterYAML:   "on: workflow_dispatch",
+			Name:            "default",
+			Triggers:        TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
+			EngineConfig:    &EngineConfig{ID: "copilot"},
+			RawMarkdown:     "Test.\n",
+			FrontmatterYAML: "on: workflow_dispatch",
 		}
 		require.NoError(t, NewCompiler().CompileWorkflowData(defaultData, defaultPath))
 		assert.Empty(t, defaultData.AgentImageRunner)

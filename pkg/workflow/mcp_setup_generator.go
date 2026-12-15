@@ -89,13 +89,13 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 
 	// Populate dispatch-workflow file mappings before generating config
 	// This ensures workflow_files is available in the config.json
-	if err := populateDispatchWorkflowFiles(workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
+	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
 		return err
 	}
 
 	// Populate call-workflow file mappings before generating config
 	// This ensures workflow_files is available in the config.json
-	populateCallWorkflowFiles(workflowData, c.markdownPath)
+	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
 
 	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData)
 	if err != nil {
@@ -117,8 +117,8 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	// Codex with AWF firewall enabled requires MCP config generation to set its OpenAI proxy
 	// provider, even when no MCP tools are configured (e.g. threat-detection jobs).
 	// A cache share still triggers bootstrap, but is never a gateway backend.
-	noServers := len(mcpTools) == 0 && !isCopilotToolValueEnabled(tools, "cache-memory")
-	needsSetupWithoutMCPTools := noServers && engine.GetID() == "codex" && isFirewallEnabled(workflowData)
+	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
+	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && isFirewallEnabled(workflowData)
 	if codex, ok := engine.(*CodexEngine); ok {
 		step, err := codex.renderConfigurationStep(workflowData, mcpTools, noServers && !needsSetupWithoutMCPTools)
 		if err != nil {
@@ -216,7 +216,7 @@ type gatewayServers struct {
 func (workflowData *WorkflowData) gatewaySetupServers() gatewayServers {
 	tools := workflowData.effectiveTools().ToMap()
 	var mcpTools []string
-	if workflowData.Slices.LSP.MCPEnabled() {
+	if workflowData.effectiveTools().LSP.MCPEnabled() {
 		mcpTools = append(mcpTools, lspMCPServerName)
 	}
 	for toolName, toolValue := range tools {

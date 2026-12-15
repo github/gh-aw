@@ -19,7 +19,7 @@ func validateLabels(workflowData *WorkflowData) error {
 		return nil
 	}
 
-	labels := workflowData.ParsedFrontmatter.Labels
+	labels := workflowData.Labels
 	if len(labels) == 0 {
 		return nil
 	}

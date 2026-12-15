@@ -22,7 +22,7 @@ func TestCopilotEngineWithAgentFromEngineConfig(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -48,7 +48,7 @@ func TestCopilotEngineWithAgentFromImports(t *testing.T) {
 		AgentFile: ".github/agents/test-agent.md",
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -74,7 +74,7 @@ func TestCopilotEngineAgentOnlyFromEngineConfig(t *testing.T) {
 		AgentFile: ".github/agents/import-agent.md",
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -102,7 +102,7 @@ func TestCopilotEngineWithoutAgentFlag(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -128,7 +128,7 @@ func TestClaudeEngineWithAgentFromImports(t *testing.T) {
 		AgentFile: ".github/agents/test-agent.md",
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -170,7 +170,7 @@ func TestClaudeEngineWithoutAgentFile(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -201,7 +201,7 @@ func TestCodexEngineWithAgentFromImports(t *testing.T) {
 		AgentFile: ".github/agents/test-agent.md",
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -240,7 +240,7 @@ func TestCodexEngineWithoutAgentFile(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -288,7 +288,7 @@ func TestCodexEngineAWFWithAgentFileReadsPromptTxt(t *testing.T) {
 		}},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	if len(steps) == 0 {
 		t.Fatal("Expected at least one step")
 	}
@@ -329,10 +329,10 @@ func TestGeminiEngineWithAgentFromImports(t *testing.T) {
 			ID: "gemini",
 		},
 		AgentFile: ".github/agents/test-agent.md",
-		Tools:     map[string]any{},
+		Tools:     NewTools(map[string]any{}),
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	// GetExecutionSteps returns a settings step + execution step for Gemini
 	if len(steps) == 0 {
@@ -378,10 +378,10 @@ func TestGeminiEngineAWFWithAgentFileReadsPromptTxt(t *testing.T) {
 		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: agentSandbox,
 		}},
-		Tools: map[string]any{},
+		Tools: NewTools(map[string]any{}),
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	if len(steps) == 0 {
 		t.Fatal("Expected at least one step")
 	}
@@ -521,7 +521,7 @@ func TestInvalidAgentFilePathGeneratesFailingStep(t *testing.T) {
 			Name:      "test-workflow",
 			AgentFile: maliciousPath,
 		}
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 		if len(steps) != 1 {
 			t.Fatalf("Expected exactly 1 step, got %d", len(steps))
@@ -545,7 +545,7 @@ func TestInvalidAgentFilePathGeneratesFailingStep(t *testing.T) {
 			Name:      "test-workflow",
 			AgentFile: maliciousPath,
 		}
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 		if len(steps) != 1 {
 			t.Fatalf("Expected exactly 1 step, got %d", len(steps))
@@ -649,7 +649,6 @@ func TestCompilerIncludesAgentFileViaImportPaths(t *testing.T) {
 	// Simulate what the orchestrator populates: the agent file is in ImportPaths (no inputs).
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		AI:   "claude",
 		EngineConfig: &EngineConfig{
 			ID: "claude",
 		},
@@ -698,7 +697,6 @@ func TestGeneratePromptFallsBackWhenPromptImportsIsEmpty(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:             "test-workflow",
-		AI:               "claude",
 		EngineConfig:     &EngineConfig{ID: "claude"},
 		ImportedMarkdown: "Legacy parameterized content.",
 		ImportPaths:      []string{"shared/legacy.md"},

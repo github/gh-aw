@@ -2,8 +2,6 @@
 private: true
 emoji: "🧪"
 description: "Tests max-ai-credits: 1 with bounded tool-driven work. Passes only with an AWF per-run credit rejection event."
-features:
-  gh-aw-detection: true
 on:
   schedule: daily around 10:30
   workflow_dispatch:

@@ -24,7 +24,7 @@ func TestDailyCracktroBrowserLifecycleToolArguments(t *testing.T) {
 	if !ok {
 		t.Fatal("workflow tools must be an object")
 	}
-	args := NewCopilotEngine().computeCopilotToolArguments(&WorkflowData{ParsedTools: NewTools(tools)})
+	args := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(&WorkflowData{Tools: NewTools(tools)}))
 	for _, grant := range []string{
 		"shell(node)",
 		"shell(curl:*)", "shell(kill)", "shell(playwright-cli:*)",
@@ -606,12 +606,12 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 			if data == nil {
 				data = &WorkflowData{}
 			}
-			data.ParsedTools = NewTools(tt.tools)
+			data.Tools = NewTools(tt.tools)
 			data.SafeOutputs = tt.safeOutputs
 			if tt.mcpScripts != nil {
 				data.Slices.MCPScripts = *tt.mcpScripts
 			}
-			result := engine.computeCopilotToolArguments(data)
+			result := engine.computeCopilotToolArguments(NewMainEngineRun(data))
 
 			if len(result) != len(tt.expected) {
 				t.Errorf("Expected %d arguments, got %d: %v", len(tt.expected), len(result), result)
@@ -629,9 +629,9 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 
 func TestCopilotEngineGrantsLSPMCPTools(t *testing.T) {
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
+		Tools: &ToolsConfig{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 	}
-	args := NewCopilotEngine().computeCopilotToolArguments(workflowData)
+	args := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(workflowData))
 	for _, tool := range []string{"lsp(list_symbols)", "lsp(get_symbol)", "lsp(find_symbol)", "lsp(find_references)"} {
 		if !slices.Contains(args, "--allow-tool") || !slices.Contains(args, tool) {
 			t.Errorf("missing Copilot permission for %q in %v", tool, args)
@@ -675,7 +675,7 @@ func TestCopilotEngineGenerateToolArgumentsComment(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			args := engine.computeCopilotToolArguments(&WorkflowData{ParsedTools: NewTools(tt.tools), SafeOutputs: tt.safeOutputs})
+			args := engine.computeCopilotToolArguments(NewMainEngineRun(&WorkflowData{Tools: NewTools(tt.tools), SafeOutputs: tt.safeOutputs}))
 			result := generateCopilotToolArgumentsComment(args, tt.indent)
 
 			if result != tt.expected {

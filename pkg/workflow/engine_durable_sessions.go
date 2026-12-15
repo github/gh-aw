@@ -54,7 +54,7 @@ func sessionDurableExecutionPlan(engine CodingAgentEngine, data *WorkflowData, l
 			return nil, errors.New("copilot durable execution cannot override COPILOT_HOME because it collects the native session directory")
 		}
 	}
-	steps := getEngineExecutionStepsWithPins(engine, data, logFile, pins)
+	steps := getEngineExecutionStepsWithPins(engine, newMainEngineRun(data, pins), logFile, pins)
 	if engine.GetID() == "copilot" {
 		steps = append(steps, durableSessionStep(data, "capture-copilot"))
 	}
@@ -167,7 +167,7 @@ func (e *PiEngine) getDurableExecutionPlan(data *WorkflowData, logFile string, p
 	return sessionDurableExecutionPlan(e, data, logFile, pins)
 }
 
-func applyDurableSessionEnv(env map[string]string, data *WorkflowData) {
+func applyDurableSessionEnv(env map[string]string, data *EngineRun) {
 	engine := data.EngineConfig.ID
 	root := durableSessionDirectory(engine)
 	env["GH_AW_DURABLE_ENGINE"] = engine

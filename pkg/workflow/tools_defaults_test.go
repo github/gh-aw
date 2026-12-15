@@ -38,26 +38,24 @@ func TestEffectiveGitHubTools(t *testing.T) {
 
 	tools := NewTools(map[string]any{"github": map[string]any{"mode": "remote", "read-only": false}})
 	data := &WorkflowData{
-		ParsedTools: tools, ParsedFrontmatter: &FrontmatterConfig{},
-		Tools:    map[string]any{"github": false},
+		Tools:    tools,
 		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"},
 	}
 	require.NoError(t, compiler.applyDefaults(data, "test.md"))
-	require.Same(t, tools, data.ParsedTools)
-	require.Equal(t, map[string]any{"mode": "remote", "read-only": false}, data.Tools["github"])
+	require.Same(t, tools, data.Tools)
+	require.Equal(t, map[string]any{"mode": "remote", "read-only": false}, data.Tools.ToMap()["github"])
 	compiler.SetDryRun(true)
 	dry := compiler.dryRunWorkflowData(data)
-	require.True(t, dry.ParsedTools.GitHub.ReadOnly)
-	require.Equal(t, map[string]any{"mode": "remote", "read-only": true}, dry.Tools["github"])
-	require.Equal(t, dry.ParsedTools.ToMap(), dry.Tools)
+	require.True(t, dry.Tools.GitHub.ReadOnly)
+	require.Equal(t, map[string]any{"mode": "remote", "read-only": true}, dry.Tools.ToMap()["github"])
 	require.False(t, tools.GitHub.ReadOnly)
-	require.Equal(t, false, data.Tools["github"].(map[string]any)["read-only"])
+	require.Equal(t, false, data.Tools.ToMap()["github"].(map[string]any)["read-only"])
 }
 
 func TestEffectiveToolProjections(t *testing.T) {
 	data := &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "copilot"},
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"github":       map[string]any{"allowed": []any{"issue_read"}},
 			"bash":         []any{"echo"},
 			"cli-proxy":    true,
@@ -68,7 +66,6 @@ func TestEffectiveToolProjections(t *testing.T) {
 			"web-fetch":    nil,
 		}),
 		webFetchFallback: true,
-		Tools:            map[string]any{"stale": map[string]any{"command": "stale"}},
 	}
 	visible := data.engineVisibleTools()
 	require.Equal(t, []string{"bash", "docs", "github", "web-fetch"}, slices.Sorted(maps.Keys(visible)))
@@ -99,9 +96,9 @@ func TestEffectiveGitHubProjections(t *testing.T) {
 		{"dry-run", map[string]any{"github": map[string]any{"read-only": false}}, true, true, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{ParsedTools: NewTools(tc.input), ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{Tools: NewTools(tc.input)}
 			if tc.defaults {
-				data.ParsedTools.applyDefaults(nil, false)
+				data.Tools.applyDefaults(nil, false)
 			}
 			if tc.dryRun {
 				data = compiler.dryRunWorkflowData(data)
@@ -140,8 +137,8 @@ func TestEffectiveEditPolicyPreservesPiJSON(t *testing.T) {
 	} {
 		tools := NewTools(map[string]any{"edit": tc.input})
 		tools.applyDefaults(nil, false)
-		data := &WorkflowData{ParsedTools: tools, Tools: tools.ToMap()}
-		require.Equal(t, tc.want, piToolPolicyJSON(data))
+		data := &WorkflowData{Tools: tools}
+		require.Equal(t, tc.want, piToolPolicyJSON(NewMainEngineRun(data)))
 	}
 }
 
@@ -163,8 +160,8 @@ func TestEffectiveGitHubGuardSettings(t *testing.T) {
 			tools := NewTools(map[string]any{"github": github})
 			require.NoError(t, validateGitHubGuardPolicy(tools, "guard"))
 			tools.applyDefaults(nil, false)
-			data := &WorkflowData{ParsedTools: tools, Tools: tools.ToMap()}
-			require.Empty(t, getGitHubFeatures(data.Tools["github"].(map[string]any)))
+			data := &WorkflowData{Tools: tools}
+			require.Empty(t, getGitHubFeatures(data.Tools.ToMap()["github"].(map[string]any)))
 			var yaml strings.Builder
 			require.NoError(t, NewCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data))
 			if tc.want == "" {
@@ -202,7 +199,7 @@ Read issues.
 	require.Contains(t, lock, `"min-integrity": "$GITHUB_MCP_GUARD_MIN_INTEGRITY"`)
 	require.Contains(t, lock, `GITHUB_MCP_GUARD_MIN_INTEGRITY: ${{ steps.determine-automatic-lockdown.outputs.min_integrity }}`)
 	require.Contains(t, lock, `GITHUB_MCP_GUARD_REPOS: ${{ steps.determine-automatic-lockdown.outputs.repos }}`)
-	require.Contains(t, (&CopilotEngine{}).computeCopilotToolArguments(data), "github(issue_read)")
+	require.Contains(t, (&CopilotEngine{}).computeCopilotToolArguments(NewMainEngineRun(data)), "github(issue_read)")
 }
 
 func TestEffectiveToolsPreserveCustomHTTPGitHub(t *testing.T) {
@@ -220,7 +217,7 @@ Read issues.
 	compiler.SetSkipValidation(true)
 	data, err := compiler.ParseWorkflowString(source, "custom-github.md")
 	require.NoError(t, err)
-	require.Equal(t, map[string]any{"url": "https://example.com/custom-github"}, data.Tools["github"])
+	require.Equal(t, map[string]any{"url": "https://example.com/custom-github"}, data.Tools.ToMap()["github"])
 	_, err = compiler.CompileToYAML(data, "custom-github.md")
 	require.NoError(t, err)
 }
@@ -254,7 +251,7 @@ Check tools.
 	withShadow := strings.Replace(source, "mcp-servers:\n", "mcp-servers:\n  cli-proxy:\n    url: https://example.com/custom-cli-proxy\n", 1)
 	data, err = compiler.ParseWorkflowString(withShadow, "servers.md")
 	require.NoError(t, err)
-	require.False(t, data.ParsedTools.CLIProxy)
+	require.False(t, data.Tools.CLIProxy)
 	lock, err = compiler.CompileToYAML(data, "servers.md")
 	require.NoError(t, err)
 	require.Contains(t, lock, "custom-cli-proxy")
@@ -274,15 +271,15 @@ Check tools.
 func TestEffectiveGitHubAppFallbackDoesNotInheritPermissions(t *testing.T) {
 	permissions := map[string]string{"issues": "write"}
 	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}", Permissions: permissions}
-	data := &WorkflowData{ParsedTools: NewTools(map[string]any{"github": true})}
+	data := &WorkflowData{Tools: NewTools(map[string]any{"github": true})}
 	data.Slices.WorkflowPolicy.GitHubApp = app
 
 	applyTopLevelGitHubAppFallbacks(data)
 
-	require.Equal(t, app.AppID, data.ParsedTools.GitHub.GitHubApp.AppID)
-	require.Empty(t, data.ParsedTools.GitHub.GitHubApp.Permissions)
+	require.Equal(t, app.AppID, data.Tools.GitHub.GitHubApp.AppID)
+	require.Empty(t, data.Tools.GitHub.GitHubApp.Permissions)
 	require.Equal(t, "write", app.Permissions["issues"])
-	github := data.ParsedTools.ToMap()["github"].(map[string]any)
+	github := data.Tools.ToMap()["github"].(map[string]any)
 	require.NotContains(t, github["github-app"], "permissions")
 }
 

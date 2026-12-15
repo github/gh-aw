@@ -116,7 +116,7 @@ func TestHasGitHubOIDCAuthInTools(t *testing.T) {
 // command when an HTTP MCP server uses auth.type: "github-oidc".
 func TestOIDCEnvVarsInDockerCommand(t *testing.T) {
 	workflowData := &WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"mode": "local",
 			},
@@ -128,7 +128,7 @@ func TestOIDCEnvVarsInDockerCommand(t *testing.T) {
 					"audience": "https://my-server.example.com",
 				},
 			},
-		},
+		}),
 	}
 
 	compiler := &Compiler{}
@@ -149,7 +149,7 @@ func TestOIDCEnvVarsInDockerCommand(t *testing.T) {
 // NOT included in the docker command when no server uses auth.type: "github-oidc".
 func TestOIDCEnvVarsNotInDockerCommandWithoutOIDCAuth(t *testing.T) {
 	workflowData := &WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"mode": "local",
 			},
@@ -160,7 +160,7 @@ func TestOIDCEnvVarsNotInDockerCommandWithoutOIDCAuth(t *testing.T) {
 					"Authorization": "Bearer ${{ secrets.TAVILY_API_KEY }}",
 				},
 			},
-		},
+		}),
 	}
 
 	compiler := &Compiler{}
@@ -186,7 +186,7 @@ func TestCollectMCPEnvironmentVariables_CodexEngineIncludesCODEXHOME(t *testing.
 		},
 	}
 	mcpTools := []string{"github"}
-	workflowData := &WorkflowData{AI: "codex"}
+	workflowData := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}
 
 	envVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, false)
 
@@ -206,7 +206,7 @@ func TestCollectMCPEnvironmentVariables_NonCodexEngineExcludesCODEXHOME(t *testi
 
 	for _, engine := range []string{"copilot", "claude", ""} {
 		t.Run("engine="+engine, func(t *testing.T) {
-			workflowData := &WorkflowData{AI: engine}
+			workflowData := &WorkflowData{EngineConfig: &EngineConfig{ID: engine}}
 			envVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, false)
 			assert.NotContains(t, envVars, "CODEX_HOME",
 				"CODEX_HOME should not be set for %s engine", engine)
@@ -232,7 +232,7 @@ func TestCollectMCPEnvironmentVariables_SafeOutputsIncludesCreatePullRequestPoli
 func TestTrialTargetRepoReachesSafeOutputsMCPServer(t *testing.T) {
 	tools := map[string]any{"safe-outputs": map[string]any{}}
 	workflowData := &WorkflowData{
-		Tools:            tools,
+		Tools:            NewTools(tools),
 		SafeOutputs:      &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
 		TrialMode:        true,
 		TrialLogicalRepo: "owner/side-repo",
@@ -255,9 +255,9 @@ func TestTrialTargetRepoReachesSafeOutputsMCPServer(t *testing.T) {
 
 func TestCollectMCPEnvironmentVariables_DynamicDelegationWithoutPrimaryGitHubUsesDestinationVisibility(t *testing.T) {
 	workflowData := dynamicEnclaveWorkflowData()
-	workflowData.Tools["github"] = false
+	workflowData.Tools = NewTools(map[string]any{"github": false})
 	workflowData.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
-	envVars := collectMCPEnvironmentVariables(workflowData.Tools, []string{"github", "safe-outputs"}, workflowData, false)
+	envVars := collectMCPEnvironmentVariables(workflowData.Tools.ToMap(), []string{"github", "safe-outputs"}, workflowData, false)
 
 	assert.Equal(t, "${{ steps.determine-automatic-lockdown.outputs.visibility }}", envVars[sinkVisibilityEnvVar])
 	assert.Equal(t, "20", envVars["GH_AW_TIMEOUT_MINUTES"])

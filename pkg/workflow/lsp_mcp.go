@@ -18,7 +18,8 @@ const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14
 
 var lspMCPNavigationTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
 
-func lspMCPTools(data *WorkflowData) []string {
+func lspMCPTools(input engineInput) []string {
+	data := engineSettings(input)
 	if lspMCPMutationsAllowed(data) {
 		return slices.Concat(lspMCPNavigationTools, []string{"refactor"})
 	}
@@ -87,7 +88,7 @@ var lspMCPBackends = map[string]lspMCPBackend{
 		RuntimeFiles: []string{"lsp_mcp_typescript.cjs"},
 		Mounts:       func(*WorkflowData) []string { return []string{typescriptLSPDir + ":/typescript:ro"} },
 		InstallSteps: func(data *WorkflowData) []GitHubActionStep {
-			return NewLSPManager(map[string]LSPServerConfig{"typescript": {}}).generateInstallSteps(nil, false, data.Slices.LSP.Pins)
+			return NewLSPManager(map[string]LSPServerConfig{"typescript": {}}).generateInstallSteps(nil, false, data.effectiveTools().LSP.Pins)
 		},
 		// Snapshot queries can start a second language server while the workspace server is resident.
 		MemoryMB: 1024,
@@ -169,8 +170,9 @@ func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
 // The independent MCP container must not weaken agent filesystem policy. Keep
 // Cloud Hypervisor read-only too: a generated allowWrite entry does not prove
 // that every path in the separate MCP checkout mount is writable in the guest.
-func lspMCPMutationsAllowed(data *WorkflowData) bool {
-	if !data.Slices.LSP.MCPRefactor || isCloudHypervisorRuntime(data) {
+func lspMCPMutationsAllowed(input engineInput) bool {
+	data := engineSettings(input)
+	if !data.effectiveTools().LSP.MCPRefactor || isCloudHypervisorRuntime(data) {
 		return false
 	}
 	if data.Slices.Sandbox.Config != nil && data.Slices.Sandbox.Config.Filesystem != nil {
@@ -195,13 +197,13 @@ func validateLSPMCPRunner(runsOn any, backends []string) error {
 }
 
 func validateLSPMCPWorkflow(data *WorkflowData) error {
-	if !data.Slices.LSP.MCPEnabled() {
+	if !data.effectiveTools().LSP.MCPEnabled() {
 		return nil
 	}
 	if typescriptLSPPinsErr != nil {
 		return fmt.Errorf("load bundled TypeScript LSP pins: %w", typescriptLSPPinsErr)
 	}
-	if yamlLSPPinsErr != nil && slices.Contains(data.Slices.LSP.MCPBackends, "yaml") {
+	if yamlLSPPinsErr != nil && slices.Contains(data.effectiveTools().LSP.MCPBackends, "yaml") {
 		return fmt.Errorf("load bundled YAML LSP pins: %w", yamlLSPPinsErr)
 	}
 	hasCurrentCheckout := false
@@ -234,26 +236,27 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 }
 
 func agentLSPInstallSteps(data *WorkflowData) []GitHubActionStep {
-	manager := NewLSPManager(data.Slices.LSP.AgentServers)
-	if !data.Slices.LSP.MCPEnabled() {
+	settings := &data.effectiveTools().LSP
+	manager := NewLSPManager(settings.AgentServers)
+	if !settings.MCPEnabled() {
 		return manager.GenerateInstallSteps(data)
 	}
 	// The pinned MCP TypeScript install also serves the agent's TypeScript server.
-	if slices.Contains(data.Slices.LSP.MCPBackends, "typescript") {
+	if slices.Contains(settings.MCPBackends, "typescript") {
 		delete(manager.servers, "typescript")
 	}
 	steps := manager.GenerateInstallSteps(data)
-	for _, name := range data.Slices.LSP.MCPBackends {
+	for _, name := range settings.MCPBackends {
 		steps = append(steps, lspMCPBackends[name].InstallSteps(data)...)
 	}
 	return steps
 }
 
 func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) error {
-	if !data.Slices.LSP.MCPEnabled() {
+	if !data.effectiveTools().LSP.MCPEnabled() {
 		return nil
 	}
-	extensions, err := json.Marshal(data.Slices.LSP.MCPExtensions)
+	extensions, err := json.Marshal(data.effectiveTools().LSP.MCPExtensions)
 	if err != nil {
 		return fmt.Errorf("encode LSP MCP file selectors: %w", err)
 	}
@@ -305,7 +308,7 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 		constants.GhAwRootDirShell + "/lsp-mcp/refactor-policy.json:/refactor-policy.json:ro",
 	}
 	memoryMB, tmpfsMB, pids := 0, 0, 0
-	for _, name := range data.Slices.LSP.MCPBackends {
+	for _, name := range data.effectiveTools().LSP.MCPBackends {
 		backend := lspMCPBackends[name]
 		entrypointArgs = append(entrypointArgs, name)
 		for _, file := range backend.RuntimeFiles {

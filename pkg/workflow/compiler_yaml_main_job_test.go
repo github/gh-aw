@@ -566,12 +566,11 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:            "Test Workflow",
-					AI:              "copilot",
 					MarkdownContent: "Test prompt",
 					EngineConfig: &EngineConfig{
 						ID: "copilot",
 					},
-					ParsedTools: &ToolsConfig{},
+					Tools: &ToolsConfig{},
 				}
 			},
 			setupCompiler: func(c *Compiler) {
@@ -590,13 +589,12 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:              "Test Workflow",
-					AI:                "copilot",
 					MarkdownContent:   "Test prompt",
 					RepositoryImports: []string{"github/example@main"},
 					EngineConfig: &EngineConfig{
 						ID: "copilot",
 					},
-					ParsedTools: &ToolsConfig{},
+					Tools: &ToolsConfig{},
 				}
 			},
 			expectInOutput: []string{
@@ -613,7 +611,6 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:            "Test Workflow",
-					AI:              "copilot",
 					MarkdownContent: "Test prompt",
 					CustomSteps: `steps:
   - name: Custom Build
@@ -621,7 +618,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 					EngineConfig: &EngineConfig{
 						ID: "copilot",
 					},
-					ParsedTools: &ToolsConfig{},
+					Tools: &ToolsConfig{},
 				}
 			},
 			expectInOutput: []string{
@@ -636,7 +633,6 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:            "Test Workflow",
-					AI:              "copilot",
 					MarkdownContent: "Test prompt",
 					SafeOutputs: &SafeOutputsConfig{
 						CreatePullRequests: &CreatePullRequestsConfig{},
@@ -644,7 +640,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 					EngineConfig: &EngineConfig{
 						ID: "copilot",
 					},
-					ParsedTools: &ToolsConfig{},
+					Tools: &ToolsConfig{},
 				}
 			},
 			expectInOutput: []string{
@@ -658,14 +654,13 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:            "Test Workflow",
-					AI:              "copilot",
 					MarkdownContent: "Test prompt",
 					AgentFile:       "test-agent.md",
 					AgentImportSpec: "github/example@main", // Parser only handles owner/repo format
 					EngineConfig: &EngineConfig{
 						ID: "copilot",
 					},
-					ParsedTools: &ToolsConfig{},
+					Tools: &ToolsConfig{},
 				}
 			},
 			expectInOutput: []string{
@@ -691,7 +686,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			data := tt.setupData()
 			var yaml strings.Builder
 
-			err := compiler.generateMainJobSteps(&yaml, data)
+			err := compiler.generateMainJobSteps(&yaml, data, nil)
 
 			if tt.shouldError {
 				require.Error(t, err, "expected error but got none")
@@ -718,19 +713,17 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
-		Tools: map[string]any{
-			"agentic-workflows": map[string]any{},
-		},
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		ParsedTools: &ToolsConfig{},
+		Tools: NewTools(map[string]any{
+			"agentic-workflows": map[string]any{},
+		}),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode")
 	result := yaml.String()
@@ -755,17 +748,16 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-		ParsedTools: NewTools(nil),
+		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Tools:  NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -794,7 +786,6 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -804,11 +795,11 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
 		},
 		CustomSteps: customStepsWithCheckout,
-		ParsedTools: NewTools(nil),
+		Tools:       NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -844,7 +835,6 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -854,11 +844,11 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {If: "hashFiles('package.json') != ''"}}},
 		},
 		CustomSteps: customStepsWithCheckout,
-		ParsedTools: NewTools(nil),
+		Tools:       NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -891,7 +881,6 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Run npm --version",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -901,11 +890,11 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
 		},
 		CustomSteps: customStepsWithCheckoutAndOwnedSetupNode,
-		ParsedTools: NewTools(nil),
+		Tools:       NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -927,18 +916,17 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Run npm --version",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
 		CustomSteps: customStepsWithCheckout,
-		ParsedTools: NewTools(nil),
+		Tools:       NewTools(nil),
 		Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}}},
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -952,7 +940,6 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Run npm --version",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -961,11 +948,11 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 			Runner:   runner.Config{Topology: runner.TopologyArcDind},
 			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
 		},
-		ParsedTools: NewTools(nil),
+		Tools: NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -992,7 +979,6 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -1002,11 +988,11 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}, "python": {}}},
 		},
 		CustomSteps: customStepsWithCheckout,
-		ParsedTools: NewTools(nil),
+		Tools:       NewTools(nil),
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -1033,17 +1019,16 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		ParsedTools: NewTools(nil),
-		Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"gh-aw": {}}}},
+		Tools:  NewTools(nil),
+		Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"gh-aw": {}}}},
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode with gh-aw runtime")
 
 	result := yaml.String()
@@ -1060,19 +1045,17 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Tools: map[string]any{"github": nil},
-		ParsedTools: &ToolsConfig{
+		Tools: &ToolsConfig{
 			GitHub: &GitHubToolConfig{},
 		},
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 
 	// Should not error - step ordering should be valid
 	require.NoError(t, err, "step ordering validation should pass")
@@ -1134,7 +1117,7 @@ func TestGenerateAgentRateLimitSnapshotStepTokenPrecedence(t *testing.T) {
 			t.Parallel()
 			for _, phase := range []string{"start", "end"} {
 				var yaml strings.Builder
-				data := &WorkflowData{Tools: tt.tools, ParsedTools: NewTools(tt.tools)}
+				data := &WorkflowData{Tools: NewTools(tt.tools)}
 				NewCompiler().generateAgentRateLimitSnapshotStep(&yaml, data, phase)
 				output := yaml.String()
 				if !tt.githubEnabled {
@@ -1234,10 +1217,9 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	makeData := func(checkoutConfigs []*CheckoutConfig) *WorkflowData {
 		return &WorkflowData{
 			Name:            "Test Workflow",
-			AI:              "copilot",
 			MarkdownContent: "Test prompt",
 			EngineConfig:    &EngineConfig{ID: "copilot"},
-			ParsedTools:     &ToolsConfig{},
+			Tools:           &ToolsConfig{},
 			Slices:          FeatureSlices{Checkout: checkout.Resolved{Entries: checkoutConfigs}},
 		}
 	}
@@ -1252,7 +1234,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data)
+		err := compiler.generateMainJobSteps(&yaml, data, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1272,7 +1254,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data)
+		err := compiler.generateMainJobSteps(&yaml, data, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1287,7 +1269,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		data := makeData(nil)
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data)
+		err := compiler.generateMainJobSteps(&yaml, data, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1304,7 +1286,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data)
+		err := compiler.generateMainJobSteps(&yaml, data, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1321,10 +1303,9 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
-		ParsedTools:     &ToolsConfig{},
+		Tools:           &ToolsConfig{},
 		CustomSteps: `steps:
   - name: My Custom Step
     run: echo "hello"`,
@@ -1343,7 +1324,7 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 	}
 
 	var buf strings.Builder
-	err := compiler.generateMainJobSteps(&buf, data)
+	err := compiler.generateMainJobSteps(&buf, data, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error")
 
 	result := buf.String()

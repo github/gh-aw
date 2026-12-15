@@ -138,6 +138,12 @@ func (c *Compiler) emitTipOnce(filePath, message string) {
 	if c.quiet || c.tipsShown[message] {
 		return
 	}
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(filePath, "info", message))
 	c.tipsShown[message] = true
+	if c.worker != nil {
+		c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+			parent.emitTipOnce(filePath, message)
+		})
+		return
+	}
+	fmt.Fprintln(os.Stderr, formatCompilerMessage(filePath, "info", message))
 }

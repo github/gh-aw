@@ -8,13 +8,14 @@ permissions:
   contents: read
 name: Smoke Claude Sub Agents
 strict: true
+# Keep the small worker on alias resolution alongside the explicit routed worker.
+model-routing: false
 engine:
   id: claude
   bare: false
 timeout-minutes: 10
 features:
   system-prompt: lazy
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

@@ -105,8 +105,6 @@ imports:
   - shared/otlp.md
   - shared/default-ai-credits-pricing.md
   - shared/graders.md
-features:
-  gh-aw-detection: true
 evals:
   - id: workflow_runs_audited
     question: Did the agent audit agentic workflow runs from the last 24 hours?

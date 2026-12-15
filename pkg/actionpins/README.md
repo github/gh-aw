@@ -36,6 +36,7 @@ Resolution supports two modes:
 | `EnforcePinned` | `bool` | Requires unresolved refs to fail unless `AllowActionRefs` is enabled |
 | `AllowActionRefs` | `bool` | Downgrades unresolved pinning failures to warnings |
 | `Warnings` | `map[string]bool` | Shared warning dedupe map keyed by `repo@version` |
+| `EmitWarning` | `func(string, string)` | Optional receiver for each deduplicated key and formatted message; defaults to stderr |
 | `RecordResolutionFailure` | `func(ResolutionFailure)` | Optional callback for unresolved pinning events |
 | `SkipHardcodedFallback` | `bool` | Skips version→SHA hardcoded fallback after dynamic resolver failure while preserving SHA→version labeling |
 | `Mappings` | `map[string]string` | Optional `owner/repo@ref` remapping before pin resolution |

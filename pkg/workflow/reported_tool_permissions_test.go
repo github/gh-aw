@@ -40,21 +40,21 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 			require.NoError(t, err)
 			switch ResolveEngineID(data) {
 			case "claude":
-				assert.False(t, data.BashDisabled)
+				assert.False(t, data.Tools.bashDisabled)
 				allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(
-					data.Tools, data.SafeOutputs, data.Slices.Memory.Cache, data.Slices.Memory.Drive, &data.Slices.MCPScripts, &data.Slices.Sandbox, false)
+					data.Tools.ToMap(), data.SafeOutputs != nil, data.Slices.Memory.Cache, data.Slices.Memory.Drive, &data.Slices.MCPScripts, &data.Slices.Sandbox, false)
 				for _, grant := range tt.grants {
 					assert.Contains(t, strings.Split(allowed, ","), grant)
 				}
 			case "copilot":
-				assert.False(t, data.BashDisabled)
-				args := NewCopilotEngine().computeCopilotToolArguments(data)
+				assert.False(t, data.Tools.bashDisabled)
+				args := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(data))
 				for _, grant := range tt.grants {
 					assert.Contains(t, args, grant)
 				}
 				if tt.workflow == "daily-graft-intelligence" {
 					assert.NotContains(t, args, "shell(graft:*)")
-					assert.NotContains(t, data.Tools, "graft")
+					assert.NotContains(t, data.Tools.ToMap(), "graft")
 				}
 				if tt.workflow == "code-scanning-fixer-worker" {
 					assert.NotContains(t, args, "shell")
@@ -70,7 +70,7 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 					assert.Contains(t, data.MarkdownContent, "Tests not run: test execution is not available in this workflow")
 					assert.Contains(t, data.MarkdownContent, "DIFC/policy-filtered result")
 					assert.Contains(t, data.MarkdownContent, "work_queue_claim_finish")
-					github, ok := data.Tools["github"].(map[string]any)
+					github, ok := data.Tools.ToMap()["github"].(map[string]any)
 					require.True(t, ok)
 					assert.Contains(t, github["toolsets"], "repos")
 					assert.Contains(t, github["toolsets"], "code_security")
@@ -90,7 +90,7 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 					assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "safeoutputs")
 				}
 			case "codex":
-				assert.True(t, data.BashDisabled)
+				assert.True(t, data.Tools.bashDisabled)
 				require.True(t, data.Slices.MCPScripts.Enabled())
 				assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "mcpscripts")
 				require.Contains(t, data.Slices.MCPScripts.Tools, "read-sighthound-findings")

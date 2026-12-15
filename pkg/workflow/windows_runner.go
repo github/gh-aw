@@ -54,40 +54,42 @@ func windowsWSLNodeBootstrapStep(nodeSetupID string) string {
 }
 
 func renderStepForRunner(jobYAML, runsOn, jobName string) string {
-	return renderStepForRunnerWithEnvironment(jobYAML, runsOn, jobName, windowsJobEnvironmentVariableNames(jobYAML))
+	rendered, _ := renderStepForRunnerWithOrigins(jobYAML, runsOn, jobName, nil)
+	return rendered
 }
 
 func isWindowsWSLRunner(runsOn string) bool {
 	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(runsOn), "runs-on:")) == "windows-latest"
 }
 
-func renderStepForRunnerWithEnvironment(jobYAML, runsOn, jobName string, jobEnvironmentVariables []string) string {
+func renderStepForRunnerWithOrigins(jobYAML, runsOn, jobName string, origins []int) (string, []int) {
 	if !isWindowsWSLRunner(runsOn) {
-		return jobYAML
+		return jobYAML, origins
 	}
 	if _, isFrameworkJob := runtimeFeaturesBuiltInJobNames[jobName]; !isFrameworkJob {
-		return jobYAML
+		return jobYAML, origins
 	}
 
 	stepsHeader := "    steps:\n"
 	headerIndex := strings.Index(jobYAML, stepsHeader)
+	jobEnvironmentVariables := windowsJobEnvironmentVariableNames(jobYAML)
 	if headerIndex < 0 {
-		renderedSteps, hasWSLRun := renderWindowsSteps(jobYAML, jobEnvironmentVariables)
-		if !hasWSLRun {
-			return jobYAML
-		}
-		return renderedSteps
+		rendered, _, renderedOrigins := renderWindowsSteps(jobYAML, jobEnvironmentVariables, origins)
+		return rendered, renderedOrigins
 	}
 
 	headerEnd := headerIndex + len(stepsHeader)
-	renderedSteps, hasWSLRun := renderWindowsSteps(jobYAML[headerEnd:], jobEnvironmentVariables)
+	renderedSteps, hasWSLRun, renderedOrigins := renderWindowsSteps(jobYAML[headerEnd:], jobEnvironmentVariables, origins)
 	if !hasWSLRun {
-		return jobYAML
+		return jobYAML, renderedOrigins
 	}
-	return jobYAML[:headerEnd] + windowsWSLBootstrapStep + renderedSteps
+	if renderedOrigins != nil {
+		renderedOrigins = slices.Insert(renderedOrigins, 0, 0)
+	}
+	return jobYAML[:headerEnd] + windowsWSLBootstrapStep + renderedSteps, renderedOrigins
 }
 
-func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string) (string, bool) {
+func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, origins []int) (string, bool, []int) {
 	var steps []string
 	var currentStep strings.Builder
 	for _, line := range strings.SplitAfter(stepsYAML, "\n") {
@@ -103,22 +105,43 @@ func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string) (str
 
 	hasWSLRun := slices.ContainsFunc(steps, isWindowsPOSIXRunStep)
 	if !hasWSLRun {
-		return stepsYAML, false
+		return stepsYAML, false, origins
 	}
 
 	var renderedSteps strings.Builder
-	for _, step := range steps {
+	var renderedOrigins []int
+	// If the renderer's physical boundaries disagree with the parsed sequence,
+	// leave provenance unavailable so final lint reports the mismatch.
+	trackOrigins := origins != nil && len(origins) == len(steps)
+	line := 1
+	for i, step := range steps {
+		if trackOrigins {
+			origin := origins[i] //nolint:uncheckedsliceindex // The lengths match above.
+			trackOrigins = origin == 0 || origin == line
+			renderedOrigins = append(renderedOrigins, origin)
+			line += countCheckoutSourceLineBreaks(step)
+		}
 		step = rewriteWindowsSetupActionPath(step)
 		step = rewriteWindowsActionTempPath(step)
 		if isWindowsNodeSetupStep(step) {
 			step, nodeSetupID := addWindowsNodeSetupID(step)
 			renderedSteps.WriteString(step)
 			renderedSteps.WriteString(windowsWSLNodeBootstrapStep(nodeSetupID))
+			if trackOrigins {
+				renderedOrigins = append(renderedOrigins, 0)
+			}
 			continue
 		}
 		renderedSteps.WriteString(renderWindowsPOSIXRunStep(step, jobEnvironmentVariables))
+		if strings.Contains(step, "\n          GH_AW_ROUTING_SUBAGENTS_AUTO: ") {
+			// The host stager publishes admitted role/alias pairs via GITHUB_ENV.
+			jobEnvironmentVariables = append(slices.Clone(jobEnvironmentVariables), "GH_AW_ROUTED_SIZE_ALIASES")
+		}
 	}
-	return renderedSteps.String(), true
+	if !trackOrigins {
+		renderedOrigins = nil
+	}
+	return renderedSteps.String(), true, renderedOrigins
 }
 
 func isWindowsNodeSetupStep(step string) bool {

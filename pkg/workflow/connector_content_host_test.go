@@ -103,10 +103,10 @@ func TestConnectorPlanRenderedMCPPreservesGraphQLVariables(t *testing.T) {
 	plan := data.Connectors.Resolved["linear"].Agent
 	snapshot, err := plan.EncodeJSON()
 	require.NoError(t, err)
-	tool, ok := data.Tools["linear"].(map[string]any)
+	tool, ok := data.Tools.ToMap()["linear"].(map[string]any)
 	require.True(t, ok)
 	var rendered strings.Builder
-	require.NoError(t, renderCustomMCPConfigWrapperWithContext(&rendered, "linear", tool, true, data))
+	require.NoError(t, renderCustomMCPConfigWrapperWithContext(&rendered, "linear", tool, true, data, actionPinServices{}))
 	command := exec.CommandContext(t.Context(), "bash", "-e", "-c", "cat <<EOF\n{\"mcpServers\": {\n"+rendered.String()+"}}\nEOF")
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)

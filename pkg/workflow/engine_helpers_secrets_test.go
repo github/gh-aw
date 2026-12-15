@@ -130,11 +130,10 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 
 	t.Run("basic secrets without MCP", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should include COPILOT_GITHUB_TOKEN plus the three BYOK provider secret keys
 		// (COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, COPILOT_PROVIDER_BEARER_TOKEN)
@@ -148,15 +147,12 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 
 	t.Run("includes MCP gateway agent ID when MCP servers present", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{
-				"github": map[string]any{},
-			},
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should include COPILOT_GITHUB_TOKEN, MCP_GATEWAY_AGENT_ID, and GITHUB_MCP_SERVER_TOKEN
 		assert.Contains(t, secrets, "COPILOT_GITHUB_TOKEN")
@@ -166,8 +162,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 
 	t.Run("excludes server-only mcp-scripts secrets", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 			Slices: FeatureSlices{
 				MCPScripts: MCPScriptsConfig{
 					Mode: "http",
@@ -182,7 +177,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		assert.Contains(t, secrets, "COPILOT_GITHUB_TOKEN")
 		assert.NotContains(t, secrets, "API_TOKEN")
@@ -191,14 +186,13 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 
 	t.Run("model-provider=openai switches core secret requirements", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 			EngineConfig: &EngineConfig{
 				LLMProvider: LLMProviderOpenAI,
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 		assert.Contains(t, secrets, "CODEX_API_KEY")
 		assert.Contains(t, secrets, "OPENAI_API_KEY")
 		assert.NotContains(t, secrets, "COPILOT_GITHUB_TOKEN")
@@ -211,11 +205,10 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 
 	t.Run("basic secrets without MCP", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should only include ANTHROPIC_API_KEY
 		require.Len(t, secrets, 1)
@@ -224,15 +217,12 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 
 	t.Run("includes MCP gateway agent ID when MCP servers present", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{
-				"github": map[string]any{},
-			},
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should include ANTHROPIC_API_KEY and MCP_GATEWAY_AGENT_ID
 		assert.Contains(t, secrets, "ANTHROPIC_API_KEY")
@@ -241,8 +231,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 
 	t.Run("WIF: skips ANTHROPIC_API_KEY when github-oidc+anthropic configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 			EngineConfig: &EngineConfig{
 				Auth: &EngineAuthConfig{
 					Type:     "github-oidc",
@@ -251,17 +240,14 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		assert.NotContains(t, secrets, "ANTHROPIC_API_KEY")
 	})
 
 	t.Run("WIF: still includes MCP secrets when WIF and MCP both configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{
-				"github": map[string]any{},
-			},
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},
 			EngineConfig: &EngineConfig{
@@ -272,7 +258,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		assert.NotContains(t, secrets, "ANTHROPIC_API_KEY")
 		assert.Contains(t, secrets, "MCP_GATEWAY_AGENT_ID")
@@ -280,14 +266,13 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 
 	t.Run("model-provider=github switches required secret to copilot token", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 			EngineConfig: &EngineConfig{
 				LLMProvider: LLMProviderGitHub,
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 		assert.Contains(t, secrets, "COPILOT_GITHUB_TOKEN")
 		assert.NotContains(t, secrets, "ANTHROPIC_API_KEY")
 	})
@@ -299,11 +284,10 @@ func TestGetRequiredSecretNames_Codex(t *testing.T) {
 
 	t.Run("basic secrets without MCP", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should include CODEX_API_KEY and OPENAI_API_KEY
 		require.Len(t, secrets, 2)
@@ -313,7 +297,7 @@ func TestGetRequiredSecretNames_Codex(t *testing.T) {
 
 	t.Run("includes MCP gateway agent ID when MCP servers present", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{
+			Tools: NewTools(map[string]any{
 				"example": map[string]any{
 					"type":    "http",
 					"url":     "https://example.com/mcp",
@@ -322,7 +306,7 @@ func TestGetRequiredSecretNames_Codex(t *testing.T) {
 			}),
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should include Codex secrets and MCP_GATEWAY_AGENT_ID
 		assert.Contains(t, secrets, "CODEX_API_KEY")

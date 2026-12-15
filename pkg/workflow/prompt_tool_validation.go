@@ -402,7 +402,7 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	// Framework-generated servers are not necessarily present in the tools map.
 	switch requirement.server {
 	case "native-read":
-		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(data) != LLMProviderGitHub
+		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(data.engineSettings()) != LLMProviderGitHub
 	case "safeoutputs":
 		return slices.Contains(collectSafeOutputsManifestTools(data), requirement.tool)
 	case "mcpscripts":
@@ -411,10 +411,14 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 		}
 		tool, present := data.Slices.MCPScripts.Tools[requirement.tool]
 		return present && tool != nil
+	case "work-queue":
+		if isWorkQueueEnabled(data) {
+			return slices.Contains(workQueueMCPToolNames(data), requirement.tool)
+		}
 	case "agenticworkflows":
 		return true // Availability depends on engine runtime features, not tools.allowed.
 	}
-	return configuredMCPToolAvailable(data.Tools, requirement.server, requirement.tool)
+	return configuredMCPToolAvailable(data.Tools.ToMap(), requirement.server, requirement.tool)
 }
 
 func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool {
@@ -445,7 +449,7 @@ func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool 
 }
 
 func promptShellAvailable(data *WorkflowData, command, fullCommand string, capabilities EngineCapabilities) bool {
-	if data.BashDisabled || isBashExplicitlyRefused(data.Tools) {
+	if data.effectiveTools().bashDisabled || data.Tools.bashRefused() {
 		return !capabilities.BashDisable && !capabilities.BashCommandAllowlist
 	}
 	// Engines without command allowlisting retain their native shell defaults.

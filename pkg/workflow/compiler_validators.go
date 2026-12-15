@@ -54,7 +54,7 @@ func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath 
 	if strings.Contains(runtimeImportValidationSeed, "{{#runtime-import") || strings.Contains(runtimeImportValidationSeed, "{{#import") {
 		workflowLog.Printf("Validating runtime-import files")
 		workspaceDir := resolveWorkspaceRoot(markdownPath)
-		subAgentWarnings, err := validateRuntimeImportFiles(runtimeImportValidationSeed, workspaceDir)
+		subAgentWarnings, err := validateRuntimeImportFiles(&c.workflowReads, runtimeImportValidationSeed, workspaceDir)
 		// Emit best-effort sub-agent frontmatter warnings through the normal warning path
 		// so they are counted and consistently formatted with all other warnings.
 		for _, w := range subAgentWarnings {
@@ -217,7 +217,7 @@ func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
 		workflowData.EngineConfig.ID != "codex" ||
 		!codexDaybreakBlueEnabled(workflowData) ||
 		!isFirewallEnabled(workflowData) ||
-		NewCodexEngine().ResolveLLMProvider(workflowData) != LLMProviderOpenAI ||
+		NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderOpenAI ||
 		codexOIDCAuthMode(workflowData) != "" {
 		return ""
 	}
@@ -505,13 +505,13 @@ func (c *Compiler) validateCachedConcurrencyGroupExpr(workflowData *WorkflowData
 }
 
 func (c *Compiler) cachedParsedGitHubToolsets(workflowData *WorkflowData) []string {
-	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}
 	if c != nil && c.compileState.parsedToolsetsData == workflowData {
 		return c.compileState.parsedToolsets
 	}
-	parsed := ParseGitHubToolsets(workflowData.ParsedTools.GitHub.GetToolsets())
+	parsed := ParseGitHubToolsets(workflowData.Tools.GitHub.GetToolsets())
 	if c != nil {
 		c.compileState.parsedToolsetsData = workflowData
 		c.compileState.parsedToolsets = parsed
@@ -560,11 +560,12 @@ func (c *Compiler) shouldEmitPiThreatDetectionAuthWarning(workflowData *Workflow
 		}
 		detectionEnv = threatDetection.EngineConfig.Env
 	}
-	if configuredEngineID != "pi" || c.getThreatDetectionEngineID(workflowData) != "copilot" {
+	fallback := builtinEnginePolicies[configuredEngineID].detection.inlineFallback
+	if fallback == "" || c.getThreatDetectionEngineID(workflowData) != fallback {
 		return false
 	}
 
-	effectiveEnv := mergeThreatDetectionEngineEnv(workflowData, c.getThreatDetectionEngineID(workflowData), detectionEnv)
+	effectiveEnv := mergeThreatDetectionEngineEnv(workflowData, fallback, detectionEnv)
 	if strings.TrimSpace(effectiveEnv[constants.CopilotGitHubToken]) != "" {
 		return false
 	}
@@ -596,7 +597,7 @@ func (c *Compiler) emitCustomEngineThreatDetectionWarning(workflowData *Workflow
 	}
 
 	configuredEngineID := ResolveEngineID(workflowData)
-	if configuredEngineID == "" || configuredEngineID == detectionEngineID || configuredEngineID == "pi" || isThreatDetectionCapableEngineID(configuredEngineID) {
+	if configuredEngineID == "" || configuredEngineID == detectionEngineID || isThreatDetectionCapableEngineID(configuredEngineID) {
 		return
 	}
 	// An engine definition that declares its own detection engine ships a working default.
@@ -681,8 +682,8 @@ var experimentalFeatureChecks = []struct {
 		return ResolveEngineID(w) == string(constants.CopilotEngine) && w.EngineConfig.DynamicWorkflowsEnabled()
 	}},
 	{"rate-limit", func(w *WorkflowData) bool { return w.Slices.TriggerAccess.RateLimit != nil }},
-	{"skip-if-decision", isSkipIfDecisionEnabled},
-	{"token-broker", isTokenBrokerEnabled},
+	{"skip-if-decision", func(w *WorkflowData) bool { return isSkipIfDecisionEnabled(w.engineSettings()) }},
+	{"token-broker", func(w *WorkflowData) bool { return isTokenBrokerEnabled(w.engineSettings()) }},
 	{"databricks-oidc", func(w *WorkflowData) bool {
 		if isDatabricksOIDC(w) {
 			return true
@@ -706,10 +707,10 @@ var experimentalFeatureChecks = []struct {
 		return w.SafeOutputs != nil && (w.SafeOutputs.CreateSecurityAdvisory != nil || w.SafeOutputs.AddSecurityAdvisoryComment != nil)
 	}},
 	{"lsp", func(w *WorkflowData) bool {
-		return w.Slices.LSP.Enabled()
+		return w.effectiveTools().LSP.Enabled()
 	}},
-	{"enclaves", hasCloudHypervisorEnclaves},
-	{"plugins", isPluginsEnabled},
+	{"enclaves", func(w *WorkflowData) bool { return hasCloudHypervisorEnclaves(w) }},
+	{"plugins", func(w *WorkflowData) bool { return isPluginsEnabled(w) }},
 	{"drive-memory", func(w *WorkflowData) bool {
 		return w.Slices.Memory.Drive != nil && len(w.Slices.Memory.Drive.Drives) > 0
 	}},
@@ -800,20 +801,20 @@ func hasContinualExperiment(configs map[string]*ExperimentConfig) bool {
 
 func (c *Compiler) validateGitHubToolsAndPermissions(workflowData *WorkflowData, markdownPath string, workflowPermissions *Permissions) error {
 	workflowLog.Printf("Validating GitHub tools against enabled toolsets")
-	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil {
-		allowedTools := workflowData.ParsedTools.GitHub.Allowed.ToStringSlice()
+	if workflowData.Tools != nil && workflowData.Tools.GitHub != nil {
+		allowedTools := workflowData.Tools.GitHub.Allowed.ToStringSlice()
 		enabledToolsets := c.cachedParsedGitHubToolsets(workflowData)
 		if err := ValidateGitHubToolsAgainstToolsets(allowedTools, enabledToolsets); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
-		originalToolsets := workflowData.ParsedTools.GitHub.Toolset.ToStringSlice()
+		originalToolsets := workflowData.Tools.GitHub.Toolset.ToStringSlice()
 		if slices.Contains(originalToolsets, "projects") {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("The 'projects' toolset requires additional authentication."))
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("See: https://github.github.com/gh-aw/reference/auth-projects/"))
 		}
 	}
 	workflowLog.Printf("Validating permissions for agentic-workflows tool")
-	if _, hasAgenticWorkflows := workflowData.Tools["agentic-workflows"]; hasAgenticWorkflows {
+	if workflowData.Tools.HasTool("agentic-workflows") {
 		actionsLevel, hasActions := workflowPermissions.Get(PermissionActions)
 		if !hasActions || actionsLevel == PermissionNone {
 			message := "ERROR: Missing required permission for agentic-workflows tool:\n"
@@ -830,7 +831,7 @@ func (c *Compiler) validateGitHubToolsAndPermissions(workflowData *WorkflowData,
 
 func (c *Compiler) validateResourcesAndDispatches(workflowData *WorkflowData, markdownPath string) error {
 	workflowLog.Printf("Validating resources field")
-	for _, r := range workflowData.ParsedFrontmatter.Resources {
+	for _, r := range workflowData.Resources {
 		if strings.Contains(r, "${{") {
 			return formatCompilerError(markdownPath, "error",
 				fmt.Sprintf("resources entry %q contains GitHub Actions expression syntax (${{) which is not allowed; use static paths only", r), nil)
@@ -917,7 +918,7 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := c.getThreatDetectionEngineID(workflowData)
-		detectionData := buildExternalDetectorWorkflowData(workflowData, engineID)
+		detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorPinNotices())
 		detectionData.Model = inheritedDetectionModel(workflowData, engineID)
 		if workflowData.SafeOutputs.ThreatDetection.Model != "" {
 			detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model
@@ -941,7 +942,8 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 	return c.validateThreatDetectionOpenAIWIFEngineAuth(workflowData)
 }
 
-func validateDatabricksOIDC(data *WorkflowData) error {
+func validateDatabricksOIDC(input engineInput) error {
+	data := engineSettings(input)
 	if data == nil || data.EngineConfig == nil {
 		return nil
 	}
@@ -998,7 +1000,7 @@ func validateDatabricksOIDC(data *WorkflowData) error {
 	return validateAWFFeatureVersion(data, "engine.auth", "Databricks OIDC", string(constants.AWFDatabricksOIDCMinVersion))
 }
 
-func effectiveDatabricksAuthProvider(data *WorkflowData) string {
+func effectiveDatabricksAuthProvider(data *EngineRun) string {
 	provider, ok := parseEnvYAMLSection(data.Env)["AWF_AUTH_PROVIDER"].(string)
 	if !ok {
 		provider = ""
@@ -1078,7 +1080,7 @@ func (c *Compiler) validateThreatDetectionOpenAIWIFEngineAuth(workflowData *Work
 		return nil
 	}
 	engineID := c.getThreatDetectionEngineID(workflowData)
-	detectionData := buildExternalDetectorWorkflowData(workflowData, engineID)
+	detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorPinNotices())
 	detectionData.Model = inheritedDetectionModel(workflowData, engineID)
 	if workflowData.SafeOutputs.ThreatDetection.Model != "" {
 		detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model
@@ -1089,7 +1091,8 @@ func (c *Compiler) validateThreatDetectionOpenAIWIFEngineAuth(workflowData *Work
 	return nil
 }
 
-func validateOpenAIWIFEngineAuthAtPath(workflowData *WorkflowData, engineConfigPath string) error {
+func validateOpenAIWIFEngineAuthAtPath(input engineInput, engineConfigPath string) error {
+	workflowData := engineSettings(input)
 	if workflowData == nil || workflowData.EngineConfig == nil {
 		return nil
 	}
@@ -1126,11 +1129,11 @@ func validateOpenAIWIFEngineAuthAtPath(workflowData *WorkflowData, engineConfigP
 	return nil
 }
 
-func validateOpenAIWIFVersionSupport(workflowData *WorkflowData, engineConfigPath string) error {
+func validateOpenAIWIFVersionSupport(workflowData engineInput, engineConfigPath string) error {
 	return validateAWFFeatureVersion(workflowData, engineConfigPath+".auth", "OpenAI WIF", string(constants.AWFOpenAIWIFMinVersion))
 }
 
-func validateAWFFeatureVersion(workflowData *WorkflowData, configPath, feature, minVersion string) error {
+func validateAWFFeatureVersion(workflowData engineInput, configPath, feature, minVersion string) error {
 	firewallConfig := getFirewallConfig(workflowData)
 	configuredVersion := ""
 	if firewallConfig != nil {

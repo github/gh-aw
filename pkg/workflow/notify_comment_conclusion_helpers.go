@@ -113,7 +113,7 @@ func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 		steps = append(steps, buildDetectionArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.getActionPin)...)
 	}
 	steps = append(steps, buildUsageArtifactInputDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.hasEvalsJob(data), usageExperimentArtifactName(data), c.getActionPin)...)
-	if data.Slices.LSP.StructuralDiffs {
+	if data.effectiveTools().LSP.StructuralDiffs {
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(data)...)
 	}
 	return append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data)...)
@@ -397,7 +397,7 @@ func (c *Compiler) buildAgentFailureCoreVars(data *WorkflowData, mainJobName str
 	if data.EngineConfig != nil && data.EngineConfig.ID != "" {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_ENGINE_ID: %q\n", data.EngineConfig.ID))
 	}
-	engine, err := c.getAgenticEngine(data.AI)
+	engine, err := c.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not resolve agentic engine from workflow AI configuration; ensure a supported engine or model is configured: %w", err)
 	}
@@ -775,7 +775,7 @@ func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName s
 	// require a secret validation step (see addActivationSecretValidationStep); referencing it
 	// unconditionally produces a dangling needs.*.outputs.* expression that fails
 	// actionlint in generated lock files.
-	if engine, err := c.getAgenticEngine(data.AI); err == nil && hasSecretValidationStep(engine, data) {
+	if engine, err := c.getAgenticEngine(ResolveEngineID(data)); err == nil && hasSecretValidationStep(engine, data) {
 		secretVerificationFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.secret_verification_result", constants.ActivationJobName)), BuildStringLiteral("failed"))
 		activationGuardrailsFailed = BuildOr(activationGuardrailsFailed, secretVerificationFailed)
 	}
@@ -896,7 +896,7 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 		needs = append(needs, string(constants.DetectionJobName))
 		notifyCommentLog.Print("Added detection job dependency to conclusion job")
 	}
-	if data.Slices.LSP.StructuralDiffs {
+	if data.effectiveTools().LSP.StructuralDiffs {
 		needs = append(needs, structuralDiffsJobName)
 	}
 	return needs

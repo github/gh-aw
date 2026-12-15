@@ -246,7 +246,7 @@ func (r *MCPConfigRendererUnified) RenderAgenticWorkflowsMCP(yaml *strings.Build
 	}
 
 	// JSON format
-	renderAgenticWorkflowsMCPConfigWithOptions(yaml, r.options.IsLast, r.options.IncludeCopilotFields, r.options.ActionMode, r.options.WriteSinkGuardPolicies, r.options.ContainerPinMappings, r.options.AllowAgenticWorkflowWrites)
+	renderAgenticWorkflowsMCPConfigWithOptions(yaml, r.options)
 }
 
 // renderAgenticWorkflowsTOML generates Agentic Workflows MCP configuration in TOML format
@@ -282,7 +282,7 @@ func (r *MCPConfigRendererUnified) renderAgenticWorkflowsTOML(yaml *strings.Buil
 	if r.options.AllowAgenticWorkflowWrites {
 		entrypointArgs = []string{"mcp-server", "--validate-actor", "--allow-write-tools"}
 	}
-	containerImage = resolveGatewayContainerFromMappings(containerImage, r.options.ContainerPinMappings)
+	containerImage = r.options.actionPins.resolveGatewayContainerFromMappings(containerImage, r.options.ContainerPinMappings)
 
 	yaml.WriteString("          container = \"" + containerImage + "\"\n")
 
@@ -443,8 +443,8 @@ func renderSafeOutputsMCPConfigWithOptions(yaml *strings.Builder, isLast bool, i
 // renderAgenticWorkflowsMCPConfigWithOptions generates the Agentic Workflows MCP server configuration with engine-specific options
 // Per MCP Gateway Specification v1.0.0 section 3.2.1, stdio-based MCP servers MUST be containerized.
 // Uses MCP Gateway spec format: container, entrypoint, entrypointArgs, and mounts fields.
-func renderAgenticWorkflowsMCPConfigWithOptions(yaml *strings.Builder, isLast bool, includeCopilotFields bool, actionMode ActionMode, guardPolicies map[string]any, containerPinMappings map[string]string, allowWriteTools bool) { //nolint:largefunc // Existing config emission preserves field ordering.
-	mcpRendererBuiltinLog.Printf("Rendering Agentic Workflows MCP config: isLast=%v, includeCopilotFields=%v, actionMode=%v", isLast, includeCopilotFields, actionMode)
+func renderAgenticWorkflowsMCPConfigWithOptions(yaml *strings.Builder, options MCPRendererOptions) { //nolint:largefunc // Existing config emission preserves field ordering.
+	mcpRendererBuiltinLog.Printf("Rendering Agentic Workflows MCP config: isLast=%v, includeCopilotFields=%v, actionMode=%v", options.IsLast, options.IncludeCopilotFields, options.ActionMode)
 
 	// Environment variables: map of env var name to value (literal) or source variable (reference)
 	envVars := []struct {
@@ -462,7 +462,7 @@ func renderAgenticWorkflowsMCPConfigWithOptions(yaml *strings.Builder, isLast bo
 	yaml.WriteString("              \"" + constants.AgenticWorkflowsMCPServerID.String() + "\": {\n")
 
 	// Add type field for Copilot (per MCP Gateway Specification v1.0.0, use "stdio" for containerized servers)
-	if includeCopilotFields {
+	if options.IncludeCopilotFields {
 		yaml.WriteString("                \"type\": \"stdio\",\n")
 	}
 
@@ -472,7 +472,7 @@ func renderAgenticWorkflowsMCPConfigWithOptions(yaml *strings.Builder, isLast bo
 	var entrypointArgs []string
 	var mounts []string
 
-	if actionMode.IsDev() {
+	if options.ActionMode.IsDev() {
 		mcpRendererBuiltinLog.Print("Using dev mode configuration with locally built Docker image")
 		// Dev mode: Use locally built Docker image which includes gh-aw binary and gh CLI
 		// The Dockerfile sets ENTRYPOINT ["gh-aw"] and CMD ["mcp-server", "--validate-actor"]
@@ -494,10 +494,10 @@ func renderAgenticWorkflowsMCPConfigWithOptions(yaml *strings.Builder, isLast bo
 	}
 
 	// Apply container_pins mapping so private-cloud runners use the configured mirror.
-	if allowWriteTools {
+	if options.AllowAgenticWorkflowWrites {
 		entrypointArgs = []string{"mcp-server", "--validate-actor", "--allow-write-tools"}
 	}
-	containerImage = resolveGatewayContainerFromMappings(containerImage, containerPinMappings)
+	containerImage = options.actionPins.resolveGatewayContainerFromMappings(containerImage, options.ContainerPinMappings)
 
 	yaml.WriteString("                \"container\": \"" + containerImage + "\",\n")
 
@@ -563,14 +563,14 @@ func renderAgenticWorkflowsMCPConfigWithOptions(yaml *strings.Builder, isLast bo
 		yaml.WriteString("                  \"" + envVar.name + "\": \"" + valueStr + "\"" + comma + "\n")
 	}
 	// Close env section - with or without trailing comma depending on whether guard policies follow
-	if len(guardPolicies) > 0 {
+	if len(options.WriteSinkGuardPolicies) > 0 {
 		yaml.WriteString("                },\n")
-		renderGuardPoliciesJSON(yaml, guardPolicies, "                ")
+		renderGuardPoliciesJSON(yaml, options.WriteSinkGuardPolicies, "                ")
 	} else {
 		yaml.WriteString("                }\n")
 	}
 
-	if isLast {
+	if options.IsLast {
 		yaml.WriteString("              }\n")
 	} else {
 		yaml.WriteString("              },\n")

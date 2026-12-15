@@ -18,8 +18,6 @@ model: router/economy
 engine:
   id: pi
   model-provider: github
-features:
-  gh-aw-detection: true
 timeout-minutes: 15
 checkout:
   # The PR merge commit's two parents are the snapshots the comparison needs.

@@ -53,7 +53,7 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 		if diagnostic.ThreatRuleID != "" {
 			message = diagnostic.ThreatRuleID + ": " + message
 			if diagnostic.RuleID != "overprovisioned-secrets" &&
-				isThreatDetectionRuleSuppressed(data.ParsedFrontmatter.ThreatDetectionSuppressions, diagnostic.ThreatRuleID, time.Now()) {
+				isThreatDetectionRuleSuppressed(data.ThreatDetectionSuppressions, diagnostic.ThreatRuleID, time.Now()) {
 				continue
 			}
 		}
@@ -79,13 +79,26 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 	if c.actionAdvisories == nil {
 		return nil
 	}
-	index, err := c.actionAdvisories.Index(c.ctx, c.GetSharedActionCache(), content)
-	if err != nil {
+	index, err := c.actionAdvisories.index(c.ctx, c.GetSharedActionCache(), content)
+	if err == nil {
+		return index
+	}
+	if c.worker != nil {
+		c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+			parent.warnAdvisoryUnavailable(err)
+		})
+	} else {
+		c.warnAdvisoryUnavailable(err)
+	}
+	return index
+}
+
+func (c *Compiler) warnAdvisoryUnavailable(err error) {
+	if c.actionAdvisories.reportOnce(err) != nil {
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
 			"Skipped GitHub Security Advisory checks for the remaining actions: "+err.Error()+
 				". "+ActionAdvisoryUnavailableHint+"."))
 	}
-	return index
 }
 
 func (c *Compiler) omitCompilerLintWarning(data *WorkflowData, diagnostic workflowlint.Diagnostic, checkouts map[string]struct{}) bool {
@@ -105,13 +118,19 @@ func (c *Compiler) omitCompilerLintWarning(data *WorkflowData, diagnostic workfl
 }
 
 func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
-	resolvedTools := data.Tools
-	if _, disabled := data.ExplicitlyDisabledTools["github"]; disabled {
-		resolvedTools = maps.Clone(resolvedTools)
-		if resolvedTools == nil {
-			resolvedTools = make(map[string]any)
-		}
+	resolvedTools := data.Tools.ToMap()
+	if _, disabled := data.effectiveTools().explicitlyDisabledTools["github"]; disabled {
 		resolvedTools["github"] = false
+	}
+	if caches := data.Slices.Memory.Cache.DeclaredCacheEntries(); caches != nil {
+		entries := make([]any, 0, len(caches))
+		for _, cache := range caches {
+			entries = append(entries, map[string]any{"id": cache.ID})
+		}
+		resolvedTools["cache-memory"] = entries
+	}
+	if data.Slices.Memory.Repo != nil && !data.Tools.isDisabled("repo-memory") {
+		resolvedTools["repo-memory"] = true
 	}
 	generatedActionRefs := c.compilerGeneratedActionRefs(data)
 	// An explicit --action-tag is a caller-selected reference override. Do not

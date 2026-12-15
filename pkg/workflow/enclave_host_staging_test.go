@@ -29,7 +29,7 @@ func TestDefaultDockerEnclaveReleasePins(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			data := enclaveWorkflowData(tc.script, tc.agent, 30, 30)
 			require.NoError(t, validateDefaultDockerEnclaveImagePins(data))
-			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			var config AWFConfigFile
 			require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
@@ -51,9 +51,9 @@ func TestDefaultDockerEnclavePinsFailClosed(t *testing.T) {
 	data.Slices.Network.Firewall.Version = "v99.99.99"
 	require.ErrorContains(t, validateDefaultDockerEnclaveImagePins(data), "immutable same-release pin")
 	require.ErrorContains(t, validateSandboxConfig(data), "immutable same-release pin")
-	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	require.ErrorContains(t, err, "immutable same-release pin")
-	command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", EngineCommand: "copilot", WorkflowData: data})
+	command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", EngineCommand: "copilot", Run: NewMainEngineRun(data)})
 	assert.Contains(t, command, "exit 1")
 	assert.NotContains(t, command, "GH_AW_AWF_ENGINE_NAME=")
 }
@@ -66,7 +66,7 @@ func TestDefaultDockerEnclaveMissingRolePin(t *testing.T) {
 			image := constants.DefaultFirewallRegistry + "/" + role + ":0.29.5"
 			cache := &ActionCache{ContainerPins: map[string]ContainerPin{image: {Image: image}}}
 			require.ErrorContains(t, validateDefaultDockerEnclaveImagePinsWithCache(data, cache), image)
-			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data, actionPins: actionPinServices{cache: cache}})
+			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data), actionPins: actionPinServices{cache: cache}})
 			require.ErrorContains(t, err, image)
 		})
 	}
@@ -80,12 +80,74 @@ func TestExplicitEnclaveImageManifestRemainsAuthoritative(t *testing.T) {
 	}
 	assert.Empty(t, defaultDockerEnclaveImageRoles(data))
 	require.NoError(t, validateDefaultDockerEnclaveImagePins(data))
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	require.NoError(t, err)
 	var config AWFConfigFile
 	require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
 	assert.Empty(t, config.Container.ImageTag)
 	assert.Equal(t, data.Slices.Sandbox.Agent.Images, config.Container.Images)
+}
+
+func TestEnclaveGatewayKeyInExecutionStep(t *testing.T) {
+	behaviorEngine, err := NewBehaviorDefinedEngine(&EngineDefinition{
+		ID: "testengine",
+		Behaviors: &EngineBehaviorDefinition{
+			Execution: &EngineExecutionDefinition{CommandName: "test-cli", StepName: "Execute test CLI"},
+		},
+	})
+	require.NoError(t, err)
+	for _, engine := range []CodingAgentEngine{
+		NewCodexEngine(), NewCopilotEngine(), NewClaudeEngine(), NewGeminiEngine(), NewPiEngine(), NewAgyEngine(),
+		behaviorEngine,
+	} {
+		t.Run(engine.GetID(), func(t *testing.T) {
+			for _, enabled := range []bool{true, false} {
+				data := enclaveWorkflowData(enabled, false, 30, 0)
+				data.EngineConfig = &EngineConfig{ID: engine.GetID()}
+				var execution string
+				for _, step := range engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/agent.log") {
+					if text := strings.Join(step, "\n"); strings.Contains(text, "id: agentic_execution") {
+						execution = text
+					}
+				}
+				require.NotEmpty(t, execution)
+				if enabled {
+					assert.Contains(t, execution, `MCP_GATEWAY_API_KEY: ${{ steps.start-mcp-gateway.outputs.gateway-api-key }}`)
+					assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_API_KEY")
+					assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_AGENT_ID")
+				} else {
+					assert.NotContains(t, execution, "MCP_GATEWAY_API_KEY")
+				}
+			}
+		})
+	}
+}
+
+func TestEnclaveGatewayKeyInUniversalCLI(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		data := enclaveWorkflowData(enabled, false, 30, 0)
+		data.EngineConfig = &EngineConfig{Env: map[string]string{
+			"CACHE_KEY":  "cache-v1",
+			"SECRET_KEY": "${{ secrets.EXAMPLE }}",
+		}}
+		steps := (&UniversalLLMConsumerEngine{}).BuildCLIEngineExecutionSteps(NewMainEngineRun(data), "/tmp/agent.log", UniversalCLIEngineExecutionConfig{
+			DefaultCommandName: "test-cli",
+			EngineConstant:     constants.CopilotEngine,
+			StepName:           "Execute test CLI",
+		})
+		require.Len(t, steps, 1)
+		execution := strings.Join(steps[0], "\n")
+		assert.Contains(t, execution, "CACHE_KEY: cache-v1")
+		assert.NotContains(t, execution, "--exclude-env CACHE_KEY")
+		if enabled {
+			assert.Contains(t, execution, `MCP_GATEWAY_API_KEY: ${{ steps.start-mcp-gateway.outputs.gateway-api-key }}`)
+			assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_API_KEY")
+			assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_AGENT_ID")
+			assert.Contains(t, execution, "--exclude-env SECRET_KEY")
+		} else {
+			assert.NotContains(t, execution, "MCP_GATEWAY_API_KEY")
+		}
+	}
 }
 
 func TestEnclaveHostCredentialIsolation(t *testing.T) {
@@ -94,11 +156,11 @@ func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	data.Slices.Sandbox.Agent.HostGitHubToken = "${{ secrets.HOST_STAGING_TOKEN }}"
 	data.EngineConfig = &EngineConfig{ID: "copilot"}
 	env := map[string]string{}
-	addCliProxyGHTokenToEnv(env, data)
+	addCliProxyGHTokenToEnv(env, NewMainEngineRun(data))
 	assert.Equal(t, "${{ secrets.HOST_STAGING_TOKEN }}", env["GH_TOKEN"])
 	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), "GH_TOKEN")
 	command := BuildAWFCommand(AWFCommandConfig{
-		EngineName: "copilot", EngineCommand: "copilot", WorkflowData: data,
+		EngineName: "copilot", EngineCommand: "copilot", Run: NewMainEngineRun(data),
 	})
 	assert.Contains(t, command, "--env-all")
 	assert.Contains(t, command, "--exclude-env GH_TOKEN")
@@ -117,12 +179,9 @@ func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	output, err = cmd.CombinedOutput()
 	require.NoError(t, err)
 	assert.Empty(t, output)
-	for _, detection := range []bool{false, true} {
-		copied := *data
-		copied.IsDetectionRun = detection
-		copied.IsEvalsRun = !detection
+	for _, phase := range []string{runPhaseDetection, runPhaseEvals} {
 		env = map[string]string{}
-		addCliProxyGHTokenToEnv(env, &copied)
+		addCliProxyGHTokenToEnv(env, testRun(phase, data))
 		assert.NotContains(t, env, "GH_TOKEN")
 	}
 }
@@ -153,7 +212,7 @@ func TestEnclaveHostCredentialConfigValidation(t *testing.T) {
 			} else {
 				require.ErrorContains(t, err, tc.want)
 				require.ErrorContains(t, validateSandboxConfig(data), tc.want)
-				command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+				command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 				assert.Contains(t, command, tc.want)
 				assert.NotContains(t, command, "GH_AW_AWF_ENGINE_NAME=")
 			}
@@ -260,7 +319,7 @@ func TestHostCredentialExcludedWithoutEnclaves(t *testing.T) {
 	data := enclaveWorkflowData(false, false, 0, 0)
 	data.Slices.Sandbox.Agent.HostGitHubToken = "${{ secrets.STAGING_TOKEN }}"
 	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), "GH_TOKEN")
-	args := strings.Join(BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", WorkflowData: data}), " ")
+	args := strings.Join(BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}), " ")
 	assert.Contains(t, args, "--exclude-env GH_TOKEN")
 }
 
@@ -331,11 +390,11 @@ func TestDockerEnclaveInstallationWrapperReleaseBoundary(t *testing.T) {
 			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 			data.Slices.Sandbox.Agent.Version = tc.version
 			data.Slices.Network.Firewall.Version = tc.version
-			setup := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), data), "\n")
+			setup := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data)), "\n")
 			assert.Equal(t, tc.helper, strings.Contains(setup, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, setup, "Install AWF binary")
 			assert.Contains(t, setup, "--rootless")
-			assert.NotContains(t, GetAWFCommandPrefix(data), "sudo")
+			assert.NotContains(t, GetAWFCommandPrefix(NewMainEngineRun(data)), "sudo")
 			if tc.helper {
 				assert.Contains(t, setup, "enclave-storage-helper.py probe")
 				expectedVersion := tc.version

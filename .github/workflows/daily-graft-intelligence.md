@@ -64,8 +64,6 @@ steps:
       git log --since="24 hours ago" --name-only --pretty=format: \
         | sed '/^$/d' \
         | sort -u > /tmp/gh-aw/agent/graft-changed-files.txt
-features:
-  gh-aw-detection: true
 evals:
   - id: graph_built_and_checked
     question: Did the workflow build a fresh Graft graph and verify it before analysis? Return UNKNOWN when the output records a skip-if-decision no-op before agent execution.

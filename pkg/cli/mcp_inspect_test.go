@@ -482,18 +482,22 @@ func TestDisplayServerCapabilities_WithoutPrompts(t *testing.T) {
 }
 
 func TestBuildFrontmatterFromWorkflowDataExcludesGitHubCLI(t *testing.T) {
-	doc, err := aw.Parse("---\ntools:\n  github:\n    mode: gh-proxy\n---\nPrompt\n")
+	data, err := workflow.NewCompiler().ParseWorkflowString(`---
+on: workflow_dispatch
+mcp-servers:
+  github:
+    type: http
+    url: https://example.com/github
+  custom:
+    type: http
+    url: https://example.com/custom
+---
+Prompt
+`, "cli-inspect.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	data := &workflow.WorkflowData{
-		SourceDocument: doc,
-		ParsedTools:    workflow.NewTools(doc.Frontmatter["tools"].(map[string]any)),
-		ResolvedMCPServers: map[string]any{
-			"github": map[string]any{"url": "https://example.com/github"},
-			"custom": map[string]any{"url": "https://example.com/custom"},
-		},
-	}
+	data.Tools.GitHub.Mode = workflow.GitHubMCPModeGHProxy
 	frontmatter := buildFrontmatterFromWorkflowData(data)
 	if _, found := frontmatter["tools"].(map[string]any)["github"]; found {
 		t.Fatal("gh-proxy must not be inspected as a GitHub MCP backend")
@@ -514,15 +518,22 @@ func TestBuildFrontmatterFromWorkflowData_UsesSourceDocument(t *testing.T) {
 		t.Fatalf("aw.Parse failed: %v", err)
 	}
 
-	wd := &workflow.WorkflowData{
-		SourceDocument: doc,
-		Tools: map[string]any{
-			"github": map[string]any{"mode": "remote"},
-		},
-		ResolvedMCPServers: map[string]any{
-			"imported": map[string]any{"url": "https://imported.example.com"},
-		},
+	wd, err := workflow.NewCompiler().ParseWorkflowString(`---
+on: workflow_dispatch
+tools:
+  github:
+    mode: remote
+mcp-servers:
+  imported:
+    type: http
+    url: https://imported.example.com
+---
+Prompt
+`, "cli-inspect.md")
+	if err != nil {
+		t.Fatal(err)
 	}
+	wd.SourceDocument = doc
 
 	got := buildFrontmatterFromWorkflowData(wd)
 	if _, ok := got["mcp-scripts"]; !ok {
@@ -533,7 +544,7 @@ func TestBuildFrontmatterFromWorkflowData_UsesSourceDocument(t *testing.T) {
 	}
 	servers, ok := got["mcp-servers"].(map[string]any)
 	if !ok || servers["imported"] == nil || servers["stale"] != nil {
-		t.Fatalf("expected ResolvedMCPServers overlay without stale server, got %#v", got["mcp-servers"])
+		t.Fatalf("expected resolved MCP overlay without stale server, got %#v", got["mcp-servers"])
 	}
 	// Verify SourceDocument was not mutated by the overlay.
 	authoredServers, ok := doc.Frontmatter["mcp-servers"].(map[string]any)

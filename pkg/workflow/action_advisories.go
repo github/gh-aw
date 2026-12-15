@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -188,13 +189,33 @@ func isActionAdvisoryConnectivityError(err error) bool {
 // error reports the first lookup failure of the checker's lifetime; later
 // references are skipped and the index contains every successful lookup.
 func (c *ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, contents ...string) (map[string][]workflowlint.ActionAdvisory, error) {
+	index, err := c.index(ctx, cache, contents...)
+	return index, c.reportOnce(err)
+}
+
+// A speculative lookup can stop further network requests, but only an
+// accepted result or a direct caller may consume the warning.
+func (c *ActionAdvisoryChecker) reportOnce(err error) error {
+	if err == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.reported {
+		return nil
+	}
+	c.reported = true
+	return err
+}
+
+func (c *ActionAdvisoryChecker) index(ctx context.Context, cache *ActionCache, contents ...string) (map[string][]workflowlint.ActionAdvisory, error) {
 	if c == nil {
 		return nil, nil
 	}
 	start := time.Now()
 	references := collectAdvisoryActionReferences(contents)
 	index := make(map[string][]workflowlint.ActionAdvisory)
-	var failures []error
+	var firstFailure error
 	skipped := 0
 	versions := make([]string, len(references))
 	var actions []string
@@ -219,16 +240,18 @@ func (c *ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, c
 		uses := reference.action + "@" + reference.ref
 		advisories, err := c.lookup(ctx, reference.action)
 		if err != nil {
-			failures = append(failures, err)
+			if firstFailure == nil {
+				firstFailure = err
+			}
 			continue
 		}
 		if matched := matchActionAdvisories(reference.action, version, advisories); len(matched) > 0 {
 			index[uses] = matched
 		}
 	}
-	actionAdvisoryLog.Printf("Indexed %d action references in %s: %d skipped, %d vulnerable, %d lookup failures",
-		len(references), time.Since(start), skipped, len(index), len(failures))
-	return index, errors.Join(failures...)
+	actionAdvisoryLog.Printf("Indexed %d action references in %s: %d skipped, %d vulnerable, lookup failure: %v",
+		len(references), time.Since(start), skipped, len(index), firstFailure)
+	return index, firstFailure
 }
 
 type advisoryActionReference struct {
@@ -443,7 +466,6 @@ func (c *ActionAdvisoryChecker) lookup(ctx context.Context, action string) ([]Gi
 			// Avoid repeated network timeouts and warnings.
 			return nil, nil
 		}
-		c.reported = true
 		return nil, fmt.Errorf("%s: %w", repo, c.unavailable)
 	}
 	start := time.Now()
@@ -451,7 +473,6 @@ func (c *ActionAdvisoryChecker) lookup(ctx context.Context, action string) ([]Gi
 	if err != nil {
 		actionAdvisoryLog.Printf("Advisory lookup failed for %s after %s: %v", repo, time.Since(start), err)
 		c.unavailable = err
-		c.reported = true
 		return nil, fmt.Errorf("%s: %w", repo, err)
 	}
 	actionAdvisoryLog.Printf("Fetched %d advisories for %s in %s", len(advisories), repo, time.Since(start))
@@ -506,13 +527,20 @@ func resolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCach
 		return "", "imprecise version comment and no " + CacheFileName
 	}
 	entries := cache.findEntriesBySHA(action, ref)
-	if baseRepo := gitutil.ExtractBaseRepo(action); !strings.EqualFold(action, baseRepo) {
+	baseRepo := gitutil.ExtractBaseRepo(action)
+	if !strings.EqualFold(action, baseRepo) {
 		entries = append(entries, cache.findEntriesBySHA(baseRepo, ref)...)
 	}
 	var precise []ActionCacheEntry
 	for _, entry := range entries {
 		if isPreciseAdvisoryVersion(entry.Version) {
 			precise = append(precise, entry)
+		} else if strings.EqualFold(entry.Version, ref) {
+			// GHES metadata is keyed by commit; the built-in pin verifies its version.
+			if pin, ok := actionpins.ResolveGHESActionPin(strings.ToLower(baseRepo)); ok && strings.EqualFold(extractSHAFromPinnedRef(pin), ref) {
+				_, entry.Version, _ = strings.Cut(pin, " # ")
+				precise = append(precise, entry)
+			}
 		}
 	}
 	if isPreciseAdvisoryVersion(comment) {

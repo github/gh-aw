@@ -86,7 +86,7 @@ func (c *Compiler) newActivationJobBuildContext(
 	// steps.pick-experiment.outputs.<name> when engine.model references an experiment.
 	c.addActivationExperimentSteps(ctx)
 
-	engine, err := c.getAgenticEngine(data.AI)
+	engine, err := c.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get agentic engine: %w", err)
 	}

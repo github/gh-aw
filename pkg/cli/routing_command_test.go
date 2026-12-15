@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -539,9 +540,9 @@ func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 
 	var text bytes.Buffer
 	require.NoError(t, printRoutingStatus(&text, status))
-	assert.Contains(t, text.String(), "Unexplained: 2 in last 50 runs (4/50 runs tracked)")
+	assert.Contains(t, text.String(), "Unexplained: 2 in last 10 runs (4/10 runs tracked)")
 	assert.NotContains(t, text.String(), "unverified-definition")
-	assert.Contains(t, text.String(), "50-run sliding window")
+	assert.Contains(t, text.String(), "10-run sliding window")
 	assert.Contains(t, text.String(), "pause clears automatically once fewer than 2 remain")
 	assert.Contains(t, text.String(), "Exploration also requires verified save coverage")
 
@@ -587,6 +588,7 @@ func TestRoutingStatusRejectsMalformedUnexplainedWindow(t *testing.T) {
 		{"run at reset fence", `{"runs":[9,10],"charged":[10]}`},
 		{"missing charges", `{"runs":[10,11]}`},
 		{"non-object window", `[]`},
+		{"over legacy read bound", `{"runs":[` + routingRunNumbersJSON(10, 51) + `],"charged":[]}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			api := &fakeRoutingAPI{
@@ -596,6 +598,35 @@ func TestRoutingStatusRejectsMalformedUnexplainedWindow(t *testing.T) {
 			require.ErrorContains(t, runRoutingStatus(context.Background(), api, "triage", &bytes.Buffer{}, routingStatusOptions{JSON: true}), "invalid unexplained_window")
 		})
 	}
+}
+
+// routingRunNumbersJSON renders count consecutive run numbers starting just above after.
+func routingRunNumbersJSON(after, count int) string {
+	numbers := make([]string, count)
+	for i := range numbers {
+		numbers[i] = strconv.Itoa(after + 1 + i)
+	}
+	return strings.Join(numbers, ",")
+}
+
+func TestRoutingStatusEvaluatesLegacyWindowOverNewestTenRuns(t *testing.T) {
+	t.Parallel()
+
+	// A pre-shrink 50-entry window (#1..#50) whose two charges (#5, #6) are older than the newest 10.
+	stateJSON := `{"v":3,"workflow":"triage","reset_after_run":0,"last_run":50,"unexplained":3,"unexplained_window":{"runs":[` + routingRunNumbersJSON(0, 50) + `],"charged":[5,6,45]},"scopes":{}}`
+	api := &fakeRoutingAPI{
+		heads: map[string]string{"memory/adaptive-routing/triage": "head"},
+		files: map[string]string{"head:state.json": stateJSON},
+	}
+	var out bytes.Buffer
+	require.NoError(t, runRoutingStatus(context.Background(), api, "triage", &out, routingStatusOptions{JSON: true}))
+	var status RoutingStatus
+	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
+	assert.Equal(t, int64(1), status.Unexplained)
+	assert.False(t, status.UnexplainedPaused)
+	require.NotNil(t, status.UnexplainedWindow)
+	assert.Equal(t, []int64{41, 42, 43, 44, 45, 46, 47, 48, 49, 50}, status.UnexplainedWindow.Runs)
+	assert.Equal(t, []int64{45}, status.UnexplainedWindow.Charged)
 }
 
 func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {

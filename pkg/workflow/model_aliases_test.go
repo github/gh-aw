@@ -131,7 +131,7 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData: &WorkflowData{
+			Run: NewMainEngineRun(&WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Slices: FeatureSlices{
 					Network: NetworkPermissions{
@@ -141,7 +141,7 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 						Aliases: MergeImportedModelAliases(nil, nil),
 					},
 				},
-			},
+			}),
 		}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
@@ -155,9 +155,9 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 		assert.Contains(t, jsonStr, `"models"`, "models key must appear in AWF config JSON")
 
 		// the alias map is populated in WorkflowData
-		assert.NotEmpty(t, config.WorkflowData.Slices.ModelPolicy.Aliases, "Aliases should be populated on ModelPolicy slice")
-		assert.Contains(t, config.WorkflowData.Slices.ModelPolicy.Aliases, "sonnet", "Aliases should include sonnet alias")
-		assert.Contains(t, config.WorkflowData.Slices.ModelPolicy.Aliases, "haiku", "Aliases should include haiku alias")
+		assert.NotEmpty(t, config.Run.Slices.ModelPolicy.Aliases, "Aliases should be populated on ModelPolicy slice")
+		assert.Contains(t, config.Run.Slices.ModelPolicy.Aliases, "sonnet", "Aliases should include sonnet alias")
+		assert.Contains(t, config.Run.Slices.ModelPolicy.Aliases, "haiku", "Aliases should include haiku alias")
 	})
 
 	t.Run("imported and frontmatter overrides are reflected in AWF config JSON", func(t *testing.T) {
@@ -171,7 +171,7 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData: &WorkflowData{
+			Run: NewMainEngineRun(&WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Slices: FeatureSlices{
 					Network: NetworkPermissions{
@@ -181,7 +181,7 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 						Aliases: MergeImportedModelAliases(imported, custom),
 					},
 				},
-			},
+			}),
 		}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
@@ -207,12 +207,12 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData: &WorkflowData{
+			Run: NewMainEngineRun(&WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				}},
-			},
+			}),
 		}
 
 		jsonStr, err := BuildAWFConfigJSON(config)

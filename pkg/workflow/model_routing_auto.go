@@ -54,7 +54,7 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 	if !ok {
 		return
 	}
-	if data.Slices.ModelPolicy.HasCustomAutoAlias() {
+	if data.Slices.ModelPolicy.HasCustomAlias("auto") {
 		modelRoutingAutoLog.Printf("Preserving custom models.auto alias in %s", filepath.Base(ctx.cleanPath))
 		return
 	}
@@ -172,7 +172,7 @@ func (c *Compiler) reportAutoModelRouting(data *WorkflowData, markdownPath strin
 		return
 	}
 	message := FormatAutoModelRoutingWarning(data.Slices.ModelPolicy.AutoRouting)
-	c.diagnostics = append(c.diagnostics, CompilerDiagnostic{
+	c.recordDiagnostic(CompilerDiagnostic{
 		Path:    markdownPath,
 		Level:   "warning",
 		Message: message,

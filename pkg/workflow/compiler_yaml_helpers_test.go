@@ -110,7 +110,6 @@ func TestBuildJobsAndValidate(t *testing.T) {
 					Name:        "Test Workflow",
 					Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 					Permissions: NewPermissionsContentsRead(),
-					AI:          "copilot",
 					EngineConfig: &EngineConfig{
 						ID: "copilot",
 					},
@@ -253,9 +252,6 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
-			if tt.data.ParsedFrontmatter == nil {
-				tt.data.ParsedFrontmatter = &FrontmatterConfig{}
-			}
 
 			if err := compiler.generateWorkflowHeader(&yaml, tt.data, "", "", nil, nil, nil); err != nil {
 				t.Fatalf("generateWorkflowHeader() error = %v", err)
@@ -282,8 +278,7 @@ func TestGenerateWorkflowHeaderIncludesMCPManifest(t *testing.T) {
 	var yaml strings.Builder
 
 	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"allowed": []any{"list_issues"},
 			},
@@ -292,7 +287,7 @@ func TestGenerateWorkflowHeaderIncludesMCPManifest(t *testing.T) {
 				"url":     "https://api.example.test/mcp",
 				"allowed": []any{"search"},
 			},
-		},
+		}),
 	}
 
 	if err := compiler.generateWorkflowHeader(&yaml, data, "frontmatter-hash", "", nil, nil, nil); err != nil {
@@ -414,7 +409,6 @@ func TestGenerateYAMLRefactored(t *testing.T) {
 				Permissions: NewPermissionsContentsRead(),
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test",
-				AI:          "copilot",
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
@@ -436,9 +430,6 @@ func TestGenerateYAMLRefactored(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			if tt.data.ParsedFrontmatter == nil {
-				tt.data.ParsedFrontmatter = &FrontmatterConfig{}
-			}
 
 			result, _, _, err := compiler.generateYAML(tt.data, "test.md")
 

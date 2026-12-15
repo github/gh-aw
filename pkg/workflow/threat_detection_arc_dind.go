@@ -24,8 +24,8 @@ func buildPublishDetectionCandidateStep() []string {
 // The external detector adds this mount to its synthetic workflow data. Keep
 // its ARC mount out of shellJoinArgs: RUNNER_TEMP must expand on the runner,
 // rather than becoming a literal directory name in a single-quoted argument.
-func usesArcDindDetectionMount(data *WorkflowData) bool {
-	if !isArcDindTopology(data) || !data.IsDetectionRun {
+func usesArcDindDetectionMount(data *EngineRun) bool {
+	if !isArcDindTopology(data) || workflowRunPhase(data) != runPhaseDetection {
 		return false
 	}
 	agent := getAgentConfig(data)

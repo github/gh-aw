@@ -93,7 +93,7 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 
 		mcpRendererLog.Printf("GitHub MCP local docker mode: image_version=%s, custom_args=%d", githubDockerImageVersion, len(customArgs))
 
-		RenderGitHubMCPDockerConfig(yaml, GitHubMCPDockerOptions{
+		renderGitHubMCPDockerConfig(yaml, GitHubMCPDockerOptions{
 			ReadOnly:              readOnly,
 			Lockdown:              lockdown,
 			LockdownFromStep:      false,
@@ -108,7 +108,7 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 			GuardPolicies:         explicitGuardPolicies,
 			EmitRequiredFalse:     emitRequiredFalse,
 			ContainerPinMappings:  r.options.ContainerPinMappings,
-		})
+		}, r.options.actionPins)
 	}
 
 	if r.options.IsLast {
@@ -184,7 +184,7 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 
 		// MCP Gateway spec fields for containerized stdio servers.
 		// Apply container_pins mapping so private-cloud runners use the configured mirror.
-		githubMCPImage := resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+githubDockerImageVersion, workflowData.getContainerPinMappings())
+		githubMCPImage := r.options.actionPins.resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+githubDockerImageVersion, workflowData.getContainerPinMappings())
 		yaml.WriteString("          container = \"" + githubMCPImage + "\"\n")
 
 		// Append custom args if present (these are Docker runtime args, go before container image)
@@ -231,6 +231,10 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 //   - yaml: The string builder for YAML output
 //   - options: GitHub MCP Docker rendering options
 func RenderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerOptions) {
+	renderGitHubMCPDockerConfig(yaml, options, actionPinServices{})
+}
+
+func renderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerOptions, pins actionPinServices) {
 	mcpRendererLog.Printf("Rendering GitHub MCP Docker config: image=%s, read_only=%t, lockdown=%t", options.DockerImageVersion, options.ReadOnly, options.Lockdown)
 
 	// Add type field if needed (Copilot requires this, Claude doesn't)
@@ -241,7 +245,7 @@ func RenderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerO
 
 	// MCP Gateway spec fields for containerized stdio servers.
 	// Apply container_pins mapping so private-cloud runners use the configured mirror.
-	githubMCPImage := resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+options.DockerImageVersion, options.ContainerPinMappings)
+	githubMCPImage := pins.resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+options.DockerImageVersion, options.ContainerPinMappings)
 	yaml.WriteString("                \"container\": \"" + githubMCPImage + "\",\n")
 
 	// Append custom args if present (these are Docker runtime args, go before container image)

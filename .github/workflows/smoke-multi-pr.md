@@ -61,7 +61,6 @@ imports:
   - shared/reporting.md
 features:
   system-prompt: lazy
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

@@ -49,6 +49,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -114,30 +115,30 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 
 	// Validate permissions against GitHub MCP toolsets
 	workflowLog.Printf("Validating permissions for GitHub MCP toolsets")
-	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil {
+	if workflowData.Tools != nil && workflowData.Tools.GitHub != nil {
 		// Check if GitHub tool was explicitly configured in frontmatter
 		// If permissions exist but tools.github was NOT explicitly configured,
 		// skip validation and let the GitHub MCP server handle permission issues
 		hasPermissions := workflowData.Permissions != nil
 
 		workflowLog.Printf("Permission validation check: hasExplicitGitHubTool=%v, hasPermissions=%v",
-			workflowData.HasExplicitGitHubTool, hasPermissions)
+			workflowData.effectiveTools().hasExplicitGitHubTool, hasPermissions)
 
 		// Skip validation if permissions exist but GitHub tool was auto-added (not explicit)
-		if hasPermissions && !workflowData.HasExplicitGitHubTool {
+		if hasPermissions && !workflowData.effectiveTools().hasExplicitGitHubTool {
 			workflowLog.Printf("Skipping permission validation: permissions exist but tools.github not explicitly configured")
 		} else {
 			// Validate permissions using the typed GitHub tool configuration.
 			// Cache parsed toolsets in per-compile state so validateToolConfiguration
 			// can reuse the same result without re-parsing.
-			validationResult := ValidatePermissions(workflowPermissions, workflowData.ParsedTools.GitHub, c.cachedParsedGitHubToolsets(workflowData))
+			validationResult := ValidatePermissions(workflowPermissions, workflowData.Tools.GitHub, c.cachedParsedGitHubToolsets(workflowData))
 
 			if validationResult.HasValidationIssues {
 				// Format the validation message
 				message := FormatValidationMessage(validationResult, c.strictMode)
 
 				if len(validationResult.MissingPermissions) > 0 {
-					downgradeToWarning := c.strictMode && shouldDowngradeDefaultToolsetPermissionError(workflowData.ParsedTools.GitHub)
+					downgradeToWarning := c.strictMode && shouldDowngradeDefaultToolsetPermissionError(workflowData.Tools.GitHub)
 					if c.strictMode && !downgradeToWarning {
 						// In strict mode, missing permissions are errors
 						return nil, formatCompilerError(markdownPath, "error", message, nil)
@@ -218,6 +219,11 @@ Ensure proper audience validation and trust policies are configured.`
 	return workflowPermissions, nil
 }
 
+type ownerTypeCache struct {
+	mu      sync.Mutex
+	entries map[string]string
+}
+
 // repositoryOwnerIsIndividualUser reports whether the repository owner is confirmed
 // to be an individual user account (as opposed to an organization).
 //
@@ -234,24 +240,25 @@ func (c *Compiler) repositoryOwnerIsIndividualUser() bool {
 		return false
 	}
 
-	ownerType, cached := c.ownerTypeCache[owner]
-	if !cached {
-		workflowLog.Printf("Checking owner type for: %s", owner)
-		output, err := RunGH("Checking repository owner type...", "api", "/users/"+owner, "--jq", ".type")
-		if err != nil {
-			workflowLog.Printf("Could not determine owner type for %q: %v", owner, err)
-			// Cache the empty string so subsequent calls for the same owner also return false
-			// without retrying. This is intentional: fail-safe means "show the tip when uncertain"
-			// and avoids N retry round-trips per run.
-			c.ownerTypeCache[owner] = ""
-			return false
-		}
-		ownerType = string(bytes.TrimSpace(output))
-		c.ownerTypeCache[owner] = ownerType
-		workflowLog.Printf("Owner type for %q: %s", owner, ownerType)
-	} else {
+	// A batch normally has one owner. Keep the lock through the API call so
+	// concurrent misses share even a failed lookup.
+	cache := c.ownerTypeCache
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if ownerType, cached := cache.entries[owner]; cached {
 		permissionsCompilerLog.Printf("Owner type cache hit: owner=%s type=%q", owner, ownerType)
+		return ownerType == "User"
 	}
+	workflowLog.Printf("Checking owner type for: %s", owner)
+	output, err := c.runMetadataGH("Checking repository owner type...", "api", "/users/"+owner, "--jq", ".type")
+	if err != nil {
+		workflowLog.Printf("Could not determine owner type for %q: %v", owner, err)
+		cache.entries[owner] = ""
+		return false
+	}
+	ownerType := string(bytes.TrimSpace(output))
+	cache.entries[owner] = ownerType
+	workflowLog.Printf("Owner type for %q: %s", owner, ownerType)
 	return ownerType == "User"
 }
 
@@ -278,7 +285,7 @@ func shouldWarnClaudeCopilotRequestsPermission(workflowData *WorkflowData, workf
 	if ResolveEngineID(workflowData) != "claude" || tokenBrokerRequestEnabled(workflowData) {
 		return false
 	}
-	if NewClaudeEngine().ResolveLLMProvider(workflowData) != LLMProviderGitHub {
+	if NewClaudeEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderGitHub {
 		return false
 	}
 	if level, exists := workflowPermissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionNone {
@@ -300,7 +307,7 @@ func validateOIDCPermissions(workflowData *WorkflowData, workflowPermissions *Pe
 		errorPrefix = "engine.auth.type: github-oidc"
 	}
 
-	if !requiresIDTokenWrite && hasGitHubOIDCAuthInTools(workflowData.Tools) {
+	if !requiresIDTokenWrite && hasGitHubOIDCAuthInTools(workflowData.Tools.mcpConnectionTools()) {
 		requiresIDTokenWrite = true
 		errorPrefix = "mcp-servers.<name>.auth.type: github-oidc"
 	}
@@ -338,7 +345,7 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 	if workflowData == nil {
 		return nil
 	}
-	if !hasGitHubOIDCAuthInTools(workflowData.Tools) {
+	if !hasGitHubOIDCAuthInTools(workflowData.Tools.mcpConnectionTools()) {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)
@@ -355,7 +362,7 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 func validateCodexCopilotAwfVersion(workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.EngineConfig == nil ||
 		workflowData.EngineConfig.ID != string(constants.CodexEngine) ||
-		NewCodexEngine().ResolveLLMProvider(workflowData) != LLMProviderGitHub {
+		NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderGitHub {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)

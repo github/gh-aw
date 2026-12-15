@@ -22,8 +22,8 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 		{"pre-steps", WorkflowData{PreSteps: "- run: echo unsafe"}},
 		{"pre-agent-steps", WorkflowData{PreAgentSteps: "- run: echo unsafe"}},
 		{"on.steps", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}}}},
-		{"custom MCP servers", WorkflowData{ResolvedMCPServers: map[string]any{"external": map[string]any{"command": "unsafe"}}}},
-		{"custom MCP servers", WorkflowData{ParsedTools: &Tools{Custom: map[string]MCPServerConfig{"external": {Command: "unsafe"}}}}},
+		{"custom MCP servers", WorkflowData{Tools: &Tools{resolvedMCPServers: map[string]*MCPServerConfig{"external": {Command: "unsafe"}}}}},
+		{"custom MCP servers", WorkflowData{Tools: &Tools{Custom: map[string]MCPServerConfig{"external": {Command: "unsafe"}}}}},
 		{"mcp-scripts", WorkflowData{Slices: FeatureSlices{MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{"tool": {Run: "echo unsafe"}}}}}},
 		{"safe-outputs.scripts", WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"publish": {}}}}},
 		{"permissions.id-token", WorkflowData{Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite})}},
@@ -56,8 +56,7 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 func TestDryRunWorkflowStepPreparation(t *testing.T) {
 	data := &WorkflowData{
 		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"}, CustomSteps: "steps:\n  - run: echo setup\n",
-		PostSteps:         "post-steps:\n  - run: echo cleanup\n",
-		ParsedFrontmatter: &FrontmatterConfig{},
+		PostSteps: "post-steps:\n  - run: echo cleanup\n",
 	}
 	c := NewCompiler()
 	c.SetDryRun(true)

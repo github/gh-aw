@@ -399,8 +399,8 @@ func TestCacheMemoryStepsIncludeGitSetup(t *testing.T) {
 	parsedTools := NewTools(toolsMap)
 
 	data := &WorkflowData{
-		ParsedTools: parsedTools,
-		Slices:      FeatureSlices{Memory: memory.Config{Cache: cacheMemoryConfig}},
+		Tools:  parsedTools,
+		Slices: FeatureSlices{Memory: memory.Config{Cache: cacheMemoryConfig}},
 	}
 
 	var builder strings.Builder
@@ -438,8 +438,8 @@ func TestCacheMemoryStepsIntegrityAwareKey(t *testing.T) {
 	parsedTools := NewTools(toolsMap)
 
 	data := &WorkflowData{
-		ParsedTools: parsedTools,
-		Slices:      FeatureSlices{Memory: memory.Config{Cache: cacheMemoryConfig}},
+		Tools:  parsedTools,
+		Slices: FeatureSlices{Memory: memory.Config{Cache: cacheMemoryConfig}},
 	}
 
 	var builder strings.Builder
@@ -473,8 +473,8 @@ func TestCacheMemoryStepsNoPolicy(t *testing.T) {
 	parsedTools := NewTools(toolsMap)
 
 	data := &WorkflowData{
-		ParsedTools: parsedTools,
-		Slices:      FeatureSlices{Memory: memory.Config{Cache: cacheMemoryConfig}},
+		Tools:  parsedTools,
+		Slices: FeatureSlices{Memory: memory.Config{Cache: cacheMemoryConfig}},
 	}
 
 	var builder strings.Builder

@@ -195,13 +195,13 @@ func TestMCPAzureOIDCGatewayGate(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
 				Slices: FeatureSlices{Sandbox: SandboxConfig{MCP: test.gateway}},
-				Tools: map[string]any{"azure": map[string]any{
+				Tools: NewTools(map[string]any{"azure": map[string]any{
 					"type": "http", "url": "https://example.com/mcp",
 					"auth": map[string]any{
 						"type": "github-oidc", "provider": "azure",
 						"azure-tenant-id": "tenant", "azure-client-id": "client",
 					},
-				}},
+				}}),
 			}
 			err := validateHTTPMCPAzureOIDCGateway(data)
 			if test.wantErr {
@@ -212,7 +212,10 @@ func TestMCPAzureOIDCGatewayGate(t *testing.T) {
 			require.ErrorContains(t, validateOIDCPermissions(data, nil), "permissions.id-token: write")
 			data.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.25.2"}}
 			require.ErrorContains(t, validateHTTPMCPOIDCAwfVersion(data), "requires AWF")
-			data.Tools["azure"].(map[string]any)["auth"] = map[string]any{"type": "github-oidc"}
+			data.Tools = NewTools(map[string]any{"azure": map[string]any{
+				"type": "http", "url": "https://example.com/mcp",
+				"auth": map[string]any{"type": "github-oidc"},
+			}})
 			require.NoError(t, validateHTTPMCPAzureOIDCGateway(data), "direct GitHub OIDC must remain supported")
 		})
 	}

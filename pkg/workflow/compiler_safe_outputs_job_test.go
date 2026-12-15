@@ -1717,7 +1717,7 @@ func TestSafeOutputsPRCheckoutPersistsGlobalGitHubAppToken(t *testing.T) {
 			assert.Contains(t, stepsContent, "persist-credentials: true")
 
 			var agentSteps strings.Builder
-			compiler.generateAppTokenAndDefaultCheckoutSteps(&agentSteps, data, NewCheckoutManager(nil), true)
+			compiler.generateAppTokenAndDefaultCheckoutSteps(&agentSteps, data, NewCheckoutManager(nil), true, nil)
 			assert.Contains(t, agentSteps.String(), "persist-credentials: false")
 			assert.NotContains(t, agentSteps.String(), "steps.safe-outputs-app-token.outputs.token")
 		})
@@ -2419,7 +2419,7 @@ func TestMergePullRequestDecisionUploadsRequireRedactionInAllModes(t *testing.T)
 						MergePullRequest: &MergePullRequestConfig{RequiredTitlePrefix: "${{ secrets.MERGE_PREFIX }}"},
 						GitHubToken:      "${{ secrets.MERGE_TOKEN }}",
 					},
-					Tools: map[string]any{},
+					Tools: NewTools(map[string]any{}),
 					Slices: FeatureSlices{SecretMasking: secretmasking.Config{Steps: []map[string]any{
 						{"id": "mask_custom", "run": "echo masking"},
 					}}},
@@ -2494,7 +2494,7 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 		t.Run(test.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.trialMode = test.staged
-			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{}}
+			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: NewTools(map[string]any{})}
 			if test.queue != nil {
 				wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": test.queue})
 				require.NoError(t, err)

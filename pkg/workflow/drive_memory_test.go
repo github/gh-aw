@@ -243,9 +243,9 @@ func TestGenerateDriveMemorySteps(t *testing.T) {
 }
 
 func TestCopilotDriveMemoryAddDirWithoutCacheMemory(t *testing.T) {
-	args := (&CopilotEngine{}).buildCopilotFeatureArgs(&WorkflowData{
+	args := (&CopilotEngine{}).buildCopilotFeatureArgs(NewMainEngineRun(&WorkflowData{
 		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}}},
-	}, nil, nil)
+	}), nil, nil)
 
 	assert.Contains(t, args, "--add-dir")
 	assert.Contains(t, args, "/tmp/gh-aw/drive-memory-notes/")
@@ -325,7 +325,7 @@ func TestDriveMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 func TestDriveMemoryRestorePreservesIntegrityLevel(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		ParsedTools: &ToolsConfig{GitHub: &GitHubToolConfig{
+		Tools: &ToolsConfig{GitHub: &GitHubToolConfig{
 			MinIntegrity: GitHubIntegrityApproved,
 		}},
 		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()}}},

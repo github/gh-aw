@@ -153,8 +153,6 @@ max-ai-credits: 60
 experiments:
   caveman: [yes, no]
   subagent_model: [small, large]
-features:
-  gh-aw-detection: false
 evals:
   - id: caveman_goal_met
     question: Does the agent output show that the objective for experiment caveman was successfully completed?

@@ -34,7 +34,7 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData: &WorkflowData{
+			Run: NewMainEngineRun(&WorkflowData{
 				Model: "auto",
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
@@ -45,7 +45,7 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 						Firewall: &FirewallConfig{Enabled: true},
 					},
 				},
-			},
+			}),
 		}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
@@ -83,7 +83,7 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 		}
 		workflowData.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 

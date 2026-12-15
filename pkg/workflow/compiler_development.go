@@ -39,8 +39,7 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		github.ReadOnly = true
 		tools.GitHub = &github
 	}
-	result.ParsedTools = &tools
-	result.Tools = tools.ToMap()
+	result.Tools = &tools
 	result.Slices.Memory = result.Slices.Memory.DryRun()
 	return &result
 }
@@ -56,8 +55,6 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	result.Slices.Observability = result.Slices.Observability.DryRun()
 	result.Slices.ActivationFeedback = result.Slices.ActivationFeedback.DryRun()
 	result.Slices.RunGating = result.Slices.RunGating.DryRun()
-	frontmatter := *data.ParsedFrontmatter
-	result.ParsedFrontmatter = &frontmatter
 	applyDryRunDailyAICredits(&result, data)
 	applyDryRunBudgets(&result, data)
 	if data.SafeOutputs == nil {

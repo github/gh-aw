@@ -182,11 +182,11 @@ When tools.github.github-token is set, the top-level github-app fallback should 
 	require.NotNil(t, data.Slices.WorkflowPolicy.GitHubApp, "WorkflowPolicy.GitHubApp should be populated")
 
 	// But it must NOT be injected into tools.github because github-token takes precedence
-	require.NotNil(t, data.ParsedTools, "ParsedTools should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub, "ParsedTools.GitHub should be populated")
-	assert.Equal(t, "${{ secrets.CUSTOM_PAT }}", data.ParsedTools.GitHub.GitHubToken,
+	require.NotNil(t, data.Tools, "Tools should be populated")
+	require.NotNil(t, data.Tools.GitHub, "Tools.GitHub should be populated")
+	assert.Equal(t, "${{ secrets.CUSTOM_PAT }}", data.Tools.GitHub.GitHubToken,
 		"tools.github.github-token should be preserved")
-	assert.Nil(t, data.ParsedTools.GitHub.GitHubApp,
+	assert.Nil(t, data.Tools.GitHub.GitHubApp,
 		"tools.github.github-app should NOT be set when github-token is configured")
 }
 
@@ -231,9 +231,9 @@ When tools.github is set to false, the top-level github-app fallback should NOT 
 	require.NotNil(t, data.Slices.WorkflowPolicy.GitHubApp, "WorkflowPolicy.GitHubApp should be populated")
 
 	// tools.github should remain disabled — applyDefaultTools removes the key when false.
-	// After compilation, ParsedTools.GitHub should be nil (no GitHub MCP tool enabled).
-	assert.Nil(t, data.ParsedTools.GitHub,
-		"ParsedTools.GitHub should be nil when tools.github: false — fallback must not re-enable it")
+	// After compilation, Tools.GitHub should be nil (no GitHub MCP tool enabled).
+	assert.Nil(t, data.Tools.GitHub,
+		"Tools.GitHub should be nil when tools.github: false — fallback must not re-enable it")
 }
 
 // workflow is propagated to the activation job (reactions/status comments).
@@ -690,13 +690,13 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.NotNil(t, data.ParsedTools, "ParsedTools should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub, "ParsedTools.GitHub should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub.GitHubApp,
-		"ParsedTools.GitHub.GitHubApp should be populated from top-level fallback")
-	assert.Equal(t, "${{ vars.APP_ID }}", data.ParsedTools.GitHub.GitHubApp.AppID,
+	require.NotNil(t, data.Tools, "Tools should be populated")
+	require.NotNil(t, data.Tools.GitHub, "Tools.GitHub should be populated")
+	require.NotNil(t, data.Tools.GitHub.GitHubApp,
+		"Tools.GitHub.GitHubApp should be populated from top-level fallback")
+	assert.Equal(t, "${{ vars.APP_ID }}", data.Tools.GitHub.GitHubApp.AppID,
 		"tools.github should use the top-level github-app fallback")
-	assert.False(t, data.ParsedTools.GitHub.GitHubApp.IgnoreIfMissing,
+	assert.False(t, data.Tools.GitHub.GitHubApp.IgnoreIfMissing,
 		"ignore-if-missing should default to false")
 }
 
@@ -737,11 +737,11 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.NotNil(t, data.ParsedTools, "ParsedTools should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub, "ParsedTools.GitHub should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub.GitHubApp,
-		"ParsedTools.GitHub.GitHubApp should be populated from top-level fallback")
-	assert.True(t, data.ParsedTools.GitHub.GitHubApp.IgnoreIfMissing,
+	require.NotNil(t, data.Tools, "Tools should be populated")
+	require.NotNil(t, data.Tools.GitHub, "Tools.GitHub should be populated")
+	require.NotNil(t, data.Tools.GitHub.GitHubApp,
+		"Tools.GitHub.GitHubApp should be populated from top-level fallback")
+	assert.True(t, data.Tools.GitHub.GitHubApp.IgnoreIfMissing,
 		"tools.github fallback should preserve top-level github-app.ignore-if-missing")
 }
 
@@ -786,9 +786,9 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.NotNil(t, data.ParsedTools, "ParsedTools should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub, "ParsedTools.GitHub should be populated")
-	require.NotNil(t, data.ParsedTools.GitHub.GitHubApp, "ParsedTools.GitHub.GitHubApp should be populated")
-	assert.Equal(t, "${{ vars.MCP_APP_ID }}", data.ParsedTools.GitHub.GitHubApp.AppID,
+	require.NotNil(t, data.Tools, "Tools should be populated")
+	require.NotNil(t, data.Tools.GitHub, "Tools.GitHub should be populated")
+	require.NotNil(t, data.Tools.GitHub.GitHubApp, "Tools.GitHub.GitHubApp should be populated")
+	assert.Equal(t, "${{ vars.MCP_APP_ID }}", data.Tools.GitHub.GitHubApp.AppID,
 		"tools.github should use its own section-specific github-app, not the top-level fallback")
 }

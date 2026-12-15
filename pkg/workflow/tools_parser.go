@@ -113,9 +113,8 @@ var knownTools = map[string]struct{}{
 func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing tool parsing remains centralized.
 	toolsParserLog.Printf("Creating tools configuration from map with %d entries", len(toolsMap))
 	tools := &Tools{
-		Custom:      make(map[string]MCPServerConfig),
-		disabled:    collectExplicitlyDisabledTools(toolsMap),
-		passThrough: make(map[string]any),
+		Custom:   make(map[string]MCPServerConfig),
+		disabled: collectExplicitlyDisabledTools(toolsMap),
 	}
 
 	// Extract and parse known tools
@@ -174,41 +173,42 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 
 	// Extract custom MCP tools (anything not in the known list)
 	for name, config := range toolsMap {
-		switch name {
-		case "work-queue", "ledger", "safety-prompt":
-			tools.passThrough[name] = config
-		case "cli-proxy":
+		if name == "cli-proxy" {
 			if enabled, ok := config.(bool); ok {
 				tools.CLIProxy = enabled
 				continue
 			}
-			if server, ok := config.(map[string]any); ok {
-				if mcp, _ := hasMCPConfig(server); mcp {
-					tools.passThrough[name] = server
-					continue
-				}
+		}
+		server, object := config.(map[string]any)
+		if !object {
+			if name == "cli-proxy" {
+				toolsParserLog.Printf("Warning: cli-proxy must be a boolean (true/false), ignoring value: %v", config)
 			}
-			toolsParserLog.Printf("Warning: cli-proxy must be a boolean (true/false), ignoring value: %v", config)
-		case "edit", "web-fetch", "web-search", "playwright", "agentic-workflows":
-			// Servers shadowing built-in names have never opted into custom
-			// runtime discovery. Preserve their payload without adding setup steps.
-			if server, ok := config.(map[string]any); ok {
-				if mcp, _ := hasMCPConfig(server); mcp {
-					tools.passThrough[name] = server
-				}
-			}
+			continue
 		}
 		if !setutil.Contains(knownTools, name) {
-			if _, ok := config.(map[string]any); !ok {
-				tools.passThrough[name] = config
-				continue
+			tools.Custom[name] = parseMCPServerConfig(server)
+			continue
+		}
+		switch name {
+		case "cli-proxy", "edit", "web-fetch", "web-search", "playwright", "agentic-workflows", "safety-prompt":
+			if mcp, _ := hasMCPConfig(server); mcp {
+				tools.addShadowedMCPServer(name, server)
+			} else if name == "cli-proxy" {
+				toolsParserLog.Printf("Warning: cli-proxy must be a boolean (true/false), ignoring value: %v", config)
 			}
-			tools.Custom[name] = parseMCPServerConfig(config)
 		}
 	}
 
 	toolsParserLog.Printf("Parsed tools: github=%v, bash=%v, playwright=%v, custom=%d", tools.GitHub != nil, tools.Bash != nil, tools.Playwright != nil, len(tools.Custom))
 	return tools
+}
+
+func (t *ToolsConfig) addShadowedMCPServer(name string, server map[string]any) {
+	if t.shadowedMCPServers == nil {
+		t.shadowedMCPServers = make(map[string]MCPServerConfig)
+	}
+	t.shadowedMCPServers[name] = parseMCPServerConfig(server)
 }
 
 // parseGitHubTool converts raw github tool configuration to GitHubToolConfig

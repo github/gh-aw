@@ -61,12 +61,10 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 				AdaptiveRouting: true,
 			},
 		},
-		Tools:             map[string]any{"github": true},
-		ParsedTools:       &Tools{GitHub: &GitHubToolConfig{}},
-		SafeOutputs:       &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
-		Cache:             "cache:\n  key: example\n  path: example\n",
-		RunName:           workQueueWorkerRunName,
-		ParsedFrontmatter: &FrontmatterConfig{},
+		Tools:       &Tools{GitHub: &GitHubToolConfig{}},
+		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
+		Cache:       "cache:\n  key: example\n  path: example\n",
+		RunName:     workQueueWorkerRunName,
 	}
 	compiler := NewCompiler()
 	compiler.SetDryRun(true)
@@ -83,7 +81,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.Empty(t, result.RunName)
 	assert.Equal(t, workQueueWorkerRunName, data.RunName)
 	assert.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
-	assert.True(t, result.ParsedTools.GitHub.ReadOnly)
+	assert.True(t, result.Tools.GitHub.ReadOnly)
 	assert.True(t, templatableBoolIsTrue(result.SafeOutputs.Staged))
 	assert.True(t, result.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.True(t, result.Slices.Memory.Drive.Drives[0].RestoreOnly)
@@ -184,7 +182,6 @@ func TestDevelopmentConclusion(t *testing.T) {
 						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 					},
 				},
-				ParsedFrontmatter: &FrontmatterConfig{},
 				SafeOutputs: &SafeOutputsConfig{
 					Steer: true, ReportFailureAsIssue: &report, ReportFailedJobs: &report,
 					NoOp:             &NoOpConfig{ReportAsIssue: &policy},

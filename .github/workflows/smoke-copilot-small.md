@@ -17,6 +17,8 @@ permissions:
   contents: read
 name: Smoke Copilot Small
 model: small
+# Exercise the catalogue alias rather than economy routing.
+model-routing: false
 engine:
   id: copilot
   bare: true
@@ -48,7 +50,6 @@ safe-outputs:
 timeout-minutes: 10
 features:
   system-prompt: lazy
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

@@ -81,8 +81,7 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 		// Agent ID: prefer EngineConfig.ID, fall back to legacy AI field
 		if data.EngineConfig != nil && data.EngineConfig.ID != "" {
 			agentInfo.AgentID = data.EngineConfig.ID
-		} else if data.AI != "" {
-			agentInfo.AgentID = data.AI
+
 		}
 		// Agent model: only include if statically configured
 		if data.Model != "" {
@@ -131,7 +130,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	if isWorkQueueWorker(data) {
 		manifest.WorkQueue = &GHAWManifestWorkQueue{Worker: true}
 	}
-	manifest.ThreatDetectionSuppressions = data.ParsedFrontmatter.ThreatDetectionSuppressions
+	manifest.ThreatDetectionSuppressions = data.ThreatDetectionSuppressions
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
 	manifest.MCPServers = data.manifestInventory()
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)

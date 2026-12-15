@@ -25,7 +25,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 		for _, topology := range []runner.Topology{"", runner.TopologyArcDind} {
 			t.Run(map[bool]string{false: "flag=false", true: "flag=true"}[external]+"/"+string(topology), func(t *testing.T) {
 				data := &WorkflowData{
-					AI:               "copilot",
+					EngineConfig:     &EngineConfig{ID: "copilot"},
 					Env:              "env:\n  PRIVATE: ${{ secrets.ARBITRARY_SECRET }}",
 					FrontmatterYAML:  "${{ secrets.FRONTMATTER_ONLY_SECRET }}",
 					MarkdownContent:  "${{ secrets.PROMPT_SECRET }}",
@@ -230,7 +230,6 @@ Review documentation.
 func TestDetectionRedactionSameEngineInheritedSecret(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		data := &WorkflowData{
-			AI: "copilot",
 			EngineConfig: &EngineConfig{
 				ID:  "copilot",
 				Env: map[string]string{"COPILOT_GITHUB_TOKEN": "${{ secrets.INHERITED_ENGINE_SECRET }}"},

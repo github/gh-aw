@@ -37,7 +37,7 @@ func TestBuildAWFConfigJSON_ModelRouting(t *testing.T) {
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		WorkflowData:   data,
+		Run:            NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
@@ -82,7 +82,6 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:           "copilot",
 				EngineConfig: &EngineConfig{ID: "copilot", ModelRouting: routing},
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
@@ -97,7 +96,7 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 				}
 			}
 
-			detectionData := buildExternalDetectorWorkflowData(data, "copilot")
+			detectionData := bundledDetectorSetup(data, "copilot")
 			require.Nil(t, detectionData.EngineConfig.ModelRouting)
 			require.Same(t, routing, data.EngineConfig.ModelRouting)
 			if override {
@@ -105,7 +104,7 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 			}
 
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-				EngineName: "copilot", WorkflowData: detectionData,
+				EngineName: "copilot", Run: detectionData,
 			})
 			require.NoError(t, err)
 			var config map[string]any
@@ -414,7 +413,7 @@ func TestBuildAWFConfigJSON_ModelRoutingUsesEffectiveAWFVersion(t *testing.T) {
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		WorkflowData:   data,
+		Run:            NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -463,7 +462,7 @@ func TestBuildAWFConfigJSON_ModelRoutingRouterImageOverride(t *testing.T) {
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		WorkflowData:   data,
+		Run:            NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -748,7 +747,6 @@ func TestModelRoutingModelAttributionOutputs(t *testing.T) {
 	for _, engineID := range []string{"copilot", "claude", "codex", "pi"} {
 		t.Run(engineID, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:           engineID,
 				Model:        "must-not-be-baked-in",
 				EngineConfig: &EngineConfig{ID: engineID, ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}},
 			}
@@ -795,12 +793,12 @@ func TestExtractEngineConfig_ModelRouting(t *testing.T) {
 
 func TestCopilotModelRoutingDoesNotEmitCompileTimeModel(t *testing.T) {
 	env := make(map[string]string)
-	(&CopilotEngine{}).addCopilotModelEnv(env, &WorkflowData{
+	(&CopilotEngine{}).addCopilotModelEnv(env, NewMainEngineRun(&WorkflowData{
 		Model: "small",
 		EngineConfig: &EngineConfig{
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"},
 		},
-	}, true, "GH_AW_MODEL")
+	}), true, "GH_AW_MODEL")
 
 	require.NotContains(t, env, "COPILOT_MODEL")
 }
@@ -830,7 +828,7 @@ func TestInheritedDetectionModelStaysUnsetForRoutedEnginesWithoutAModel(t *testi
 
 			require.Empty(t, data.Model)
 			require.Empty(t, inheritedDetectionModel(data, tc.detectionEngineID))
-			detectionData := buildExternalDetectorWorkflowData(data, tc.detectionEngineID)
+			detectionData := bundledDetectorSetup(data, tc.detectionEngineID)
 			require.Empty(t, detectionData.Model)
 			require.Nil(t, detectionData.EngineConfig.ModelRouting)
 		})
@@ -864,7 +862,6 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 				routing.AllowedModels = []string{tc.model}
 			}
 			data := &WorkflowData{
-				AI: tc.engineID,
 				EngineConfig: &EngineConfig{
 					ID:           tc.engineID,
 					LLMProvider:  LLMProviderGitHub,
@@ -873,9 +870,9 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 				Slices:      FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
-			detectionData := buildExternalDetectorWorkflowData(data, tc.detectionEngineID)
+			detectionData := bundledDetectorSetup(data, tc.detectionEngineID)
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-				EngineName: tc.detectionEngineID, WorkflowData: detectionData,
+				EngineName: tc.detectionEngineID, Run: detectionData,
 			})
 			require.NoError(t, err)
 			var config map[string]any
@@ -1026,7 +1023,7 @@ func TestCompileDefaultModelRouting_ExplicitModelUnchanged(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"top-level model":    {"main.md": base + "model: claude-sonnet-5.5\nengine: copilot\n---\nReport.\n"},
 		"engine.model":       {"main.md": base + "engine:\n  id: copilot\n  model: gpt-5.6-luna\n---\nReport.\n"},
-		"alias":              {"main.md": base + "engine:\n  id: copilot\n  model: small\n---\nReport.\n"},
+		"alias":              {"main.md": base + "engine:\n  id: copilot\n  model: mini\n---\nReport.\n"},
 		"parameterized auto": {"main.md": base + "model: auto?effort=high\nengine: copilot\n---\nReport.\n"},
 		"engine env model":   {"main.md": base + "engine:\n  id: copilot\n  env:\n    COPILOT_MODEL: gpt-5.6-luna\n---\nReport.\n"},
 		"imported model": {

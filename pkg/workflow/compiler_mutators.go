@@ -251,7 +251,7 @@ func (c *Compiler) GetExperimentalWarningCount() int {
 }
 
 func (c *Compiler) recordLowSeverityWarning(path, message string) {
-	c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
+	c.recordDiagnostic(CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
 	c.warningCount++
 	c.lowSeverityWarnings++
 }
@@ -389,7 +389,10 @@ func (c *Compiler) ensureSharedActionCacheAndResolver() (*ActionCache, *ActionRe
 	} else if c.forceRefreshActionPins && !c.actionCacheCleared {
 		// If cache already exists but force refresh is set and we haven't cleared it yet, clear it once
 		logTypes.Print("Force refresh action pins: clearing existing cache once for this run")
-		c.actionCache.Entries = make(map[string]ActionCacheEntry)
+		c.actionCache.clearEntries()
+		if c.actionResolver != nil {
+			c.actionResolver.ResetResolutionMemo()
+		}
 		c.actionCacheCleared = true
 	}
 	return c.actionCache, c.actionResolver
@@ -448,7 +451,7 @@ func (c *Compiler) pinServices() actionPinServices {
 	if c.actionPinWarnings == nil {
 		c.actionPinWarnings = make(map[string]bool)
 	}
-	return actionPinServices{
+	services := actionPinServices{
 		ctx:                     c.requestContext(),
 		cache:                   c.actionCache,
 		resolver:                c.actionResolver,
@@ -458,4 +461,8 @@ func (c *Compiler) pinServices() actionPinServices {
 		compiledVersion:         c.compiledVersionForEmission(),
 		allowedDomains:          c.cachedAllowedDomains,
 	}
+	if c.worker != nil {
+		services.emitWarning = c.worker.emitPinWarning
+	}
+	return services
 }

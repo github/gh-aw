@@ -65,7 +65,7 @@ func (e *PiEngine) GetModelEnvVarName() string {
 
 // ResolveLLMProvider returns the effective provider for Pi inference.
 // Default is github, overridable via engine.model-provider.
-func (e *PiEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvider {
+func (e *PiEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 	return resolveEngineLLMProvider(workflowData, LLMProvider(piReflectProviderName(resolvePiBackend(workflowData))))
 }
 
@@ -75,7 +75,8 @@ func (e *PiEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvider {
 //
 // "github-copilot/" is accepted as an alias for "copilot/" since that is the
 // provider name used by Pi CLI's built-in model registry.
-func resolvePiBackend(workflowData *WorkflowData) UniversalLLMBackend {
+func resolvePiBackend(input engineInput) UniversalLLMBackend {
+	workflowData := engineSettings(input)
 	if workflowData == nil || workflowData.EngineConfig == nil {
 		return UniversalLLMBackendCopilot
 	}
@@ -92,6 +93,9 @@ func resolvePiBackend(workflowData *WorkflowData) UniversalLLMBackend {
 		}
 	}
 	model := workflowData.Model
+	if routing := workflowData.EngineConfig.ModelRouting; model == "" && routing != nil {
+		model = routing.sizeAlias
+	}
 	if model == "" && len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 {
 		model = workflowData.Slices.ModelPolicy.Aliases[""][0]
 	}
@@ -140,7 +144,8 @@ func piReflectProviderName(backend UniversalLLMBackend) string {
 	}
 }
 
-func resolvePiGatewaySecretEnvVar(profile universalLLMBackendProfile, backend UniversalLLMBackend, workflowData *WorkflowData) string {
+func resolvePiGatewaySecretEnvVar(profile universalLLMBackendProfile, backend UniversalLLMBackend, input engineInput) string {
+	workflowData := engineSettings(input)
 	if backend == UniversalLLMBackendCodex && isPiAzureOIDC(workflowData) {
 		return "AWF_AZURE_OIDC"
 	}
@@ -166,7 +171,7 @@ func resolvePiGatewaySecretEnvVar(profile universalLLMBackendProfile, backend Un
 // When the model uses provider/model format the provider-specific secret is required
 // (e.g. ANTHROPIC_API_KEY for "anthropic/..."); otherwise Pi routes through the
 // Copilot LLM gateway and reuses COPILOT_GITHUB_TOKEN.
-func (e *PiEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *PiEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	piLog.Print("Collecting required secrets for Pi engine")
 	profile := piProviderProfile(workflowData)
 	secrets := append([]string{}, profile.coreSecretNames...)
@@ -212,11 +217,11 @@ func (e *PiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubAct
 // GetInstallationSteps returns the GitHub Actions steps needed to install the Pi CLI.
 // If engine.extensions is configured, additional `pi install <extension>` steps are emitted
 // after the main CLI install step.
-func (e *PiEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (e *PiEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *PiEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *PiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	piLog.Printf("Generating installation steps for Pi engine: workflow=%s", workflowData.Name)
 
 	var steps []GitHubActionStep
@@ -268,7 +273,7 @@ func (e *PiEngine) getInstallationSteps(workflowData *WorkflowData, pins actionP
 	return append(steps, e.extensionInstallationSteps(workflowData)...)
 }
 
-func (e *PiEngine) extensionInstallationSteps(data *WorkflowData) []GitHubActionStep {
+func (e *PiEngine) extensionInstallationSteps(data *EngineRun) []GitHubActionStep {
 	if data.EngineConfig == nil || len(data.EngineConfig.Extensions) == 0 {
 		return nil
 	}
@@ -318,31 +323,22 @@ func (e *PiEngine) GetAgentManifestPathPrefixes() []string {
 	return []string{".pi/"}
 }
 
-func hasPiCustomAPITarget(data *WorkflowData) bool {
+func hasPiCustomAPITarget(data *EngineRun) bool {
 	return hasCustomLLMAPITarget(data) || (data != nil && data.EngineConfig != nil && strings.TrimSpace(data.EngineConfig.APITarget) != "")
 }
 
 // GetExecutionSteps returns the GitHub Actions steps for executing the Pi CLI.
 // The prompt is piped to Pi via stdin; streaming JSON events are written to
 // PiStreamingLogFile for post-run analysis and step summary rendering.
-func (e *PiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+func (e *PiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
 	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
 }
 
-func (e *PiEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
 	modelCatalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
 	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
 	if workflowData.Model == "" && !hasDeferredDefaultAlias {
 		withModel := *workflowData
-		// Preserve the per-compile allowed-domains cache hit across the model-only copy.
-		if cached, ok := pins.cachedAllowedDomains(workflowData); ok {
-			pins.allowedDomains = func(d *WorkflowData) (string, bool) {
-				if d == &withModel {
-					return cached, true
-				}
-				return "", false
-			}
-		}
 		if len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 {
 			// On unsandboxed or model-catalog: false compatibility paths, keep the first authored default entry.
 			withModel.Model = workflowData.Slices.ModelPolicy.Aliases[""][0]
@@ -392,7 +388,7 @@ func (e *PiEngine) getExecutionSteps(workflowData *WorkflowData, logFile string,
 	return []GitHubActionStep{step}
 }
 
-func (e *PiEngine) buildPiArgs(workflowData *WorkflowData) []string {
+func (e *PiEngine) buildPiArgs(workflowData *EngineRun) []string {
 	piArgs := []string{"--print", "--mode", "json"}
 	modelRouting := isModelRoutingEnabled(workflowData)
 	session := piSessionSettings(workflowData)
@@ -415,7 +411,7 @@ func (e *PiEngine) buildPiArgs(workflowData *WorkflowData) []string {
 	}
 	piArgs = append(piArgs, "--no-approve")
 	tools := workflowData.engineVisibleTools()
-	if workflowData.BashDisabled || hasBashFullyDisabled(tools) {
+	if workflowData.effectiveTools().bashDisabled || hasBashFullyDisabled(tools) {
 		piArgs = append(piArgs, "--exclude-tools", "bash")
 	}
 	if tools["edit"] == false {
@@ -423,7 +419,7 @@ func (e *PiEngine) buildPiArgs(workflowData *WorkflowData) []string {
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Bare {
 		piArgs = append(piArgs, "--no-context-files", "--no-skills", "--no-prompt-templates", "--no-extensions", "--no-themes")
-	} else if systemPromptMode(workflowData) == "lazy" && systemPromptIsolation(workflowData) == piLazyNativeSkillsIsolation {
+	} else if systemPromptMode(workflowData) == "lazy" && workflowData.promptIsolation == piLazyNativeSkillsIsolation {
 		piArgs = append(piArgs, piLazyNativeSkillArgs()...)
 	}
 	if workflowData.EngineConfig != nil {
@@ -438,8 +434,8 @@ func piLazyNativeSkillArgs() []string {
 }
 
 // piWorkflowSkillArgs expands the verified lazy list or the legacy bare-mode list.
-func piWorkflowSkillArgs(workflowData *WorkflowData) string {
-	if systemPromptMode(workflowData) != "" && lazySystemPromptSupported(workflowData) {
+func piWorkflowSkillArgs(workflowData *EngineRun) string {
+	if systemPromptMode(workflowData) != "" && workflowData.promptIsolation != "" {
 		return ` ${GH_AW_PI_WORKFLOW_SKILL_ARGS}`
 	}
 	if workflowData.EngineConfig == nil || !workflowData.EngineConfig.Bare {
@@ -455,7 +451,7 @@ const piResolvedModelFile = "/tmp/gh-aw/pi-model"
 // piModelIsAlias reports whether the configured Pi model (without provider prefix or
 // parameters) is a gh-aw alias that is resolved at runtime. Copilot's `auto` stays a
 // gateway sentinel on Pi, so it is not treated as an alias here.
-func piModelIsAlias(workflowData *WorkflowData) bool {
+func piModelIsAlias(workflowData *EngineRun) bool {
 	if workflowData == nil || workflowData.Model == "" {
 		return false
 	}
@@ -469,7 +465,7 @@ func piModelIsAlias(workflowData *WorkflowData) bool {
 
 // piModelIsAuto reports whether the configured Pi model is an automatic selector
 // spelling (auto, copilot/auto, openai/auto, anthropic/auto, with optional parameters).
-func piModelIsAuto(workflowData *WorkflowData) bool {
+func piModelIsAuto(workflowData *EngineRun) bool {
 	if workflowData == nil || workflowData.Model == "" {
 		return false
 	}
@@ -480,7 +476,7 @@ func piModelIsAuto(workflowData *WorkflowData) bool {
 	return strings.EqualFold(strings.TrimSpace(key), "auto")
 }
 
-func piHasCLIModelFlag(workflowData *WorkflowData) bool {
+func piHasCLIModelFlag(workflowData *EngineRun) bool {
 	if workflowData == nil || workflowData.EngineConfig == nil {
 		return false
 	}
@@ -501,7 +497,7 @@ func piHasCLIModelFlag(workflowData *WorkflowData) bool {
 	return false
 }
 
-func piModelRequiresRuntimeResolution(workflowData *WorkflowData) bool {
+func piModelRequiresRuntimeResolution(workflowData *EngineRun) bool {
 	if workflowData == nil {
 		return false
 	}
@@ -516,7 +512,7 @@ func (e *PiEngine) GetErrorDetectionScriptId() string {
 	return "detect_agent_errors"
 }
 
-func (e *PiEngine) buildPiModelsJSONSetup(workflowData *WorkflowData, profile universalLLMBackendProfile, backend UniversalLLMBackend, piArgs []string, firewallEnabled, modelConfigured, driverConfigured bool) (string, []string) {
+func (e *PiEngine) buildPiModelsJSONSetup(workflowData *EngineRun, profile universalLLMBackendProfile, backend UniversalLLMBackend, piArgs []string, firewallEnabled, modelConfigured, driverConfigured bool) (string, []string) {
 	modelRouting := isModelRoutingEnabled(workflowData)
 	if !modelConfigured && !modelRouting {
 		return "", piArgs
@@ -556,10 +552,10 @@ func (e *PiEngine) buildPiModelsJSONSetup(workflowData *WorkflowData, profile un
 	return "", piArgs
 }
 
-func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string, piArgs []string, piModelsJSONSetup string, driverConfigured bool) string {
+func (e *PiEngine) buildPiCommand(workflowData *EngineRun, commandName string, piArgs []string, piModelsJSONSetup string, driverConfigured bool) string {
 	var piCommand string
-	configuredPrompt := systemPromptMode(workflowData) != "" && lazySystemPromptSupported(workflowData)
-	nativeSkills := configuredPrompt && systemPromptIsolation(workflowData) == piLazyNativeSkillsIsolation
+	configuredPrompt := systemPromptMode(workflowData) != "" && workflowData.promptIsolation != ""
+	nativeSkills := configuredPrompt && workflowData.promptIsolation == piLazyNativeSkillsIsolation
 	dynamicNativeSkills := nativeSkills && isExpression(systemPromptMode(workflowData))
 	if driverConfigured {
 		piCommand = buildPiDriverCommand(workflowData.EngineConfig.Driver)
@@ -634,7 +630,7 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + "mkdir -p " + constants.TmpSandboxAgentLogsDir + " && " + piCommand
 }
 
-func (e *PiEngine) buildPiExecutionCommand(workflowData *WorkflowData, logFile, piCommand string, firewallEnabled, modelConfigured bool, profile universalLLMBackendProfile, pins actionPinServices) string {
+func (e *PiEngine) buildPiExecutionCommand(workflowData *EngineRun, logFile, piCommand string, firewallEnabled, modelConfigured bool, profile universalLLMBackendProfile, pins actionPinServices) string {
 	if firewallEnabled {
 		piCommandWithPath := fmt.Sprintf("%s && %s", GetNpmBinPathSetup(), piCommand)
 		if microVMCLIPath := GetMicroVMNpmCLIPathSetup(workflowData); microVMCLIPath != "" {
@@ -650,7 +646,7 @@ func (e *PiEngine) buildPiExecutionCommand(workflowData *WorkflowData, logFile, 
 			EngineName:         "pi",
 			EngineCommand:      buildShellHarnessCommand("pi", piCommandWithPath),
 			LogFile:            logFile,
-			WorkflowData:       workflowData,
+			Run:                workflowData,
 			UsesTTY:            false,
 			AllowedDomains:     e.piAllowedDomains(workflowData, modelConfigured, pins),
 			PathSetup:          pathSetup,
@@ -671,14 +667,14 @@ touch %s
 %s 2>&1 | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, buildShellHarnessCommand("pi", piCommand), logFile)
 }
 
-func (e *PiEngine) piAllowedDomains(workflowData *WorkflowData, modelConfigured bool, pins actionPinServices) string {
-	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+func (e *PiEngine) piAllowedDomains(workflowData *EngineRun, modelConfigured bool, pins actionPinServices) string {
+	allowedDomains, ok := workflowData.cachedAllowedDomains()
 	if !ok {
 		model := ""
 		if modelConfigured {
 			model = workflowData.Model
 		}
-		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
+		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)
@@ -686,7 +682,7 @@ func (e *PiEngine) piAllowedDomains(workflowData *WorkflowData, modelConfigured 
 	return allowedDomains
 }
 
-func (e *PiEngine) buildPiExecutionEnv(workflowData *WorkflowData, profile universalLLMBackendProfile, backend UniversalLLMBackend, firewallEnabled, modelConfigured, hasModelsJSONSetup bool) map[string]string {
+func (e *PiEngine) buildPiExecutionEnv(workflowData *EngineRun, profile universalLLMBackendProfile, backend UniversalLLMBackend, firewallEnabled, modelConfigured, hasModelsJSONSetup bool) map[string]string {
 	env := map[string]string{
 		"GH_AW_PROMPT":           constants.AwPromptsFile,
 		"GH_AW_PI_USER_PROMPT":   constants.TmpGhAwDir + "/aw-prompts/user.txt",
@@ -722,7 +718,7 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *WorkflowData, profile unive
 	if isPiAzureOIDC(workflowData) {
 		env["GH_AW_PI_AZURE_OIDC_AUTH"] = "azure"
 	}
-	applySafeOutputEnvToMap(env, workflowData)
+	maps.Copy(env, workflowData.safeOutputEnv)
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 	applyTraceContextEnvToMap(env)
@@ -739,20 +735,21 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *WorkflowData, profile unive
 	return env
 }
 
-func applyPiModelEnv(env map[string]string, workflowData *WorkflowData, modelConfigured bool) {
+func applyPiModelEnv(env map[string]string, workflowData *EngineRun, modelConfigured bool) {
 	if modelConfigured {
 		env["GH_AW_PI_MODEL"] = workflowData.Model
 		env["GH_AW_PI_NATIVE_PROVIDER"] = piExecutionProvider(workflowData)
 	}
 }
 
-func (e *PiEngine) buildPiExecutionStep(workflowData *WorkflowData, command string, env map[string]string) GitHubActionStep {
+func (e *PiEngine) buildPiExecutionStep(workflowData *EngineRun, command string, env map[string]string) GitHubActionStep {
 	stepLines := []string{
 		"      - name: Execute Pi CLI",
 		"        id: agentic_execution",
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
 	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
 	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv))
 }

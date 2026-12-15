@@ -18,8 +18,8 @@ func TestExperimentalFeatureNoticeClassification(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.SetBatchMode(batch)
 		data := &WorkflowData{
+			Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}},
 			Slices: FeatureSlices{
-				LSP:            lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}},
 				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
 			},
 		}
@@ -92,8 +92,6 @@ func TestSkipIfDecisionExperimentalNoticeClassification(t *testing.T) {
 		for _, data := range []*WorkflowData{
 			{},
 			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{}}}},
-			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}}, IsDetectionRun: true},
-			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}}, IsEvalsRun: true},
 		} {
 			compiler := NewCompiler()
 			compiler.SetBatchMode(batch)

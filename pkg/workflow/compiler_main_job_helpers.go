@@ -158,7 +158,7 @@ func (c *Compiler) warnBuiltinJobEnvReferences(depends []string, engineEnvConten
 // buildMainJobCoreOutputs returns the fixed output declarations that every main agent job exposes.
 func buildMainJobCoreOutputs(data *WorkflowData) map[string]string {
 	usageStepID := constants.ParseMCPGatewayStepID
-	if isFirewallEnabled(data) || data.AI == string(constants.CopilotEngine) {
+	if isFirewallEnabled(data) || ResolveEngineID(data) == string(constants.CopilotEngine) {
 		usageStepID = constants.ParseTokenUsageStepID
 	}
 	outputs := map[string]string{
@@ -200,7 +200,7 @@ func (c *Compiler) addMainJobEngineErrorOutputs(outputs map[string]string, data 
 	// These outputs are written by the host-runner detect-agent-errors step (via the
 	// engine's GetErrorDetectionScriptId script) rather than from inside the AWF container,
 	// because GITHUB_OUTPUT is not accessible inside the sandbox.
-	engine, engineErr := c.getAgenticEngine(data.AI)
+	engine, engineErr := c.getAgenticEngine(ResolveEngineID(data))
 	if engineErr != nil {
 		return
 	}
@@ -241,7 +241,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	if checkoutError := dynamicCheckoutFailureOutput(data.Slices.Checkout.Entries); checkoutError != "" {
 		outputs["checkout_error"] = checkoutError
 	}
-	if data.Slices.LSP.StructuralDiffs && !data.Slices.WorkflowPolicy.UseSamples {
+	if data.effectiveTools().LSP.StructuralDiffs && !data.Slices.WorkflowPolicy.UseSamples {
 		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
 	}
 	if isFirewallEnabled(data) {
@@ -326,7 +326,7 @@ func (c *Compiler) buildMainJobEnv(data *WorkflowData) map[string]string { //nol
 	// GitHub Actions runners are containerised environments where kernel namespace
 	// sandboxing is unavailable, which causes playwright-cli to abort with
 	// "Playwright can't run in this sandbox environment".
-	if isPlaywrightCLIMode(data.Tools) {
+	if hasPlaywrightTool(data.Tools) {
 		if env == nil {
 			env = make(map[string]string)
 		}

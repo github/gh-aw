@@ -38,7 +38,7 @@ func TestSentryUnifiedWorkflowCompilation(t *testing.T) {
 			require.NotNil(t, config)
 			require.NotNil(t, config.Agent)
 			require.Equal(t, []string{"SENTRY_READ_TOKEN"}, config.Agent.Secrets())
-			require.Contains(t, data.Tools, "sentry")
+			require.Contains(t, data.Tools.ToMap(), "sentry")
 			output, err := c.CompileToYAML(data, path)
 			require.NoError(t, err)
 			require.Contains(t, output, "connector_runtime.cjs")

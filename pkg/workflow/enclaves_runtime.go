@@ -9,17 +9,19 @@ import (
 	"github.com/github/gh-aw/pkg/semverutil"
 )
 
-func hasCloudHypervisorEnclaves(workflowData *WorkflowData) bool {
+func hasCloudHypervisorEnclaves(input engineInput) bool {
+	workflowData := engineSettings(input)
 	return workflowData != nil && workflowData.Slices.Enclaves.HasCloudHypervisor()
 }
 
-const selfHostedEnclaveRequirement = "self-hosted cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor and a verified AWF release newer than v0.29.29 that supports self-hosted enclaves; omit sandbox.agent.command and pin sandbox.agent.version, or use a GitHub-hosted Ubuntu x86_64 KVM runner"
+const selfHostedEnclaveRequirement = "self-hosted cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor and a verified AWF release newer than v0.29.30 that supports self-hosted enclaves; omit sandbox.agent.command and pin sandbox.agent.version, or use a GitHub-hosted Ubuntu x86_64 KVM runner"
 
-// AWF through v0.29.29 rejects enclaves on its self-hosted profile. For newer
+// AWF through v0.29.30 rejects enclaves on its self-hosted profile. For newer
 // pins, require AWF itself to accept the profile rather than assuming support.
-func canAttemptSelfHostedEnclaves(data *WorkflowData) bool {
+func canAttemptSelfHostedEnclaves(input engineInput) bool {
+	data := engineSettings(input)
 	return hasCloudHypervisorEnclaves(data) && isCloudHypervisorRuntime(data) && supportsSelfHostedMicroVM(data) &&
-		semverutil.Compare(getAWFImageTag(getFirewallConfig(data)), "v0.29.29") > 0
+		semverutil.Compare(getAWFImageTag(getFirewallConfig(data)), "v0.29.30") > 0
 }
 
 func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
@@ -203,9 +205,9 @@ func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bo
 	engineID := ResolveEngineID(workflowData)
 	if engineID == "" || engineID == "copilot" {
 		engine := NewCopilotEngine()
-		env = engine.buildCopilotBaseStepEnv(workflowData, engine.ResolveLLMProvider(workflowData), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
+		env = engine.buildCopilotBaseStepEnv(workflowData, engine.ResolveLLMProvider(workflowData.engineSettings()), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
 	} else if engine, err := GetGlobalEngineRegistry().GetEngine(engineID); err == nil {
-		if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
+		if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(workflowData.engineSettings()) == LLMProviderGitHub {
 			env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowData)
 		}
 	}
@@ -217,7 +219,7 @@ func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bo
 	if err != nil {
 		return false
 	}
-	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(workflowData))
+	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(workflowData.engineSettings()))
 	// Provider routes are configured by credentials in the emitted step environment,
 	// not by apiProxy.providers (pricing overlays) or a target hostname alone.
 	return strings.TrimSpace(env["COPILOT_GITHUB_TOKEN"]) != "" || strings.TrimSpace(env["COPILOT_PROVIDER_API_KEY"]) != ""

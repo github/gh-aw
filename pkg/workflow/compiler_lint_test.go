@@ -106,7 +106,7 @@ jobs:
     steps:
       - run: echo "${{ inputs.message }}"
 `
-	data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
+	data := &WorkflowData{}
 	compiler := NewCompiler(WithLint(true))
 	err := compiler.lintCompiledWorkflow(data, content, "haiku.md")
 	require.ErrorContains(t, err, "[template-injection]")
@@ -214,9 +214,9 @@ func TestCompilerLintDangerousTriggers(t *testing.T) {
 			}
 			document, err := aw.Parse("---\n" + tt.policy + authored + "checkout: false\n---\nReview.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}, Tools: tt.resolved, Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tt.roles}}}
+			data := &WorkflowData{SourceDocument: document, Tools: NewTools(tt.resolved), Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tt.roles}}}
 			if tt.name == "comment disabled GitHub" {
-				data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
+				data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
 			}
 			content := "on: " + tt.trigger + "\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n"
 			compiler := NewCompiler(WithLint(true))
@@ -244,9 +244,8 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 			document, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
 			require.NoError(t, err)
 			data := &WorkflowData{
-				SourceDocument:    document,
-				ParsedFrontmatter: &FrontmatterConfig{},
-				Triggers:          summarizeTriggers(map[string]any{"on": tt.validatedOn}), Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
+				SourceDocument: document,
+				Triggers:       summarizeTriggers(map[string]any{"on": tt.validatedOn}), Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
 			}
 			compiler := NewCompiler(WithLint(true))
 			compiler.SetSkipValidation(true)
@@ -265,9 +264,8 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	document, err := aw.Parse("---\non: {pull_request_target: {}}\ncheckout: false\n---\nReview.\n")
 	require.NoError(t, err)
 	data := &WorkflowData{
-		SourceDocument:    document,
-		ParsedFrontmatter: &FrontmatterConfig{},
-		Triggers:          summarizeTriggers(document.Frontmatter), Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
+		SourceDocument: document,
+		Triggers:       summarizeTriggers(document.Frontmatter), Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
 	}
 	compiler := NewCompiler(WithLint(true))
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
@@ -278,8 +276,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	nextDocument, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
 	require.NoError(t, err)
 	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{
-		SourceDocument:    nextDocument,
-		ParsedFrontmatter: &FrontmatterConfig{},
+		SourceDocument: nextDocument,
 	}, content, "next.md"))
 	require.Equal(t, 2, compiler.GetWarningCount())
 
@@ -444,13 +441,13 @@ jobs:
       - run: echo safe
 `
 	require.NoError(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(
-		&WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}}, content, "test.md",
+		&WorkflowData{SourceDocument: document}, content, "test.md",
 	))
 }
 
 func TestCompilerLintRejectsInvalidGeneratedAST(t *testing.T) {
 	t.Parallel()
-	require.ErrorContains(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, "jobs: [", "test.md"), "cannot parse generated Actions AST")
+	require.ErrorContains(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, "jobs: [", "test.md"), "cannot parse generated Actions AST")
 }
 
 func TestCompilerLintAuthenticatedWebhookPipeline(t *testing.T) {
@@ -477,7 +474,7 @@ jobs:
           jq -c '.items[] | select(.type == "report_security_finding") | {text: "\(.summary)\n\n\(.details)"}' \
             ` + tc.payload + ` | curl --fail -sS -H 'Content-Type: application/json' --data @- "$WEBHOOK"
 `
-			data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{}
 			if tc.safeOutput {
 				data.SafeOutputs = &SafeOutputsConfig{Jobs: map[string]*SafeJobConfig{"report-security-finding": {}}}
 			}
@@ -612,11 +609,11 @@ func TestCompilerLintPreservesThreatSuppressions(t *testing.T) {
 		if active {
 			expires = time.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02")
 		}
-		data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{
+		data := &WorkflowData{
 			ThreatDetectionSuppressions: []ThreatDetectionSuppression{{
 				Rule: "CTR-006", Reason: "Test suppression", Expires: expires,
 			}},
-		}}
+		}
 		err := NewCompiler(WithLint(true)).lintCompiledWorkflow(data, content, "test.md")
 		if active {
 			require.NoError(t, err)
@@ -632,11 +629,12 @@ func TestCompilerLintCTR017SuppressionDoesNotHideOverprovisionedSecrets(t *testi
 	expires := time.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02")
 	document, err := aw.Parse("---\nstrict: true\non: workflow_dispatch\n---\nReview.\n")
 	require.NoError(t, err)
-	data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{
+	data := &WorkflowData{
+		SourceDocument: document,
 		ThreatDetectionSuppressions: []ThreatDetectionSuppression{{
 			Rule: "CTR-017", Reason: "Reviewed secret leak", Expires: expires,
 		}},
-	}}
+	}
 	content := "jobs:\n  call:\n    uses: octo/shared/.github/workflows/deploy.yml@0123456789abcdef0123456789abcdef01234567\n    secrets: inherit\n"
 
 	err = NewCompiler(WithLint(true)).lintCompiledWorkflow(data, content, "test.md")
@@ -647,7 +645,7 @@ func TestCompilerLintWarningsRemainAdvisory(t *testing.T) {
 	t.Parallel()
 	content := "jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action@main\n"
 	compiler := NewCompiler(WithLint(true))
-	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, content, "test.md"))
+	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, content, "test.md"))
 	require.Positive(t, compiler.GetWarningCount())
 }
 
@@ -684,10 +682,14 @@ Maintain the repository.
 	require.NoError(t, err)
 	require.Contains(t, string(lock), "persist-credentials: true")
 	require.Contains(t, string(lock), "Configure Git credentials")
-	require.NotEmpty(t, compiler.prCheckoutLintBlock)
+	job, ok := compiler.jobManager.GetJob("safe_outputs")
+	require.True(t, ok)
+	require.NotEmpty(t, job.emittedCheckoutOrigins)
 	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ntools:\n  github: false\n---\nNo PR checkout.\n"), 0o600))
 	require.NoError(t, compiler.CompileWorkflow(path))
-	require.Empty(t, compiler.prCheckoutLintBlock, "compiler reuse must not preserve a previous workflow's exception")
+	if job, ok = compiler.jobManager.GetJob("safe_outputs"); ok {
+		require.Empty(t, job.emittedCheckoutOrigins, "compiler reuse must not preserve a previous workflow's exemption")
+	}
 }
 
 func TestCompilerLintGeneratedPRCheckoutTransformations(t *testing.T) {
@@ -767,9 +769,8 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 			resolvedPolicy, err := parseCompiler.resolveWorkflowPolicy(document.FrontmatterResult().Frontmatter, nil)
 			require.NoError(t, err)
 			data := &WorkflowData{
-				SourceDocument:    document,
-				ParsedFrontmatter: &FrontmatterConfig{},
-				Slices:            FeatureSlices{WorkflowPolicy: resolvedPolicy},
+				SourceDocument: document,
+				Slices:         FeatureSlices{WorkflowPolicy: resolvedPolicy},
 			}
 			compiler.resetForCompile(data, "test.md")
 			defer compiler.clearCompileState()
@@ -795,7 +796,7 @@ func TestCompilerLintAllowsOnlyWellFormedMutableActionRefs(t *testing.T) {
 			t.Parallel()
 			document, err := aw.Parse("---\non: workflow_dispatch\n---\nTest.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{SourceDocument: document}
 			compiler := NewCompiler(WithLint(true))
 			compiler.SetAllowActionRefs(allow)
 			err = compiler.lintCompiledWorkflow(data, "on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action@v1\n", "test.md")
@@ -1060,7 +1061,7 @@ func TestCompilerLintUnavailableJavaScriptDoesNotCountAsWarning(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler(WithLint(true))
 			compiler.SetDryRun(dryRun)
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}},
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document},
 				"on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md"))
 			require.Zero(t, compiler.GetWarningCount())
 		})

@@ -11,11 +11,10 @@ import (
 
 // Use the same provider selection and proxy profile as the main Pi job. The
 // detector owns its prompt, session and tool policy rather than the main task's.
-func configurePiDetection(data, source *WorkflowData) {
+func configurePiDetection(data *EngineRun, source *WorkflowData) {
 	if data.EngineConfig.LLMProvider == "" && ResolveEngineID(source) == "pi" && source.EngineConfig != nil {
 		data.EngineConfig.LLMProvider = source.EngineConfig.LLMProvider
 	}
-	data.EngineConfig.Command = ""
 	data.EngineConfig.Driver = ""
 	data.EngineConfig.Config = piDetectionModelConfig(data.EngineConfig.Config)
 	data.EngineConfig.Args = nil
@@ -33,7 +32,7 @@ func configurePiDetection(data, source *WorkflowData) {
 	} else {
 		delete(env, "GH_AW_PI_CONTEXT_WINDOW")
 	}
-	data.Tools = map[string]any{"bash": []any{"threat_detection_result"}}
+	data.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}}
 }
 
 // Retain provider metadata, but never inherit task settings, MCPs or sessions.

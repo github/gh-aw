@@ -23,7 +23,6 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/goccy/go-yaml"
 )
@@ -61,29 +60,23 @@ const modelRoutingActiveDownstream = "needs.activation.outputs." + modelRoutingD
 
 // isModelRoutingImplicit reports whether routing comes from the compiler default
 // rather than an authored or imported engine.model-routing block.
-func isModelRoutingImplicit(data *WorkflowData) bool {
+func isModelRoutingImplicit(input engineInput) bool {
+	data := engineSettings(input)
 	return isModelRoutingEnabled(data) && data.EngineConfig.ModelRouting.implicit
 }
 
 // modelRoutingRuntimeVariables returns the Actions variables that select a fixed
 // main-agent model for engines whose legacy non-routed path reads them.
 func modelRoutingRuntimeVariables(engineID string) (agentVar, defaultVar string, ok bool) {
-	switch strings.ToLower(engineID) {
-	case string(constants.CopilotEngine):
-		return constants.EnvVarModelAgentCopilot, compilerenv.DefaultModelCopilot, true
-	case string(constants.ClaudeEngine):
-		return constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude, true
-	case string(constants.CodexEngine):
-		return constants.EnvVarModelAgentCodex, compilerenv.DefaultModelCodex, true
-	default:
-		return "", "", false
-	}
+	policy := builtinEnginePolicies[strings.ToLower(engineID)]
+	return policy.agentVar, policy.defaultVar, policy.agentVar != ""
 }
 
 // isModelRoutingRuntimeGuarded reports whether the activation job decides at run
 // time whether routing applies: from the engine's model variables for the
 // implicit default, or from the main agent's model expression for dynamic routing.
-func isModelRoutingRuntimeGuarded(data *WorkflowData) bool {
+func isModelRoutingRuntimeGuarded(input engineInput) bool {
+	data := engineSettings(input)
 	if !isModelRoutingImplicit(data) && !isModelRoutingDynamic(data) {
 		return false
 	}
@@ -93,7 +86,8 @@ func isModelRoutingRuntimeGuarded(data *WorkflowData) bool {
 
 // isModelRoutingUnconditional reports whether routing applies to every run, so
 // compile-time emissions can omit the non-routed model settings.
-func isModelRoutingUnconditional(data *WorkflowData) bool {
+func isModelRoutingUnconditional(input engineInput) bool {
+	data := engineSettings(input)
 	return isModelRoutingEnabled(data) && !isModelRoutingRuntimeGuarded(data)
 }
 
@@ -125,7 +119,7 @@ func guardModelExpressionForImplicitRouting(value string) string {
 
 // guardImplicitRoutingModelEnv wraps the named non-routed model env entries so
 // they are populated only when the activation job disabled routing.
-func guardImplicitRoutingModelEnv(env map[string]string, data *WorkflowData, keys ...string) {
+func guardImplicitRoutingModelEnv(env map[string]string, data *EngineRun, keys ...string) {
 	if !isModelRoutingRuntimeGuarded(data) {
 		return
 	}
@@ -137,7 +131,7 @@ func guardImplicitRoutingModelEnv(env map[string]string, data *WorkflowData, key
 }
 
 // modelRoutingRuntimeFlag returns the GH_AW_MODEL_ROUTING value for the agent job.
-func modelRoutingRuntimeFlag(data *WorkflowData) string {
+func modelRoutingRuntimeFlag(data *EngineRun) string {
 	if isModelRoutingRuntimeGuarded(data) {
 		return "${{ " + modelRoutingActiveDownstream + " && '1' || '0' }}"
 	}
@@ -275,8 +269,7 @@ func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
 		return "engine.model-catalog is false"
 	}
 	engineID := strings.ToLower(config.ID)
-	if engineID != string(constants.CopilotEngine) && engineID != string(constants.ClaudeEngine) &&
-		engineID != string(constants.CodexEngine) && engineID != string(constants.PiEngine) {
+	if builtinEnginePolicies[engineID].routing.defaultProvider == "" {
 		return "unsupported engine"
 	}
 	if config.IsInlineDefinition || config.InlineProviderID != "" || config.InlineProviderAuth != nil || config.InlineProviderRequest != nil {

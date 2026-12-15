@@ -270,7 +270,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 	// Codex engine needs CODEX_HOME available in the gateway setup step so that
 	// the converted MCP config can be copied into the writable Codex home directory.
 	// This matches the value set on the agent step in codex_engine.go.
-	if workflowData != nil && workflowData.AI == string(constants.CodexEngine) {
+	if workflowData != nil && ResolveEngineID(workflowData) == string(constants.CodexEngine) {
 		envVars["CODEX_HOME"] = codexHome(workflowData)
 		applyOptionalEngineToolTimeouts(envVars, workflowData)
 	}

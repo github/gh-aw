@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -18,6 +19,8 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/pelletier/go-toml/v2"
+	"github.com/stretchr/testify/require"
 )
 
 func TestThreatDetectionSplitEngineProviderIsolation(t *testing.T) {
@@ -311,12 +314,12 @@ Test workflow`
 func TestCopilotStepSummaryPath(t *testing.T) {
 	tests := []struct {
 		name         string
-		workflowData *WorkflowData
+		workflowData *EngineRun
 		want         string
 	}{
 		{name: "agent", want: AgentStepSummaryPath},
-		{name: "external detection", workflowData: &WorkflowData{IsDetectionRun: true}, want: AgentStepSummaryPath},
-		{name: "deprecated flag", workflowData: &WorkflowData{IsDetectionRun: true, Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}}}, want: AgentStepSummaryPath},
+		{name: "external detection", workflowData: testRun(runPhaseDetection, &WorkflowData{}), want: AgentStepSummaryPath},
+		{name: "deprecated flag", workflowData: testRun(runPhaseDetection, &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}}}), want: AgentStepSummaryPath},
 	}
 
 	for _, tt := range tests {
@@ -794,6 +797,239 @@ Test workflow`
 	if !strings.Contains(detectionSection, "--exclude-env COPILOT_GITHUB_TOKEN") {
 		t.Error("Codex external detector path must keep the GitHub token out of the sandbox")
 	}
+	if !strings.Contains(detectionSection, "--direct-tools") {
+		t.Error("Codex Copilot external detector path must generate the direct-tool model catalog")
+	}
+}
+
+func TestExternalDetectorCodexCopilotDirectToolStaging(t *testing.T) {
+	t.Run("Copilot modes and topologies", func(t *testing.T) {
+		for _, tc := range []struct {
+			name                 string
+			extraFrontmatter     string
+			engineFrontmatter    string
+			wantManagedHome      string
+			wantModelCatalogPath string
+			wantCandidateCopy    bool
+			wantArcStage         bool
+		}{
+			{
+				name:                 "standard candidate mode via copilot model prefix",
+				engineFrontmatter:    "engine: codex\nmodel: copilot/gpt-5.6-terra\n",
+				wantManagedHome:      constants.TmpMcpConfigDir,
+				wantModelCatalogPath: detectorCandidateDir + "/codex-home/models.json",
+				wantCandidateCopy:    true,
+			},
+			{
+				name:                 "arc-dind candidate mode",
+				extraFrontmatter:     "runs-on: arc-scale-set\nrunner:\n  topology: arc-dind\n",
+				engineFrontmatter:    "engine:\n  id: codex\n  model-provider: github\nmodel: auto\n",
+				wantManagedHome:      constants.ThreatDetectionDir + "/codex-home",
+				wantModelCatalogPath: detectorCandidateDir + "/codex-home/models.json",
+				wantCandidateCopy:    true,
+				wantArcStage:         true,
+			},
+			{
+				name:                 "standard legacy non-candidate mode",
+				extraFrontmatter:     "sandbox:\n  agent:\n    version: v0.29.21\n",
+				engineFrontmatter:    "engine:\n  id: codex\n  model-provider: github\nmodel: auto\n",
+				wantManagedHome:      constants.TmpMcpConfigDir,
+				wantModelCatalogPath: constants.TmpMcpConfigDir + "/models.json",
+				wantCandidateCopy:    false,
+			},
+			{
+				name:                 "arc-dind legacy non-candidate mode",
+				extraFrontmatter:     "runs-on: arc-scale-set\nrunner:\n  topology: arc-dind\nsandbox:\n  agent:\n    version: v0.29.21\n",
+				engineFrontmatter:    "engine:\n  id: codex\n  model-provider: github\nmodel: auto\n",
+				wantManagedHome:      constants.ThreatDetectionDir + "/codex-home",
+				wantModelCatalogPath: constants.GhAwRootDirShell + "/threat-detection/codex-home/models.json",
+				wantCandidateCopy:    false,
+				wantArcStage:         true,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				tmpDir := testutil.TempDir(t, "codex-detection-direct-tools-*")
+				workflowPath := filepath.Join(tmpDir, "workflow.md")
+				content := fmt.Sprintf(`---
+on: workflow_dispatch
+%s%spermissions:
+  copilot-requests: write
+safe-outputs:
+  create-issue:
+  threat-detection: true
+---
+Analyze outputs.
+`, tc.extraFrontmatter, tc.engineFrontmatter)
+				require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
+				require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+				compiled, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
+				require.NoError(t, err)
+
+				detection := extractJobSection(string(compiled), "detection")
+				require.NotEmpty(t, detection)
+
+				_, afterPrepare, found := strings.Cut(detection, "- name: Prepare Codex config for threat-detect\n")
+				require.True(t, found)
+				prepareStep, _, _ := strings.Cut(afterPrepare, "\n      - name: ")
+				_, afterExec, found := strings.Cut(detection, "- name: "+constants.ThreatDetectionExecutionStepName+"\n")
+				require.True(t, found)
+				execStep, _, _ := strings.Cut(afterExec, "\n      - name: ")
+
+				require.Contains(t, prepareStep, fmt.Sprintf(`model_catalog_json = "%s"`, tc.wantModelCatalogPath))
+				require.Contains(t, prepareStep, "[features]\n          code_mode = false\n          code_mode_only = false\n          plugins = false\n          shell_tool = true\n")
+				// Catalog generation must run inside the continue-on-error execution step
+				// so CLI/catalog failures honor detector warn mode.
+				require.NotContains(t, prepareStep, "--direct-tools")
+				require.Contains(t, execStep, "continue-on-error: true")
+
+				wantGen := fmt.Sprintf(`env -u CODEX_HOME codex debug models --bundled | CODEX_HOME=%q "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --direct-tools || exit 1`, tc.wantManagedHome)
+				require.Contains(t, execStep, wantGen)
+				require.Less(t, strings.Index(execStep, "set -o pipefail"), strings.Index(execStep, wantGen))
+				require.Less(t, strings.Index(execStep, wantGen), strings.Index(execStep, "stage_threat_detection_runtime.cjs"))
+				if tc.wantArcStage {
+					require.Less(t, strings.Index(execStep, wantGen), strings.Index(execStep, `stage_threat_detection_arc_dind.sh" stage`))
+				}
+
+				hostInstall := fmt.Sprintf(`install -m 600 %q "${RUNNER_TEMP}/gh-aw/mcp-config/models.json" || exit 1`, tc.wantManagedHome+"/models.json")
+				candidateCopy := `cp "${RUNNER_TEMP}/gh-aw/mcp-config/models.json" "$CODEX_HOME/models.json"`
+				if tc.wantCandidateCopy {
+					require.Contains(t, execStep, hostInstall)
+					require.Contains(t, execStep, candidateCopy)
+					t.Run("sandbox does not launch without the catalog", func(t *testing.T) {
+						bash, err := exec.LookPath("bash")
+						if err != nil {
+							t.Skip("bash is required to run the compiled sandbox command")
+						}
+						const homeExport = `export CODEX_HOME=`
+						_, afterHomeExport, found := strings.Cut(execStep, homeExport)
+						require.True(t, found)
+						setup, _, found := strings.Cut(afterHomeExport, `"${RUNNER_TEMP}/gh-aw/threat-detection-runtime/node"`)
+						require.True(t, found)
+						run := func() ([]byte, error) {
+							cmd := exec.Command(bash, "-c", homeExport+setup+`cat "$CODEX_HOME/models.json"; printf '\ndetector launched'`)
+							cmd.Env = append(os.Environ(), "RUNNER_TEMP="+tmpDir, "RUNNER_TOOL_CACHE="+tmpDir)
+							return cmd.CombinedOutput()
+						}
+						stageDir := filepath.Join(tmpDir, "gh-aw", "mcp-config")
+						require.NoError(t, os.MkdirAll(stageDir, 0o700))
+						require.NoError(t, os.WriteFile(filepath.Join(stageDir, "config.toml"), nil, 0o600))
+
+						output, err := run()
+						require.ErrorAs(t, err, new(*exec.ExitError))
+						require.NotContains(t, string(output), "detector launched")
+
+						const catalog = `{"models":[]}`
+						require.NoError(t, os.WriteFile(filepath.Join(stageDir, "models.json"), []byte(catalog), 0o600))
+						output, err = run()
+						require.NoError(t, err, "%s", output)
+						gotCatalog, launched := strings.CutSuffix(string(output), "\ndetector launched")
+						require.True(t, launched, "%s", output)
+						require.JSONEq(t, catalog, gotCatalog)
+					})
+				} else {
+					require.NotContains(t, execStep, hostInstall)
+					require.NotContains(t, execStep, candidateCopy)
+				}
+			})
+		}
+	})
+
+	t.Run("catalog failure honors warn and strict modes", func(t *testing.T) {
+		for _, tc := range []struct {
+			name            string
+			continueOnError bool
+			wantConclusion  string
+		}{
+			{name: "warn mode", continueOnError: true, wantConclusion: "GH_AW_DETECTION_CONTINUE_ON_ERROR: \"true\""},
+			{name: "strict mode", continueOnError: false, wantConclusion: "GH_AW_DETECTION_CONTINUE_ON_ERROR: \"false\""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				tmpDir := testutil.TempDir(t, "codex-detection-warn-mode-*")
+				workflowPath := filepath.Join(tmpDir, "workflow.md")
+				content := fmt.Sprintf(`---
+on: workflow_dispatch
+engine:
+  id: codex
+  model-provider: github
+model: auto
+permissions:
+  copilot-requests: write
+safe-outputs:
+  create-issue:
+  threat-detection:
+    continue-on-error: %t
+---
+Analyze outputs.
+`, tc.continueOnError)
+				require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
+				require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+				compiled, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
+				require.NoError(t, err)
+
+				detection := extractJobSection(string(compiled), "detection")
+				_, afterExec, found := strings.Cut(detection, "- name: "+constants.ThreatDetectionExecutionStepName+"\n")
+				require.True(t, found)
+				execStep, _, _ := strings.Cut(afterExec, "\n      - name: ")
+				require.Contains(t, execStep, "continue-on-error: true")
+				require.Contains(t, execStep, "--direct-tools || exit 1")
+				require.Less(t, strings.Index(execStep, "--direct-tools || exit 1"), strings.Index(execStep, "run_awf_with_startup_retries.sh"))
+				require.Contains(t, detection, tc.wantConclusion)
+			})
+		}
+	})
+
+	t.Run("non-Copilot providers stay unchanged", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			data *WorkflowData
+		}{
+			{
+				name: "native OpenAI",
+				data: &WorkflowData{
+					EngineConfig: &EngineConfig{ID: "codex"},
+					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				},
+			},
+			{
+				name: "Azure OIDC",
+				data: &WorkflowData{
+					EngineConfig: &EngineConfig{
+						ID: "codex",
+						Auth: &EngineAuthConfig{
+							Type: "github-oidc", Provider: "azure",
+							AzureTenantID: "tenant", AzureClientID: "client",
+						},
+					},
+					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				},
+			},
+			{
+				name: "OpenAI WIF",
+				data: &WorkflowData{
+					EngineConfig: &EngineConfig{
+						ID: "codex",
+						Auth: &EngineAuthConfig{
+							Type: "github-oidc", Provider: "openai",
+							OpenAIIdentityProviderID: "idp-1", ServiceAccountID: "sa-1", Audience: "https://api.openai.com",
+						},
+					},
+					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				compiler := NewCompiler()
+				prepare := strings.Join(compiler.buildPrepareDetectionEngineConfigForExternalDetectorStep(tc.data), "")
+				execStep := strings.Join(compiler.buildExternalDetectorExecutionStep(tc.data), "")
+				for _, forbidden := range []string{"--direct-tools", "models.json", "model_catalog_json", "[features]", "code_mode"} {
+					require.NotContains(t, prepare, forbidden)
+				}
+				for _, forbidden := range []string{"--direct-tools", "mcp-config/models.json", "$CODEX_HOME/models.json", "model_catalog_json", "code_mode"} {
+					require.NotContains(t, execStep, forbidden)
+				}
+			})
+		}
+	})
 }
 
 // TestExternalDetectorCodexConfigUsesOpenAIProxyPort verifies that the detection
@@ -888,65 +1124,45 @@ Test workflow`
 // history.model_provider, which Codex ignores, causing it to fall back to the
 // default openai provider and bypass the AWF api-proxy sidecar (401 Unauthorized).
 func TestExternalDetectorCodexConfigModelProviderAtRoot(t *testing.T) {
-	config := buildExternalDetectorCodexConfig("http://172.30.0.30:10000", "ws://172.30.0.30:10000", false)
+	for _, tc := range []struct {
+		name             string
+		modelCatalogPath string
+	}{
+		{name: "without model catalog"},
+		{name: "with Copilot direct-tool catalog", modelCatalogPath: "/home/runner/work/_temp/gh-aw/threat-detection-candidate/codex-home/models.json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := buildExternalDetectorCodexConfig("http://172.30.0.30:10000", "ws://172.30.0.30:10000", false, tc.modelCatalogPath)
 
-	// Strip any leading whitespace from each line so the config reads as plain
-	// TOML regardless of the exact indentation used in the source template.
-	var trimmedLines []string
-	for line := range strings.SplitSeq(config, "\n") {
-		trimmedLines = append(trimmedLines, strings.TrimLeft(line, " \t"))
-	}
-	toml := strings.Join(trimmedLines, "\n")
-
-	expected := "model_provider = \"" + codexOpenAIProxyProviderID + "\""
-	modelProviderIndex := strings.Index(toml, expected)
-	if modelProviderIndex == -1 {
-		t.Fatalf("Expected model_provider selector in detection config, got:\n%s", toml)
-	}
-
-	// Find the first real TOML table header by scanning line-by-line; this
-	// avoids matching `[` that appears inside quoted string values or comments.
-	firstTableIndex := -1
-	lineStart := 0
-	for line := range strings.SplitSeq(toml, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "[") {
-			firstTableIndex = lineStart
-			break
-		}
-		lineStart += len(line) + 1 // +1 for the newline
-	}
-	if firstTableIndex == -1 {
-		t.Fatalf("Expected at least one TOML table header in detection config, got:\n%s", toml)
-	}
-	// The top-level model_provider must precede any table header so TOML assigns
-	// it to the document root rather than the most recent table.
-	if modelProviderIndex > firstTableIndex {
-		t.Errorf("model_provider selector must appear before any table header (e.g. [history]) so TOML assigns it to the document root, got:\n%s", toml)
-	}
-
-	// Guard against regression: the [history] table section must not contain a
-	// model_provider key. Extract the [history] body line-by-line so that `[`
-	// characters inside quoted values or arrays do not prematurely truncate it.
-	var historyLines []string
-	inHistory := false
-	for line := range strings.SplitSeq(toml, "\n") {
-		if line == "[history]" {
-			inHistory = true
-			continue
-		}
-		if inHistory {
-			if strings.HasPrefix(strings.TrimSpace(line), "[") {
-				break
+			// Strip any leading whitespace from each line so the config reads as plain
+			// TOML regardless of the exact indentation used in the source template.
+			var trimmedLines []string
+			for line := range strings.SplitSeq(config, "\n") {
+				trimmedLines = append(trimmedLines, strings.TrimLeft(line, " \t"))
 			}
-			historyLines = append(historyLines, line)
-		}
-	}
-	if !inHistory {
-		t.Fatalf("Expected [history] table in detection config, got:\n%s", toml)
-	}
-	historyBody := strings.Join(historyLines, "\n")
-	if strings.Contains(historyBody, "model_provider") {
-		t.Errorf("[history] table must NOT contain a model_provider key, got:\n%s", historyBody)
+			rawTOML := strings.Join(trimmedLines, "\n")
+
+			var parsed map[string]any
+			require.NoError(t, toml.Unmarshal([]byte(rawTOML), &parsed))
+			require.Equal(t, codexOpenAIProxyProviderID, parsed["model_provider"])
+			history, ok := parsed["history"].(map[string]any)
+			require.True(t, ok, "expected [history] table")
+			require.Equal(t, "none", history["persistence"])
+			require.NotContains(t, history, "model_provider")
+
+			if tc.modelCatalogPath == "" {
+				require.NotContains(t, parsed, "model_catalog_json")
+				require.NotContains(t, parsed, "features")
+			} else {
+				require.Equal(t, tc.modelCatalogPath, parsed["model_catalog_json"])
+				features, ok := parsed["features"].(map[string]any)
+				require.True(t, ok, "expected [features] table")
+				require.Equal(t, false, features["code_mode"])
+				require.Equal(t, false, features["code_mode_only"])
+				require.Equal(t, false, features["plugins"])
+				require.Equal(t, true, features["shell_tool"])
+			}
+		})
 	}
 }
 
@@ -1180,21 +1396,42 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 // detection and evals runs. These runs have no MCP sidecars, so the MCP gateway
 // host and DIFC/CLI proxy host must stay on the non-isolated values even though
 // the LLM gateway URL follows the AWF topology. Detector egress remains restricted.
+func TestStandaloneCLIProxyStep(t *testing.T) {
+	data := &WorkflowData{Tools: NewTools(map[string]any{"github": map[string]any{"mode": "cli"}})}
+	gotStep := NewCompiler().buildStartCliProxyStepYAML(data)
+	wantStep := `      - name: Start CLI Proxy
+        env:
+          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GH_HOST: ${{ env.GH_HOST }}
+          GITHUB_HOST: ${{ env.GITHUB_HOST }}
+          GITHUB_ENTERPRISE_HOST: ${{ env.GITHUB_ENTERPRISE_HOST }}
+          GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
+          GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
+          CLI_PROXY_POLICY: '{"allow-only":{"repos":"${{ steps.determine-automatic-lockdown.outputs.repos }}","min-integrity":"${{ steps.determine-automatic-lockdown.outputs.min_integrity }}"}}'
+          CLI_PROXY_IMAGE: '` + resolveProxyContainerImage(data.Slices.Sandbox.MCP, data) + `'
+        run: |
+          bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
+`
+	if gotStep != wantStep {
+		t.Errorf("CLI proxy step changed.\ngot:\n%s\nwant:\n%s", gotStep, wantStep)
+	}
+}
+
 func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
-	detectionData := buildThreatDetectionWorkflowData(&WorkflowData{AI: "copilot"}, "claude")
-	detectionData.Tools = cliTools()
-	// Mirrors the evals WorkflowData built in buildEvalsEngineSteps.
-	evalsData := &WorkflowData{
-		AI:         "claude",
-		IsEvalsRun: true,
-		Tools:      cliTools(),
-		Slices:     FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
-	}
+	detectionData := newDetectionBase(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}, "claude", actionPinServices{})
+	detectionData.Tools = NewTools(cliTools())
+	evalsData := testRun(runPhaseEvals, &WorkflowData{
+		EngineConfig: &EngineConfig{ID: "claude"},
+		Tools:        NewTools(cliTools()),
+		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
+	})
 
 	for _, tt := range []struct {
 		name string
-		data *WorkflowData
+		data *EngineRun
 	}{
 		{name: "detection", data: detectionData},
 		{name: "evals", data: evalsData},
@@ -1209,35 +1446,15 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 				t.Errorf("MCP gateway domain = %q, want %q", domain, "host.docker.internal")
 			}
 
-			gotArgs := appendCliProxyArgs(AWFCommandConfig{WorkflowData: tt.data}, nil, nil)
+			gotArgs := appendCliProxyArgs(AWFCommandConfig{Run: tt.data}, nil, nil)
 			wantArgs := []string{"--difc-proxy-host", "host.docker.internal:18443", "--difc-proxy-ca-cert", constants.TmpDIFCProxyTLSCACert}
 			if !slices.Equal(gotArgs, wantArgs) {
 				t.Errorf("CLI proxy args = %q, want %q", gotArgs, wantArgs)
 			}
 
-			gotStep := NewCompiler().buildStartCliProxyStepYAML(tt.data)
-			wantStep := `      - name: Start CLI Proxy
-        env:
-          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-          GITHUB_SERVER_URL: ${{ github.server_url }}
-          GITHUB_API_URL: ${{ github.api_url }}
-          GH_HOST: ${{ env.GH_HOST }}
-          GITHUB_HOST: ${{ env.GITHUB_HOST }}
-          GITHUB_ENTERPRISE_HOST: ${{ env.GITHUB_ENTERPRISE_HOST }}
-          GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
-          GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
-          CLI_PROXY_POLICY: '{"allow-only":{"repos":"${{ steps.determine-automatic-lockdown.outputs.repos }}","min-integrity":"${{ steps.determine-automatic-lockdown.outputs.min_integrity }}"}}'
-          CLI_PROXY_IMAGE: '` + resolveProxyContainerImage(tt.data.Slices.Sandbox.MCP, tt.data) + `'
-        run: |
-          bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
-`
-			if gotStep != wantStep {
-				t.Errorf("CLI proxy step changed.\ngot:\n%s\nwant:\n%s", gotStep, wantStep)
-			}
-
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName:     "claude",
-				WorkflowData:   tt.data,
+				Run:            tt.data,
 				AllowedDomains: "api.github.com,example.com",
 			})
 			if err != nil {

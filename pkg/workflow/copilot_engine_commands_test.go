@@ -15,16 +15,12 @@ func TestCopilotEngineExecutionStepsWithToolArguments(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
-			"bash": []any{"echo", "git status"},
-			"edit": nil,
-		},
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"echo", "git status"},
 			"edit": nil,
 		}),
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -105,11 +101,10 @@ func TestCopilotEngineEditToolAddsAllowAllPaths(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:        "test-workflow",
-				Tools:       tt.tools,
-				ParsedTools: NewTools(tt.tools), // Populate ParsedTools from Tools map
+				Name:  "test-workflow",
+				Tools: NewTools(tt.tools),
 			}
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 			if len(steps) != 1 {
 				t.Fatalf("Expected 1 step, got %d", len(steps))
@@ -151,11 +146,11 @@ func TestCopilotEngineShellEscaping(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"git add:*", "git commit:*"},
-		},
+		}),
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step, got %d", len(steps))
@@ -197,11 +192,11 @@ func TestCopilotEnginePromptFilePath(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"git status"},
-		},
+		}),
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step, got %d", len(steps))
@@ -238,13 +233,13 @@ func TestCopilotEngineGitHubToolsShellEscaping(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"allowed": []any{"add_issue_comment", "issue_read"},
 			},
-		},
+		}),
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step, got %d", len(steps))
@@ -345,11 +340,10 @@ func TestCopilotEngineNoAskUser(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{
-				Name:           "test-workflow",
-				EngineConfig:   tt.engineConfig,
-				IsDetectionRun: tt.detection,
-			}
+			workflowData := testRun(testRunPhase(tt.detection, false), &WorkflowData{
+				Name:         "test-workflow",
+				EngineConfig: tt.engineConfig,
+			})
 
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
 			if len(steps) == 0 {

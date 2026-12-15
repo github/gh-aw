@@ -1061,13 +1061,16 @@ graph LR
     B --> L[Lock file]
 ```
 
-- **Core settings:** `WorkflowData.ParsedFrontmatter` holds `FrontmatterConfig`
-  fields such as `name` and `description`. Engine, tools/MCP, safe outputs,
+- **Core settings:** The builder copies core settings such as `name` and
+  `description` from `FrontmatterConfig` directly onto `WorkflowData`.
+  Engine, tools/MCP, safe outputs,
   connectors, triggers and GitHub Actions settings have their own compiler
   code. Normalize connectors before schema validation and expand them after.
   Use `WorkflowData.Triggers` for event facts and `WorkflowData.Slices` for
   optional features. A builder should read `Slices.Checkout`, not look up
-  `checkout` in the authored YAML.
+  `checkout` in the authored YAML. `WorkflowData.Tools` owns effective tool
+  settings. Engine, gateway, and inspection views are derived from those
+  settings and the relevant feature slices.
 - **Imports:** The parser supplies substituted Markdown `Frontmatters` and
   structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
   services use the shared breadth-first `Sequence` across both formats.
@@ -1085,12 +1088,22 @@ root fields against the original [caps](docs/adr/87484-add-hub-struct-field-coun
 
 | Struct | Original cap | Measured fields / final cap |
 |---|---:|---:|
-| `WorkflowData` | 222 | 105 / 105 |
+| `WorkflowData` | 222 | 100 / 100 |
 | `FrontmatterConfig` | 64 | 20 / 20 |
 | `ImportsResult` | 69 | 18 / 18 |
 | `importAccumulator` | 69 | 15 / 15 |
 
-Lower the matching cap when removing fields. The audit found two engine
+`WorkflowData` now uses `TestWorkflowDataFieldOwnership` instead of a cap.
+Classify each field (including individual `Slices` members) as an authored
+setting, provenance, or a derived value. For each execution key, record whether
+detection inherits, overrides, or excludes it in `TestDetectionExecutionDecisionCoverage`.
+When adding an authored key to an existing group, update the group's manifest
+entry as well. The decision check does not replace detection behavior tests.
+Remove awaiting-eviction entries as their fields leave `WorkflowData`. Keep
+the original baseline fixed so reclassifying a field cannot hide it.
+For the other structs, lower the matching cap when removing fields.
+
+The audit found two engine
 capability checks re-decoding the main settings. Both now use the typed main
 engine, leaving no raw frontmatter fallback for builders. Raw access belongs at
 the boundaries: parsing, normalization, schema checks, import discovery,

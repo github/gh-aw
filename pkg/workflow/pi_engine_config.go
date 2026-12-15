@@ -19,7 +19,8 @@ type piSessionConfig struct {
 	Export  bool   `json:"export"`
 }
 
-func piSessionSettings(data *WorkflowData) piSessionConfig {
+func piSessionSettings(input engineInput) piSessionConfig {
+	data := engineSettings(input)
 	var parsed struct {
 		Session piSessionConfig `json:"session"`
 	}
@@ -31,7 +32,7 @@ func piSessionSettings(data *WorkflowData) piSessionConfig {
 	return parsed.Session
 }
 
-func piToolPolicyJSON(data *WorkflowData) string {
+func piToolPolicyJSON(data *EngineRun) string {
 	policy := make(map[string]any)
 	if data != nil {
 		// Mounted MCP CLIs (for example github and safeoutputs) must stay executable
@@ -42,7 +43,7 @@ func piToolPolicyJSON(data *WorkflowData) string {
 				policy[name] = value
 			}
 		}
-		if data.BashDisabled {
+		if data.effectiveTools().bashDisabled {
 			policy["bash"] = false
 		}
 	}
@@ -62,7 +63,7 @@ func (c *Compiler) validatePiEngineConfig(data *WorkflowData) error {
 		return errors.New("engine.model-routing requires the built-in Pi CLI, SDK, or RPC driver")
 	}
 	if config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" &&
-		(data.BashDisabled || HasBashExplicitRestriction(data.Tools) || data.Tools["edit"] == false) {
+		(data.effectiveTools().bashDisabled || data.effectiveTools().Bash.restricted() || data.Tools.isDisabled("edit")) {
 		return errors.New("engine 'pi' tool restrictions require the built-in CLI, SDK, or RPC driver; custom drivers must implement their own tool policy")
 	}
 	if config.Driver == "pi_agent_core_driver.cjs" && len(config.Args) > 0 {
@@ -138,7 +139,7 @@ func validatePiSessionConfig(raw json.RawMessage) error {
 	return nil
 }
 
-func piRuntimeConfigJSON(data *WorkflowData) string {
+func piRuntimeConfigJSON(data *EngineRun) string {
 	config := make(map[string]json.RawMessage)
 	if data.EngineConfig != nil && data.EngineConfig.Config != "" {
 		if err := json.Unmarshal([]byte(data.EngineConfig.Config), &config); err != nil || config == nil { //nolint:jsonunmarshalbytesconversion // Small configuration requires whole-document validation.
@@ -166,7 +167,7 @@ func piRuntimeConfigJSON(data *WorkflowData) string {
 	return string(encoded)
 }
 
-func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *WorkflowData) {
+func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *EngineRun) {
 	env["GH_AW_PI_CONFIG"] = piRuntimeConfigJSON(data)
 	applyModelAliasOverridesEnv(env, "GH_AW_PI_MODEL_ALIASES", data)
 	applyModelCatalogEnv(env, data)
@@ -183,7 +184,7 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *WorkflowData) {
 		panic(fmt.Sprintf("BUG: cannot encode Pi sub-agent arguments: %v", err))
 	}
 	env["GH_AW_PI_SUBAGENT_ARGS"] = string(childArgs)
-	if isExpression(systemPromptMode(data)) && systemPromptIsolation(data) == piLazyNativeSkillsIsolation {
+	if isExpression(systemPromptMode(data)) && data.promptIsolation == piLazyNativeSkillsIsolation {
 		lazyChildArgs, err := json.Marshal(piLazyNativeSkillArgs())
 		if err != nil {
 			panic(fmt.Sprintf("BUG: cannot encode Pi lazy sub-agent arguments: %v", err))
@@ -228,7 +229,7 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *WorkflowData) {
 	}
 }
 
-func applyPiToolPolicyEnv(env map[string]string, data *WorkflowData) {
+func applyPiToolPolicyEnv(env map[string]string, data *EngineRun) {
 	env["GH_AW_PI_TOOL_POLICY"] = piToolPolicyJSON(data)
 	if data.Slices.Budgets.MaxToolCalls != "" {
 		env["GH_AW_MAX_TOOL_CALLS"] = data.Slices.Budgets.MaxToolCalls

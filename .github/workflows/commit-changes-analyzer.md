@@ -42,8 +42,6 @@ imports:
 
 
   - shared/otlp.md
-features:
-  gh-aw-detection: true
 experiments:
   storage: cache
   detail_level:

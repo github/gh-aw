@@ -23,7 +23,7 @@ func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
 				AllowedExts: []string{".png", ".jpg"},
 			},
 		},
-		AI:              "copilot",
+
 		EngineConfig:    &EngineConfig{ID: "copilot"},
 		MarkdownContent: "Test content",
 	}
@@ -60,7 +60,7 @@ func TestBranchNormalizationStepNotAddedWhenNoUploadAssets(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
-		AI:              "copilot",
+
 		EngineConfig:    &EngineConfig{ID: "copilot"},
 		MarkdownContent: "Test content",
 	}

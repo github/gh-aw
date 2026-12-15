@@ -61,8 +61,8 @@ func (c *Compiler) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, wo
 		scan(agent.Content, "artifact")
 	}
 	root := markdownMetadataRoot(c.markdownPath)
-	scanRuntimeImportMetadata(root, data, scan)
-	scanImportedDocumentMetadata(root, c.markdownPath, data, scan)
+	scanRuntimeImportMetadata(&c.workflowReads, root, data, scan)
+	scanImportedDocumentMetadata(&c.workflowReads, root, c.markdownPath, data, scan)
 	workflow = sortedMarkdownMetadata(records)
 	// Records are keyed by kind and digest and the first entry wins, so adding
 	// repository records afterwards matches a single combined scan.
@@ -193,14 +193,14 @@ func markdownMetadataRoot(markdownPath string) string {
 	return root
 }
 
-func scanRuntimeImportMetadata(root string, data *WorkflowData, scan func(string, string)) {
+func scanRuntimeImportMetadata(reads *workflowReadRecorder, root string, data *WorkflowData, scan func(string, string)) {
 	var scanRuntimeImports func(string)
 	seenImports := map[string]struct{}{}
 	scanRuntimeImports = func(content string) {
 		for _, ref := range extractRuntimeImportReferences(removeXMLComments(content)) {
 			for _, candidate := range runtimeImportAnalysisCandidatePaths(ref.importPath, root) {
 				key := fmt.Sprintf("%s:%d-%d", candidate, ref.startLine, ref.endLine)
-				if _, seen := seenImports[key]; seen || !runtimeImportAnalysisRealPathAllowed(candidate, root) {
+				if _, seen := seenImports[key]; seen || !runtimeImportAnalysisRealPathAllowed(reads, candidate, root) {
 					continue
 				}
 				raw, err := parser.ReadFile(candidate)
@@ -236,7 +236,7 @@ func scanRuntimeImportMetadata(root string, data *WorkflowData, scan func(string
 	}
 }
 
-func scanImportedDocumentMetadata(root, markdownPath string, data *WorkflowData, scan func(string, string)) {
+func scanImportedDocumentMetadata(reads *workflowReadRecorder, root, markdownPath string, data *WorkflowData, scan func(string, string)) {
 	for file, content := range data.ImportedMetadataDocuments {
 		kind := "workflow"
 		if strings.Contains(filepath.ToSlash(file), "/agents/") {
@@ -253,7 +253,7 @@ func scanImportedDocumentMetadata(root, markdownPath string, data *WorkflowData,
 			candidates = []string{imported}
 		}
 		for _, file := range candidates {
-			if !runtimeImportAnalysisRealPathAllowed(file, root) {
+			if !runtimeImportAnalysisRealPathAllowed(reads, file, root) {
 				continue
 			}
 			if content, err := os.ReadFile(file); err == nil {

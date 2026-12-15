@@ -296,9 +296,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 
 	t.Run("falls back to enterprise defaults when OTLP is not configured", func(t *testing.T) {
 		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{
-			ParsedFrontmatter: &FrontmatterConfig{},
-		}, nil)
+		wd := resolveTestObservability(t, &WorkflowData{}, nil)
 		c.injectOTLPConfig(wd)
 		assert.Empty(t, wd.Slices.Network.Allowed, "Allowed should remain empty for expression endpoints")
 		assert.True(t, isOTLPDefaultCredentialsCheckNeeded(wd), "enterprise defaults should be flagged")
@@ -317,15 +315,6 @@ func TestInjectOTLPConfig(t *testing.T) {
 		assert.Contains(t, wd.Env, "GH_AW_OTLP_LOGS_ENABLED: 'false'")
 		assert.Equal(t, 1, strings.Count(wd.Env, "GH_AW_OTLP_LOGS_MAX_BYTES:"))
 		assert.Contains(t, wd.Env, "GH_AW_OTLP_LOGS_MAX_BYTES: '4096'")
-	})
-
-	t.Run("falls back to enterprise defaults when ParsedFrontmatter is nil", func(t *testing.T) {
-		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{}, nil)
-		c.injectOTLPConfig(wd)
-		assert.Empty(t, wd.Slices.Network.Allowed, "Allowed should remain empty for expression endpoints")
-		assert.True(t, isOTLPDefaultCredentialsCheckNeeded(wd), "enterprise defaults should be flagged")
-		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}")
 	})
 
 	t.Run("injects env vars when endpoint is a secret expression", func(t *testing.T) {
@@ -414,7 +403,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 
 	t.Run("injects OTEL_RESOURCE_ATTRIBUTES with gh-aw context and engine id", func(t *testing.T) {
 		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{AI: "copilot"}, map[string]any{
+		wd := resolveTestObservability(t, &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com:4317"},
 			},
@@ -447,7 +436,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 
 	t.Run("percent-encodes OTEL_RESOURCE_ATTRIBUTES engine id value", func(t *testing.T) {
 		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{AI: `copilot,eq=uals\slash`}, map[string]any{
+		wd := resolveTestObservability(t, &WorkflowData{EngineConfig: &EngineConfig{ID: `copilot,eq=uals\slash`}}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com:4317"},
 			},
@@ -494,8 +483,8 @@ func TestInjectOTLPConfig(t *testing.T) {
 	t.Run("appends custom OTLP resource attributes", func(t *testing.T) {
 		c := newCompiler()
 		wd := resolveTestObservability(t, &WorkflowData{
-			AI:   "copilot",
-			Name: "triage weekly",
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Name:         "triage weekly",
 		}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{
@@ -1561,9 +1550,7 @@ func TestInjectOTLPConfig_CustomAttributes(t *testing.T) {
 	})
 
 	t.Run("injects GH_AW_OTLP_ATTRIBUTES after resolving frontmatter", func(t *testing.T) {
-		wd := resolveTestObservability(t, &WorkflowData{
-			ParsedFrontmatter: &FrontmatterConfig{},
-		}, map[string]any{
+		wd := resolveTestObservability(t, &WorkflowData{}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{
 					"endpoint": "https://traces.example.com",
