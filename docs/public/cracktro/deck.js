@@ -40319,10 +40319,158 @@
     process: ["Human agent processes", "Engineer processes, not code"],
     cost: ["FinOps", "More value, less tokens", "cost-optimization"],
     engineering: ["Agentic Engineering", "Reach, run, remember, measure"],
-    enterprise: ["Enterprise", "Any agent, any provider, any scale"],
+    enterprise: {
+      title: "Enterprise",
+      subtitle: "Agents run inside your controls: your rules, your runners, your identities, your traces.",
+      kicker: "For admins and platform teams",
+      question: "Can an agent do real work while only allowlisted traffic crosses your perimeter?",
+      icon: "shieldCheck",
+    },
     cao: ["Central Agentic Ops", "CAO · gh cao · research prototype"],
     data: ["AW factory", "How gh-aw builds gh-aw"],
   };
+  // Band-header tile labels: the runtime falls back to a long heading's whole kicker text, which picks up its
+  // "ILLUSTRATIVE …" tag spans. Use the kicker's own words; an ILLUSTRATIVE-only kicker gives way to a short name.
+  const TILE_NAMES = { "github-app-permissions": "GitHub App permissions", "webhook-gateway": "Webhook gateway", "distributed-tracing": "Distributed tracing" };
+  // Enterprise header: a boundary map. Your perimeter holds four zones that light in the order a run meets them
+  // (rules, runners, identities, traces); each zone holds its agenda tiles. Coordinates are slide pixels.
+  const ENT_ZONES = [
+    { id: "rules", name: "Your rules", verb: "what may run", x: 152, w: 340, ids: ["infrastructure-as-code", "github-native-governance"] },
+    { id: "runners", name: "Your runners", verb: "where it runs", x: 516, w: 340, ids: ["operator-owned-infrastructure"] },
+    { id: "ids", name: "Your identities", verb: "what it touches, what gets in", x: 880, w: 560, ids: ["github-app-permissions", "multi-repo-prs", "oidc-token-broker", "connectors", "webhook-gateway"] },
+    { id: "traces", name: "Your traces", verb: "what it leaves behind", x: 1464, w: 304, ids: ["opentelemetry", "distributed-tracing", "agentic-sbom"] },
+  ];
+  const ENT_ROW = 566; // tile row top; zone frames start 96px above it
+  const ENT_EXPERIMENTAL = new Set(["oidc-token-broker", "connectors", "webhook-gateway"]);
+  // [x, y, w, h] of each tile inside the row
+  const ENT_TILES = {
+    "infrastructure-as-code": [168, 0, 308, 172],
+    "github-native-governance": [168, 196, 308, 172],
+    "operator-owned-infrastructure": [532, 0, 308, 172],
+    "github-app-permissions": [896, 0, 256, 112],
+    "multi-repo-prs": [1168, 0, 256, 112],
+    "oidc-token-broker": [896, 128, 256, 112],
+    connectors: [1168, 128, 256, 112],
+    "webhook-gateway": [896, 256, 528, 112],
+    opentelemetry: [1480, 0, 272, 112],
+    "distributed-tracing": [1480, 128, 272, 112],
+    "agentic-sbom": [1480, 256, 272, 112],
+  };
+  const ENT_CSS = `
+  .bh.ent-bh { --ent: #4493f8; --ent-ink: #f0f6fc; --ent-dim: #9198a1; --ent-card: #151b23; --ent-bg: #0d1117; }
+  body.light .bh.ent-bh { --ent: #0969da; --ent-ink: #1f2328; --ent-dim: #59636e; --ent-card: #f6f8fa; --ent-bg: #ffffff; }
+  .bh.ent-bh .bh-map { display: none; }
+  .bh.ent-bh .bh-head { top: 96px; width: 1640px; }
+  .bh.ent-bh .bh-head h2 { font-size: 112px; }
+  .bh.ent-bh .bh-sub { color: var(--ent-ink); }
+  .bh.ent-bh .bh-ic svg { fill: var(--ent); filter: none; }
+  .bh.ent-bh .bh-head .kicker { color: var(--ent-dim); }
+  .bh.ent-bh .bh-q { border-left-color: var(--ent); }
+  .ent-wall { position: absolute; left: 112px; top: ${ENT_ROW - 126}px; width: 1696px; height: 528px; overflow: visible; pointer-events: none; }
+  .ent-wall rect { fill: none; stroke: var(--ent); stroke-width: 3; }
+  .ent-tag { position: absolute; left: 150px; top: ${ENT_ROW - 142}px; padding: 6px 16px; border: 2px solid var(--ent); border-radius: 999px; background: var(--ent-bg);
+    font: 700 19px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ent); }
+  .ent-zone { position: absolute; top: ${ENT_ROW - 96}px; height: 480px; box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--ent) 55%, transparent);
+    border-radius: 18px; background: color-mix(in srgb, var(--ent) 7%, transparent); pointer-events: none; }
+  .ent-zone b { position: absolute; left: 18px; top: 16px; font: 700 21px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ent); }
+  .ent-zone i { position: absolute; left: 18px; top: 48px; font-style: normal; font-size: 24px; line-height: 1.1; color: var(--ent-ink); font-variation-settings: "wght" 500, "wdth" var(--wdth); }
+  .ent-zone u { position: absolute; right: -24px; top: 14px; width: 24px; text-align: center; text-decoration: none; font: 700 24px/1 var(--mono); color: var(--ent); }
+  .ent-agent { position: absolute; left: 532px; top: ${ENT_ROW + 196}px; width: 308px; height: 172px; box-sizing: border-box; padding: 18px 22px; border: 2px dashed var(--ent);
+    border-radius: 14px; background: var(--ent-card); display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+  .ent-agent svg { width: 46px; height: 46px; fill: var(--ent); }
+  .ent-agent span { font-size: 25px; line-height: 1.15; color: var(--ent-ink); font-variation-settings: "wght" 600, "wdth" var(--wdth); }
+  .ent-agent small { display: block; margin-top: 4px; font: 500 17px/1.2 var(--mono); color: var(--ent-dim); }
+  .ent-in { position: absolute; left: 900px; top: ${ENT_ROW + 370}px; width: 260px; height: 84px; overflow: visible; pointer-events: none; }
+  .ent-in path { fill: none; stroke: var(--ent); stroke-width: 3; }
+  .ent-in path.hd { fill: var(--ent); stroke: none; }
+  .ent-in text { font: 600 17px var(--mono); fill: var(--ent-dim); letter-spacing: .06em; text-transform: uppercase; }
+  .ent-out { position: absolute; left: 420px; top: ${ENT_ROW + 370}px; width: 280px; height: 90px; overflow: visible; pointer-events: none; }
+  .ent-out path { fill: none; stroke: var(--ent); stroke-width: 3; stroke-dasharray: 8 6; }
+  .ent-out path.hd { fill: var(--ent); stroke: none; stroke-dasharray: none; }
+  .ent-out text { font: 600 17px var(--mono); fill: var(--ent-dim); letter-spacing: .06em; text-transform: uppercase; }
+  .bh.ent-bh .bh-row li .ent-exp { position: absolute; left: 70px; top: 13px; padding: 3px 6px; border: 1.5px solid var(--ent-dim); border-radius: 6px;
+    font: 700 12px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--ent-dim); }
+  .bh.ent-bh .bh-row { top: ${ENT_ROW}px; bottom: auto; left: 0; right: 0; height: 368px; display: block; }
+  .bh.ent-bh .bh-row li { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); box-sizing: border-box; padding: 14px 18px; border-top-color: var(--ent); }
+  .bh.ent-bh .bh-row li.ent-big { padding: 20px 22px; }
+  .bh.ent-bh .bh-row .bh-n { font-size: 18px; }
+  .bh.ent-bh .bh-row .bh-t { font-size: 23px; -webkit-line-clamp: 2; }
+  .bh.ent-bh .bh-row li.ent-big .bh-t { font-size: 26px; -webkit-line-clamp: 3; }
+  .active.ent-bh .ent-wall rect { animation: entDraw 1s cubic-bezier(.4,0,.2,1) both .3s; }
+  .active.ent-bh .ent-tag { animation: entFade .5s ease both 1s; }
+  .active.ent-bh .ent-zone { animation: entLit .7s ease both var(--zd); }
+  .active.ent-bh .ent-zone b, .active.ent-bh .ent-zone i { animation: entFade .5s ease both var(--zd); }
+  .active.ent-bh .bh-row li { animation: entFade .6s ease both calc(var(--zd) + var(--k) * 120ms); }
+  .active.ent-bh .ent-agent { animation: entFade .6s ease both calc(var(--zd) + 240ms); }
+  .active.ent-bh .ent-in, .active.ent-bh .ent-out { animation: entFade .6s ease both 2.9s; }
+  @keyframes entDraw { from { stroke-dasharray: 1 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1 0; stroke-dashoffset: 0; } }
+  @keyframes entFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes entLit { from { opacity: .25; border-color: transparent; background: transparent; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .ent-bh *, .ent-bh *::before { animation-delay: 0s !important; } }
+  `;
+  const decorateHeaders = () => {
+    const deck = window.CracktroDeck.deck?.();
+    if (!deck?.slides) return;
+    const all = deck.slides;
+    const ownWords = k => [...k.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").replace(/\s+/g, " ").trim();
+    for (const hd of all.filter(s => s.header))
+      for (const li of hd.el.querySelectorAll(".bh-row li[data-go]")) {
+        const s = all[+li.dataset.go],
+          t = li.querySelector(".bh-t"),
+          k = s?.el.querySelector(".kicker");
+        if (!t || !k || t.textContent.trim() !== k.textContent.trim()) continue;
+        const own = ownWords(k),
+          tagged = /^(illustrative|simulated|synthetic)\b/i.test(own);
+        if (own === t.textContent.trim() && !tagged) continue;
+        const name = own && !tagged ? own : TILE_NAMES[s.id] || (s.el.querySelector("h2")?.textContent || own).replace(/\s+/g, " ").trim();
+        t.textContent = name;
+        li.title = li.title.replace(/^.*?( \(type \d+, Enter\))$/, `${name}$1`);
+      }
+    const ent = all.find(s => s.header && s.group === "enterprise");
+    if (!ent) return;
+    document.head.append(Object.assign(document.createElement("style"), { textContent: ENT_CSS }));
+    const el = ent.el;
+    el.classList.add("ent-bh");
+    const zoneOf = {};
+    ENT_ZONES.forEach((z, zi) => z.ids.forEach((id, k) => (zoneOf[id] = [zi, k])));
+    const delay = zi => `${1.3 + zi * 0.45}s`;
+    for (const li of el.querySelectorAll(".bh-row li[data-go]")) {
+      const id = all[+li.dataset.go]?.id,
+        box = ENT_TILES[id],
+        zk = zoneOf[id];
+      if (!box || !zk) continue;
+      const [x, y, w, hh] = box;
+      Object.entries({ "--x": `${x}px`, "--y": `${y}px`, "--w": `${w}px`, "--h": `${hh}px`, "--zd": delay(zk[0]), "--k": zk[1] }).forEach(([p, v]) => li.style.setProperty(p, v));
+      li.dataset.zone = ENT_ZONES[zk[0]].id;
+      li.classList.toggle("ent-big", hh > 150);
+      if (ENT_EXPERIMENTAL.has(id) && !li.querySelector(".ent-exp")) li.append(h("span", { class: "ent-exp" }, "Experimental"));
+    }
+    const W0 = 1696,
+      H0 = 528;
+    const wall = svgElement("svg", { class: "ent-wall", viewBox: `0 0 ${W0} ${H0}`, "aria-hidden": "true" }, [svgElement("rect", { x: 1.5, y: 1.5, width: W0 - 3, height: H0 - 3, rx: 28, pathLength: 1 })]);
+    const zones = ENT_ZONES.map((z, zi) =>
+      h("div", { class: "ent-zone", "data-zone": z.id, "aria-hidden": "true", style: `left:${z.x}px;width:${z.w}px;--zd:${delay(zi)}` }, h("b", {}, z.name), h("i", {}, z.verb), zi < ENT_ZONES.length - 1 ? h("u", {}, "›") : null)
+    );
+    const agent = h(
+      "div",
+      { class: "ent-agent", style: `--zd:${delay(1)}`, "aria-hidden": "true" },
+      deckAw.iconSvg("copilot"),
+      h("span", {}, "The agent job", h("small", {}, "on your runner, behind the firewall"))
+    );
+    const inbound = svgElement("svg", { class: "ent-in", viewBox: "0 0 260 84", "aria-hidden": "true" }, [
+      svgElement("path", { d: "M260 84 V12" }),
+      svgElement("path", { class: "hd", d: "M248 16 L260 0 L272 16 Z" }),
+      svgElement("text", { x: 244, y: 74, "text-anchor": "end" }, "outside events"),
+    ]);
+    const outbound = svgElement("svg", { class: "ent-out", viewBox: "0 0 280 90", "aria-hidden": "true" }, [
+      svgElement("path", { d: "M266 0 V74" }),
+      svgElement("path", { class: "hd", d: "M254 72 L266 88 L278 72 Z" }),
+      svgElement("text", { x: 250, y: 56, "text-anchor": "end" }, "model API · allowlist"),
+    ]);
+    const tag = h("div", { class: "ent-tag", "aria-hidden": "true" }, "Your perimeter");
+    el.querySelector(".bh-row").before(wall, ...zones, agent, inbound, outbound, tag);
+  };
+  queueMicrotask(decorateHeaders);
   // Header-less rows of a single slide.
   const SOLO = { intro: "Title", mindset: "Factory mindset", trust: "Trust the process", adventure: "Choose your own workflow", finale: "Finale" };
   // Bands that are not shipped product: every slide (header included) carries a corner badge.

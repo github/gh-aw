@@ -3740,17 +3740,28 @@ fix: Milestone timeline (data-stories §8): grey all-author line → accent the 
 
 #### Summary
 
-Band header (Enterprise): any agent, any provider, any scale.
+Band header (Enterprise): agents run inside your controls (your rules, your runners, your identities, your traces), asking whether an agent can do real work while only allowlisted traffic crosses your perimeter; a perimeter map groups the band's slides into those four zones, shows model API calls leaving only through the firewall allowlist and outside events entering only through the webhook gateway, and tags the experimental pieces (OIDC token broker, connectors, webhook gateway).
 
 #### Keywords
 
-enterprise, scale, organization, governance, admins
+enterprise, perimeter, firewall allowlist, governance, Actions policies, self-hosted runners, identities, GitHub App, OIDC, connectors, webhook gateway, traces, OpenTelemetry, SBOM, admins, platform teams
 
 #### Captions
 
-- Up next, the Enterprise section.
-- This one is about running agentic workflows with any agent, any provider, at any scale.
-- Admins, this section is for you.
+- So value only counts where every gate passes. For admins, the enterprise itself is the next gate: can an agent work here without leaving our controls?
+- It can. Your rules govern the run, your runners execute it, your identities scope it, and your collector keeps its traces. Only allowlisted traffic, like calls to the model API, gets out.
+- And when an outside service, like Jira, wants to start a run?
+- It comes in through a verified gateway, still treated as untrusted input. That gateway is experimental, like the token broker and connectors, and every step still leaves a trace you own.
+- So where does it start?
+- With the most boring part: a workflow compiles to plain Actions YAML. That's infrastructure as code.
+
+#### Visualization
+
+slide-type: header
+narrative-pattern: journey
+techniques: custom:boundary-map
+composition: single
+animation: progressive-reveal
 
 #### Rank
 
