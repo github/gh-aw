@@ -1,21 +1,21 @@
 ---
 title: gh-aw OpenTelemetry Observability Specification
 description: Formal W3C-style specification for observability contract for GitHub Agentic Workflows using OpenTelemetry traces, metrics, logs, and OTLP export.
-version: 0.11.0
+version: 0.12.0
 status: Working Draft
 date: 2026-06-18
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 editors:
   - GitHub gh-aw Team
 ---
 
 # gh-aw OpenTelemetry Observability Specification
 
-**Version**: 0.11.0
+**Version**: 0.12.0
 **Status**: Working Draft  
-**Publication Date**: December 10, 2026
+**Publication Date**: December 14, 2026
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/otel-observability-spec.md  
-**Previous Version**: 0.10.0
+**Previous Version**: 0.11.0
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -421,38 +421,35 @@ At job completion, instrumentation MUST follow the ordered finalization sequence
 
 `OTEL_SEMCONV_STABILITY_OPT_IN` is a comma-separated list. Entries MUST be compared after trimming whitespace.
 
-When the list contains `gen_ai_v1`, the runtime MUST emit the current GenAI names and meanings
-defined in §9.5, §10.3 and §11.2, and MUST NOT emit the names those sections mark "compatibility only". This mode
-follows OpenTelemetry semantic-conventions-genai, which has no stable release; its output can change when those
-conventions change.
+**GenAI mode** is the default. When the list does not contain `gen_ai_compat`, the runtime MUST emit the current
+GenAI names and meanings defined in §9.5, §10.3 and §11.2, and MUST NOT emit the names those sections mark
+"compatibility only". This mode follows OpenTelemetry semantic-conventions-genai, which is still experimental; its
+output can change when those conventions change. In this specification, "with the §6.7 opt-in" means GenAI mode.
 
-When the list does not contain `gen_ai_v1`, the runtime MUST emit both the compatibility names and
-the additive standard names. Attributes and metrics marked "additive" MUST be emitted in both modes.
+**Compatibility mode** is selected when the list contains `gen_ai_compat`. The runtime MUST then emit both the
+compatibility names and the additive standard names, exactly as the default export did before version 0.12.0. In this
+specification, "without the §6.7 opt-in" means compatibility mode. `gen_ai_compat` takes precedence over any other
+GenAI value in the list. Attributes and metrics marked "additive" MUST be emitted in both modes.
 
-The opt-in MUST NOT remove, rename or change the value of any gh-aw-defined `gh-aw.*` attribute or `gh_aw.*`
-metric.
+`gen_ai_v1` and OpenTelemetry's `gen_ai_latest_experimental` MUST be accepted and select GenAI mode; they are no
+longer required. Other values in the list MUST be ignored by gh-aw.
 
-Other values in the list MUST be ignored by gh-aw.
+Neither mode may remove, rename or change the value of any gh-aw-defined `gh-aw.*` attribute or `gh_aw.*` metric.
 
-`gen_ai_v1` names gh-aw's opt-in contract, not an upstream stable GenAI release. The upstream conventions remain
-experimental at the revisions identified in §18.1.
+Making GenAI mode the default is a breaking change introduced in version 0.12.0. It supersedes the version 0.8.0
+schedule, which kept compatibility mode as the default for three minor releases and six months; see
+`docs/adr/` "Default to GenAI semantic conventions". Compatibility-only names remain supported through
+`gen_ai_compat` and are not removed by this version.
 
-Compatibility-only names remain supported and are not deprecated by gh-aw in this version, even where they are
-deprecated or removed by OpenTelemetry; each name's upstream status and replacement are identified in its section.
-They MUST stay emitted by default for at least three minor releases and six months after the release that adds this
-section. Only after that may a later spec version deprecate them; making the opt-in behaviour the default, which
-stops them, is a breaking change in a release after the deprecation and after semantic-conventions-genai publishes a
-release.
-
-Without `gen_ai_v1`, the default export MUST be a superset of the export before this section was
-added: every span (name, kind, parent, status), attribute, resource attribute, metric and data point keeps its value;
-only clock-dependent values may differ (T-OT-020).
+In compatibility mode, the export MUST be a superset of the export before §6.7 was added: every span (name, kind,
+parent, status), attribute, resource attribute, metric and data point keeps its value; only clock-dependent values
+may differ (T-OT-020).
 
 #### 6.7.1 Deprecated and Superseded GenAI Notation (Informative)
 
 **Migration status:** "Deprecated upstream" and "removed upstream" describe OpenTelemetry's conventions, not removal
-from gh-aw. The legacy names and span shape below remain supported and emitted by default under §6.7. New
-dashboards and integrations should use the current notation. No gh-aw removal date is set by this version.
+from gh-aw. The legacy names and span shape below remain supported in compatibility mode (§6.7). New dashboards and
+integrations should use the current notation, which is now the default. No gh-aw removal date is set by this version.
 
 | Legacy notation | Status | Current notation and migration |
 |---|---|---|
@@ -464,11 +461,11 @@ dashboards and integrations should use the current notation. No gh-aw removal da
 | `gen_ai.client.token.usage` and its `gen_ai.token.type` dimension | Removed upstream; compatibility only | Replace each token-type series with its dedicated counter: `input` → `gen_ai.client.inference.usage.input_tokens`, `output` → `gen_ai.client.inference.usage.output_tokens`, `input_cache_read` → `gen_ai.client.inference.usage.cache_read.input_tokens`, `input_cache_write` → `gen_ai.client.inference.usage.cache_write.input_tokens` (§11.2). The new counters do not need `gen_ai.token.type`. |
 | `gen_ai.usage.input_tokens` | Retained name; changed meaning with the opt-in | Opt-in input includes cache-read and cache-write tokens exactly once; compatibility input keeps the source's shipped meaning. Update token and cost calculations rather than adding cache counts to opt-in input again (§10.3). |
 
-Migrate readers to the additive current names before enabling
-`OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_v1` on producers. During a mixed-mode rollout, select one
+Migrate readers to the current names before upgrading producers to a gh-aw release that defaults to GenAI mode, or
+set `OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_compat` on producers until readers are ready. During a mixed-mode rollout, select one
 alias or metric family per record rather than summing compatibility and current output. Input-token calculations
 and agent-span hierarchy need mode-aware handling because their meanings change, not just their names. Preserve
-historical queries for retained legacy data; enabling the opt-in does not rewrite previous exports. Other entries
+historical queries for retained legacy data; changing modes does not rewrite previous exports. Other entries
 in the comma-separated opt-in list can remain unchanged.
 
 ---
@@ -1308,8 +1305,8 @@ Level 1 and Level 2 compatibility validation MUST cover the following behaviors:
 | Endpoint fan-out | Multiple endpoints are preserved in declaration order, first endpoint compatibility is retained, and one endpoint failure does not suppress attempts to other endpoints. |
 | Local mirror | `/tmp/gh-aw/otel.jsonl` remains raw OTLP/HTTP JSON lines with `resourceSpans`; it is not replaced by an envelope-only format. |
 | Built-in spans | Setup, conclusion, and built-in agent spans preserve shipped names and stable `gh-aw.*`, `github.*`, and GenAI attributes. |
-| GenAI compatibility | Without the §6.7 opt-in, built-in gh-aw spans continue to emit `gen_ai.system`, `gen_ai.usage.total_tokens`, `gen_ai.usage.cache_creation.input_tokens` and `gen_ai.workflow.name`, and the built-in agent span keeps its shipped name, kind and parent. They also emit the additive standard names. |
-| GenAI opt-in | With `OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_v1`, compatibility-only names are absent and the agent span follows §9.5. |
+| GenAI compatibility | With `OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_compat`, built-in gh-aw spans continue to emit `gen_ai.system`, `gen_ai.usage.total_tokens`, `gen_ai.usage.cache_creation.input_tokens` and `gen_ai.workflow.name`, and the built-in agent span keeps its shipped name, kind and parent. They also emit the additive standard names. |
+| GenAI default | Without `gen_ai_compat` (unset, `gen_ai_v1`, `gen_ai_latest_experimental` or other values), compatibility-only names are absent and the agent span follows §9.5. |
 | Privacy defaults | Raw prompts, model responses, system instructions, source content, tool arguments, and tool results are not captured by default. |
 | Non-fatal export | Telemetry export and mirror failures do not replace the workflow's functional result after valid setup. |
 
@@ -1374,11 +1371,11 @@ attribute-level checks mapped directly to Section 10 requirements:
 | **T-OT-013** | Proposed stricter §15.2 identifier redaction | If the contract changes to redact authorized §15.4 identifiers, those values are absent from remote payloads, mirrors, artifacts, and diagnostics; metric-dimension restrictions remain | Proposed only; current payload tests expect authorized actor identifiers, and mirror redaction is not guaranteed. Add payload and mirror tests before adopting this requirement |
 | **T-OT-014** | §9.5 agent identity | The built-in agent span has `gen_ai.agent.name` = workflow name and, on failure, `error.type` ∈ {`timeout`,`cancelled`,`agent_failed`} | `send_otlp_span.test.cjs` |
 | **T-OT-015** | §11.2 standard GenAI metrics | `gen_ai.client.inference.usage.*` carry the required attributes, input includes cache tokens, zero values are not recorded, and `gen_ai.invoke_agent.duration` uses the §11.2 buckets | `otlp_metrics.test.cjs` |
-| **T-OT-016** | §6.7 opt-in | With `gen_ai_v1`, the agent span is `invoke_agent <name>`, `INTERNAL`, a sibling of the conclusion span; compatibility-only names and metrics are absent; scope `schemaUrl` is set | `send_otlp_span.test.cjs`, `otlp_metrics.test.cjs` |
+| **T-OT-016** | §6.7 GenAI mode | By default (unset) and with `gen_ai_v1` or `gen_ai_latest_experimental`, the agent span is `invoke_agent <name>`, `INTERNAL`, a sibling of the conclusion span; compatibility-only names and metrics are absent; scope `schemaUrl` is set | `send_otlp_span.test.cjs`, `otlp_metrics.test.cjs` |
 | **T-OT-017** | §8.1 standard resource attributes | `cicd.*`, `vcs.*` and `deployment.environment.name` are present and do not override `OTEL_RESOURCE_ATTRIBUTES`; §8.3 drops them from metrics | `send_otlp_span.test.cjs`, `otlp_metrics.test.cjs` |
 | **T-OT-018** | §6.7, §9.5, §10.5, §11.2 conformance | Built-in telemetry exported over OTLP to Weaver live-check with semantic-conventions-genai at the §18.1 commit has no undeclared violations with the opt-in; without it, every finding is declared with a reason | `actions/setup/js/fixtures/genai/`, `scripts/genai_registry.test.py` (CI) |
 | **T-OT-019** | §11.2 wire format | Opt-in GenAI spans and metrics (kind, scope `schemaUrl`, monotonic sums, 20-bound histogram) encode byte-for-byte like the reference SDK protocol types | `scripts/test_otlp_protobuf.mjs` |
-| **T-OT-020** | §6.7 backward compatibility | Without `gen_ai_v1` (unset or another value), a success and a failure agent job export every fact of a golden export captured before §6.7; with it, every `gh-aw.*` and `github.*` attribute is kept | `send_otlp_span_legacy_contract.test.cjs` |
+| **T-OT-020** | §6.7 backward compatibility | With `gen_ai_compat` (alone or with other values, including `gen_ai_v1`), a success and a failure agent job export every fact of a golden export captured before §6.7; in the default GenAI mode, every `gh-aw.*` and `github.*` attribute is kept | `send_otlp_span_legacy_contract.test.cjs` |
 | **T-OT-021** | §10.3.1 model-routing observation attributes | For a valid collector/conclusion `routing.observation`, `gh-aw.conclusion.conclusion` contains `gh-aw.model_routing.observation.outcome` with value `success`, `failure`, or `skip`; `skip` also contains the permitted `gh-aw.model_routing.observation.skip_reason`, while `success` and `failure` do not. Missing, unreadable, malformed, untrusted, invalid, or non-conclusion evidence omits both attributes; no skip is synthesized and no metrics are added. Multiple collector/conclusion candidate records evaluate the last collector/conclusion event and fail closed if it is invalid. | Runtime OTLP contract tests covering provenance, malformed records, invalid verdicts, non-conclusion spans, absent files, and last-collector-event fail-closed behavior |
 | **T-OT-022** | §10.3.2 model-selection provenance and adaptive routing attributes | On the agent job's `gh-aw.agent.conclusion` span, valid protected AWF and trusted prepare-output evidence emits only the applicable bounded attributes. `selection_source` is `router` or `fallback`; `fallback_reason` is present only for `fallback` and matches the identifier bound; adaptive routing values use only their declared vocabularies; `selection_differs` is boolean and appears only when comparison evidence is valid. Missing, malformed, invalid, untrusted, unbound, or writable-path evidence omits the affected attributes. No other span, metric, metric dimension, log, or event receives these attributes. | `send_otlp_span` and model-attribution regression tests covering valid values, invalid vocabularies, protected-path enforcement, missing/untrusted evidence, run/attempt binding, conclusion-only emission, and absence from metrics and other spans |
 
@@ -1454,6 +1451,7 @@ which has no release tag, and semantic-conventions v1.45.0.
 
 ### Unreleased
 
+- **Breaking**: GenAI mode is the default (§6.7). Built-in agent spans are `invoke_agent <gen_ai.agent.name>` (`INTERNAL`, sibling of the conclusion span), `gen_ai.usage.input_tokens` includes cache tokens, scope `schemaUrl` is set, and compatibility-only names and metrics are no longer emitted unless `OTEL_SEMCONV_STABILITY_OPT_IN` contains `gen_ai_compat`. `gen_ai_v1` and `gen_ai_latest_experimental` remain accepted. Supersedes the version 0.8.0 default-change schedule.
 - **Changed**: Renamed routing-learning attributes to adaptive routing attributes and removed the redundant mode attribute and observe values (§10.3.2).
 - **Added**: Model-selection provenance and bounded routing attributes on the agent job conclusion span (§10.3.2), with protected AWF evidence, fail-closed omission, and no metric or cross-span projection.
 - **Added**: T-OT-022 conformance coverage for protected evidence, trusted prepare outputs, conclusion-only emission, invalid-value omission, and exclusion from metrics and other spans.

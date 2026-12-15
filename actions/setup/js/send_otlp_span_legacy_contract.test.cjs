@@ -277,12 +277,12 @@ describe("T-OT-020 default GenAI compatibility golden", () => {
   });
 
   it.each([
-    { conclusion: "success", optIn: undefined },
-    { conclusion: "failure", optIn: undefined },
-    { conclusion: "success", optIn: "not_genai" },
-    { conclusion: "failure", optIn: "not_genai" },
+    { conclusion: "success", optIn: "gen_ai_compat" },
+    { conclusion: "failure", optIn: "gen_ai_compat" },
+    { conclusion: "success", optIn: "http, gen_ai_compat" },
+    { conclusion: "failure", optIn: "gen_ai_v1, gen_ai_compat" },
   ])("retains every pre-change fact for $conclusion with opt-in $optIn", async ({ conclusion, optIn }) => {
-    if (optIn) process.env.OTEL_SEMCONV_STABILITY_OPT_IN = optIn;
+    process.env.OTEL_SEMCONV_STABILITY_OPT_IN = optIn;
     process.env.GH_AW_AGENT_CONCLUSION = conclusion;
     const setup = await sendJobSetupSpan({ traceId: "0123456789abcdef0123456789abcdef", startMs: BASE_MS });
     process.env.GITHUB_AW_OTEL_TRACE_ID = setup.traceId;
@@ -295,8 +295,9 @@ describe("T-OT-020 default GenAI compatibility golden", () => {
     expect(digest).toBe(golden[conclusion].sha256);
   });
 
-  it.each(["success", "failure"])("preserves GitHub and gh-aw facts with the latest opt-in on %s", async conclusion => {
+  it.each(["success", "failure"])("preserves GitHub and gh-aw facts in the default GenAI mode on %s", async conclusion => {
     process.env.GH_AW_AGENT_CONCLUSION = conclusion;
+    process.env.OTEL_SEMCONV_STABILITY_OPT_IN = "gen_ai_compat";
     const capture = async () => {
       const setup = await sendJobSetupSpan({ traceId: "0123456789abcdef0123456789abcdef", startMs: BASE_MS });
       process.env.GITHUB_AW_OTEL_TRACE_ID = setup.traceId;
@@ -308,7 +309,7 @@ describe("T-OT-020 default GenAI compatibility golden", () => {
     const compatibleFacts = await capture();
     tracePayloads = [];
     metricPayloads = [];
-    process.env.OTEL_SEMCONV_STABILITY_OPT_IN = "gen_ai_v1";
+    delete process.env.OTEL_SEMCONV_STABILITY_OPT_IN;
 
     expect(await capture()).toEqual(compatibleFacts);
   });
