@@ -116,7 +116,6 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 			compiler := NewCompiler()
 			for path, build := range map[string]func(*WorkflowData) []string{
 				"external": compiler.buildExternalDetectorExecutionStep,
-				"inline":   compiler.buildDetectionEngineExecutionStep,
 			} {
 				t.Run(path, func(t *testing.T) {
 					steps := strings.Join(build(data), "")
@@ -883,7 +882,6 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 			compiler := NewCompiler()
 			for name, build := range map[string]func(*WorkflowData) []string{
 				"external": compiler.buildExternalDetectorExecutionStep,
-				"inline":   compiler.buildDetectionEngineExecutionStep,
 			} {
 				t.Run(name, func(t *testing.T) {
 					steps := strings.Join(build(data), "")
@@ -920,7 +918,7 @@ func compileDefaultRoutingFiles(t *testing.T, files map[string]string) defaultRo
 	compiler := NewCompiler()
 	var compileErr error
 	stderr := testutil.CaptureStderr(t, func() { compileErr = compiler.CompileWorkflow(workflowPath) })
-	result := defaultRoutingCompilation{err: compileErr, stderr: stderr, warnings: compiler.GetWarningCount()}
+	result := defaultRoutingCompilation{err: compileErr, stderr: stderr, warnings: compiler.BatchReport().WarningCount}
 	if compileErr != nil {
 		return result
 	}
@@ -1023,7 +1021,7 @@ func TestCompileDefaultModelRouting_ExplicitModelUnchanged(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"top-level model":    {"main.md": base + "model: claude-sonnet-5.5\nengine: copilot\n---\nReport.\n"},
 		"engine.model":       {"main.md": base + "engine:\n  id: copilot\n  model: gpt-5.6-luna\n---\nReport.\n"},
-		"alias":              {"main.md": base + "engine:\n  id: copilot\n  model: small\n---\nReport.\n"},
+		"alias":              {"main.md": base + "engine:\n  id: copilot\n  model: mini\n---\nReport.\n"},
 		"parameterized auto": {"main.md": base + "model: auto?effort=high\nengine: copilot\n---\nReport.\n"},
 		"engine env model":   {"main.md": base + "engine:\n  id: copilot\n  env:\n    COPILOT_MODEL: gpt-5.6-luna\n---\nReport.\n"},
 		"imported model": {
@@ -1417,8 +1415,7 @@ func TestCompileDefaultModelRouting_NoticeOncePerCompiledWorkflow(t *testing.T) 
 	workflowPath := filepath.Join(dir, "main.md")
 	require.NoError(t, os.WriteFile(workflowPath, []byte("---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\n---\nReport.\n"), 0o600))
 
-	compiler := NewCompiler()
-	compiler.SetNoEmit(true)
+	compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 	var data *WorkflowData
 	parseStderr := testutil.CaptureStderr(t, func() {
 		var err error
@@ -1430,16 +1427,14 @@ func TestCompileDefaultModelRouting_NoticeOncePerCompiledWorkflow(t *testing.T) 
 	compileStderr := testutil.CaptureStderr(t, func() { require.NoError(t, compiler.CompileWorkflow(workflowPath)) })
 	require.Equal(t, 1, strings.Count(parseStderr+compileStderr, defaultRoutingNoticeMarker))
 
-	batch := NewCompiler()
-	batch.SetNoEmit(true)
-	batch.SetBatchMode(true)
+	batch := NewFileCompiler(CompilerOptions{NoEmit: true, BatchMode: true})
 	batchStderr := testutil.CaptureStderr(t, func() {
 		_, err := batch.ParseWorkflowFile(workflowPath)
 		require.NoError(t, err)
 		require.NoError(t, batch.CompileWorkflow(workflowPath))
 	})
 	require.NotContains(t, batchStderr, defaultRoutingNoticeMarker)
-	require.Equal(t, 1, batch.DefaultModelRoutingWorkflowCount())
+	require.Equal(t, 1, batch.BatchReport().DefaultRoutingCount)
 }
 
 // TestCompileDefaultModelRouting_ReviewIneligibleUnchanged covers configurations

@@ -178,7 +178,6 @@ func TestDetectionReleaseChecksumPinOverrides(t *testing.T) {
 	assert.Equal(t, "1.0.100", config.Version)
 	assert.Equal(t, testAWFChecksumsPin, config.ChecksumsSHA256)
 	for _, steps := range [][]string{
-		NewCompiler().buildDetectionEngineExecutionStep(data),
 		NewCompiler().buildInstallDetectionEngineForExternalDetectorStep(data),
 	} {
 		content := strings.Join(steps, "")

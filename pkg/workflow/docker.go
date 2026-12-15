@@ -22,7 +22,7 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 }
 
 func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) []string {
-	return collectRunDockerImages(tools, workflowData.engineSettings(), workflowData, actionMode, pins)
+	return collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
 }
 
 func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inventory *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
@@ -206,7 +206,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 		authoritativePins = append(authoritativePins, GHAWManifestContainer{Image: image})
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
-	if workflowData != nil && (workflowData.Slices.LSP.MCPEnabled() || workflowData.Slices.LSP.StructuralDiffs) {
+	if tools := workflowData.effectiveTools(); tools.LSP.MCPEnabled() || tools.LSP.StructuralDiffs {
 		pinned := inventory.isolatedLSPImage()
 		pinnedImages = mergeDockerImages(pinnedImages, []string{pinned})
 		image, _, _ := strings.Cut(pinned, "@")

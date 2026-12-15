@@ -662,8 +662,8 @@ func TestBatchCompileAndCentralSlashCommandSharePinsAndWarnings(t *testing.T) {
 
 	compiler := NewCompiler(WithVersion("v1.2.3"))
 	compiler.gitRoot = tmpDir
-	compiler.SetActionMode(ActionModeAction)
-	compiler.SetSkipValidation(true)
+	compiler.actionMode = ActionModeAction
+	compiler.skipValidation = true
 	cache := compiler.GetSharedActionCache()
 	require.True(t, cache.Set("github/gh-aw-actions/setup", "v1.2.3", setupSHA))
 	require.True(t, cache.Set("mirror/checkout", "v9", mirrorCheckoutSHA))

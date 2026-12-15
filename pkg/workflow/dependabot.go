@@ -124,7 +124,7 @@ func (c *Compiler) GenerateDependabotManifests(ctx context.Context, workflowData
 // handleManifestGenerationError reports a manifest generation failure, returning an error in
 // strict mode or recording a warning and returning nil otherwise.
 func (c *Compiler) handleManifestGenerationError(manifestName string, err error) error {
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		return fmt.Errorf("failed to generate %s: %w", manifestName, err)
 	}
 	c.IncrementWarningCount()

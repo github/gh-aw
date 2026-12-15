@@ -23,7 +23,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -127,7 +126,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 						} else {
 							sanitized, wasSanitized := sanitizeCopilotShellCommand(cmdStr)
 							if wasSanitized {
-								fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+								workflowData.emitDiagnostic(console.FormatWarningMessage(
 									fmt.Sprintf("bash tool %q contains single quotes that crash Copilot CLI; "+
 										"truncated to safe prefix %q for shell() prefix-matching. "+
 										"Use %q in your workflow to silence this warning.",
@@ -172,7 +171,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 		args = append(args, "--allow-tool", constants.MCPScriptsMCPServerID.String())
 	}
 
-	if workflowData.Slices.LSP.MCPEnabled() {
+	if workflowData.effectiveTools().LSP.MCPEnabled() {
 		for _, tool := range lspMCPTools(workflowData) {
 			args = append(args, "--allow-tool", fmt.Sprintf("%s(%s)", lspMCPServerName, tool))
 		}

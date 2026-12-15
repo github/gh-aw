@@ -171,8 +171,7 @@ Both env: and with: secrets in a uses: action step should compile.
 				t.Fatal(err)
 			}
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			err := compiler.CompileWorkflow(testFile)
 			if err != nil {
 				t.Errorf("Expected compilation to succeed with secrets in step env bindings, but got error: %v", err)
@@ -293,8 +292,7 @@ Should fail because run field contains a secret even though env is safe.
 				t.Fatal(err)
 			}
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(true)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			err := compiler.CompileWorkflow(testFile)
 
 			if err == nil {
@@ -335,8 +333,7 @@ Check that error suggests env bindings.
 		t.Fatal(err)
 	}
 
-	compiler := NewCompiler()
-	compiler.SetStrictMode(true)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 	err := compiler.CompileWorkflow(testFile)
 
 	if err == nil {

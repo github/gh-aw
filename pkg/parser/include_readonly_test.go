@@ -162,3 +162,34 @@ func TestWritableRemoteIncludeCacheRefreshesBranch(t *testing.T) {
 	require.Equal(t, 2, resolutions)
 	require.Equal(t, 1, downloads)
 }
+
+func TestRemoteIncludeLateDownloadPreservesPublishedFile(t *testing.T) {
+	originalFactory, originalDownload := createRESTClientForHostFunc, downloadFileViaGitFunc
+	t.Cleanup(func() {
+		createRESTClientForHostFunc, downloadFileViaGitFunc = originalFactory, originalDownload
+	})
+	createRESTClientForHostFunc = func(string) (*api.RESTClient, error) {
+		return nil, errors.New("unauthorized: authentication required")
+	}
+	root := t.TempDir()
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	content := []byte("shared instructions")
+	var published os.FileInfo
+	downloadFileViaGitFunc = func(context.Context, string, string, string, string, string) ([]byte, error) {
+		// A second worker publishes and a reader stats the file while this download is in flight.
+		path, err := NewImportCache(root).Set("owner", "repo", "shared.md", sha, content)
+		require.NoError(t, err)
+		published, err = os.Stat(path)
+		require.NoError(t, err)
+		return content, nil
+	}
+	cache := NewImportCache(root)
+	path, err := ResolveIncludePath("owner/repo/shared.md@"+sha, "", cache)
+	require.NoError(t, err)
+	current, err := os.Stat(path)
+	require.NoError(t, err)
+	require.True(t, os.SameFile(published, current))
+	got, err := cache.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, content, got)
+}

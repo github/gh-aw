@@ -82,8 +82,7 @@ This should succeed because top-level max-turns supports expressions.`,
 			}
 
 			// Create a compiler instance
-			compiler := NewCompiler()
-			compiler.SetSkipValidation(false)
+			compiler := NewFileCompiler(CompilerOptions{Validate: true})
 
 			// Try to compile the workflow
 			err := compiler.CompileWorkflow(testFile)

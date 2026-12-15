@@ -37,6 +37,7 @@ type workflowBuildContext struct {
 // ParseWorkflowFile parses a workflow markdown file and returns a WorkflowData structure.
 // This is the main orchestration function that coordinates all compilation phases.
 func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error) {
+	defer c.finishRun(c.engineCatalog)
 	c.resetForParse(markdownPath)
 
 	orchestratorWorkflowLog.Printf("Starting workflow file parsing: %s", markdownPath)
@@ -53,7 +54,7 @@ func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error)
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	c.attachSharedActionResolver(ctx.workflowData)
+	c.ensureSharedActionCacheAndResolver()
 	if err := c.validateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
@@ -172,6 +173,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
+	ctx.workflowData.engineCatalog = c.engineCatalog
 	ctx.workflowData.SourceDocument = ctx.document
 	return nil
 }
@@ -344,9 +346,10 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.processAndMergePostSteps(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := injectSandboxedRunAWFInstall(ctx.workflowData); err != nil {
+	if err := c.sandboxedSteps.injectSandboxedRunAWFInstall(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
+	ctx.workflowData.sandboxedAgentStepCount = c.sandboxedSteps.count
 	c.processAndMergeServices(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 	ctx.workflowData.KnownActionCredentialEnvVars = DetectKnownCredentialLeakingActionsFromWorkflowData(ctx.workflowData)
 	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.toolsResult.tools, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
@@ -386,6 +389,7 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	// compilation resolve the implicit model-routing default identically.
 	c.applyDefaultModelRouting(ctx)
 	c.applyAutoModelRouting(ctx)
+	c.applySizeAliasRouting(ctx.workflowData)
 	c.applyDynamicModelRouting(ctx)
 	if err := c.applyAdaptiveRouting(ctx); err != nil {
 		return err
@@ -397,13 +401,6 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 		return c.formatEngineSetupError(ctx, err)
 	}
 	return nil
-}
-
-func (c *Compiler) attachSharedActionResolver(workflowData *WorkflowData) {
-	_, _ = c.ensureSharedActionCacheAndResolver()
-	workflowData.ActionPinMappings = c.getActionPinMappings()
-	workflowData.ActionPinPrefixes = c.getActionPinPrefixes()
-	workflowData.ContainerPinMappings = c.getContainerPinMappings()
 }
 
 func hasExplicitConcurrencyGroup(frontmatter map[string]any) bool {

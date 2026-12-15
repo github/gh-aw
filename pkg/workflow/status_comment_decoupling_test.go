@@ -197,11 +197,11 @@ engine: copilot
 Check the triggering item.
 `), 0644))
 	compiler := NewCompiler()
-	require.NoError(t, compiler.CompileWorkflow(path))
+	require.NoError(t, compiler.compileWorkflow(path))
 	_, hasLiveStatus := compiler.jobManager.GetJob(commandFailureStatusJob)
 	require.True(t, hasLiveStatus, "failure-only works without explicit safe outputs")
-	compiler.SetDryRun(true)
-	require.NoError(t, compiler.CompileWorkflow(path))
+	compiler.dryRun = true
+	require.NoError(t, compiler.compileWorkflow(path))
 	_, hasDryRunStatus := compiler.jobManager.GetJob(commandFailureStatusJob)
 	assert.False(t, hasDryRunStatus, "dry run must not post a failure comment")
 }

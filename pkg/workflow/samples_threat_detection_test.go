@@ -28,8 +28,7 @@ func TestExtractSafeOutputsConfig_UseSamplesDisablesThreatDetection(t *testing.T
 	})
 
 	t.Run("use-samples disables threat-detection (default)", func(t *testing.T) {
-		c := NewCompiler()
-		c.SetUseSamples(true)
+		c := NewFileCompiler(CompilerOptions{UseSamples: true})
 		cfg := c.extractSafeOutputsConfig(frontmatter)
 		if cfg == nil {
 			t.Fatal("expected non-nil SafeOutputsConfig")
@@ -50,8 +49,7 @@ func TestExtractSafeOutputsConfig_UseSamplesDisablesThreatDetection(t *testing.T
 				},
 			},
 		}
-		c := NewCompiler()
-		c.SetUseSamples(true)
+		c := NewFileCompiler(CompilerOptions{UseSamples: true})
 		cfg := c.extractSafeOutputsConfig(fm)
 		if cfg == nil {
 			t.Fatal("expected non-nil SafeOutputsConfig")

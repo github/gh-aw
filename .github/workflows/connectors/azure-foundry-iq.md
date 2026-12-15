@@ -17,10 +17,20 @@ connectors:
           - https://search.azure.com/.default
         token:
           secret: "${{ github.aw.import-inputs.reader-secret }}"
+      federated-reader:
+        phase: agent
+        header: Authorization
+        scheme: bearer
+        scopes:
+          - https://search.azure.com/.default
+        azure-oidc:
+          azure-tenant-id: ${{ github.aw.import-inputs.azure-tenant-id }}
+          azure-client-id: ${{ github.aw.import-inputs.azure-client-id }}
+          azure-scope: https://search.azure.com/.default
     resources:
       queries: ${{ github.aw.import-inputs.queries }}
     mcp-servers:
-      knowledge-base:
+      knowledge-base: &knowledge-base
         url: "https://${{ github.aw.import-inputs.service }}.search.windows.net/knowledgebases/${{ github.aw.import-inputs.knowledge-base }}/mcp?api-version=2026-11-01-preview"
         credential: reader
         readOnly: true
@@ -39,6 +49,9 @@ connectors:
             resources:
               query_variants: queries
         maxResponseBytes: 262144
+      knowledge-base-federated:
+        <<: *knowledge-base
+        credential: federated-reader
 import-schema:
   service:
     type: string
@@ -59,6 +72,14 @@ import-schema:
     type: string
     default: FOUNDRY_IQ_SEARCH_ACCESS_TOKEN
     description: Actions secret containing a current Azure Search Entra access token without the Bearer prefix, acquired externally for https://search.azure.com/.default.
+  azure-tenant-id:
+    type: string
+    default: "${{ vars.FOUNDRY_IQ_TENANT_ID }}"
+    description: Entra tenant ID for knowledge-base-federated only.
+  azure-client-id:
+    type: string
+    default: "${{ vars.FOUNDRY_IQ_CLIENT_ID }}"
+    description: Client ID of the Entra application or user-assigned managed identity granted Search Index Data Reader, for knowledge-base-federated only.
 ---
 
 <!--
@@ -77,10 +98,24 @@ import-schema:
     is implemented by this declaration. The credential is agent-phase
     Authorization/bearer only. Scope metadata does not grant Azure permissions.
     The service's own knowledge-source/model access must already be configured.
-    GitHub Actions OIDC federation can authenticate a trusted Azure setup, but
-    the connector's github-oidc route returns a GitHub JWT, not an Entra token.
-    No Azure token exchange, GitHub App route, API-key fallback or second
-    source-authorization credential is configured. Stop on authorization denial.
+    Preferred Azure OIDC route: select knowledge-base-federated instead. Configure
+    the Entra application or user-assigned managed identity holding Search Index
+    Data Reader with a federated credential for GitHub's issuer, the exact
+    approved repository branch or environment subject, and audience
+    api://AzureADTokenExchange. Bind azure-tenant-id and azure-client-id to that
+    identity. The trusted read host exchanges the run's GitHub OIDC token for a
+    short-lived https://search.azure.com/.default token and never reads
+    reader-secret, so no stored token needs renewal. The compiled agent job then
+    requests id-token: write; the compiler excludes the OIDC request variables
+    from the AWF agent container, keeping them in the trusted host-side broker.
+    Select one server, not both; the compiler rejects selecting both. Adding the
+    federated credential changes the imported frontmatter hash, so consumers
+    must recompile and review their lock even when retaining knowledge-base.
+    The stored-token route's tool, endpoint and reader-secret wiring are
+    unchanged; existing locks are not guaranteed to pass the stale check.
+    No GitHub App route, API-key fallback or second source-authorization
+    credential is configured.
+    Neither route falls back on authorization denial; stop instead.
   </authentication>
   <endpoints>
     The service binding fixes the public-cloud search.windows.net origin.
@@ -94,12 +129,15 @@ import-schema:
     discovered destinations. queries is an exact string allowlist, empty by
     default, and grants no other question. reader-secret names the stored token,
     defaulting to FOUNDRY_IQ_SEARCH_ACCESS_TOKEN; its credential format is defined
-    in import-schema.
+    in import-schema. azure-tenant-id and azure-client-id default to the
+    FOUNDRY_IQ_TENANT_ID and FOUNDRY_IQ_CLIENT_ID variables and are identifiers,
+    not secrets; only knowledge-base-federated uses them.
     Never put token values in import bindings, source, prompts or logs.
     Use a reviewed local declaration or immutable owner/repo/path@ref import.
   </imports>
   <reads>
-    Select tools.azure-foundry-iq: {knowledge-base: [knowledge_base_retrieve]}.
+    Select tools.azure-foundry-iq: {knowledge-base: [knowledge_base_retrieve]}
+    or {knowledge-base-federated: [knowledge_base_retrieve]}.
     Native arguments are query_variants: an array of exactly one nonempty string,
     at most 150 Unicode code points, matching an exact queries grant before
     credentials or HTTP. The fixed URL scopes the knowledge base, not individual

@@ -35,7 +35,6 @@ mcp-servers:
 Use the MCP servers.
 `), 0600))
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			data, err := compiler.ParseWorkflowFile(file)
 			require.NoError(t, err)
 			output, _, _, err := compiler.generateYAML(data, file)

@@ -36,6 +36,82 @@ engine:
 ---
 `
 
+func TestCompilerInterleavedEngineCatalog(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeWorkflowFile(t, ".", "first.md", hostContractEngine)
+	writeWorkflowFile(t, ".", "second.md", strings.ReplaceAll(hostContractEngine, "Execute Harness Engine", "Execute Other Engine"))
+	const source = `---
+on: workflow_dispatch
+engine:
+  id: harness-engine
+  model: copilot/gpt-5
+imports: [first.md]
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", "a.md")
+	a, err := c.ParseWorkflowString(source, "a.md")
+	require.NoError(t, err)
+	_, err = c.ParseWorkflowString(strings.ReplaceAll(source, "first.md", "second.md"), "b.md")
+	require.NoError(t, err)
+	got, err := c.CompileToYAML(a, "a.md")
+	require.NoError(t, err)
+	want, err := compileContractHost(newHostContractCompiler(t, "string", "a.md"), "string", "a.md", source)
+	require.NoError(t, err)
+	require.Contains(t, want, "Execute Harness Engine")
+	require.Equal(t, want, got)
+}
+
+func TestCompilerFailedRunIsolation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+strict: false
+sandbox:
+  mcp:
+    version: "v0.5.19"
+steps:
+  - run: echo agent
+    network: {}
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo prepare
+        network: {}
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo check
+        network: {}
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", "valid.md")
+	data, err := c.ParseWorkflowString(source, "valid.md")
+	require.NoError(t, err)
+	// Fail after building jobs, then compile an already parsed workflow.
+	// Use a different release so the batch's once-per-release warning still fires for valid.md.
+	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
+	_, err = compileContractHost(c, "string", "bad.md", bad+strings.Repeat("x", MaxExpressionSize+1))
+	require.ErrorContains(t, err, "expression size validation failed")
+	before := len(c.BatchReport().Diagnostics)
+	got, err := c.CompileToYAML(data, "valid.md")
+	require.NoError(t, err)
+	fresh := newHostContractCompiler(t, "string", "valid.md")
+	parsed, err := fresh.ParseWorkflowString(source, "valid.md")
+	require.NoError(t, err)
+	start := len(fresh.BatchReport().Diagnostics)
+	want, err := fresh.CompileToYAML(parsed, "valid.md")
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+	require.Equal(t, fresh.BatchReport().Diagnostics[start:], c.BatchReport().Diagnostics[before:])
+	again, err := c.CompileToYAML(data, "valid.md")
+	require.NoError(t, err)
+	require.Equal(t, want, again, "custom job step numbering must restart after the parsed agent steps")
+}
+
 // Review intentional compiler changes before refreshing with:
 // go test ./pkg/workflow -run '^TestCompilerHostContract$' -update
 func TestCompilerHostContract(t *testing.T) {
@@ -100,6 +176,38 @@ safe-outputs:
 	golden.RequireEqual(t, baseline.String())
 }
 
+func TestCompilerHostDiagnosticSink(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+  copilot-requests: none
+---
+@include? missing.md
+Summarize changes.
+`
+	compile := func(c *Compiler) string {
+		return testutil.CaptureStderr(t, func() {
+			_, err := compileContractHost(c, "string", "example.md", source)
+			require.NoError(t, err)
+		})
+	}
+	cli := newHostContractCompiler(t, "string", "example.md")
+	want := compile(cli)
+	require.Contains(t, want, "Deprecated syntax")
+	require.Contains(t, want, "Could not validate engine.cooldown")
+
+	var sink strings.Builder
+	host := newHostContractCompiler(t, "string", "example.md", WithDiagnosticSink(&sink))
+	require.Empty(t, compile(host))
+	require.Equal(t, want, sink.String())
+	wantReport, gotReport := cli.BatchReport(), host.BatchReport()
+	require.Equal(t, wantReport.WarningCount, gotReport.WarningCount)
+	require.Equal(t, wantReport.Diagnostics, gotReport.Diagnostics)
+}
+
 func TestCompilerHostInvalidOutput(t *testing.T) {
 	body := strings.Repeat("x", MaxExpressionSize+1)
 	source := "---\non: workflow_dispatch\nengine: copilot\nstrict: false\ninlined-imports: true\n---\n# Oversized\n\n" + body + "\n"
@@ -158,7 +266,7 @@ func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, sour
 		output, err = compileContractHost(c, host, path, source)
 	})
 	fmt.Fprintf(baseline, "stderr: %q\n", filepath.ToSlash(stderr))
-	for _, d := range c.GetDiagnostics() {
+	for _, d := range c.BatchReport().Diagnostics {
 		fmt.Fprintf(baseline, "diagnostic: %s %s %q\n", filepath.ToSlash(d.Path), d.Level, d.Message)
 	}
 	if name == "invalid" {
@@ -186,19 +294,19 @@ func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, sour
 	require.Equal(t, want, hostContractTree(t))
 }
 
-func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
+func newHostContractCompiler(t *testing.T, host, path string, options ...CompilerOption) *Compiler {
 	var c *Compiler
 	if host == "verification" {
 		c = NewAuthorizationVerificationCompiler(".")
 	} else {
-		c = NewCompiler(WithWorkflowIdentifier(filepath.ToSlash(path)))
-		c.SetNoEmit(host == "no-emit")
+		c = NewCompiler(append(options, WithWorkflowIdentifier(filepath.ToSlash(path)))...)
+		c.noEmit = host == "no-emit"
 		c.gitRoot = "."
 		c.GetSharedActionResolver().offline = true
 		c.getSharedImportCache().SetLocalOnlyRoot(".")
-		c.SetPriorManifests(map[string]*GHAWManifest{
+		c.priorManifests = map[string]*GHAWManifest{
 			stringutil.MarkdownToLockFile(path): {Version: currentGHAWManifestVersion},
-		})
+		}
 	}
 	c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 	c.engineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}

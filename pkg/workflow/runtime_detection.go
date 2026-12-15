@@ -30,20 +30,14 @@ func (c *Compiler) detectRuntimeRequirementsCached(workflowData *WorkflowData) [
 	if workflowData == nil {
 		return nil
 	}
-	if c == nil {
+	if c == nil || !c.compileState.active {
 		return DetectRuntimeRequirements(workflowData)
 	}
-	if c.compileState.runtimeRequirementsData == workflowData {
-		return cloneRuntimeRequirements(c.compileState.runtimeRequirements)
+	if !c.compileState.runtimeRequirementsReady {
+		c.compileState.runtimeRequirements = DetectRuntimeRequirements(workflowData)
+		c.compileState.runtimeRequirementsReady = true
 	}
-	requirements := DetectRuntimeRequirements(workflowData)
-	if c.compileState.runtimeRequirementsData == nil {
-		c.compileState.runtimeRequirements = requirements
-		c.compileState.runtimeRequirementsData = workflowData
-		return cloneRuntimeRequirements(requirements)
-	}
-	// Preserve the rendered compile's cached requirements when validation inspects a distinct WorkflowData (e.g. dry-run).
-	return requirements
+	return cloneRuntimeRequirements(c.compileState.runtimeRequirements)
 }
 
 // DetectRuntimeRequirements analyzes workflow data to detect required runtimes
@@ -104,12 +98,13 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 	// "node" for npm-based servers). Feeding these through the runtime manager ensures
 	// the runtime is set up via a properly SHA-pinned setup action rather than
 	// relying on whatever version happens to be pre-installed on the runner.
-	detectFromLSPServers(workflowData.Slices.LSP.AgentServers, requirements)
-	if workflowData.Slices.LSP.MCPEnabled() {
+	settings := &workflowData.effectiveTools().LSP
+	detectFromLSPServers(settings.AgentServers, requirements)
+	if settings.MCPEnabled() {
 		if nodeRuntime := findRuntimeByID("node"); nodeRuntime != nil {
 			updateRequiredRuntime(nodeRuntime, string(constants.DefaultNodeVersion), requirements)
 		}
-		for _, name := range workflowData.Slices.LSP.MCPBackends {
+		for _, name := range settings.MCPBackends {
 			backend := lspMCPBackends[name]
 			if backend.RuntimeID == "" {
 				continue

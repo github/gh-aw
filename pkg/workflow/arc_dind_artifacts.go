@@ -10,6 +10,32 @@ import (
 
 var arcDindLog = logger.New("workflow:arc_dind_artifacts")
 
+// Keep unredacted files outside the consolidated gh-aw artifact tree.
+const arcDindSafeOutputsExchangeDir = "${RUNNER_TEMP}/gh-aw-safeoutputs-exchange"
+
+func usesArcDindSafeOutputsExchange(data *WorkflowData) bool {
+	return data != nil && data.SafeOutputs != nil && isArcDindTopology(data)
+}
+
+// Copy PR transports and logs back before redaction and ingestion.
+func writeArcDindSafeOutputsHandoff(yaml *strings.Builder) {
+	yaml.WriteString("      - name: Collect safe-output patches and bundles for ARC/DinD\n")
+	yaml.WriteString("        if: always()\n")
+	yaml.WriteString("        shell: bash\n")
+	yaml.WriteString("        run: |\n")
+	yaml.WriteString("          shopt -s nullglob\n")
+	writeArcDindArtifactLine(yaml, "          exchange=%q\n", arcDindSafeOutputsExchangeDir)
+	yaml.WriteString("          status=0\n")
+	yaml.WriteString("          for artifact in \"$exchange\"/aw-?*.{patch,bundle} \"$exchange\"/claims/*/aw-?*.{patch,bundle}; do\n")
+	yaml.WriteString("            relative=${artifact#\"$exchange\"/}\n")
+	yaml.WriteString("            if [[ \"$relative\" == claims/* && ! \"$relative\" =~ ^claims/[a-f0-9]{64}/ ]]; then continue; fi\n")
+	writeArcDindArtifactLine(yaml, "            bash %q file \"$artifact\" \"%s/$relative\" || status=1\n", safeCopyScriptPath, constants.TmpGhAwDir)
+	yaml.WriteString("          done\n")
+	writeArcDindArtifactLine(yaml, "          bash %q file \"$exchange/mcp-logs/safeoutputs/server.log\" %q || status=1\n", safeCopyScriptPath, constants.TmpGhAwDir+"/mcp-logs/safeoutputs/server.log")
+	yaml.WriteString("          rm -rf -- \"$exchange\" || echo '::warning::Could not remove the safe-output exchange directory'\n")
+	yaml.WriteString("          exit \"$status\"\n")
+}
+
 // rewriteTmpGhAwPathsForArcDind rewrites artifact paths that use /tmp/gh-aw/ to
 // use ${{ runner.temp }}/gh-aw/ instead, so all paths share a single root for the
 // artifact upload. This prevents upload-artifact from computing "/" as the common

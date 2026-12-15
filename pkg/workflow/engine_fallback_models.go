@@ -33,7 +33,7 @@ func automaticFallbackModelProvider(model string, primary LLMProvider) (LLMProvi
 	}
 }
 
-func isUnshadowedAutoAlias(mappings map[string][]string) bool {
+func isUnshadowedBuiltinChain(name string, mappings map[string][]string) bool {
 	if len(mappings) == 0 || isBuiltinOnlyAliasMap(mappings) {
 		return true
 	}
@@ -47,7 +47,7 @@ func isUnshadowedAutoAlias(mappings map[string][]string) bool {
 		visited[alias] = struct{}{}
 		entries, exists := mappings[alias]
 		if !exists {
-			return alias == "auto"
+			return alias == name
 		}
 		if !slices.Equal(entries, builtins[alias]) {
 			return false
@@ -62,7 +62,7 @@ func isUnshadowedAutoAlias(mappings map[string][]string) bool {
 		}
 		return true
 	}
-	return check("auto")
+	return check(name)
 }
 
 func fallbackModelProviders(input engineInput) []LLMProvider {
@@ -99,11 +99,15 @@ func fallbackModelProviders(input engineInput) []LLMProvider {
 			}
 		}
 	}
-	if provider, isAuto := automaticFallbackModelProvider(data.Model, primary); isAuto && isUnshadowedAutoAlias(data.Slices.ModelPolicy.Aliases) {
+	// Built-in sizes resolve within the current provider's catalogue. Their
+	// other vendor patterns are not cross-provider retry targets.
+	aliases := data.Slices.ModelPolicy.Aliases
+	base, _, _ := strings.Cut(data.Model, "?")
+	if provider, isAuto := automaticFallbackModelProvider(data.Model, primary); isAuto && isUnshadowedBuiltinChain("auto", aliases) {
 		if !slices.Contains(providers, provider) {
 			providers = append(providers, provider)
 		}
-	} else {
+	} else if sizeAliasMode(base) == "" || !isUnshadowedBuiltinChain(base, aliases) {
 		appendProviders(data.Model)
 	}
 	for _, model := range data.EngineConfig.FallbackModels {
@@ -196,7 +200,7 @@ func (c *Compiler) validateEngineFallbackModels(data *WorkflowData) error {
 }
 
 func validateEngineFallbackModelsWithPins(input engineInput, pins actionPinServices) error {
-	data := engineSettings(input)
+	data := pins.settings(input)
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
 	}

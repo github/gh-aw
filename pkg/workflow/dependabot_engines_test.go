@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/actions/setup"
@@ -191,8 +192,7 @@ func requireFrozenSDKInventories(t *testing.T, c *Compiler, data []*WorkflowData
 }
 
 func TestGenerateDependabotManifests_FrozenSDKGraphs(t *testing.T) {
-	c := NewCompiler()
-	c.SetStrictMode(true)
+	c := NewFileCompiler(CompilerOptions{StrictMode: true})
 	configDir := filepath.Join(testutil.TempDir(t, "frozen-sdk"), ".github")
 	workflowDir := filepath.Join(configDir, "workflows")
 	require.NoError(t, os.MkdirAll(workflowDir, 0o755))
@@ -334,4 +334,50 @@ engine:
 	assert.Equal(t, []NpmDependency{
 		{Name: "@example/agent", Version: "1.9.0"},
 	}, c.collectNpmDependencies([]*WorkflowData{data}))
+}
+
+func TestDependabotInterleavedImportedDetector(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const definition = `---
+engine:
+  id: example-detector
+  version: %q
+  behaviors:
+    secret-strategy: universal-llm-consumer
+    harness-script: 'process.exit(0)'
+    installation:
+      package-manager: npm
+      package-name: "@example/detector"
+      version: "1.2.3"
+    execution:
+      command-name: example-detector
+---
+`
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+imports: [first.md]
+safe-outputs:
+  noop:
+  threat-detection:
+    engine: example-detector
+    model: copilot/gpt-5
+---
+Inspect.
+`
+	writeWorkflowFile(t, ".", "first.md", fmt.Sprintf(definition, "1.9.0"))
+	writeWorkflowFile(t, ".", "second.md", fmt.Sprintf(definition, "2.0.0"))
+	c := newHostContractCompiler(t, "string", "a.md")
+	a, err := c.ParseWorkflowString(source, "a.md")
+	require.NoError(t, err)
+	_, err = c.ParseWorkflowString(strings.Replace(source, "first.md", "second.md", 1), "b.md")
+	require.NoError(t, err)
+	got, err := c.CompileToYAML(a, "a.md")
+	require.NoError(t, err)
+	want, err := compileContractHost(newHostContractCompiler(t, "string", "a.md"), "string", "a.md", source)
+	require.NoError(t, err)
+	detection := extractJobSection(got, "detection")
+	require.Contains(t, detection, "@example/detector@1.9.0")
+	require.Equal(t, extractJobSection(want, "detection"), detection)
+	require.Contains(t, c.collectNpmDependencies([]*WorkflowData{a}), NpmDependency{Name: "@example/detector", Version: "1.9.0"})
 }

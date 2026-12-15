@@ -684,7 +684,7 @@ func TestGenerateSafeOutputsConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := generateSafeOutputsConfig(tt.workflowData)
+			result, err := generateSafeOutputsConfig(tt.workflowData, nil)
 			require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 
 			if tt.expectEmpty {
@@ -1013,8 +1013,8 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			if tt.trialMode {
-				compiler.SetTrialMode(true)
-				compiler.SetTrialLogicalRepoSlug(tt.trialRepoSlug)
+				compiler.trialMode = true
+				compiler.trialLogicalRepoSlug = tt.trialRepoSlug
 			}
 
 			result := compiler.buildStandardSafeOutputEnvVars(tt.workflowData, tt.targetRepoSlug)

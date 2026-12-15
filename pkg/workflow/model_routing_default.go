@@ -16,7 +16,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -195,9 +194,10 @@ func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
 		modelRoutingDefaultLog.Printf("Implicit model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
 		return
 	}
-	data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, implicit: true}
-	if reason := modelRoutingValidationFailure(c, data, nil); reason != "" {
-		data.EngineConfig.ModelRouting = nil
+	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
+		candidate.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, implicit: true}
+		return modelRoutingValidationFailure(c, candidate, nil)
+	}); reason != "" {
 		modelRoutingDefaultLog.Printf("Implicit model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
 		return
 	}
@@ -219,7 +219,7 @@ func (c *Compiler) reportDefaultModelRouting(data *WorkflowData, markdownPath st
 	if c.quiet {
 		return
 	}
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), data.EngineConfig.ID)))
+	c.emitDiagnostic(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), data.EngineConfig.ID)))
 }
 
 // DefaultModelRoutingBatchNotice is the aggregated informational notice for
@@ -395,6 +395,24 @@ func argsMayChooseModel(args []string) bool {
 		}
 	}
 	return false
+}
+
+// tryModelRouting publishes only the routing fields of an accepted candidate,
+// preserving the shared engine config pointer. The resolver may assign only
+// candidate.Model, candidate.EngineConfig.LLMProvider, and
+// candidate.EngineConfig.ModelRouting. All other fields, including values
+// reachable through shared pointers, maps, or slices, must remain read-only.
+func tryModelRouting(data *WorkflowData, resolve func(*WorkflowData) string) string {
+	candidate := *data
+	config := *data.EngineConfig
+	candidate.EngineConfig = &config
+	if reason := resolve(&candidate); reason != "" {
+		return reason
+	}
+	data.Model = candidate.Model
+	data.EngineConfig.LLMProvider = config.LLMProvider
+	data.EngineConfig.ModelRouting = config.ModelRouting
+	return ""
 }
 
 // modelRoutingValidationFailure runs the explicit-routing validators on a

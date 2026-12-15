@@ -359,7 +359,7 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 
 func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{

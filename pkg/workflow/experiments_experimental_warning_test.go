@@ -84,8 +84,7 @@ experiments:
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err := compiler.CompileWorkflow(testFile)
 
 			// Restore stderr
@@ -137,8 +136,7 @@ experiments:
 	r, w, _ := os.Pipe()
 	os.Stderr = w
 
-	compiler := NewCompiler()
-	compiler.SetStrictMode(false)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 	err := compiler.CompileWorkflow(testFile)
 
 	w.Close()
@@ -154,7 +152,7 @@ experiments:
 	if !strings.Contains(stderrOutput, expectedMessage) {
 		t.Errorf("Expected warning containing %q, got stderr:\n%s", expectedMessage, stderrOutput)
 	}
-	if compiler.GetWarningCount() == 0 {
+	if compiler.BatchReport().WarningCount == 0 {
 		t.Error("Expected warning count > 0 but got 0")
 	}
 }

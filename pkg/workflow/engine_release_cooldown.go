@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -59,7 +58,7 @@ func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPa
 		if ResolveEngineID(data) == id {
 			def = data.engineDefinition
 		}
-		if err := c.validateReleaseCooldown(bundledDetectorConfig(data, id), def, markdownPath, data.stringSource); err != nil {
+		if err := c.validateReleaseCooldown(bundledDetectorConfig(data, id), def, markdownPath, c.stringInput || c.stringRun); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
@@ -134,7 +133,7 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if data == nil {
 		return nil
 	}
-	return c.validateReleaseCooldown(data.EngineConfig, data.engineDefinition, markdownPath, data.stringSource)
+	return c.validateReleaseCooldown(data.EngineConfig, data.engineDefinition, markdownPath, c.stringInput || c.stringRun)
 }
 
 func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefinition, markdownPath string, offline bool) error {
@@ -173,10 +172,7 @@ func (c *Compiler) releaseCheckTime() time.Time {
 	return time.Now()
 }
 
-func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSource bool) engineReleaseMetadata {
-	if c.verifyAuthorization || stringSource {
-		return engineReleaseMetadata{err: errors.New("metadata lookup is unavailable during offline or editor compilation")}
-	}
+func (c *Compiler) ensureEngineReleaseCache() *engineReleaseCache {
 	cache := c.engineReleaseCache
 	if cache == nil {
 		cache = sharedEngineReleaseCache
@@ -185,6 +181,14 @@ func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSourc
 		}
 		c.engineReleaseCache = cache
 	}
+	return cache
+}
+
+func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSource bool) engineReleaseMetadata {
+	if c.verifyAuthorization || stringSource {
+		return engineReleaseMetadata{err: errors.New("metadata lookup is unavailable during offline or editor compilation")}
+	}
+	cache := c.ensureEngineReleaseCache()
 	key := target.endpoint + "@" + target.version
 	ctx := c.requestContext()
 	// A canceled caller may reuse its Compiler before the fetch unwinds.
@@ -245,21 +249,22 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 	}
 	if !c.engineReleaseWarnings[key] {
 		c.engineReleaseWarnings[key] = true
+		if c.worker != nil {
+			c.worker.enqueue(func(parent *Compiler) {
+				parent.warnEngineReleaseCooldown(target, markdownPath, cause)
+			})
+			return
+		}
 		c.engineReleaseDetails = append(c.engineReleaseDetails, EngineReleaseMetadataWarning{
 			Workflow: markdownPath, Engine: target.id, Version: target.version,
 			MetadataURL: target.endpoint, Reason: cause.Error(),
 		})
 		message := fmt.Sprintf("Could not validate engine.cooldown for %s@%s from public release metadata at %s: %v; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.", target.id, target.version, target.endpoint, cause)
 		c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: markdownPath, Level: "warning", Message: message})
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
 		c.engineReleaseMetadataWarnings++
 	}
-}
-
-// EngineReleaseMetadataWarningCount counts unverified release ages, not known cooldown violations.
-func (c *Compiler) EngineReleaseMetadataWarningCount() int {
-	return c.engineReleaseMetadataWarnings
 }
 
 func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string) (time.Time, error) {

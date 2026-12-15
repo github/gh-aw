@@ -544,7 +544,7 @@ func TestDispatchRepositoryConfigSerialization(t *testing.T) {
 		},
 	}
 
-	configJSON, err := generateSafeOutputsConfig(workflowData)
+	configJSON, err := generateSafeOutputsConfig(workflowData, nil)
 	require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 	require.NotEmpty(t, configJSON, "Config JSON should not be empty")
 

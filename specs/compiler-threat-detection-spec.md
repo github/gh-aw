@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.138
+**Version**: 1.0.140
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.137` | Unreleased |
+| `1.0.60`–`1.0.140` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -294,7 +294,7 @@ Each rule has a stable `CTR-*` ID, threat class, trigger, compiler action, diagn
 - **CTR-014 Supply Chain Attack via Install Scripts**: Warn, or reject in strict mode, when Node install scripts are enabled.
 - **CTR-015 Allowed Label Glob Scope**: Reject bare `*` safe-output allowed-label patterns.
 - **CTR-016 Compile-Time Manifest Drift**: Reject new restricted secrets or action references absent from an existing manifest.
-- **CTR-017 Secret Leakage via Environment Variables and Telemetry**: Warn, or reject in strict mode, for uncontrolled secret-expression placement. The Actions/AW linter MUST report secret-tainted values configured as OTLP span or resource attributes, including modeled Actions environment flows, without reproducing the values in diagnostics. This lint check is advisory and does not prove the absence of hard-coded credentials or arbitrary runtime disclosures. When OTLP is enabled and the effective AWF version supports `--exclude-env`, generated agent, threat-detection, and evals AWF invocations using `--env-all` MUST exclude `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, and `GH_AW_OTLP_ENDPOINTS`. These values MUST remain available to host-side exporters. Both inline and external threat-detection paths and evals execution MUST preserve the exclusions. Workflows without OTLP MUST NOT gain these OTLP-specific exclusions unless independently required by another exclusion policy.
+- **CTR-017 Secret Leakage via Environment Variables and Telemetry**: Warn, or reject in strict mode, for uncontrolled secret-expression placement. The Actions/AW linter MUST report secret-tainted values configured as OTLP span or resource attributes, including modeled Actions environment flows, without reproducing the values in diagnostics. This lint check is advisory and does not prove the absence of hard-coded credentials or arbitrary runtime disclosures. When OTLP is enabled and the effective AWF version supports `--exclude-env`, generated agent, threat-detection, and evals AWF invocations using `--env-all` MUST exclude `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, and `GH_AW_OTLP_ENDPOINTS`. These values MUST remain available to host-side exporters. Bundled threat detection and evals execution MUST preserve the exclusions. Workflows without OTLP MUST NOT gain these OTLP-specific exclusions unless independently required by another exclusion policy.
   Compiler-generated universal-consumer Copilot credentials MUST remain provider-scoped; OpenAI-compatible client placeholders MUST follow the startup/sandbox boundary in Section 7.6. This is a generated-configuration requirement, not an additional authored-source lint diagnostic.
 
   Compiler-generated agent step-summary publication MUST execute only when the workflow's secret-masking success condition succeeds, while retaining `always()` semantics for prior-step outcomes. The redaction implementation MUST fail closed on permission-denied scan errors and summary-symlink unlink failures. The summary publisher MUST use the shared Linux descriptor-relative, no-follow guarded reader; accept only isolated regular files no larger than 10 MiB; preserve missing and empty files as no-ops; and fail closed for unsupported, replaced, symlinked, or non-regular files. These controls MUST NOT weaken existing secret-redaction, publication, or failure-gating obligations.
@@ -691,7 +691,7 @@ Every active rule MUST map to implementation and test coverage. References are p
 | CTR-021 Workflow Run Trigger Branch Scope | `agent_validation.go`, `agentic_engine.go`, `pkg/gitutil/gitutil.go`; AST subset: `pkg/workflow/lint/workflow_run_scope.go` | workflow-run, bash-allowlist, gitutil, and download tests; `pkg/workflow/lint/workflow_run_scope_test.go` |
 | CTR-022 Git Subprocess Argument Injection | `agent_validation.go`, `agentic_engine.go`, `pkg/gitutil/gitutil.go` | workflow-run, bash-allowlist, gitutil, and download tests |
 | CTR-023 Bash Command Allowlist Illusion | `agent_validation.go`, `agentic_engine.go`, `pkg/gitutil/gitutil.go` | workflow-run, bash-allowlist, gitutil, and download tests |
-| CTR-025 Framework Self-Prompt Misattribution | `actions/setup/js/setup_threat_detection.cjs` | `setup_threat_detection.test.cjs` |
+| CTR-025 Framework Self-Prompt Misattribution | `actions/setup/js/threat_artifacts.cjs`, `actions/setup/js/framework_prompt.cjs` | `threat_artifacts.test.cjs`, `framework_prompt.test.cjs` |
 | CTR-026 Generated Job Timeout Expression Injection | custom-job properties and timeout resolution; AST subset: `pkg/workflow/lint/integrity.go` | custom-job and timeout tests; `pkg/workflow/lint/integrity_test.go` |
 | CTR-027 Allowlisted Bot Synchronization Provenance | `actions/setup/js/check_membership.cjs`, `actions/setup/js/check_permissions_utils.cjs` | `actions/setup/js/check_membership.test.cjs`, `actions/setup/js/check_permissions_utils.test.cjs` |
 | CTR-028 Agent Configuration Restore Provenance | `pkg/workflow/pr.go`, `actions/setup/sh/save_base_github_folders.sh`, `actions/setup/sh/restore_base_github_folders.sh` | `pkg/workflow/compiler_pre_agent_steps_test.go`, `actions/setup/sh/restore_base_github_folders_test.sh` |
@@ -914,13 +914,13 @@ Deterministic regressions assert that prompt assembly does not call network inte
 
 ### 7.9 Safe-Output Staging Ownership Boundary
 
-The normative asset contract is [Safe Outputs: Asset Staging Ownership and Transport](../docs/src/content/docs/specs/safe-outputs-specification.md#asset-staging-ownership-and-transport). Before gateway configuration serialization/publication, startup MUST default the built-in `agenticworkflows` and `safeoutputs` backend containers to the runner's validated effective numeric UID and GID, with a writable container-local `HOME` unless already configured. Explicit container-user overrides and configured supplementary group arguments MUST remain effective; runner supplementary groups MUST NOT be added automatically. Overriding deployments retain responsibility for producer/host compatibility. Invalid default identity MUST fail explicitly, not select root. Other backends and existing credential, mount, network, and authorization boundaries MUST remain unchanged.
+The normative asset contract is [Safe Outputs: Asset Staging Ownership and Transport](../docs/src/content/docs/specs/safe-outputs-specification.md#asset-staging-ownership-and-transport). Before gateway configuration serialization/publication, startup MUST apply that contract's default identity and writable container-local `HOME` to both built-in `agenticworkflows` and `safeoutputs` backend containers. The rootless default MUST drop all capabilities and set no-new-privileges; rootful security options remain unchanged for compatibility. Rootless detection MUST use the resolved backend Docker socket explicitly; if detection fails, startup MUST warn and use the rootful runner UID/GID identity. Explicit container-user overrides and configured supplementary group arguments MUST remain effective; runner supplementary groups MUST NOT be added automatically. Overriding deployments retain responsibility for producer/host compatibility. Other backends and existing credential, mount, network, and authorization boundaries MUST remain unchanged.
 
 Generated safeoutputs config, tools, metadata, validation, and output files MUST use owner-only (`0600`) no-follow writes, including when replacing existing files. The asset handoff MUST retain guarded exclusive `0600` file creation and `0700` guard-created private directories, including Claim subdirectories, rather than broadly changing ownership or modes. Runtime file-access errors MUST NOT be described as proof of artifact quota exhaustion or Git push failure. A successful MCP staging request is not a completed artifact upload or publication; downstream missing-artifact failures can be cascades of an earlier host-read failure.
 
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
-| Backend identity before configuration publication | `actions/setup/js/start_mcp_gateway.cjs`: `applyBuiltinMCPRunnerIdentity` and its startup call | `start_mcp_gateway.test.cjs`: both built-ins, validated identities, explicit user/HOME preservation, unchanged unrelated/HTTP backends, idempotency, mixed explicit/default built-ins, and VM startup wiring through each engine converter dispatch. |
+| Backend identity before configuration publication | `actions/setup/js/start_mcp_gateway.cjs`: `isRootlessDockerDaemon`, `applyBuiltinMCPRunnerIdentity`, and startup wiring | `start_mcp_gateway.test.cjs`: both built-ins, rootless capability restrictions and unchanged rootful arguments, explicit user/HOME preservation, unchanged unrelated/HTTP backends, idempotency, resolved socket selection despite a different launcher endpoint, warning and rootful fallback on detection failure, and VM startup wiring through each engine converter dispatch. |
 | Owner-only generated safeoutputs files | `actions/setup/js/create_files.cjs`: `writeFile` and `renderFiles`; `generate_safe_outputs_tools.cjs`; `safe_outputs_append.cjs` | `create_files.test.cjs`, `generate_safe_outputs_tools.test.cjs`, and `safe_outputs_append.test.cjs`: owner-only create/replace/append modes and symlink rejection. |
 | Private staged bytes and Claim traversal | `actions/setup/js/safe_outputs_handlers.cjs`: `uploadAssetHandler`; `symlink_guard.cjs`: `readGuardedFile`, `writeGuardedFile` | `start_mcp_gateway.test.cjs`: Linux-only backend-writer/host-reader subprocess regression checking file ownership, `0600` files, and `0700` Claim directories; `symlink_guard.test.cjs` and `safe_outputs_handlers.test.cjs`: bounded reads, link rejection, exclusive creation, path and identity guards. |
 | Host artifact handoff and downstream publication | `pkg/workflow/publish_assets.go`; `actions/setup/js/upload_assets.cjs` | `pkg/workflow/publish_assets_test.go`: generated publication-job input/environment wiring; `actions/setup/js/upload_assets.test.cjs`: guarded consumption, content verification, and failure when every declared asset is missing. |
@@ -1120,7 +1120,7 @@ A failed or skipped lookup fails open for release-age validation. The compiler M
 | Metadata validation and npm streaming | `parseEngineReleaseTime`, `parseNPMReleaseTime` | `TestEngineReleaseCooldownMetadata`, `TestEngineReleaseCooldownNPMStreamingMetadata` |
 | Cache scope and lock release during lookup | `engineReleaseMetadata` | `TestEngineReleaseCooldownCachePolicyAndExpiry`, `TestEngineReleaseCooldownCacheDoesNotSerializeLookups` |
 | Skipped lookups, fail-open warning, and authorization gating | `warnEngineReleaseCooldown`, `pkg/cli/compile_development.go`, `pkg/cli/compile_development_report.go`, `cmd/gh-aw-wasm/main.go` | `TestEngineReleaseCooldownSkippedLookups`, `TestEngineReleaseCooldownWarningCoversAllApplicableSettings`, `pkg/cli/compile_development_test.go` |
-| Detector parity with the installer | `validateEngineReleaseCooldowns` | `TestEngineReleaseCooldownDetection`, `TestEngineReleaseCooldownInlineDetectorResetsCopilotSDK` |
+| Detector parity with the installer | `validateEngineReleaseCooldowns` | `TestEngineReleaseCooldownDetection`, `TestEngineReleaseCooldownDeprecatedFlagPreservesCopilotSDK` |
 | Copilot runtime policy | `pkg/workflow/copilot_installer.go` | `TestCopilotLiteralCooldownRuntimePolicy`, `TestCompileEngineReleaseCooldownLiteral` |
 
 This is an existing-behavior supply-chain mapping. No new `CTR-*` rule or compliance-test identifier is introduced.
@@ -1227,8 +1227,9 @@ budget. The staged data MUST remain untrusted comparison evidence: a match is no
 a safety determination, a mismatch requires investigation, and unavailable or
 incomplete evidence is not a threat.
 
-The external detector MUST receive this evidence only when the compiler-generated
-flag enables it. The legacy inline detector MUST remain unchanged. The option
+The bundled detector MUST receive this evidence only when the compiler-generated
+argument enables npm metadata inspection. The deprecated `features.gh-aw-detection`
+flag MUST NOT select a different detector implementation. The option
 MUST NOT create a threat verdict, permission grant, model network access, new
 `CTR-*` rule, or new compiler compliance-test identifier.
 
@@ -1246,9 +1247,9 @@ and threat-verdict requirements remain authoritative.
 
 ### 7.22 Experimental Issue Artifact Publication
 
-The compiler MUST reject `safe-outputs.create-issue-artifact` without runnable AI threat detection and route the publisher through the consolidated safe-output job. It MUST require usable structured agent output in both detector paths. The MCP backend reads guarded file inputs into the same structured request as inline inputs; the detector inspects the complete artifact content without following links or rendering HTML. Missing, unreadable, malformed, or oversized structured evidence MUST NOT be treated as a clean scan.
+The compiler MUST reject `safe-outputs.create-issue-artifact` without runnable AI threat detection and route the publisher through the consolidated safe-output job. It MUST require usable structured agent output in bundled detection. The MCP backend reads guarded file inputs into the same structured request as inline inputs; the detector inspects the complete artifact content without following links or rendering HTML. Missing, unreadable, malformed, or oversized structured evidence MUST NOT be treated as a clean scan.
 
-For workflows enabling this output, both detector paths MUST require the entire serialized agent-output file to fit within a fixed 64 KiB detector-context budget. Exceeding that limit MUST make the complete output uninspectable and block publication; the detector MUST NOT authorize publication based on partial evidence. This limit does not raise budgets for other evidence channels. The compiler MUST NOT export that file's contents as an Actions agent job output.
+For workflows enabling this output, bundled detection MUST require the entire serialized agent-output file to fit within a fixed 64 KiB detector-context budget. Exceeding that limit MUST make the complete output uninspectable and block publication; the detector MUST NOT authorize publication based on partial evidence. This limit does not raise budgets for other evidence channels. The compiler MUST NOT export that file's contents as an Actions agent job output.
 
 The handler manager MUST deny the operation before authorization on a warning, failure, skipped, or missing conclusion. This operation publishes directly to an existing issue and has no review-first warning fallback. Authorization, repository and issue resolution, sanitization, and staged suppression remain independent gates. [`SafeOutputTargetAuthorization.tla`](workflow-security/SafeOutputTargetAuthorization.tla) models the issue-artifact publication gate separately from the content classifier; it does not prove detection accuracy or GitHub API behavior.
 
@@ -1288,7 +1289,7 @@ Each active rule MUST have at least one deterministic test that covers its prima
 | **T-CTR-014** | CTR-014 Supply Chain Attack via Install Scripts | Warn, or reject in strict mode, when Node install scripts are enabled | Warn, or reject in strict mode, when Node install scripts are enabled. | `CTR-014` |
 | **T-CTR-015** | CTR-015 Allowed Label Glob Scope | Reject bare `*` safe-output allowed-label patterns | Reject bare `*` safe-output allowed-label patterns. | `CTR-015` |
 | **T-CTR-016** | CTR-016 Compile-Time Manifest Drift | Reject new restricted secrets or action references absent from an existing manifest | Reject new restricted secrets or action references absent from an existing manifest. | `CTR-016` |
-| **T-CTR-017** | CTR-017 Secret Leakage via Environment Variables and Telemetry | Uncontrolled secret-expression placement, secret-tainted values in OTLP attributes, OTLP-enabled AWF generation with `--exclude-env` support, or universal-consumer Copilot credential routing | Warn, or reject in strict mode, for uncontrolled secret-expression placement; report secret-tainted OTLP attributes with value-free diagnostics; exclude all three host-side OTLP variables from agent, inline/external detection, and evals sandboxes while retaining host exporters and non-OTLP behavior. Keep both Copilot credential sources out of OpenAI/Codex credential aliases; introduce the compatible placeholder only inside enabled AWF execution as mapped in Section 7.6. | `CTR-017` |
+| **T-CTR-017** | CTR-017 Secret Leakage via Environment Variables and Telemetry | Uncontrolled secret-expression placement, secret-tainted values in OTLP attributes, OTLP-enabled AWF generation with `--exclude-env` support, or universal-consumer Copilot credential routing | Warn, or reject in strict mode, for uncontrolled secret-expression placement; report secret-tainted OTLP attributes with value-free diagnostics; exclude all three host-side OTLP variables from agent, bundled detection, and evals sandboxes while retaining host exporters and non-OTLP behavior. Keep both Copilot credential sources out of OpenAI/Codex credential aliases; introduce the compatible placeholder only inside enabled AWF execution as mapped in Section 7.6. | `CTR-017` |
 | **T-CTR-018** | CTR-018 Version Integrity Bypass | Warn, or reject in strict mode, for `check-for-updates: false` | Warn, or reject in strict mode, for `check-for-updates: false`. | `CTR-018` |
 | **T-CTR-019** | CTR-019 Cache-Memory Integrity Enforcement | Detection-separated cache access, explicit publication acceptance, and compatibility boundaries | Verify generated cache modes, GHES omission, dry-run precedence, trigger combinations, low-trust write warnings, and failed/missing/rejected detector gates under Section 5.1.3. | `CTR-019` |
 | **T-CTR-020** | CTR-020 Conditional Import Security | Reject `imports` entries containing `if` | Reject `imports` entries containing `if`. | `CTR-020` |

@@ -82,10 +82,13 @@ Vendor aliases map a short name to one or more provider-scoped glob patterns. Th
 
 Meta-aliases reference other aliases by name. They are resolved recursively until a concrete pattern is reached.
 
+For direct, unshadowed size choices on eligible main agents and inline sub-agents, [model routing](/gh-aw/reference/model-routing/#choose-a-routing-level) takes precedence over the fallback chains below: `small` favors economy, `medium` balanced, and `large` robust. Use `medium` to avoid opting into robust routing when moving from the previous `large` alias.
+
 | Meta-alias | Expands to |
 |------------|------------|
 | `opusplan` | `opus?effort=high` |
 | `small` | `mini` |
+| `medium` | `sonnet` → `gpt-6` → `gpt-5-pro` → `gpt-5` → `gemini-pro` |
 | `mini` | `haiku` → `gpt-5-mini` → `gpt-5-nano` → `gemini-flash-lite` |
 | `large` | `sonnet` → `gpt-6` → `gpt-5-pro` → `gpt-5` → `gemini-pro` |
 | `agent` | `sonnet-6x` → `gpt-6` → `gpt-5.4` → `gpt-5.5` → `gpt-5.6` → `gpt-5.3` → `gemini-pro` → `any` |

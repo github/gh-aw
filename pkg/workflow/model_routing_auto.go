@@ -2,7 +2,7 @@
 // `model: copilot/auto` into `model: router` wherever the workflow is eligible
 // for implicit routing on AWF v0.29.21+ (router fallback enabled).
 //
-// Workflows where routing does not apply or stage-2 validation rolls back keep
+// Workflows where routing does not apply or stage-2 validation rejects it keep
 // their existing `auto` behavior cleanly without failing compilation. Both
 // outcomes emit a deprecation warning during compilation, and `gh aw fix`
 // shares the exact same two-stage decision via InspectAutoModelRouting.
@@ -12,7 +12,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -44,7 +43,7 @@ func isAuthoredAutoModelValue(model string) (string, bool) {
 
 // applyAutoModelRouting normalizes a statically authored main-agent `model: auto`
 // or `model: copilot/auto` to `model: router` using the same two-stage
-// eligibility and validation-rollback contract as implicit default routing.
+// eligibility and validation contract as implicit default routing.
 func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 	if ctx == nil || ctx.workflowData == nil || ctx.engineSetup == nil {
 		return
@@ -54,7 +53,7 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 	if !ok {
 		return
 	}
-	if data.Slices.ModelPolicy.HasCustomAutoAlias() {
+	if data.Slices.ModelPolicy.HasCustomAlias("auto") {
 		modelRoutingAutoLog.Printf("Preserving custom models.auto alias in %s", filepath.Base(ctx.cleanPath))
 		return
 	}
@@ -81,39 +80,39 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 }
 
 func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, fromImport, canPinLocalProvider bool, workflowFile string) *AutoModelRoutingOutcome {
-	prevModel := data.Model
-	prevProvider := data.EngineConfig.LLMProvider
 	addedGitHubProvider := false
 
-	// On engines whose default provider is not GitHub Copilot (claude, codex),
-	// `copilot/auto` without an explicit `engine.model-provider` selects GitHub
-	// Copilot inference. Preserve that provider for routing, without overriding
-	// an explicit non-GitHub provider.
-	if authored == "copilot/auto" && prevProvider == "" && modelRoutingProvider(data.EngineConfig.ID, data) != LLMProviderGitHub {
-		data.EngineConfig.LLMProvider = LLMProviderGitHub
-		addedGitHubProvider = true
-	}
+	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
+		config := candidate.EngineConfig
+		// On engines whose default provider is not GitHub Copilot (claude, codex),
+		// `copilot/auto` without an explicit `engine.model-provider` selects GitHub
+		// Copilot inference. Preserve that provider for routing, without overriding
+		// an explicit non-GitHub provider.
+		if authored == "copilot/auto" && config.LLMProvider == "" && modelRoutingProvider(config.ID, candidate) != LLMProviderGitHub {
+			config.LLMProvider = LLMProviderGitHub
+			addedGitHubProvider = true
+		}
 
-	// Stage 1: structural eligibility and AWF fallback version check while
-	// EngineConfig.ModelRouting is still nil.
-	if reason := autoModelRoutingStage1Ineligibility(data, authored); reason != "" {
-		data.EngineConfig.LLMProvider = prevProvider
-		modelRoutingAutoLog.Printf("Model %q kept existing auto behavior in %s: %s", authored, workflowFile, reason)
-		return keepAutoModelOutcome(authored, data.EngineConfig.ID, fromImport, reason)
-	}
+		// Stage 1: structural eligibility and AWF fallback version check while
+		// EngineConfig.ModelRouting is still nil.
+		if reason := autoModelRoutingStage1Ineligibility(candidate, authored); reason != "" {
+			modelRoutingAutoLog.Printf("Model %q kept existing auto behavior in %s: %s", authored, workflowFile, reason)
+			return reason
+		}
 
-	// Stage 2: tentatively enable routing as `model: router` and validate.
-	data.Model = ""
-	data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{
-		Goal:      routerModelGoal,
-		Mode:      defaultModelRoutingMode,
-		requested: "router",
-	}
-	if reason := modelRoutingValidationFailure(c, data, conciseValidationReason); reason != "" {
-		data.Model = prevModel
-		data.EngineConfig.ModelRouting = nil
-		data.EngineConfig.LLMProvider = prevProvider
-		modelRoutingAutoLog.Printf("Model %q rolled back to existing auto behavior in %s: %s", authored, workflowFile, reason)
+		// Stage 2: tentatively enable routing as `model: router` and validate.
+		candidate.Model = ""
+		config.ModelRouting = &CopilotModelRoutingConfig{
+			Goal:      routerModelGoal,
+			Mode:      defaultModelRoutingMode,
+			requested: "router",
+		}
+		reason := modelRoutingValidationFailure(c, candidate, conciseValidationReason)
+		if reason != "" {
+			modelRoutingAutoLog.Printf("Model %q kept existing auto behavior in %s: %s", authored, workflowFile, reason)
+		}
+		return reason
+	}); reason != "" {
 		return keepAutoModelOutcome(authored, data.EngineConfig.ID, fromImport, reason)
 	}
 
@@ -165,20 +164,20 @@ func autoModelThreatDetectionProviderChange(data *WorkflowData, authored string)
 
 // reportAutoModelRouting emits the deprecation warning for an authored
 // main-agent `model: auto` or `model: copilot/auto` after routing eligibility
-// and rollback have settled. It runs only from the compilation path so
+// and validation have settled. It runs only from the compilation path so
 // parse-only callers stay quiet, and remains a warning even in strict mode.
 func (c *Compiler) reportAutoModelRouting(data *WorkflowData, markdownPath string) {
 	if data == nil || data.Slices.ModelPolicy.AutoRouting == nil {
 		return
 	}
 	message := FormatAutoModelRoutingWarning(data.Slices.ModelPolicy.AutoRouting)
-	c.diagnostics = append(c.diagnostics, CompilerDiagnostic{
+	c.recordDiagnostic(CompilerDiagnostic{
 		Path:    markdownPath,
 		Level:   "warning",
 		Message: message,
 	})
 	c.IncrementWarningCount()
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+	c.emitDiagnostic(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 }
 
@@ -265,13 +264,7 @@ func InspectAutoModelRouting(content, filePath string, readOnly ...bool) (*AutoM
 	if virtualPath == "" {
 		virtualPath = "workflow.md"
 	}
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
-	compiler.SetNoEmit(true)
-	compiler.SetSkipValidation(true)
-	if len(readOnly) != 0 {
-		compiler.SetReadOnly(readOnly[0])
-	}
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true, NoEmit: true, ReadOnly: len(readOnly) > 0 && readOnly[0]})
 
 	data, err := compiler.ParseWorkflowString(content, virtualPath)
 	if err != nil {

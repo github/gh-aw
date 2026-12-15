@@ -91,7 +91,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		SubAgents:                 append(subAgents, importsResult.SubAgents...),
 		Model:                     engineSetup.model,
 		EngineConfig:              engineSetup.engineConfig,
-		GHES:                      c.ghesArtifactCompat,
 		AgentFile:                 agentFile,
 		AgentImportSpec:           agentImportSpec,
 		RepositoryImports:         importsResult.RepositoryImports,
@@ -100,10 +99,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
 		TrialMode:                 c.trialMode,
 		TrialLogicalRepo:          c.trialLogicalRepoSlug,
-		StrictMode:                c.strictMode,
-		AllowActionRefs:           c.allowActionRefs,
-		ValidateAWFConfig:         !c.skipValidation,
-		ActionMode:                c.actionMode,
 
 		ThreatDetectionSuppressions: parsedFrontmatter.ThreatDetectionSuppressions,
 		Slices: FeatureSlices{
@@ -111,7 +106,6 @@ func (c *Compiler) buildInitialWorkflowData(
 			Network:        engineSetup.networkSlice,
 			Sandbox:        resolvedSandbox,
 			Runner:         runnerCfg,
-			LSP:            toolsResult.lsp,
 			Enclaves:       enclavesCfg,
 			ModelPolicy:    engineSetup.modelPolicy,
 			Budgets:        engineSetup.budgetsSlice,
@@ -148,6 +142,7 @@ func buildEffectiveTools(result *toolsProcessingResult) *ToolsConfig {
 		delete(tools, name)
 	}
 	config := NewTools(tools)
+	config.LSP = result.lsp
 	// A custom MCP server can shadow a feature name without being owned by that feature.
 	for _, name := range sliceTools {
 		if server, ok := result.tools[name].(map[string]any); ok {

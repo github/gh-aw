@@ -119,8 +119,7 @@ engine: copilot
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err := compiler.CompileWorkflow(testFile)
 
 			// Restore stderr
@@ -172,7 +171,7 @@ engine: copilot
 			}
 
 			if tt.expectInfo {
-				warningCount := compiler.GetWarningCount()
+				warningCount := compiler.BatchReport().WarningCount
 				if warningCount != 0 {
 					t.Errorf("Expected info not to increment warning count, got %d warnings", warningCount)
 				}
@@ -205,8 +204,7 @@ permissions:
 	r, w, _ := os.Pipe()
 	os.Stderr = w
 
-	compiler := NewCompiler()
-	compiler.SetStrictMode(false)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 	err := compiler.CompileWorkflow(testFile)
 
 	// Restore stderr

@@ -39,7 +39,7 @@ func TestWorkQueueESLintRefinerPersistentSnapshotCompilation(t *testing.T) {
 	require.NoError(t, os.WriteFile(filename, source, 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
 	compiler.SetWorkflowIdentifier("example.md")
-	compiler.SetApprove(true)
+	compiler.approve = true
 	require.NoError(t, compiler.CompileWorkflow(filename))
 	compiled, err := os.ReadFile(filepath.Join(directory, "eslint-refiner.lock.yml"))
 	require.NoError(t, err)

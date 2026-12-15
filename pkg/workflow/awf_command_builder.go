@@ -5,7 +5,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -73,7 +72,7 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 	if config.Run != nil && workflowRunPhase(config.Run) == runPhaseDetection {
 		// Apply the detector policy after engine-specific domain assembly so
 		// custom targets and tool defaults cannot expand the emitted allow-list.
-		config.AllowedDomains = threatDetectionAllowedDomains(config.EngineName, config.Run)
+		config.AllowedDomains = threatDetectionAllowedDomains(config.EngineName)
 	}
 	awfHelpersLog.Printf("Building AWF command for engine: %s", config.EngineName)
 	if err := validateAWFCommandConfig(config); err != nil {
@@ -299,20 +298,18 @@ fi`,
 		awfDockerHostVarName,
 	)
 	arcDindDockerHostRef := fmt.Sprintf("${%s:+--docker-host \"$%s\"}", awfDockerHostVarName, awfDockerHostVarName)
-	if awfSupportsDockerHostPathPrefix(firewallConfig) {
-		chrootPatchBody := ""
-		if awfSupportsChrootConfig(firewallConfig) {
-			if config.Run != nil && workflowRunPhase(config.Run) == runPhaseDetection {
-				chrootPatchBody = "\n" + buildArcDindChrootConfigPatchBodyBash()
-			} else {
-				chrootPatchBody = "\n" + buildArcDindChrootConfigPatchBody()
-			}
+	if awfSupportsDockerHostPathPrefix(firewallConfig) && awfSupportsChrootConfig(firewallConfig) {
+		if config.Run != nil && workflowRunPhase(config.Run) == runPhaseDetection {
+			arcDindPrefixProbe = buildArcDindChrootConfigPatchBodyBash()
+		} else {
+			arcDindPrefixProbe = buildArcDindChrootConfigPatchBody()
 		}
-		if chrootPatchBody != "" {
-			arcDindPrefixProbe = fmt.Sprintf(`if [[ "${DOCKER_HOST:-}" =~ %s ]]; then%s
+		if !isArcDindTopology(config.Run) {
+			arcDindPrefixProbe = fmt.Sprintf(`if [[ "${DOCKER_HOST:-}" =~ %s ]]; then
+%s
 fi`,
 				awfArcDindDockerHostRegex,
-				chrootPatchBody)
+				arcDindPrefixProbe)
 		}
 	}
 	return arcDindPrefixProbe, arcDindDockerHostProbe, arcDindDockerHostRef
@@ -345,8 +342,12 @@ func appendArcDindMountSettings(expandableArgs, arcDindDockerHostProbe string, i
 		awfArcDindHomePathExpr, awfArcDindHomePathExpr,
 		awfArcDindRootPathExpr+"/sandbox/agent", awfArcDindRootPathExpr+"/sandbox/agent",
 	)
-	arcDindDockerHostProbe += fmt.Sprintf("\nmkdir -p \"%s\" \"%s\"",
-		awfArcDindHomePathExpr,
+	// AWF v0.29.30 protects executable roots under .docker and .local; missing children
+	// make the entire HOME bind read-only. Other environment-dependent roots may also apply.
+	// https://github.com/github/gh-aw-firewall/blob/v0.29.30/src/services/agent-volumes/host-executables.ts
+	arcDindDockerHostProbe += fmt.Sprintf("\nmkdir -p \"%s\" \"%s\" \"%s\" || exit 1",
+		awfArcDindHomePathExpr+"/.docker",
+		awfArcDindHomePathExpr+"/.local",
 		awfArcDindRootPathExpr+"/sandbox/agent",
 	)
 	arcDindDockerHostProbe += fmt.Sprintf("\nif [ -d /tmp/gh-aw/aw-prompts ]; then cp -a /tmp/gh-aw/aw-prompts \"%s/aw-prompts\"; fi",
@@ -397,7 +398,7 @@ func finishAWFConfigFileSetup(config AWFCommandConfig, maxAICreditsExportLine, c
 	if maxAICreditsExportLine != "" {
 		configFileSetup = maxAICreditsExportLine + "\n" + configFileSetup
 	}
-	if hasAutoRoutedInlineSubAgentsWithCache(config.Run, config.actionPins.effectiveCache()) && !hasExplicitRoutedInlineSubAgents(config.Run) {
+	if !hasExplicitRoutedInlineSubAgents(config.Run) && len(implicitRoutedInlineSubAgentsWithCache(config.Run, config.actionPins.effectiveCache())) > 0 {
 		configFileSetup += "\n" + fmt.Sprintf(`if [ ! -f "%s" ]; then
   ( %s "${RUNNER_TEMP}/gh-aw/actions/stage_routing_subagents.cjs" --drop-unstaged-auto "%s" ) || exit $?
 fi`, awfRoutingSubagentsRuntimePathExpr, nodeRuntimeResolutionCommand, awfConfigRuntimePathExpr)
@@ -865,7 +866,7 @@ func appendLegacyHostPortsArgs(workflowData *EngineRun, firewallConfig *Firewall
 		return awfArgs
 	}
 	warning := fmt.Sprintf("sandbox host ports require AWF %s or newer; skipping --allow-host-ports for AWF version %q", constants.AWFAllowHostPortsMinVersion, getAWFImageTag(firewallConfig))
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warning))
+	workflowData.emitDiagnostic(console.FormatWarningMessage(warning))
 	awfHelpersLog.Printf("Warning: %s", warning)
 	return awfArgs
 }

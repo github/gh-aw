@@ -221,7 +221,7 @@ func TestCopilotEngineExecutionSteps_WithLSPConfig(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
+		Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"typescript": {
 				Command: "typescript-language-server",
 				Args:    []string{"--stdio"},

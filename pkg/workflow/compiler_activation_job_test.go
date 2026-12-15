@@ -225,8 +225,7 @@ func TestActivationInfoArtifactUpload(t *testing.T) {
 	})
 
 	t.Run("uses GHES-compatible upload action", func(t *testing.T) {
-		compiler := NewCompiler()
-		compiler.SetGHESCompat(true)
+		compiler := NewFileCompiler(CompilerOptions{GHESCompat: true})
 		compiler.configureGHESCompatibility()
 		job, err := compiler.buildActivationJob(&WorkflowData{Name: "Test Workflow"}, false, "", "test.lock.yml")
 		require.NoError(t, err)
@@ -431,7 +430,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
-			c.SetActionMode(ActionModeDev)
+			c.actionMode = ActionModeDev
 
 			var activationContext activationchecks.ActivationContext
 			if tt.activationCurrent {
@@ -571,7 +570,7 @@ func TestGenerateGitHubFolderCheckoutStep(t *testing.T) {
 // job.workflow_* context fields to resolve the platform repository.
 func TestGenerateResolveHostRepoStep(t *testing.T) {
 	c := NewCompiler(WithVersion("dev"))
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 
 	result := c.generateResolveHostRepoStep(nil)
 
@@ -596,7 +595,7 @@ func TestGenerateResolveHostRepoStep(t *testing.T) {
 // broken event_name == 'workflow_call' expression.
 func TestCheckoutDoesNotUseEventNameExpression(t *testing.T) {
 	c := NewCompiler(WithVersion("dev"))
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		Triggers: TriggerSummary{YAML: `"on":
@@ -643,7 +642,7 @@ func TestActivationCrossRepoGuidanceStepRequiresResolveHostRepo(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			workflowData := &WorkflowData{
 				Name:            "Test Workflow",
@@ -728,7 +727,7 @@ func TestActivationJobTargetRepoOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
 				Name:         "test-workflow",
@@ -799,7 +798,7 @@ func TestActivationJobTargetRefOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
 				Name:         "test-workflow",
@@ -872,7 +871,7 @@ func TestActivationJobTargetCheckoutRefOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
 				Name:         "test-workflow",
@@ -905,7 +904,7 @@ func TestActivationJobTargetCheckoutRefOutput(t *testing.T) {
 // checkout uses target_checkout_ref for exact-revision pinning.
 func TestActivationJobTargetRefIsDispatchCompatible(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		Name: "test-workflow",
@@ -983,7 +982,7 @@ func TestActivationJobTargetRepoNameOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
 				Name:         "test-workflow",
@@ -1054,7 +1053,7 @@ func TestCheckoutGitHubFolderIncludesRef(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
-			c.SetActionMode(ActionModeDev)
+			c.actionMode = ActionModeDev
 
 			data := &WorkflowData{
 				Triggers: TriggerSummary{YAML: tt.onSection},
@@ -1110,7 +1109,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_ActionsModeSetupPath(t *testi
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
-			c.SetActionMode(tt.mode)
+			c.actionMode = tt.mode
 
 			data := &WorkflowData{
 				Triggers: TriggerSummary{YAML: `"on":
@@ -1135,7 +1134,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_ActionsModeSetupPath(t *testi
 
 func TestGenerateCheckoutGitHubFolderForActivation_LocalSkillSparseCheckout(t *testing.T) {
 	c := NewCompiler(WithVersion("dev"))
-	c.SetActionMode(ActionModeRelease)
+	c.actionMode = ActionModeRelease
 	data := &WorkflowData{
 		Triggers: TriggerSummary{YAML: `"on":
   issues:
@@ -1267,7 +1266,7 @@ func TestCheckoutTokenPropagatedToActivation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
-			c.SetActionMode(ActionModeDev)
+			c.actionMode = ActionModeDev
 
 			data := &WorkflowData{
 				Triggers: TriggerSummary{YAML: tt.onSection},
@@ -1357,7 +1356,7 @@ func TestCheckoutSameRepoGuardWithCustomToken(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
-			c.SetActionMode(ActionModeDev)
+			c.actionMode = ActionModeDev
 
 			data := &WorkflowData{
 				Triggers: TriggerSummary{YAML: tt.onSection},
@@ -1408,7 +1407,7 @@ func TestHashCheckTokenPropagation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
-			compiler.SetActionMode(ActionModeDev)
+			compiler.actionMode = ActionModeDev
 
 			data := &WorkflowData{
 				Name: "test-workflow",
@@ -1456,7 +1455,7 @@ func TestHashCheckTokenPropagation(t *testing.T) {
 // making it easier to attribute compilation failures to that specific sub-step.
 func TestBuildActivationJobWrapsRepositoryStepErrors(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	// Using the Pi engine with a malformed model (leading slash → empty provider prefix)
 	// causes computeActivationSanitizationDomains to return an error. NeedsTextOutput must
@@ -1482,7 +1481,7 @@ func TestBuildActivationJobWrapsRepositoryStepErrors(t *testing.T) {
 // making it easier to attribute compilation failures to the permissions sub-step.
 func TestBuildActivationJobWrapsPermissionsErrors(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 
 	// Activation pre-steps that call a write gh command cause addActivationScriptPermissions
 	// to reject the workflow, producing an error from buildActivationPermissions.
@@ -1672,6 +1671,19 @@ func TestResolveSymlinkExtraPaths(t *testing.T) {
 			}
 		}
 		assert.Equal(t, 1, count, "already-present path should not be duplicated")
+	})
+
+	t.Run("records missing generated lock symlink targets as workflow reads", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".github", "prompts"), 0o755))
+		if err := os.Symlink(filepath.Join("..", "..", "ci", "a.lock.yml"), filepath.Join(dir, ".github", "prompts", "ref")); err != nil {
+			t.Skipf("symlinks not supported: %v", err)
+		}
+
+		var reads workflowReadRecorder
+		result := resolveSymlinkExtraPathsWithReads(&reads, dir, nil)
+		assert.Contains(t, result, "ci/a.lock.yml")
+		assert.True(t, reads.read, "symlink targeting a generated lock must mark a cross-workflow read even before the lock exists")
 	})
 }
 

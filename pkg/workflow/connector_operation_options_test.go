@@ -140,7 +140,7 @@ Review.
 		assert.NotContains(t, properties, "max")
 		assert.NotContains(t, properties, "staged")
 	}
-	mcpConfig, err := generateSafeOutputsConfig(data)
+	mcpConfig, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	var mcp map[string]any
 	require.NoError(t, json.Unmarshal([]byte(mcpConfig), &mcp))

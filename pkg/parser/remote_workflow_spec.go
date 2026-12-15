@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sync"
 
 	"github.com/github/gh-aw/pkg/gitutil"
 )
@@ -58,7 +59,7 @@ func downloadIncludeFromWorkflowSpec(spec string, cache *ImportCache) (string, e
 	remoteLog.Printf("Successfully downloaded file: size=%d bytes", len(content))
 
 	if cache != nil && sha != "" {
-		cachedPath, err := cache.Set(owner, repo, filePath, sha, content)
+		cachedPath, err := publishDownloadedInclude(cache, owner, repo, filePath, sha, content)
 		if err != nil {
 			if cache.requireStablePaths {
 				return "", fmt.Errorf("cannot cache remote import %s: %w", spec, err)
@@ -70,6 +71,19 @@ func downloadIncludeFromWorkflowSpec(spec string, cache *ImportCache) (string, e
 		}
 	}
 	return writeDownloadedIncludeToTempFile(content)
+}
+
+var includePublishMu sync.Mutex
+
+// Downloads run in parallel. Recheck before publishing so a late download
+// never replaces a commit-pinned file that another worker is opening.
+func publishDownloadedInclude(cache *ImportCache, owner, repo, path, sha string, content []byte) (string, error) {
+	includePublishMu.Lock()
+	defer includePublishMu.Unlock()
+	if cached, ok := cache.Get(owner, repo, path, sha); ok {
+		return cached, nil
+	}
+	return cache.Set(owner, repo, path, sha, content)
 }
 
 func resolveWorkflowSpecSHAForCache(owner, repo, ref, host string, cache *ImportCache) string {

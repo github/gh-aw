@@ -80,7 +80,7 @@ func TestAdjustToolsForNativeMCPEngineWithoutAllowlistRetainsFallback(t *testing
 	actual := compiler.adjustToolsForEngineCapabilities(true, engine, tools)
 	assert.Equal(t, map[string]any{"github": map[string]any{}}, actual)
 	assert.Equal(t, 2, compiler.warningCount)
-	assert.Equal(t, 1, compiler.GetExperimentalWarningCount(), "ignored tool restrictions are not experimental notices")
+	assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings, "ignored tool restrictions are not experimental notices")
 }
 
 func TestAdjustToolsForNativeMCPEngineWithoutAllowlistPreservesGitHubPolicy(t *testing.T) {
@@ -109,8 +109,8 @@ func TestExperimentalEngineNoticeWithoutIgnoredTools(t *testing.T) {
 	require.NoError(t, err)
 	compiler := NewCompiler()
 	compiler.adjustToolsForEngineCapabilities(false, engine, nil)
-	assert.Equal(t, 1, compiler.GetWarningCount())
-	assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
+	assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 }
 
 func TestAdjustToolsForNativeMCPEngineWithoutAllowlistPreservesQueueControls(t *testing.T) {

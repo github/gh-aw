@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -120,15 +121,8 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 }
 
 // buildJobsAndValidate builds all workflow jobs and validates their dependencies.
-// It resets the job manager, builds jobs from the workflow data, and performs
-// dependency and duplicate step validation.
 func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.Name)
-
-	// Reset job manager and emit scratch for this compilation while keeping
-	// per-compile caches populated during validation available to job builders.
-	c.jobManager = NewJobManager()
-	c.resetJobBuildCompileState()
 
 	// Build all jobs
 	if err := c.validateDryRunEffects(data); err != nil {
@@ -219,7 +213,7 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 	yaml.WriteString("# Jobs receive only their explicitly declared permissions.\n")
 	yaml.WriteString("permissions: {}\n\n")
 
-	if data.DryRun && !data.GHES {
+	if data.DryRun && !c.ghesArtifactCompat {
 		yaml.WriteString("cache-mode: read\n\n")
 	}
 
@@ -245,22 +239,10 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 }
 
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) { //nolint:largefunc // Existing workflow YAML assembly keeps generation steps in order.
-	wasActive := c.compileState.active
-	c.compileState.active = true
-	if c.compileState.compiledVersion == "" {
-		c.compileState.compiledVersion = GetCompiledVersionForEmission(c.version)
+	if !c.compileState.active {
+		defer c.finishRun(c.engineCatalog)
+		c.resetForCompile(data, markdownPath)
 	}
-	// Clear emit-time scratch on return so direct generateYAML callers cannot leak
-	// state into later helper calls; generatedActionRefs and compile-result fields
-	// stay until generateAndValidateYAML finishes and calls clearCompileState.
-	defer func() {
-		c.compileState.clearEmitScratch()
-		c.compileState.allowedDomainsData = nil
-		c.compileState.allowedDomains = ""
-		if !wasActive {
-			c.clearCompileState()
-		}
-	}()
 	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
 	frontmatterYAML := data.FrontmatterYAML
 	if data.ResolvedFrontmatterYAML != "" {
@@ -278,9 +260,6 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	repoConfig, err := c.loadRepoConfig()
 	if err != nil {
 		return "", nil, nil, err
-	}
-	if repoConfig != nil {
-		data.RepoProtectedFilesExclude = repoConfig.ProtectedFiles.Exclude
 	}
 	// Compute frontmatter hash BEFORE building jobs so that the stable hash is
 	// available to heredoc-delimiter generation throughout job construction.
@@ -480,11 +459,15 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		}
 	}
 
-	var pinResolver SHAResolver
-	if c.actionResolver != nil {
-		pinResolver = c.actionResolver
+	pins := c.pinServices()
+	pinCtx := &actionpins.PinContext{
+		Mappings: pins.actions, PrefixMappings: pins.prefixes,
+		Warnings: pins.warnings, EmitWarning: pins.emitWarning,
 	}
-	bodyContent, err = mapPinnedUsesInYAML(bodyContent, data.ActionPinMappings, data.ActionPinPrefixes, c.GetSharedActionPinWarnings(), pinResolver)
+	if pins.resolver != nil {
+		pinCtx.Resolver = pins.resolver
+	}
+	bodyContent, err = mapPinnedUsesWithContext(bodyContent, pinCtx)
 	if err != nil {
 		return "", nil, nil, err
 	}

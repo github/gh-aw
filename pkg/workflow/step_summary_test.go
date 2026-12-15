@@ -63,12 +63,6 @@ This workflow tests that the step summary includes both JSONL and processed outp
 		t.Error("Did not expect 'Print sanitized agent output' step (should be in JavaScript now)")
 	}
 
-	// Verify that the threat detection setup requires the .cjs file
-	// (The .addRaw call for threat detection is now in setup_threat_detection.cjs, not inline)
-	if strings.Contains(lockContent, "setup_threat_detection.cjs") {
-		t.Log("✓ Threat detection setup correctly requires .cjs file")
-	}
-
 	t.Log("Step summary correctly includes processed output sections")
 }
 

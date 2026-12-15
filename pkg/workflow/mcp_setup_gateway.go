@@ -59,7 +59,7 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 	}
 	ensureDefaultMCPGatewayConfig(workflowData)
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows)
-	if err := writeGatewayBootstrap(yaml, workflowData.engineSettings(), workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
+	if err := writeGatewayBootstrap(yaml, pins.settings(workflowData), workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
 		return err
 	}
 	return renderEngineMCPConfigWithPins(engine, yaml, tools, mcpTools, workflowData, pins)
@@ -76,6 +76,9 @@ func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          set -eo pipefail\n")
 	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-config\"\n")
+	if usesArcDindSafeOutputsExchange(workflowData) {
+		writeFormattedYAML(yaml, "          mkdir -m 700 %q\n", arcDindSafeOutputsExchangeDir)
+	}
 	yaml.WriteString("          if [ -n \"${GITHUB_EVENT_PATH:-}\" ] && [ -r \"${GITHUB_EVENT_PATH}\" ]; then\n")
 	yaml.WriteString("            GH_AW_SAFEOUTPUTS_EVENT_PATH=\"${RUNNER_TEMP}/gh-aw/safeoutputs/github_event.json\"\n")
 	yaml.WriteString("            cp \"${GITHUB_EVENT_PATH}\" \"${GH_AW_SAFEOUTPUTS_EVENT_PATH}\"\n")
@@ -405,7 +408,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 		yaml.WriteString("          } >> \"$GITHUB_ENV\"\n")
 	}
 	yaml.WriteString("          export GH_AW_ENGINE=\"" + engine.GetID() + "\"\n")
-	if workflowData != nil && workflowData.Slices.LSP.MCPEnabled() {
+	if workflowData != nil && workflowData.effectiveTools().LSP.MCPEnabled() {
 		yaml.WriteString("          export GH_AW_MCP_GATEWAY_WARM_LSP=1\n")
 	}
 	if usesWebFetchMCPForEngine(engine, workflowData) {
@@ -460,7 +463,7 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	workflowData := opts.workflowData
 	run := opts.run
 	if run == nil {
-		run = workflowData.engineSettings()
+		run = opts.actionPins.settings(workflowData)
 	}
 	gatewayConfig := opts.gatewayConfig
 	mcpEnvVars := opts.mcpEnvVars

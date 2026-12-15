@@ -68,8 +68,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 			Tools:        &Tools{GitHub: &GitHubToolConfig{ReadOnly: false}},
 			SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		}
-		compiler := NewCompiler()
-		compiler.SetDryRun(true)
+		compiler := NewFileCompiler(CompilerOptions{DryRun: true})
 		prepared, err := compiler.prepareDryRunWorkflowData(data)
 		require.NoError(t, err)
 		repeated, err := compiler.prepareDryRunWorkflowData(prepared)

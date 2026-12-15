@@ -182,7 +182,7 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 		safeOutputActionsLog.Printf("Warning: failed to parse uses field %q for action %q: %v", config.Uses, actionName, err)
 		return nil
 	}
-	metadataRef, exactMapped, err := mappedActionMetadataRef(ref, data)
+	metadataRef, exactMapped, err := c.mappedActionMetadataRef(ref, data)
 	if err != nil {
 		return fmt.Errorf("invalid action pin mapping for safe-output action %q: %w", actionName, err)
 	}
@@ -243,15 +243,15 @@ func readConfiguredLocalActionYAML(actionName string, ref *actionRef, markdownPa
 	return actionYAML
 }
 
-func mappedActionMetadataRef(ref *actionRef, data *WorkflowData) (*actionRef, bool, error) {
+func (c *Compiler) mappedActionMetadataRef(ref *actionRef, data *WorkflowData) (*actionRef, bool, error) {
 	if data == nil {
 		return ref, false, nil
 	}
-	target, mapped := data.ActionPinMappings[actionpins.FormatCacheKey(ref.Repo, ref.Ref)]
+	target, mapped := c.repositoryPins.actions[actionpins.FormatCacheKey(ref.Repo, ref.Ref)]
 	if !mapped {
 		// A GHES compatibility override is not the requested tag's SHA.
 		// Cache its metadata by commit, not under the original tag.
-		if data.GHES {
+		if c.ghesArtifactCompat {
 			if pin, ok := actionpins.ResolveGHESActionPin(ref.Repo); ok {
 				override := *ref
 				override.Ref = extractSHAFromPinnedRef(pin)
@@ -295,7 +295,7 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 	}
 	if config.Inputs != nil {
 		if c != nil && c.actionResolver != nil {
-			c.actionResolver.MarkCacheKeyAsUsed(key)
+			c.actionResolver.markCacheKeyForContext(c.ctx, key)
 		}
 		return nil
 	}
@@ -306,7 +306,7 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 	}
 	if actionYAML != nil && c != nil && c.actionCache != nil && gitutil.IsValidFullSHA(fetchRef) {
 		if c.actionCache.setActionMetadata(actionPath, metadataVersion, fetchRef, actionYAML) && c.actionResolver != nil {
-			c.actionResolver.MarkCacheKeyAsUsed(key)
+			c.actionResolver.markCacheKeyForContext(c.ctx, key)
 		}
 	}
 	return actionYAML

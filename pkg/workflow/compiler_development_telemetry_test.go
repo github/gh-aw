@@ -242,7 +242,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 			"ENGINE_KEEP":                  "preserved",
 		}},
 	}
-	compiler.SetDryRun(true)
+	compiler.dryRun = true
 	result, err := compiler.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
 	assert.True(t, result.Slices.Observability.IsSuppressed())
@@ -267,7 +267,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.True(t, isOTLPHeadersPresent(data))
 	assert.True(t, isOTLPAttributesPresent(data))
 	assert.Len(t, data.EnvSources, 4)
-	compiler.SetDryRun(false)
+	compiler.dryRun = false
 	normal, err := compiler.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
 	assert.Same(t, data, normal)
@@ -278,8 +278,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 }
 
 func TestPrepareDryRunWorkflowDataInvalidEnv(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetDryRun(true)
+	compiler := NewFileCompiler(CompilerOptions{DryRun: true})
 	data := &WorkflowData{Env: "env: [invalid\n"}
 	result, err := compiler.prepareDryRunWorkflowData(data)
 	require.ErrorContains(t, err, "cannot remove dry-run telemetry")
@@ -349,12 +348,10 @@ tools:
 			}
 			path := filepath.Join(dir, "telemetry.md")
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
-			compiler.SetApprove(true)
+			compiler := NewFileCompiler(CompilerOptions{Approve: true})
 			var normal string
 			for _, enabled := range []bool{false, true, false} {
-				compiler.SetDryRun(enabled)
+				compiler.dryRun = enabled
 				require.NoError(t, compiler.CompileWorkflow(path))
 				content, err := os.ReadFile(filepath.Join(dir, "telemetry.lock.yml"))
 				require.NoError(t, err)
@@ -427,10 +424,7 @@ env:
 Test dry-run compiler diagnostics.
 `
 	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
-	compiler.SetDryRun(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 	require.NoError(t, compiler.CompileWorkflow(path))
 	content, err := os.ReadFile(filepath.Join(dir, "diagnostic.lock.yml"))
 	require.NoError(t, err)
@@ -476,15 +470,13 @@ safe-outputs:
 ---
 Gateway.
 `), 0600))
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-	compiler.SetApprove(true)
+	compiler := NewFileCompiler(CompilerOptions{Approve: true})
 	otelSecrets := []string{
 		"GH_AW_OTEL_GRAFANA_AUTHORIZATION", "GH_AW_OTEL_GRAFANA_ENDPOINT",
 		"GH_AW_OTEL_SENTRY_AUTHORIZATION", "GH_AW_OTEL_SENTRY_ENDPOINT",
 	}
 	for _, dryRun := range []bool{false, true, false} {
-		compiler.SetDryRun(dryRun)
+		compiler.dryRun = dryRun
 		// Compile the caller first in dry-run mode to cover stale normal worker locks.
 		if dryRun {
 			require.NoError(t, compiler.CompileWorkflow(gateway))

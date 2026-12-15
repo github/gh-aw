@@ -107,7 +107,7 @@ This workflow has an invalid container image.
 
 	// Create compiler with validation disabled
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true) // Disable validation
+	compiler.skipValidation = true // Disable validation
 
 	// Compile the workflow - this should succeed without validation
 	err := compiler.CompileWorkflow(workflowFile)

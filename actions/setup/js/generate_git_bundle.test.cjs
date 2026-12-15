@@ -41,6 +41,18 @@ describe("generateGitBundle (incremental)", () => {
     }
   });
 
+  it("uses the exchange for generated bundles without changing canonical publication paths", async () => {
+    process.env.GH_AW_PR_TRANSPORT_EXCHANGE = "1";
+    try {
+      const { generateGitBundle, getBundlePathForBranch } = require("./generate_git_bundle.cjs");
+      const result = await generateGitBundle("feature", "");
+      expect(result.bundlePath).toBe("/tmp/gh-aw-safeoutputs-exchange/aw-feature.bundle");
+      expect(getBundlePathForBranch("feature")).toBe("/tmp/gh-aw/aw-feature.bundle");
+    } finally {
+      delete process.env.GH_AW_PR_TRANSPORT_EXCHANGE;
+    }
+  });
+
   it("reduces bundle size by excluding origin/base branch objects already on remote", async () => {
     const remoteDir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-bundle-remote-"));
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-bundle-work-"));

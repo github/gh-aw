@@ -8,7 +8,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -135,7 +134,7 @@ func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) e
 			if err != nil {
 				return fmt.Errorf("invalid expression in 'engine.env' section: %w", err)
 			}
-			if c.strictMode && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
+			if c.effectiveStrictMode() && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
 				return fmt.Errorf("strict mode: secret configuration in 'engine.env' requires AWF %s or newer to keep secrets out of the agent container. Set sandbox.agent.version to %s or newer", constants.AWFExcludeEnvMinVersion, constants.AWFExcludeEnvMinVersion)
 			}
 		}
@@ -229,7 +228,7 @@ func (c *Compiler) validateEnvSecretsMap(envStrings map[string]string, sectionNa
 	strictModeValidationLog.Printf("Found %d credential expression(s) in %s section: %v", len(secretRefs), sectionName, secretRefs)
 
 	// In strict mode, this is an error
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		if sectionName == "engine.env" {
 			// engine.env secrets are excluded from the agent sandbox via awf --exclude-env
 			// (requires AWF v0.25.3+), so they are not leaked, but strict mode still requires
@@ -253,6 +252,6 @@ func (c *Compiler) warnEnvSecrets(sectionName string, secretRefs []string) {
 	} else {
 		warningMsg = fmt.Sprintf("secrets detected in '%s' section will be leaked to the agent container. Found: %s. Consider using engine-specific secret configuration instead.", sectionName, strings.Join(secretRefs, ", "))
 	}
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+	c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 	c.IncrementWarningCount()
 }

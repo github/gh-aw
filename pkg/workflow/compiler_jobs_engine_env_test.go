@@ -55,7 +55,7 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 	// references its outputs; without this, needs.provide_value_to_agent would be undefined.
 	assert.Contains(t, job.Needs, "provide_value_to_agent",
 		"agent job must directly depend on provide_value_to_agent referenced in engine.env")
-	assert.Contains(t, workflowData.AgentJobNeeds, "provide_value_to_agent",
+	assert.Contains(t, compiler.compileState.agentJobNeeds, "provide_value_to_agent",
 		"agent dependencies must be available while generating safe-outputs config")
 	assert.Contains(t, job.Needs, string(constants.ActivationJobName),
 		"agent job must also depend on activation")
@@ -176,11 +176,11 @@ func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
 		},
 	}
 
-	initialWarnings := compiler.GetWarningCount()
+	initialWarnings := compiler.BatchReport().WarningCount
 	_, err := compiler.buildMainJob(workflowData, true)
 	require.NoError(t, err, "buildMainJob should succeed")
 
-	assert.Equal(t, initialWarnings, compiler.GetWarningCount(),
+	assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount,
 		"no warning should be emitted for activation which is already a direct agent dependency")
 }
 
@@ -210,11 +210,11 @@ func TestBuildDetectionJobEngineEnvBuiltinWarning(t *testing.T) {
 		},
 	}
 
-	initialWarnings := compiler.GetWarningCount()
+	initialWarnings := compiler.BatchReport().WarningCount
 	_, err := compiler.buildDetectionJob(workflowData)
 	require.NoError(t, err, "buildDetectionJob should succeed")
 
-	assert.Equal(t, initialWarnings+1, compiler.GetWarningCount(),
+	assert.Equal(t, initialWarnings+1, compiler.BatchReport().WarningCount,
 		"built-in jobs that cannot become direct detection dependencies should emit a warning")
 }
 
@@ -280,7 +280,7 @@ func TestBuildDetectionJobInheritedTargetNeedsReferences(t *testing.T) {
 				},
 			}
 
-			initialWarnings := compiler.GetWarningCount()
+			initialWarnings := compiler.BatchReport().WarningCount
 			job, err := compiler.buildDetectionJob(workflowData)
 			require.NoError(t, err, "buildDetectionJob should succeed")
 			require.NotNil(t, job, "detection job should be created")
@@ -297,7 +297,7 @@ func TestBuildDetectionJobInheritedTargetNeedsReferences(t *testing.T) {
 			if tt.wantWarningChange {
 				wantWarnings++
 			}
-			assert.Equal(t, wantWarnings, compiler.GetWarningCount(),
+			assert.Equal(t, wantWarnings, compiler.BatchReport().WarningCount,
 				"built-in target references that cannot become direct detection dependencies should emit a warning")
 		})
 	}

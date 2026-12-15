@@ -453,8 +453,7 @@ func TestConvertJSONWorkflowToMarkdown_CompilerRoundTrip(t *testing.T) {
 	// ── Compiler round-trip ───────────────────────────────────────────────────
 	// The converted markdown must compile to valid GitHub Actions YAML without
 	// any errors.
-	compiler := workflow.NewCompiler()
-	compiler.SetSkipValidation(false)
+	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{Validate: true})
 	compiler.SetRepositorySlug("octocat/test-repo")
 
 	workflowData, err := compiler.ParseWorkflowString(gen.Markdown, "test.md")

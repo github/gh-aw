@@ -56,7 +56,7 @@ func buildDetectionQuotaBlockedSummaryStep() []string {
 func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 	var steps []string
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 
@@ -113,7 +113,7 @@ func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 		steps = append(steps, buildDetectionArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.getActionPin)...)
 	}
 	steps = append(steps, buildUsageArtifactInputDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.hasEvalsJob(data), usageExperimentArtifactName(data), c.getActionPin)...)
-	if data.Slices.LSP.StructuralDiffs {
+	if data.effectiveTools().LSP.StructuralDiffs {
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(data)...)
 	}
 	return append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data)...)
@@ -896,7 +896,7 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 		needs = append(needs, string(constants.DetectionJobName))
 		notifyCommentLog.Print("Added detection job dependency to conclusion job")
 	}
-	if data.Slices.LSP.StructuralDiffs {
+	if data.effectiveTools().LSP.StructuralDiffs {
 		needs = append(needs, structuralDiffsJobName)
 	}
 	return needs

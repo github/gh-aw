@@ -50,6 +50,11 @@ test_stages_detection_inputs() {
   printf 'ignored\n' >"${source_dir}/comment-memory/context.txt"
   printf 'patch\n' >"${source_dir}/aw-test.patch"
   printf 'bundle\n' >"${source_dir}/aw-test.bundle"
+  local claim
+  claim="$(printf '%064d' 1)"
+  mkdir -p "${source_dir}/claims/${claim}"
+  printf 'claim patch\n' >"${source_dir}/claims/${claim}/aw-test.patch"
+  printf 'claim bundle\n' >"${source_dir}/claims/${claim}/aw-test.bundle"
   printf '{"verdict":"do not expose"}\n' >"${detection_dir}/detection_result.json"
   printf '{"evidence":"do not expose"}\n' >"${detection_dir}/execution.json"
   mkdir -p "${detection_dir}/sandbox/firewall"
@@ -74,6 +79,8 @@ test_stages_detection_inputs() {
   assert_file_content "stages workflow information in isolated input directory" "${input_dir}/aw_info.json" '{"engine":"copilot"}'
   assert_file_content "stages patch in isolated input directory" "${input_dir}/aw-test.patch" "patch"
   assert_file_content "stages bundle in isolated input directory" "${input_dir}/aw-test.bundle" "bundle"
+  assert_file_content "stages claim patch" "${input_dir}/claims/${claim}/aw-test.patch" "claim patch"
+  assert_file_content "stages claim bundle" "${input_dir}/claims/${claim}/aw-test.bundle" "claim bundle"
   assert_file_content "stages prompt in isolated input directory" "${input_dir}/aw-prompts/prompt.txt" "prompt"
   assert_file_content "stages comment memory in isolated input directory" "${input_dir}/comment-memory/context.md" "memory"
   if [ -e "${input_dir}/detection_result.json" ] || [ -e "${input_dir}/execution.json" ] || [ -e "${input_dir}/sandbox/firewall/access.log" ]; then

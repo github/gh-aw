@@ -97,7 +97,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	// This ensures workflow_files is available in the config.json
 	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
 
-	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData)
+	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), c.compileState.agentJobNeeds...)
 	if err != nil {
 		return fmt.Errorf("safe outputs setup preparation failed: %w", err)
 	}
@@ -110,12 +110,12 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	ensureDefaultMCPGatewayConfig(workflowData)
 
 	// Collect all Docker images that will be used and generate download step
-	dockerImages := collectDockerImagesWithPins(tools, workflowData, c.actionMode, c.pinServices())
+	dockerImages := collectDockerImagesWithPins(tools, workflowData, c.GetActionMode(), c.pinServices())
 	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData))
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.
 	// Codex with AWF firewall enabled requires MCP config generation to set its OpenAI proxy
-	// provider, even when no MCP tools are configured (e.g. threat-detection jobs).
+	// provider, even when the main workflow configures no MCP tools.
 	// A cache share still triggers bootstrap, but is never a gateway backend.
 	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
 	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && isFirewallEnabled(workflowData)
@@ -216,7 +216,7 @@ type gatewayServers struct {
 func (workflowData *WorkflowData) gatewaySetupServers() gatewayServers {
 	tools := workflowData.effectiveTools().ToMap()
 	var mcpTools []string
-	if workflowData.Slices.LSP.MCPEnabled() {
+	if workflowData.effectiveTools().LSP.MCPEnabled() {
 		mcpTools = append(mcpTools, lspMCPServerName)
 	}
 	for toolName, toolValue := range tools {
@@ -253,11 +253,11 @@ func (workflowData *WorkflowData) gatewaySetupServers() gatewayServers {
 	return gatewayServers{names: mcpTools, tools: tools}
 }
 
-func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData) (string, error) {
+func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData, exclusions []string, agentJobNeeds ...string) (string, error) {
 	if !HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return "", nil
 	}
-	safeOutputConfig, err := generateSafeOutputsConfig(workflowData)
+	safeOutputConfig, err := generateSafeOutputsConfig(workflowData, exclusions, agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate safe outputs config: %w", err)
 	}

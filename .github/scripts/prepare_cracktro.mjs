@@ -5,14 +5,14 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const RELEASE = "v0.2.4";
-const REVISION = "5eb24da574e4c51dc243a370bbc216a4c7340dae";
-const SHA256 = "2268a46ddf4b73071011b9249561eda275ebac8c3f871175cb31c855d729d1fb";
+const RELEASE = "v0.4.4";
+const REVISION = "42be46c0e90bb3ed3879c24e730190424935e0fd";
+const SHA256 = "2d34a4ec26dbb48a351d3ce58c284725589e6a70c3508f52e2260077508ca552";
 const ARCHIVE = `https://codeload.github.com/githubnext/cracktro/tar.gz/${REVISION}`;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
 const WORKFLOW_SKILL = join(ROOT, ".pi/skills/cracktro");
-const RUNTIME = ["runtime.js", "runtime.d.ts", "sim.js", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "fonts/Monaspace-LICENSE.txt", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"];
+const RUNTIME = ["runtime.js", "runtime.d.ts", "sim.js", "knobs.js", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "fonts/Monaspace-LICENSE.txt", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"];
 const REQUIRED = [
   "SKILL.md",
   "LICENSE",

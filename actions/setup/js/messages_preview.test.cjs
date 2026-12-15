@@ -55,7 +55,6 @@ const instructionTemplates = new Set([
   "safe_outputs_steering_issue.md",
   "safe_outputs_steering_issue_cli.md",
   "temp_folder_prompt.md",
-  "threat_detection.md",
   "xpia.md",
 ]);
 

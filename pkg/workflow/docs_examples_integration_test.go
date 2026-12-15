@@ -118,7 +118,7 @@ func compileRepositoryExampleWorkflow(t *testing.T, workflowName string) {
 	}
 	compiler := NewCompiler(WithVersion("integration"))
 	compiler.SetWorkflowIdentifier(workflowName)
-	compiler.SetApprove(true)
+	compiler.approve = true
 	if err := compiler.CompileWorkflow(path); err != nil {
 		t.Fatalf("compile linked repository workflow %s: %v", workflowName, err)
 	}

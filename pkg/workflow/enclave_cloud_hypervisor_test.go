@@ -117,7 +117,6 @@ Run exactly one enclave script to build and test the repository.
 `
 			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			require.NoError(t, compiler.CompileWorkflow(path))
 			lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
 			require.NoError(t, err)
@@ -174,8 +173,7 @@ enclaves:
 Run exactly one enclave script to inspect the repository.
 `
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-	compiler := NewCompiler()
-	compiler.SetStrictMode(false)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 	require.NoError(t, compiler.CompileWorkflow(path))
 	lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
 	require.NoError(t, err)

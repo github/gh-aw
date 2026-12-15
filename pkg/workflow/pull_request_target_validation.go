@@ -39,8 +39,6 @@
 package workflow
 
 import (
-	"fmt"
-	"os"
 	"regexp"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -65,7 +63,7 @@ var boundedForkPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+|\
 // dangerous-trigger strict-only warning is skipped; the insecure-checkout check still runs
 // and emits a non-strict warning when checkout is not explicitly disabled.
 func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, markdownPath string) error { //nolint:largefunc // Trigger checks share parsed state and diagnostics.
-	workflowData.Triggers.pullRequestTargetWarned = false
+	c.compileState.pullRequestTargetWarned = false
 	if !workflowData.Triggers.hasPullRequestTarget {
 		return nil
 	}
@@ -90,7 +88,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		) {
 			message += "\nTo suppress this warning in non-strict mode only, set " +
 				"features.dangerously-allow-roles-read-and-pull-request-target: true."
-			fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 			c.IncrementWarningCount()
 		}
 		break
@@ -128,7 +126,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		if allowUnrestrictedForks {
 			message += "\nThe dangerous feature flag features.dangerously-allow-pull-request-target-forks-all is enabled."
 		}
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
 	}
 
@@ -145,10 +143,10 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 			"If you only need to react to PR events without write access, use pull_request instead.\n" +
 			"To acknowledge this risk only, set on.pull_request_target.acknowledge-risk: true.\n" +
 			"See: https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/"
-		if _, err := fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
-			return fmt.Errorf("write pull_request_target warning: %w", err)
+		if err := c.writeCheckedDiagnostic("write pull_request_target warning", formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
+			return err
 		}
-		workflowData.Triggers.pullRequestTargetWarned = true
+		c.compileState.pullRequestTargetWarned = true
 		c.IncrementWarningCount()
 	}
 
@@ -193,7 +191,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 	}
 
 	// Non-strict mode: emit a warning so existing workflows continue to compile.
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 	c.IncrementWarningCount()
 
 	return nil

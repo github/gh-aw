@@ -43,7 +43,7 @@ var strictModeValidationLog = logger.New("workflow:strict_mode_validation")
 // When zizmor is enabled with --zizmor flag, strict mode will treat any security
 // findings as compilation errors rather than warnings.
 func (c *Compiler) validateStrictMode(frontmatter map[string]any, networkPermissions *NetworkPermissions, features map[string]any) error {
-	if !c.strictMode {
+	if !c.effectiveStrictMode() {
 		strictModeValidationLog.Printf("Strict mode disabled, skipping validation")
 		return nil
 	}

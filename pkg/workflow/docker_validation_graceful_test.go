@@ -116,8 +116,7 @@ func TestValidateContainerImages_RequireDockerFailsWhenUnavailable(t *testing.T)
 		}),
 	}
 
-	compiler := NewCompiler()
-	compiler.SetRequireDocker(true)
+	compiler := NewFileCompiler(CompilerOptions{RequireDocker: true})
 	err := compiler.validateContainerImages(workflowData)
 	require.Error(t, err, "container image validation should fail when Docker is unavailable and requireDocker is true")
 }

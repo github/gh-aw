@@ -135,55 +135,6 @@ func injectComponentExecutionStarted(step GitHubActionStep, component, filePath 
 	return injected
 }
 
-// enforceEngineExecutionStepName rewrites the "- name:" line of an evals or detection
-// engine execution step so the name satisfies constants.IsEngineExecutionStepName.
-// gh aw audit relies on that contract to find the step, because the jobs API does
-// not expose step ids. A blank name falls back to "Execute <engine display name or id>".
-func enforceEngineExecutionStepName(step GitHubActionStep, engine CodingAgentEngine) GitHubActionStep {
-	for i, line := range step {
-		indent, name, found := strings.Cut(line, "- name: ")
-		if !found || strings.TrimSpace(indent) != "" {
-			continue
-		}
-		quote := ""
-		for _, q := range []string{`"`, "'"} {
-			if inner, ok := strings.CutPrefix(name, q); ok {
-				if unquoted, ok := strings.CutSuffix(inner, q); ok {
-					quote, name = q, unquoted
-					break
-				}
-			}
-		}
-		if constants.IsEngineExecutionStepName(name) {
-			return step
-		}
-		nameLine := indent + "- name: " + quote + constants.EngineExecutionStepName(name) + quote
-		if strings.TrimSpace(name) == "" {
-			fallback := constants.EngineExecutionStepName(engineExecutionStepFallbackName(engine))
-			nameLine = fmt.Sprintf("%s- name: %q", indent, fallback)
-		}
-		rewritten := make(GitHubActionStep, 0, len(step))
-		rewritten = append(rewritten, step[:i]...)
-		rewritten = append(rewritten, nameLine)
-		return append(rewritten, step[i+1:]...)
-	}
-	return step
-}
-
-// engineExecutionStepFallbackName returns the engine's display name, else its id,
-// else "engine", for engine execution steps that have no name.
-func engineExecutionStepFallbackName(engine CodingAgentEngine) string {
-	if engine != nil {
-		if name := strings.TrimSpace(engine.GetDisplayName()); name != "" {
-			return name
-		}
-		if id := strings.TrimSpace(engine.GetID()); id != "" {
-			return id
-		}
-	}
-	return "engine"
-}
-
 // generateEngineExecutionSteps generates the GitHub Actions steps for executing the AI engine
 func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, logFile string) {
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
@@ -412,7 +363,7 @@ func (c *Compiler) generateStopMCPGateway(yaml *strings.Builder, data *WorkflowD
 
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/stop_mcp_gateway.sh\" \"$GATEWAY_PID\"\n")
-	if data.Slices.LSP.MCPEnabled() {
+	if data.effectiveTools().LSP.MCPEnabled() {
 		yaml.WriteString("      - name: Remove LSP MCP source snapshot\n")
 		yaml.WriteString("        if: always() && steps.capture_lsp_mcp_snapshot.outcome == 'success'\n")
 		yaml.WriteString("        run: rm -f -- \"" + lspMCPSnapshot + "\"\n")
@@ -593,7 +544,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
 	pins := c.pinServices()
-	installSteps := getEngineInstallationStepsWithPins(engine, data.engineSettings(), pins)
+	installSteps := getEngineInstallationStepsWithPins(engine, pins.settings(data), pins)
 	c.compileState.durableExecutionPlan = nil
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)
@@ -894,6 +845,9 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	// This ensures the gateway process is properly cleaned up
 	// The MCP gateway is always enabled, even when agent sandbox is disabled
 	c.generateStopMCPGateway(yaml, data)
+	if usesArcDindSafeOutputsExchange(data) {
+		writeArcDindSafeOutputsHandoff(yaml)
+	}
 
 	protectedSessionCapture := protectedSessionCaptureParserID(engine) != ""
 	if protectedSessionCapture {
@@ -916,7 +870,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for redaction")
 	c.generateDurableFileStage(yaml, data)
 	redactionSources := yaml.String()
-	if data.Slices.LSP.StructuralDiffs {
+	if data.effectiveTools().LSP.StructuralDiffs {
 		redactionSources += data.Env
 	}
 	c.generateTrackedSecretRedactionStep(yaml, redactionSources, data, true)

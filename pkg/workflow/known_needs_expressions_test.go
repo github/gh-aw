@@ -417,8 +417,7 @@ This workflow has custom jobs before and after activation.
 	require.NoError(t, err, "Failed to create workflow file")
 
 	// Compile the workflow
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 	err = compiler.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "Compilation failed")
 
@@ -664,8 +663,7 @@ Release tag: ${{ needs.config.outputs.release_tag }}
 	workflowPath := tmpDir + "/test-filter-workflow.md"
 	require.NoError(t, os.WriteFile(workflowPath, []byte(workflowContent), 0644))
 
-	compiler := NewCompiler()
-	compiler.SetQuiet(true)
+	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
 	lockContent, err := os.ReadFile(tmpDir + "/test-filter-workflow.lock.yml")

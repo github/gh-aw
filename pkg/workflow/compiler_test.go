@@ -348,7 +348,7 @@ Caching baseline manifest data should not change behavior.
 
 	compiler := NewCompiler(WithNoEmit(true))
 	manifestCache := map[string]*GHAWManifest{}
-	compiler.SetPriorManifests(manifestCache)
+	compiler.priorManifests = manifestCache
 
 	require.NoError(t, compiler.CompileWorkflow(testFile))
 
@@ -381,7 +381,7 @@ Safe update disabled should skip baseline resolution and caching.
 
 	compiler := NewCompiler(WithNoEmit(true))
 	manifestCache := map[string]*GHAWManifest{}
-	compiler.SetPriorManifests(manifestCache)
+	compiler.priorManifests = manifestCache
 
 	require.NoError(t, compiler.CompileWorkflow(testFile))
 
@@ -418,7 +418,7 @@ jobs:
 
 	compiler := NewCompiler(WithNoEmit(true))
 	manifestCache := map[string]*GHAWManifest{}
-	compiler.SetPriorManifests(manifestCache)
+	compiler.priorManifests = manifestCache
 
 	require.NoError(t, compiler.CompileWorkflow(testFile))
 

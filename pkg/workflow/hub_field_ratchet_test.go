@@ -56,7 +56,7 @@ var authoredWorkflowFields = map[string]struct{ domain, keys string }{
 	"Cache":                       {"actions", "cache"},
 	"SafeOutputs":                 {"policy", "safe-outputs"},
 	"Connectors":                  {"execution", "connectors"},
-	"Tools":                       {"execution", "tools mcp-servers"},
+	"Tools":                       {"execution", "tools mcp-servers tools.lsp lsp"},
 	"ToolsTimeout":                {"execution", "tools.timeout"},
 	"ToolsStartupTimeout":         {"execution", "tools.startup-timeout"},
 	"Model":                       {"execution", "model"},
@@ -86,7 +86,6 @@ var authoredWorkflowFields = map[string]struct{ domain, keys string }{
 	"Slices.MCPScripts":            {"execution", "mcp-scripts"},
 	"Slices.Network":               {"execution", "network"},
 	"Slices.Runner":                {"execution", "runner"},
-	"Slices.LSP":                   {"execution", "tools.lsp lsp"},
 	"Slices.Enclaves":              {"execution", "enclaves"},
 	"Slices.ModelPolicy":           {"execution", "models model-routing"},
 	"Slices.Budgets":               {"execution", "max-turns max-runs max-ai-credits max-turn-cache-misses max-tool-denials max-tool-calls"},
@@ -105,18 +104,17 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		"AgentImportSpec", "RepositoryImports", "EnvSources", "ActionPinSourceVersions",
 	}
 	derived := []string{
+		"engineCatalog", "sandboxedAgentStepCount",
 		"Name", "WorkflowID", "ImportedMarkdown", "ImportPaths", "PromptImports", "MainWorkflowMarkdown",
 		"PromptMarkdown", "MarkdownContent", "SubAgentModels", "SubAgents", "AgentFile", "enginePrerequisites",
 		"AgentImageRunner", "webFetchFallback", "NeedsTextOutput", "ServicePortExpressions", "KnownActionCredentialEnvVars",
 	}
 	awaitingEviction := map[string][]string{
 		"host": {
-			"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
-			"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
+			"DryRun", "TrialMode", "TrialLogicalRepo",
 		},
 		"run": {
-			"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
-			"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
+			"GeneratedPreSteps", "engineDefinition", "SafeOutputsInputEnvVars",
 		},
 		"result": {"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures"},
 	}
@@ -144,8 +142,8 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 	// Freeze the original names. Only removing a declaration retires its debt;
 	// neither reclassifying it as derived nor swapping in a new flag counts.
 	baseline := []string{
-		"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
-		"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
+		"DryRun", "TrialMode", "TrialLogicalRepo",
+
 		"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
 		"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
 		"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures",

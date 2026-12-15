@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -119,7 +118,7 @@ func (c *Compiler) buildMainJobDependencies(data *WorkflowData, activationJobCre
 			compilerMainJobLog.Printf("Added direct dependency on custom job '%s' because it's referenced in workflow content or engine.env", jobName)
 		}
 	}
-	data.AgentJobNeeds = depends
+	c.compileState.agentJobNeeds = depends
 	return depends, engineEnvContent
 }
 
@@ -149,7 +148,7 @@ func (c *Compiler) warnBuiltinJobEnvReferences(depends []string, engineEnvConten
 					"this expression will silently evaluate to an empty string at runtime.",
 				builtinJobName,
 			)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+			c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 			c.IncrementWarningCount()
 		}
 	}
@@ -241,7 +240,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	if checkoutError := dynamicCheckoutFailureOutput(data.Slices.Checkout.Entries); checkoutError != "" {
 		outputs["checkout_error"] = checkoutError
 	}
-	if data.Slices.LSP.StructuralDiffs && !data.Slices.WorkflowPolicy.UseSamples {
+	if data.effectiveTools().LSP.StructuralDiffs && !data.Slices.WorkflowPolicy.UseSamples {
 		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
 	}
 	if isFirewallEnabled(data) {
@@ -409,7 +408,7 @@ func (c *Compiler) buildMainJobEnv(data *WorkflowData) map[string]string { //nol
 // permissions from gh CLI commands found in all agent job step sections.
 func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (*Permissions, error) {
 	permissions := data.Permissions.forJob()
-	needsCheckout := (c.actionMode.IsDev() || c.actionMode.IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0
+	needsCheckout := (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0
 	if needsCheckout || (data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled()) {
 		if level, exists := permissions.Get(PermissionContents); !exists || level == PermissionNone {
 			permissions.Set(PermissionContents, PermissionRead)

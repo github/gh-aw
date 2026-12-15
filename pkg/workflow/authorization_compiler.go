@@ -18,14 +18,10 @@ var authorizationCompilerLog = logger.New("workflow:authorization_compiler")
 // outside the trusted compiler. Only local imports and embedded action pins resolve.
 func NewAuthorizationVerificationCompiler(root string) *Compiler {
 	authorizationCompilerLog.Printf("Creating authorization verification compiler: root=%s", root)
-	c := NewCompiler(WithNoEmit(true))
+	c := NewFileCompiler(CompilerOptions{NoEmit: true, ReadOnly: true, Quiet: true, Approve: true, RefreshStopTime: true})
 	c.gitRoot = root
 	c.verifyAuthorization = true
 	c.engineCatalog.offline = true
-	c.SetReadOnly(true)
-	c.SetQuiet(true)
-	c.SetApprove(true)
-	c.SetRefreshStopTime(true)
 	c.importCache = parser.NewImportCache(root)
 	c.importCache.SetLocalOnlyRoot(root)
 	c.actionCache = NewActionCache(root)
@@ -60,6 +56,7 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 		return nil, "", errors.New("protected verification requires an absolute or expression stop-after value")
 	}
 	var output memoryWorkflowOutput
+	defer c.finishRun(c.engineCatalog)
 	result, err := c.compileWorkflowData(data, path, &output)
 	if err != nil {
 		return nil, "", err

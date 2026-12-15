@@ -164,7 +164,7 @@ func TestConnectorDocumentationImportScannerRejectsUnsafeContent(t *testing.T) {
 					require.NoError(t, os.WriteFile(path, content, 0600))
 				}
 				cache.SetReadOnly(true)
-				err := scanImportedMarkdownFiles([]string{spec}, workflows, cache)
+				err := scanImportedMarkdownFiles(diagnosticSink{}, []string{spec}, workflows, cache)
 				require.ErrorContains(t, err, "failed security scan")
 				require.ErrorContains(t, err, spec)
 				require.ErrorContains(t, err, "HTML comment contains suspicious content")
@@ -188,7 +188,7 @@ func TestScanImportedMarkdownFilesWarningFormatting(t *testing.T) {
 
 			var scanErr error
 			stderr := captureStderrOutput(t, func() {
-				scanErr = scanImportedMarkdownFiles([]string{importPath}, workflows, parser.NewImportCache(root))
+				scanErr = scanImportedMarkdownFiles(diagnosticSink{}, []string{importPath}, workflows, parser.NewImportCache(root))
 			})
 			require.NoError(t, scanErr)
 

@@ -31,7 +31,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
@@ -55,11 +54,11 @@ func (c *Compiler) validateRunInstallScripts(workflowData *WorkflowData) error {
 		"exfiltrate secrets or tamper with the runner environment. " +
 		"Remove run-install-scripts: true unless you fully trust all installed packages and their transitive dependencies."
 
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		return fmt.Errorf("strict mode: %s", warningMsg)
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+	c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 	c.IncrementWarningCount()
 	return nil
 }

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"path"
 	"strings"
 	"time"
@@ -126,13 +125,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 		if err != nil {
 			return nil, err
 		}
-		if workflowRunPhase(workflowData) == runPhaseDetection {
-			// Detection inherits inference settings, not the agent's MCP tool configuration.
-			if _, exists := config.Overrides["mcp_servers"]; exists {
-				codexMCPLog.Print("Skipping inherited agent MCP settings for Codex detection")
-				delete(config.Overrides, "mcp_servers")
-			}
-		}
+
 		if err := validateCodexManagedConfig(config, isFirewallEnabled(workflowData), e.ResolveLLMProvider(workflowData) == LLMProviderGitHub); err != nil {
 			return nil, err
 		}
@@ -410,7 +403,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
 	if tools := workflowData.Tools; tools.isDisabled("web-fetch") && tools.WebSearch != nil {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
+		c.emitDiagnostic(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
 		c.IncrementWarningCount()
 	}
 	return nil

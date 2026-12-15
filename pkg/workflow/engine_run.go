@@ -10,7 +10,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
-	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
@@ -24,6 +23,7 @@ import (
 // EngineRun describes one engine invocation. Detection must construct its own
 // run rather than inheriting the main agent's tools, mounts or retry policy.
 type EngineRun struct {
+	diagnosticSink
 	phase                          string
 	Name                           string
 	WorkflowID                     string
@@ -80,7 +80,6 @@ type engineRunSlices struct {
 	Enclaves    enclaves.Config
 	ExcludedEnv excludedenv.Config
 	Experiments experiments.Config
-	LSP         lsp.Resolved
 	MCPScripts  mcpscripts.Config
 	Memory      memory.Config
 	Plugins     plugins.Config
@@ -127,14 +126,12 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		copilotRequestsWrite:       data.Permissions.HasCopilotRequestsWrite(),
 		workflowCallNetworkAllowed: s.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
 		TimeoutMinutes:             data.TimeoutMinutes, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
-		ValidateAWFConfig: data.ValidateAWFConfig, ActionPinMappings: data.ActionPinMappings, ContainerPinMappings: data.ContainerPinMappings,
-		StrictMode: data.StrictMode, AllowActionRefs: data.AllowActionRefs, GHES: data.GHES,
-		ActionPinPrefixes: data.ActionPinPrefixes, ActionPinSourceVersions: data.ActionPinSourceVersions,
-		SkipQuestions: s.SkipIfDecision.Questions, admissionOutputs: admissionBudgetOutputsEnabled(data),
+		ActionPinSourceVersions: data.ActionPinSourceVersions,
+		SkipQuestions:           s.SkipIfDecision.Questions, admissionOutputs: admissionBudgetOutputsEnabled(data),
 		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.UseSamples,
 		Slices: engineRunSlices{
 			ModelPolicy: s.ModelPolicy, Network: s.Network, Sandbox: s.Sandbox, Budgets: s.Budgets,
-			Enclaves: s.Enclaves, ExcludedEnv: s.ExcludedEnv, Experiments: s.Experiments, LSP: s.LSP,
+			Enclaves: s.Enclaves, ExcludedEnv: s.ExcludedEnv, Experiments: s.Experiments,
 			MCPScripts: s.MCPScripts, Memory: s.Memory, Plugins: s.Plugins, Runner: s.Runner,
 			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkQueue: s.WorkQueue,
 		},
@@ -152,10 +149,11 @@ func NewMainEngineRun(data *WorkflowData) *EngineRun {
 }
 
 func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
-	run := data.engineSettings()
+	run := pins.settings(data)
 	if run == nil {
 		return nil
 	}
+	run.diagnosticSink = pins.diagnosticSink
 	run.agentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
 	if pins.allowedDomains != nil {
 		if domains, ok := pins.allowedDomains(data); ok {
@@ -196,26 +194,18 @@ func (run *EngineRun) effectiveTools() *Tools {
 	return &Tools{}
 }
 
-type detectionPath int
-
-const (
-	inlineDetection detectionPath = iota
-	bundledDetection
-)
-
 // newDetectionEngineRun selects execution policy independently of the main
 // agent. In particular, neither its tool grants nor its MCP servers are inputs.
-func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, path detectionPath) *EngineRun {
+func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine) *EngineRun {
 	id := engine.GetID()
-	run := newDetectorSetup(data, id, path, c.pinServices())
-	if path == bundledDetection {
-		hasDetectorEnv := run.EngineConfig.Env != nil
-		configureBundledDetector(data, run)
-		// Gemini's detector-only execution allowlist includes both installation bindings.
-		if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(data)) == 0 {
-			run.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
-		}
+	run := newDetectorSetup(data, id, c.pinServices())
+	hasDetectorEnv := run.EngineConfig.Env != nil
+	configureBundledDetector(data, run)
+	// Gemini's detector-only execution allowlist includes both installation bindings.
+	if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(data)) == 0 {
+		run.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
 	}
+
 	run.Model = resolveThreatDetectionModel(data, id, engine)
 	originalID := ResolveEngineID(data)
 	if so := data.SafeOutputs; so != nil && so.ThreatDetection != nil {
@@ -223,16 +213,12 @@ func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentE
 			originalID = override.ID
 		}
 	}
-	if originalID == "pi" && (path == inlineDetection || id != "pi") {
+	if originalID == "pi" && id != "pi" {
 		run.Model = extractPiModelID(run.Model)
 	}
 
 	run.Slices.Network.ExplicitlyDefined = true
 	run.Slices.Network.Blocked = slices.Clone(data.Slices.Network.Blocked)
-	run.PromptPath = constants.AwPromptsFile
-	if path == inlineDetection {
-		return run
-	}
 
 	c.resolveDetectorVersion(data, run.EngineConfig)
 	run.PromptPath = constants.ThreatDetectionInputDir
@@ -265,11 +251,12 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	}
 	delete(agent.Images, awfImageRoleRouter)
 	run := &EngineRun{
+		diagnosticSink:       pins.diagnosticSink,
 		phase:                runPhaseDetection,
 		EngineConfig:         &EngineConfig{ID: id},
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
-		ContainerPinMappings: maps.Clone(data.ContainerPinMappings), admissionOutputs: admissionBudgetOutputsEnabled(data),
+		ContainerPinMappings: maps.Clone(pins.containers), admissionOutputs: admissionBudgetOutputsEnabled(data),
 		Slices: engineRunSlices{
 			Sandbox:     SandboxConfig{Agent: agent},
 			Network:     NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),
@@ -300,14 +287,9 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	return run
 }
 
-func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins actionPinServices) *EngineRun {
+func newDetectorSetup(data *WorkflowData, id string, pins actionPinServices) *EngineRun {
 	run := newDetectionBase(data, id, pins)
-	var config *EngineConfig
-	if path == bundledDetection {
-		config = bundledDetectorConfig(data, id)
-	} else {
-		config = resolveExternalDetectorEngineConfig(data, id)
-	}
+	config := bundledDetectorConfig(data, id)
 	run.EngineConfig = config
 	config.Env = mergeThreatDetectionEngineEnv(data, id, config.Env)
 	if config.HarnessMaxRetries == "" {
@@ -315,15 +297,6 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	}
 	run.Slices.Budgets = buildDetectionBudgets(data)
 	run.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"*"}}}
-	if path == inlineDetection {
-		retries := config.HarnessMaxRetries
-		resetDetectionEngineTaskSettings(config)
-		config.HarnessMaxRetries = retries
-		if config.APITarget == "" && data.EngineConfig != nil && ResolveEngineID(data) == id {
-			config.APITarget = data.EngineConfig.APITarget
-		}
-		return run
-	}
 
 	if id == "gemini" {
 		run.Tools.Edit = &EditToolConfig{object: true}
