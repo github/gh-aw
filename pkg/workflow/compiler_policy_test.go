@@ -12,6 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCompilePolicy_SamplesForPinServicesDoesNotLoadRepoConfig(t *testing.T) {
+	c := NewCompiler()
+	c.useSamples = true
+
+	assert.True(t, c.pinServices().useSamples)
+	assert.False(t, c.repoConfigLoaded, "reading the samples flag must not replace the repository pins")
+}
+
 func TestCompilePolicy_EarlyPreImportStrictValidationTiming(t *testing.T) {
 	dir := t.TempDir()
 	// Shared import declares invalid imported permissions (rejected during import

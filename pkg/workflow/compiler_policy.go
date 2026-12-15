@@ -59,14 +59,12 @@ func (c *Compiler) bindCompilePolicy(data *WorkflowData) compilePolicy {
 		return compilePolicy{}
 	}
 	authoredStrict := true
-	authoredSamples := false
 	if data != nil {
 		authoredStrict = data.Slices.WorkflowPolicy.Strict()
-		authoredSamples = data.Slices.WorkflowPolicy.SamplesEnabled()
 	}
 	return compilePolicy{
 		Strict:      c.bindStrictMode(authoredStrict),
-		UseSamples:  c.useSamples || authoredSamples,
+		UseSamples:  effectiveSamplesFlag(data, c.useSamples),
 		DryRun:      c.dryRun,
 		Trial:       trialPolicy{Enabled: c.trialMode, LogicalRepo: c.trialLogicalRepoSlug},
 		Environment: c.environmentOverride,
@@ -82,7 +80,11 @@ func (c *Compiler) activePolicy(data *WorkflowData) compilePolicy {
 }
 
 func (c *Compiler) effectiveUseSamples(data *WorkflowData) bool {
-	return c.activePolicy(data).UseSamples
+	if c != nil && c.compileState.active {
+		return c.compileState.policy.UseSamples
+	}
+	// Pin resolution also reads this during parsing, before compile policy is bound.
+	return effectiveSamplesFlag(data, c != nil && c.useSamples)
 }
 
 func (c *Compiler) effectiveTrial() trialPolicy {
