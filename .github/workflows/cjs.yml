@@ -13,6 +13,7 @@ on:
       - '.github/workflows/cjs.yml'
       - '.github/scripts/prepare_cracktro*.mjs'
       - 'docs/src/cracktro/**'
+      - 'docs/public/cracktro/**'
       - 'docs/public/fonts/MonaSans*'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -26,6 +27,7 @@ on:
       - '.github/workflows/cjs.yml'
       - '.github/scripts/prepare_cracktro*.mjs'
       - 'docs/src/cracktro/**'
+      - 'docs/public/cracktro/**'
       - 'docs/public/fonts/MonaSans*'
   workflow_dispatch:
 
@@ -111,7 +113,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
         with:
           node-version: "24"
-      - name: Check Cracktro preparation, story dossiers, and recorded voice sync
+      - name: Check Cracktro preparation, slide modules, story dossiers, and recorded voice sync
         run: make test-cracktro-voice
 
   otlp-protobuf:

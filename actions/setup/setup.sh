@@ -248,7 +248,7 @@ for variant in node typescript; do
     "${SCRIPT_DIR}/copilot-sdk/${variant}/package-lock.json" "$sdk_project/"
 done
 
-if ! bash "${DESTINATION}/runtime_trust_inventory.sh"; then
+if ! GH_AW_NODE="${GH_AW_NODE}" bash "${DESTINATION}/runtime_trust_inventory.sh"; then
   echo "::warning::Runtime TLS inventory inspection failed; trust status unknown. Continuing setup; artifact-integrity checks remain required."
 fi
 
@@ -361,6 +361,7 @@ MCP_SCRIPTS_FILES=(
   "object_pack_constants.cjs"
   "git_helpers.cjs"
   "git_patch_utils.cjs"
+  "commit_sha_helpers.cjs"
   "staged_blob_reader.cjs"
   "workflow_file_exclusions.cjs"
   "error_recovery.cjs"

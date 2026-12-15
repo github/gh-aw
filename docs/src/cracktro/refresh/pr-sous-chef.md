@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-pr-sous-chef
-description: Recompute the measured data on the cracktro "PR Sous Chef" slide and update deck.js.
+description: Recompute the measured data on the cracktro "PR Sous Chef" slide and update deck/pr-sous-chef.js.
 ---
 
 # Refresh: PR Sous Chef
 
-Recompute with `pr-sous-chef.mjs`, then patch `deck.js`. Read-only (GitHub GraphQL search through `gh`); edit only the files listed in step 5.
+Recompute with `pr-sous-chef.mjs`, then patch `deck/pr-sous-chef.js`. Read-only (GitHub GraphQL search through `gh`); edit only the files listed in step 5.
 
 ## Workflows mined
 
@@ -17,7 +17,7 @@ Recompute with `pr-sous-chef.mjs`, then patch `deck.js`. Read-only (GitHub Graph
 ## 1. Slide
 
 - Heading: **PR Sous Chef** (`group: "process"`, `under: "prr"`): the last kid of the Pull Request Review² column (after Decide · Draft · Record; its code sits just before `// Patch to PR`).
-- Marker: `grep -n "// PR Sous Chef" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Marker: `grep -n "// PR Sous Chef" docs/public/cracktro/deck/pr-sous-chef.js`, then use `view_range`.
 - CSS prefix: `psc-` (`psc-hd` column headers, `psc-c` idle/work chips, `psc-v` nudge or skip verdicts, `psc-m` strip width). It reuses `.sdd-*` panels, `.fm-*` flow, `.dhm*` strip and `.ddm-tl` bars.
 - Data lives in the slide block:
   - `const MONTHS = [["May",211], ...]`: nudges per month; the last bar (class `h`) is the partial snapshot month.
@@ -69,9 +69,9 @@ Sanity baseline (window 2026-05-13..2026-11-16, run 17 Nov 2026):
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/pr-sous-chef.js
 python3 -m http.server 4359 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4359/cracktro/#pr-sous-chef
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/pr-sous-chef.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

@@ -1048,6 +1048,21 @@ func TestGetDomainsFromRuntimes(t *testing.T) {
 	}
 }
 
+func TestFirewallDomainContributions(t *testing.T) {
+	tools := map[string]any{
+		"playwright": nil,
+		"remote":     map[string]any{"type": "http", "url": "https://gateway.example/mcp"},
+	}
+	entries := map[string]runtimes.Entry{"node": {}, "bun": {}, "unknown": {}}
+	network := &NetworkPermissions{Allowed: []string{"cdn.playwright.dev", "example.org"}}
+	got := mergeDomainsWithNetworkToolsAndRuntimes([]string{"example.org", "registry.npmjs.org"}, network, tools, entries)
+	want := append(getEcosystemDomains("node"), getEcosystemDomains("playwright")...)
+	want = append(want, "example.org", "registry.npmjs.org")
+	slices.Sort(want)
+	assert.Equal(t, strings.Join(slices.Compact(want), ","), got)
+	assert.Empty(t, mergeDomainsWithNetworkToolsAndRuntimes(nil, nil, nil, nil))
+}
+
 // TestGetCopilotAllowedDomainsWithToolsAndRuntimes tests explicit Copilot domain-set opt-in with runtimes
 func TestGetCopilotAllowedDomainsWithToolsAndRuntimes(t *testing.T) {
 	t.Run("includes runtime ecosystem domains", func(t *testing.T) {

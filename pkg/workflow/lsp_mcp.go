@@ -235,11 +235,12 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 	return nil
 }
 
-func agentLSPInstallSteps(data *WorkflowData) []GitHubActionStep {
+// The backend installers use the workflow's resolved runtime settings and pins.
+func buildLSPAgentSteps(data *WorkflowData) agentStepSlots {
 	settings := &data.effectiveTools().LSP
 	manager := NewLSPManager(settings.AgentServers)
 	if !settings.MCPEnabled() {
-		return manager.GenerateInstallSteps(data)
+		return agentStepSlots{afterEngineInstall: manager.GenerateInstallSteps(data)}
 	}
 	// The pinned MCP TypeScript install also serves the agent's TypeScript server.
 	if slices.Contains(settings.MCPBackends, "typescript") {
@@ -249,7 +250,14 @@ func agentLSPInstallSteps(data *WorkflowData) []GitHubActionStep {
 	for _, name := range settings.MCPBackends {
 		steps = append(steps, lspMCPBackends[name].InstallSteps(data)...)
 	}
-	return steps
+	return agentStepSlots{
+		afterEngineInstall: steps,
+		afterGatewayStop: agentSteps{{
+			"      - name: Remove LSP MCP source snapshot",
+			"        if: always() && steps.capture_lsp_mcp_snapshot.outcome == 'success'",
+			"        run: rm -f -- \"" + lspMCPSnapshot + "\"",
+		}},
+	}
 }
 
 func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) error {

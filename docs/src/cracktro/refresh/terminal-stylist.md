@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-terminal-stylist
-description: Recompute the measured data on the cracktro "Terminal Stylist" slide and update deck.js.
+description: Recompute the measured data on the cracktro "Terminal Stylist" slide and update deck/terminal-stylist.js.
 ---
 
 # Refresh: Terminal Stylist
 
-Recompute with `terminal-stylist.mjs`, then patch `deck.js`. Read-only on GitHub; edit only the files listed in step 5. The helper takes a title prefix, so it can mine other daily-improver workflows too.
+Recompute with `terminal-stylist.mjs`, then patch `deck/terminal-stylist.js`. Read-only on GitHub; edit only the files listed in step 5. The helper takes a title prefix, so it can mine other daily-improver workflows too.
 
 ## Workflows mined
 
@@ -17,7 +17,7 @@ Recompute with `terminal-stylist.mjs`, then patch `deck.js`. Read-only on GitHub
 ## 1. Slide
 
 - Heading: **Terminal Stylist** (`group: "process"`, `under: "improvers"`, id `#terminal-stylist`).
-- Markers: `grep -n "// Polish loop\|// Terminal Stylist" docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
+- Markers: `grep -n "// Polish loop\|// Terminal Stylist" docs/public/cracktro/deck/terminal-stylist.js`, then use `view_range`
 - CSS: `pol-` (loop builder `polishLoop`, marker `// Polish loop:`) and the `tst` section class; the strip reuses `.ct-stats`, `.ct-stat`, `.ct-num`, `.ct-lab` and `.ct-src`.
 - Data lives in the slide block's `polishLoop({...})` call:
   - `term: 1` draws the card as a terminal (three dots, title `card`).
@@ -79,9 +79,9 @@ Sanity baseline at the 2026-12-04 snapshot:
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/terminal-stylist.js
 python3 -m http.server 4339 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4339/cracktro/#terminal-stylist
-git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
+git diff -U0 docs/public/cracktro/deck/terminal-stylist.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```
 

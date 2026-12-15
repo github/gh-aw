@@ -1,11 +1,11 @@
 ---
 name: cracktro-refresh-from-delivery-to-value
-description: Recompute the measured data on the cracktro "From Delivery to Value" slide and update deck.js.
+description: Recompute the measured data on the cracktro "From Delivery to Value" slide and update deck/from-delivery-to-value.js.
 ---
 
 # Refresh "From Delivery to Value"
 
-Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`. The same helper output feeds Deliver · Accept · Attribute (`refresh/deliver-accept-attribute.md`); refresh both together.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/from-delivery-to-value.js` whole; `grep -n`, then `view_range`. The same helper output feeds Deliver · Accept · Attribute (`refresh/deliver-accept-attribute.md`); refresh both together.
 
 ## Workflows mined
 
@@ -72,7 +72,7 @@ The baseline reproduces the original value audit exactly (weekly values, all 84 
 ## 6. Validation
 
 ```bash
-node --check docs/public/cracktro/deck.js
+node --check docs/public/cracktro/deck/from-delivery-to-value.js
 python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # async
 # browser canvas: http://127.0.0.1:4329/cracktro/#from-delivery-to-value, press → to finish, screenshot .stage
 cd docs && npx playwright test tests/talk.spec.ts                       # if node_modules exists

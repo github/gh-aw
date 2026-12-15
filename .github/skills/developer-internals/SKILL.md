@@ -249,9 +249,13 @@ cross-feature checks need an adapter.
 - **Outputs:** In `pkg/workflow`, give an adapter its own settings and named
   facts, not the whole workflow. Return concrete values such as `PromptSection`
   or `postAgentOutputs`. Decide related outputs together (MCP scripts logs and
-  summary). A `conclusionReport` pairs a script and its environment with job
-  outputs and status-comment inputs. The conclusion builder places each report
-  by step ID and owns work-queue restrictions and shared notification gates.
+  summary); keep cross-feature policy and explicit placement in the builder.
+  Return `firewallDomains` for agent egress, not gateway-only link targets.
+  Pair setup and cleanup in `agentStepSlots`; emit them in the agent fragment
+  before redaction scans it, not as late-bound job metadata.
+  A `conclusionReport` pairs a script and its environment with job outputs and
+  status-comment inputs. The conclusion builder places each report by step ID
+  and owns work-queue restrictions and shared notification gates.
   Test the producer directly and preserve lock-file bytes.
 - **Package boundary**: Go rejects import cycles back to the compiler.
   A feature slice never imports `pkg/workflow` or `pkg/parser`, performs no file

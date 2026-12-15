@@ -275,22 +275,22 @@ func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
 	return features
 }
 
-func generateSystemPromptSkillStep(yaml *strings.Builder, data *WorkflowData, operation string, useSamples ...bool) {
-	if operation == "install" {
-		yaml.WriteString("      - name: Install trusted system prompt skills\n")
-		yaml.WriteString("        id: install-system-prompt-skills\n")
-	} else {
-		yaml.WriteString("      - name: Verify and clean trusted system prompt skills\n")
-		yaml.WriteString("        if: ${{ always() && steps.install-system-prompt-skills.outcome == 'success' }}\n")
+func buildSystemPromptSkillSteps(engineID, isolation string) executionStepPair {
+	var env strings.Builder
+	env.WriteString("        env:\n")
+	writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
+	writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest)
+	if engineID == "pi" {
+		writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", isolation)
+		writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_OPT_IN", "true")
 	}
-	yaml.WriteString("        env:\n")
-	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
-	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest)
-	if data.EngineConfig.ID == "pi" {
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data, useSamples...))
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_OPT_IN", "true")
+	run := env.String() + "        run: node \"${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs\" "
+	return executionStepPair{
+		before: "      - name: Install trusted system prompt skills\n" +
+			"        id: install-system-prompt-skills\n" + run + "install\n",
+		after: "      - name: Verify and clean trusted system prompt skills\n" +
+			"        if: ${{ always() && steps.install-system-prompt-skills.outcome == 'success' }}\n" + run + "verify-clean\n",
 	}
-	yaml.WriteString("        run: node \"${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs\" " + operation + "\n")
 }
 
 func systemPromptSafeOutputs(data *WorkflowData) map[string]any {

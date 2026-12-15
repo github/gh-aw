@@ -110,7 +110,7 @@ The routing history keeps the quality answer for a pass, the environment answer 
 
 A live failure already graded `environment: YES` does not charge the unexplained-run window when the selected model is missing from history, unless threat detection confirmed a threat (in which case missing model attribution degrades to `unknown_evidence` and charges the window without attributing a loss to any model). An attributed confirmed threat finding emits a routing `failure` and counts as a model loss on eligible bound runs without charging the unexplained-run window, while an inconclusive threat-detection verdict lets an otherwise passing agent run proceed normally through safe-outputs validation and quality judging without charging the window.
 
-While Decisions usage is [unpriced](https://github.com/github/gh-aw/issues/82243), the daily credit guard's artifact backend can estimate the whole run at its configured per-run credit limit. The judge does not add a dependency to the repo-memory ledger, which continues to stage evals usage only for workflows with their own evals questions.
+The judge records its usage with `purpose: "routing_judge"`, keeping it separate from workflow-defined `evals` usage even when both use the same Decisions model. While Decisions usage is [unpriced](https://github.com/github/gh-aw/issues/82243), the daily credit guard's artifact backend can estimate the whole run at its configured per-run credit limit. The judge does not add a dependency to the repo-memory ledger, which continues to stage evals usage only for workflows with their own evals questions.
 
 ## The branch
 

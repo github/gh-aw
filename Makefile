@@ -626,6 +626,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	bash scripts/pr-data-prefetch_test.sh
 	bash scripts/design-decision-gate-prefetch_test.sh
 	bash scripts/check-workflow-drift_test.sh ./$(BINARY_NAME)
+	bash scripts/check-compiler-parity_test.sh
 	bash scripts/check-cgo-cjs-workflow-purity_test.sh
 	bash scripts/update-release-pins_test.sh
 	bash scripts/resolve-copilot-manifest-sha_test.sh
@@ -668,8 +669,9 @@ prepare-cracktro:
 
 test-cracktro-voice: prepare-cracktro
 	node --test .github/scripts/prepare_cracktro.test.mjs .github/skills/brand-guidelines-research/registry.test.mjs
-	node .github/scripts/prepare_cracktro.mjs --tool story
-	node .github/scripts/prepare_cracktro.mjs --tool voice check
+	# Check dossier structure here; the editorial rank gate is separate.
+	node .github/scripts/prepare_cracktro.mjs --tool story --no-rank
+	node .github/scripts/prepare_cracktro.mjs --tool split --check
 
 .PHONY: test-guidance
 test-guidance: test-cracktro-voice
