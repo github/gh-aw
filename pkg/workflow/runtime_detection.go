@@ -30,20 +30,14 @@ func (c *Compiler) detectRuntimeRequirementsCached(workflowData *WorkflowData) [
 	if workflowData == nil {
 		return nil
 	}
-	if c == nil {
+	if c == nil || !c.compileState.active {
 		return DetectRuntimeRequirements(workflowData)
 	}
-	if c.compileState.runtimeRequirementsData == workflowData {
-		return cloneRuntimeRequirements(c.compileState.runtimeRequirements)
+	if !c.compileState.runtimeRequirementsReady {
+		c.compileState.runtimeRequirements = DetectRuntimeRequirements(workflowData)
+		c.compileState.runtimeRequirementsReady = true
 	}
-	requirements := DetectRuntimeRequirements(workflowData)
-	if c.compileState.runtimeRequirementsData == nil {
-		c.compileState.runtimeRequirements = requirements
-		c.compileState.runtimeRequirementsData = workflowData
-		return cloneRuntimeRequirements(requirements)
-	}
-	// Preserve the rendered compile's cached requirements when validation inspects a distinct WorkflowData (e.g. dry-run).
-	return requirements
+	return cloneRuntimeRequirements(c.compileState.runtimeRequirements)
 }
 
 // DetectRuntimeRequirements analyzes workflow data to detect required runtimes

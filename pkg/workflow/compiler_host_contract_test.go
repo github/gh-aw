@@ -36,6 +36,82 @@ engine:
 ---
 `
 
+func TestCompilerInterleavedEngineCatalog(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeWorkflowFile(t, ".", "first.md", hostContractEngine)
+	writeWorkflowFile(t, ".", "second.md", strings.ReplaceAll(hostContractEngine, "Execute Harness Engine", "Execute Other Engine"))
+	const source = `---
+on: workflow_dispatch
+engine:
+  id: harness-engine
+  model: copilot/gpt-5
+imports: [first.md]
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", "a.md")
+	a, err := c.ParseWorkflowString(source, "a.md")
+	require.NoError(t, err)
+	_, err = c.ParseWorkflowString(strings.ReplaceAll(source, "first.md", "second.md"), "b.md")
+	require.NoError(t, err)
+	got, err := c.CompileToYAML(a, "a.md")
+	require.NoError(t, err)
+	want, err := compileContractHost(newHostContractCompiler(t, "string", "a.md"), "string", "a.md", source)
+	require.NoError(t, err)
+	require.Contains(t, want, "Execute Harness Engine")
+	require.Equal(t, want, got)
+}
+
+func TestCompilerFailedRunIsolation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+strict: false
+sandbox:
+  mcp:
+    version: "v0.5.19"
+steps:
+  - run: echo agent
+    network: {}
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo prepare
+        network: {}
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo check
+        network: {}
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", "valid.md")
+	data, err := c.ParseWorkflowString(source, "valid.md")
+	require.NoError(t, err)
+	// Fail after building jobs, then compile an already parsed workflow.
+	// Use a different release so the batch's once-per-release warning still fires for valid.md.
+	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
+	_, err = compileContractHost(c, "string", "bad.md", bad+strings.Repeat("x", MaxExpressionSize+1))
+	require.ErrorContains(t, err, "expression size validation failed")
+	before := len(c.GetDiagnostics())
+	got, err := c.CompileToYAML(data, "valid.md")
+	require.NoError(t, err)
+	fresh := newHostContractCompiler(t, "string", "valid.md")
+	parsed, err := fresh.ParseWorkflowString(source, "valid.md")
+	require.NoError(t, err)
+	start := len(fresh.GetDiagnostics())
+	want, err := fresh.CompileToYAML(parsed, "valid.md")
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+	require.Equal(t, fresh.GetDiagnostics()[start:], c.GetDiagnostics()[before:])
+	again, err := c.CompileToYAML(data, "valid.md")
+	require.NoError(t, err)
+	require.Equal(t, want, again, "custom job step numbering must restart after the parsed agent steps")
+}
+
 // Review intentional compiler changes before refreshing with:
 // go test ./pkg/workflow -run '^TestCompilerHostContract$' -update
 func TestCompilerHostContract(t *testing.T) {

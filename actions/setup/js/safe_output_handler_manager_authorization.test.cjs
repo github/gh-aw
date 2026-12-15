@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { createRequire } from "node:module";
 
@@ -67,6 +68,33 @@ function deny() {
 }
 
 describe("manager prepared authorization boundary", () => {
+  it.each(["add_labels", "remove_labels", "replace_label"])("binds and rechecks the shared selector for %s", async type => {
+    const handlerPath = require.resolve(`./${type}.cjs`);
+    const helperPath = require.resolve("./label_target_helpers.cjs");
+    const hash = data => createHash("sha256").update(data).digest("hex");
+    const expectedDigest = protocol.canonicalDigest([hash(fs.readFileSync(handlerPath)), hash(fs.readFileSync(helperPath))]);
+    const factory = vi.spyOn(require(handlerPath), "main").mockResolvedValue(vi.fn());
+    const readFile = fs.readFileSync.bind(fs);
+    let changed = false;
+    vi.spyOn(fs, "readFileSync").mockImplementation((file, ...options) => {
+      const contents = readFile(file, ...options);
+      return file === helperPath && changed ? Buffer.concat([Buffer.from(contents), Buffer.from("\n// changed")]) : contents;
+    });
+    const authorize = allow();
+    const allowed = authorize.getMockImplementation();
+    authorize.mockImplementation(async input => {
+      expect(input.invocation.output.implementation_digest).toBe(expectedDigest);
+      changed = true;
+      return allowed(input);
+    });
+    const handlers = await loadHandlers({ [type]: { authorization: requirement, target: "*" } });
+    const { results } = await processMessages(handlers, [{ type, item_number: 21 }]);
+
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(factory).not.toHaveBeenCalled();
+    expect(results[0]).toMatchObject({ success: false, error: expect.stringContaining("Safe-output implementation changed after preparation") });
+  });
+
   it("defers an MCP duplicate alias before authorization until its canonical issue is produced", async () => {
     const authorize = allow();
     const producerObservations = [];
@@ -1039,6 +1067,74 @@ describe("remove_labels authorization-to-execution consistency", () => {
     expect(inputs.resolvedTemporaryIds.aw_later).toEqual({ repo: "org/repo", number: 21, producerType: "create_issue" });
     expect(removals).toEqual(["org/repo#21:bug"]);
     expect(results.find(record => record.type === "remove_labels")).toMatchObject({ success: true, authorization: { state: "allowed" } });
+  });
+
+  /** Record each label mutation a consumer performs, so a test can assert exactly how many ran and against which item. */
+  function recordingLabelMutations() {
+    const mutations = [];
+    vi.stubGlobal("github", {
+      graphql: vi.fn(async (query, variables) => {
+        if (query.includes("repository(owner")) {
+          return {
+            repository: {
+              labels: {
+                nodes: [
+                  { id: "label-bug", name: "bug" },
+                  { id: "label-done", name: "done" },
+                ],
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
+            },
+          };
+        }
+        mutations.push(`graphql:${variables.labelableId}`);
+        const result = { labelable: { labels: { nodes: [{ name: "done" }] } } };
+        return {
+          ...(query.includes("removeLabelsFromLabelable") ? { removeLabelsFromLabelable: result } : {}),
+          ...(query.includes("addLabelsToLabelable") ? { addLabelsToLabelable: result } : {}),
+        };
+      }),
+      rest: {
+        issues: {
+          get: vi.fn(async ({ issue_number }) => ({ data: { node_id: `I_${issue_number}`, title: "", labels: [{ name: "bug" }] } })),
+          addLabels: vi.fn(async ({ issue_number, labels }) => {
+            mutations.push(`add:${issue_number}:${labels.join(",")}`);
+            return { data: [] };
+          }),
+          removeLabel: vi.fn(async ({ issue_number, name }) => {
+            mutations.push(`remove:${issue_number}:${name}`);
+            return {};
+          }),
+        },
+      },
+    });
+    return { mutations };
+  }
+
+  it.each([
+    ["add_labels", "pr_number", '"aw_later"', { labels: ["bug"] }, "add:21:bug"],
+    ["remove_labels", "item_number", "aw_later", { labels: ["bug"] }, "remove:21:bug"],
+    ["replace_label", "pull_number", "#AW_later", { label_to_remove: "bug", label_to_add: "done" }, "graphql:I_21"],
+  ])("defers an unresolved %s %s target before its single decision and performs exactly one mutation after resolution", async (type, alias, reference, fields, expectedMutation) => {
+    const { mutations } = recordingLabelMutations();
+    const prepare = vi.spyOn(protocol, "prepareInvocation");
+    const authorize = allow();
+    const producerObservations = [];
+    vi.spyOn(nativeModule, "main").mockResolvedValue(async () => {
+      producerObservations.push({ authorityCalls: authorize.mock.calls.length, mutations: [...mutations] });
+      return { success: true, temporaryId: "aw_later", repo: "org/repo", number: 21 };
+    });
+    const handlers = await loadHandlers({ create_issue: {}, [type]: { authorization: requirement, target: "*" } });
+    const { results } = await processMessages(handlers, [
+      { type, repo: "org/repo", [alias]: reference, ...fields },
+      { type: "create_issue", title: "Later" },
+    ]);
+    expect(producerObservations).toEqual([{ authorityCalls: 0, mutations: [] }]);
+    expect(authorize).toHaveBeenCalledOnce();
+    const inputs = boundInputs(prepare, authorize);
+    expect(inputs.resolvedTemporaryIds.aw_later).toEqual({ repo: "org/repo", number: 21, producerType: "create_issue" });
+    expect(mutations).toEqual([expectedMutation]);
+    expect(results.find(record => record.type === type)).toMatchObject({ success: true, authorization: { state: "allowed" } });
   });
 
   it("reports a permanently unresolved quoted target without requesting authorization", async () => {

@@ -40,7 +40,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	}
 	detectionEngineID := c.getThreatDetectionEngineID(data)
 	needs := []string{string(constants.AgentJobName)}
-	if !data.activationJobOmitted {
+	if !c.compileState.activationJobOmitted {
 		needs = append(needs, string(constants.ActivationJobName))
 	}
 	needs = appendDeferredPromptProducers(needs, c.compileState.deferredPromptExpressions)
@@ -93,7 +93,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
 		traceSourceJob := constants.ActivationJobName
-		if data.activationJobOmitted {
+		if c.compileState.activationJobOmitted {
 			traceSourceJob = constants.AgentJobName
 		}
 		detectionTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", traceSourceJob)
@@ -103,7 +103,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.
-	if !data.activationJobOmitted {
+	if !c.compileState.activationJobOmitted {
 		steps = append(steps, buildDetectionActivationArtifactDownloadSteps(data, c.getActionPin)...)
 	}
 
@@ -117,7 +117,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		"        if: always()\n",
 		"        run: rm -f /tmp/gh-aw/agent_usage.json\n",
 	)
-	if !data.activationJobOmitted {
+	if !c.compileState.activationJobOmitted {
 		steps = append(steps, buildDetectionActivationMetadataRestoreStep()...)
 		// Download experiment artifact so the detection agent can read the current variant assignments.
 		// The experiment artifact is uploaded by the activation job.

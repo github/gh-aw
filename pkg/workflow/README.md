@@ -24,13 +24,15 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 |------|------|-------------|
 | `Compiler` | struct | Main compilation engine; use `NewCompiler(opts...)` |
 | `CompilerOption` | func type | Functional option for configuring a `Compiler` |
-| `WorkflowData` | struct | Complete in-memory representation of a compiled workflow |
+| `WorkflowData` | struct | Parsed workflow inputs, including workflow-local engine definitions |
 | `FileCreationTracker` | interface | Abstraction for tracking written files |
 | `GenerateWorkQueueDispatcherWorkflowsOptions` | struct | Configures dispatcher generation, including workflow data, destination, action references, repository settings, and runner policy. |
 
 `(*WorkflowData).PRTriggerExposesPullRequestRead()` reports whether a workflow has a pull request, pull request target, pull request review, or pull request review comment trigger and exposes the GitHub MCP `pull_request_read` tool to the primary agent.
 
 `WorkflowData.Connectors` now groups resolved connector plans and webhook subscriptions. In Go callers, replace `data.Connectors[alias]` with `data.Connectors.Resolved[alias]` and `data.WebhookSubscriptions` with `data.Connectors.WebhookSubscriptions`.
+
+You can parse several workflows on one compiler before compiling any of them. Each compile uses the parsed workflow's own engines and a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML. The compiler no longer stores resolved job dependencies on `WorkflowData`.
 
 ### Experimental Feature Catalog
 
