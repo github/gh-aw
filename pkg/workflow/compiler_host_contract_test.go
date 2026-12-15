@@ -240,7 +240,9 @@ safe-outputs:
   create-issue:
     max: 1`},
 		{"gemini-steering", `on: workflow_dispatch
-engine: gemini-experimental
+engine:
+  id: gemini-experimental
+  cooldown: 0
 safe-outputs:
   steer: true`},
 		{"durable-input", `on:
@@ -261,7 +263,11 @@ safe-outputs:
   dispatch-workflow:
     workflows: [invalid, missing]`},
 	} {
-		source := "---\n" + fixture.frontmatter + "\npermissions:\n  contents: read\n  copilot-requests: none\n---\n# Host contract\nSummarize changes.\n"
+		permissions := "\npermissions:\n  contents: read\n  copilot-requests: none\n"
+		if fixture.name == "gemini-steering" {
+			permissions += "  issues: read\n"
+		}
+		source := "---\n" + fixture.frontmatter + permissions + "---\n# Host contract\nSummarize changes.\n"
 		for _, host := range []string{"file", "string", "verification"} {
 			t.Logf("%s/%s", fixture.name, host)
 			fmt.Fprintf(&baseline, "[%s/%s]\n", fixture.name, host)
