@@ -6,8 +6,8 @@ import (
 )
 
 // fileContribution holds what a worker counted while processing one file,
-// even if compilation failed. The parent adds it before replay, which decides
-// once-per-release attribution, notice suppression and post-lint reporting.
+// even if compilation failed. The parent adds it before replay decides
+// once-per-release attribution and notice suppression.
 type fileContribution struct {
 	warningCount         int
 	experimentalWarnings int // Also included in warningCount

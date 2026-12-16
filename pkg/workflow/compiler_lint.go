@@ -61,10 +61,10 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 	}
 	if c.worker != nil {
 		finish := runner.PrepareWorkerLint(c.requestContext(), input)
-		c.worker.replay = append(c.worker.replay, func(parent *Compiler) error {
+		c.worker.finishLint = func(parent *Compiler) error {
 			diagnostics, err := finish()
 			return report(parent, diagnostics, err)
-		})
+		}
 		return nil
 	}
 	diagnostics, err := runner.Run(c.requestContext(), input)

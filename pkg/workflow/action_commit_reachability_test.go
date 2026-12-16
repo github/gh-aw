@@ -391,6 +391,8 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 		worker := parent.CloneForWorker()
 		worker.startJobTracking()
 		require.NoError(t, worker.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, path))
+		// Ordinary diagnostics precede accepted lint regardless of registration order.
+		worker.emitDiagnostic("prepared " + path)
 		return worker.WorkerOutcome()
 	}
 	second := compile(later, "b.md")
@@ -401,6 +403,7 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 		_, err := parent.MergeBatchState(first)
 		require.NoError(t, err)
 	}))
+	require.True(t, strings.HasPrefix(diagnostics.String(), "prepared a.md\n"), diagnostics.String())
 	require.Contains(t, diagnostics.String(), "[impostor-commit]")
 	require.Equal(t, []string{reachCmp, reachRefs}, stub.calls)
 	require.Equal(t, first.warningCount+1, parent.BatchReport().WarningCount)

@@ -851,7 +851,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 	}
 
 	if c.worker != nil {
-		c.worker.enqueue(report.publish)
+		c.worker.postLint = &report
 	} else {
 		report.publish(c)
 	}
