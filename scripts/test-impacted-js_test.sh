@@ -18,7 +18,7 @@ cd "$TMP_ROOT/repo"
 git init -q -b main
 git config user.email "test@test.com"
 git config user.name "Test"
-touch actions/setup/js/{work_queue_git_transport.cjs,work_queue_git_transport.test.cjs,shared.cjs,example.test.js,example.integration.test.cjs,frontmatter_hash_github_api.test.cjs,git_simulator_memory_helpers.test.cjs}
+touch actions/setup/js/{git_transport.cjs,git_transport.test.cjs,shared.cjs,example.test.js,example.integration.test.cjs,frontmatter_hash_github_api.test.cjs,git_simulator_memory_helpers.test.cjs}
 touch eslint-factory/example.js
 git add .
 git commit -qm baseline
@@ -47,9 +47,9 @@ assert_budgeted_setup_run() {
     done
 }
 
-echo changed >> actions/setup/js/work_queue_git_transport.cjs
+echo changed >> actions/setup/js/git_transport.cjs
 run_target
-assert_budgeted_setup_run work_queue_git_transport.cjs
+assert_budgeted_setup_run git_transport.cjs
 
 reset_fixture
 echo changed >> actions/setup/js/shared.cjs
@@ -72,7 +72,7 @@ run_target
 assert_budgeted_setup_run example.integration.test.cjs
 
 reset_fixture
-git mv actions/setup/js/work_queue_git_transport.test.cjs actions/setup/js/renamed.test.cjs
+git mv actions/setup/js/git_transport.test.cjs actions/setup/js/renamed.test.cjs
 run_target
 assert_budgeted_setup_run renamed.test.cjs
 
@@ -82,10 +82,10 @@ run_target
 assert_budgeted_setup_run new_shared.cjs
 
 reset_fixture
-echo changed >> actions/setup/js/work_queue_git_transport.test.cjs
+echo changed >> actions/setup/js/git_transport.test.cjs
 echo changed >> actions/setup/js/example.test.js
 run_target
-assert_budgeted_setup_run work_queue_git_transport.test.cjs example.test.js
+assert_budgeted_setup_run git_transport.test.cjs example.test.js
 if grep -Fqx -- "--passWithNoTests" "$NPM_LOG"; then
     echo "Direct test changes must not silently pass without tests" >&2
     exit 1
@@ -127,7 +127,7 @@ assert_log_contains "cwd=$TMP_ROOT/repo/eslint-factory"
 assert_log_contains "test"
 
 reset_fixture
-echo changed >> actions/setup/js/work_queue_git_transport.test.cjs
+echo changed >> actions/setup/js/git_transport.test.cjs
 echo changed >> eslint-factory/example.js
 if NPM_EXIT=1 run_target 2> "$TMP_ROOT/error"; then
     echo "A failed setup test run must fail the target" >&2

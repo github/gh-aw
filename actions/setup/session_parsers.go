@@ -49,44 +49,22 @@ import (
 //go:embed js/diagnostic_sanitization.cjs js/sanitize_content.cjs js/missing_info_formatter.cjs
 //go:embed js/ephemerals.cjs js/project_timezone.cjs
 //go:embed js/add_mask_redaction.cjs js/json_string_scanner.cjs js/mask_value_matcher.cjs js/object_pack_constants.cjs js/redact_secrets.cjs js/object_pack_transport.cjs js/git_helpers.cjs js/git_patch_utils.cjs js/object_pack_fetch.cjs js/object_pack_limits.cjs js/workflow_file_exclusions.cjs js/safe_output_redaction.cjs js/safe_outputs_tools.json js/safe_outputs_config_redact.cjs js/safe_output_manifest.cjs js/safe_output_execution.cjs js/safe_outputs_status.cjs
-//go:embed js/staged_blob_reader.cjs js/commit_sha_helpers.cjs
-//go:embed js/otlp_header_helpers.cjs js/otlp.cjs js/work_queue_telemetry.cjs
-//go:embed js/work_queue_claim_scope.cjs js/strict_json.cjs js/lock_file_headers.cjs js/work_queue_resource_scope.cjs js/wire_shapes.cjs js/wire_shapes.schema.json
-//go:embed js/github_host.cjs js/work_queue_client.cjs js/continuation_admission_authorizer.cjs
-//go:embed js/aw_context.cjs js/experiment_helpers.cjs js/finish_work_queue_claim.cjs
-//go:embed js/work_queue_continuation.cjs js/request_continuation_routes.cjs js/check_permissions_utils.cjs
+//go:embed js/staged_blob_reader.cjs
+//go:embed js/otlp_header_helpers.cjs
+//go:embed js/strict_json.cjs js/lock_file_headers.cjs js/wire_shapes.cjs js/wire_shapes.schema.json
+//go:embed js/work_queue_client.cjs
+//go:embed js/aw_context.cjs js/experiment_helpers.cjs
 //go:embed js/webhook_context.cjs js/provider_issue_webhook.cjs js/webhook_resource.cjs js/github_event_info.cjs
 //go:embed js/connector_webhook.cjs js/event_predicate.cjs
 //go:embed js/gateway_command_webhook.cjs js/slash_command_matcher.cjs
 //go:embed js/github_notification_webhook.cjs js/github_notification_webhooks.json
-//go:embed js/messages_core.cjs
-//go:embed js/work_queue.cjs js/work_queue_cli.cjs
-//go:embed js/work_queue_mcp_server.cjs js/work_queue_replay.cjs js/work_queue_intents.cjs
-//go:embed js/work_queue_binding.cjs js/work_queue_policy.cjs js/work_queue_store.cjs js/work_queue_convert_v3.cjs js/work_queue_convert_v5.cjs
-//go:embed js/work_queue_git_transport.cjs js/work_queue_git_objects.cjs js/git_auth_env.cjs
-//go:embed js/work_queue_policy_config.cjs
-//go:embed js/work_queue_summary_renderer.cjs
-//go:embed js/work_queue_memory.cjs js/github_request_log.cjs js/work_queue_control_errors.cjs
-//go:embed js/work_queue_native.cjs js/work_queue_control_receipts.cjs
-//go:embed js/dispatch_workflow_transport.cjs
-//go:embed js/work_queue_effect_resource.cjs js/work_queue_effect_client.cjs js/work_queue_claim_adapters.cjs
-//go:embed js/work_queue_dependency_resolver.cjs js/work_queue_dispatch.cjs
-//go:embed js/work_queue_reconciler.cjs
-//go:embed js/work_queue_git_tree_adapter.cjs js/work_queue_graphql_adapter.cjs js/work_queue_rest_adapter.cjs
-//go:embed js/work_queue_graph.cjs js/work_queue_limits.cjs js/work_queue_scheduler.cjs
-//go:embed js/work_queue_issues.cjs js/work_queue_issue_api.cjs js/work_queue_issue_messages.cjs js/work_queue_render.cjs js/planning_status.cjs
-//go:embed js/issue_report.cjs js/report_redaction.cjs js/report_markdown.cjs js/report_size.cjs
-//go:embed js/comment_limit_helpers.cjs js/messages_footer.cjs js/missing_messages_helper.cjs js/firewall_blocked_domains.cjs js/gateway_difc_filtered.cjs js/compact_numbers.cjs js/messages_run_status.cjs
-//go:embed js/render_template.cjs js/is_truthy.cjs js/template_branch.cjs
-//go:embed js/model_aliases.cjs js/model_aliases.json js/model_attribution.cjs js/threat_detection_warning.cjs js/generate_footer.cjs
-//go:embed js/execution_provenance.cjs
-//go:embed js/mcp_server_core.cjs js/mcp_dependencies_manager.cjs js/mcp_enhanced_errors.cjs js/mcp_logger.cjs
-//go:embed js/levenshtein_distance.cjs
+//go:embed js/git_auth_env.cjs
+//go:embed js/github_request_log.cjs
+//go:embed js/model_aliases.cjs js/model_aliases.json
+//go:embed js/mcp_logger.cjs
 //go:embed js/safe_output_names.cjs
-//go:embed js/mcp_handler_go.cjs js/mcp_handler_javascript.cjs js/mcp_handler_process.cjs
-//go:embed js/mcp_handler_python.cjs js/mcp_handler_shell.cjs
 //go:embed js/glob_pattern_helpers.cjs js/handler_auth.cjs js/invocation_context_helpers.cjs
-//go:embed js/read_buffer.cjs js/repo_helpers.cjs js/safe_output_helpers.cjs js/staged_preview.cjs
+//go:embed js/repo_helpers.cjs js/safe_output_helpers.cjs js/staged_preview.cjs
 //go:embed js/constants.cjs js/error_codes.cjs js/error_helpers.cjs js/model_costs.cjs js/shim.cjs
 //go:embed js/agent_execution.cjs js/provider_auth.cjs js/agent_error_patterns.cjs js/harness_error_patterns.cjs js/harness_crash_signals.cjs js/harness_retry_record.cjs
 //go:embed js/harness_retry_session.cjs

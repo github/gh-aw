@@ -5,6 +5,7 @@ package workqueue
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -54,4 +55,41 @@ func TestBuildLedgerRPCBuildsAWorkerSnapshot(t *testing.T) {
 	claims := envelope.Worker["claims"].([]any)
 	require.Len(t, claims, 1)
 	require.Equal(t, workID, claims[0].(object)["work_id"])
+}
+
+// TestBuildLedgerRPCCheckpointReplacesTheLedger checks that a checkpoint step
+// replaces the built ledger with one checkpoint commit that later steps extend.
+func TestBuildLedgerRPCCheckpointReplacesTheLedger(t *testing.T) {
+	work := func(key string) map[string]any {
+		return map[string]any{"kind": "Work", "work_id": NodeID("graph", key), "graph_id": "graph", "node_key": key, "pool": "default", "priority": 3, "worker_profile": "worker", "payload": map[string]any{"task": key}, "depends_on": []any{}}
+	}
+	submit := func(key string, runID string) map[string]any {
+		actor := testProducer
+		actor.RunID = runID
+		return map[string]any{"actor": actor, "kind": "submit", "parameters": map[string]any{"work_ids": []string{NodeID("graph", key)}}, "operations": []any{work(key)}}
+	}
+	data, err := json.Marshal(map[string]any{"steps": []map[string]any{
+		submit("n1", "10"),
+		{"actor": testReconciler, "kind": "checkpoint", "at": 1},
+		submit("n2", "11"),
+	}})
+	require.NoError(t, err)
+	response := serveRPC(context.Background(), NewRuntime(nil, nil), "testing.build-ledger", data)
+	require.Equal(t, true, response["ok"], "%v", response["error"])
+	result := response["result"].(map[string]any)
+	ids := result["ids"].([]buildLedgerIDs)
+	require.Len(t, ids, 3)
+
+	ledger := result["ledger"].(string)
+	lines := strings.Split(strings.TrimSuffix(ledger, "\n"), "\n")
+	require.Len(t, lines, 2, "the checkpoint replaces the submit commit before it")
+	var first QueueCommit
+	require.NoError(t, json.Unmarshal([]byte(lines[0]), &first))
+	require.Equal(t, ids[1].CommitID, first.ID)
+	require.Equal(t, "checkpoint", first.Request.Kind)
+	state, err := ReplayLedger([]byte(ledger))
+	require.NoError(t, err)
+	require.Contains(t, state.Works, NodeID("graph", "n1"))
+	require.Contains(t, state.Works, NodeID("graph", "n2"))
+	require.Equal(t, ids[2].CommitID, state.Tip)
 }

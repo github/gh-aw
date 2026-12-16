@@ -4,23 +4,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { BATCH, CLUSTER_SIZE, POOL, WORKER, alertFingerprint, buildCodeScanningPlan, clusterId, hasUncoveredAlert, listOpenPullFiles, selectAssignedCluster } from "./code_scanning_portfolio.cjs";
-import { policyAllowsWorker, workerWorkflow } from "./work_queue_policy.cjs";
-import { normalizeSubmitParameters, stagePlanIntents } from "./work_queue_intents.cjs";
-import { replayTransactions } from "./work_queue_replay.cjs";
-import { assignmentForDispatch } from "./work_queue_scheduler.cjs";
-import { normalizeAssignment } from "./work_queue_claim_scope.cjs";
-import { frozenResourceScope } from "./work_queue_resource_scope.cjs";
 import { createRequire } from "node:module";
 import { sanitizeContent } from "./sanitize_content.cjs";
 
 const require = createRequire(import.meta.url);
-const h = require("./work_queue_test_helpers.cjs");
+const { compiledDispatcherPolicy, policyAllowsWorker, stagePlan, stagedIntents, testLedger, workerWorkflow } = require("./work_queue_client.test_helpers.cjs");
 const { digest } = require("./strict_json.cjs");
 /** The scheduled pool dispatcher's request for the code-scanning pool. */
 const maintenanceDispatch = { pool: POOL, max_claims: BATCH, max_dispatches: BATCH };
 const repository = "owner/repo";
 const repositoryId = "7";
-const compiledPolicy = h.compiledDispatcherPolicy("code-scanning-dispatcher", repository);
+const compiledPolicy = compiledDispatcherPolicy("code-scanning-dispatcher", repository);
 
 /**
  * @param {number} number
@@ -70,31 +64,27 @@ function legacyNode(node, lead) {
   return { ...node, graph_id: `code-scanning-cluster:${digest(legacyKey(lead))}`, payload: { ...payload, cluster_key: legacyKey(lead) } };
 }
 
+/** The compiled queue over the Go engine: trusted submissions, pool dispatch and worker assignments. */
 function ledger() {
-  /** @type {any[]} */
-  let log = [];
   const policy = compiledPolicy;
-  const state = () => replayTransactions(log);
+  const queue = testLedger();
   return {
     policy,
-    state,
-    works: () => [...state().works.values()],
+    state: queue.state,
+    works: queue.works,
     /** @param {any[]} nodes */
-    submit: nodes => {
-      const fresh = normalizeSubmitParameters({ nodes }, policy).filter(work => !state().works.has(work.work_id));
-      if (fresh.length) log = h.submit(log, fresh, { ...h.producer, run_id: String(10 + log.length) });
-    },
+    submit: nodes => queue.admit(nodes, policy),
     /** @param {{pool: string, max_claims: number, max_dispatches: number}} request */
     dispatch: request => {
       const pool = policy.pools[request.pool];
       // The dispatcher may launch only this portfolio's worker.
       const profiles = { [WORKER]: { workflow: workerWorkflow(WORKER) } };
-      log = h.dispatchNext(log, { ...request, concurrency: pool.concurrency, profiles }).log;
+      queue.dispatchNext({ ...request, concurrency: pool.concurrency, profiles });
     },
     /** @param {string} work_id */
-    cancel: work_id => {
-      log = h.commit(log, h.administrator, "cancel_work", { work_ids: [work_id], reason: "attempts_exhausted" }, [{ kind: "WorkCancellation", work_id, reason: "attempts_exhausted" }]);
-    },
+    cancel: work_id => queue.cancel(work_id),
+    /** The worker assignment of every Dispatch. */
+    assignments: () => Object.keys(queue.state().dispatches).map(queue.assignment),
   };
 }
 
@@ -149,7 +139,7 @@ describe("code scanning work-queue portfolio", () => {
         const source = backlog.find(candidate => candidate.number === member.number);
         expect(member).toEqual({ number: source?.number, severity: expect.any(String), path: source?.most_recent_instance.location.path, fingerprint: alertFingerprint(source) });
       }
-      expect(frozenResourceScope(node.payload)).toEqual({ version: 1, resources: [{ host: "github.com", repository, repository_id: repositoryId }] });
+      expect(node.payload.resource_scope).toEqual({ version: 1, resources: [{ host: "github.com", repository, repository_id: repositoryId }] });
       expect(node.payload.effect_contract).toEqual({ version: 1, outputs: expect.arrayContaining([{ type: "create_pull_request", min: 1, max: 1 }]) });
     }
     expect(result.nodes.map(node => node.payload.ai_scan)).toEqual([true, true, false]);
@@ -221,7 +211,8 @@ describe("code scanning work-queue portfolio", () => {
     expect(queue.works()).toEqual(admitted);
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "code-scanning-plan-"));
     try {
-      expect(stagePlanIntents(path.join(directory, "work-queue.intents.jsonl"), third).map(intent => intent.kind)).toEqual(["submit"]);
+      stagePlan(directory, JSON.stringify(third));
+      expect(stagedIntents(directory).map(intent => intent.kind)).toEqual(["submit"]);
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
@@ -284,9 +275,7 @@ describe("code scanning work-queue portfolio", () => {
     expect(hasUncoveredAlert({ alerts: ai, pulls: [{ ...legacyPull, body: `Code scanning cluster: ${legacyKey(ai[0]).slice(0, -4)}` }], repository })).toBe(true);
 
     queue.dispatch(maintenanceDispatch);
-    const assignment = [...queue.state().dispatches.values()]
-      .map(entry => normalizeAssignment(JSON.parse(JSON.stringify(assignmentForDispatch(queue.state(), entry.dispatch_id)))))
-      .find(entry => entry.claims[0].work.alerts.length === CLUSTER_SIZE);
+    const assignment = queue.assignments().find(entry => entry.claims[0].work.alerts.length === CLUSTER_SIZE);
     expect(assignment.claims[0].work.cluster_key).toBe(legacyKey(ai[0]));
     expect(selectAssignedCluster({ assignment, pulls: [], repository })).toMatchObject({ cluster_id: clusterId(ai[0]), covered_alerts: [] });
     expect(selectAssignedCluster({ assignment, pulls: [legacyPull], repository })).toMatchObject({ alerts: [], covered_alerts: [50, 51, 52, 53, 54].map(number => ({ number, pull_numbers: [100] })) });
@@ -323,9 +312,8 @@ describe("code scanning work-queue portfolio", () => {
     const first = plan(backlog);
     queue.submit(first.nodes);
     queue.dispatch(maintenanceDispatch);
-    expect(queue.state().claims.size).toBe(3);
-    const assignments = [...queue.state().dispatches.values()].map(entry => normalizeAssignment(JSON.parse(JSON.stringify(assignmentForDispatch(queue.state(), entry.dispatch_id)))));
-    const assignment = assignments.find(entry => entry.claims[0].work.alerts.length === CLUSTER_SIZE);
+    expect(Object.keys(queue.state().claims)).toHaveLength(3);
+    const assignment = queue.assignments().find(entry => entry.claims[0].work.alerts.length === CLUSTER_SIZE);
     const selection = selectAssignedCluster({ assignment, pulls: [pull(200, { title: "Refactor", files: ["pkg/web/file-1.go"] })], repository });
     expect(selection).toMatchObject({ claim_handle: assignment.claims[0].handle, cluster_id: clusterId(ai[0]), tool: "AI Scan", ai_scan: true, rule_id: "ai-scan/cwe-79" });
     expect(selection.alerts.map(member => member.number)).toEqual([50, 52, 53, 54]);

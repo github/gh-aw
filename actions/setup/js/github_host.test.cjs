@@ -4,7 +4,6 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { expectedGitHubHost, isTrustedGitHubApiUrl } = require("./github_host.cjs");
-const { resolveRepositoryTarget } = require("./work_queue_effect_resource.cjs");
 let originalEnv;
 
 beforeEach(() => {
@@ -35,13 +34,11 @@ describe("work queue GitHub host configuration", () => {
     process.env.GITHUB_SERVER_URL = "https://contoso.example";
     process.env.GITHUB_API_URL = "https://api.contoso.example/api/v3";
     expect(isTrustedGitHubApiUrl()).toBe(true);
-    expect(await resolveRepositoryTarget({}, { repository: "owner/repo" })).toMatchObject({ host: "contoso.example" });
 
     process.env.GITHUB_API_URL = "https://contoso.example/api/v3";
     expect(isTrustedGitHubApiUrl()).toBe(true);
     process.env.GITHUB_API_URL = "https://api.evil.example";
     expect(isTrustedGitHubApiUrl()).toBe(false);
-    await expect(resolveRepositoryTarget({}, { repository: "owner/repo" })).rejects.toThrow("does not match the configured GitHub server");
   });
 
   it("rejects malformed API URLs", () => {
