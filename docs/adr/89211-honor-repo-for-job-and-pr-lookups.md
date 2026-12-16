@@ -1,8 +1,8 @@
 # ADR-89211: Honor --repo for Job and Pull Request Lookups in `gh aw logs`
 
 **Date**: 2026-12-16\
-**Status**: Draft\
-**Deciders**: SivaKesava1 (PR author, pending review)
+**Status**: Accepted\
+**Deciders**: SivaKesava1 (PR author)
 
 ---
 
@@ -14,15 +14,15 @@ Batch downloads can mix runs from different repositories and hosts. Without `--r
 
 ### Decision
 
-Resolve the `[HOST/]owner/repo` target for each download and carry it on the `DownloadResult` (`repoTarget`). `processSingleRunDownload` sets it from the per-run repository context. Job-detail and pull-request lifecycle lookups receive an explicit `jobDetailsTarget{runID, attempt, repo}` value in place of a bare run ID and variadic `attempts ...int`.
+Reuse the repository and host selected for each download for both saved summaries and processed results. Pass the repository, run ID and attempt together to the job-detail and pull-request lifecycle lookups. Keep the existing attempt selection, pagination and lifecycle eligibility rules.
 
-When the target repository is set, the request is built with `repositoryAPIArgs`, so `gh` receives the explicit repository and host. When it is empty, the existing `repos/{owner}/{repo}` placeholder path is kept, so behavior without `--repo` does not change. The command does not set or override `GH_REPO` in the process environment.
+Use `repositoryAPIArgs` when the target is known, whether from the explicit override or from the run URL. Keep the existing `repos/{owner}/{repo}` placeholder only when no target can be resolved. The command does not modify `GH_REPO`, and audit still looks up jobs by run ID alone.
 
 The user-facing precedence (`--repo` over `GH_REPO` and the current checkout) is documented in `docs/src/content/docs/setup/cli.md`.
 
 ### Alternatives Considered
 
-- **Set `GH_REPO` for each subprocess call.** This keeps call sites unchanged. However, it moves the target into ambient process state rather than the data flow, and each run's target still has to reach the call site, so it does not remove the need to carry per-run data.
+- **Set `GH_REPO` for each subprocess call.** The target still has to reach each lookup, and passing it through environment variables would duplicate the explicit request construction already used by artifact downloads.
 - **Keep the variadic `attempts ...int` signature and add a separate `repo string` parameter.** This is a smaller conceptual change. It keeps run identity, attempt, and repository in separate arguments, which is harder to keep consistent across the job and lifecycle call paths.
 - **Resolve one repository for the whole command.** This is rejected because a batch can contain runs from different repositories and hosts, and without `--repo` the repository is derived per run from its URL.
 
@@ -36,6 +36,6 @@ The user-facing precedence (`--repo` over `GH_REPO` and the current checkout) is
 
 **Negative**
 
-- The signatures of `fetchJobDetails`, `fetchJobDetailsWithCounts`, `fetchObsoletePREvidence`, and `fetchPRLifecycleForProcessedRun` change. Callers and test stubs must move together.
-- Two request shapes now exist: placeholder paths without `--repo` and explicit `repositoryAPIArgs` with `--repo`. They must stay behaviorally equivalent, and the tests are the only guard.
-- Any new code path that creates a `DownloadResult` must set `repoTarget`. If it does not, lookups fall back to the current checkout.
+- Paths that construct a download result must carry its resolved target forward; otherwise evidence lookups fall back to ambient GitHub CLI context. The regression test exercises both the saved summary and the processed result.
+
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
