@@ -44,6 +44,8 @@ func downloadIncludeFromWorkflowSpec(spec string, cache *ImportCache) (string, e
 			remoteLog.Printf("Using cached import: %s/%s/%s@%s (SHA: %s)", owner, repo, filePath, ref, sha)
 			return cachedPath, nil
 		}
+		// The branch or tag may move between cache lookup and download.
+		ref = sha
 	}
 
 	remoteLog.Printf("Fetching file from GitHub: %s/%s/%s@%s", owner, repo, filePath, ref)
