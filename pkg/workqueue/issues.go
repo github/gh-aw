@@ -424,7 +424,10 @@ func (p *issueProjector) projection(work *WorkState, marked map[string]issueReco
 			return p.labelCard(issue, work)
 		}
 	}
-	number, _ := strconv.Atoi(work.Tracker.Number)
+	number, err := strconv.Atoi(work.Tracker.Number)
+	if err != nil {
+		number = 0
+	}
 	resourceID := work.Tracker.ResourceID
 	if work.State == "claimed" {
 		claim := p.current.Claims[work.ClaimID]

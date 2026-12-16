@@ -2,11 +2,11 @@ package workqueue
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -116,12 +116,20 @@ func jsPropertyOrder(keys []string) []string {
 			names = append(names, key)
 		}
 	}
-	sort.SliceStable(indices, func(a, b int) bool {
-		left, _ := strconv.ParseUint(indices[a], 10, 32)
-		right, _ := strconv.ParseUint(indices[b], 10, 32)
-		return left < right
+	slices.SortStableFunc(indices, func(a, b string) int {
+		return cmp.Compare(arrayIndexValue(a), arrayIndexValue(b))
 	})
 	return append(indices, names...)
+}
+
+// arrayIndexValue is the numeric value of a key that jsPropertyOrder or
+// arrayIndexKey already accepted as an array index; any other key orders as 0.
+func arrayIndexValue(key string) uint64 {
+	value, err := strconv.ParseUint(key, 10, 32)
+	if err != nil {
+		return 0
+	}
+	return value
 }
 
 // jsonObjectKeys returns the source key order of the object at path in data.
@@ -214,7 +222,8 @@ func replayV3Work(lines []string) (*v3Tracked, error) {
 		if recorded, present := first["previous"]; !present || recorded != nil || len(operations) != 1 {
 			return nil, v3Abort("a v3 Checkpoint must be the sole operation of the root commit")
 		}
-		snapshot, _ := operations[0].(map[string]any)["state"].(map[string]any)
+		checkpoint, _ := operations[0].(map[string]any)
+		snapshot, _ := checkpoint["state"].(map[string]any)
 		works, isObject := snapshot["works"].(map[string]any)
 		if !isObject {
 			return nil, queueError("checkpoint_invalid", "v3 checkpoint has no Work map")
@@ -406,11 +415,11 @@ func v6WorkOperations(tracked *v3Tracked, policy *PolicyEnv, warn func(string)) 
 			pending = append(pending, entry)
 		}
 	}
-	sort.SliceStable(pending, func(a, b int) bool {
-		if pending[a].order[0] != pending[b].order[0] {
-			return pending[a].order[0] < pending[b].order[0]
+	slices.SortStableFunc(pending, func(a, b *v3Entry) int {
+		if c := cmp.Compare(a.order[0], b.order[0]); c != 0 {
+			return c
 		}
-		return pending[a].order[1] < pending[b].order[1]
+		return cmp.Compare(a.order[1], b.order[1])
 	})
 	for _, id := range tracked.ids {
 		if entry := tracked.entries[id]; entry.state == "claimed" {
@@ -464,7 +473,7 @@ func v6WorkOperations(tracked *v3Tracked, policy *PolicyEnv, warn func(string)) 
 			warn(fmt.Sprintf("v3 Work %s skipped: %s", workID, err.Error()))
 			continue
 		}
-		id := operation["work_id"].(string)
+		id, _ := operation["work_id"].(string)
 		if _, known := carried[id]; !known {
 			carriedIDs = append(carriedIDs, id)
 		}
@@ -557,7 +566,7 @@ func ConvertV3Contents(contents string, actor Actor, policy *PolicyEnv, warn fun
 		ids := make([]string, len(chunk))
 		encoded := make([]Operation, len(chunk))
 		for index, operation := range chunk {
-			ids[index] = operation["work_id"].(string)
+			ids[index], _ = operation["work_id"].(string)
 			if encoded[index], err = Op(operation); err != nil {
 				return V3Conversion{}, err
 			}

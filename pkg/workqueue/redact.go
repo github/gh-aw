@@ -111,8 +111,9 @@ func redactSecrets(content string, secrets []string, replacement string, diagnos
 	}
 	for _, mask := range masks {
 		add(mask)
-		encoded, _ := json.Marshal(mask)
-		add(string(encoded[1 : len(encoded)-1]))
+		if encoded, err := json.Marshal(mask); err == nil {
+			add(string(encoded[1 : len(encoded)-1]))
+		}
 	}
 	slices.SortStableFunc(values, func(a, b string) int { return len(b) - len(a) })
 	matches := []redactMatch{}

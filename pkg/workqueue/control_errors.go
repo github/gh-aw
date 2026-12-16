@@ -5,6 +5,7 @@ package workqueue
 import (
 	"cmp"
 	"errors"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -131,10 +132,10 @@ func ControlErrorCode(err error) string {
 	if len(message) > 8192 {
 		message = ""
 	}
-	if status == 401 {
+	if status == http.StatusUnauthorized {
 		return "queue_control_github_authentication_failed"
 	}
-	if status == 403 {
+	if status == http.StatusForbidden {
 		notAccessible := message == "Resource not accessible by integration" || message == "Resource not accessible by personal access token"
 		remaining, limited := controlHeaderInteger(httpErr.Headers.Get("X-RateLimit-Remaining"))
 		rateLimited := limited && remaining == 0 && !notAccessible
@@ -146,13 +147,13 @@ func ControlErrorCode(err error) string {
 		return "queue_control_github_access_denied"
 	}
 	switch {
-	case status == 404:
+	case status == http.StatusNotFound:
 		return "queue_control_github_not_found"
-	case status == 429:
+	case status == http.StatusTooManyRequests:
 		return "queue_control_github_rate_limited"
 	case status >= 500 && status <= 599:
 		return "queue_control_github_api_unavailable"
-	case status == 422:
+	case status == http.StatusUnprocessableEntity:
 		switch {
 		case strings.HasPrefix(message, "No ref found for:"):
 			return "queue_control_dispatch_ref_missing"

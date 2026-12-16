@@ -94,7 +94,11 @@ func (b Branch) submit(ctx context.Context, actor Actor, works []any) (Publicati
 		if err != nil {
 			return Publication{}, err
 		}
-		workIDs[index] = node["work_id"].(string)
+		workID, ok := node["work_id"].(string)
+		if !ok {
+			return Publication{}, plainError("work_id_invalid")
+		}
+		workIDs[index] = workID
 		data, err := canonicalGeneric(value)
 		if err != nil {
 			return Publication{}, err
@@ -349,7 +353,8 @@ func ReplaySnapshot(_ context.Context, data []byte, finishIntentsPath string, pr
 
 // strippedMessage is an error's message without its leading "<code>: ".
 func strippedMessage(err error) string {
-	if protocol, ok := err.(*ProtocolError); ok {
+	var protocol *ProtocolError
+	if errors.As(err, &protocol) {
 		return protocol.Message
 	}
 	return err.Error()

@@ -315,7 +315,7 @@ func (o *controlOptions) submitIntent(ctx context.Context, runtime WorkQueueRunt
 	}
 	workIDs := make([]string, len(works))
 	for index, work := range works {
-		workIDs[index] = work["work_id"].(string)
+		workIDs[index], _ = work["work_id"].(string)
 	}
 	published, err := queue.Publish(ctx, "submit", WorkIDsParameters{WorkIDs: workIDs}, func(state Projection, _ Request) ([]Operation, error) {
 		if runtime.Role == "worker" {
@@ -331,10 +331,11 @@ func (o *controlOptions) submitIntent(ctx context.Context, runtime WorkQueueRunt
 		}
 		fresh := []Operation{}
 		for _, work := range works {
-			if _, exists := state.Works[work["work_id"].(string)]; exists {
+			workID, _ := work["work_id"].(string)
+			if _, exists := state.Works[workID]; exists {
 				continue
 			}
-			pool := work["pool"].(string)
+			pool, _ := work["pool"].(string)
 			pending[pool]++
 			if pending[pool] > policy.PendingLimit {
 				return nil, queueError("work_queue_pending_limit", "pool %s would exceed its pending_limit of %d", pool, policy.PendingLimit)

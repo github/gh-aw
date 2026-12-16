@@ -193,9 +193,10 @@ func observeQueueOperation(ctx context.Context, getenv func(string) string, repo
 		}
 	}
 	owner, repo, _ := strings.Cut(repository, "/")
-	identity, _ := json.Marshal([]string{strings.ToLower(owner), strings.ToLower(repo), branch})
-	sum := sha256.Sum256(identity)
-	current.set("queue.id", hex.EncodeToString(sum[:]))
+	if identity, err := json.Marshal([]string{strings.ToLower(owner), strings.ToLower(repo), branch}); err == nil {
+		sum := sha256.Sum256(identity)
+		current.set("queue.id", hex.EncodeToString(sum[:]))
+	}
 	current.set("snapshot.present", current.snapshot != nil)
 	if current.snapshot != nil {
 		for _, attribute := range snapshotAttributes(current.snapshot) {

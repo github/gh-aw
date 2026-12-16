@@ -1,6 +1,7 @@
 package workqueue
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"github.com/github/gh-aw/pkg/logger"
@@ -98,7 +99,7 @@ func ReadStagedIntentBatch(filename string) (IntentBatch, error) {
 		}
 		before, _ := canonicalGeneric(previous.intent)
 		after, _ := canonicalGeneric(intent)
-		if string(before) != string(after) {
+		if !bytes.Equal(before, after) {
 			invalid[intentID] = true
 			errs = append(errs, IntentError{Line: number, IntentID: intentID, Reason: "work_queue_intent_conflict"})
 		}
@@ -257,7 +258,7 @@ func StagePlanIntents(filename string, plan any) ([]object, error) {
 	for index, intent := range previous {
 		before, _ := canonicalGeneric(intent)
 		after, _ := canonicalGeneric(intents[index])
-		if string(before) != string(after) {
+		if !bytes.Equal(before, after) {
 			return nil, plainError("work_queue_plan_intents_conflict")
 		}
 	}
@@ -274,7 +275,10 @@ func StagePlanIntents(filename string, plan any) ([]object, error) {
 // ValidatePreparedPlanIntentBatch requires a batch holding plan intents to be
 // exactly one intact staged plan submit; it returns the failure code or "".
 func ValidatePreparedPlanIntentBatch(intents []object, errs []IntentError) string {
-	hasPlan := slices.ContainsFunc(intents, func(intent object) bool { return strings.HasPrefix(intent["intent_id"].(string), "plan:") }) ||
+	hasPlan := slices.ContainsFunc(intents, func(intent object) bool {
+		id, _ := intent["intent_id"].(string)
+		return strings.HasPrefix(id, "plan:")
+	}) ||
 		slices.ContainsFunc(errs, func(e IntentError) bool { return strings.HasPrefix(e.IntentID, "plan:") })
 	if !hasPlan {
 		return ""
