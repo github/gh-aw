@@ -113,7 +113,7 @@ func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		Jobs:        map[string]any{"select": map[string]any{"runs-on": "ubuntu-latest"}},
 	}
-	job, err := c.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	job, err := c.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "select", "repository selection is captured by agent; detection must not re-evaluate it")
 	steps := strings.Join(job.Steps, "")
@@ -162,7 +162,7 @@ func TestDetectionRejectsAgentOnlyCheckoutCredentials(t *testing.T) {
 			Checkout:    checkout.Resolved{Entries: []*CheckoutConfig{{GitHubToken: token}}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
-		_, err := NewCompiler().buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+		_, err := NewCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
 		require.ErrorContains(t, err, "configure checkout.github-token with a secret or checkout.github-app")
 	}
 }

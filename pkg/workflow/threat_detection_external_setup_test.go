@@ -61,7 +61,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		if want == "" {
 			want = def.Version
 		}
-		job, err := c.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+		job, err := c.buildDetectionJob(data, activationResult{hasActivation: true})
 		require.NoError(t, err)
 		require.ElementsMatch(t, []string{"agent", "activation", "prepare", "Runtime"}, job.Needs)
 		var steps []struct {
@@ -96,10 +96,10 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		require.True(t, found)
 	}
 	delete(data.Jobs, "prepare")
-	_, err = c.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	_, err = c.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.ErrorContains(t, err, `unknown job "prepare"`)
 
 	def.Behaviors.Execution = nil
-	_, err = c.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
+	_, err = c.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.ErrorContains(t, err, "requires behaviors.execution.command-name")
 }

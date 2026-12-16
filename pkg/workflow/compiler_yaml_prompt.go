@@ -76,16 +76,16 @@ func splitContentIntoChunks(content string) []string {
 	return chunks
 }
 
-func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string) error {
+func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string) ([]*ExpressionMapping, error) {
 	defer func() { c.compileState.mainWorkflowPromptPath = "" }()
 	yaml := &strings.Builder{}
 	compilerYamlPromptLog.Printf("Generating prompt for workflow: %s (markdown size: %d bytes)", data.DisplayName, len(data.Prompt.MarkdownContent))
 
 	if err := validateSystemPromptMode(data); err != nil {
-		return err
+		return nil, err
 	}
 	if err := validatePiLazySystemPrompt(data, c.effectiveUseSamples(data)); err != nil {
-		return err
+		return nil, err
 	}
 	var builtinSections []PromptSection
 	if systemPromptMode(data) == "" {
@@ -95,20 +95,20 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 
 	userPromptChunks, expressionMappings, err := c.processPromptImportEntries(data)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	expressionMappings, err = c.enrichExpressionMappings(data, expressionMappings, beforeActivationJobs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	userPromptChunks, expressionMappings, err = c.buildMainWorkflowPromptChunks(data, userPromptChunks, expressionMappings)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	c.compileState.compiledPromptMarkdown = append(c.compileState.compiledPromptMarkdown, strings.Join(userPromptChunks, "\n"))
 	promptMarkdown := data.Prompt.MarkdownContent + "\n" + data.Prompt.PromptMarkdown + "\n" + data.Prompt.ImportedMarkdown + "\n" + c.collectRuntimeImportMarkdownForPromptExpressions(data)
-	expressionMappings, c.compileState.deferredPromptExpressions = rewriteDeferredPromptExpressions(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
+	expressionMappings, bindings := rewriteDeferredPromptExpressions(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
 	expressionMappings = filterPromptExpressionsForActivation(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
 
 	// Enhance entity number expressions with || inputs.item_number fallback when the
@@ -137,11 +137,11 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 		generatePlaceholderSubstitutionStep(yaml, allExpressionMappings, "      ", data, c.pinServices())
 	}
 
-	if len(c.compileState.deferredPromptExpressions) > 0 {
+	if len(bindings) > 0 {
 		yaml.WriteString("      - name: Validate prompt placeholders\n        env:\n")
 		fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFileExpr) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		var placeholders []string
-		for _, mapping := range c.compileState.deferredPromptExpressions {
+		for _, mapping := range bindings {
 			placeholders = append(placeholders, "__"+mapping.EnvVar+"__")
 		}
 		fmt.Fprintf(yaml, "          GH_AW_DEFERRED_PLACEHOLDERS: '%s'\n", strings.Join(placeholders, " ")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -152,7 +152,10 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	writePromptBashStep(yaml, "Print prompt", "print_prompt_summary.sh")
 	// Prompt steps only need the names still inherited after dry-run filtering.
 	envNames := sliceutil.MapKeys(parseEnvYAMLSection(data.Env.YAML))
-	return writeCredentialFreePromptSteps(output, yaml.String(), envNames, promptContent)
+	if err := writeCredentialFreePromptSteps(output, yaml.String(), envNames, promptContent); err != nil {
+		return nil, err
+	}
+	return bindings, nil
 }
 
 func (c *Compiler) usesInlinePrompt() bool {
