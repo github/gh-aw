@@ -81,6 +81,8 @@ GHES instances running versions that predate `@actions/artifact` v2.0.0 support 
 
 gh-aw includes a GHES compatibility mode toggle (`aw.json` `ghes` or `gh aw compile --ghes`) for GHES releases that require the v3 artifact backend. Compatibility mode emits `upload-artifact@v3.2.2` and `download-artifact@v3.1.0`; default GitHub.com compilation continues to use the latest artifact actions.
 
+For workflows without a `workflow_call` trigger, compatibility mode records the executing workflow in activation run info using `github.workflow_ref` and `github.workflow_sha`. Workflows with `workflow_call`, even if they also have direct triggers, still require `job.workflow_ref` and `job.workflow_sha`. On GHES, where those job properties are unavailable, run-info generation fails rather than recording the caller as the executing workflow.
+
 Compatibility mode also omits compiler-generated workflow and job `cache-mode` fields, including dry-run fields. The [GitHub announcement](https://github.blog/changelog/2026-09-10-control-github-actions-cache-access-with-cache-mode/) establishes availability on GitHub.com, not a supported GHES release. Enable compatibility mode when the target server does not support this syntax, then recompile the workflows. This is the existing combined GHES switch, not an independent cache-only option or automatic server-version negotiation.
 
 > [!WARNING]

@@ -180,9 +180,14 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		writeFormattedYAML(yaml, "          GH_AW_INFO_CLI_VERSION: \"%s\"\n", c.version)
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_NAME: %q\n", data.DisplayName)
-	// Unlike github.workflow_ref, job.workflow_ref identifies the executing reusable workflow.
-	yaml.WriteString("          GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}\n")
-	yaml.WriteString("          GH_AW_INFO_WORKFLOW_SHA: ${{ job.workflow_sha }}\n")
+	workflowContext := "job"
+	// GHES lacks job.workflow_*. The github context identifies the executing
+	// file only when the workflow cannot be invoked by a caller.
+	if c.ghesArtifactCompat && !onSectionHasAnyTrigger(data.Triggers.YAML, "workflow_call") {
+		workflowContext = "github"
+	}
+	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", workflowContext)
+	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_SHA: ${{ %s.workflow_sha }}\n", workflowContext)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_EXPERIMENTAL: \"%t\"\n", engine.IsExperimental())
 	writeFormattedYAML(yaml, "          GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: \"%t\"\n", engine.GetCapabilities().ToolsAllowlist)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_STAGED: \"%s\"\n", stagedValue)
