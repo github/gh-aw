@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-11-02",
-    "workflow_name": "Ponytail Reviewer",
-    "workflow_file": "ponytail-reviewer",
-    "total_aic_analyzed": 55.17,
-    "runs_audited": 6,
-    "recommendations_count": 4,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 2.5
-  },
-  {
     "date": "2026-11-03",
     "workflow_name": "PR Finisher",
     "workflow_file": "pr-finisher",
@@ -307,5 +297,16 @@
     "recommendations_count": 3,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 24.6
+  },
+  {
+    "date": "2026-12-16",
+    "workflow_name": "[aw] Failure Investigator (6h)",
+    "workflow_file": "aw-failure-investigator",
+    "total_aic_analyzed": 228.28,
+    "total_tokens_analyzed": 59697,
+    "runs_audited": 26,
+    "recommendations_count": 3,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 4.2
   }
 ]
