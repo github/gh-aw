@@ -501,7 +501,7 @@ func TestCompilerJobTrackingLifetime(t *testing.T) {
 		require.Nil(t, c.stepOrderTracker)
 	}
 	requireIdle()
-	c.resetForParse(path)
+	c.resetForParse(c.inputsFor(path))
 	requireIdle()
 	data, err := c.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nRun the task.\n", path)
 	require.NoError(t, err)
