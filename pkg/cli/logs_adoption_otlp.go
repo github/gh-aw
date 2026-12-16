@@ -46,8 +46,8 @@ func exportAdoptionOTLP(ctx context.Context, records []lifecycle.Record) error {
 	if len(records) == 0 {
 		return nil
 	}
-	traceEndpoint := os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
-	rawEndpoint := cmp.Or(traceEndpoint, os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
+	traceEndpoint := lookupEnv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
+	rawEndpoint := cmp.Or(traceEndpoint, lookupEnv("OTEL_EXPORTER_OTLP_ENDPOINT"))
 	if rawEndpoint == "" {
 		return errors.New("set OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
 	}
@@ -55,18 +55,18 @@ func exportAdoptionOTLP(ctx context.Context, records []lifecycle.Record) error {
 	if err != nil {
 		return err
 	}
-	protocol := cmp.Or(os.Getenv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL"), os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL"), "http/json")
+	protocol := cmp.Or(lookupEnv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL"), lookupEnv("OTEL_EXPORTER_OTLP_PROTOCOL"), "http/json")
 	if protocol != "http/json" && protocol != "http/protobuf" {
 		return errors.New("use http/json or http/protobuf for the OTLP traces protocol")
 	}
-	var headers http.Header
-	if raw := cmp.Or(os.Getenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS"), os.Getenv("OTEL_EXPORTER_OTLP_HEADERS")); raw != "" {
+	headers := make(http.Header)
+	if raw := cmp.Or(lookupEnv("OTEL_EXPORTER_OTLP_TRACES_HEADERS"), lookupEnv("OTEL_EXPORTER_OTLP_HEADERS")); raw != "" {
 		headers, err = envOTELHeaders(endpoint, raw)
 		if err != nil {
 			return err
 		}
 	}
-	service := cmp.Or(os.Getenv("OTEL_SERVICE_NAME"), "gh-aw")
+	service := cmp.Or(lookupEnv("OTEL_SERVICE_NAME"), "gh-aw")
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -79,9 +79,7 @@ func exportAdoptionOTLP(ctx context.Context, records []lifecycle.Record) error {
 		if err != nil {
 			return errors.New("could not create OTLP request")
 		}
-		for name, values := range headers {
-			req.Header[name] = values
-		}
+		req.Header = headers.Clone()
 		req.Header.Set("Content-Type", contentType)
 		req.Header.Set("Accept", contentType)
 		if err := sendAdoptionSpans(client, req, protocol); err != nil {
