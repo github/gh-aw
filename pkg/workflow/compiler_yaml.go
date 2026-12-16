@@ -260,7 +260,7 @@ type workflowHashes struct {
 // computeWorkflowHashes computes the workflow's source fingerprints without mutating data.
 func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string) (workflowHashes, error) {
 	var hashes workflowHashes
-	adaptiveActive := !c.activePolicy(data).DryRun && c.adaptiveRoutingActive(data)
+	adaptiveActive := !c.dryRun && c.adaptiveRoutingActive(data)
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
 		cache := c.getSharedImportCache()
@@ -444,7 +444,7 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 		copied.Document.BodyHash = hashes.body
 		renderData = &copied
 	}
-	adaptiveActive := !c.activePolicy(renderData).DryRun && c.adaptiveRoutingActive(renderData)
+	adaptiveActive := !c.dryRun && c.adaptiveRoutingActive(renderData)
 	if adaptiveActive && routingGenerationHash(renderData) == "" {
 		return nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
 	}
@@ -457,7 +457,7 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 	if err != nil {
 		return nil, err
 	}
-	c.compileState.dryRunNarrowed = c.activePolicy(renderData).DryRun
+	c.compileState.dryRunNarrowed = c.dryRun
 	renderData = cloneRenderSafeOutputs(renderData, c.compileState.features.queue.ApprovalReads)
 
 	// Build all jobs and validate dependencies

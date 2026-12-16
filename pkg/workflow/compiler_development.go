@@ -24,7 +24,7 @@ func (c *Compiler) disableDryRunPushJobs() {
 }
 
 func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
-	if !c.activePolicy(data).DryRun {
+	if !c.dryRun {
 		return data
 	}
 	result := c.applyDryRunSemanticNarrowing(data)

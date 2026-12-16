@@ -134,7 +134,6 @@ type workflowRun struct {
 	file                    *fileInputs
 	stringRun               bool
 	yamlOutput              bool
-	actionModeOverride      ActionMode
 	strictOverride          *bool
 	engineRegistry          *EngineRegistry
 	engineCatalog           *EngineCatalog
