@@ -417,7 +417,7 @@ func TestConnectorInferenceOIDCAuthProvenance(t *testing.T) {
 
 	agentPermission := func(t *testing.T, data *WorkflowData) string {
 		t.Helper()
-		c := NewCompiler()
+		c := newJobBuilderCompiler()
 		job := &Job{Name: "agent"}
 		require.NoError(t, c.jobManager.AddJob(job))
 		c.ensureConnectorOIDCJobPermissions(data)

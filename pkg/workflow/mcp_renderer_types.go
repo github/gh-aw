@@ -2,6 +2,11 @@ package workflow
 
 import "strings"
 
+type mcpRenderInputs struct {
+	pins             actionPinServices
+	safeOutputInputs map[string]string
+}
+
 // MCPRendererOptions contains configuration options for the unified MCP renderer
 type MCPRendererOptions struct {
 	// IncludeCopilotFields indicates if the engine requires "type" and "tools" fields (true for copilot engine)
@@ -27,7 +32,8 @@ type MCPRendererOptions struct {
 	// Nil when no container_pins are configured.
 	ContainerPinMappings map[string]string
 	// actionPins carries the compiler's shared action/container pin services.
-	actionPins actionPinServices
+	actionPins       actionPinServices
+	safeOutputInputs map[string]string
 }
 
 // MCPConfigRendererUnified provides unified rendering methods for MCP configurations

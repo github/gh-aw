@@ -7,11 +7,11 @@ import (
 )
 
 func (e *AgyEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
-	return e.renderMCPConfig(yaml, tools, mcpTools, workflowData, actionPinServices{})
+	return e.renderMCPConfig(yaml, tools, mcpTools, workflowData, mcpRenderInputs{})
 }
 
-func (e *AgyEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error {
-	return renderDefaultJSONMCPConfig(yaml, tools, mcpTools, workflowData, constants.ShellMcpServersJsonPath, pins)
+func (e *AgyEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
+	return renderDefaultJSONMCPConfig(yaml, tools, mcpTools, workflowData, constants.ShellMcpServersJsonPath, inputs)
 }
 
 func (e *AgyEngine) GetMCPConfigAdapterFilename() string {

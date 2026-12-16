@@ -172,7 +172,7 @@ func TestBuildMainJobWithActivation(t *testing.T) {
 		Permissions: NewPermissionsContentsRead(),
 	}
 
-	job, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildMainJob() returned error: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 				},
 			}
 
-			job, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
+			job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 			if err != nil {
 				t.Fatalf("buildMainJob() returned error: %v", err)
 			}

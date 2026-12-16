@@ -217,6 +217,12 @@ const filteredHead = head
 
 <!-- Starlight's head tags (with OG/Twitter duplicates removed) -->
 {filteredHead.map(({ tag: Tag, attrs, content }) => <Tag {...attrs} set:html={content} />)}
+<link
+  rel="help"
+  type="text/markdown"
+  title="GitHub Agentic Workflows installation guide"
+  href="https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/install.md"
+/>
 {isDocsHomePage && (
   <script type="application/ld+json" set:html={escapeJsonLd(JSON.stringify(homeJsonLd))} />
 )}

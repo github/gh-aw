@@ -17,14 +17,15 @@ func isBuiltinJobName(jobName string) bool {
 
 // buildMainJob creates the main agent job that runs the AI agent with the configured engine and tools.
 // This job depends on the activation job if it exists, and handles the main workflow logic.
-// The bulk of the construction is delegated to focused helpers in compiler_main_job_helpers.go.
-func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult) (*Job, error) {
+// Later jobs, final checks and lock metadata use the returned post-installation
+// settings. Activation and the caller's resolved workflow retain the declaration.
+func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
 	if data.Cache != "" {
 		caches, err := parseCacheStepConfigs(data.Cache)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse cache configuration: %w", err)
+			return nil, nil, fmt.Errorf("failed to parse cache configuration: %w", err)
 		}
 		hasDependencyCaches = len(caches) > 0
 	}
@@ -58,10 +59,10 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult)
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
 	var checkoutStarts []stepFragmentPosition
-	if err := c.generateMainJobSteps(&stepBuilder, data, depends, activation.bindings, &checkoutStarts); err != nil {
-		return nil, fmt.Errorf("failed to generate main job steps: %w", err)
+	data, err := c.generateMainJobSteps(&stepBuilder, data, depends, activation.bindings, &checkoutStarts)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
-	data = c.withInstalledEngineVersion(data)
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].fragment = len(steps)
@@ -74,7 +75,7 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult)
 	agentConcurrency := GenerateJobConcurrencyConfig(data)
 	permissions, err := c.buildMainJobPermissions(data)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	layout := standardPermissions
 	if usesTokenBrokerGitHubTool(data) {
@@ -114,5 +115,5 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activation activationResult)
 		Needs:                    depends,
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data)),
-	}, nil
+	}, data, nil
 }

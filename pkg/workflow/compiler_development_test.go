@@ -21,6 +21,7 @@ import (
 func TestDevelopmentPushJobs(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		compiler := NewFileCompiler(CompilerOptions{DryRun: enabled})
+		compiler.startJobTracking()
 		for _, name := range []string{"push_repo_memory", "push_ledger_changes", "push_experiments_state", "push_evals_state", "push_custom", "update_cache_memory", "update_drive_memory", "agent", "conclusion"} {
 			job := &Job{Name: name, If: "${{ always() }}", Needs: []string{"agent"}}
 			require.NoError(t, compiler.jobManager.AddJob(job))
@@ -171,7 +172,7 @@ Test dry-run cache isolation.
 func TestDevelopmentConclusion(t *testing.T) {
 	for _, policy := range []string{"true", "${{ vars.REPORT_FAILURE }}"} {
 		t.Run(policy, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			enabled := true
 			report := TemplatableBool(policy)
 			data := &WorkflowData{

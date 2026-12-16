@@ -309,10 +309,18 @@ func (c *Compiler) workflowEnvForJobs(data *WorkflowData) *workflowEnvView {
 	return readWorkflowEnv(data.Env)
 }
 
+// Job tracking lives from the start of assembly through final validation.
+// Parsing and restoring the idle host need neither tracker.
+func (c *Compiler) startJobTracking() {
+	c.jobManager = NewJobManager()
+	c.stepOrderTracker = NewStepOrderTracker()
+}
+
 // buildJobs creates all jobs for the workflow and adds them to the job manager.
-// This function orchestrates the building of all job types by delegating to focused helper functions.
-func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
+// It returns the render settings in effect after building the agent.
+func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) (*WorkflowData, error) {
 	compilerJobsLog.Printf("Building jobs for workflow: %s", markdownPath)
+	c.startJobTracking()
 
 	// Only share the current projection, after dry-run filtering, for this build.
 	c.compileState.jobEnv = readWorkflowEnv(data.Env)
@@ -321,58 +329,58 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 	lockFilename := filepath.Base(stringutil.MarkdownToLockFile(markdownPath))
 
 	if err := c.addGatewayProvenanceJob(data); err != nil {
-		return err
+		return nil, err
 	}
 	if err := c.addGatewayAdmissionJob(data); err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := c.resolveSafeOutputActionSchemas(data, markdownPath); err != nil {
-		return fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
+		return nil, fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
 	}
 
 	activation, err := c.buildPreActivationAndActivationJobs(data, lockFilename)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := c.buildMainJobWrapper(data, activation); err != nil {
-		return err
+	data, err = c.buildMainJobWrapper(data, activation)
+	if err != nil {
+		return nil, err
 	}
-	data = c.withInstalledEngineVersion(data)
 	if err := c.addWorkQueueScheduleJob(data); err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := c.buildSafeOutputsAndEvalsJobs(data, markdownPath, activation); err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := c.applyBuiltinJobPreSteps(data); err != nil {
-		return fmt.Errorf("built-in job pre-steps could not be applied: %w. Check that pre-steps is an array of valid step objects", err)
+		return nil, fmt.Errorf("built-in job pre-steps could not be applied: %w. Check that pre-steps is an array of valid step objects", err)
 	}
 
 	if err := c.buildFrontmatterCustomJobs(data, activation.hasActivation); err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := c.buildMemoryManagementJobs(data); err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := c.addReportExperimentsJob(data); err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := c.addPushRoutingHistoryJob(data); err != nil {
-		return fmt.Errorf("push_routing_history job could not be built: %w", err)
+		return nil, fmt.Errorf("push_routing_history job could not be built: %w", err)
 	}
 
 	if err := c.finalizeBuiltJobs(data); err != nil {
-		return err
+		return nil, err
 	}
 
 	compilerJobsLog.Print("Successfully built all jobs for workflow")
-	return nil
+	return data, nil
 }
 
 func (c *Compiler) resolveSafeOutputActionSchemas(data *WorkflowData, markdownPath string) error {
@@ -579,17 +587,17 @@ func (c *Compiler) addPreActivationJob(data *WorkflowData, needsPermissionCheck 
 }
 
 // buildMainJobWrapper builds the main workflow job and adds it to the job manager.
-func (c *Compiler) buildMainJobWrapper(data *WorkflowData, activation activationResult) error {
+func (c *Compiler) buildMainJobWrapper(data *WorkflowData, activation activationResult) (*WorkflowData, error) {
 	compilerJobsLog.Print("Building main job")
-	mainJob, err := c.buildMainJob(data, activation)
+	mainJob, data, err := c.buildMainJob(data, activation)
 	if err != nil {
-		return fmt.Errorf("main job could not be built: %w. Check the engine and steps configuration in frontmatter", err)
+		return nil, fmt.Errorf("main job could not be built: %w. Check the engine and steps configuration in frontmatter", err)
 	}
 	if err := c.jobManager.AddJob(mainJob); err != nil {
-		return fmt.Errorf("main job could not be added: %w. Check that no other job in the workflow reuses its name", err)
+		return nil, fmt.Errorf("main job could not be added: %w. Check that no other job in the workflow reuses its name", err)
 	}
 	compilerJobsLog.Printf("Successfully added main job: %s", string(constants.AgentJobName))
-	return nil
+	return data, nil
 }
 
 // buildMemoryManagementJobs builds memory management jobs (push_repo_memory and update_cache_memory).

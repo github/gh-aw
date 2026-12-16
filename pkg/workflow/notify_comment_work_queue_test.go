@@ -22,7 +22,7 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 			if enabled {
 				data.Tools = &ToolsConfig{WorkQueue: workQueueObserverSlice()}
 			}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
 			require.NoError(t, err)
 			require.NotNil(t, job)
@@ -78,7 +78,7 @@ func TestConclusionWorkerTerminationIsInlineAndAlwaysRuns(t *testing.T) {
 			Tools:       &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": required, "issues": true})},
 			SafeOutputs: &SafeOutputsConfig{},
 		}
-		compiler := NewCompiler()
+		compiler := newJobBuilderCompiler()
 		job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
 		require.NoError(t, err)
 		steps := strings.Join(job.Steps, "")
@@ -123,7 +123,7 @@ func TestConclusionWorkQueueReferencesOnlyGeneratedSteps(t *testing.T) {
 			if tc.dispatch {
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}
-			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			steps := strings.Join(job.Steps, "")
@@ -179,7 +179,7 @@ func TestConclusionWorkQueueSummaryArtifactPrefix(t *testing.T) {
 				Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 				SafeOutputs: &SafeOutputsConfig{},
 			}
-			job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
+			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			require.Contains(t, job.Needs, "activation")

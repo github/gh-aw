@@ -37,7 +37,7 @@ func TestMCPScriptsPostAgentPlacement(t *testing.T) {
 }
 
 func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	var protected strings.Builder
 	compiler.generateUnifiedArtifactUpload(&protected, []string{"/tmp/gh-aw/agent-session.jsonl"}, "", &WorkflowData{}, true)
 	assert.Contains(t, protected.String(), "steps.parse_agent_logs.outcome == 'success'")
@@ -54,7 +54,7 @@ func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 			if arcDind {
 				data.Runner = runner.Config{Topology: runner.TopologyArcDind}
 			}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			paths := compiler.collectPostAgentOutputs(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 			reflectPath := buildConditionalAWFReflectArtifactPath(arcDind)
 			require.Contains(t, paths, reflectPath)
@@ -978,13 +978,13 @@ Body.
 	// Direct unit checks: adaptive opt-in emits fallback even when SafeOutputs is nil,
 	// including ARC/DinD path rewriting.
 	var nilSafeOutputs strings.Builder
-	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{
+	newJobBuilderCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{
 		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
 	}, "", false)
 	assert.Contains(t, nilSafeOutputs.String(), "name: agent-output-fallback\n")
 
 	var arcDindAdaptive strings.Builder
-	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
+	newJobBuilderCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
 		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
 		Runner:      runner.Config{Topology: runner.TopologyArcDind},
 	}, "", false)

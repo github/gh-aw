@@ -29,7 +29,7 @@ func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 }
 
 func TestConclusionMemorySaveEnvironment(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	for _, memories := range [][]RepoMemoryEntry{nil, {{ID: "default"}, {ID: "notes"}}} {
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{},
@@ -68,7 +68,7 @@ func TestConclusionMemorySaveEnvironment(t *testing.T) {
 }
 
 func TestConclusionJobResultsEnvironmentExcludesOutputs(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	job, err := compiler.buildConclusionJob(&WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
@@ -144,7 +144,7 @@ func TestConclusionJobResultsEnvironmentExcludesOutputs(t *testing.T) {
 }
 
 func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Snapshot research",
 		SafeOutputs: &SafeOutputsConfig{
