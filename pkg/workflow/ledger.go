@@ -44,7 +44,7 @@ func encodeLedgerConfigBase64(config *LedgerToolConfig) (string, error) {
 	return encodedBase64, nil
 }
 
-func resolveLedgerSchemas(config *memory.LedgerToolConfig, markdownDir string) error {
+func (c *Compiler) resolveLedgerSchemas(config *memory.LedgerToolConfig, markdownDir string) error {
 	if !config.Enabled() {
 		return nil
 	}
@@ -60,6 +60,7 @@ func resolveLedgerSchemas(config *memory.LedgerToolConfig, markdownDir string) e
 			continue
 		}
 		fullPath := filepath.Join(root, filepath.Clean(ledger.SchemaPath))
+		c.workflowReads.recordPath(fullPath)
 		resolved, err := filepath.EvalSymlinks(fullPath)
 		if err != nil {
 			return fmt.Errorf("tools.ledger.%s.schema: cannot resolve %q: %w", ledger.Name, ledger.SchemaPath, err)

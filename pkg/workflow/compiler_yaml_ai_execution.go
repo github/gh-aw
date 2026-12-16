@@ -464,7 +464,7 @@ func (c *Compiler) generateDetectAgentErrorsStep(yaml *strings.Builder, data *Wo
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the engine and cleanup slots paired with the emitted setup steps.
-func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps string, needsGitConfig bool) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps string, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
 	// present when the repository was checked out. Skip these steps when checkout is disabled
@@ -602,7 +602,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	}
 
 	// Add MCP setup
-	if err := c.generateMCPSetup(yaml, engine, data); err != nil {
+	if err := c.generateMCPSetup(yaml, engine, data, agentJobNeeds); err != nil {
 		return nil, fmt.Errorf("MCP setup could not be generated, expected valid tool configuration in the 'tools' section: %w", err)
 	}
 

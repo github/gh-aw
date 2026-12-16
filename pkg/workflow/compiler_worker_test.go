@@ -42,7 +42,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	parent.actionAdvisories = NewActionAdvisoryChecker(nil)
 	parent.fileTracker = &SimpleMockFileTracker{}
 	parent.workflowIdentifier, parent.markdownPath = "old", "old.md"
-	parent.workflowReads.read = true
+	parent.workflowReads.recordRuntimeImport("old.lock.yml")
 	parent.priorManifests["old.lock.yml"] = &GHAWManifest{}
 	parent.engineReleaseWarnings = map[string]bool{"old": true}
 	parent.getSharedImportCache()
@@ -397,6 +397,67 @@ func TestCompilerWorkerSnapshotDependencies(t *testing.T) {
 		require.NoError(t, err)
 	}
 	require.Empty(t, parent.importCache.ResolvedLocalFiles())
+}
+
+func TestCompilerWorkerLockAliases(t *testing.T) {
+	dir := makeTestWorkflowsDir(t)
+	parent := NewCompiler()
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	lock := filepath.Join(dir, "a.lock.yml")
+	writeWorkflowFile(t, dir, "a.lock.yml", "on: push\n")
+	require.NoError(t, os.Link(lock, filepath.Join(dir, "b.lock.yml")))
+	require.NoError(t, os.Link(lock, filepath.Join(dir, "alias.md")))
+	writeWorkflowFile(t, dir, "b.md", "---\non: workflow_dispatch\nstrict: true\n---\nRun.\n")
+	baseline := parent.CloneForWorker()
+	require.NoError(t, baseline.CompileWorkflow(filepath.Join(dir, "b.md")))
+	dispatch := parent.CloneForWorker()
+	_, err := findWorkflowFile(&dispatch.workflowReads, "alias", filepath.Join(dir, "caller.md"))
+	require.NoError(t, err)
+
+	// The path cleans to a.lock.yml, but the filesystem resolves it under other.
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "other", "sub"), 0o755))
+	require.NoError(t, os.Symlink("other/sub", filepath.Join(dir, "bridge")))
+	require.NoError(t, os.Symlink("bridge/../a.lock.yml", filepath.Join(dir, "ref.txt")))
+	unrelated := parent.CloneForWorker()
+	unrelated.workflowReads.recordRuntimeImport(filepath.Join(dir, "ref.txt"))
+
+	writeWorkflowFile(t, dir, "a.lock.yml", "on: workflow_dispatch\n")
+	var changed LockChanges
+	changed.Record(lock)
+	require.True(t, changed.RequiresReplay(baseline.WorkerOutcome()), "safe-update read the aliased filesystem baseline")
+	require.True(t, changed.RequiresReplay(dispatch.WorkerOutcome()), "dispatch inspected an aliased Markdown target")
+	require.False(t, changed.RequiresReplay(unrelated.WorkerOutcome()), "cleaning a symlink hop must not invent an alias")
+}
+
+func TestCompilerWorkerAliasedLocalInputs(t *testing.T) {
+	parent := NewFileCompiler(CompilerOptions{Approve: true}) // No filesystem safe-update baseline.
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	for _, tc := range []struct {
+		name, input, content, source string
+	}{
+		{"stop time", "reader.lock.yml", "GH_AW_STOP_TIME: 2030-12-31 23:59:59\n", "on:\n  workflow_dispatch:\n  stop-after: +48h"},
+		{"ledger schema", "schema.json", `{"type":"object"}`, "on: workflow_dispatch\ntools:\n  ledger:\n    items:\n      schema: schema.json"},
+		{"agent metadata", "../agents/reviewer.md", "---\nmodel: small\n---\nReview.", "on: workflow_dispatch"},
+		{"local action", "local/action.yaml", "name: local\ninputs:\n  item:\n    description: Item\n", "on: workflow_dispatch\nsafe-outputs:\n  actions:\n    local:\n      uses: ./local"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := makeTestWorkflowsDir(t)
+			lock := filepath.Join(dir, "earlier.lock.yml")
+			input := filepath.Join(dir, tc.input)
+			require.NoError(t, os.MkdirAll(filepath.Dir(input), 0o755))
+			writeWorkflowFile(t, dir, "earlier.lock.yml", tc.content)
+			require.NoError(t, os.Link(lock, input))
+			writeWorkflowFile(t, dir, "reader.md", "---\n"+tc.source+"\n---\nRun.\n")
+			worker := parent.CloneForWorker()
+			require.NoError(t, worker.CompileWorkflow(filepath.Join(dir, "reader.md")))
+			writeWorkflowFile(t, dir, "earlier.lock.yml", "on: push\n")
+			var changed LockChanges
+			changed.Record(lock)
+			require.True(t, changed.RequiresReplay(worker.WorkerOutcome()))
+		})
+	}
 }
 
 func TestCompilerWorkerFailureReplay(t *testing.T) {

@@ -135,9 +135,7 @@ func discoverWorkQueueWorkers(reads *workflowReadRecorder, markdownPath string, 
 	}
 	var workers []string
 	for _, path := range paths {
-		if path != filepath.Clean(markdownPath) {
-			reads.read = true
-		}
+		reads.recordPath(path)
 		declared, err := mdHasWorkQueueWorker(path, caches...)
 		if err != nil {
 			return nil, fmt.Errorf("work-queue: inspect worker %s: %w", path, err)

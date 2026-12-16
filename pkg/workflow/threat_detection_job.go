@@ -37,11 +37,15 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		return nil, err
 	}
 	detectionEngineID := c.getThreatDetectionEngineID(data)
+	prompt := detectionPromptInputs{
+		hasActivation: !c.compileState.activationJobOmitted,
+		bindings:      c.compileState.deferredPromptExpressions,
+	}
 	needs := []string{string(constants.AgentJobName)}
-	if !c.compileState.activationJobOmitted {
+	if prompt.hasActivation {
 		needs = append(needs, string(constants.ActivationJobName))
 	}
-	needs = appendDeferredPromptProducers(needs, c.compileState.deferredPromptExpressions)
+	needs = appendDeferredPromptProducers(needs, prompt.bindings)
 	if !data.SafeOutputs.ThreatDetection.EngineDisabled && !isThreatDetectionCapableEngineID(detectionEngineID) {
 		engine, err := c.getAgenticEngine(detectionEngineID)
 		if err != nil {
@@ -89,7 +93,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
 		traceSourceJob := constants.ActivationJobName
-		if c.compileState.activationJobOmitted {
+		if !prompt.hasActivation {
 			traceSourceJob = constants.AgentJobName
 		}
 		detectionTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", traceSourceJob)
@@ -99,7 +103,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.
-	if !c.compileState.activationJobOmitted {
+	if prompt.hasActivation {
 		steps = append(steps, buildDetectionActivationArtifactDownloadSteps(data, c.getActionPin)...)
 	}
 
@@ -113,7 +117,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		"        if: always()\n",
 		"        run: rm -f /tmp/gh-aw/agent_usage.json\n",
 	)
-	if !c.compileState.activationJobOmitted {
+	if prompt.hasActivation {
 		steps = append(steps, buildDetectionActivationMetadataRestoreStep()...)
 		// Download experiment artifact so the detection agent can read the current variant assignments.
 		// The experiment artifact is uploaded by the activation job.
@@ -125,7 +129,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
-	detectionStepsContent := c.buildDetectionJobSteps(data, steps...)
+	detectionStepsContent := c.buildDetectionJobSteps(data, prompt, steps...)
 	steps = append(steps, detectionStepsContent...)
 
 	// Build job outputs

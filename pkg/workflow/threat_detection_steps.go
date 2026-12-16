@@ -12,11 +12,16 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 )
 
+type detectionPromptInputs struct {
+	hasActivation bool
+	bindings      []*ExpressionMapping
+}
+
 // buildDetectionJobSteps builds the threat detection steps to be run in the separate detection job.
 // These steps run after the agent job completes and analyze agent output for threats using the
 // same agentic engine with sandbox.agent and fully blocked network.
 // The detection job downloads the agent artifact to access the output files.
-func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
+func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt detectionPromptInputs, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return nil
@@ -54,7 +59,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	}
 
 	// Step 4: Prepare files - copies agent output files to expected paths
-	steps = append(steps, c.buildPrepareDetectionFilesStep(data)...)
+	steps = append(steps, buildPrepareDetectionFilesStep(prompt)...)
 	if engineEnabled && len(data.SafeOutputs.ThreatDetection.NpmLockfilePackages) > 0 {
 		steps = append(steps, buildNpmLockfileMetadataStep(data))
 	}
@@ -295,30 +300,24 @@ func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *EngineRun) []string 
 // It then verifies the staging contract, so a setup action that does not honour it
 // (for example an older pinned revision) fails this step instead of passing silently.
 // Deferred prompt values are staged from job outputs as separate untrusted evidence.
-func (c *Compiler) buildPrepareDetectionFilesStep(data *WorkflowData) []string {
+func buildPrepareDetectionFilesStep(prompt detectionPromptInputs) []string {
 	steps := []string{
 		"      - name: Prepare threat detection files\n",
 		"        id: detection_prepare\n",
 		fmt.Sprintf("        if: %s\n", detectionStepCondition),
 	}
-	if !c.compileState.activationJobOmitted {
-		steps = append(steps,
-			"        env:\n",
-			"          ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps."+detectionActivationDownloadID+".outcome }}\n",
-		)
-	} else if len(c.compileState.deferredPromptExpressions) > 0 {
+	if prompt.hasActivation || len(prompt.bindings) > 0 {
 		steps = append(steps, "        env:\n")
 	}
-	for _, mapping := range c.compileState.deferredPromptExpressions {
-		steps = append(steps, fmt.Sprintf("          %s: ${{ %s }}\n", mapping.EnvVar, mapping.Content))
-	}
-	activationDir := "\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\""
-	if c.compileState.activationJobOmitted {
-		activationDir = "--no-activation"
+	activationDir := "--no-activation"
+	if prompt.hasActivation {
+		activationDir = "\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\""
+		steps = append(steps, "          ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps."+detectionActivationDownloadID+".outcome }}\n")
 	}
 	var command strings.Builder
 	command.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh\" " + activationDir + " \"/tmp/gh-aw\"")
-	for _, mapping := range c.compileState.deferredPromptExpressions {
+	for _, mapping := range prompt.bindings {
+		steps = append(steps, fmt.Sprintf("          %s: ${{ %s }}\n", mapping.EnvVar, mapping.Content))
 		command.WriteString(" ")
 		command.WriteString(shellEscapeArg(mapping.EnvVar))
 	}

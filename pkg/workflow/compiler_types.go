@@ -146,6 +146,7 @@ func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
 // CompileResult holds post-compile results returned explicitly to callers
 // rather than written back onto WorkflowData.
 type CompileResult struct {
+	LockFileChanged          bool `json:"-"` // Actual write, independent of subsequent CLI validation.
 	WorkQueue                workqueueslice.Bound
 	DynamicSecretReferences  []string
 	ActionResolutionFailures []GHAWManifestResolutionFailure
@@ -184,7 +185,6 @@ type compileState struct {
 	allowedDomains            string // Agent policy only, never sanitization-only domains.
 	pullRequestTargetWarned   bool
 	activationJobOmitted      bool
-	agentJobNeeds             []string
 }
 
 type allowedDomain struct {

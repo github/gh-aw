@@ -36,6 +36,8 @@ You can parse several workflows on one compiler before compiling any of them. Ea
 
 Only the agent job stages durable session files and passes its plan to redaction. Redaction uses the staged files only for Copilot. Safe-output and work-queue jobs pass no plan, even when the agent is durable, because they redact their own logs.
 
+Activation leaves placeholders for values that arrive later, such as a release ID from a custom job. The agent substitutes those values into its copy of the prompt. Threat detection uses the same bindings to stage the values separately as untrusted evidence. Only the original activation artifact supplies instructions. Without an activation job, detection stages no prompt; a failed activation download is an error, not a reason to use the agent's copy.
+
 ### Experimental Feature Catalog
 
 `pkg/workflow/data/experimental_features.json` is the single source of truth for
