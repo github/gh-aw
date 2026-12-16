@@ -325,6 +325,24 @@ Review ${{ env.REGION }}.
 	require.NoError(t, err)
 	require.Contains(t, updated, "  REGION: updated")
 	require.Contains(t, extractWorkflowStepByName(t, updated, "Print prompt"), `NOTES: ""`)
+
+	data.Env = WorkflowEnv{
+		YAML:    "env:\n  REGION: updated\n  OTEL_SERVICE_NAME: imported\n",
+		Sources: map[string]string{"REGION": "(main workflow)", "OTEL_SERVICE_NAME": "shared.md"},
+	}
+	normal, err := compile()
+	require.NoError(t, err)
+	require.Contains(t, normal, "#   - OTEL_SERVICE_NAME: shared.md")
+	compiler.dryRun = true
+	dry, err := compile()
+	require.NoError(t, err)
+	require.Contains(t, dry, "#   - REGION: (main workflow)")
+	require.NotContains(t, dry, "#   - OTEL_SERVICE_NAME:")
+	require.NotContains(t, extractWorkflowStepByName(t, dry, "Print prompt"), "OTEL_SERVICE_NAME:")
+	compiler.dryRun = false
+	again, err := compile()
+	require.NoError(t, err)
+	require.Equal(t, normal, again)
 }
 
 // TestWasmGolden_RoundTrip verifies that compiling the same input twice produces
