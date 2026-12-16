@@ -3,6 +3,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -68,6 +69,47 @@ func TestBuildCacheDoesNotFollowCompilerToNextBuild(t *testing.T) {
 	got, ok := newMainEngineRun(data, first, nil).CachedAllowedDomains()
 	require.True(t, ok, "an empty policy must still be available to the engine")
 	require.Empty(t, got, "the first engine must not read the next build's policy")
+}
+
+func TestBuildCacheRetryAfterFailedValidation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "retry.md"
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+strict: false
+network:
+  allowed: [retry.example.org]
+steps:
+  - run: python3 --version
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "file", path)
+	writeWorkflowFile(t, ".", path, source)
+	data, err := c.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	bad := strings.NewReplacer("retry.example.org", "failed.example.org", "python3", "node").Replace(source)
+	_, err = compileContractHost(c, "string", path, bad+strings.Repeat("x", MaxExpressionSize+1))
+	require.ErrorContains(t, err, "expression size validation failed")
+	require.NoFileExists(t, "retry.lock.yml")
+
+	compile := func(compiler *Compiler) (string, []RuntimeRequirement) {
+		t.Helper()
+		result, err := compiler.CompileWorkflowDataWithResult(data, path)
+		require.NoError(t, err)
+		lock, err := os.ReadFile("retry.lock.yml")
+		require.NoError(t, err)
+		return string(lock), result.RuntimeRequirements
+	}
+	got, runtimes := compile(c)
+	want, freshRuntimes := compile(newHostContractCompiler(t, "file", path))
+	require.Equal(t, want, got)
+	require.Contains(t, got, "retry.example.org")
+	require.NotContains(t, got, "failed.example.org")
+	require.Equal(t, freshRuntimes, runtimes)
+	require.Len(t, runtimes, 1)
+	require.Equal(t, "python", runtimes[0].Runtime.ID)
 }
 
 func TestPermissionWarningsCountAcrossCompilations(t *testing.T) {
