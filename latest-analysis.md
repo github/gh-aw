@@ -1,9 +1,9 @@
-# NLP Analysis - 2026-12-15
+# NLP Analysis - 2026-12-16
 
-- PRs analyzed: 66 merged 2026-12-08 to 2026-12-15 (19 with partial access; 3 no-discussion PRs with full access)
-- Messages: 1068 non-PR-body; 189 used for NLP (132 Copilot, 57 human)
-- Avg sentiment: +0.040 (median +0.00); positive 32.8%, neutral 56.1%, negative 11.1%
-- Stage means early/mid/late: +0.011 / +0.046 / +0.063
-- Top topic: test / added / commit (42.3%); K-means k=6, silhouette 0.078 (weak)
-- Comment data: live via pull_request_read (pre-fetched comment files were empty); integrity policy filtered reviews for 19 PRs
-- Delta vs 2026-12-14: avg -0.010, positive -1.8 pts (windows and partial-access coverage differ; indicative only)
+- PRs analyzed: 60 merged 2026-12-09 to 2026-12-16 (14 with partial access; 14 no-human-discussion PRs with full access)
+- Messages: 1225 collected; 283 NLP-eligible (197 Copilot, 86 human); 810 automation excluded
+- Avg sentiment: +0.036 (median +0.00); positive 38.2%, neutral 46.3%, negative 15.5%
+- Stage means early/mid/late: +0.032 / +0.019 / +0.052
+- Top topic: passed / tests / review (32.2%); K-means k=8, silhouette 0.08 (weak)
+- Comment data: live via pull_request_read; review endpoints blocked by integrity policy for 14 PRs; review comments blocked for 1
+- Delta vs 2026-12-15: avg -0.004, positive +5.4 pts, negative +4.4 pts (windows and coverage differ; indicative only)

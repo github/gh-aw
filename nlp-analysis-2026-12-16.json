@@ -1,0 +1,374 @@
+{
+ "date": "2026-12-16",
+ "window_days": 7,
+ "window_start": "2026-12-09T10:18:58Z",
+ "prs": 60,
+ "messages_total": 1225,
+ "messages_nlp": 283,
+ "messages_by_group": {
+  "automation": 810,
+  "copilot": 305,
+  "human": 110
+ },
+ "messages_by_type_all": {
+  "comment": 737,
+  "review": 278,
+  "review_comment": 210
+ },
+ "automation_excluded": 810,
+ "unusable_after_cleaning_hc": 128,
+ "duplicates_removed": 13,
+ "avg": 0.036,
+ "median": 0.0,
+ "std": 0.147,
+ "pos_pct": 38.2,
+ "neu_pct": 46.3,
+ "neg_pct": 15.5,
+ "by_group_avg": {
+  "copilot": 0.047,
+  "human": 0.011
+ },
+ "by_group_n": {
+  "copilot": 197,
+  "human": 86
+ },
+ "by_type_avg": {
+  "comment": 0.045,
+  "review": 0.0,
+  "review_comment": 0.025
+ },
+ "by_type_n": {
+  "comment": 157,
+  "review_comment": 125,
+  "review": 1
+ },
+ "stage_avg": {
+  "early": 0.032,
+  "late": 0.052,
+  "mid": 0.019
+ },
+ "stage_n": {
+  "late": 107,
+  "early": 98,
+  "mid": 78
+ },
+ "stage_by_group": {
+  "copilot": {
+   "early": 0.055,
+   "late": 0.048,
+   "mid": 0.037
+  },
+  "human": {
+   "early": 0.003,
+   "late": 0.065,
+   "mid": -0.033
+  }
+ },
+ "prs_partial_access": 14,
+ "prs_review_comments_blocked": 1,
+ "prs_no_human_message": 28,
+ "prs_no_nlp_message": 12,
+ "prs_active_gt3": 28,
+ "avg_copilot_msgs_per_pr": 3.28,
+ "avg_human_msgs_per_pr": 1.43,
+ "avg_nlp_msgs_per_pr": 4.72,
+ "prs_no_human_message_blocked_access": 14,
+ "top_sentiment_shifts": [
+  {
+   "pr": 88733,
+   "max_step": 0.66,
+   "n": 22
+  },
+  {
+   "pr": 87782,
+   "max_step": 0.5,
+   "n": 13
+  },
+  {
+   "pr": 88207,
+   "max_step": 0.5,
+   "n": 4
+  }
+ ],
+ "response_gap_median_h": {
+  "human_to_copilot_h": 0.33,
+  "copilot_to_human_h": 0.29,
+  "n_h2c": 61,
+  "n_c2h": 39
+ },
+ "kmeans_k": 8,
+ "kmeans_silhouette": 0.08,
+ "clusters": [
+  {
+   "id": 0,
+   "n": 38,
+   "share_pct": 13.4,
+   "top_terms": [
+    "cleanup",
+    "preview",
+    "file",
+    "base",
+    "pinned",
+    "fixed"
+   ]
+  },
+  {
+   "id": 1,
+   "n": 11,
+   "share_pct": 3.9,
+   "top_terms": [
+    "fix failing",
+    "failing checks",
+    "failing",
+    "fix",
+    "checks",
+    "feedback fix"
+   ]
+  },
+  {
+   "id": 2,
+   "n": 91,
+   "share_pct": 32.2,
+   "top_terms": [
+    "passed",
+    "tests",
+    "review",
+    "fixed",
+    "branch",
+    "focused"
+   ]
+  },
+  {
+   "id": 3,
+   "n": 20,
+   "share_pct": 7.1,
+   "top_terms": [
+    "coverage",
+    "regression coverage",
+    "regression",
+    "fixed",
+    "context",
+    "added"
+   ]
+  },
+  {
+   "id": 4,
+   "n": 39,
+   "share_pct": 13.8,
+   "top_terms": [
+    "validation gate",
+    "final validation",
+    "gate",
+    "final",
+    "codeql",
+    "validation"
+   ]
+  },
+  {
+   "id": 5,
+   "n": 12,
+   "share_pct": 4.2,
+   "top_terms": [
+    "address",
+    "feedback",
+    "review feedback",
+    "address review",
+    "review",
+    "reviewer"
+   ]
+  },
+  {
+   "id": 6,
+   "n": 64,
+   "share_pct": 22.6,
+   "top_terms": [
+    "added",
+    "updated",
+    "test",
+    "entry",
+    "level",
+    "regression"
+   ]
+  },
+  {
+   "id": 7,
+   "n": 8,
+   "share_pct": 2.8,
+   "top_terms": [
+    "conflicts",
+    "resolve conflicts",
+    "resolve",
+    "recompile",
+    "workflows",
+    "fix failing"
+   ]
+  }
+ ],
+ "top_keywords_15": [
+  {
+   "term": "tests",
+   "count": 123
+  },
+  {
+   "term": "passed",
+   "count": 97
+  },
+  {
+   "term": "focused",
+   "count": 84
+  },
+  {
+   "term": "review",
+   "count": 81
+  },
+  {
+   "term": "fixed",
+   "count": 70
+  },
+  {
+   "term": "test",
+   "count": 70
+  },
+  {
+   "term": "branch",
+   "count": 67
+  },
+  {
+   "term": "validation",
+   "count": 58
+  },
+  {
+   "term": "signed",
+   "count": 51
+  },
+  {
+   "term": "checks",
+   "count": 50
+  },
+  {
+   "term": "existing",
+   "count": 49
+  },
+  {
+   "term": "regression",
+   "count": 47
+  },
+  {
+   "term": "gate",
+   "count": 45
+  },
+  {
+   "term": "final",
+   "count": 44
+  },
+  {
+   "term": "codeql",
+   "count": 42
+  }
+ ],
+ "top_keywords": [
+  "tests",
+  "passed",
+  "focused",
+  "review",
+  "fixed"
+ ],
+ "top_unigrams_15": [
+  {
+   "term": "tests",
+   "count": 123
+  },
+  {
+   "term": "passed",
+   "count": 97
+  },
+  {
+   "term": "focused",
+   "count": 84
+  },
+  {
+   "term": "review",
+   "count": 81
+  },
+  {
+   "term": "fixed",
+   "count": 70
+  },
+  {
+   "term": "test",
+   "count": 70
+  },
+  {
+   "term": "branch",
+   "count": 67
+  },
+  {
+   "term": "validation",
+   "count": 58
+  },
+  {
+   "term": "signed",
+   "count": 51
+  },
+  {
+   "term": "checks",
+   "count": 50
+  },
+  {
+   "term": "existing",
+   "count": 49
+  },
+  {
+   "term": "regression",
+   "count": 47
+  },
+  {
+   "term": "gate",
+   "count": 45
+  },
+  {
+   "term": "final",
+   "count": 44
+  },
+  {
+   "term": "codeql",
+   "count": 42
+  }
+ ],
+ "top_topic_cluster": 2,
+ "top_topic_terms": [
+  "passed",
+  "tests",
+  "review"
+ ],
+ "most_positive_pr": {
+  "pr": 86472,
+  "title": "Add /review to remaining active PR review workflows",
+  "mean_polarity": 0.184,
+  "n_msgs": 8
+ },
+ "most_discussed_pr": {
+  "pr": 88724,
+  "title": "Preserve existing PR branches when `recreate-ref` pushes fail",
+  "n_msgs": 45,
+  "partial_access": false
+ },
+ "most_diverse_topics_pr": {
+  "pr": 87782,
+  "title": "Support stateful work-queue planners, leaf workers, and Claim snapshot cleanup",
+  "distinct_topics": 6,
+  "n_msgs": 13
+ },
+ "sentiment_tool": "TextBlob",
+ "lemmatizer": false,
+ "comment_source": "live pull_request_read (pre-fetched comment files were empty)",
+ "comment_data": true,
+ "run_id": "49772472793",
+ "charts": [
+  "sentiment_distribution",
+  "topics_wordcloud",
+  "sentiment_timeline",
+  "topic_frequencies",
+  "keyword_trends"
+ ]
+}
