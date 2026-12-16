@@ -1142,6 +1142,7 @@ func TestInstalledVersionHandoff(t *testing.T) {
 	const source = `---
 on: workflow_dispatch
 strict: false
+inlined-imports: true
 engine:
   id: config-renderer
   cooldown: 0
