@@ -97,9 +97,8 @@ func (c *Compiler) resetForParse(markdownPath string) {
 	c.configureGHESCompatibility()
 }
 
-// resetForCompile resets per-workflow compile state while keeping parse results
-// needed by compilation (such as custom engine registrations) and long-lived
-// compiler options/caches intact.
+// compileWorkflowData and compileToYAML start each build here, binding the
+// workflow's declarations to the rendering host's engine registrations.
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) error {
 	// A single-use worker must retain reads from the parse phase too.
 	if c.worker == nil {
@@ -284,13 +283,9 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 	return slices.Equal(githubTool.Toolset, []GitHubToolset{"default"})
 }
 
+// generateAndValidateYAML requires a build prepared by resetForCompile.
+// The caller owns cleanup, including when setup or rendering fails.
 func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) {
-	if !c.compileState.active {
-		defer c.finishRun(c.engineCatalog)
-		if err := c.resetForCompile(workflowData, markdownPath); err != nil {
-			return "", nil, nil, err
-		}
-	}
 	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()
 	if err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)

@@ -93,7 +93,7 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 	for _, samples := range []bool{false, true} {
 		c.useSamples = samples
 		var execution strings.Builder
-		c.generateEngineExecutionSteps(&execution, data, agent, "test.log")
+		c.generateEngineExecutionSteps(&execution, agent, "test.log")
 		step := execution.String()
 		require.Equal(t, samples, strings.Contains(step, "Replay safe-outputs samples (deterministic)"))
 		require.Contains(t, step, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")

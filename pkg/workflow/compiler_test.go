@@ -669,67 +669,41 @@ func TestValidateWorkflowData(t *testing.T) {
 	}
 }
 
-// TestGenerateAndValidateYAML tests the generateAndValidateYAML function
 func TestGenerateAndValidateYAML(t *testing.T) {
 	tests := []struct {
-		name          string
-		workflowData  *WorkflowData
-		shouldError   bool
-		errorContains string
+		name    string
+		title   string
+		content string
+		tools   *Tools
 	}{
 		{
-			name: "valid workflow generates YAML",
-			workflowData: &WorkflowData{
-				DisplayName: "Test Workflow",
-				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				Prompt:      PromptConfig{MarkdownContent: "# Test"},
-				Engine:      &EngineConfig{ID: "copilot"},
-			},
-			shouldError: false,
+			name:    "valid workflow generates YAML",
+			title:   "Test Workflow",
+			content: "# Test",
 		},
 		{
-			name: "workflow with unicode content",
-			workflowData: &WorkflowData{
-				DisplayName: "Unicode Test",
-				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				Prompt:      PromptConfig{MarkdownContent: "# Test 🚀\n\nUnicode: 你好世界"},
-				Engine:      &EngineConfig{ID: "copilot"},
-			},
-			shouldError: false,
+			name:    "workflow with unicode content",
+			title:   "Unicode Test",
+			content: "# Test 🚀\n\nUnicode: 你好世界",
 		},
 		{
-			name: "workflow with special characters",
-			workflowData: &WorkflowData{
-				DisplayName: "Special Chars",
-				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				Prompt:      PromptConfig{MarkdownContent: "# Test\n\nSpecial: <tag> & symbol $ percent%"},
-				Engine:      &EngineConfig{ID: "copilot"},
-			},
-			shouldError: false,
+			name:    "workflow with special characters",
+			title:   "Special Chars",
+			content: "# Test\n\nSpecial: <tag> & symbol $ percent%",
 		},
 		{
-			name: "workflow with very long content",
-			workflowData: &WorkflowData{
-				DisplayName: "Large Workflow",
-				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				Prompt:      PromptConfig{MarkdownContent: "# Test\n\n" + strings.Repeat("This is a long line of text for testing.\n", 300)},
-				Engine:      &EngineConfig{ID: "copilot"},
-			},
-			shouldError: false,
+			name:    "workflow with very long content",
+			title:   "Large Workflow",
+			content: "# Test\n\n" + strings.Repeat("This is a long line of text for testing.\n", 300),
 		},
 		{
-			name: "workflow with multiple tools",
-			workflowData: &WorkflowData{
-				DisplayName: "Multi-Tool",
-				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				Prompt:      PromptConfig{MarkdownContent: "# Test"},
-				Engine:      &EngineConfig{ID: "copilot"},
-				Tools: NewTools(map[string]any{
-					"bash":   []string{"echo", "ls"},
-					"github": map[string]any{"allowed": []string{"list_issues"}},
-				}),
-			},
-			shouldError: false,
+			name:    "workflow with multiple tools",
+			title:   "Multi-Tool",
+			content: "# Test",
+			tools: NewTools(map[string]any{
+				"bash":   []string{"echo", "ls"},
+				"github": map[string]any{"allowed": []string{"list_issues"}},
+			}),
 		},
 	}
 
@@ -739,30 +713,23 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 			markdownPath := filepath.Join(tmpDir, "test.md")
 			lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
-			compiler := NewCompiler()
-			// Initialize required state
-			compiler.markdownPath = markdownPath
-			compiler.stepOrderTracker = NewStepOrderTracker()
-			compiler.artifactManager = NewArtifactManager()
-
-			yamlContent, _, _, err := compiler.generateAndValidateYAML(tt.workflowData, markdownPath, lockFile, compiler.workflowOutput())
-
-			if tt.shouldError {
-				require.Error(t, err, "Expected YAML generation to fail")
-				if tt.errorContains != "" {
-					require.ErrorContains(t, err, tt.errorContains, "Error should contain expected message")
-				}
-			} else {
-				if err != nil {
-					// Log error but don't fail - validation errors may be acceptable
-					t.Logf("Got error (may be validation warning): %v", err)
-				} else {
-					require.NoError(t, err, "Expected YAML generation to pass")
-					assert.NotEmpty(t, yamlContent, "YAML content should not be empty")
-					assert.Contains(t, yamlContent, "name:", "YAML should contain workflow name")
-					assert.Contains(t, yamlContent, "jobs:", "YAML should contain jobs section")
-				}
+			data := &WorkflowData{
+				DisplayName: tt.title,
+				Triggers:    TriggerSummary{YAML: "on:\n  workflow_dispatch:", Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: tt.content},
+				Document:    WorkflowDocument{RawMarkdown: tt.content, FrontmatterYAML: "on: workflow_dispatch"},
+				Engine:      &EngineConfig{ID: "copilot"},
+				Tools:       tt.tools,
 			}
+			compiler := NewCompiler()
+			defer compiler.finishRun(compiler.engineCatalog)
+			require.NoError(t, compiler.resetForCompile(data, markdownPath))
+			require.NoError(t, compiler.populateWorkflowHashes(data, markdownPath))
+
+			yamlContent, _, _, err := compiler.generateAndValidateYAML(data, markdownPath, lockFile, compiler.workflowOutput())
+			require.NoError(t, err)
+			assert.Contains(t, yamlContent, tt.title)
+			assert.Contains(t, yamlContent, "jobs:")
 		})
 	}
 }
