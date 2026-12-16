@@ -238,6 +238,24 @@ func init() {
 		}}
 	}
 
+	// An idle marker ends a dispatcher tick only when it stands alone.
+	scenarios["S4idle"] = func(t testing.TB) scenario {
+		ledger := newControlLedger(t)
+		ledger.submit(testProducer, 1000, testWork(t, "existing", nil))
+		idle := stagedIntent("intent:idle", "idle", map[string]any{})
+		submit := stagedIntent("intent:submit", "submit", map[string]any{"nodes": []any{map[string]any{"payload": map[string]any{"task": "a"}}}})
+		withHandle := `{"claim_handle":"h1","intent_id":"intent:idle-handle","kind":"idle","parameters":{},"version":6}`
+		return scenario{Ledger: ledger.text(), Policy: controlScenarioPolicy(5, 4), Steps: []scenarioStep{
+			controlsStep(10000, "dispatcher", 1, idle),
+			controlsStep(20000, "dispatcher", 1, idle, submit),
+			controlsStep(30000, "dispatcher", 1, idle, "{not json"),
+			controlsStep(40000, "dispatcher", 1, stagedIntent("intent:idle-reason", "idle", map[string]any{"reason": "nothing to do"})),
+			controlsStep(50000, "dispatcher", 1, stagedIntent("intent:idle-array", "idle", []any{})),
+			controlsStep(60000, "dispatcher", 1, withHandle),
+			controlsStep(70000, "observer", 1, idle),
+		}}
+	}
+
 	scenarios["S4worker"] = func(t testing.TB) scenario {
 		log := testSubmit(t, nil, testWork(t, "parent", func(work *WorkDefinition) { work.Priority = 2 }))
 		log, dispatchID, _ := claimAndBind(t, log, "201", "100")

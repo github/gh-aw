@@ -728,6 +728,16 @@ func (o *controlOptions) processIntents(ctx context.Context, intents []object, e
 	if invalid := validatePreparedPlanIntentBatch(intents, errs); invalid != "" {
 		return []controlReceipt{blockedReceipt(invalid, nil)}, remaining, nil
 	}
+	// An idle marker explicitly ends a dispatcher tick: it must stand alone and
+	// produces no receipts, ledger writes or launches.
+	if index := slices.IndexFunc(intents, func(intent object) bool { return intent["kind"] == "idle" }); index >= 0 {
+		idle := intents[index]
+		parameters, _ := idle["parameters"].(object)
+		if runtime.Role != "dispatcher" || len(intents) != 1 || len(errs) > 0 || has(idle, "claim_handle") || parameters == nil || len(parameters) > 0 {
+			return []controlReceipt{blockedReceipt("work_queue_intent_invalid", idle["intent_id"])}, remaining, nil
+		}
+		return []controlReceipt{}, remaining, nil
+	}
 	receipts := []controlReceipt{}
 	for _, failure := range errs {
 		var intentID any

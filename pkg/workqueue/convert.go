@@ -18,6 +18,38 @@ func convertLedger(ctx context.Context, b Branch, current Snapshot, administrato
 	return err
 }
 
+// previewConversion is the v6 Snapshot that converting the v3 or v5 ledger of
+// current would publish, at current's Git head; it writes nothing.
+func previewConversion(b Branch, current Snapshot, administrator Actor, policy *PolicyEnv) (Snapshot, error) {
+	administrator.Role = "administrator"
+	if err := validateActor(administrator); err != nil {
+		return Snapshot{}, err
+	}
+	preview := Snapshot{Head: current.Head, Tree: current.Tree, Protocol: Version, State: NewProjection()}
+	if current.Protocol == 3 {
+		if policy == nil {
+			return Snapshot{}, queueError("policy_missing", "v3 conversion requires the compiled work queue policy")
+		}
+		conversion, err := convertV3Contents(string(current.Data), administrator, policy, func(message string) { b.warnf("%s", message) }, b.now())
+		if err != nil {
+			return Snapshot{}, err
+		}
+		preview.Data, preview.State = conversion.Content, conversion.State
+		return preview, nil
+	}
+	content, err := convertV5Contents(current.Data, administrator, b.now())
+	if err != nil {
+		return Snapshot{}, err
+	}
+	preview.Data = content
+	if len(content) > 0 {
+		if preview.State, err = ReplayLedger(content); err != nil {
+			return Snapshot{}, err
+		}
+	}
+	return preview, nil
+}
+
 // convertV3Ledger converts a v3 head in one commit whose Git parent is the v3
 // head, so the archived v3 log stays reachable; false when the head is not v3.
 func convertV3Ledger(ctx context.Context, b Branch, actor Actor, policy *PolicyEnv) (bool, error) {

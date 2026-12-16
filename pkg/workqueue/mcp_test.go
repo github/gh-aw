@@ -135,7 +135,7 @@ func TestMcpListToolsPerRole(t *testing.T) {
 	}{
 		{"observer", "observer", nil, []string{"work_queue_read"}},
 		{"observer with visible works", "visible", nil, []string{"work_queue_read"}},
-		{"dispatcher", "dispatcher", nil, []string{"work_queue_read", "work_queue_submit", "work_queue_dispatch_next"}},
+		{"dispatcher", "dispatcher", nil, []string{"work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_idle"}},
 		{"worker", "worker", nil, []string{"work_queue_read", "work_queue_submit", "work_queue_claim_finish"}},
 		{"worker submit enabled", "worker", map[string]string{"GH_AW_WORK_QUEUE_ALLOW_SUBMIT": "true"}, []string{"work_queue_read", "work_queue_submit", "work_queue_claim_finish"}},
 		{"worker submit disabled", "worker", map[string]string{"GH_AW_WORK_QUEUE_ALLOW_SUBMIT": "false"}, []string{"work_queue_read", "work_queue_claim_finish"}},
@@ -182,6 +182,14 @@ func TestMcpCallToolStagesIntents(t *testing.T) {
 			args:     map[string]any{"pool": "default", "max_claims": 2, "max_dispatches": 1},
 			result:   `{"intent_id":"intent:1","status":"staged"}`,
 			intents:  `{"intent_id":"intent:1","kind":"dispatch_next","parameters":{"max_claims":2,"max_dispatches":1,"pool":"default"},"version":6}` + "\n",
+		},
+		{
+			name:     "dispatcher idle",
+			snapshot: "dispatcher",
+			tool:     "work_queue_idle",
+			args:     map[string]any{},
+			result:   `{"intent_id":"intent:1","status":"staged"}`,
+			intents:  `{"intent_id":"intent:1","kind":"idle","parameters":{},"version":6}` + "\n",
 		},
 		{
 			name:     "dispatcher submit",
@@ -304,9 +312,23 @@ func TestMcpCallToolErrors(t *testing.T) {
 			rpcCode: jsonrpc.CodeInternalError, rpcMessage: "work_queue_assignment_required",
 		},
 		{
-			name: "invalid staged node", snapshot: "dispatcher", tool: "work_queue_submit",
-			args:    map[string]any{"nodes": []any{map[string]any{}}},
-			rpcCode: jsonrpc.CodeInternalError, rpcMessage: "work_queue_intent_invalid: submitted Work has missing or unknown fields",
+			name: "staged node without a payload", snapshot: "dispatcher", tool: "work_queue_submit",
+			args:      map[string]any{"nodes": []any{map[string]any{}}},
+			toolError: `validating "arguments": validating root: validating /properties/nodes: validating /properties/nodes/items: required: missing properties: ["payload"]`,
+		},
+		{
+			name: "staged node with an unknown field", snapshot: "dispatcher", tool: "work_queue_submit",
+			args:      map[string]any{"nodes": []any{map[string]any{"payload": map[string]any{}, "title": "x"}}},
+			toolError: `validating "arguments": validating root: validating /properties/nodes: validating /properties/nodes/items: unexpected additional properties ["title"]`,
+		},
+		{
+			name: "idle with arguments", snapshot: "dispatcher", tool: "work_queue_idle",
+			args:      map[string]any{"reason": "nothing to do"},
+			toolError: `validating "arguments": validating root: unexpected additional properties ["reason"]`,
+		},
+		{
+			name: "worker idle", snapshot: "worker", tool: "work_queue_idle",
+			rpcCode: jsonrpc.CodeInvalidParams, rpcMessage: `unknown tool "work_queue_idle"`,
 		},
 		{
 			name: "dispatcher submit with a claim handle", snapshot: "dispatcher", tool: "work_queue_submit",

@@ -30,7 +30,7 @@ var finishOutcomes = []string{"completed", "failed"}
 var (
 	finishIntentFields = []string{"version", "claim_handle", "outcome"}
 	// intentKinds are the staged control request kinds.
-	intentKinds = []string{"submit", "dispatch_next"}
+	intentKinds = []string{"submit", "dispatch_next", "idle"}
 	// stagedNodeOptional are the fields a staged Work node may carry; the trusted
 	// publisher fills the rest.
 	stagedNodeOptional = []string{"graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"}

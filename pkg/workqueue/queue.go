@@ -40,7 +40,14 @@ func (q queue) branch() Branch {
 
 // Load reads the replayed ledger. A v3 or v5 head is converted first when the
 // role may write the ledger; other roles get unsupported_protocol.
-func (q queue) Load(ctx context.Context) (Snapshot, error) {
+func (q queue) Load(ctx context.Context) (Snapshot, error) { return q.load(ctx, false) }
+
+// Preview is Load for a read-only activation: a v3 or v5 head is converted in
+// memory at its Git head and nothing is written. The writer converts the latest
+// head itself before it publishes.
+func (q queue) Preview(ctx context.Context) (Snapshot, error) { return q.load(ctx, true) }
+
+func (q queue) load(ctx context.Context, readOnly bool) (Snapshot, error) {
 	b, cleanup, err := q.branch().open(ctx)
 	if err != nil {
 		return Snapshot{}, err
@@ -61,6 +68,9 @@ func (q queue) Load(ctx context.Context) (Snapshot, error) {
 			if policy, err = readPolicyEnv(q.runtime.Env); err != nil {
 				return Snapshot{}, err
 			}
+		}
+		if readOnly {
+			return previewConversion(b, current, administrator, policy)
 		}
 		if err := convertLedger(ctx, b, current, administrator, policy); err != nil {
 			return Snapshot{}, err
