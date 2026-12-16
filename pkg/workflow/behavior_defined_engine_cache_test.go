@@ -186,6 +186,7 @@ func TestDeepCopyEngineDefinition_BehaviorsAreIndependent(t *testing.T) {
 	assert.Equal(t, "bar", dst.Behaviors.Execution.Env["FOO"])
 }
 
+//nolint:staticcheck // Legacy cooldown pointers must also be independent in cached definitions.
 func TestDeepCopyEngineDefinition_NestedFieldsAreIndependent(t *testing.T) {
 	cooldown := true
 	src := EngineDefinition{

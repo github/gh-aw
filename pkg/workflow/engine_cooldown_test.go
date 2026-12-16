@@ -207,6 +207,7 @@ func TestEngineCooldownInheritedWithDeprecatedDetectionFlag(t *testing.T) {
 	assert.NotContains(t, steps, "install_copilot_cli.sh")
 }
 
+//nolint:staticcheck // Exercise the warning for the deprecated installation setting.
 func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	disabled := false
 	compiler := NewCompiler()

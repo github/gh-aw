@@ -94,7 +94,7 @@ func decodePullRequestTargetPolicy(trigger map[string]any, scalar bool) pullRequ
 		repo, repoOK := pair["repository"].(string)
 		ref, refOK := pair["ref"].(string)
 		if repoOK && refOK {
-			policy.AllowedCheckouts = append(policy.AllowedCheckouts, checkoutPair{repo, ref})
+			policy.AllowedCheckouts = append(policy.AllowedCheckouts, checkoutPair{Repository: repo, Ref: ref})
 		}
 	}
 	return policy

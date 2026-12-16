@@ -326,6 +326,7 @@ func (c *Compiler) warnLegacyBehaviorInstallationCooldown(workflowData *Workflow
 	if definition == nil && workflowData.Engine != nil && c.engineCatalog != nil {
 		definition = c.engineCatalog.Get(workflowData.Engine.ID)
 	}
+	//nolint:staticcheck // Read the deprecated setting only to warn authors about its replacement.
 	if definition == nil || definition.Behaviors == nil || definition.Behaviors.Installation == nil ||
 		definition.Behaviors.Installation.Cooldown == nil {
 		return

@@ -81,6 +81,7 @@ func deepCopyEngineBehaviorDefinition(src EngineBehaviorDefinition) EngineBehavi
 func cloneEngineInstallation(install EngineInstallationDefinition) EngineInstallationDefinition {
 	install.Requirements = slices.Clone(install.Requirements)
 	install.ExcludeDependencies = slices.Clone(install.ExcludeDependencies)
+	//nolint:staticcheck // Preserve legacy metadata for diagnostics without sharing its pointer.
 	if install.Cooldown != nil {
 		install.Cooldown = new(*install.Cooldown)
 	}
