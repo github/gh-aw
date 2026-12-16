@@ -183,8 +183,13 @@ func TestOtlpTracesURL(t *testing.T) {
 	t.Parallel()
 	for endpoint, want := range map[string]string{
 		"https://c.example":                                  "https://c.example/v1/traces",
+		"https://c.example/":                                 "https://c.example/v1/traces",
 		"https://c.example/v1/traces?x=1":                    "https://c.example/v1/traces?x=1",
+		"https://c.example/v1/traces/":                       "https://c.example/v1/traces",
+		"https://c.example/v1/logs/":                         "https://c.example/v1/traces",
+		"https://c.example/otlp/v1/metrics#f":                "https://c.example/otlp/v1/traces#f",
 		"https://a.example/streams/Microsoft-OTLP-Logs/otlp": "https://a.example/streams/Microsoft-OTLP-Traces/otlp/v1/traces",
+		"https://a.example/streams/Microsoft-OTLP-Metrics/otlp/v1/metrics?api-version=1": "https://a.example/streams/Microsoft-OTLP-Traces/otlp/v1/traces?api-version=1",
 	} {
 		assert.Equal(t, want, otlpTracesURL(endpoint), endpoint)
 	}

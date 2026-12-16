@@ -223,20 +223,16 @@ func otlpEmptyAuthorization(raw string) bool {
 	return false
 }
 
-// otlpTracesURL appends /v1/traces to a collector base URL.
+// otlpTracesURL is the traces URL of a collector endpoint: a trailing
+// /v1/traces, /v1/logs or /v1/metrics signal path is replaced by /v1/traces,
+// and an Azure Monitor stream is pointed at its traces stream.
 func otlpTracesURL(endpoint string) string {
 	base, suffix := endpoint, ""
 	if index := strings.IndexAny(endpoint, "?#"); index >= 0 {
 		base, suffix = endpoint[:index], endpoint[index:]
 	}
-	base = strings.TrimRight(base, "/")
-	signalBase := otlpSignalPathSuffix.ReplaceAllString(base, "")
-	if otlpAzureStream.MatchString(signalBase) {
-		return otlpAzureStream.ReplaceAllString(signalBase, "/streams/Microsoft-OTLP-Traces/otlp") + "/v1/traces" + suffix
-	}
-	if strings.HasSuffix(base, "/v1/traces") {
-		return base + suffix
-	}
+	base = otlpSignalPathSuffix.ReplaceAllString(strings.TrimRight(base, "/"), "")
+	base = otlpAzureStream.ReplaceAllString(base, "/streams/Microsoft-OTLP-Traces/otlp")
 	return base + "/v1/traces" + suffix
 }
 
