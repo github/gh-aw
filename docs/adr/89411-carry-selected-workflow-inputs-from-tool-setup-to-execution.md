@@ -1,8 +1,8 @@
 # ADR-89411: Carry selected workflow inputs from tool setup to execution
 
 **Date**: 2026-12-16\
-**Status**: Draft\
-**Deciders**: rabeckett (PR author), pending review
+**Status**: Accepted\
+**Deciders**: rabeckett (PR author)
 
 ---
 
@@ -10,29 +10,28 @@
 
 Safe-output setup selects the `GH_AW_INPUT_*` workflow inputs that the sanitized safe-outputs config references, for example `${{ inputs.repo }}` used as a target repository. Four consumers must forward the same selection: the MCP gateway, the tool configuration renderers, the prepared agent's execution steps, and sample replay.
 
-Before this PR, `prepareSafeOutputsConfig` wrote the selection to the shared compiler field `compileState.safeOutputsInputEnvVars` as a side effect. `pinServices()` then copied that field into `actionPinServices.safeOutputsInputEnvVars`, and the consumers read it from there. Whatever the last preparation left in the field therefore determined what the later consumers saw. Preparing another agent before execution could replace the binding, and a failed setup could leave a stale value behind. [Issue #89408](https://github.com/github/gh-aw/issues/89408) asks that the gateway, tool configuration, agent execution, and sample replay agree on the existing selection without relying on compiler memory or action lookup settings. Input eligibility, expression evaluation, engine capabilities, authentication, and the order of agent preparation are out of scope.
+The gateway and replay used to read the compiler's last selection directly. The renderers and engine run received it through action pin settings. Preparing a second agent could therefore replace the first agent's bindings. [Issue #89408](https://github.com/github/gh-aw/issues/89408) asks for an explicit handoff without changing which inputs qualify, how expressions are evaluated or when preparation happens.
 
 ### Decision
 
 Make the selection an explicit return value of setup and pass it along the path that uses it:
 
 - `generateSafeOutputsSetup` builds the `GH_AW_INPUT_*` map from the sanitized config's env keys and values. It returns `nil` when nothing is selected. `generateMCPSetup` returns this map to its caller.
-- `generateEngineInstallAndPreAgentSteps` stores the map in `preparedAgent.safeOutputInputs`. `generateEngineExecutionSteps` and `generateSamplesReplayStep` read it from that prepared agent.
-- `newMainEngineRun(data, pins, safeOutputInputs)` takes the map as a parameter. `mcpRenderInputs{pins, safeOutputInputs}` and `MCPRendererOptions.safeOutputInputs` carry it into the MCP renderers.
-- The durable continuation plan and the threat-detection run pass `nil`, so they never acquire bindings from another setup.
-- The `compileState.safeOutputsInputEnvVars` field and the `actionPinServices.safeOutputsInputEnvVars` field are removed.
+- The gateway uses these bindings for its environment and container flags. The JSON and TOML renderers use the same names for the nested tool.
+- The prepared agent supplies the bindings to ordinary execution or sample replay. Neither the compiler nor action pin settings store them.
+- Durable execution builds its steps before tool setup and receives no bindings. Detection constructs an independent run.
 
 ### Alternatives Considered
 
-- **Keep the compiler field and reset it on every setup.** This is the status quo with a reset. Readers would still depend on ambient state written by whichever preparation ran last. A later or failed setup would still be able to change an earlier consumer's view, which is the behavior the new tests for multiple prepared agents and retried setups are meant to rule out.
-- **Recompute the selection in each consumer from the sanitized config** using `buildSafeOutputsConfigRuntimeEnvVars`. This keeps no state, but it repeats the `GH_AW_INPUT_` filter in the gateway, the renderers, the engine run, and replay. It also gives the durable plan and the detection run the bindings by default, so each of them would have to opt out explicitly. The issue requires the opposite: those paths must not acquire new inputs.
+- **Reset the compiler field on each setup.** A reset still replaces the selection for an agent awaiting execution.
+- **Recompute inputs in each consumer.** This repeats work and risks using unsanitized fields, such as a reference to a job only the later handler depends on.
 
 ### Consequences
 
 The gateway, the tool configuration, the agent execution, and sample replay all receive the same map from one setup call. A later preparation or a failed setup cannot change that handoff, and tests can construct the selection directly without seeding compiler state. Setup no longer writes compile-wide state for this data.
 
-The change touches many signatures. `generateMCPSetup` now returns two values, and `newMainEngineRun` gains a parameter that several call sites pass as `nil`. A caller that forgets to pass the map gets no `GH_AW_INPUT_*` bindings and no compile error. Until the pins are moved over, `mcpRenderInputs` and `MCPRendererOptions` carry two parallel channels, `actionPins` and `safeOutputInputs`.
+Internal engine adapters now pass the selection separately from action pins. Callers must distinguish an intentionally empty selection from a missing handoff. Tests check the emitted step bindings and guard against inputs appearing in durable execution or detection.
 
 ---
 
-*Generated by the Design Decision Gate for PR #89411 and pending review by the PR author.*
+*Generated by the Design Decision Gate for PR #89411 and reviewed by the PR author.*
