@@ -47,8 +47,8 @@ func TestUpdateIssueArtifactLimits(t *testing.T) {
 			if cfg == nil || cfg.ArtifactSizeParseError != nil {
 				t.Fatalf("Expected valid update-issue configuration, got %+v", cfg)
 			}
-			if cfg.MaxIssueArtifacts() != tc.count || cfg.MaxIssueArtifactSize() != tc.size {
-				t.Fatalf("Parsed limits = %d, %d; want %d, %d", cfg.MaxIssueArtifacts(), cfg.MaxIssueArtifactSize(), tc.count, tc.size)
+			if cfg.EffectiveMaxIssueArtifacts() != tc.count || cfg.EffectiveMaxIssueArtifactSize() != tc.size {
+				t.Fatalf("Parsed limits = %d, %d; want %d, %d", cfg.EffectiveMaxIssueArtifacts(), cfg.EffectiveMaxIssueArtifactSize(), tc.count, tc.size)
 			}
 
 			dir := testutil.TempDir(t, "update-artifact-limits")

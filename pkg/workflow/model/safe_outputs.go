@@ -223,14 +223,14 @@ type CreateIssuesConfig struct {
 	ArtifactSizeParseError        error                 `json:"-" yaml:"-"`
 }
 
-func (c *CreateIssuesConfig) MaxIssueArtifacts() int {
+func (c *CreateIssuesConfig) EffectiveMaxIssueArtifacts() int {
 	if c.MaxIssueArtifacts == nil {
 		return defaultMaxIssueArtifacts
 	}
 	return *c.MaxIssueArtifacts
 }
 
-func (c *CreateIssuesConfig) MaxIssueArtifactSize() int {
+func (c *CreateIssuesConfig) EffectiveMaxIssueArtifactSize() int {
 	if c.MaxIssueArtifactSize == nil {
 		return DefaultMaxIssueArtifactSize
 	}
@@ -991,14 +991,14 @@ type UpdateIssuesConfig struct {
 	ArtifactSizeParseError error    `json:"-" yaml:"-"`
 }
 
-func (c *UpdateIssuesConfig) MaxIssueArtifacts() int {
+func (c *UpdateIssuesConfig) EffectiveMaxIssueArtifacts() int {
 	if c.MaxIssueArtifacts == nil {
 		return defaultMaxIssueArtifacts
 	}
 	return *c.MaxIssueArtifacts
 }
 
-func (c *UpdateIssuesConfig) MaxIssueArtifactSize() int {
+func (c *UpdateIssuesConfig) EffectiveMaxIssueArtifactSize() int {
 	if c.MaxIssueArtifactSize == nil {
 		return DefaultMaxIssueArtifactSize
 	}

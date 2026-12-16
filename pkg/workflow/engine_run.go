@@ -110,8 +110,6 @@ func engineSettings(input engineInput) *EngineRun {
 	}
 }
 
-func (run *EngineRun) engineSettings() *EngineRun { return run }
-
 func (run *EngineRun) resolvedRuntime() CodingAgentEngine {
 	if run == nil {
 		return nil

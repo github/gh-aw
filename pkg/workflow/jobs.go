@@ -388,7 +388,7 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 			fmt.Fprintf(b, "    %s\n", line) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
 	}
-	if permissions := job.Permissions.RenderToYAML(job.permissionLayout); permissions != "" {
+	if permissions := job.Permissions.RenderWithLayout(job.permissionLayout); permissions != "" {
 		if job.Name == string(constants.ConclusionJobName) {
 			permissions = strings.Replace(permissions, "      issues: write", "      issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.", 1)
 		}

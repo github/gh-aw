@@ -19,8 +19,8 @@ var createIssueHandler = staticSafeOutput[CreateIssuesConfig]{
 			AddIfTrue("require_temporary_id", c.RequireTemporaryID).
 			AddStringSlice("allowed_labels", c.AllowedLabels).
 			AddStringSlice("allowed_fields", c.AllowedFields).
-			AddDefault("max_issue_artifacts", c.MaxIssueArtifacts()).
-			AddDefault("max_issue_artifact_size", c.MaxIssueArtifactSize()).
+			AddDefault("max_issue_artifacts", c.EffectiveMaxIssueArtifacts()).
+			AddDefault("max_issue_artifact_size", c.EffectiveMaxIssueArtifactSize()).
 			AddStringSlice("allowed_repos", c.AllowedRepos).
 			AddIfPositive("expires", c.Expires).
 			AddStringSlice("labels", c.Labels).
@@ -117,8 +117,8 @@ var updateIssueHandler = staticSafeOutput[UpdateIssuesConfig]{
 	build: func(cfg *SafeOutputsConfig, c *UpdateIssuesConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
-			AddDefault("max_issue_artifacts", c.MaxIssueArtifacts()).
-			AddDefault("max_issue_artifact_size", c.MaxIssueArtifactSize()).
+			AddDefault("max_issue_artifacts", c.EffectiveMaxIssueArtifacts()).
+			AddDefault("max_issue_artifact_size", c.EffectiveMaxIssueArtifactSize()).
 			AddIfNotEmpty("target", c.Target).
 			AddIfNotEmpty("title_prefix", c.TitlePrefix).
 			AddStringSlice("required_labels", c.RequiredLabels).

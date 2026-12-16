@@ -554,10 +554,10 @@ const (
 
 // RenderToYAML renders the Permissions to GitHub Actions YAML format.
 func (p *Permissions) RenderToYAML() string {
-	return p.RenderToYAML(StandardPermissions)
+	return p.RenderWithLayout(StandardPermissions)
 }
 
-func (p *Permissions) RenderToYAML(layout PermissionLayout) string {
+func (p *Permissions) RenderWithLayout(layout PermissionLayout) string {
 	if p == nil {
 		return ""
 	}
