@@ -134,9 +134,11 @@ COMPILER_RACE_WORKFLOW := CompilerWorker|ActionCache(Concurrent|Frozen)|ActionRe
 COMPILER_RACE_PARSER := ImportCache(AtomicPublication|Concurrent)
 
 .PHONY: test-race-compiler
+# Limit peak memory when building race binaries, not concurrency inside the tests.
 test-race-compiler:
-	$(MAKE) test-race RACE_TEST_PACKAGES='./pkg/cli ./pkg/workflow ./pkg/parser' \
-		RACE_TEST_RUN='^Test($(COMPILER_RACE_CLI)|$(COMPILER_RACE_WORKFLOW)|$(COMPILER_RACE_PARSER))'
+	go test -race -p=1 -count=1 -short -parallel=4 \
+		-run='^Test($(COMPILER_RACE_CLI)|$(COMPILER_RACE_WORKFLOW)|$(COMPILER_RACE_PARSER))' \
+		./pkg/cli ./pkg/workflow ./pkg/parser
 
 # Test impacted Go unit tests first for faster feedback (target budget: ~30s)
 .PHONY: test-unit

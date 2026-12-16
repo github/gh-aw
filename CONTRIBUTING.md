@@ -761,9 +761,11 @@ behavior; CI retains its existing non-short behavior.
 
 Run `make test-race-compiler` to check parallel compilation, worker isolation,
 serial/parallel parity, shared caches, and concurrent imports with Go's race
-detector. The **Compiler race detector** check runs this command on PRs that
-change compiler inputs or the gate itself, on pushes to `main`, and on manual
-dispatch. Unrelated PRs pass the check without setting up Go.
+detector. Allow extra time on the first run to build race-instrumented packages.
+The **Compiler race detector** check runs on PRs that change `pkg/workflow`,
+`pkg/cli`, `pkg/parser`, `pkg/actionpins`, `cmd/gh-aw`, the Go module files,
+the Makefile, or the check itself. Other PRs pass without setting up Go.
+Pushes to `main` and manual runs always run the tests.
 
 Scheduled CI runs `make test-race` in four jobs: the four non-workflow
 packages run together, and `pkg/workflow` is split by top-level test name so
