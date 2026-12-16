@@ -62,9 +62,9 @@ safe-outputs:
     allowed: [smoke-kiro]
   messages:
     footer: "> 🧭 *[{workflow_name}]({run_url}) — Powered by Kiro*{ai_credits_suffix}{history_link}"
-    run-started: "🧭 Kiro initializing... [{workflow_name}]({run_url}) begins on this {event_type}..."
-    run-success: "🧭 [{workflow_name}]({run_url}) Kiro delivered."
-    run-failure: "[{workflow_name}]({run_url}) {status}. Kiro encountered an unexpected error."
+    run-started: "🧭 [{workflow_name}]({run_url}) is validating the Kiro engine on this {event_type}."
+    run-success: "🧭 [{workflow_name}]({run_url}) completed the Kiro engine validation."
+    run-failure: "[{workflow_name}]({run_url}) did not complete the Kiro engine validation: {status}."
 timeout-minutes: 15
 sandbox:
   agent:
