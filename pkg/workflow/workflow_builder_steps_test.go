@@ -17,7 +17,7 @@ import (
 func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	c := NewAuthorizationVerificationCompiler(t.TempDir())
 	build := &WorkflowData{}
-	require.NoError(t, c.resetForCompile(build, "build.md"))
+	require.NoError(t, c.resetForCompile(build, c.inputsFor("build.md")))
 
 	source := &WorkflowData{}
 	frontmatter := map[string]any{
