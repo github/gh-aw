@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// Producer backoff (work_queue_backoff.cjs, check_work_queue_backoff.cjs): a
+// Producer backoff (`gh aw work-queue step backoff`): a
 // scheduled producer with too much pending Work produces only when its doubled
 // schedule fired since its previous scheduled run.
 

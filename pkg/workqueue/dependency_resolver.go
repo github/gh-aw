@@ -16,8 +16,7 @@ import (
 	"time"
 )
 
-// External dependency reads (work_queue_dependency_resolver.cjs and the
-// resolver part of work_queue_control_adapter.cjs): read-only Issue and pull
+// External dependency reads: read-only Issue and pull
 // request observations for external edges, subjects and trackers.
 
 var (

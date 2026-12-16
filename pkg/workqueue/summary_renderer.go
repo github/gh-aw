@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 )
 
-// Step-summary rendering of queue state and updates (work_queue_summary_renderer.cjs).
+// Step-summary rendering of queue state and updates.
 // Only metadata of a validated projection is rendered, never Work payloads or receipts.
 
 const (

@@ -13,8 +13,8 @@ import (
 	"strings"
 )
 
-// Issue REST and GraphQL calls of the projector (work_queue_issue_api.cjs, the
-// queue use of planning_status.cjs).
+// Issue REST and GraphQL calls of the projector, including the
+// planning-status reads.
 
 const (
 	// issueRecentComments bounds the comments comment-marker idempotence inspects.

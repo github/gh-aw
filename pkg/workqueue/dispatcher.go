@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// The pool dispatcher (workqueue.cjs): one tick of a generated wq-<pool>.yml
+// The pool dispatcher (`gh aw work-queue step dispatch`): one tick of a generated wq-<pool>.yml
 // workflow collects garbage, then claims and launches, then projects Issues.
 
 // maxTickClaims bounds the Claims of one tick; it leaves the observation

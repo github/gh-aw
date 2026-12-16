@@ -257,7 +257,7 @@ func workPayloadBytes(node object) (int, error) {
 	return total, nil
 }
 
-// jsSpace reports whether r is in JavaScript's `\s` class (work_queue_graph.cjs).
+// jsSpace reports whether r is in JavaScript's `\s` class.
 func jsSpace(r rune) bool {
 	return r == 0xFEFF || r != 0x85 && unicode.IsSpace(r)
 }
@@ -434,7 +434,7 @@ func approvalGate(work WorkDefinition) *Dependency {
 }
 
 // ContinuationChild is the successor a finish commit admits for a completed
-// parent (work_queue_graph.cjs continuationChild): inherited graph, pool,
+// parent: inherited graph, pool,
 // scheduling, profile, payload and subject; the parent edge, plus the approval
 // gate of an issue-routed continuation.
 func ContinuationChild(parent WorkDefinition, continuation WorkContinuation, approval *Resource) (WorkDefinition, error) {

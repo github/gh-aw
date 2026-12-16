@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Activation step `work_queue_snapshot` (write_work_queue_snapshot.cjs): a
+// Activation step `work_queue_snapshot` (`gh aw work-queue step snapshot`): a
 // worker proves it is the run its dispatcher launched, binds its Dispatch to
 // this run and captures its open Claims; other roles capture a read-only
 // snapshot.

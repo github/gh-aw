@@ -15,7 +15,7 @@ const RenderBoardRows = 30
 var renderColumns = [...][2]string{{"available", "Todo"}, {"claimed", "In progress"}, {"completed", "Done"}, {"cancelled", "Not planned"}}
 
 // renderLabel keeps only ASCII letters, digits and `._:/-_`, then cuts to limit bytes.
-// Rendered text is therefore ASCII and safe inside Markdown tables (work_queue_render.cjs label).
+// Rendered text is therefore ASCII and safe inside Markdown tables.
 func renderLabel(text string, limit int) string {
 	var builder strings.Builder
 	for index := 0; index < len(text) && builder.Len() < limit; index++ {
@@ -32,7 +32,7 @@ func renderID8(work *WorkState) string {
 }
 
 // RenderPool renders one pool's kanban board as a Markdown table whose columns are the
-// issue statuses of task Issues. It is pure and byte-identical to work_queue_render.cjs renderPool.
+// issue statuses of task Issues. It is pure.
 func RenderPool(state Projection, pool string) string {
 	works := make([]*WorkState, 0)
 	for _, work := range state.Works {

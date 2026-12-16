@@ -15,8 +15,8 @@ import (
 	"unicode/utf8"
 )
 
-// Routed request_continuation for queue workers (work_queue_continuation.cjs and
-// the queue-called functions of request_continuation_routes.cjs): match the
+// Routed request_continuation for queue workers (also served to
+// request_continuation_routes.cjs over rpc `continuation.*`): match the
 // manager's receipt to the bound agent output and plan the successor Work
 // beside its parent's Completion.
 

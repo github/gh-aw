@@ -10,6 +10,21 @@ The package parses and validates commits, replays them into a `Projection`, plan
 
 For the full queue behavior and operator configuration, see the [work queue reference](../../docs/src/content/docs/reference/work-queue.md), the [specification](../../docs/src/content/docs/specs/work-queue-specification.md), and [protocol models](../../specs/work-queue/README.md).
 
+## Layout and Commands
+
+The package is the only implementation of the queue. Engine files (`codec.go`, `validate.go`, `limits.go`, `request.go`, `graph.go`, `replay.go`, `lifecycle.go`, `checkpoint.go`, `selection.go`, `render.go`, `garbage.go`) are pure and WASM-visible; `branch.go`/`branch_git.go` hold the Git ledger store (CAS publish, checkpoint, legacy-protocol reads, claim-ref pruning) and `convert_v3.go`/`convert_v5.go` the ledger conversions. Runtime files cover the control plane (`control.go`, `dispatcher.go`, `schedule.go`, `backoff.go`, `dependency_resolver.go`, `native.go`), the worker lifecycle (`snapshot_write.go`, `finish.go`, `continuation.go`, `reconcile.go`, `summary*.go`), Issue projection (`issues.go`, `issue_*.go`, `sanitize.go`, `redact.go`, `report.go`, `provenance.go`), and the claim/effect plane (`claim_*.go`, `effect_*.go`, `adapter*.go`, `memory.go`). Files that use cobra, the MCP SDK, `os/exec` or HTTP are tagged `!js && !wasm`.
+
+`RuntimeCommands()` (`cli*.go`) adds runtime subcommands to `gh aw work-queue`; they read the repository and tokens from the job environment, not from `--repo` or `gh` config:
+
+- `step <name>` (hidden): `dispatch`, `schedule`, `backoff`, `snapshot`, `collect-intents`, `controls`, `finish`, `terminate`, `maintain`, `issue-event`, `summary`, `prepare-claim-adapter` — the generated workflow steps.
+- `mcp-server` (`mcp.go`): the agent-facing work queue MCP server over stdio.
+- `plan stage`, `snapshot show`, `memory restore`: helpers for workflow-authored steps.
+- `rpc <op>` (hidden, `cli_rpc.go`): the seam used by `actions/setup/js/work_queue_client.cjs`. One JSON request on stdin; stdout is `{"ok":true,"result":…}` or `{"ok":false,"error":{"code",…}}` with exit code 0. Ops cover `runtime.*`, `claim.*`, `effect.*`, `adapter.project`, `git.authorize-push`, `memory.prepare`, `finish.failure-note`, `continuation.*`, `control.dispatch-intent` and `testing.build-ledger`.
+
+## Tests
+
+Differential tests (`differential_*_test.go`) compare Go output byte for byte with goldens in `testdata/golden/<op>/`, frozen from the former JavaScript implementation (baseline commit in `testdata/golden/JS_BASELINE`); goldens are not regenerated. The only `-update` flag belongs to `TestConformanceFixtureIsCurrent`, which rewrites `specs/work-queue/fixtures/canonical-prefix.json` from the Go generator (`fixture_generator_test.go`). `branch_git_test.go` exercises the Git transport against a local bare repository; `stress_test.go` (build tag `stress`) runs long lifecycle, saturation and history workloads.
+
 ## Public API
 
 ### Core Types
@@ -140,7 +155,7 @@ For the full queue behavior and operator configuration, see the [work queue refe
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `RenderPool` | `func RenderPool(state Projection, pool string) string` | Renders the pool's tasks as a Markdown kanban table with Todo, In progress, Done, and Not planned columns. Cards use FIFO order, with available tasks ordered by priority; each column is capped at `RenderBoardRows` cards with overflow indicated. An empty pool renders `No tasks in pool \`<pool>\`.`. The function is pure and byte-identical to `work_queue_render.cjs`'s `renderPool`. |
+| `RenderPool` | `func RenderPool(state Projection, pool string) string` | Renders the pool's tasks as a Markdown kanban table with Todo, In progress, Done, and Not planned columns. Cards use FIFO order, with available tasks ordered by priority; each column is capped at `RenderBoardRows` cards with overflow indicated. An empty pool renders `No tasks in pool \`<pool>\`.`. The function is pure. |
 
 The internal method `limitedOutput.Write` enforces bounded subprocess output
 and is excluded from the public API because its receiver is private.
@@ -170,7 +185,7 @@ fmt.Println(state.Repository, state.Stats.Work)
 
 The ledger is the durable source of truth; `Projection` is derived state. Replay revalidates every commit, role, and transition instead of trusting a supplied snapshot, and never reads the informational `At` field. Request ids are content hashes, so retrying the same intent is idempotent and a request found on re-read is reported as `Recovered`.
 
-Scheduling is priority then FIFO inside one pool, bounded by pool concurrency; pools are scheduled independently. `PlanDispatch` produces a plan without mutating the projection; replay does not re-plan selection. A Claim owns one attempt; a Completion records the applied effects, and a cancelled Claim returns its Work to the pool. Configuration lives in the compiled policy environment, so changing `aw.json` needs no ledger change. The protocol has no clocks: no deadlines, expiry, or backoff. A Dispatch records the dispatcher run attempt that reserved it (`reserved_by`), and only that attempt may record its launch, so recovery of an unlaunched Dispatch depends on that attempt's run state, not on elapsed time.
+Scheduling is priority then FIFO inside one pool, bounded by pool concurrency; pools are scheduled independently. `PlanDispatch` produces a plan without mutating the projection; replay does not re-plan selection. A Claim owns one attempt; a Completion records the applied effects, and a cancelled Claim returns its Work to the pool. Configuration lives in the compiled policy environment, so changing `aw.json` needs no ledger change. Replay reads the commit `at` field only to record Work admission and to validate `deadline_exceeded` cancellations; Claims and Dispatches have no expiry, and producer backoff is outside the ledger. A Dispatch records the dispatcher run attempt that reserved it (`reserved_by`), and only that attempt may record its launch, so recovery of an unlaunched Dispatch depends on that attempt's run state, not on elapsed time.
 
 ## Dependencies
 

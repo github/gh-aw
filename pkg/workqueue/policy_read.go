@@ -110,8 +110,8 @@ func policyIdentity(value any, name string, maxBytes int) (string, error) {
 	return text, nil
 }
 
-// validatePolicyEnvJSON validates the compiled v6 policy environment exactly as
-// work_queue_policy.cjs#validatePolicyEnv, in its check order.
+// validatePolicyEnvJSON validates the compiled v6 policy environment; checks run
+// in a fixed order, so the first failing check determines the error.
 func validatePolicyEnvJSON(raw []byte) error {
 	value, err := decodeStrict(raw)
 	if err != nil {
@@ -262,7 +262,7 @@ func (r *Runtime) contextRepository() (string, string, error) {
 }
 
 // Actor builds the publishing actor of role from the job's own context
-// (work_queue_policy.cjs#actorFromContext over @actions/github Context). No API
+// (the GITHUB_* run environment). No API
 // call proves it: write access to the queue branch is the only authority.
 func (r *Runtime) Actor(role string) (Actor, error) {
 	owner, name, err := r.contextRepository()

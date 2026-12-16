@@ -21,7 +21,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The agent-facing work queue MCP server (work_queue_mcp_server.cjs): a bounded
+// The agent-facing work queue MCP server (`gh aw work-queue mcp-server`): a bounded
 // read view of the immutable activation snapshot and staging of control and
 // finish intents, by role.
 

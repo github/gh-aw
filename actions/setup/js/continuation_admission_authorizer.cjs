@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+// @safe-outputs-exempt USE-001 — CLI hook run by the Go finish step, not a safe-output handler; errors reach Go as JSON codes.
 
 // Trusted continuation admission authorizer: prepares and authorizes
 // `request_continuation:admit` (executor `queue`) under the global safe-output
