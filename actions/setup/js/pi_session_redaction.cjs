@@ -5,8 +5,10 @@
 function redactPiSessionHTML(html, redact) {
   let redactionCount = 0;
   let matched = false;
-  const content = html.replace(/(<script\b(?=[^>]*\bid\s*=\s*["']session-data["'])[^>]*>)([\s\S]*?)(<\/script\s*>)/gi, (_whole, open, payload, close) => {
+  const content = html.replace(/(<script\b(?=[^>]*\bid\s*=\s*["']session-data["'])[^>]*>)([\s\S]*?)(<\/script\s*>)/gi, (whole, open, payload, close) => {
     matched = true;
+    // Pi ships this unexpanded template alongside its exporter; there is no session to decode.
+    if (payload === "{{SESSION_DATA}}") return whole;
     const encoded = payload.trim();
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded) || !encoded) throw new Error("Pi session export contains invalid base64 data");
     const bytes = Buffer.from(encoded, "base64");

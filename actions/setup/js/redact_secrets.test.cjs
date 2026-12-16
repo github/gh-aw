@@ -256,7 +256,7 @@ describe("redact_secrets.cjs", () => {
     expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("private-secret"));
   });
 
-  it("sanitizes detection results, copied firewall logs and late-created accounting files", async () => {
+  it("sanitizes detection artifacts over both passes with an installed Pi template present", async () => {
     const { main } = require("./redact_secrets.cjs");
     const secret = "synthetic-detection-private-value";
     vi.stubEnv("GH_AW_SECRET_NAMES", "DETECTION_TEST");
@@ -268,7 +268,12 @@ describe("redact_secrets.cjs", () => {
     const audit = path.join(detection, "sandbox/firewall/audit/audit.log");
     const rotated = path.join(detection, "sandbox/firewall/logs/access.log.1");
     const extensionless = path.join(detection, "sandbox/firewall/audit/diagnostic");
-    for (const file of [source, copied, audit]) fs.mkdirSync(path.dirname(file), { recursive: true });
+    const template = path.join(root, "tool-cache/node/lib/node_modules/@earendil-works/pi-coding-agent/dist/core/export-html/template.html");
+    const session = path.join(detection, "session.html");
+    const sessionHTML = data => `<script id="session-data" type="application/json">${data}</script>`;
+    const templateHTML = sessionHTML("{{SESSION_DATA}}");
+    const exportHTML = text => sessionHTML(Buffer.from(JSON.stringify({ text })).toString("base64"));
+    for (const file of [source, copied, audit, template]) fs.mkdirSync(path.dirname(file), { recursive: true });
     const result = path.join(detection, "detection_result.json");
     const log = path.join(detection, "detection.log");
     const summary = path.join(root, "step-summary.md");
@@ -281,10 +286,15 @@ describe("redact_secrets.cjs", () => {
     fs.writeFileSync(audit, `Firewall diagnostic: ${secret}`);
     fs.writeFileSync(rotated, `Rotated firewall diagnostic: ${secret}`);
     fs.writeFileSync(extensionless, `Extensionless firewall diagnostic: ${secret}`);
+    fs.writeFileSync(template, templateHTML);
+    fs.writeFileSync(session, exportHTML(secret));
 
     const options = { additionalDirectories: [path.join(detection, "sandbox/firewall")] };
     await main(options);
 
+    expect(mockCore.setFailed).not.toHaveBeenCalled();
+    expect(fs.readFileSync(template, "utf8")).toBe(templateHTML);
+    expect(fs.readFileSync(session, "utf8")).toBe(exportHTML("***REDACTED***"));
     for (const file of [result, log, summary, source, copied, audit, rotated, extensionless]) expect(fs.readFileSync(file, "utf8")).not.toContain(secret);
     expect(JSON.parse(fs.readFileSync(result, "utf8"))).toEqual({ ...verdict, reason: "***REDACTED***" });
     expect(JSON.parse(fs.readFileSync(copied, "utf8"))).toEqual({ model: "***REDACTED***", input_tokens: 123, output_tokens: 45 });
@@ -296,6 +306,8 @@ describe("redact_secrets.cjs", () => {
     fs.writeFileSync(usageJSONL, JSON.stringify({ provider: secret, ai_credits: 2 }) + "\n");
     await main(options);
 
+    expect(fs.readFileSync(template, "utf8")).toBe(templateHTML);
+    expect(fs.readFileSync(session, "utf8")).toBe(exportHTML("***REDACTED***"));
     expect(JSON.parse(fs.readFileSync(usage, "utf8"))).toEqual({ primary_model: "***REDACTED***", ai_credits: 2 });
     expect(JSON.parse(fs.readFileSync(usageJSONL, "utf8"))).toEqual({ provider: "***REDACTED***", ai_credits: 2 });
     expect(mockCore.setFailed).not.toHaveBeenCalled();

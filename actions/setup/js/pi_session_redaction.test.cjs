@@ -33,7 +33,17 @@ describe("Pi encoded HTML artifact redaction", () => {
     expect(decoded).not.toContain("runtime-mask-value");
     expect(JSON.parse(decoded).entries[0].message.content[0].text).toContain("***REDACTED***");
   });
-  it.each(["not base64!", Buffer.from("invalid JSON").toString("base64")])("removes an unsanitizable export rather than leaving it uploadable", payload => {
+  it("still scans the surrounding HTML when a Pi template placeholder is present", () => {
+    const file = path.join(dir, "template.html");
+    const placeholder = '<script id="session-data" type="application/json">{{SESSION_DATA}}</script>';
+    const secret = "synthetic-html-private-value";
+    fs.writeFileSync(file, `${placeholder}<pre>${secret}</pre>`);
+
+    expect(processFile(file, [secret])).toBeGreaterThan(0);
+    expect(fs.readFileSync(file, "utf8")).toBe(`${placeholder}<pre>***REDACTED***</pre>`);
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+  });
+  it.each(["", "not base64!", "{{SESSION_DATA}}extra", Buffer.from("invalid JSON").toString("base64")])("removes an unsanitizable export rather than leaving it uploadable (%j)", payload => {
     const file = path.join(dir, "session.html");
     fs.writeFileSync(file, `<script id="session-data">${payload}</script>`);
     processFile(file, []);
