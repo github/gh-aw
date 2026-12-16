@@ -582,8 +582,9 @@ defines the publication contract and its limits. Evidence includes
 `redact_secrets.test.cjs`, `diagnostic_sanitization.test.cjs`,
 `pi_provider_error.test.cjs`, `unified_session_payload.test.cjs`, and
 `pi_session_redaction.test.cjs` under `actions/setup/js/`. The Pi session
-adapter may preserve the exact `{{SESSION_DATA}}` template marker while
-applying the shared matcher to ordinary surrounding content; this is
+adapter may preserve the whitespace-trimmed `{{SESSION_DATA}}` template marker
+and recognize its redacted form at the installed template path while applying
+the shared matcher to the entire HTML; this is
 representation handling, not duplicated provider-token matching. This runtime
 control introduces no new `CTR-*` rejection, permission, or proof that all
 secret encodings and arbitrary output channels are covered.

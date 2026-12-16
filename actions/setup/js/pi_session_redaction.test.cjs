@@ -33,9 +33,9 @@ describe("Pi encoded HTML artifact redaction", () => {
     expect(decoded).not.toContain("runtime-mask-value");
     expect(JSON.parse(decoded).entries[0].message.content[0].text).toContain("***REDACTED***");
   });
-  it("still scans the surrounding HTML when a Pi template placeholder is present", () => {
+  it.each(["{{SESSION_DATA}}", " \t{{SESSION_DATA}}\r\n"])("still scans surrounding HTML with a placeholder (%j)", payload => {
     const file = path.join(dir, "template.html");
-    const placeholder = '<script id="session-data" type="application/json">{{SESSION_DATA}}</script>';
+    const placeholder = `<script id="session-data" type="application/json">${payload}</script>`;
     const secret = "synthetic-html-private-value";
     fs.writeFileSync(file, `${placeholder}<pre>${secret}</pre>`);
 
@@ -43,11 +43,46 @@ describe("Pi encoded HTML artifact redaction", () => {
     expect(fs.readFileSync(file, "utf8")).toBe(`${placeholder}<pre>***REDACTED***</pre>`);
     expect(global.core.setFailed).not.toHaveBeenCalled();
   });
-  it.each(["", "not base64!", "{{SESSION_DATA}}extra", Buffer.from("invalid JSON").toString("base64")])("removes an unsanitizable export rather than leaving it uploadable (%j)", payload => {
+  it.each(["", "not base64!", "{{SESSION_DATA}}extra", "{{***_DATA}}extra", Buffer.from("invalid JSON").toString("base64")])("removes an unsanitizable export rather than leaving it uploadable (%j)", payload => {
+    for (const relativePath of ["session.html", "node_modules/@earendil-works/pi-coding-agent/dist/core/export-html/template.html"]) {
+      const file = path.join(dir, relativePath);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `<script id="session-data">${payload}</script>`);
+      processFile(file, []);
+      expect(fs.existsSync(file)).toBe(false);
+      expect(global.core.setFailed).toHaveBeenCalled();
+    }
+  });
+  it("rejects redacted placeholder lookalikes outside the installed template", () => {
     const file = path.join(dir, "session.html");
-    fs.writeFileSync(file, `<script id="session-data">${payload}</script>`);
+    fs.writeFileSync(file, '<script id="session-data">{{***_DATA}}</script>');
     processFile(file, []);
     expect(fs.existsSync(file)).toBe(false);
     expect(global.core.setFailed).toHaveBeenCalled();
+  });
+  it("still decodes and sanitizes a real export at the installed template path", () => {
+    const file = path.join(dir, "node_modules/@earendil-works/pi-coding-agent/dist/core/export-html/template.html");
+    const secret = "synthetic-export-private-value";
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `<script id="session-data">${Buffer.from(JSON.stringify({ text: secret })).toString("base64")}</script>`);
+    expect(processFile(file, [secret])).toBeGreaterThan(0);
+    const payload = /id="session-data">([^<]+)</.exec(fs.readFileSync(file, "utf8"))[1];
+    expect(JSON.parse(Buffer.from(payload, "base64").toString("utf8"))).toEqual({ text: "***REDACTED***" });
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+  });
+  it.each([
+    [["SESSION"], []],
+    [[], ["SESSION"]],
+    [["SESSION"], ["DATA"]],
+  ])("recognizes an installed template redacted with secrets %j and masks %j on a later pass", (secrets, masks) => {
+    const file = path.join(dir, "node_modules/@earendil-works/pi-coding-agent/dist/core/export-html/template.html");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '<script id="session-data">{{SESSION_DATA}}</script><pre>SESSION DATA</pre>');
+    expect(processFile(file, secrets, masks)).toBeGreaterThan(0);
+    const first = fs.readFileSync(file, "utf8");
+    for (const value of [...secrets, ...masks]) expect(first).not.toContain(value);
+    processFile(file, [], []);
+    expect(fs.readFileSync(file, "utf8")).toBe(first);
+    expect(global.core.setFailed).not.toHaveBeenCalled();
   });
 });
