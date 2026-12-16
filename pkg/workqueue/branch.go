@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -61,9 +60,8 @@ type Branch struct {
 	clock func() time.Time
 	// getenv reads the job environment (telemetry); nil is os.Getenv.
 	getenv func(string) string
-	// info and warn print step-visible lines (JS core.info/core.warning); nil drops
-	// info and prints warnings to stderr (console.warn).
-	info, warn func(string)
+	// info prints step-visible lines (JS core.info); nil drops them.
+	info func(string)
 }
 
 // now is the commit time in Unix milliseconds.
@@ -80,15 +78,6 @@ func (b Branch) infof(format string, args ...any) {
 	}
 }
 
-func (b Branch) warnf(format string, args ...any) {
-	message := fmt.Sprintf(format, args...)
-	if b.warn != nil {
-		b.warn(message)
-		return
-	}
-	fmt.Fprintln(os.Stderr, message)
-}
-
 // observe runs execute as one telemetry operation of this branch.
 func (b Branch) observe(ctx context.Context, operation string, execute func(context.Context) (telemetryResult, error)) error {
 	return observeQueueOperation(ctx, b.getenv, b.Remote, b.Name, operation, execute)
@@ -100,9 +89,6 @@ type Snapshot struct {
 	Tree  string
 	Data  []byte
 	State Projection
-	// Protocol is the ledger version; a v3 or v5 Snapshot (read with
-	// allowLegacy) carries Data but no State.
-	Protocol int
 }
 
 // Publication is the outcome of one request publication. Head and CommitID are
@@ -200,17 +186,13 @@ func ledgerProtocol(data []byte) (int, bool) {
 	return version, true
 }
 
+// snapshot reads and replays the head; a ledger of an older protocol fails with
+// unsupported_protocol.
 func (b Branch) snapshot(ctx context.Context) (Snapshot, error) {
-	return b.readLedger(ctx, false)
-}
-
-// readLedger reads the head; allowLegacy returns a v3 or v5 ledger unreplayed
-// for its converter instead of rejecting it.
-func (b Branch) readLedger(ctx context.Context, allowLegacy bool) (Snapshot, error) {
 	var snapshot Snapshot
 	err := b.observe(ctx, "read", func(ctx context.Context) (telemetryResult, error) {
 		var err error
-		snapshot, err = b.readLedgerOnce(ctx, allowLegacy)
+		snapshot, err = b.readLedgerOnce(ctx)
 		if err != nil || snapshot.State.Works == nil {
 			return telemetryResult{}, err
 		}
@@ -219,7 +201,7 @@ func (b Branch) readLedger(ctx context.Context, allowLegacy bool) (Snapshot, err
 	return snapshot, err
 }
 
-func (b Branch) readLedgerOnce(ctx context.Context, allowLegacy bool) (Snapshot, error) {
+func (b Branch) readLedgerOnce(ctx context.Context) (Snapshot, error) {
 	head, err := b.store.head(ctx)
 	if err != nil {
 		return Snapshot{}, err
@@ -231,21 +213,14 @@ func (b Branch) readLedgerOnce(ctx context.Context, allowLegacy bool) (Snapshot,
 	if err != nil {
 		return Snapshot{}, err
 	}
-	snapshot := Snapshot{Head: head, Tree: tree, Data: data, Protocol: Version}
-	// A conversion that carried no Work leaves an empty log.
+	snapshot := Snapshot{Head: head, Tree: tree, Data: data}
+	// A v3 conversion that carried no Work left an empty log.
 	if len(data) == 0 {
 		snapshot.State = NewProjection()
 		return snapshot, nil
 	}
 	if version, known := ledgerProtocol(data); known && version < Version {
-		if allowLegacy && (version == 3 || version == 5) {
-			snapshot.Protocol = version
-			return snapshot, nil
-		}
-		if version == 4 {
-			return Snapshot{}, queueError("unsupported_protocol", "the work queue ledger is protocol v4 and v6 has no converter: archive and delete the queue branch, then let producers resubmit")
-		}
-		return Snapshot{}, queueError("unsupported_protocol", "work queue protocol v6 required; the next dispatcher, producer or maintenance run converts the ledger")
+		return Snapshot{}, unsupportedProtocol()
 	}
 	snapshot.State, err = ReplayLedger(data)
 	if err != nil {

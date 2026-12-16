@@ -349,11 +349,10 @@ func fixtureActor(role, workflow, runID string, runAttempt int) *jsObject {
 }
 
 var (
-	fixtureAdministrator = obj("role", "administrator", "repository", testRepository)
-	fixtureProducer      = fixtureActor("producer", ".github/workflows/producer.lock.yml", "10", 1)
-	fixtureDispatcher    = fixtureActor("dispatcher", ".github/workflows/dispatcher.lock.yml", "100", 1)
-	fixtureReconciler    = fixtureActor("reconciler", ".github/workflows/agentics-maintenance.yml", "300", 1)
-	fixtureProjector     = fixtureActor("projector", ".github/workflows/dispatcher.lock.yml", "100", 1)
+	fixtureProducer   = fixtureActor("producer", ".github/workflows/producer.lock.yml", "10", 1)
+	fixtureDispatcher = fixtureActor("dispatcher", ".github/workflows/dispatcher.lock.yml", "100", 1)
+	fixtureReconciler = fixtureActor("reconciler", ".github/workflows/agentics-maintenance.yml", "300", 1)
+	fixtureProjector  = fixtureActor("projector", ".github/workflows/dispatcher.lock.yml", "100", 1)
 )
 
 func dispatcherRun(runID string) *jsObject { return fixtureDispatcher.spread("run_id", runID) }
@@ -1037,17 +1036,6 @@ func (g *fixtureGenerator) requireRejected(log []*jsObject, code, name string) {
 	require.Equal(g.t, code, protocol.Code, "%s: %v", name, err)
 }
 
-func (g *fixtureGenerator) migration() *jsObject {
-	actor := fixtureAdministrator.spread("workflow", ".github/workflows/agentics-maintenance.yml", "run_id", "500", "run_attempt", 1)
-	works := []*jsObject{fixtureWork("m1", "tracker", fixtureBacking), fixtureWork("m2", "priority", 2), fixtureWork("m3")}
-	log := g.commit(nil, actor, "migrate", obj("work_ids", []any{works[0].get("work_id"), works[1].get("work_id")}), []any{works[0], works[1]})
-	log = g.commit(log, actor, "migrate", obj("work_ids", []any{works[2].get("work_id")}), []any{works[2]})
-	log = g.submit(log, fixtureWork("n1"))
-	late := g.raw(log, actor, "migrate", obj("work_ids", []any{fixtureWork("m4").get("work_id")}), []any{fixtureWork("m4")})
-	g.requireRejected(append(slices.Clone(log), late), "request_invalid", "late migrate")
-	return obj("commits", commitsValue(log), "canonical", g.ledgerText(log), "projection", g.replay(log).serialize(), "late_migrate", obj("commit", late, "code", "request_invalid"))
-}
-
 // ledger renders a ledger section with its prefixes, projection, assignment, checkpoint and rejections.
 func (g *fixtureGenerator) ledger(log []*jsObject, assigned string, cases []fixtureRejection) *jsObject {
 	state := g.replay(log)
@@ -1215,7 +1203,6 @@ func (g *fixtureGenerator) build() *jsObject {
 		"assignment", g.assignment(state, scenario.dispatchB),
 		"checkpoint", g.checkpoint(state),
 		"rejections", g.lifecycleRejections(scenario),
-		"migration", g.migration(),
 		"continuation", g.continuation(),
 		"steering", g.steering(),
 		"deadline", g.deadline(),

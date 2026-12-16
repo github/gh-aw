@@ -11,7 +11,7 @@ ADR-87850 made JavaScript the only work queue engine (`actions/setup/js/work_que
 
 ## Decision
 
-1. **One protocol engine, in Go.** `pkg/workqueue` holds the engine (canonical JSON, validation, replay, projection, checkpoint, scheduling), the Git store with compare-and-swap publication, v3/v5 conversion, the control plane (intents, receipts, dependency observations, worker launch), the worker lifecycle (snapshot, finish, continuation, termination, maintenance), Issue projection and rendering, step summaries, OTLP spans, the claim scope, the effect gate and adapters, and work queue memory. This replaces ADR-87850 decision 1.
+1. **One protocol engine, in Go.** `pkg/workqueue` holds the engine (canonical JSON, validation, replay, projection, checkpoint, scheduling), the Git store with compare-and-swap publication, the control plane (intents, receipts, dependency observations, worker launch), the worker lifecycle (snapshot, finish, continuation, termination, maintenance), Issue projection and rendering, step summaries, OTLP spans, the claim scope, the effect gate and adapters, and work queue memory. This replaces ADR-87850 decision 1.
 2. **Runtime steps and the MCP server are `gh aw work-queue` subcommands.** Every compiled queue step is a `run:` step calling `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step <name>`. `gh aw work-queue mcp-server` is the work queue MCP server, and `plan`, `snapshot` and `memory` serve workflow-authored scripts. Operator commands call the engine directly and need no Node. This replaces ADR-87850 decision 2.
 3. **One JavaScript client with an rpc seam.** `actions/setup/js/work_queue_client.cjs` is the only queue-named JavaScript file the safe-outputs runtime uses. It keeps the per-Claim async state and the Octokit proxy, and sends every queue decision to `gh aw work-queue rpc <op>` as one JSON request on stdin and one `{"ok":…}` response on stdout. Error codes and messages are those of the Go functions.
 4. **One Go→JS hook.** Continuation admission under global safe-output authorization stays in JavaScript (`continuation_admission_authorizer.cjs`) because it belongs to the non-queue `safe_output_authorization.cjs` protocol. `step finish` invokes it only when that authorization is configured.
@@ -24,6 +24,7 @@ ADR-87850 decisions 3 (wire records declared once in Go) and 4 (deduplicated cat
 
 - **Sanitizer.** Issue cards and the MCP read view use a strict Go sanitizer (`pkg/workqueue/sanitize.go`). It matches `sanitize_content.cjs` on benign text but not byte for byte on other input. A card whose text changes under it is rewritten once, because its render digest changes.
 - **Fallback explanation.** The fallback control-error explanation names `DEBUG=workqueue:*`.
+- **No ledger conversion.** The Go engine converts no version 3, 4 or 5 ledger. Such a head fails with `unsupported_protocol` for every role until an operator archives and deletes the queue branch. Ledgers already converted, including their `migrate` commits, still replay.
 
 ## Alternatives Considered
 

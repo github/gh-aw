@@ -1,9 +1,5 @@
 package workqueue
 
-// convertingRoles are the roles whose jobs may write the ledger and therefore
-// convert a v3 or v5 head before reading it.
-var convertingRoles = []string{"dispatcher", "producer", "administrator", "reconciler"}
-
 // defaultMaxAttempts applies to a pool the policy does not configure.
 const defaultMaxAttempts = 3
 

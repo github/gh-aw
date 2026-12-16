@@ -2,10 +2,7 @@
 
 package workqueue
 
-import (
-	"context"
-	"slices"
-)
+import "context"
 
 // queue is one job's view of the queue branch, publishing as one role.
 type queue struct {
@@ -33,53 +30,19 @@ func (r *runtime) OpenQueue(role string, policy *PolicyEnv) (queue, error) {
 func (q queue) branch() Branch {
 	b := q.Branch
 	if q.runtime != nil {
-		b.info, b.warn = q.runtime.Info, q.runtime.Warning
+		b.info = q.runtime.Info
 	}
 	return b
 }
 
-// Load reads the replayed ledger. A v3 or v5 head is converted first when the
-// role may write the ledger; other roles get unsupported_protocol.
-func (q queue) Load(ctx context.Context) (Snapshot, error) { return q.load(ctx, false) }
-
-// Preview is Load for a read-only activation: a v3 or v5 head is converted in
-// memory at its Git head and nothing is written. The writer converts the latest
-// head itself before it publishes.
-func (q queue) Preview(ctx context.Context) (Snapshot, error) { return q.load(ctx, true) }
-
-func (q queue) load(ctx context.Context, readOnly bool) (Snapshot, error) {
+// Load reads the replayed ledger.
+func (q queue) Load(ctx context.Context) (Snapshot, error) {
 	b, cleanup, err := q.branch().open(ctx)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	defer cleanup()
-	current, err := b.readLedger(ctx, true)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	if current.Protocol == 3 || current.Protocol == 5 {
-		if !slices.Contains(convertingRoles, q.Actor.Role) {
-			return Snapshot{}, queueError("unsupported_protocol", "work queue protocol v6 required; the next dispatcher, producer or maintenance run converts the ledger")
-		}
-		administrator := q.Actor
-		administrator.Role = "administrator"
-		policy := q.Policy
-		if current.Protocol == 3 && policy == nil && q.runtime != nil {
-			if policy, err = readPolicyEnv(q.runtime.Env); err != nil {
-				return Snapshot{}, err
-			}
-		}
-		if readOnly {
-			return previewConversion(b, current, administrator, policy)
-		}
-		if err := convertLedger(ctx, b, current, administrator, policy); err != nil {
-			return Snapshot{}, err
-		}
-		if current, err = b.snapshot(ctx); err != nil {
-			return Snapshot{}, err
-		}
-	}
-	return current, nil
+	return b.snapshot(ctx)
 }
 
 // Publish publishes one request as the queue's actor; operationsFor is re-planned

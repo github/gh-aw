@@ -137,7 +137,7 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 	if err != nil {
 		return err
 	}
-	latest, err := queue.Preview(ctx)
+	latest, err := queue.Load(ctx)
 	if err != nil {
 		return err
 	}
