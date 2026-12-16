@@ -30,9 +30,9 @@ func TestCompilePolicy_DirectInput(t *testing.T) {
 		RunsOn:      "runs-on: ubuntu-24.04",
 		Document:    WorkflowDocument{RawMarkdown: "Review the repository.\n", FrontmatterYAML: "on: workflow_dispatch"},
 	}
-	normal := newHostContractCompiler(t, "string", path)
+	normal := newHostContractCompiler(t, "file", path)
 	normal.actionMode = ActionModeDev
-	dry := newHostContractCompiler(t, "string", path)
+	dry := newHostContractCompiler(t, "file", path)
 	dry.dryRun = true
 	dry.environmentOverride = "preview"
 
