@@ -401,7 +401,7 @@ func TestCallWorkflowConclusionDependencies(t *testing.T) {
 		Document: WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 	}
 
-	err = compiler.buildSafeOutputsJobs(workflowData, "main", testFile)
+	err = compiler.buildSafeOutputsJobs(workflowData, "main", testFile, detectionPromptInputs{hasActivation: true})
 	require.NoError(t, err, "Should build safe outputs jobs without error")
 
 	// Check conclusion job was created and depends on call-workflow jobs
