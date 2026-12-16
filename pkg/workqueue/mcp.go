@@ -498,9 +498,8 @@ func newWorkQueueMCPServer(snapshot activationSnapshot, options workQueueToolOpt
 					if err != nil {
 						return nil, nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
 					}
-					if args, _ = value.(object); args == nil {
-						return nil, nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "Invalid params: arguments must be an object"}
-					}
+					// The SDK has already rejected arguments that are not a JSON object.
+					args, _ = value.(object)
 				}
 				result, err := tool.handler(args)
 				if err != nil {
