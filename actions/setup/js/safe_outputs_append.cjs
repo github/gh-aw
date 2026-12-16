@@ -5,6 +5,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const fs = require("fs");
 const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { normalizeRuntimeMessage } = require("./work_queue_claim_scope.cjs");
+const { MAX_MESSAGE_BYTES } = require("./pull_request_artifact_limits.cjs");
 
 /**
  * Create an append function for the safe outputs file
@@ -36,6 +37,10 @@ function createAppendFunction(outputFile) {
       const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW;
       const fd = fs.openSync(outputFile, flags, 0o600);
       try {
+        // Threat detection needs the complete queue, including submission metadata.
+        if (entry.type === "create_pull_request_artifact" && fs.fstatSync(fd).size + Buffer.byteLength(jsonLine) > MAX_MESSAGE_BYTES) {
+          throw new Error(`${ERR_VALIDATION}: reduce the artifact size so all safe outputs fit within 64 KiB`);
+        }
         fs.fchmodSync(fd, 0o600);
         fs.writeFileSync(fd, jsonLine, "utf8");
       } finally {

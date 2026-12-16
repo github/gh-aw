@@ -12,7 +12,7 @@ import { normalizeCodexSession } from "./codex_session.cjs";
 import { normalizeClaudeSession } from "./claude_session.cjs";
 import { normalizeCopilotSession } from "./copilot_session.cjs";
 import { normalizeGeminiSession } from "./gemini_session.cjs";
-import { collapseStreamedMessages } from "./agent_session_render.cjs";
+import { collapseStreamedMessages, redactSessionForPublication } from "./agent_session_render.cjs";
 import { reconcileSessionUsage, selectSessionResult, sessionTokenTotal } from "./agent_session.cjs";
 import { createSessionValidator, validateSession } from "./scripts/validate_session.cjs";
 import { dynamicWorkflow } from "./fixtures/claude_dynamic_workflow.cjs";
@@ -21,6 +21,30 @@ import { failure as claudeFailures } from "./fixtures/claude_ci_sessions.cjs";
 import { createSessionLookups } from "./grader_session.cjs";
 import { sessionTimestampNs } from "./unified_session_order.cjs";
 import { useModelOverrides } from "./fixtures/model_overrides.cjs";
+
+it("omits PR artifact bodies and echoed inputs from telemetry without changing execution data", () => {
+  const toolName = "mcp__safe_outputs__create_pull_request_artifact";
+  const input = { content: "PRIVATE", file: "PRIVATE.html", attachments: ["PRIVATE.png"] };
+  const events = [
+    { type: "assistant.message", data: { content: "Hello", toolRequests: [{ toolName, arguments: input }] } },
+    { type: "tool.execution_start", data: { toolCallId: "a", toolName, input, arguments: JSON.stringify(input) }, message: { content: [{ type: "tool_use", name: toolName, input }] } },
+    { type: "tool.execution_update", data: { toolCallId: "a", delta: "PRIVATE" } },
+    { type: "tool.execution_complete", data: { toolCallId: "a", success: false, result: input, output: "PRIVATE", error: "PRIVATE" }, tool_use_result: "PRIVATE" },
+    { type: "tool.execution_start", data: { toolCallId: "b", toolName: "edit", input: { content: "retained" } } },
+  ];
+  const original = structuredClone(events);
+  for (const telemetry of [
+    serializeSessionArtifact(events),
+    JSON.stringify(redactSessionForPublication(events, text => text)),
+    JSON.stringify(mergeSessionSources([{ component: "agent", phase: "agent", path: "agent-session.jsonl", events }])),
+  ]) {
+    expect(telemetry).not.toContain("PRIVATE");
+    expect(telemetry).toContain("retained");
+    expect(telemetry).toContain(toolName);
+  }
+  expect(normalizeUnifiedSessionEvent(events[1]).data).not.toHaveProperty("input");
+  expect(events).toEqual(original);
+});
 
 it("preserves context attribution, explicit tool classification, and bounded research metadata", () => {
   const scope = { agentId: "child", conversationId: "session" };

@@ -272,8 +272,13 @@ func (c *Compiler) validateToolConfiguration(workflowData *WorkflowData, markdow
 			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection: "+err.Error(), err)
 		}
 	}
-	if cfg := runtimeData.SafeOutputs; cfg != nil && cfg.CreateIssueArtifact != nil && (!IsDetectionJobEnabled(cfg) || cfg.ThreatDetection.EngineDisabled) {
-		return formatCompilerError(markdownPath, "error", "safe-outputs.create-issue-artifact requires threat detection with an AI engine enabled", nil)
+	if cfg := runtimeData.SafeOutputs; cfg != nil && (!IsDetectionJobEnabled(cfg) || cfg.ThreatDetection.EngineDisabled) {
+		if cfg.CreateIssueArtifact != nil {
+			return formatCompilerError(markdownPath, "error", "safe-outputs.create-issue-artifact requires threat detection with an AI engine enabled", nil)
+		}
+		if cfg.CreatePullRequestArtifact != nil {
+			return formatCompilerError(markdownPath, "error", "safe-outputs.create-pull-request-artifact requires threat detection with an AI engine enabled", nil)
+		}
 	}
 	workflowLog.Printf("Validating release checksum pins")
 	if err := c.validateReleaseIntegrityPins(runtimeData); err != nil {

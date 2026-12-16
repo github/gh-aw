@@ -1,0 +1,99 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { createServer, processReadBuffer, registerTool } from "./mcp_server_core.cjs";
+import { createHandlers } from "./safe_outputs_handlers.cjs";
+import { createAppendFunction } from "./safe_outputs_append.cjs";
+import { attachHandlers } from "./safe_outputs_tools_loader.cjs";
+import { resolvePullRequestArtifactFiles } from "./pull_request_artifact_files.cjs";
+import { simulateLinuxDescriptors } from "./test_linux_descriptors.mjs";
+
+const type = "create_pull_request_artifact";
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+
+describe("PR artifact MCP inputs", () => {
+  let root;
+  let restore;
+  const local = name => path.join(root, name);
+  const resolve = args => resolvePullRequestArtifactFiles(args, root);
+
+  beforeEach(() => {
+    root = path.resolve(`.pr-artifact-${randomUUID()}`);
+    fs.mkdirSync(root);
+    restore = simulateLinuxDescriptors(vi);
+  });
+
+  afterEach(() => {
+    restore?.();
+    vi.unstubAllGlobals();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("snapshots the body and PNG bytes, not local paths", () => {
+    fs.writeFileSync(local("report.md"), "![🌐](figure.png)");
+    fs.writeFileSync(local("figure.png"), png);
+    const fields = { name: "report", artifact_type: "generic", pull_request_number: 17, head_sha: "a".repeat(40) };
+    expect(resolve({ ...fields, file: "report.md", attachments: ["figure.png"] })).toEqual({
+      ...fields,
+      content: "![🌐](figure.png)",
+      attachments: [{ name: "figure.png", data: png.toString("base64") }],
+    });
+  });
+
+  it("rejects ambiguous, ill-formed, and oversized bodies", () => {
+    fs.writeFileSync(local("bad"), Buffer.from([0xff]));
+    fs.writeFileSync(local("big"), Buffer.alloc(32 * 1024 + 1, 65));
+    for (const args of [{}, { file: "bad", content: "ok" }, { file: "bad" }, { file: "big" }, { content: "\ud800" }, { content: "é".repeat(16385) }]) {
+      expect(() => resolve(args)).toThrow();
+    }
+  });
+
+  it("rejects traversal, absolute paths, links, and non-regular files", () => {
+    fs.writeFileSync(local("original"), "report");
+    fs.linkSync(local("original"), local("hard"));
+    fs.symlinkSync(local("original"), local("soft"));
+    fs.mkdirSync(local("directory"));
+    for (const file of ["../original", "dir\\original", local("original"), "hard", "soft", "directory"]) {
+      expect(() => resolve({ file })).toThrow();
+    }
+  });
+
+  it("requires distinct local PNGs within the aggregate byte budget", () => {
+    fs.writeFileSync(local("a.png"), png);
+    fs.writeFileSync(local("b.png"), Buffer.concat([png, Buffer.alloc(32 * 1024 - png.length)]));
+    fs.writeFileSync(local("bad.png"), "not a PNG");
+    for (const attachments of [["a.png", "b.png"], ["bad.png"], ["a.png", "a.png"], ["a.png", "b.png", "c.png", "d.png"], ["../a.png"], [{ name: "a.png", data: "forged" }]]) {
+      expect(() => resolve({ content: "report", attachments })).toThrow();
+    }
+    expect(() => resolve({ content: "a".repeat(32768), attachments: ["b.png"] })).toThrow("64 KiB");
+    expect(() => resolve({ content: '"'.repeat(32768) })).toThrow("64 KiB");
+  });
+
+  it("queues full-size text without offloading or logging it; invalid calls do not consume max", async () => {
+    const append = vi.fn();
+    const server = createServer({ name: "safeoutputs", version: "1" });
+    server.debug = vi.fn();
+    server.replyResult = vi.fn();
+    server.replyError = vi.fn();
+    const handlers = createHandlers(server, append, { [type]: { max: 1 } });
+    const [tool] = attachHandlers([{ name: type, inputSchema: { type: "object", properties: { content: { type: "string", maxLength: 32768 } } } }], handlers);
+    registerTool(server, tool);
+    expect(tool.handler({ content: "bad", file: "bad" }).isError).toBe(true);
+    const content = "private".padEnd(32768, "x");
+    server.readBuffer.readMessage = vi.fn().mockReturnValueOnce({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: type, arguments: { content } } });
+    await processReadBuffer(server);
+    expect(append).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type, content }));
+    expect(JSON.stringify([server.debug.mock.calls, server.replyResult.mock.calls])).not.toContain("private");
+    expect(() => tool.handler({ content: "again" })).toThrow();
+  });
+
+  it("includes earlier messages and generated metadata in the complete queue budget", () => {
+    const queue = local("output.jsonl");
+    const append = createAppendFunction(queue);
+    append({ type: "noop", message: "x".repeat(32768) });
+    const original = fs.readFileSync(queue, "utf8");
+    expect(() => append({ type, content: "a".repeat(32768) })).toThrow("64 KiB");
+    expect(fs.readFileSync(queue, "utf8")).toEqual(original);
+  });
+});

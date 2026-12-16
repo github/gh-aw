@@ -1,0 +1,175 @@
+// @ts-check
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+const { main } = require("./create_pull_request_artifact.cjs");
+const { loadHandlers, processMessages } = require("./safe_output_handler_manager.cjs");
+
+const sha = "a".repeat(40);
+const pr = { number: 7, head: { sha }, base: { repo: { id: 17, full_name: "org/project" } } };
+const message = { type: "create_pull_request_artifact", name: "Build report", content: "## Verified" };
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+const visual = { ...message, content: "![After](after.png)", attachments: [{ name: "after.png", data: png }] };
+const get = vi.fn();
+const request = vi.fn();
+const info = vi.fn();
+
+beforeEach(() => {
+  vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+  vi.stubEnv("GITHUB_REPOSITORY", "org/project");
+  vi.stubGlobal("context", { eventName: "pull_request", repo: { owner: "org", repo: "project" }, payload: { pull_request: pr }, sha: "b".repeat(40) });
+  vi.stubGlobal("core", { info, warning: info, setSecret: vi.fn(), debug: vi.fn(), error: vi.fn() });
+  vi.stubGlobal("github", { rest: { pulls: { get } }, request });
+  get.mockResolvedValue({ data: pr });
+  request.mockImplementation(async (_, params) => ({
+    status: request.mock.calls.length === 1 ? 201 : 200,
+    data: { number: 12, type: params.type, name: params.identifier, commit_oid: params.commit_oid },
+  }));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.resetAllMocks();
+});
+
+describe("PR artifacts", () => {
+  it.each(["success", "warning", "failure", "skipped", ""])("publishes through the manager only on successful detection (%j)", async conclusion => {
+    vi.stubEnv("GH_AW_DETECTION_CONCLUSION", conclusion);
+    const handlers = await loadHandlers({ [message.type]: { target: "triggering", allowed_types: ["generic"] } });
+    const { results } = await processMessages(handlers, [message]);
+    expect(results[0].success).toBe(conclusion === "success");
+    expect(request).toHaveBeenCalledTimes(conclusion === "success" ? 1 : 0);
+    expect(JSON.stringify(results)).not.toContain(message.content);
+  });
+
+  it("uses the event head, not the merge SHA, and versions by caller-owned name", async () => {
+    const publish = await main({ max: 2 });
+    const result = await publish(message);
+    expect(result).toMatchObject({
+      success: true,
+      url: "https://github.com/org/project/pull/7/artifacts/12",
+      artifact: { identifier: 12, outcome: "created", size_bytes: 11, sha256: createHash("sha256").update(message.content).digest("hex") },
+    });
+    expect(await publish({ ...message, content: "Updated" })).toMatchObject({ artifact: { outcome: "versioned" } });
+    expect(await publish(message)).toMatchObject({ success: false, artifact: { error_class: "limit" } });
+    expect(request).toHaveBeenCalledTimes(2);
+    for (const [route, args] of request.mock.calls) {
+      expect(route).toBe("PUT /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/{identifier}");
+      expect(args).toMatchObject({ owner: "org", repo: "project", pull_number: 7, identifier: message.name, type: "generic", commit_oid: sha, headers: { "X-GitHub-Api-Version": "2026-03-10" } });
+    }
+    expect(JSON.stringify([info.mock.calls, result])).not.toContain(message.content);
+  });
+
+  it.each(["*", "7"])("publishes interactive HTML to an explicit target %s", async target => {
+    global.context.payload = {};
+    global.context.eventName = "workflow_dispatch";
+    const publish = await main({ target, allowed_types: ["embedded_html"] });
+    const content = "<details><summary>Tests</summary><p>Passed</p></details>";
+    expect(await publish({ ...message, artifact_type: "embedded_html", content, head_sha: sha, ...(target === "*" ? { pull_request_number: 7 } : {}) })).toMatchObject({ success: true });
+    expect(request.mock.calls[0][1]).toMatchObject({ body: content, type: "embedded_html", commit_oid: sha });
+  });
+
+  it.each([
+    [{ name: "12" }],
+    [{ name: "../file" }],
+    [{ name: "a".repeat(232) }],
+    [{ content: "" }],
+    [{ content: "é".repeat(16385) }],
+    [{ content: "password=private-value" }],
+    [{ file: "/etc/passwd" }],
+    [{ repo: "other/project" }],
+    [{ pull_request_number: 8 }],
+    [{ pull_request_number: "7x" }],
+    [{ pull_request_number: -7 }],
+    [{ head_sha: "b".repeat(40) }],
+    [{ artifact_type: "plan" }],
+    [{ artifact_type: "embedded_html", content: "<script>alert(1)</script>" }],
+    [{ artifact_type: "embedded_html", content: '<img src="https://example.org">' }],
+    [{ artifact_type: "embedded_html", content: "<p onclick='alert(1)'>Click</p>" }],
+    [{ ...visual, artifact_type: "embedded_html" }],
+    [{ attachments: [{ name: "../after.png", data: png }] }],
+    [{ ...visual, attachments: [{ name: "after.png", data: "abcd" }] }],
+    [{ artifact_type: "embedded_html" }, { allowed_types: ["generic"] }],
+    [{}, { target: "*" }],
+    [{}, { max: 0 }],
+  ])("rejects invalid input before any API calls: %j", async (fields, config) => {
+    expect(await (await main(config))({ ...message, ...fields })).toMatchObject({ success: false });
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("never infers a historical evaluation from a live API read", async () => {
+    global.context.payload = {};
+    expect(await (await main({ target: "*" }))({ ...message, pull_request_number: 7 })).toMatchObject({ artifact: { error_class: "invalid_commit" } });
+    get.mockResolvedValue({ data: { ...pr, head: { sha: "c".repeat(40) } } });
+    expect(await (await main({ target: "7" }))({ ...message, head_sha: sha })).toMatchObject({ artifact: { error_class: "stale_head" } });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("rejects a forwarded event from a different repository", async () => {
+    global.context.eventRepo = { owner: "elsewhere", repo: "project" };
+    expect(await (await main())(message)).toMatchObject({ artifact: { error_class: "invalid_target" } });
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("validates staged and protected previews without uploads or reads", async () => {
+    const handler = await main({ staged: true });
+    expect(await handler(visual)).toMatchObject({ success: true, staged: true });
+    expect(await (await main()).validatePreview({ ...message, name: "123" })).toMatchObject({ success: false });
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(JSON.stringify(info.mock.calls)).not.toContain(png);
+  });
+
+  it("reserves a PNG, uploads bytes, and binds the rewritten Markdown to the same head", async () => {
+    const url = "https://github.com/user-attachments/assets/abcdef-1234";
+    request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url } });
+    expect(await (await main())(visual)).toMatchObject({ success: true });
+    expect(request.mock.calls[0][1]).toMatchObject({ repository_id: 17, pull_number: 7, content_type: "image/png", name: "after.png" });
+    expect(request.mock.calls[1][0]).toMatch(/^POST https:\/\/uploads\.github\.com\/user-attachments\/assets\?.*upload_token=grant$/);
+    expect(request.mock.calls[1][1].data).toEqual(Buffer.from(png, "base64"));
+    expect(request.mock.calls[2][1].body).toBe(`![After](${url})`);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not publish when the PR changes during upload", async () => {
+    request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url: "https://github.com/user-attachments/assets/abc" } });
+    get.mockResolvedValueOnce({ data: pr }).mockResolvedValueOnce({ data: { head: { sha: "b".repeat(40) } } });
+    expect(await (await main())(visual)).toMatchObject({ artifact: { error_class: "stale_head" } });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("never follows an unexpected upload URL or relays the grant", async () => {
+    request.mockResolvedValueOnce({ data: { upload_token: "private-grant" } }).mockResolvedValueOnce({ data: { url: "https://example.org/asset" } });
+    const result = await (await main())(visual);
+    expect(result).toMatchObject({ success: false, artifact: { error_class: "upload_failed" } });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify([result, info.mock.calls])).not.toContain("private-grant");
+  });
+
+  it("refuses unsupported hosts and treats a mismatched commit response as indeterminate", async () => {
+    vi.stubEnv("GITHUB_SERVER_URL", "https://enterprise.example");
+    expect(await (await main())(message)).toMatchObject({ artifact: { error_class: "unsupported_host" } });
+    expect(get).not.toHaveBeenCalled();
+    vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+    request.mockResolvedValueOnce({ status: 201, data: { number: 12, name: message.name, type: "generic", commit_oid: null } });
+    expect(await (await main())(message)).toMatchObject({ success: false, operation_outcome: "indeterminate" });
+  });
+
+  it.each([
+    [401, "unauthorized"],
+    [403, "unauthorized"],
+    [404, "not_found_or_preview_unavailable"],
+    [409, "conflict"],
+    [422, "rejected"],
+    [429, "rate_limited"],
+    [503, "api_unavailable"],
+  ])("classifies HTTP %i without echoing or retrying", async (status, error_class) => {
+    request.mockRejectedValue({ status, message: "private response" });
+    const result = await (await main())(message);
+    expect(result).toMatchObject({ success: false, artifact: { error_class } });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify([result, info.mock.calls])).not.toContain("private response");
+  });
+});

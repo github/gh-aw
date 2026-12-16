@@ -6751,7 +6751,7 @@
     },
     "safe-outputs": {
       "type": "object",
-      "$comment": "Required if workflow creates or modifies GitHub resources. Operations requiring safe-outputs: approve-workflow-run, autofix-code-scanning-alert, add-comment, add-labels, add-reviewer, assign-milestone, assign-to-agent, assign-to-user, close-discussion, close-issue, close-pull-request, create-agent-session, create-agent-task (deprecated, use create-agent-session), create-check-run, create-code-scanning-alert, create-discussion, create-issue, create-project, create-project-status-update, create-pull-request, create-pull-request-review-comment, dispatch-workflow, hide-comment, link-sub-issue, mark-pull-request-as-ready-for-review, merge-pull-request, report-missing-data, report-missing-tool, noop, push-to-pull-request-branch, remove-labels, reply-to-pull-request-review-comment, resolve-pull-request-review-thread, set-issue-field, set-issue-status, set-issue-type, submit-pull-request-review, threat-detection, unassign-from-user, update-discussion, update-issue, update-project, update-pull-request, update-release, upload-artifact, upload-asset, upload-code-coverage. See documentation for complete details.",
+      "$comment": "Required if workflow creates or modifies GitHub resources. Operations requiring safe-outputs: approve-workflow-run, autofix-code-scanning-alert, add-comment, add-labels, add-reviewer, assign-milestone, assign-to-agent, assign-to-user, close-discussion, close-issue, close-pull-request, create-agent-session, create-agent-task (deprecated, use create-agent-session), create-check-run, create-code-scanning-alert, create-discussion, create-issue, create-project, create-project-status-update, create-pull-request, create-pull-request-artifact, create-pull-request-review-comment, dispatch-workflow, hide-comment, link-sub-issue, mark-pull-request-as-ready-for-review, merge-pull-request, report-missing-data, report-missing-tool, noop, push-to-pull-request-branch, remove-labels, reply-to-pull-request-review-comment, resolve-pull-request-review-thread, set-issue-field, set-issue-status, set-issue-type, submit-pull-request-review, threat-detection, unassign-from-user, update-discussion, update-issue, update-project, update-pull-request, update-release, upload-artifact, upload-asset, upload-code-coverage. See documentation for complete details.",
       "description": "Safe output processing configuration that automatically creates GitHub issues, comments, and pull requests from AI workflow output without requiring write permissions in the main job",
       "examples": [
         {
@@ -9747,6 +9747,38 @@
             }
           ],
           "description": "Enable AI agents to create autofixes for code scanning alerts using the GitHub REST API."
+        },
+        "create-pull-request-artifact": {
+          "type": ["object", "null"],
+          "description": "Publish an artifact for an evaluated pull request head in this repository after AI threat detection.",
+          "properties": {
+            "authorization": { "$ref": "#/$defs/safeOutputAuthorization" },
+            "max": {
+              "description": "Maximum artifacts to publish per run, from 1 to 5 (default: 1).",
+              "oneOf": [
+                { "type": "integer", "minimum": 1, "maximum": 5 },
+                { "type": "string", "pattern": "^\\$\\{\\{.*\\}\\}$" }
+              ]
+            },
+            "allowed-types": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["generic", "embedded_html"] },
+              "description": "Allowed artifact types. Omit to allow both."
+            },
+            "target": {
+              "description": "Target pull request: 'triggering' (default), '*' (agent supplies the number), or a fixed positive number.",
+              "oneOf": [
+                { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                { "type": "string", "pattern": "^(triggering|\\*|#?[1-9][0-9]*)$" }
+              ]
+            },
+            "github-token": { "$ref": "#/$defs/github_token_same_job" },
+            "github-app": { "$ref": "#/$defs/github_app" },
+            "staged": { "$ref": "#/$defs/templatable_boolean" }
+          },
+          "additionalProperties": false
         },
         "create-check-run": {
           "oneOf": [

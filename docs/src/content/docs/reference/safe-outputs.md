@@ -197,6 +197,7 @@ replace the former built-in work-item handlers.
 | [Code Scanning Alerts](#code-scanning-alerts-create-code-scanning-alert) | `create-code-scanning-alert` | Generate SARIF security advisories (max: unlimited, same-repo only) |
 | [Autofix Code Scanning Alerts](#autofix-code-scanning-alerts-autofix-code-scanning-alert) | `autofix-code-scanning-alert` | Create automated fixes for code scanning alerts (max: 10, same-repo only) |
 | [Create Check Run](#check-run-creation-create-check-run) | `create-check-run` | Create GitHub Check Runs to surface analysis results in the PR checks UI (default max: 1, same-repo only) |
+| [Create Pull Request Artifact](/gh-aw/reference/safe-outputs-pull-requests/#pull-request-artifacts-create-pull-request-artifact) | `create-pull-request-artifact` | Publish versioned Markdown or interactive HTML evidence on a PR's Artifacts tab (default max: 1, same repository only) |
 | [Create Agent Session](/gh-aw/reference/copilot-cloud-agent/#create-agent-session) | `create-agent-session` | Create Copilot coding agent sessions (max: 1) |
 
 ### Linear

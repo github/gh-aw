@@ -159,7 +159,7 @@ describe("assessment preparation", () => {
     if (content !== null) write("agent_output.json", content);
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
     vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
-    expect(() => prepare()).toThrow(/Issue artifact publication requires readable, complete agent output/);
+    expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
   });
 
   it("rejects complete issue-artifact evidence above the detector context budget", () => {
@@ -167,7 +167,7 @@ describe("assessment preparation", () => {
     const output = write("agent_output.json", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "\u0001".repeat(12 * 1024) } }] }));
     expect(fs.statSync(output).size).toBeLessThan(32 * 1024 * 1024);
     expect(fs.statSync(output).size).toBeGreaterThan(64 * 1024);
-    expect(() => prepare()).toThrow(/Issue artifact publication requires readable, complete agent output/);
+    expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
   });
 
   it("clips warnings by code point and neutralizes both workflow-command syntaxes in annotations", () => {

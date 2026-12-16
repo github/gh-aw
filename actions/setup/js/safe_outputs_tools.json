@@ -2359,6 +2359,41 @@
     }
   },
   {
+    "name": "create_pull_request_artifact",
+    "description": "Publish versioned review evidence on the PR Artifacts tab, not a conversation comment or downloadable Actions artifact. Evaluate the PR head, not the merge commit. Reuse the same name and type across runs. Provide content OR file. Never include secrets, private logs or external resources.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["name"],
+      "oneOf": [{ "required": ["content"] }, { "required": ["file"] }],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 231,
+          "description": "Stable, nonnumeric report name, e.g. Verification. Start and end with a letter or number; internal spaces, periods, underscores and hyphens are allowed."
+        },
+        "artifact_type": {
+          "type": "string",
+          "enum": ["generic", "embedded_html"],
+          "default": "generic",
+          "description": "Markdown or self-contained HTML. Use details/summary for interaction, without scripts, attributes or external resources."
+        },
+        "content": { "type": "string", "minLength": 1, "maxLength": 32768, "description": "Complete UTF-8 report, at most 32 KiB." },
+        "file": { "type": "string", "description": "Basename only of a generated UTF-8 report file, at most 32 KiB, directly under /tmp/gh-aw/agent." },
+        "attachments": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 3,
+          "uniqueItems": true,
+          "description": "Markdown only: generated PNG basenames, at most 32 KiB combined. Reference each as ![description](filename.png). Keep all serialized safe outputs below 64 KiB."
+        },
+        "pull_request_number": { "type": "integer", "minimum": 1, "description": "PR in this repository; required for target: '*'. Otherwise inferred." },
+        "head_sha": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$", "description": "Full head SHA evaluated. Required when the event does not supply the target PR head; never substitute a newer head." }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "create_check_run",
     "description": "Create a GitHub Check Run to report agent analysis results on a commit or pull request. Check Runs appear in the PR checks UI and on commits with a pass/fail status. Use this to surface structured analysis results as a first-class GitHub check. The check run name is configured in the workflow frontmatter and is NOT accepted as a parameter \u2014 do not pass name. When `safe-outputs.create-check-run.target` is configured, pull request targeting follows standard PR target rules. With `target: \"*\"`, include `pull_request_number` (or `pr_number`/`pr`/`pull_number`) in each call.",
     "inputSchema": {

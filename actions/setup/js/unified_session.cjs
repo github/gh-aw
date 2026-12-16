@@ -4,7 +4,7 @@ const { isIntegrityBelowMinimumDenial } = require("./parse_mcp_gateway_log.cjs")
 
 const fs = require("fs");
 const path = require("path");
-const { isSessionEvent, isNestedSessionEvent } = require("./agent_session.cjs");
+const { isSessionEvent, isNestedSessionEvent, redactArtifactToolCalls } = require("./agent_session.cjs");
 const { hasCopilotConversation, deduplicateCopilotFallback, normalizeCopilotSession } = require("./copilot_session.cjs");
 const { collectAddMaskedValues, serializeSessionArtifact, writeSessionArtifact, removeFailedSessionArtifacts } = require("./session_artifact.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -119,7 +119,7 @@ function mergeSessionSources(sources, engine) {
   return orderSessionSources(
     sources.map(source => ({
       ...source,
-      events: source.events.map((event, index) => {
+      events: redactArtifactToolCalls(source.events).map((event, index) => {
         const timestampMs = sessionTimestamp(event, source.timestampUnit);
         const agentShutdown = event.type === "session.shutdown" && source.component === "agent";
         const nativeFile = agentShutdown && isNativePath(source.path.split(path.sep).join("/"));

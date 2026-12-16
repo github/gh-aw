@@ -34,6 +34,7 @@ const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { lstatGuard, normalizeGuardedPath, resolveWorkspaceOrTmpPath, validateUploadSourcePath, readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
 const { resolveIssueArtifactPaths, resolveCreateIssueArtifactMax } = require("./issue_artifacts.cjs");
+const { resolvePullRequestArtifactFiles } = require("./pull_request_artifact_files.cjs");
 const { validateValueAgainstSchema } = require("./schema-validation.cjs");
 const { resolveDataSchema } = require("./data_schema_normalizer.cjs");
 const { normalizeBlankOptionalFields } = require("./optional_field_normalizer.cjs");
@@ -732,7 +733,14 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     }
     const temporaryField = getSafeOutputsToolConfig(config, type)?.temporary_id_field;
     if (temporaryField && entry[temporaryField] === undefined) entry[temporaryField] = generateTemporaryId();
-    const largeContentResponse = maybeHandleLargeContent(entry);
+    if (type === "create_pull_request_artifact") {
+      try {
+        entry = resolvePullRequestArtifactFiles(entry);
+      } catch (error) {
+        return buildIntentErrorResponse(getErrorMessage(error));
+      }
+    }
+    const largeContentResponse = type === "create_pull_request_artifact" ? null : maybeHandleLargeContent(entry);
     if (largeContentResponse) {
       if (temporaryField) largeContentResponse.content.push({ type: "text", text: JSON.stringify({ temporary_id: entry[temporaryField] }) });
       return largeContentResponse;

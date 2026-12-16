@@ -1,5 +1,23 @@
 package workflow
 
+var createPullRequestArtifactHandler = staticSafeOutput[CreatePullRequestArtifactConfig]{
+	key: "create-pull-request-artifact", fieldName: "CreatePullRequestArtifact",
+	field:       func(cfg *SafeOutputsConfig) **CreatePullRequestArtifactConfig { return &cfg.CreatePullRequestArtifact },
+	base:        (*CreatePullRequestArtifactConfig).SafeOutputBase,
+	parse:       (*Compiler).parseCreatePullRequestArtifactConfig,
+	constraints: createPullRequestArtifactConstraints,
+	permissions: fixedPermissions[CreatePullRequestArtifactConfig](NewPermissionsPRWrite),
+	build: func(_ *SafeOutputsConfig, c *CreatePullRequestArtifactConfig) map[string]any {
+		return newHandlerConfigBuilder().
+			AddTemplatableInt("max", c.Max).
+			AddStringSlice("allowed_types", c.AllowedTypes).
+			AddIfNotEmpty("target", c.Target).
+			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "create-pull-request-artifact", c.GitHubToken)).
+			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
+			Build()
+	},
+}.descriptor()
+
 var createPullRequestHandler = staticSafeOutput[CreatePullRequestsConfig]{
 	key: "create-pull-request", fieldName: "CreatePullRequests",
 	field:       func(cfg *SafeOutputsConfig) **CreatePullRequestsConfig { return &cfg.CreatePullRequests },

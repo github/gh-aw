@@ -544,6 +544,14 @@ func createProjectStatusUpdateConstraints(config *CreateProjectStatusUpdateConfi
 	})
 }
 
+func createPullRequestArtifactConstraints(cfg *CreatePullRequestArtifactConfig) []string {
+	return buildConstraints(cfg, func(config *CreatePullRequestArtifactConfig, constraints *[]string) {
+		appendTargetConstraint(constraints, config.Target)
+		appendMaxConstraint(constraints, config.Max, "Maximum %d artifact(s) can be created.")
+		*constraints = append(*constraints, "Allowed artifact types: "+strings.Join(config.AllowedTypes, ", ")+".")
+	})
+}
+
 func createIssueArtifactConstraints(cfg *CreateIssueArtifactConfig) []string {
 	return buildConstraints(cfg, func(config *CreateIssueArtifactConfig, constraints *[]string) {
 		appendTargetConstraint(constraints, config.Target)

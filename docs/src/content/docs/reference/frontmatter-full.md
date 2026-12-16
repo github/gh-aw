@@ -13997,6 +13997,11 @@ safe-outputs:
   # 10)
   autofix-code-scanning-alert: null
 
+  # Publish an artifact for an evaluated pull request head in this repository after
+  # AI threat detection.
+  # (optional)
+  create-pull-request-artifact: null
+
   # Enable AI agents to create GitHub Check Runs that surface analysis results in
   # the PR checks UI. Requires checks: write permission.
   # (optional)

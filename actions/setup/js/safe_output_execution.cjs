@@ -93,7 +93,7 @@ function canonicalSafeOutputUrl(value) {
     const advisory = /^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/security\/advisories\/GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}\/?$/.test(url.pathname);
     if (
       !advisory &&
-      !/^\/(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/(?:(?:issues|pull|discussions|runs|check-runs|actions\/artifacts|security\/code-scanning)\/[0-9]+|actions\/runs\/[0-9]+(?:\/(?:artifacts|job)\/[0-9]+)?|commit\/[a-fA-F0-9]{40,64})|(?:users|orgs)\/[A-Za-z0-9_.-]+\/projects\/[0-9]+)\/?$/.test(
+      !/^\/(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/(?:(?:issues|pull|discussions|runs|check-runs|actions\/artifacts|security\/code-scanning)\/[0-9]+|pull\/[1-9][0-9]*\/artifacts\/[1-9][0-9]*|actions\/runs\/[0-9]+(?:\/(?:artifacts|job)\/[0-9]+)?|commit\/[a-fA-F0-9]{40,64})|(?:users|orgs)\/[A-Za-z0-9_.-]+\/projects\/[0-9]+)\/?$/.test(
         url.pathname
       )
     )
@@ -105,6 +105,29 @@ function canonicalSafeOutputUrl(value) {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * @param {any} source
+ * @returns {import("./types/unified_session").PullRequestArtifactEvidence | undefined}
+ */
+function projectPullRequestArtifact(source) {
+  if (!source || typeof source !== "object" || Array.isArray(source)) return undefined;
+  /** @type {import("./types/unified_session").PullRequestArtifactEvidence} */
+  const artifact = {};
+  for (const key of ["identifier", "pull_request_number"]) {
+    if (Number.isSafeInteger(source[key]) && source[key] > 0) artifact[key] = source[key];
+  }
+  if (Number.isSafeInteger(source.size_bytes) && source.size_bytes >= 0) artifact.size_bytes = source.size_bytes;
+  if (typeof source.name === "string" && /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._-]{0,230}$/u.test(source.name)) artifact.name = source.name;
+  if (source.artifact_type === "generic" || source.artifact_type === "embedded_html") artifact.artifact_type = source.artifact_type;
+  const repo = canonicalSafeOutputRepo(source.repository);
+  if (repo) artifact.repository = repo;
+  if (typeof source.commit_oid === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(source.commit_oid)) artifact.commit_oid = source.commit_oid;
+  if (typeof source.sha256 === "string" && /^[a-f0-9]{64}$/i.test(source.sha256)) artifact.sha256 = source.sha256;
+  if (["created", "versioned", "staged", "failed", "indeterminate"].includes(source.outcome)) artifact.outcome = source.outcome;
+  if (typeof source.error_class === "string" && /^[a-z_]{1,80}$/.test(source.error_class)) artifact.error_class = source.error_class;
+  return Object.keys(artifact).length ? artifact : undefined;
 }
 
 /**
@@ -165,8 +188,10 @@ function buildSafeOutputExecutions(results, staged = false) {
       const status = classifySafeOutputResult(item);
       const isStaged = staged || pickOutcomeField(item, "staged") === true;
       const url = !isStaged && (status === "success" || status === "warning") ? RESULT_URL_FIELDS.map(field => canonicalSafeOutputUrl(result?.[field])).find(Boolean) : undefined;
+      const artifact = record.type === "create_pull_request_artifact" ? projectPullRequestArtifact(result?.artifact) : undefined;
       return {
         timestamp: new Date().toISOString(),
+        ...(artifact ? { artifact } : {}),
         ...projectSafeOutputData({
           type: record.type,
           messageIndex: record.messageIndex,
@@ -220,6 +245,7 @@ function finalizeBufferedReviewExecutions(results, repo, prNumber, review) {
 module.exports = {
   canonicalSafeOutputUrl,
   projectSafeOutputData,
+  projectPullRequestArtifact,
   buildSafeOutputExecutions,
   finalizeBufferedReviewExecutions,
   withSafeOutputInvocation,

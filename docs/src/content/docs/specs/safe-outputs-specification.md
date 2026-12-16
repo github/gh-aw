@@ -3213,6 +3213,18 @@ safe-outputs:
 
 ---
 
+#### Type: create_pull_request_artifact
+
+**Purpose**: Publish one [native pull request artifact](https://docs.github.com/en/rest/pulls/artifacts) per call. Opt in with `safe-outputs.create-pull-request-artifact`. The default `max` is 1 (range 1–5). Cross-repository publication is not supported.
+
+The MCP tool requires a stable `name` and exactly one of inline `content` or a `file` basename. `artifact_type` defaults to `generic` (Markdown); `embedded_html` is also supported. `allowed-types` MUST be a nonempty subset of these types and defaults to both. Names MUST contain at most 231 Unicode characters, start with a letter or number, and end with a letter, number or combining mark. Only letters, numbers, combining marks, spaces, periods, underscores and hyphens are permitted. ASCII digit-only identifiers are forbidden.
+
+The agent-side backend MUST snapshot regular files directly under `/tmp/gh-aw/agent/` without following links. The publisher MUST NOT read agent-supplied paths. Nonblank UTF-8 reports are limited to 32 KiB before and after sanitization. Only `generic` accepts `attachments`: up to three distinct PNG basenames (32 KiB total), each referenced as `![alt](basename.png)`. The publisher validates the PNG chunks, strips ancillary metadata, reserves each upload for the verified base repository and PR, then substitutes the returned GitHub asset URL. `embedded_html` accepts only [declarative report markup](/gh-aw/reference/safe-outputs-pull-requests/#content-limits-and-troubleshooting). The entire serialized agent output MUST fit the 64 KiB inspection budget. Missing, degraded or unsuccessful AI threat detection MUST prevent publication.
+
+`target` is `triggering` by default, a fixed PR number, or `"*"` requiring a positive `pull_request_number`. Use the matching event PR's head SHA or require the evaluated `head_sha` when absent. The trusted job MUST verify the live head before writing, including after attachment uploads, and MUST NOT retarget stale evidence. Staged and read-only previews validate without mutation. Only the publisher needs `pull-requests: write`.
+
+The publisher MUST use `PUT /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/{identifier}` by caller-scoped name with `type`, `body` and `commit_oid`. A 201 creates an artifact and a 200 versions it; the type is immutable. Do not replace by number, delete, or replay indeterminate writes. Record only validated metadata in `safe_output.result`: artifact number and name, type, repository, PR, commit, body byte count and SHA-256, outcome and error class when available. Never include body or upload data in telemetry.
+
 #### Type: create_pull_request
 
 **Purpose**: Create pull requests to propose code changes.
