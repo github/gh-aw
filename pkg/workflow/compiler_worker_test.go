@@ -19,6 +19,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -231,6 +232,7 @@ Run the task.
 				if err := compile(w, path); err != nil {
 					t.Errorf("compiling %s: %v", path, err)
 				}
+				w.markdownPath = "later.md"
 				outcomes[i] = w.WorkerOutcome()
 			})
 		}
@@ -674,6 +676,7 @@ func TestCompilerWorkerFailureReplay(t *testing.T) {
 			require.False(t, changed)
 		})
 		require.Contains(t, got, "before validation")
+		require.NotContains(t, got, console.FormatSuccessMessageStderr("bad.md"))
 		require.Equal(t, previous+w.BatchReport().WarningCount, parent.BatchReport().WarningCount)
 		require.NoFileExists(t, "bad.lock.yml")
 		if noEmit {
@@ -691,12 +694,11 @@ func TestCompilerWorkerDiagnosticThenSuccess(t *testing.T) {
 	parent := NewCompiler()
 	parent.PrepareWorkerBatch()
 	w := parent.CloneForWorker()
-	w.resetForParse(w.inputsFor("both.md"))
 	out := w.workflowOutput()
 	// The host can receive diagnostic output before validation decides to continue.
 	before := testutil.CaptureStderr(t, func() {
 		out.writeInvalid("both.lock.yml", "diagnostic", "Diagnostic: ")
-		require.NoError(t, w.writeWorkflowOutput(out, "both.lock.yml", "success", "both.md"))
+		require.NoError(t, w.writeWorkflowOutput(out, "both.lock.yml", "success", "source.md"))
 	})
 	require.Empty(t, before)
 	require.NoFileExists(t, "both.invalid.yml")
@@ -707,10 +709,36 @@ func TestCompilerWorkerDiagnosticThenSuccess(t *testing.T) {
 		require.True(t, changed)
 	})
 	require.Contains(t, got, "both.invalid.yml")
-	require.Contains(t, got, "both.md")
+	require.Equal(t, 1, strings.Count(got, "source.md"))
 	files := hostContractTree(t)
 	require.Equal(t, "diagnostic", files["both.invalid.yml"])
 	require.Equal(t, "success", files["both.lock.yml"])
+}
+
+func TestCompilerWorkerNoEmitAndSkippedSource(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var messages strings.Builder
+	parent := NewCompiler(WithDiagnosticSink(&messages))
+	parent.noEmit = true
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+
+	writeWorkflowFile(t, ".", "shared.md", "---\nengine: copilot\n---\nShared.\n")
+	skipped := parent.CloneForWorker()
+	_, err := skipped.ParseWorkflowFile("shared.md")
+	var shared *SharedWorkflowError
+	require.ErrorAs(t, err, &shared)
+	accepted := parent.CloneForWorker()
+	require.NoError(t, accepted.writeWorkflowOutput(accepted.workflowOutput(), "dest.lock.yml", "contents", "source.md"))
+	accepted.markdownPath = "shared.md"
+	for _, outcome := range []WorkerOutcome{skipped.WorkerOutcome(), accepted.WorkerOutcome()} {
+		changed, err := parent.MergeBatchState(outcome)
+		require.NoError(t, err)
+		require.False(t, changed)
+	}
+	require.Equal(t, console.FormatSuccessMessageStderr("source.md")+"\n", messages.String())
+	require.NoFileExists(t, "dest.lock.yml")
+	require.NoFileExists(t, "shared.lock.yml")
 }
 
 func TestCompilerWorkerGatewayPinNotices(t *testing.T) {
@@ -787,7 +815,8 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 
 func TestCompilerWorkerLockChange(t *testing.T) {
 	t.Chdir(t.TempDir())
-	parent := NewFileCompiler(CompilerOptions{Quiet: true})
+	var messages strings.Builder
+	parent := NewCompiler(WithDiagnosticSink(&messages))
 	parent.PrepareWorkerBatch()
 	writeWorkflowFile(t, ".", "a.lock.yml", "GH_AW_NAME_0123456789abcdef_EOF")
 	w := parent.CloneForWorker()
@@ -795,6 +824,7 @@ func TestCompilerWorkerLockChange(t *testing.T) {
 	changed, err := parent.MergeBatchState(w.WorkerOutcome())
 	require.NoError(t, err)
 	require.False(t, changed)
+	require.Equal(t, 1, strings.Count(messages.String(), "a.md"))
 	require.Equal(t, "GH_AW_NAME_0123456789abcdef_EOF", hostContractTree(t)["a.lock.yml"])
 }
 

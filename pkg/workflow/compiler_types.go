@@ -193,11 +193,16 @@ type compileState struct {
 	dockerImagePins           []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
 	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
 	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))
-	runtimeRequirements       []RuntimeRequirement
-	runtimeRequirementsReady  bool
-	allowedDomainsReady       bool
-	allowedDomains            string // Agent policy only, never sanitization-only domains.
+	cache                     *buildCache
 	pullRequestTargetWarned   bool
+}
+
+// Only a build owns a cache. Validation and job setup share runtime detection
+// unless dry-run filtering changes the inputs. Empty answers are cache hits.
+type buildCache struct {
+	runtimeRequirements []RuntimeRequirement
+	runtimesReady       bool
+	agentDomains        *string // Never includes sanitization-only domains.
 }
 
 type allowedDomain struct {

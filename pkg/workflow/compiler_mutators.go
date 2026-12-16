@@ -284,7 +284,9 @@ func (c *Compiler) pinServices() actionPinServices {
 	services.recordDockerImages = c.recordDockerImages
 	services.compiledVersion = c.compiledVersionForEmission()
 	services.build = &c.compilerBuild
-	services.allowedDomains = c.cachedAllowedDomains
+	if cache := c.compileState.cache; cache != nil {
+		services.allowedDomains = cache.agentDomains
+	}
 	services.engineRegistry = c.engineRegistry
 	return services
 }
