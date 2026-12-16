@@ -288,7 +288,7 @@ func (c *Compiler) renderWorkQueuePreparedCustomSteps(data *WorkflowData, name s
 
 func (c *Compiler) finishWorkQueuePreparedAdapterSteps(data *WorkflowData, name string, steps []string) []string {
 	var redaction strings.Builder
-	c.generateTrackedSecretRedactionStep(&redaction, strings.Join(steps, ""), data, false)
+	c.generateTrackedSecretRedactionStep(&redaction, strings.Join(steps, ""), data, nil)
 	steps = append(steps, redaction.String())
 	steps = append(steps,
 		"      - name: Upload isolated Claim adapter preparation\n",

@@ -31,7 +31,7 @@ func TestCustomSecretMaskingStepIDs(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 	var generated strings.Builder
-	compiler.generateTrackedSecretRedactionStep(&generated, "", data, false)
+	compiler.generateTrackedSecretRedactionStep(&generated, "", data, nil)
 	for _, id := range ids {
 		assert.Contains(t, generated.String(), "id: "+id+"\n")
 		assert.Contains(t, secretRedactionSuccessCondition(data), "steps."+id+".outcome == 'success'")
@@ -202,13 +202,16 @@ func evaluateRedactionUploadGate(t *testing.T, node ConditionNode, outcomes map[
 
 func TestCustomSecretMaskingWorkQueueUploadGates(t *testing.T) {
 	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot", Durable: &DurableConfig{RetentionDays: 7}},
 		SecretMasking: secretmasking.Config{
 			Steps: []map[string]any{{"id": "custom_mask", "run": "exit 1"}},
 		},
 	}
 	compiler := NewCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
+	compiler.compileState.durableExecutionPlan = &DurableExecutionPlan{Files: []string{"/tmp/gh-aw/agent/example/sessions"}}
 	adapter := strings.Join(compiler.finishWorkQueuePreparedAdapterSteps(data, "test", nil), "")
+	assert.NotContains(t, adapter, "GH_AW_DURABLE_")
 	assert.Contains(t, adapter, "steps.claim_adapter_context.outputs.active == 'true' && steps.redact_secrets.outcome == 'success' && steps.custom_mask.outcome == 'success'")
 	assert.Contains(t, adapter, "id: validate_recovery_envelopes\n")
 	assert.Contains(t, adapter, "steps.validate_recovery_envelopes.outcome == 'success'")
