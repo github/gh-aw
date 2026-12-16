@@ -104,6 +104,7 @@ type CheckoutManager struct {
 	dynamicPushToken string
 	// unsignedPushRepositories binds each elevated safe-output checkout token to one repository.
 	unsignedPushRepositories map[int]string
+	unsignedPushWorkflows    map[int]bool
 	// defaultRefOverride forces the workspace-root checkout to a compiler-generated
 	// ref, such as a branch allocated before agent execution.
 	defaultRefOverride string

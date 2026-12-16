@@ -3799,6 +3799,45 @@ describe("create_pull_request - base branch override policy", () => {
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch repository default branch"));
   });
 
+  it("prepares an unmapped allowed repository with the independent global fallback", async () => {
+    process.env.GITHUB_TOKEN = "global-checkout-fixture";
+    process.env.GITHUB_WORKSPACE = tempDir;
+    const discovery = vi.spyOn(require("./find_repo_checkout.cjs"), "findRepoCheckout").mockReturnValue({ success: false, error: "No checkout" });
+    const manager = vi.spyOn(require("./dynamic_checkout.cjs"), "createCheckoutManager");
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({
+        allow_empty: true,
+        "target-repo": "*",
+        allowed_repos: ["org/target", "org/runtime"],
+        checkout_mapping: { "org/target": "selected" },
+      });
+      await handler({ title: "Runtime target", body: "Test", repo: "org/runtime" }, {});
+      expect(manager).toHaveBeenCalledWith("global-checkout-fixture", expect.any(Object));
+      expect(global.exec.exec).toHaveBeenCalledWith("git", ["remote", "set-url", "origin", "https://github.com/org/runtime.git"]);
+      expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("Switched checkout to repository: org/runtime"));
+    } finally {
+      discovery.mockRestore();
+      manager.mockRestore();
+    }
+  });
+
+  it("uses the mapped checkout path rather than rediscovering a duplicate", async () => {
+    process.env.GITHUB_WORKSPACE = tempDir;
+    fs.mkdirSync(path.join(tempDir, "selected"));
+    fs.mkdirSync(path.join(tempDir, "duplicate"));
+    const discovery = vi.spyOn(require("./find_repo_checkout.cjs"), "findRepoCheckout");
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, "target-repo": "*", allowed_repos: ["org/target"], checkout_mapping: { "org/target": "selected" } });
+      await handler({ title: "Selected target", body: "Test", repo: "org/target" }, {});
+      expect(discovery).not.toHaveBeenCalled();
+      expect(global.core.info).toHaveBeenCalledWith(`Changed working directory to: ${path.join(tempDir, "selected")}`);
+    } finally {
+      discovery.mockRestore();
+    }
+  });
+
   it("classifies an override rejected against the verified cross-repository default branch", async () => {
     delete process.env.GITHUB_BASE_REF;
     global.context.eventName = "issue_comment";

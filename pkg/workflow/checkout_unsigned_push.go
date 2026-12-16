@@ -20,14 +20,20 @@ func unsignedPRPushTargets(outputs *SafeOutputsConfig) (map[string]bool, bool) {
 	}
 	targets := make(map[string]bool)
 	runtimeTargets := false
-	addTarget := func(signed *bool, target, headRepo, headToken string, allowed []string, staged bool) {
+	addTarget := func(signed *bool, target, headRepo, headToken string, allowed []string, staged, allowWorkflows bool) {
 		if staged || signed == nil || *signed || headRepo != "" || headToken != "" {
 			return
 		}
-		for _, repo := range append([]string{target}, allowed...) {
-			if literalPushRepository.MatchString(repo) {
-				targets[strings.ToLower(repo)] = true
-			} else if strings.ContainsAny(repo, "*$") {
+		repositories := allowed
+		if target != "*" || len(allowed) == 0 {
+			repositories = append([]string{target}, allowed...)
+		}
+		for _, repo := range repositories {
+			repo = strings.ToLower(repo)
+			if literalPushRepository.MatchString(repo) || strings.ContainsAny(repo, "*$") {
+				targets[repo] = targets[repo] || allowWorkflows
+			}
+			if strings.ContainsAny(repo, "*$") {
 				runtimeTargets = true
 			}
 		}
@@ -36,13 +42,13 @@ func unsignedPRPushTargets(outputs *SafeOutputsConfig) (map[string]bool, bool) {
 		if pr.GitHubToken != "" {
 			return nil, false
 		}
-		addTarget(pr.SignedCommits, pr.TargetRepoSlug, pr.HeadRepoSlug, pr.HeadGitHubToken, pr.AllowedRepos, isHandlerStaged(templatableBoolIsTrue(outputs.Staged), pr.Staged))
+		addTarget(pr.SignedCommits, pr.TargetRepoSlug, pr.HeadRepoSlug, pr.HeadGitHubToken, pr.AllowedRepos, isHandlerStaged(templatableBoolIsTrue(outputs.Staged), pr.Staged), pr.AllowWorkflows)
 	}
 	if pr := outputs.PushToPullRequestBranch; pr != nil {
 		if pr.GitHubToken != "" {
 			return nil, false
 		}
-		addTarget(pr.SignedCommits, pr.TargetRepoSlug, pr.HeadRepoSlug, pr.HeadGitHubToken, pr.AllowedRepos, isHandlerStaged(templatableBoolIsTrue(outputs.Staged), pr.Staged))
+		addTarget(pr.SignedCommits, pr.TargetRepoSlug, pr.HeadRepoSlug, pr.HeadGitHubToken, pr.AllowedRepos, isHandlerStaged(templatableBoolIsTrue(outputs.Staged), pr.Staged), pr.AllowWorkflows)
 	}
 	return targets, runtimeTargets
 }
@@ -51,6 +57,9 @@ func unsignedPRPushTargets(outputs *SafeOutputsConfig) (map[string]bool, bool) {
 // to a specific checkout repository at compilation.
 func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsConfig) (limitedDynamicScope, nestedCheckoutAuth bool) {
 	targets, runtimeTargets := unsignedPRPushTargets(outputs)
+	cm.unsignedPushRepositories = nil
+	cm.unsignedPushWorkflows = nil
+	selected := make(map[string]bool)
 	for i, entry := range cm.ordered {
 		if entry.safeOutputApp == nil || entry.key.wiki {
 			continue
@@ -58,13 +67,21 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 		repo := strings.ToLower(entry.key.repository)
 		if entry.key.multi {
 			if len(entry.allowedRepos) != 1 || !literalPushRepository.MatchString(entry.allowedRepos[0]) {
-				limitedDynamicScope = limitedDynamicScope || runtimeTargets || dynamicCheckoutMayContainTarget(entry.allowedRepos, targets)
+				limitedDynamicScope = limitedDynamicScope || dynamicCheckoutMayContainTarget(entry.allowedRepos, targets)
 				continue
 			}
 			repo = strings.ToLower(entry.allowedRepos[0])
-			limitedDynamicScope = limitedDynamicScope || (runtimeTargets && !targets[repo])
 		}
-		if !targets[repo] {
+		matches, allowWorkflows := unsignedPushTargetMatches(repo, targets)
+		if !matches {
+			limitedDynamicScope = limitedDynamicScope || (runtimeTargets && strings.Contains(repo, "${{"))
+			continue
+		}
+		if selected[repo] {
+			continue
+		}
+		if strings.Contains(entry.key.path, "${{") {
+			limitedDynamicScope = true
 			continue
 		}
 		// actions/checkout shares its input token with submodule and LFS
@@ -84,10 +101,26 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 		}
 		if cm.unsignedPushRepositories == nil {
 			cm.unsignedPushRepositories = make(map[int]string)
+			cm.unsignedPushWorkflows = make(map[int]bool)
 		}
 		cm.unsignedPushRepositories[i] = repo
+		cm.unsignedPushWorkflows[i] = allowWorkflows
+		selected[repo] = true
 	}
 	return limitedDynamicScope, nestedCheckoutAuth
+}
+
+func unsignedPushTargetMatches(repo string, targets map[string]bool) (matches, allowWorkflows bool) {
+	if !literalPushRepository.MatchString(repo) {
+		return false, false
+	}
+	for pattern, workflows := range targets {
+		if matched, _ := path.Match(pattern, repo); matched || pattern == "*" {
+			matches = true
+			allowWorkflows = allowWorkflows || workflows
+		}
+	}
+	return matches, allowWorkflows
 }
 
 func dynamicCheckoutMayContainTarget(allowed []string, targets map[string]bool) bool {
@@ -97,13 +130,55 @@ func dynamicCheckoutMayContainTarget(allowed []string, targets map[string]bool) 
 		}
 		for _, pattern := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == '\r' || r == '\n' }) {
 			for target := range targets {
-				if matched, _ := path.Match(strings.ToLower(strings.TrimSpace(pattern)), target); matched {
+				pattern = strings.ToLower(strings.TrimSpace(pattern))
+				forward, _ := path.Match(pattern, target)
+				reverse, _ := path.Match(target, pattern)
+				if forward || reverse || target == "*" {
 					return true
 				}
 			}
 		}
 	}
 	return false
+}
+
+func (cm *CheckoutManager) unsignedPushCheckoutPath(index int) string {
+	entry := cm.ordered[index]
+	checkoutPath := path.Clean(entry.key.path)
+	if entry.key.multi {
+		checkoutPath = path.Join(checkoutPath, cm.unsignedPushRepositories[index])
+	}
+	return checkoutPath
+}
+
+func (cm *CheckoutManager) unsignedPushCheckoutPaths() []string {
+	var paths []string
+	for index := range cm.ordered {
+		if cm.unsignedPushRepositories[index] != "" {
+			paths = append(paths, cm.unsignedPushCheckoutPath(index))
+		}
+	}
+	return paths
+}
+
+func (cm *CheckoutManager) unsignedPushCleanupSteps() []string {
+	paths := cm.unsignedPushCheckoutPaths()
+	if len(paths) == 0 {
+		return nil
+	}
+	return []string{
+		"      - name: Clean unsigned push checkout credentials\n",
+		"        if: always()\n",
+		"        env:\n",
+		formatYAMLEnv("          ", "GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS", strings.Join(paths, "\n")),
+		"        run: |\n",
+		"          while IFS= read -r checkout_path; do\n",
+		"            config=\"${GITHUB_WORKSPACE}/${checkout_path}/.git/config\"\n",
+		"            if [ -f \"$config\" ]; then\n",
+		"              bash \"${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials.sh\" \"$config\"\n",
+		"            fi\n",
+		"          done <<< \"$GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS\"\n",
+	}
 }
 
 func (cm *CheckoutManager) usesScopedPushToken(token string) bool {

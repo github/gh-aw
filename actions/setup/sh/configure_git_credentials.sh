@@ -28,8 +28,8 @@
 #   GITHUB_REPOSITORY    - Legacy fallback for previously compiled workflows
 #   GITHUB_SERVER_URL    - GitHub server URL (with or without https:// prefix)
 #   GITHUB_TOKEN         - Authentication token; falls back to GIT_TOKEN
-#   GH_AW_GIT_PERSISTED_CREDENTIAL_REPOS - Space-separated lowercase slugs whose
-#                                       checkout credential must be kept as-is
+#   GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS - Newline-separated workspace-relative paths
+#                                        whose checkout credential must be kept as-is
 #
 # Exit codes:
 #   0 - Success
@@ -112,13 +112,19 @@ fi
 REPO="${GH_AW_GIT_REPOSITORY-${GITHUB_REPOSITORY:-}}"
 URL="${GITHUB_SERVER_URL:-}"
 TOKEN="${GITHUB_TOKEN:-${GIT_TOKEN:-}}"
-if [ -n "${GH_AW_GIT_PERSISTED_CREDENTIAL_REPOS:-}" ]; then
-  # Keep the repository-scoped actions/checkout header as the only credential.
+if [ -n "${GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS:-}" ] && [ -n "${GITHUB_WORKSPACE:-}" ]; then
+  # Keep only the selected checkout's actions/checkout header.
   # The identity checks below still verify the checkout's fetch and push URLs.
-  REPO_LOWER=$(printf '%s' "${REPO}" | LC_ALL=C tr '[:upper:]' '[:lower:]')
-  case " ${GH_AW_GIT_PERSISTED_CREDENTIAL_REPOS} " in
-    *" ${REPO_LOWER} "*) TOKEN="" ;;
-  esac
+  CURRENT_DIRECTORY=$(pwd -P)
+  while IFS= read -r CHECKOUT_PATH; do
+    [ -n "${CHECKOUT_PATH}" ] || continue
+    if CHECKOUT_DIRECTORY=$(cd -- "${GITHUB_WORKSPACE}/${CHECKOUT_PATH}" 2>/dev/null && pwd -P) &&
+      [ "${CURRENT_DIRECTORY}" = "${CHECKOUT_DIRECTORY}" ]; then
+      TOKEN=""
+    fi
+  done <<EOF
+${GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS}
+EOF
 fi
 
 # Callers supply fixed events only, never repository, path, URL, or token values.

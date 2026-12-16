@@ -88,22 +88,27 @@ func injectCheckoutMapping(handlerName string, handlerCfg map[string]any, data *
 	if value, ok := handlerCfg["target-repo"].(string); ok {
 		targetRepo = strings.TrimSpace(value)
 	}
-	if targetRepo != "*" {
-		return
-	}
-
 	// Build the checkout mapping from checkout: configs
 	mapping := make(map[string]string)
-	for _, cfg := range data.Checkout.Entries {
-		if cfg == nil || cfg.Repository == "" || cfg.Path == "" || cfg.Wiki {
-			continue
+	if targetRepo == "*" {
+		for _, cfg := range data.Checkout.Entries {
+			if cfg == nil || cfg.Repository == "" || cfg.Path == "" || cfg.Wiki {
+				continue
+			}
+			// Normalize repo slug to lowercase for consistent lookup
+			repoKey := strings.ToLower(strings.TrimSpace(cfg.Repository))
+			normalizedPath := normalizeCurrentCheckoutPatchPath(cfg.Path)
+			if normalizedPath != "" {
+				mapping[repoKey] = normalizedPath
+			}
 		}
-		// Normalize repo slug to lowercase for consistent lookup
-		repoKey := strings.ToLower(strings.TrimSpace(cfg.Repository))
-		normalizedPath := normalizeCurrentCheckoutPatchPath(cfg.Path)
-		if normalizedPath != "" {
-			mapping[repoKey] = normalizedPath
-		}
+	}
+	// Use the very same checkout selected for the scoped write credential,
+	// including when multiple paths contain the destination repository.
+	checkouts := NewCheckoutManager(data.Checkout.Entries)
+	checkouts.resolveUnsignedCheckoutPushes(data.SafeOutputs)
+	for index, repo := range checkouts.unsignedPushRepositories {
+		mapping[repo] = checkouts.unsignedPushCheckoutPath(index)
 	}
 
 	// Only inject if there are actual cross-repo checkouts configured

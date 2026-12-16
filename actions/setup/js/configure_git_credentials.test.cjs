@@ -87,7 +87,7 @@ describe("configure_git_credentials.sh repository identity", () => {
   it("keeps a scoped checkout's persisted header without installing the shared token", () => {
     const header = "http.https://github.com/.extraheader";
     git("config", header, "AUTHORIZATION: Basic fixture");
-    const scopedEnv = { ...env, GH_AW_GIT_REPOSITORY: "OWNER/Target", GH_AW_GIT_PERSISTED_CREDENTIAL_REPOS: "owner/target owner/other" };
+    const scopedEnv = { ...env, GH_AW_GIT_REPOSITORY: "OWNER/Target", GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS: "./target\nother path" };
     const result = runScript(scopedEnv, target);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stderr).toContain("identity verified before credential configuration");
@@ -95,6 +95,27 @@ describe("configure_git_credentials.sh repository identity", () => {
     expect(git("config", header)).toBe("AUTHORIZATION: Basic fixture");
     git("remote", "set-url", "origin", "https://github.com/owner/workflow.git");
     expect(runScript(scopedEnv, target).status).toBe(1);
+  });
+
+  it("does not preserve another checkout's credential for the same repository", () => {
+    const duplicate = path.join(env.GITHUB_WORKSPACE, "duplicate");
+    git("clone", "--no-hardlinks", target, duplicate);
+    git("-C", duplicate, "remote", "set-url", "origin", "https://github.com/owner/target.git");
+    const result = runScript({ ...env, GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS: "duplicate" }, target);
+    expect(result.status, result.stderr).toBe(0);
+    expect(git("remote", "get-url", "origin")).toBe(authenticatedURL("test-token"));
+  });
+
+  it.each(["pushurl", "insteadOf", "pushInsteadOf"])("verifies effective %s even when keeping a scoped credential", mode => {
+    const header = "http.https://github.com/.extraheader";
+    git("config", header, "AUTHORIZATION: Basic fixture");
+    if (mode === "pushurl") git("config", "remote.origin.pushurl", "https://github.com/owner/unrelated.git");
+    else git("config", `url.https://github.com/owner/unrelated.git.${mode}`, "https://github.com/owner/target.git");
+    const result = runScript({ ...env, GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS: "target" }, target);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("identity verification failed");
+    expect(git("config", header)).toBe("AUTHORIZATION: Basic fixture");
+    expect(result.stdout + result.stderr).not.toContain("test-token");
   });
 
   it.each([

@@ -3,8 +3,10 @@
 package workflow
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -235,15 +237,27 @@ func TestCompileUnsignedCheckoutAppPush(t *testing.T) {
 			name, checkout, options, permissions string
 		}{
 			{"named", "repository: org/target", "    signed-commits: false\n", "write"},
+			{"workflow opt-in", "repository: org/target", "    signed-commits: false\n    allow-workflows: true\n", "write"},
+			{"wildcard", "repository: org/target", "    signed-commits: false\n    allowed-repos: [org/target]\n", "write"},
+			{"authorized pattern", "repository: org/target", "    signed-commits: false\n    allowed-repos: [org/tar*]\n", "write"},
 			{"dynamic singleton", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target]", "    signed-commits: false\n", "write"},
+			{"dynamic singleton pattern", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target]", "    signed-commits: false\n    allowed-repos: [org/tar*]\n", "write"},
 			{"dynamic multiple", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target, org/unrelated]", "    signed-commits: false\n", "read"},
 			{"dynamic variable", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [\"${{ vars.CHECKOUT_REPOS }}\"]", "    signed-commits: false\n", "read"},
+			{"dynamic wildcard", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/*]", "    signed-commits: false\n", "read"},
+			{"dynamic unrelated", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [other/*]", "    signed-commits: false\n", "read"},
 			{"submodules", "repository: org/target\n    submodules: recursive", "    signed-commits: false\n", "read"},
+			{"lfs", "repository: org/target\n    lfs: true", "    signed-commits: false\n", "read"},
 			{"signed", "repository: org/target", "    signed-commits: true\n", "read"},
 			{"explicit token", "repository: org/target", "    signed-commits: false\n    github-token: ${{ secrets.PUSH_TOKEN }}\n", "read"},
 			{"fork", "repository: org/target", "    signed-commits: false\n    head-repo: org/fork\n    head-github-token: ${{ secrets.FORK_TOKEN }}\n    allowed-repos: [org/fork]\n", "read"},
+			{"staged", "repository: org/target", "    signed-commits: false\n    staged: true\n", "read"},
 		} {
 			t.Run(handler+"/"+tc.name, func(t *testing.T) {
+				target := "org/target"
+				if tc.name == "wildcard" || strings.Contains(tc.name, "pattern") {
+					target = `"*"`
+				}
 				source := fmt.Sprintf(`---
 strict: true
 on:
@@ -273,25 +287,31 @@ checkout:
     owner: org
     repositories: [target]
   %s:
-    target-repo: org/target
+    target-repo: %s
 %s---
 Test checkout credentials.
-`, tc.checkout, readApp, checkoutApp, checkoutApp, handler, tc.options)
+`, tc.checkout, readApp, checkoutApp, checkoutApp, handler, target, tc.options)
 				workflowPath := filepath.Join(t.TempDir(), "checkout.md")
 				require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o644))
 				var diagnostics strings.Builder
 				require.NoError(t, NewCompiler(WithDiagnosticSink(&diagnostics)).CompileWorkflow(workflowPath))
-				if tc.name == "dynamic multiple" || tc.name == "dynamic variable" {
+				if tc.name == "dynamic multiple" || tc.name == "dynamic variable" || tc.name == "dynamic wildcard" {
 					require.Contains(t, diagnostics.String(), "No contents: write grant was added to the runtime checkout token")
+				} else {
+					require.NotContains(t, diagnostics.String(), "No contents: write grant was added to the runtime checkout token")
 				}
-				if tc.name == "submodules" {
+				if tc.name == "submodules" || tc.name == "lfs" {
 					require.Contains(t, diagnostics.String(), "shares its credential with submodules or LFS")
+				} else {
+					require.NotContains(t, diagnostics.String(), "shares its credential with submodules or LFS")
 				}
 				lock, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
 				require.NoError(t, err)
 				type step struct {
 					Name string
 					ID   string
+					If   string
+					Run  string
 					With map[string]string
 					Env  map[string]string
 				}
@@ -310,9 +330,17 @@ Test checkout credentials.
 					return step{}
 				}
 				for _, job := range []string{"agent", "detection", "safe_outputs"} {
+					if tc.name == "staged" && job == "safe_outputs" {
+						for _, s := range workflow.Jobs[job].Steps {
+							require.NotEqual(t, "checkout-safe-output-app-token-1", s.ID)
+						}
+						return
+					}
 					require.Equal(t, "read", find(job, "checkout-app-token-1").With["permission-contents"])
 				}
-				grant := find("safe_outputs", "checkout-safe-output-app-token-1").With
+
+				mint := find("safe_outputs", "checkout-safe-output-app-token-1")
+				grant := mint.With
 				require.Equal(t, tc.permissions, grant["permission-contents"])
 				require.Equal(t, "read", find("safe_outputs", "checkout-safe-output-app-token-2").With["permission-contents"])
 				process := find("safe_outputs", "process_safe_outputs")
@@ -327,7 +355,18 @@ Test checkout credentials.
 					require.Equal(t, "target", grant["repositories"])
 					require.NotContains(t, grant, "permission-issues")
 					require.NotContains(t, grant, "permission-members")
+					if tc.name == "workflow opt-in" {
+						require.Equal(t, "write", grant["permission-workflows"])
+					} else {
+						require.NotContains(t, grant, "permission-workflows")
+					}
 					require.NotContains(t, process.Env["GITHUB_TOKEN"], "checkout-safe-output-app-token-1")
+					require.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", process.Env["GITHUB_TOKEN"])
+					require.Contains(t, mint.If, strings.ReplaceAll(handler, "-", "_"))
+					cleanup := find("safe_outputs", "Clean unsigned push checkout credentials")
+					require.Equal(t, "always()", cleanup.If)
+					require.Contains(t, cleanup.Run, `clean_git_credentials.sh" "$config"`)
+					require.Greater(t, strings.Index(string(lock), cleanup.Name), strings.Index(string(lock), "name: Process Safe Outputs"))
 				}
 				if strings.Contains(tc.checkout, "multi: true") {
 					runtime := find("safe_outputs", "Checkout runtime repositories (1)")
@@ -338,10 +377,169 @@ Test checkout credentials.
 					require.Equal(t, scoped, checkoutStep.With["token"])
 					require.Equal(t, "true", checkoutStep.With["persist-credentials"])
 					configure := find("safe_outputs", "Configure Git credentials")
-					require.Equal(t, "org/target", configure.Env["GH_AW_GIT_PERSISTED_CREDENTIAL_REPOS"])
+					require.Equal(t, "target", configure.Env["GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS"])
 					require.NotContains(t, configure.Env["GIT_TOKEN"], scoped)
 				}
 			})
 		}
 	}
+}
+
+func TestCompileUnsignedCheckoutSelectionAndFallback(t *testing.T) {
+	for _, target := range []string{"org/target", `"*"`} {
+		for _, global := range []string{
+			"  github-token: ${{ secrets.GLOBAL_TOKEN }}\n",
+			"  github-app:\n    client-id: ${{ vars.GLOBAL_APP_ID }}\n    private-key: ${{ secrets.GLOBAL_APP_KEY }}\n",
+		} {
+			t.Run(target+"/"+global, func(t *testing.T) {
+				lock := compileWorkflowAndReadLock(t, fmt.Sprintf(`---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+checkout:
+  - ref: main
+  - repository: org/target
+    path: selected
+    safe-outputs-github-app:
+      client-id: ${{ vars.CHECKOUT_APP_ID }}
+      private-key: ${{ secrets.CHECKOUT_APP_KEY }}
+      ignore-if-missing: true
+  - repository: org/target
+    path: duplicate
+    safe-outputs-github-app:
+      client-id: ${{ vars.CHECKOUT_APP_ID }}
+      private-key: ${{ secrets.CHECKOUT_APP_KEY }}
+  - repository: org/unrelated
+    path: unrelated
+    safe-outputs-github-app:
+      client-id: ${{ vars.CHECKOUT_APP_ID }}
+      private-key: ${{ secrets.CHECKOUT_APP_KEY }}
+safe-outputs:
+%s  create-pull-request:
+    target-repo: %s
+    allowed-repos: [org/tar*, org/runtime]
+    signed-commits: false
+  push-to-pull-request-branch:
+    target-repo: org/runtime
+    signed-commits: true
+---
+Test scoped credentials.
+`, global, target))
+				jobs := lockJobs(t, lock)
+				env := stepEnv(t, jobs["safe_outputs"], "process_safe_outputs")
+				require.NotContains(t, env["GITHUB_TOKEN"], "checkout-safe-output-app-token")
+				if strings.Contains(global, "github-token") {
+					require.Equal(t, "${{ secrets.GLOBAL_TOKEN }}", env["GITHUB_TOKEN"])
+				} else {
+					require.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", env["GITHUB_TOKEN"])
+				}
+				var config map[string]struct {
+					Mapping map[string]string `json:"checkout_mapping"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(env["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"].(string)), &config))
+				require.Equal(t, "selected", config["create_pull_request"].Mapping["org/target"])
+				require.NotContains(t, config["push_to_pull_request_branch"].Mapping, "org/runtime")
+				var seenCleanup, seenHandler bool
+				var configureStep, cleanupStep map[string]any
+				for _, value := range jobs["safe_outputs"]["steps"].([]any) {
+					s := value.(map[string]any)
+					switch s["id"] {
+					case "checkout-safe-output-app-token-1":
+						with := s["with"].(map[string]any)
+						require.Equal(t, "write", with["permission-contents"])
+						require.Equal(t, "target", with["repositories"])
+						require.Equal(t, false, with["skip-token-revoke"])
+						condition := s["if"].(string)
+						require.Contains(t, condition, "create_pull_request")
+						require.Contains(t, condition, "env.")
+						require.Contains(t, condition, "!= ''")
+					case "checkout-safe-output-app-token-2", "checkout-safe-output-app-token-3":
+						require.Equal(t, "read", s["with"].(map[string]any)["permission-contents"])
+					case "process_safe_outputs":
+						seenHandler = true
+					}
+					switch s["name"] {
+					case "Configure Git credentials":
+						configureStep = s
+						require.Equal(t, "selected", s["env"].(map[string]any)["GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS"])
+						require.Contains(t, s["run"], `cd -- "selected"`)
+						require.Contains(t, s["run"], `cd -- "duplicate"`)
+					case "Clean unsigned push checkout credentials":
+						cleanupStep = s
+						require.True(t, seenHandler)
+						require.Equal(t, "always()", s["if"])
+						require.Equal(t, "selected", s["env"].(map[string]any)["GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS"])
+						seenCleanup = true
+					}
+				}
+				require.True(t, seenCleanup)
+				verifyUnsignedCheckoutCredentialLifecycle(t, configureStep, cleanupStep)
+			})
+		}
+	}
+}
+
+func verifyUnsignedCheckoutCredentialLifecycle(t *testing.T, configure, cleanup map[string]any) {
+	t.Helper()
+	workspace := t.TempDir()
+	temp := t.TempDir()
+	home := t.TempDir()
+	scripts := filepath.Join(temp, "gh-aw", "actions")
+	require.NoError(t, os.MkdirAll(scripts, 0o755))
+	for _, name := range []string{"configure_git_credentials.sh", "clean_git_credentials.sh"} {
+		content, err := os.ReadFile(filepath.Join("..", "..", "actions", "setup", "sh", name))
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(scripts, name), content, 0o644))
+	}
+	git := func(directory string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = directory
+		cmd.Env = append(os.Environ(), "HOME="+home, "GIT_CONFIG_NOSYSTEM=1")
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		return strings.TrimSpace(string(output))
+	}
+	const header = "http.https://github.com/.extraheader"
+	for _, entry := range []struct{ directory, repo, credential string }{
+		{".", "org/host", "read"},
+		{"selected", "org/target", "write"},
+		{"duplicate", "org/target", "read"},
+		{"unrelated", "org/unrelated", "read"},
+	} {
+		directory := filepath.Join(workspace, entry.directory)
+		require.NoError(t, os.MkdirAll(directory, 0o755))
+		git(directory, "init")
+		git(directory, "remote", "add", "origin", "https://github.com/"+entry.repo+".git")
+		git(directory, "config", header, "AUTHORIZATION: Basic "+entry.credential)
+	}
+	run := func(step map[string]any) {
+		t.Helper()
+		cmd := exec.Command("bash", "-e", "-c", step["run"].(string))
+		cmd.Dir = workspace
+		cmd.Env = append(os.Environ(), "HOME="+home, "GIT_CONFIG_NOSYSTEM=1", "GITHUB_WORKSPACE="+workspace, "RUNNER_TEMP="+temp, "GITHUB_TOKEN=")
+		for key, value := range step["env"].(map[string]any) {
+			switch key {
+			case "GH_AW_GIT_REPOSITORY":
+				value = "org/host"
+			case "GITHUB_SERVER_URL":
+				value = "https://github.com"
+			case "GIT_TOKEN":
+				value = "shared-fixture"
+			}
+			cmd.Env = append(cmd.Env, key+"="+value.(string))
+		}
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		require.NotContains(t, string(output), "shared-fixture")
+	}
+	run(configure)
+	selected := filepath.Join(workspace, "selected")
+	require.Equal(t, "AUTHORIZATION: Basic write", git(selected, "config", "--get", header))
+	require.Equal(t, "https://github.com/org/target.git", git(selected, "remote", "get-url", "origin"))
+	require.Contains(t, git(filepath.Join(workspace, "duplicate"), "remote", "get-url", "origin"), "shared-fixture")
+	run(cleanup)
+	require.NotContains(t, git(selected, "config", "--list"), "AUTHORIZATION")
+	require.Equal(t, "AUTHORIZATION: Basic read", git(filepath.Join(workspace, "duplicate"), "config", "--get", header))
 }

@@ -99,6 +99,9 @@ func (cm *CheckoutManager) GenerateSafeOutputCheckoutAppTokenSteps(c *Compiler, 
 			app.Repositories = []string{name}
 			app.Permissions = nil
 			tokenPermissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionWrite})
+			if cm.unsignedPushWorkflows[checkoutIndex] {
+				tokenPermissions.Set(PermissionWorkflows, PermissionWrite)
+			}
 		}
 		steps = append(steps, collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
@@ -339,13 +342,8 @@ func pruneNestedSparseCheckoutPaths(paths []string) []string {
 
 func (cm *CheckoutManager) generateConfigureGitCredentialsStepsForRoot(gitRemoteToken string, condition ConditionNode, rootRepo string) []string {
 	conditionStr := RenderCondition(condition)
-	var persistedRepos []string
-	for index, entry := range cm.ordered {
-		if repo := cm.unsignedPushRepositories[index]; repo != "" && !entry.key.multi {
-			persistedRepos = append(persistedRepos, repo)
-		}
-	}
-	persistedRepoEnv := formatYAMLEnv("          ", "GH_AW_GIT_PERSISTED_CREDENTIAL_REPOS", strings.Join(persistedRepos, " "))
+	persistedPaths := cm.unsignedPushCheckoutPaths()
+	persistedPathEnv := formatYAMLEnv("          ", "GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS", strings.Join(persistedPaths, "\n"))
 	subRepos := cm.credentialSubrepositories()
 	rootCandidates := cm.runtimeRootCandidates()
 	if len(subRepos) == 0 && len(rootCandidates) == 0 {
@@ -357,8 +355,8 @@ func (cm *CheckoutManager) generateConfigureGitCredentialsStepsForRoot(gitRemote
 			"          GITHUB_SERVER_URL: ${{ github.server_url }}\n",
 			fmt.Sprintf("          GIT_TOKEN: %s\n", gitRemoteToken),
 		}
-		if len(persistedRepos) > 0 {
-			steps = append(steps, persistedRepoEnv)
+		if len(persistedPaths) > 0 {
+			steps = append(steps, persistedPathEnv)
 		}
 		return append(steps, "        run: bash \"${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh\"\n")
 	}
@@ -367,8 +365,8 @@ func (cm *CheckoutManager) generateConfigureGitCredentialsStepsForRoot(gitRemote
 		fmt.Sprintf("        if: %s\n", conditionStr),
 	}
 	steps = append(steps, credentialEnvironmentLines(rootRepo, gitRemoteToken, subRepos)...)
-	if len(persistedRepos) > 0 {
-		steps = append(steps, persistedRepoEnv)
+	if len(persistedPaths) > 0 {
+		steps = append(steps, persistedPathEnv)
 	}
 	steps = append(steps, runtimeRootEnvironmentLines(rootCandidates)...)
 	steps = append(steps, runtimeRootCredentialCommandLines(subRepos, rootCandidates)...)

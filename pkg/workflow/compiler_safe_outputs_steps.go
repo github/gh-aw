@@ -37,7 +37,7 @@ func (c *Compiler) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) {
 	if checkoutMgr.usesScopedPushToken(prCheckoutToken) {
 		// The checkouts already retain their own credentials. Do not copy the
 		// destination's write token into the rest of the workspace.
-		prCheckoutToken = "''"
+		prCheckoutToken, _ = resolvePRCheckoutToken(data.SafeOutputs, nil)
 	}
 	condition := buildPRCheckoutCondition(data.SafeOutputs)
 	c.appendSharedPRCheckoutLayout(job, data, checkoutMgr, condition)
@@ -114,7 +114,7 @@ func (c *Compiler) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, ch
 		job.Steps = append(job.Steps, injectStepCondition(checkoutMgr.generateCheckoutAppTokenStepsForJob(c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs"), condition)...)
 	}
 	if checkoutMgr.HasSafeOutputAppAuth() {
-		job.Steps = append(job.Steps, checkoutMgr.GenerateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data))...)
+		job.Steps = append(job.Steps, injectStepCondition(checkoutMgr.GenerateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data)), condition)...)
 	}
 
 	// Default workspace checkout (identical to the agent job). Skipped when
@@ -721,7 +721,7 @@ func (c *Compiler) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *Work
 		// A checkout-scoped write credential is already persisted in that checkout.
 		// Do not make it the default credential for runtime clones or other handlers.
 		if checkoutMgr.usesScopedPushToken(gitToken) {
-			return
+			gitToken, isCustom = resolvePRCheckoutToken(data.SafeOutputs, nil)
 		}
 		// Only override GITHUB_TOKEN when a custom token (app or PAT) is explicitly configured.
 		// When no custom token is set, the default repo-scoped GITHUB_TOKEN from GitHub Actions

@@ -92,11 +92,17 @@ Each entry MAY define: `repository` (or `repo`), `multi`, `allowed-repos`, `max-
 For unsigned `create-pull-request` and `push_to_pull_request_branch` operations
 (`signed-commits: false`), the compiler MUST apply the checkout-scoped
 safe-output App optimization only when the checkout can be statically tied to
-exactly one destination repository. A named checkout repository qualifies. A
+exactly one destination repository and a known checkout path. A named checkout
+repository matching an authorized literal or wildcard pattern qualifies. A
 multi checkout qualifies only when `allowed-repos` is a literal list containing
 exactly one destination repository. Runtime-resolved, expression-dependent, or
 multiple-repository scopes MUST NOT be elevated; the compiler MUST warn and
 leave the existing permission request unchanged.
+Disjoint checkout allowlists MUST NOT trigger an unsigned-push scope warning.
+If a destination has multiple eligible checkout paths, the compiler MUST select
+one path and bind its token grant, handler checkout mapping, and credential
+preservation to that same path. Other paths for that repository MUST NOT inherit
+the grant or preservation exemption.
 
 The optimization MUST NOT apply when the checkout enables submodules or LFS.
 In those cases, the compiler MUST leave the existing permission request
@@ -285,10 +291,21 @@ credentials match push/fetch token usage.
 
 For unsigned `create-pull-request` and `push_to_pull_request_branch` operations,
 when §3.1's static-single-destination conditions are satisfied, the compiler
-MUST request only `contents: write` for that destination repository. The minted
+MUST request `contents: write` for that destination repository, and no other
+permission unless the matching unsigned handler explicitly enables
+`allow-workflows: true`, which additionally requires `workflows: write`. The minted
 `safe-outputs-github-app` token MUST be retained in that checkout so local
 credentials match the subsequent push or fetch operation, but MUST NOT be
 installed as a workspace-wide credential or as the default handler credential.
+An independently configured global App or PAT fallback MUST remain available
+for runtime preparation of other allowed repositories, including mixed
+signed/unsigned jobs. Missing entries in the checkout mapping MUST NOT disable
+this fallback.
+
+Checkout App minting MUST use the PR checkout condition, combined with any
+optional-App credential guard. A run with no PR output MUST NOT mint the
+elevated checkout token. Optional-App fallback and end-of-job token revocation
+MUST remain enabled.
 
 The compiler MUST NOT apply this narrowed permission request to signed pushes,
 explicit handler `github-token` configurations, fork head-repository/token
@@ -306,6 +323,11 @@ warning when the optimization is not applied for those scope reasons.
   single-destination optimization in §4.3 applies, credential retention MUST
   remain scoped to the destination checkout and MUST NOT establish a
   workspace-wide or default-handler credential.
+- Scoped destination credentials MUST be removed immediately after handler
+  processing, including when processing fails. Cleanup MUST target only the
+  selected checkout paths and MUST NOT remove unrelated checkout credentials.
+- Credential retention MUST still verify both effective fetch and push remote
+  identities, including URL rewrites and explicit push URLs.
 - Agent guidance MUST state that authenticated `git fetch/pull/push` is unavailable after checkout unless refs were already fetched.
 
 ### 4.5 Credential-less Safe-outputs MCP Context

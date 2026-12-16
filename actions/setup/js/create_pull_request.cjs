@@ -1121,21 +1121,9 @@ async function main(config = {}) {
         const absolutePath = require("path").resolve(process.env.GITHUB_WORKSPACE || process.cwd(), mappedPath);
         repoCwd = absolutePath;
         core.info(`Using checkout mapping: ${itemRepo} -> ${mappedPath}`);
-      } else {
-        // Repo not in mapping; try scanning workspace
-        const checkoutResult = findRepoCheckout(itemRepo, process.env.GITHUB_WORKSPACE, { allowedRepos: [...allowedRepos] });
-        if (checkoutResult.success) {
-          repoCwd = checkoutResult.path;
-          core.info(`Found checkout for ${itemRepo} via workspace scan at: ${repoCwd}`);
-        } else {
-          core.warning(`Repository ${itemRepo} not found in checkout mapping or workspace`);
-          return {
-            success: false,
-            error: checkoutResult.error,
-          };
-        }
       }
-    } else if (isTargetingDifferentRepo && !checkoutMapping) {
+    }
+    if (isTargetingDifferentRepo && !repoCwd) {
       // Legacy path: use findRepoCheckout first, fall back to dynamic checkout manager
       const checkoutResult = findRepoCheckout(itemRepo, process.env.GITHUB_WORKSPACE, { allowedRepos: [...allowedRepos] });
       if (checkoutResult.success) {

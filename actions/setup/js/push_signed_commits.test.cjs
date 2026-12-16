@@ -373,8 +373,14 @@ describe("push_signed_commits integration tests", () => {
     const head = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
 
     const auth = app => `Basic ${Buffer.from(`x-access-token:${app}`).toString("base64")}`;
+    const requestPaths = [];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url || "/", "http://localhost");
+      requestPaths.push(url.pathname);
+      if (!url.pathname.startsWith("/org/target.git/")) {
+        res.writeHead(404).end();
+        return;
+      }
       const isPush = url.searchParams.get("service") === "git-receive-pack" || url.pathname.endsWith("/git-receive-pack");
       if (req.headers.authorization !== auth("checkout-write-app") && (isPush || req.headers.authorization !== auth("checkout-read-app"))) {
         res.writeHead(403).end();
@@ -412,7 +418,7 @@ describe("push_signed_commits integration tests", () => {
       global.exec = {
         async getExecOutput(command, args, opts) {
           try {
-            return { ...(await git(command, args, { cwd: workDir, env: opts.env })), exitCode: 0 };
+            return { ...(await git(command, args, { cwd: opts.cwd || workDir, env: opts.env })), exitCode: 0 };
           } catch (error) {
             if (!opts.ignoreReturnCode) throw error;
             return { ...error, exitCode: error.code };
@@ -420,21 +426,31 @@ describe("push_signed_commits integration tests", () => {
         },
       };
       const githubClient = makeMockGithubClient();
-      const push = () =>
+      const push = (cwd = workDir) =>
         pushSignedCommits({
           githubClient,
           owner: "org",
           repo: "target",
           branch,
           baseRef: "origin/main",
-          cwd: workDir,
+          cwd,
           signedCommits: false,
           ...(operation === "create" ? { requireAbsentBranch: true } : { requireExistingBranch: true }),
         });
       execGit(["config", header, `AUTHORIZATION: ${auth("checkout-read-app")}`], { cwd: workDir });
       await expect(push()).rejects.toThrow("403");
+      const duplicate = path.join(workDir, "duplicate");
+      execGit(["clone", "--no-hardlinks", workDir, duplicate]);
+      execGit(["remote", "set-url", "origin", `${url}/org/target.git`], { cwd: duplicate });
+      execGit(["config", header, `AUTHORIZATION: ${auth("checkout-read-app")}`], { cwd: duplicate });
       execGit(["config", header, `AUTHORIZATION: ${auth("checkout-write-app")}`], { cwd: workDir });
+      await expect(push(duplicate)).rejects.toThrow("403");
+      execGit(["remote", "set-url", "origin", `${url}/org/unrelated.git`], { cwd: workDir });
+      await expect(push()).rejects.toThrow();
+      execGit(["remote", "set-url", "origin", `${url}/org/target.git`], { cwd: workDir });
       await expect(push()).resolves.toBe(head);
+      expect(requestPaths).toContain("/org/unrelated.git/info/refs");
+      expect(requestPaths.filter(p => p.endsWith("/git-receive-pack"))).toEqual(["/org/target.git/git-receive-pack"]);
       expect(githubClient.graphql).not.toHaveBeenCalled();
       expect(execGit(["rev-list", "--parents", "-1", branch], { cwd: bareDir }).stdout.trim().split(" ")).toHaveLength(3);
     } finally {
