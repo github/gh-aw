@@ -355,7 +355,7 @@ function parseReportMarkdown(
         nodes.push(fromSource({ type: "hard_break" }));
       } else if ((match = /^\n/.exec(source))) {
         nodes.push(fromSource({ type: "soft_break" }));
-      } else if ((match = /^\\([\\`*_[\]{}()#+.!|<>~-])/.exec(source))) {
+      } else if ((match = /^\\([\\`*_[\]{}()#+.!|<>~-]|&nbsp;)/.exec(source))) {
         text(match[1]);
       } else if ((match = /^(close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s+((?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)?)(\\?)#([1-9]\d*)\b/i.exec(source)) && !/\w/.test(original[original.length - source.length - 1] || "")) {
         const verb = match[1].toLowerCase();
@@ -438,6 +438,10 @@ function parseReportMarkdown(
       } else if ((match = /^<(em|i|strong|b|s|del)>([\s\S]*?)<\/\1>/.exec(source))) {
         const type = ["em", "i"].includes(match[1]) ? "emphasis" : ["strong", "b"].includes(match[1]) ? "strong" : "strike";
         nodes.push(fromSource({ type, children: inline(match[2], inlineDepth + 1, inLink) }));
+      } else if ((match = /^<br[ \t]*\/?>/i.exec(source))) {
+        nodes.push(fromSource({ type: "line_break" }));
+      } else if ((match = /^&nbsp;/.exec(source))) {
+        nodes.push(fromSource({ type: "nonbreaking_space" }));
       } else if (tag) {
         const image = tag.name === "img" ? htmlImage(tag.raw, substitute) : undefined;
         if (image) nodes.push(fromSource(image));

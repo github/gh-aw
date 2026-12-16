@@ -937,6 +937,22 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     expect(capturedBody).toContain("Replacement content");
   });
 
+  it("preserves stacked values on one physical table row in a replacement body", async () => {
+    const issue = { number: 100, title: "Test", body: "Old body to replace", html_url: "https://github.com/testowner/testrepo/issues/100" };
+    mockGithub.rest.issues.get.mockResolvedValue({ data: issue });
+    mockGithub.rest.issues.update.mockImplementation(async ({ body }) => ({ data: { ...issue, body } }));
+
+    const table = "| Flag | Last evaluated |\n| --- | --- |\n| `flag-a` | prod:&nbsp;never<br>stg:&nbsp;2&nbsp;days&nbsp;ago |";
+    const { main } = await import("./update_issue.cjs");
+    const handler = await main({ target: "*" });
+    const result = await handler({ issue_number: 100, operation: "replace", body: table }, {});
+
+    expect(result.success).toBe(true);
+    expect(mockGithub.rest.issues.update).toHaveBeenCalledTimes(1);
+    const published = mockGithub.rest.issues.update.mock.calls[0][0].body;
+    expect(published.split("\n\n", 1)[0]).toBe(table);
+  });
+
   it("should apply 'prepend' operation: new content placed before existing body", async () => {
     let capturedBody;
 

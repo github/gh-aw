@@ -166,6 +166,20 @@ describe("typed report image presentation", () => {
 });
 
 describe("report HTML import boundary", () => {
+  it.each(["<br>", "<br/>", "<BR />"])("imports %s and nonbreaking spaces as explicit formatting", markup => {
+    const input = parse(`prod:&nbsp;never${markup}stg:&nbsp;ready`);
+    expect(input.children[0].children.map(node => node.type)).toEqual(["text", "nonbreaking_space", "text", "line_break", "text", "nonbreaking_space", "text"]);
+    expect(renderReport(input).body).toBe("prod:&nbsp;never<br>stg:&nbsp;ready\n");
+  });
+
+  it("keeps line breaks and entities literal in code and escapes unsupported markup", () => {
+    const literal = "`<br>&nbsp;`\n\n```html\n<br>&nbsp;\n```";
+    expect(renderReport(parse(literal)).body).toBe(`${literal}\n`);
+    expect(renderReport(parse('<br class="example"> <span>text</span> <script>code</script> &mdash; \\<br> \\&nbsp;')).body).toBe(
+      '&lt;br class="example"&gt; &lt;span&gt;text&lt;/span&gt; &lt;script&gt;code&lt;/script&gt; &amp;mdash; &lt;br&gt; &amp;nbsp;\n'
+    );
+  });
+
   it.each(["<details open><summary>Open</summary>", "<details open>\n<summary>Open</summary>"])("preserves expanded details blocks: %s", opening => {
     const source = `${opening}\n\nbody\n\n</details>`;
     const input = parse(source);

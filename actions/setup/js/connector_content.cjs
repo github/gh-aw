@@ -64,7 +64,10 @@ function plainNode(node) {
       return node.value;
     case "soft_break":
     case "hard_break":
+    case "line_break":
       return "\n";
+    case "nonbreaking_space":
+      return "\u00a0";
     case "paragraph":
     case "heading":
     case "strong":

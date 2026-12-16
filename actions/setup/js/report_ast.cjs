@@ -14,7 +14,7 @@ const { TEMPORARY_ID_PATTERN } = require("./temporary_id.cjs");
  * @typedef {ReportProvenance & {type: "xml_marker", name: string, value?: string, fields?: ReportMarkerField[], compact?: boolean}} ReportXMLMarker
  * @typedef {ReportProvenance & {type: "json_marker", name: string, data: ReportData}} ReportJSONMarker
  * @typedef {ReportProvenance & {type: "closing_reference", action: "closes" | "fixes" | "resolves", target: {number: string | number, repository?: string}, enabled: boolean}} ReportClosingReference
- * @typedef {ReportProvenance & ({type: "text" | "code", value: string} | {type: "soft_break" | "hard_break"} | ReportImage | {type: "mention", login: string} | {type: "issue_reference", number: string} | ReportClosingReference | {type: "strong" | "emphasis" | "strike" | "subscript", children: ReportInline[]} | {type: "link", url: string, children: ReportInline[]})} ReportInline
+ * @typedef {ReportProvenance & ({type: "text" | "code", value: string} | {type: "soft_break" | "hard_break" | "line_break" | "nonbreaking_space"} | ReportImage | {type: "mention", login: string} | {type: "issue_reference", number: string} | ReportClosingReference | {type: "strong" | "emphasis" | "strike" | "subscript", children: ReportInline[]} | {type: "link", url: string, children: ReportInline[]})} ReportInline
  * @typedef {ReportProvenance & ({type: "paragraph", children: ReportInline[]} |
  *   {type: "heading", level: number, children: ReportInline[]} |
  *   {type: "code_block", value: string, language: string, fenceLength?: number} |
@@ -71,7 +71,8 @@ function collectInlineText(nodes, redactEach) {
   return nodes
     .map(node => {
       if (node.type === "text" || node.type === "code") return redactEach ? normalizeReportText(node.value) : node.value;
-      if (node.type === "soft_break" || node.type === "hard_break") return "\n";
+      if (node.type === "soft_break" || node.type === "hard_break" || node.type === "line_break") return "\n";
+      if (node.type === "nonbreaking_space") return "\u00a0";
       if ("children" in node) return collectInlineText(node.children, redactEach);
       return "";
     })
@@ -119,7 +120,7 @@ function replaceInlineRange(nodes, start, end, replacement) {
         if (suffix) result.push({ ...node, value: suffix });
         continue;
       }
-      if (node.type === "soft_break" || node.type === "hard_break") {
+      if (node.type === "soft_break" || node.type === "hard_break" || node.type === "line_break" || node.type === "nonbreaking_space") {
         const nodeStart = offset;
         offset++;
         if (nodeStart >= start && nodeStart < end) {
@@ -299,6 +300,8 @@ function normalizeInlines(nodes, depth, inLink = false, deferRedaction = false) 
     switch (node.type) {
       case "soft_break":
       case "hard_break":
+      case "line_break":
+      case "nonbreaking_space":
         result.push({ type: node.type });
         break;
       case "image":
@@ -603,6 +606,10 @@ function renderInlines(nodes, html = false) {
         return html ? " " : "\n";
       case "hard_break":
         return html ? " " : "  \n";
+      case "line_break":
+        return "<br>";
+      case "nonbreaking_space":
+        return "&nbsp;";
       case "image": {
         if (html || node.width !== undefined || node.height !== undefined || node.align !== undefined) {
           const attributes = [
@@ -643,8 +650,8 @@ function renderInlines(nodes, html = false) {
     rendered += fragment;
   }
   // Standalone generated HTML can turn following Markdown code into raw HTML.
-  // An encoded space keeps images and subscript delimiters in inline context.
-  return rendered.includes("\n") ? rendered.replace(/^([ \t]*)(<(?:img [^<>]*|\/?sub)>[ \t]*)$/gm, "$1&#32;$2") : rendered;
+  // An encoded space keeps standalone inline HTML in inline context.
+  return rendered.includes("\n") ? rendered.replace(/^([ \t]*)(<(?:img [^<>]*|\/?sub|br)>[ \t]*)$/gm, "$1&#32;$2") : rendered;
 }
 
 /** @param {string} value */
