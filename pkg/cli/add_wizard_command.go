@@ -28,9 +28,9 @@ Use 'add' for non-interactive workflow addition.
 
 Workflow specifications:
   - Two parts: "owner/repo[@version]" (loads repository-root aw.yml package)
-  - Three+ parts without .md: "owner/repo/folder[@version]" (loads nested aw.yml package when present)
-  - Three parts: "owner/repo/workflow-name[@version]" (implicitly looks in workflows/ directory)
-  - Four+ parts: "owner/repo/workflows/workflow-name.md[@version]" (requires explicit .md extension)
+  - Three+ parts without .md: "owner/repo/folder[@version]" (first looks for a nested aw.yml package)
+  - If no package is found, three parts: "owner/repo/workflow-name[@version]" (looks in workflows/)
+  - If no package is found, four+ parts require .md for a workflow file: "owner/repo/workflows/workflow-name.md[@version]"
   - GitHub URL: "https://github.com/owner/repo/blob/branch/path/to/workflow.md"
   - Arbitrary URL: "https://example.com/workflow.md" (fetches and dispatches on Content-Type)
     - text/markdown → treated as a gh-aw workflow markdown file
@@ -55,7 +55,7 @@ Note: To create a new workflow from scratch, use the 'new' command instead.`,
   ` + string(constants.CLIExtensionPrefix) + ` add-wizard githubnext/agentics/ci-doctor --create-pull-request --auto-merge  # Use pull request delivery with auto-merge
   ` + string(constants.CLIExtensionPrefix) + ` add-wizard githubnext/agentics/ci-doctor --append "custom footer"            # Append custom content
   ` + string(constants.CLIExtensionPrefix) + ` add-wizard githubnext/agentics/ci-doctor --no-security-scanner             # Skip security scan
-  ` + string(constants.CLIExtensionPrefix) + ` add-wizard githubnext/agentics/ci-doctor --no-config # Skip GitHub App permission/event inference from package workflows`,
+  ` + string(constants.CLIExtensionPrefix) + ` add-wizard githubnext/agentics/ci-doctor --no-config                     # Skip GitHub App permission/event inference from package workflows`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) < 1 {
 				return errors.New("missing workflow specification\n\nRun 'gh aw add-wizard --help' for usage information")

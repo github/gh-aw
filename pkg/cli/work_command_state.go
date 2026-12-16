@@ -271,7 +271,7 @@ func workStateCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "state", Short: "Show a bounded metadata-only ASCII Work/Claim forest", Args: cobra.NoArgs}
 	cmd.Flags().String("graph", "", "Exact graph namespace")
 	cmd.Flags().String("pool", "", "Exact scheduling pool")
-	cmd.Flags().String("state", "", "Work state: available, claimed, completed, cancelled")
+	cmd.Flags().String("state", "", "Work state (available|claimed|completed|cancelled)")
 	cmd.Flags().String("search", "", "Case-insensitive metadata/ID substring")
 	cmd.Flags().Int("offset", 0, "Matching row offset")
 	cmd.Flags().Int("limit", 80, "Maximum rows on this page (1..256; 64 KiB cap)")

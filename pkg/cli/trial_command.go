@@ -114,7 +114,7 @@ Trial results are saved both locally (in the trials/ directory) and in the host 
 	_ = cmd.Flags().MarkDeprecated("force-delete-host-repo-before", "use --delete-host-repo-before instead")
 	cmd.Flags().BoolP("yes", "y", false, "Auto-accept trial confirmations (required in CI)")
 	cmd.Flags().Bool("dry-run", false, "Preview trial execution without creating repos or running workflows")
-	addMinuteTimeoutFlag(cmd, 30, "Execution timeout in minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)")
+	addMinuteTimeoutFlag(cmd, 30, "Execution deadline (0 disables the deadline; default 30 minutes)")
 	cmd.Flags().String("trigger-context", "", "Trigger context URL (e.g., GitHub issue URL) for issue-triggered workflows")
 	cmd.Flags().Int("repeat", 0, "Number of additional times to run after the initial execution (e.g., --repeat 3 runs 4 times total)")
 	cmd.Flags().Bool("auto-merge-prs", false, "Enable auto-merge on pull requests created by the trial workflow (not a command-created pull request)")

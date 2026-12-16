@@ -79,7 +79,7 @@ an HTTP server with SSE (Server-Sent Events) transport instead.`,
 	cmd.Flags().IntVarP(&port, "port", "p", 0, "Port to run HTTP server on (uses stdio if not specified)")
 	cmd.Flags().StringVar(&cmdPath, "cmd", "", "Path to gh aw command to use (defaults to 'gh aw')")
 	cmd.Flags().BoolVar(&validateActor, "validate-actor", false, "Enforce actor validation for logs, audit, audit-diff, and enabled workflow-writing tools")
-	cmd.Flags().BoolVar(&allowWriteTools, "allow-write-tools", false, "Allow add/update/fix/compile to modify workflows (trusted clients and sources only)")
+	cmd.Flags().BoolVar(&allowWriteTools, "allow-write-tools", false, "Allow add/update/fix and emitted, dry-run, or scanner-enabled compile (trusted clients and sources only)")
 
 	return cmd
 }

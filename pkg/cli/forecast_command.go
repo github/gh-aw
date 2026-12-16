@@ -71,7 +71,7 @@ Backtesting (--eval):
 ` + WorkflowIDExplanation,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` forecast                        # Forecast all workflows (monthly)
   ` + string(constants.CLIExtensionPrefix) + ` forecast ci-doctor              # Forecast a specific workflow
-  ` + string(constants.CLIExtensionPrefix) + ` forecast ci-doctor daily-news    # Compare two workflows
+  ` + string(constants.CLIExtensionPrefix) + ` forecast ci-doctor daily-news   # Compare two workflows
   ` + string(constants.CLIExtensionPrefix) + ` forecast --period week           # Weekly projections
   ` + string(constants.CLIExtensionPrefix) + ` forecast --days 7               # Use 7-day history window
   ` + string(constants.CLIExtensionPrefix) + ` forecast --sample 50            # Sample up to 50 runs per workflow
@@ -115,7 +115,7 @@ Backtesting (--eval):
 	cmd.Flags().String("period", "month", "Aggregation period for projections: week or month")
 	cmd.Flags().Int("sample", 100, "Maximum number of completed runs to sample per workflow")
 	cmd.Flags().Bool("eval", false, "Evaluate forecast quality against past data (backtesting mode)")
-	addMinuteTimeoutFlag(cmd, 0, "Gracefully stop forecast computation after this many minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)")
+	addMinuteTimeoutFlag(cmd, 0, "Gracefully stop forecast computation after this deadline (0 disables the deadline)")
 	cmd.Flags().Int("concurrency", 0, "Maximum number of concurrent usage-artifact downloads (0 = use default)")
 	addRepoFlag(cmd)
 	addJSONFlag(cmd)

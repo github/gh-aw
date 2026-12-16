@@ -78,7 +78,7 @@ It accepts workflow IDs (basename without .md) or full filenames.`,
 	addJSONFlag(cmd)
 	cmd.Flags().String("label", "", "Filter workflows by label")
 	cmd.Flags().Bool("stale", false, "List workflows with stale or missing lock files (local only)")
-	cmd.Flags().String("path", constants.GetWorkflowDir(), "Path to workflows directory in the remote repository (used with --repo)")
+	cmd.Flags().String("path", constants.GetWorkflowDir(), "Path to workflows directory in the remote repository (used with --repo; defaults to $GH_AW_WORKFLOWS_DIR or .github/workflows)")
 	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows; ignored when --repo is set)")
 
 	// Register completions for list command

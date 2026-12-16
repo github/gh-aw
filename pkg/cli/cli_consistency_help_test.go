@@ -3,16 +3,52 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCLIHelpDocumentsSpecificationPrecedenceAndFlagRequirements(t *testing.T) {
+	t.Parallel()
+
+	for _, cmd := range []*cobra.Command{NewAddCommand(validateEngineStub), NewAddWizardCommand(validateEngineStub)} {
+		assert.Contains(t, cmd.Long, "first looks for a nested aw.yml package", cmd.Name())
+		assert.Contains(t, cmd.Long, "If no package is found, three parts", cmd.Name())
+		assert.Contains(t, cmd.Long, "four+ parts require .md for a workflow file", cmd.Name())
+	}
+
+	assert.Contains(t, NewMCPServerCommand().Flags().Lookup("allow-write-tools").Usage, "emitted, dry-run, or scanner-enabled compile")
+	assert.Contains(t, newRoutingStatusSubcommand().Flags().Lookup("since").Usage, "RFC3339")
+	assert.Contains(t, newRoutingStatusSubcommand().Flags().Lookup("since").Usage, "requires a workflow argument")
+	for _, flag := range []string{"dir", "require-owner-type"} {
+		assert.Contains(t, NewDoctorCommand().Flags().Lookup(flag).Usage, "requires --repo", flag)
+	}
+	assert.Contains(t, NewListCommand().Flags().Lookup("path").Usage, "$GH_AW_WORKFLOWS_DIR")
+	for _, cmd := range []*cobra.Command{NewLogsCommand(), NewForecastCommand(), NewTrialCommand(validateEngineStub)} {
+		assert.Contains(t, cmd.Flags().Lookup("timeout").Usage, "0 disables the deadline", cmd.Name())
+	}
+}
+
+func TestCLIDocsWorkQueueProtocolMatchesImplementation(t *testing.T) {
+	t.Parallel()
+	_, currentFile, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	content, err := os.ReadFile(filepath.Join(filepath.Dir(currentFile), "..", "..", "docs", "src", "content", "docs", "setup", "cli.md"))
+	require.NoError(t, err)
+	text := string(content)
+	version := fmt.Sprintf("v%d", workqueue.Version)
+	assert.Contains(t, text, "work queue (protocol "+version+")")
+	assert.Contains(t, text, "1–256 complete "+version+" Work operations")
+	assert.Contains(t, text, "`--engine agy` (experimental)")
+}
 
 func TestAuditCommandDescriptionsAreConsistent(t *testing.T) {
 	t.Parallel()

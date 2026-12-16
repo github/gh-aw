@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/spf13/cobra"
@@ -24,7 +25,7 @@ func workCancelCommand() *cobra.Command {
 		Args: cobra.NoArgs,
 	}
 	cmd.Flags().StringSlice("work-id", nil, "Exact Work IDs, comma-separated or repeated (maximum 256)")
-	cmd.Flags().String("reason", "operator", "Cancellation reason: "+workQueueReasonList(workqueue.WorkCancellationReasons))
+	cmd.Flags().String("reason", "operator", "Cancellation reason ("+strings.Join(workqueue.WorkCancellationReasons, "|")+")")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		ids, _ := cmd.Flags().GetStringSlice("work-id")
 		reason, _ := cmd.Flags().GetString("reason")
@@ -58,7 +59,7 @@ func workReleaseCommand() *cobra.Command {
 		Args: cobra.NoArgs,
 	}
 	cmd.Flags().String("dispatch-id", "", "Exact dispatch ID")
-	cmd.Flags().String("reason", "operator", "Release reason: "+workQueueReasonList(workqueue.ReleaseReasons))
+	cmd.Flags().String("reason", "operator", "Release reason ("+strings.Join(workqueue.ReleaseReasons, "|")+")")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		dispatchID, _ := cmd.Flags().GetString("dispatch-id")
 		reason, _ := cmd.Flags().GetString("reason")

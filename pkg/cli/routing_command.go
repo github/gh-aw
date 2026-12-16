@@ -338,7 +338,7 @@ separately.`,
 	}
 	addJSONFlag(cmd)
 	addRepoFlag(cmd)
-	cmd.Flags().StringVar(&since, "since", "", "Filter the status window to current-generation runs recorded at or after this RFC 3339 timestamp (coarse history-branch filter)")
+	cmd.Flags().StringVar(&since, "since", "", "Filter the status window to current-generation runs recorded at or after this RFC3339 timestamp (coarse history-branch filter; requires a workflow argument)")
 	return cmd
 }
 

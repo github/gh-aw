@@ -89,8 +89,8 @@ func NewDoctorCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringP("repo", "r", "", repoNoHostUsage)
-	cmd.Flags().StringP("dir", "d", "", "Checkout directory to inspect (defaults to the repo name)")
-	cmd.Flags().String("require-owner-type", "any", "Require a specific owner type: any, org, or user")
+	cmd.Flags().StringP("dir", "d", "", "Checkout directory to inspect (defaults to the repo name; requires --repo)")
+	cmd.Flags().String("require-owner-type", "any", "Require a specific owner type: any, org, or user (requires --repo)")
 	addJSONFlag(cmd)
 
 	return cmd

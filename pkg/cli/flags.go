@@ -71,7 +71,7 @@ func allowMinuteDurationTimeout(cmd *cobra.Command) {
 }
 
 func addMinuteTimeoutFlag(cmd *cobra.Command, defaultValue int, usage string) {
-	cmd.Flags().Int("timeout", defaultValue, "Accepts `minutes|duration` (whole minutes, e.g. 10 or 1h). "+usage)
+	cmd.Flags().Int("timeout", defaultValue, "Accepts `minutes|duration` (whole minutes, e.g., 10 or 1h). "+usage)
 	flag := cmd.Flags().Lookup("timeout")
 	flag.Value = minuteTimeoutValue{Value: flag.Value}
 }
