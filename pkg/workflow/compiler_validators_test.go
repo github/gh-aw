@@ -198,7 +198,7 @@ func TestValidateFeatureConfig(t *testing.T) {
 					require.ErrorContains(t, err, tt.errorContains, "Error should contain expected message")
 				}
 			} else {
-				assert.NoError(t, err, "validateFeatureConfig should not return an error")
+				require.NoError(t, err)
 				value, _ := tt.features["action-mode"].(string)
 				assert.Equal(t, ActionMode(value), mode)
 			}
