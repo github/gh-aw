@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/spf13/cobra"
 )
 
@@ -89,18 +90,18 @@ func serializeLedger(state Projection) (string, error) {
 
 // writeSnapshotFile writes the snapshot read-only (mode 0444).
 func writeSnapshotFile(path string, encoded []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), constants.DirPermPublic); err != nil {
 		return err
 	}
 	if _, err := os.Stat(path); err == nil {
-		if err := os.Chmod(path, 0o644); err != nil {
+		if err := os.Chmod(path, constants.FilePermPublic); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(path, encoded, 0o444); err != nil {
+	if err := os.WriteFile(path, encoded, constants.FilePermPublicReadOnly); err != nil {
 		return err
 	}
-	return os.Chmod(path, 0o444)
+	return os.Chmod(path, constants.FilePermPublicReadOnly)
 }
 
 // readVisibleWorkIDs reads the --visible-work-ids-file JSON array of Work IDs.

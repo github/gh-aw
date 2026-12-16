@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -372,10 +373,10 @@ func sendOTLP(client *http.Client, request *http.Request) (int, error) {
 // appendOTLPLine mirrors a payload to the local OTLP JSONL file; failures are
 // ignored like every other export failure.
 func appendOTLPLine(payload []byte) {
-	if os.MkdirAll("/tmp/gh-aw", 0o755) != nil {
+	if os.MkdirAll("/tmp/gh-aw", constants.DirPermPublic) != nil {
 		return
 	}
-	file, err := os.OpenFile(otlpJSONLPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	file, err := os.OpenFile(otlpJSONLPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, constants.FilePermPublic)
 	if err != nil {
 		return
 	}

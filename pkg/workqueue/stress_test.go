@@ -246,6 +246,11 @@ func newStressHost(t *testing.T) *stressHost {
 	host := &stressHost{dir: filepath.Join(t.TempDir(), "queue.git"), runs: map[string]map[string]any{}, launches: map[string][]string{}, receipts: map[string]map[string]string{}}
 	_, err := host.git("", "init", "--bare", "--quiet", "--initial-branch=main", host.dir)
 	require.NoError(t, err)
+	// The harness prunes retired fixtures itself; automatic gc or maintenance
+	// after a push could record commits in a commit-graph that the next prune removes.
+	for _, setting := range [][2]string{{"receive.autogc", "false"}, {"gc.auto", "0"}, {"maintenance.auto", "false"}} {
+		host.mustGit(t, "", "config", setting[0], setting[1])
+	}
 	workflow := "name: Local worker\non:\n  workflow_dispatch:\n    inputs:\n      work_queue_assignment:\n        type: string\n        required: true\njobs:\n  worker:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo local-only\n"
 	blob := host.mustGit(t, workflow, "hash-object", "-w", "--stdin")
 	workflows := host.mustGit(t, "100644 blob "+blob+"\tworker.lock.yml\n100644 blob "+blob+"\tpublisher.lock.yml\n", "mktree")

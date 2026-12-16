@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 // defaultEffectsPath is the effects file the finish step folds into Completions.
@@ -81,10 +83,10 @@ func appendClaimEffects(effects []object, filename string) (int, error) {
 	if err != nil || len(lines) == 0 {
 		return 0, err
 	}
-	if err := os.MkdirAll(filepath.Dir(filename), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(filename), constants.DirPermUmask); err != nil {
 		return 0, err
 	}
-	file, err := os.OpenFile(filename, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o666)
+	file, err := os.OpenFile(filename, os.O_WRONLY|os.O_APPEND|os.O_CREATE, constants.FilePermUmask)
 	if err != nil {
 		return 0, err
 	}

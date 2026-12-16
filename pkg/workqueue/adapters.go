@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 var (
@@ -369,7 +371,7 @@ func prepareAdapterContext(ctx context.Context, rt *runtime, client gitHub, assi
 	if err != nil {
 		return preparedAdapter{}, err
 	}
-	if err := os.MkdirAll(filepath.Join(directory, "adapters"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(directory, "adapters"), constants.DirPermOwnerOnly); err != nil {
 		return preparedAdapter{}, err
 	}
 	if _, err := assertClaimArtifactDirectory(directory, handle, assignment); err != nil {

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/spf13/cobra"
 )
@@ -124,14 +125,14 @@ func stageFailureNote(handle string, messages []any, filename string) (bool, err
 	if !ok {
 		return false, nil
 	}
-	if err := os.MkdirAll(filepath.Dir(filename), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(filename), constants.DirPermPublic); err != nil {
 		return false, err
 	}
 	line, err := CanonicalValue(map[string]string{"claim_handle": handle, "message": message})
 	if err != nil {
 		return false, err
 	}
-	file, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	file, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_WRONLY, constants.FilePermPublic)
 	if err != nil {
 		return false, err
 	}
