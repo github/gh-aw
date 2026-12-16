@@ -71,11 +71,14 @@ type GitHubActionAdvisoryVulnerability struct {
 // disables further lookups so it is reported once and never retried per repo.
 type ActionAdvisoryChecker struct {
 	fetch ActionAdvisoryFetcher
+	// Serialize cold requests across both APIs, but never wait for fetchMu
+	// while holding mu: cached lookups must not wait for network I/O.
+	fetchMu sync.Mutex
+	mu      sync.Mutex
 	// batch, when set, prefetches many packages in one GraphQL request. GraphQL
 	// requires authentication, so after its first failure it is disabled and
 	// lookups fall back to fetch, whose REST endpoint also works anonymously.
 	batch       ActionAdvisoryBatchFetcher
-	mu          sync.Mutex
 	results     map[string][]GitHubActionAdvisory
 	packages    map[string][]GitHubActionAdvisory
 	unavailable error
@@ -122,10 +125,41 @@ func (c *ActionAdvisoryChecker) Prefetch(ctx context.Context, contents ...string
 // that is not cached yet. Subpath actions need their own package query because
 // GraphQL matches package names exactly, unlike REST affects=owner/repo.
 func (c *ActionAdvisoryChecker) prefetch(ctx context.Context, actions []string) {
+	if _, pending := c.pendingPackages(actions); len(pending) == 0 {
+		return
+	}
+	c.fetchMu.Lock()
+	defer c.fetchMu.Unlock()
+
+	// Another workflow may have fetched part of this batch or disabled GraphQL.
+	batch, pending := c.pendingPackages(actions)
+	if len(pending) == 0 {
+		return
+	}
+	start := time.Now()
+	fetched, err := batch(ctx, pending)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	maps.Copy(c.packages, fetched)
+	actionAdvisoryLog.Printf("Batch-fetched advisories for %d/%d packages via GraphQL in %s", len(fetched), len(pending), time.Since(start))
+	if err != nil {
+		c.batch = nil
+		if isActionAdvisoryConnectivityError(err) {
+			// REST would hit the same network with a fresh timeout; stop here.
+			actionAdvisoryLog.Printf("Disabling advisory lookups after batched GraphQL connectivity failure: %v", err)
+			c.unavailable = err
+			return
+		}
+		actionAdvisoryLog.Printf("Disabling batched advisory lookups and falling back to per-repository REST: %v", err)
+	}
+}
+
+func (c *ActionAdvisoryChecker) pendingPackages(actions []string) (ActionAdvisoryBatchFetcher, []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.batch == nil || c.unavailable != nil {
-		return
+		return nil, nil
 	}
 	var pending []string
 	queued := make(map[string]bool)
@@ -144,23 +178,7 @@ func (c *ActionAdvisoryChecker) prefetch(ctx context.Context, actions []string) 
 			pending = append(pending, pkg)
 		}
 	}
-	if len(pending) == 0 {
-		return
-	}
-	start := time.Now()
-	fetched, err := c.batch(ctx, pending)
-	maps.Copy(c.packages, fetched)
-	actionAdvisoryLog.Printf("Batch-fetched advisories for %d/%d packages via GraphQL in %s", len(fetched), len(pending), time.Since(start))
-	if err != nil {
-		c.batch = nil
-		if isActionAdvisoryConnectivityError(err) {
-			// REST would hit the same network with a fresh timeout; stop here.
-			actionAdvisoryLog.Printf("Disabling advisory lookups after batched GraphQL connectivity failure: %v", err)
-			c.unavailable = err
-			return
-		}
-		actionAdvisoryLog.Printf("Disabling batched advisory lookups and falling back to per-repository REST: %v", err)
-	}
+	return c.batch, pending
 }
 
 // actionAdvisoryConnectivityMarkers identify gh failures that mean
@@ -449,35 +467,50 @@ func advisoryYAMLMappingValue(field *ast.MappingValueNode) *ast.MappingNode {
 // results and falling back to a per-repository fetch of its base repository.
 func (c *ActionAdvisoryChecker) lookup(ctx context.Context, action string) ([]GitHubActionAdvisory, error) {
 	repo := gitutil.ExtractBaseRepo(action)
-	key := strings.ToLower(repo)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if advisories, cached := c.results[key]; cached {
-		actionAdvisoryLog.Printf("Advisory cache hit for %s (%d advisories)", repo, len(advisories))
-		return advisories, nil
+	if advisories, done, err := c.cachedLookup(repo, action); done {
+		return advisories, err
 	}
-	if advisories, cached := c.batchedAdvisories(repo, action); cached {
-		actionAdvisoryLog.Printf("Batched advisory cache hit for %s (%d advisories)", action, len(advisories))
-		return advisories, nil
-	}
-	if c.unavailable != nil {
-		actionAdvisoryLog.Printf("Skipping advisory lookup for %s: advisory API unavailable in this run", repo)
-		if c.reported {
-			// Avoid repeated network timeouts and warnings.
-			return nil, nil
-		}
-		return nil, fmt.Errorf("%s: %w", repo, c.unavailable)
+	c.fetchMu.Lock()
+	defer c.fetchMu.Unlock()
+	if advisories, done, err := c.cachedLookup(repo, action); done {
+		return advisories, err
 	}
 	start := time.Now()
 	advisories, err := c.fetch(ctx, repo)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if err != nil {
 		actionAdvisoryLog.Printf("Advisory lookup failed for %s after %s: %v", repo, time.Since(start), err)
 		c.unavailable = err
 		return nil, fmt.Errorf("%s: %w", repo, err)
 	}
 	actionAdvisoryLog.Printf("Fetched %d advisories for %s in %s", len(advisories), repo, time.Since(start))
-	c.results[key] = advisories
+	c.results[strings.ToLower(repo)] = advisories
 	return advisories, nil
+}
+
+// cachedLookup reports done for both cache hits and a tripped circuit breaker.
+func (c *ActionAdvisoryChecker) cachedLookup(repo, action string) ([]GitHubActionAdvisory, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if advisories, cached := c.results[strings.ToLower(repo)]; cached {
+		actionAdvisoryLog.Printf("Advisory cache hit for %s (%d advisories)", repo, len(advisories))
+		return advisories, true, nil
+	}
+	if advisories, cached := c.batchedAdvisories(repo, action); cached {
+		actionAdvisoryLog.Printf("Batched advisory cache hit for %s (%d advisories)", action, len(advisories))
+		return advisories, true, nil
+	}
+	if c.unavailable != nil {
+		actionAdvisoryLog.Printf("Skipping advisory lookup for %s: advisory API unavailable in this run", repo)
+		if c.reported {
+			// Avoid repeated network timeouts and warnings.
+			return nil, true, nil
+		}
+		return nil, true, fmt.Errorf("%s: %w", repo, c.unavailable)
+	}
+	return nil, false, nil
 }
 
 // batchedAdvisories merges the batched results for the base repository and,
