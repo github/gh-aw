@@ -307,7 +307,7 @@ env:
   OTEL_SEMCONV_STABILITY_OPT_IN: gen_ai_compat
 ```
 
-`gen_ai_compat` takes precedence over other GenAI values in the comma-separated list. The earlier opt-in values `gen_ai_v1` and `gen_ai_latest_experimental` are still accepted but no longer required. Neither mode renames or removes `gh-aw.*` attributes or `gh_aw.*` metrics. The current GenAI conventions are still experimental upstream, so their output can change when those conventions change.
+`gen_ai_compat` takes precedence over other GenAI values in the comma-separated list. The earlier opt-in value `gen_ai_v1` and OpenTelemetry's `gen_ai_latest_experimental` are accepted but not required. Earlier releases ignored `gen_ai_latest_experimental`, so workflows that set only that value change on upgrade. Neither mode renames or removes `gh-aw.*` attributes or `gh_aw.*` metrics. The current GenAI conventions are still experimental upstream, so their output can change when those conventions change.
 
 For deprecated and superseded notation, use the specification's [GenAI migration map](https://github.com/github/gh-aw/blob/main/specs/otel-observability-spec.md#671-deprecated-and-superseded-genai-notation-informative). It maps legacy span names, attributes, provider values and token metrics to their replacements, including changed input-token semantics and span parentage. Migrate queries that depend on the legacy shape, or set `gen_ai_compat` until they are migrated. For step-by-step instructions, see [Migrating to GenAI Semantic Conventions](/gh-aw/guides/opentelemetry-genai-migration/).
 

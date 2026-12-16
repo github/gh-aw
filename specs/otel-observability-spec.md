@@ -1457,7 +1457,7 @@ which has no release tag, and semantic-conventions v1.45.0.
 
 ### Unreleased
 
-- **Breaking**: GenAI mode is the default (§6.7). Built-in agent spans are `invoke_agent <gen_ai.agent.name>` (`INTERNAL`, sibling of the conclusion span), `gen_ai.usage.input_tokens` includes cache tokens, scope `schemaUrl` is set, and compatibility-only names and metrics are no longer emitted unless `OTEL_SEMCONV_STABILITY_OPT_IN` contains `gen_ai_compat`. `gen_ai_v1` and `gen_ai_latest_experimental` remain accepted. Supersedes the version 0.8.0 default-change schedule.
+- **Breaking**: GenAI mode is the default (§6.7). Built-in agent spans are `invoke_agent <gen_ai.agent.name>` (`INTERNAL`, sibling of the conclusion span), `gen_ai.usage.input_tokens` includes cache tokens, scope `schemaUrl` is set, and compatibility-only names and metrics are no longer emitted unless `OTEL_SEMCONV_STABILITY_OPT_IN` contains `gen_ai_compat`. `gen_ai_v1` and `gen_ai_latest_experimental` remain accepted; `gen_ai_latest_experimental` was previously ignored, so workflows that set only that value also change. Supersedes the version 0.8.0 default-change schedule.
 - **Changed**: Renamed routing-learning attributes to adaptive routing attributes and removed the redundant mode attribute and observe values (§10.3.2).
 - **Added**: Model-selection provenance and bounded routing attributes on the agent job conclusion span (§10.3.2), with protected AWF evidence, fail-closed omission, and no metric or cross-span projection.
 - **Added**: T-OT-022 conformance coverage for protected evidence, trusted prepare outputs, conclusion-only emission, invalid-value omission, and exclusion from metrics and other spans.

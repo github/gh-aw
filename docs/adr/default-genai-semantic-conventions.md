@@ -17,7 +17,7 @@ OpenTelemetry recommends that instrumentations not change their default and prov
 
 - Make GenAI mode the runtime default. `isGenAiV1()` returns true unless `OTEL_SEMCONV_STABILITY_OPT_IN` contains `gen_ai_compat`.
 - Add `gen_ai_compat` as the opt-out. It restores the pre-0.12.0 default export exactly (T-OT-020) and takes precedence over any other GenAI value in the list.
-- Keep accepting `gen_ai_v1` and accept OpenTelemetry's `gen_ai_latest_experimental`; both select GenAI mode and are now no-ops.
+- Keep accepting `gen_ai_v1` and accept OpenTelemetry's `gen_ai_latest_experimental`; both select GenAI mode and are not required. `gen_ai_v1` users see no change; earlier releases ignored `gen_ai_latest_experimental`, so workflows that set only that value change like the default.
 - Release the change as a major (breaking) change and amend spec §6.7 to supersede the version 0.8.0 schedule. Compatibility-only names are not removed.
 - Keep the switch in the JavaScript runtime only. The compiler does not inject or validate the variable, so no lock files change and no frontmatter field is added.
 
