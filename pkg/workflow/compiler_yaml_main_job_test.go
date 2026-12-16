@@ -1107,8 +1107,9 @@ func TestPreparedAgentVersion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &EngineConfig{ID: tc.id, Version: tc.declared}
 			data := &WorkflowData{Engine: cfg, Permissions: NewPermissionsContentsRead()}
-			job, err := NewCompiler().buildMainJob(data, activationResult{})
+			job, installed, err := NewCompiler().buildMainJob(data, activationResult{})
 			require.NoError(t, err)
+			require.Equal(t, tc.want, installed.Engine.Version)
 			require.Same(t, cfg, data.Engine)
 			require.Equal(t, tc.declared, cfg.Version)
 
@@ -1133,6 +1134,67 @@ func TestPreparedAgentVersion(t *testing.T) {
 	}
 }
 
+func TestInstalledVersionHandoff(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "task.md"
+	const source = `---
+on: workflow_dispatch
+strict: false
+engine: config-renderer
+safe-outputs:
+  create-issue:
+    max: 1
+  threat-detection:
+    engine:
+      id: copilot
+      version: "1.0.87"
+      cooldown: 0
+---
+Review the repository.
+`
+	// An installation-only default cannot be recovered from the engine catalog.
+	newCompiler := func() *Compiler {
+		registry := NewEngineRegistry()
+		engine := &versionRecordingEngine{configRenderingEngine: newConfigRenderingEngine(nil), fallback: "2.0.0"}
+		require.NoError(t, registry.Register(engine))
+		catalog := NewEngineCatalog(registry)
+		catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: engine.GetID()})
+		return newHostContractCompiler(t, "string", path, WithEngineCatalog(catalog))
+	}
+	c := newCompiler()
+	_, err := compileContractHost(c, "string", path, source+strings.Repeat("x", MaxExpressionSize+1))
+	require.ErrorContains(t, err, "expression size validation failed")
+	for _, tc := range []struct {
+		name, engine, id, version string
+	}{
+		{"retry", "config-renderer", "config-renderer", "2.0.0"},
+		{"no selection", "claude", "claude", string(constants.DefaultClaudeCodeVersion)},
+		{"explicit", "\n  id: config-renderer\n  version: \"1.2.3\"", "config-renderer", "1.2.3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := strings.Replace(source, "config-renderer", tc.engine, 1)
+			start := len(c.BatchReport().Diagnostics)
+			data, err := c.ParseWorkflowString(input, path)
+			require.NoError(t, err)
+			before := snapshotWorkflowData(data)
+			got, err := c.CompileToYAML(data, path)
+			require.NoError(t, err)
+			require.Equal(t, before, snapshotWorkflowData(data))
+			fresh := newCompiler()
+			want, err := compileContractHost(fresh, "string", path, input)
+			require.NoError(t, err)
+			require.Equal(t, want, got)
+			require.Equal(t, fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:])
+			metadata, _, err := ExtractMetadataFromLockFile(got)
+			require.NoError(t, err)
+			require.NotNil(t, metadata)
+			require.Equal(t, tc.version, metadata.EngineVersions[tc.id])
+			require.Equal(t, "1.0.87", metadata.EngineVersions["copilot"])
+			require.Contains(t, extractJobSection(got, "safe_outputs"), "GH_AW_INFO_VERSION: "+strconv.Quote(tc.version))
+		})
+	}
+}
+
 func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	c := NewCompiler()
 	cfg := &EngineConfig{ID: "gemini", Durable: &DurableConfig{RetentionDays: 7}, Driver: "custom.cjs"}
@@ -1142,9 +1204,9 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	require.Empty(t, cfg.Version)
 
 	plain := &WorkflowData{Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead()}
-	job, err := c.buildMainJob(plain, activationResult{})
+	job, _, err := c.buildMainJob(plain, activationResult{})
 	require.NoError(t, err)
-	want, err := NewCompiler().buildMainJob(plain, activationResult{})
+	want, _, err := NewCompiler().buildMainJob(plain, activationResult{})
 	require.NoError(t, err)
 	require.Equal(t, want.Steps, job.Steps)
 	require.Equal(t, want.Env, job.Env)
