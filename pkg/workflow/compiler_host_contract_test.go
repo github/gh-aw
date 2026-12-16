@@ -196,6 +196,37 @@ Run the task.
 	require.Equal(t, want, got)
 }
 
+func TestDurableRetryIsolation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = "---\non: workflow_dispatch\nstrict: false\nengine:\n  id: copilot\n  cooldown: 0\n  durable: {}\n---\nContinue the task.\n"
+	c := newHostContractCompiler(t, "string", "task.md")
+	for _, tc := range []struct {
+		name, source string
+	}{
+		{"failed", source + strings.Repeat("x", MaxExpressionSize+1)},
+		{"retry", source},
+		{"ordinary", strings.Replace(source, "  durable: {}\n", "", 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fresh := newHostContractCompiler(t, "string", "task.md")
+			want, wantErr := compileContractHost(fresh, "string", "task.md", tc.source)
+			start := len(c.BatchReport().Diagnostics)
+			got, err := compileContractHost(c, "string", "task.md", tc.source)
+			if tc.name == "failed" {
+				require.ErrorContains(t, wantErr, "expression size validation failed")
+				require.EqualError(t, err, wantErr.Error())
+			} else {
+				require.NoError(t, wantErr)
+				require.NoError(t, err)
+				require.Equal(t, tc.name == "retry", strings.Contains(got, DurableRestoreStepName))
+				t.Logf("lock sha256: %x", sha256.Sum256([]byte(got)))
+			}
+			require.Equal(t, want, got)
+			require.Equal(t, fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:])
+		})
+	}
+}
+
 func TestCompilerFailedRunIsolation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const source = `---
