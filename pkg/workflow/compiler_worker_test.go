@@ -79,9 +79,8 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "workflowRun":
 			require.NotSame(t, parent.engineCatalog, worker.engineCatalog)
 			require.NotSame(t, parent.engineRegistry, worker.engineRegistry)
-			require.NotSame(t, parent.jobManager, worker.jobManager)
-			require.NotSame(t, parent.stepOrderTracker, worker.stepOrderTracker)
-			require.NotSame(t, parent.artifactManager, worker.artifactManager)
+			require.Nil(t, worker.jobManager)
+			require.Nil(t, worker.stepOrderTracker)
 		case "importCache", "priorManifests", "actionPinWarnings",
 			"permissionWarningShown", "allowedDomainsCache", "worker":
 			require.False(t, b.IsNil(), "missing private state %s", name)

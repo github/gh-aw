@@ -19,7 +19,7 @@ import (
 )
 
 func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},

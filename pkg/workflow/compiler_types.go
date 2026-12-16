@@ -118,7 +118,6 @@ type workflowRun struct {
 	engineCatalog           *EngineCatalog
 	jobManager              *JobManager
 	stepOrderTracker        *StepOrderTracker
-	artifactManager         *ArtifactManager
 	scheduleFriendlyFormats map[int]string
 	scheduleSources         []scheduleSource
 	wildcardAppTokenSteps   map[appTokenStepKey]bool
@@ -135,11 +134,8 @@ func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version
 	return workflowRun{
-		engineRegistry:   catalog.registry,
-		engineCatalog:    &catalog,
-		jobManager:       NewJobManager(),
-		stepOrderTracker: NewStepOrderTracker(),
-		artifactManager:  NewArtifactManager(),
+		engineRegistry: catalog.registry,
+		engineCatalog:  &catalog,
 	}
 }
 

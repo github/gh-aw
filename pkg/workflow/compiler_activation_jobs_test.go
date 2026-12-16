@@ -521,7 +521,7 @@ func TestBuildActivationJob_OAuthTokenCheckFailedOutput(t *testing.T) {
 
 // TestBuildMainJob_Basic tests building a basic main job
 func TestBuildMainJob_Basic(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -540,7 +540,7 @@ func TestBuildMainJob_Basic(t *testing.T) {
 
 // TestBuildMainJob_WithActivation tests main job when activation job exists
 func TestBuildMainJob_WithActivation(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -560,7 +560,7 @@ func TestBuildMainJob_WithActivation(t *testing.T) {
 
 // TestBuildMainJob_WithPermissions tests main job permission handling
 func TestBuildMainJob_WithPermissions(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -725,7 +725,7 @@ func TestBuildMainJob_EngineSpecific(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",

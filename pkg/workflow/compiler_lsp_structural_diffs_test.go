@@ -28,7 +28,7 @@ func TestStructuralDiffJobEligibility(t *testing.T) {
 	const message = "structural diff capture requires a workflow with activation and unified-session publication"
 	require.EqualError(t, NewCompiler().addStructuralDiffJob(data, false), message)
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	require.NoError(t, compiler.addStructuralDiffJob(data, true))
 	job, ok := compiler.jobManager.GetJob(structuralDiffsJobName)
 	require.True(t, ok)

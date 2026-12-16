@@ -1109,7 +1109,7 @@ func TestPreparedAgentVersion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &EngineConfig{ID: tc.id, Version: tc.declared}
 			data := &WorkflowData{Engine: cfg, Permissions: NewPermissionsContentsRead()}
-			job, installed, err := NewCompiler().buildMainJob(data, activationResult{})
+			job, installed, err := newJobBuilderCompiler().buildMainJob(data, activationResult{})
 			require.NoError(t, err)
 			require.Equal(t, tc.want, installed.Engine.Version)
 			require.Same(t, cfg, data.Engine)
@@ -1207,7 +1207,7 @@ Review the repository.
 }
 
 func TestPreparedAgentVersionAfterFailure(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	cfg := &EngineConfig{ID: "gemini", Durable: &DurableConfig{RetentionDays: 7}, Driver: "custom.cjs"}
 	data := &WorkflowData{Engine: cfg}
 	_, err := c.generateEngineInstallAndPreAgentSteps(&strings.Builder{}, data, "", "", false, nil)
@@ -1217,7 +1217,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	plain := &WorkflowData{Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead()}
 	job, _, err := c.buildMainJob(plain, activationResult{})
 	require.NoError(t, err)
-	want, _, err := NewCompiler().buildMainJob(plain, activationResult{})
+	want, _, err := newJobBuilderCompiler().buildMainJob(plain, activationResult{})
 	require.NoError(t, err)
 	require.Equal(t, want.Steps, job.Steps)
 	require.Equal(t, want.Env, job.Env)

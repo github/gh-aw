@@ -309,10 +309,18 @@ func (c *Compiler) workflowEnvForJobs(data *WorkflowData) *workflowEnvView {
 	return readWorkflowEnv(data.Env)
 }
 
+// Job tracking lives from the start of assembly through final validation.
+// Parsing and restoring the idle host need neither tracker.
+func (c *Compiler) startJobTracking() {
+	c.jobManager = NewJobManager()
+	c.stepOrderTracker = NewStepOrderTracker()
+}
+
 // buildJobs creates all jobs for the workflow and adds them to the job manager.
 // It returns the render settings in effect after building the agent.
 func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) (*WorkflowData, error) {
 	compilerJobsLog.Printf("Building jobs for workflow: %s", markdownPath)
+	c.startJobTracking()
 
 	// Only share the current projection, after dry-run filtering, for this build.
 	c.compileState.jobEnv = readWorkflowEnv(data.Env)

@@ -184,7 +184,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
 			job, err := compiler.buildDetectionJob(tt.data, activationResult{hasActivation: true})
 			if err != nil {
@@ -613,7 +613,7 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 
 			data := &WorkflowData{
 				DisplayName: "test-workflow",
