@@ -252,7 +252,6 @@ describe("buildBuiltinRunMetrics", () => {
     expect(metrics.buildOTLPMetricsPayload({ serviceName: "gh-aw", metrics: [metric] }).resourceMetrics[0].scopeMetrics[0]).not.toHaveProperty("schemaUrl");
     vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", "");
     expect(metrics.buildOTLPMetricsPayload({ serviceName: "gh-aw", metrics: [metric] }).resourceMetrics[0].scopeMetrics[0].schemaUrl).toBe("https://opentelemetry.io/schemas/1.45.0");
-    expect(metrics.buildOTLPMetricsPayload({ serviceName: "gh-aw", metrics: [metric] }).resourceMetrics[0].scopeMetrics[0].schemaUrl).toBe("https://opentelemetry.io/schemas/1.45.0");
   });
 
   it("preserves safe token type enums and redacts secrets from ordinary string attributes", () => {

@@ -55,7 +55,7 @@ env:
 ---
 ```
 
-`gen_ai_compat` restores the earlier default export exactly. It wins over other GenAI values in the comma-separated list, so `gen_ai_v1, gen_ai_compat` also selects the earlier shape. Workflows that already set `gen_ai_v1` or `gen_ai_latest_experimental` see no change and can remove that setting.
+`gen_ai_compat` restores the earlier default export exactly. It wins over other GenAI values in the comma-separated list, so `gen_ai_v1, gen_ai_compat` also selects the earlier shape. Workflows that already set `gen_ai_v1` see no change and can remove that setting. Previously, `gen_ai_latest_experimental` alone selected the earlier shape; migrate those queries or set `gen_ai_compat` to keep that output.
 
 ## Update queries
 
