@@ -8,7 +8,7 @@ import { validateSession } from "./scripts/validate_session.cjs";
 
 const req = require;
 const { computeInferenceAIC } = req("./model_costs.cjs");
-const { estimateBaseline, persistModelConfigBaseline, projectModelConfig } = req("./routing_analytics.cjs");
+const { estimateBaseline, persistModelConfigBaseline, projectModelConfig, recordRoutedBaseline } = req("./routing_analytics.cjs");
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
 const { useModelOverrides } = req("./fixtures/model_overrides.cjs");
@@ -81,10 +81,24 @@ async function prepareRoot(run, { published = true } = {}) {
   fs.cpSync(fixtures.runDir(run.id), root, { recursive: true, filter: source => path.basename(source) !== "aw_session.jsonl" });
   if (!published) return root;
   const generated = await generateAwInfo(run);
+  const env = { GH_AW_TMP_DIR: root, GH_AW_PHASE: "agent", GH_AW_MODEL_ROUTING: "1", AWF_REFLECT_ENABLED: "1" };
+  if (generated.model_config.routing.enabled) {
+    fs.writeFileSync(path.join(root, "aw_info.json"), JSON.stringify(generated));
+    // Replay the captured inventory with a selector-capable proxy, before routing replaces aw_info.model.
+    const reflectData = JSON.parse(fs.readFileSync(path.join(root, "sandbox/firewall/awf-reflect.json"), "utf8"));
+    reflectData.model_selector = { endpoint: "/select-model", method: "POST" };
+    const fetchImpl = vi.fn(async () => Response.json({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5.5", endpoint: "/chat/completions", effort: null, selection_source: "tier_fallback" }));
+    await recordRoutedBaseline({ engine: "copilot", driver: "sdk", provider: "github", env, reflectData, fetchImpl, logger: vi.fn() });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const request = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(request).toMatchObject({ provider: "copilot", endpoints: ["/responses", "/chat/completions"] });
+    expect(request).not.toHaveProperty("objective");
+    expect(request).not.toHaveProperty("candidate_models");
+  }
   const recorded = fixtures.awInfo(run.id);
   const info = { ...recorded, ...Object.fromEntries(NEW_INFO_KEYS.filter(key => key in generated).map(key => [key, generated[key]])) };
   fs.writeFileSync(path.join(root, "aw_info.json"), JSON.stringify(info, null, 2));
-  persistModelConfigBaseline({ GH_AW_TMP_DIR: root });
+  persistModelConfigBaseline(env);
   fs.copyFileSync(path.join(root, "aw_info.json"), path.join(root, "runtime/aw_info.json"));
   fs.rmSync(path.join(root, "aw_info.json"));
   return root;
@@ -109,7 +123,7 @@ describe("routing analytics in aw_session.jsonl", () => {
   let restoreModels;
   beforeEach(() => {
     savedEnv = { ...process.env };
-    restoreModels = useModelOverrides({ "github-copilot": { models: { "claude-sonnet-5.5": { cost: { input: "0.000002", output: "0.000004", cache_read: "0.0000002", cache_write: "0.0000025" } } } } });
+    restoreModels = useModelOverrides({ "github-copilot": { models: { "claude-sonnet-5.5": { cost: { input: "0.000002", output: "0.000004", cache_read: "0.0000002", cache_write: "0.0000025" } }, unpriced: {} } } });
   });
   afterEach(() => {
     restoreModels();
@@ -155,6 +169,7 @@ describe("routing analytics in aw_session.jsonl", () => {
 
   it("model_config_records_routed_compiled_policy", async () => {
     const events = collect(await prepareRoot(routed));
+    expect(ofType(events, "model.resolution").some(event => event.data.role === "main")).toBe(false);
     const configs = ofType(events, "model.config");
     expect(configs).toHaveLength(1);
     expect(configs[0].provenance).toMatchObject({ component: "workflow", phase: "agent" });
@@ -177,6 +192,53 @@ describe("routing analytics in aw_session.jsonl", () => {
     // A router model value is recorded as requested; anything else is dropped.
     expect(projectModelConfig({ routing: { enabled: true, goal: "cost", mode: "economy", requested: "router/economy" } })).toEqual({ routing: { enabled: true, goal: "cost", mode: "economy", requested: "router/economy" } });
     expect(projectModelConfig({ routing: { enabled: true, requested: "router/fast" } })).toEqual({ routing: { enabled: true } });
+    expect(projectModelConfig({ routing: { enabled: true }, baseline_model: "router/balanced" })).not.toHaveProperty("baselineModel");
+  });
+
+  function baselineRun(engine, model, selector = true) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "baseline-"));
+    roots.push(root);
+    const env = { GH_AW_TMP_DIR: root, GH_AW_MODEL_ROUTING: "1", AWF_REFLECT_ENABLED: "1" };
+    const reflectData = { model_selector: selector ? { endpoint: "/select-model" } : undefined, endpoints: [{ provider: "github", configured: true, models: ["claude-sonnet-5.5", "other", "router/balanced"] }] };
+    fs.writeFileSync(path.join(root, "aw_info.json"), JSON.stringify({ engine_id: engine, model, model_config: { routing: { enabled: true } } }));
+    fs.mkdirSync(path.join(root, "agent"));
+    fs.writeFileSync(path.join(root, "agent/awf-reflect.json"), JSON.stringify(reflectData));
+    return { engine, provider: "github", env, reflectData, logger: vi.fn() };
+  }
+
+  it.each([
+    ["router/balanced", "", { "": ["copilot/claude-sonnet-5.5"] }],
+    ["auto", "claude-sonnet-5.5", { "": ["copilot/other"] }],
+    ["large", "", { large: ["copilot/claude-sonnet-*"] }],
+    ["claude-sonnet-5.5", "", { "": ["copilot/other"] }],
+  ])("resolves %s with runtime model '%s' before consulting the selector", async (model, runtimeModel, aliases) => {
+    const run = baselineRun("copilot", model);
+    run.env.GH_AW_MODEL_ALIASES = JSON.stringify(aliases);
+    const fetchImpl = vi.fn();
+    await recordRoutedBaseline({ ...run, runtimeModel, fetchImpl });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(persistModelConfigBaseline(run.env)).toBe("claude-sonnet-5.5");
+  });
+
+  it.each([
+    ["declarative", "aider", false],
+    ["no selector", "copilot", false],
+    ["disabled catalogue", "codex", false],
+    ["unavailable", "copilot", true],
+    ["router response", "copilot", true],
+    ["unlisted model", "copilot", true],
+  ])("leaves routed baseline unknown for %s", async (scenario, engine, lookup) => {
+    const run = baselineRun(engine, "router/balanced", scenario !== "no selector");
+    const root = run.env.GH_AW_TMP_DIR;
+    if (scenario === "disabled catalogue") run.env.GH_AW_MODEL_CATALOG = "false";
+    const fetchImpl = vi.fn(async () =>
+      Response.json(scenario === "unavailable" ? { status: "catalog_unavailable" } : { status: "selected", provider: "copilot", endpoint: "/responses", wire_model: scenario === "router response" ? "router/balanced" : "unlisted" })
+    );
+    await recordRoutedBaseline({ ...run, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(lookup ? 1 : 0);
+    expect(fs.existsSync(path.join(root, "agent/model-resolution.json"))).toBe(false);
+    fs.writeFileSync(path.join(root, "agent/model-resolution.json"), JSON.stringify([{ role: "main", status: "resolved", resolved_model: "other" }]));
+    expect(persistModelConfigBaseline(run.env)).toBeUndefined();
   });
 
   it("model_config_records_unrouted_resolved_baseline", async () => {
@@ -279,6 +341,9 @@ describe("routing analytics in aw_session.jsonl", () => {
     // Unknown baseline pricing is unpriced, never a complete zero.
     const unknown = estimate({ ...base, baselineModel: "no-such-model-for-pricing" });
     expect(unknown).toEqual({ estimated: true, baselineModel: "no-such-model-for-pricing", mainRequests: 4, pricedRequests: 0, unpricedRequests: 4, unattributedRequests: 0, complete: false });
+    const unpriced = estimate({ ...base, baselineModel: "unpriced" });
+    expect(unpriced).toMatchObject({ complete: false, unpricedRequests: 4 });
+    expect(unpriced).not.toHaveProperty("aic");
     // An unknown baseline model is unpriced and incomplete.
     expect(estimate({ routing: { enabled: true } })).toMatchObject({ mainRequests: 4, pricedRequests: 0, unpricedRequests: 4, complete: false });
     expect(estimate({ routing: { enabled: true } }).aic).toBeUndefined();

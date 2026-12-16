@@ -26,6 +26,7 @@ func TestSizeAliasRouting(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, source)
 			objective, _ := routedObjective(t, compiled)
 			require.Equal(t, tc.mode, objective["mode"])
+			require.Contains(t, compiled.lock, `GH_AW_INFO_MODEL: "`+tc.alias+`"`)
 			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "`+tc.provider+`"`)
 			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "helper"`)
 		})

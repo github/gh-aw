@@ -192,7 +192,10 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
 		writeFormattedYAML(yaml, "          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint)
 	}
-	if modelConfigured {
+	if isModelRoutingEnabled(data) && data.Engine.ModelRouting.SizeAlias != "" {
+		// Routing clears data.Model, but the no-routing baseline still needs the authored alias.
+		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %q\n", data.Engine.ModelRouting.SizeAlias)
+	} else if modelConfigured {
 		// data.Model may reference an experiment variant as needs.activation.outputs.<name>
 		// (rewritten from engine.model: ${{ experiments.<name> }} for jobs downstream of
 		// activation), or the activation job's resolved model expression. This step runs

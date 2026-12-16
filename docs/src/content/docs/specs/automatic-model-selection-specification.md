@@ -216,6 +216,27 @@ Routed selection applies to the main agent and to sub-agents that meet the requi
 - **Declarative binding**: The compiler MUST emit each engine's table constraints for both ranking and fallback. Aider, Crush, and OpenCode bind `/chat/completions`; DeepSeek Harness binds `/v1/messages`, `/responses`, or `/chat/completions` and does not support explicit `none` effort. The launcher MUST apply the Copilot wire model, endpoint, and selected effort (or preserve its omission) from `/reflect`. It MUST reject a missing or incompatible selection before spawning the engine, without rewriting the endpoint or calling `/select-model`. The applied tuple and AWF selection provenance are recorded in `usage/aw_session.jsonl`.
 - **OpenCode effort omission**: When `/reflect` supplies no effort, the outbound Chat Completions request MUST omit `reasoning_effort`. The launcher may set the internal `reasoningEffort` setting to `null` to clear a repository default; that setting is not the outbound request field.
 
+### 6.3 No-routing baseline
+
+Before launching a routed main agent, the harness determines the model that
+would have run **without** routing. It resolves a concrete pin or non-router
+alias (including an authored size alias) against the provider's live catalogue.
+For a router value or implicit routing, a concrete runtime override takes
+precedence over the authored `models[""]` default.
+
+With neither override nor default, only the built-in engines eligible for
+omitted-model selection in Section 8.1 use `POST /select-model` while AWF is
+live. Copilot and Pi use GitHub Copilot; Claude and Codex use their configured
+GitHub Copilot or native Anthropic and OpenAI provider, respectively. The query
+retains the non-routed endpoint, model policy and effort constraints. It sends
+no routing objective, sub-agent role or router shortlist. Only a tier-fallback
+answer is usable. The query MUST NOT change the launch or emit `model.resolution`.
+
+The runner publishes the concrete result as `model.config.baselineModel`
+(T-UAS-080). Declarative passthrough, missing selector support for automatic
+defaults, and unavailable or unresolved catalogue results leave the baseline
+unknown without failing the routed launch.
+
 ---
 
 ## 7. Non-Routed Selector Protocol

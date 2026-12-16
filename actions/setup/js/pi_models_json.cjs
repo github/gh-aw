@@ -41,6 +41,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { loadModelsJson } = require("./model_costs.cjs");
 const { openPiDurableSession } = require("./durable_native_session.cjs");
 const { applyPiThinkingSelection, findPiDoubleDash, loadPiSDK, nativePiProvider, parsePiConfig, PI_VALUE_FLAGS, piSupportsMaxThinkingLevel, readPiSettings, resolvePiMainThinkingLevel, stagePiArtifacts } = require("./pi_runtime.cjs");
+const { recordRoutedBaseline } = require("./routing_analytics.cjs");
 const { preparePiSubagents } = require("./pi_subagent_config.cjs");
 const { hasAuthoredDefaultAlias, isModelCatalogDisabled, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const {
@@ -581,6 +582,11 @@ async function main(options = {}) {
 
   const piConfig = parsePiConfig();
   const overrides = piConfig.model || {};
+  const cliOverride = extractPiCLIModelOverride(process.env);
+  const standaloneCliThinking = extractPiCLIThinkingOverride(process.env);
+  const settingsThinking = typeof piConfig.settings?.defaultThinkingLevel === "string" ? piConfig.settings.defaultThinkingLevel.trim() : "";
+  const requestedEffort = standaloneCliThinking || cliOverride?.thinking || settingsThinking;
+  const legacyLaunch = fs.existsSync(path.join(agentDir, "mcp.json")) && !fs.existsSync(modelFile);
   const routingEndpoints = routingRequired ? loadAWFRoutingEndpoints(process.env, { engine: "Pi", logger, legacyBehavior: "using the Pi catalog to resolve the routed API" }) : null;
   /** @type {any} */
   let routingSelection = null;
@@ -588,6 +594,19 @@ async function main(options = {}) {
     const result = resolvePiModelRouting(reflectData, overrides.api, routingEndpoints);
     if (result.error || !result.selection) throw new Error(`${result.error || "AWF model routing selection is missing"}; refusing to start Pi`);
     routingSelection = result.selection;
+    if (!legacyLaunch && canUseAWFMainModelSelector(reflectData)) {
+      await recordRoutedBaseline({
+        engine: "pi",
+        provider,
+        runtimeModel: cliOverride?.model || configuredModel || modelId,
+        piModelApi: overrides.api,
+        piSupportsMax: options.piSupportsMax ?? piSupportsMaxThinkingLevel(),
+        effortOverride: requestedEffort,
+        reflectData,
+        logger,
+        fetchImpl: options.fetchSelectModel,
+      });
+    }
     modelId = routingSelection.wire_model;
   }
 
@@ -602,7 +621,7 @@ async function main(options = {}) {
       return null;
     }
   };
-  const cliModelOverride = !routingRequired ? extractPiCLIModelOverride(process.env) : null;
+  const cliModelOverride = !routingRequired ? cliOverride : null;
   const configuredModelForResolution = routingRequired ? modelId : cliModelOverride?.model || configuredModel || modelId;
   /** @type {{ wire_model: string, mapped_effort: string | null, endpoint: string, effort: string | null } | null} */
   let tierSelection = null;
@@ -615,12 +634,10 @@ async function main(options = {}) {
     // Pre-AW-2a locks (such as smoke-pi.lock.yml) run pi_runtime.cjs before pi_models_json.cjs
     // and launch `pi --model aw-gateway/auto`. Check mcp.json (written specifically by
     // pi_runtime.cjs, not by engine.extensions which may create settings.json beforehand).
-    preAW2aLock = Boolean(autoMatch) && fs.existsSync(path.join(agentDir, "mcp.json")) && !fs.existsSync(modelFile);
+    preAW2aLock = Boolean(autoMatch) && legacyLaunch;
     let usedUnsupportedOpenAIFallback = false;
     if (!preAW2aLock && autoMatch && canUseAWFMainModelSelector(reflectData, process.env)) {
-      const standaloneCliThinking = extractPiCLIThinkingOverride(process.env);
-      const settingsThinking = typeof piConfig.settings?.defaultThinkingLevel === "string" ? piConfig.settings.defaultThinkingLevel.trim() : "";
-      const effortOverride = standaloneCliThinking || cliModelOverride?.thinking || settingsThinking || autoMatch.effortOverride || null;
+      const effortOverride = requestedEffort || autoMatch.effortOverride || null;
       piSupportsMax ??= piSupportsMaxThinkingLevel();
       const effectiveSelectorProvider = autoMatch.providerPrefix || provider;
       const selected = await selectModelFromAWF({
@@ -731,7 +748,6 @@ async function main(options = {}) {
   }
   if (!routingRequired && !preAW2aLock) {
     fs.mkdirSync(path.dirname(modelFile), { recursive: true, mode: 0o700 });
-    const standaloneCliThinking = extractPiCLIThinkingOverride(process.env);
     const launchSuffix = !standaloneCliThinking && cliModelOverride?.thinking ? `:${tierSelection?.mapped_effort || cliModelOverride.thinking}` : "";
     fs.writeFileSync(modelFile, `${modelId}${launchSuffix}`, { encoding: "utf8", mode: 0o600 });
   }

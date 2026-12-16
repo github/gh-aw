@@ -110,6 +110,7 @@ const {
 const { isCrashSignalExitCode, crashSignalNameForExitCode } = require("./harness_crash_signals.cjs");
 const { isCAPIQuotaExceededError, isCAPIServerError } = require("./detect_agent_errors.cjs");
 const { applyModelFallback } = require("./model_fallback.cjs");
+const { recordRoutedBaseline } = require("./routing_analytics.cjs");
 const { parseMultiProviderJson, qualifyModelForMultiProvider, isCopilotProviderName } = require("./copilot_sdk_multi_provider.cjs");
 const { copilotSessionContext, getCopilotMessageRefusal } = require("./copilot_session.cjs");
 const { isRoutingReasoningEffort, resolveRoutingReasoningEffort } = require("./copilot_routing_effort.cjs");
@@ -2408,6 +2409,18 @@ async function main() {
   /** @type {{ selected: boolean, args: string[], selection?: any, mappedEffort?: string | null, sdkQualifiedModel?: string }} */
   let tierSelectorResult = { selected: false, args: resolvedArgs };
   if (modelRoutingSelection) {
+    if (!harness.shouldSkipForPreexistingNoop()) {
+      await recordRoutedBaseline({
+        engine: "copilot",
+        driver: copilotSDKMode ? "sdk" : "cli",
+        provider: resolveCopilotSelectorProvider({ copilotSDKMode, reflectData: awfReflectData }),
+        wireApi: configuredWireAPI,
+        runtimeModel: process.env.COPILOT_PROVIDER_WIRE_MODEL || configuredCopilotModel || process.env.GH_AW_MODEL_FALLBACK,
+        effortOverride: copilotSDKMode ? null : extractCopilotCLIEffortFlag(resolvedArgs),
+        reflectData: awfReflectData,
+        logger: log,
+      });
+    }
     selectionConfiguredModel = "auto";
     if (!copilotSDKMode) {
       resolvedArgs = applyCopilotRoutingArgs(resolvedArgs, modelRoutingSelection);

@@ -1390,7 +1390,16 @@ selected `aw_info.json` copy) as exactly one `model.config` event per run, with
 | `models.allowed`, `models.blocked` | Compiler → runner | Configured model allow/block policy sent to AWF, kept separate from the runtime inventory and routing candidate pool. Empty lists mean no restriction; the object is absent without the firewall or when a rule is expression-valued. |
 | `maxAiCredits` | Runner | Effective per-run budget: the evaluated compiled literal or repository-default expression (`vars.GH_AW_DEFAULT_MAX_AI_CREDITS`, falling back to `1000`), or the admitted allowance. |
 | `maxAiCreditsSource` | Compiler → runner; collector | `frontmatter` (explicit `max-ai-credits`), `default` (the repository-default expression), or `admission` when an admitted `guardrail.admission` allowance replaced the configured budget. Recorded from configuration provenance, never inferred from the value. |
-| `baselineModel` | Runner (agent phase) | Concrete main model the run would use without routing, after alias resolution: the recorded `main` model resolution; for unrouted runs, `model_selection.resolved_model`; for routed Copilot runs, the configured model resolved against the run's alias map and AWF reflection. Never `auto` and never the routed selection. |
+| `baselineModel` | Runner (agent phase) | Concrete main model the run would use without routing. Unrouted runs use the recorded `main` resolution or `model_selection.resolved_model`. Routed runs use the independent startup choice below, never the routed selection, `auto`, or a router value. |
+
+For routed Copilot, Claude, Codex and Pi runs the harness resolves a configured
+pin or alias against the live provider catalogue. For a router value or omitted
+model it uses an effective override, then the authored `models[""]` default,
+then the [non-routed selector if eligible](/gh-aw/specs/automatic-model-selection-specification/#63-no-routing-baseline).
+The runner checks the startup evidence against the engine, compiled provider
+and reflected inventory after the agent exits. This lookup does not produce a
+`model.resolution`. Without a concrete result, including on declarative
+passthrough and selector-less automatic paths, the field is absent.
 
 All values are identifier-shaped metadata; prompts, transcripts, secrets, and
 free-form diagnostics MUST NOT be recorded. Every field other than
@@ -1408,7 +1417,9 @@ unknown, not zero. The estimate reprices each agent-phase main-agent proxy reque
 request's recorded input, output, cache-read, cache-write, and reasoning tokens and
 its `input_tokens_include_cache` semantics (provider default when absent). Each
 `request_id` is counted once. Native session accounting copies and detection- or
-evals-phase requests are never included.
+evals-phase requests are never included. An unavailable baseline or missing
+price leaves the estimate incomplete, not a zero-cost comparison. Collectors
+do not repeat the startup lookup or reprice historical sessions.
 
 Attribution uses only proxy-written and runner-written evidence: requests with
 `purpose: routing_classification` are the classifier and are excluded; requests

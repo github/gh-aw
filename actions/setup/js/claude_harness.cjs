@@ -78,6 +78,7 @@ const { createOutputPatternMatcher, emitSoftTimeoutSignal, isAuthenticationFaile
 const { isCrashSignalExitCode, crashSignalNameForExitCode } = require("./harness_crash_signals.cjs");
 const { MODEL_NOT_SUPPORTED_PATTERN: INVALID_MODEL_ERROR_PATTERN } = require("./detect_agent_errors.cjs");
 const { applyModelFallback, normalizeClaudeModel, resolveModelWithFallback } = require("./model_fallback.cjs");
+const { recordRoutedBaseline } = require("./routing_analytics.cjs");
 const { buildCatalogFromReflect, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadModelAliasMap, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const { applyClaudeSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const { resolveFixedEndpointAWFModelRouting, mapAWFRoutingEffort, recordAWFModelRoutingOutcome, getAWFModelRoutingFailureCode, canUseAWFMainModelSelector, getAWFMainModelIntent, selectModelFromAWF } = require("./awf_model_routing.cjs");
@@ -391,9 +392,25 @@ function resolveClaudeModelRouting(reflectData, env = process.env, logger = log)
 async function buildClaudeChildEnv(reflectData, env = process.env, logger = log, options = {}) {
   const childEnv = { ...env };
   applyClaudeRuntimeTimeouts(childEnv);
+  const provider = normalizeReflectProviderName(env.GH_AW_LLM_PROVIDER, "anthropic");
+  const copilotProvider = canonicalProviderName(provider) === "copilot";
+  const isMainLaunch = !isDetectionPhase(env.GH_AW_PHASE);
+  const envEffortOverride = (env.CLAUDE_CODE_EFFORT_LEVEL || "").trim();
+  const omitEffortOnly = isMainLaunch && !options.cliEffort && envEffortOverride.toLowerCase() === "unset";
+  const selectorOptions = {
+    engine: "claude",
+    provider: copilotProvider ? "copilot" : provider,
+    supportedEfforts: omitEffortOnly ? [] : undefined,
+    effortOverride: omitEffortOnly ? null : options.cliEffort || envEffortOverride || null,
+    reflectData,
+    env,
+    logger,
+    fetchImpl: options.fetchImpl,
+  };
   if (env.GH_AW_MODEL_ROUTING === "1") {
     const result = resolveClaudeModelRouting(reflectData, env, logger);
     if (result.error || !result.selection) throw new Error(`${result.error || "AWF model routing selection is missing"}; refusing to start Claude`);
+    await recordRoutedBaseline({ ...selectorOptions, runtimeModel: resolveModelWithFallback(env, "ANTHROPIC_MODEL") });
     childEnv.ANTHROPIC_MODEL = result.selection.wire_model;
     delete childEnv.GH_AW_MODEL_FALLBACK;
     if (result.effort) childEnv.CLAUDE_CODE_EFFORT_LEVEL = result.effort;
@@ -403,8 +420,6 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
   } else {
     applyModelFallback(childEnv, "ANTHROPIC_MODEL", logger);
   }
-  const provider = normalizeReflectProviderName(env.GH_AW_LLM_PROVIDER, "anthropic");
-  const copilotProvider = canonicalProviderName(provider) === "copilot";
   if (env.GH_AW_MODEL_ROUTING !== "1" && env.GH_AW_LLM_PROVIDER_EXPLICIT === "1" && !copilotProvider) {
     const overriddenModel = /^copilot\/(.+)$/i.exec(String(childEnv.ANTHROPIC_MODEL || "").trim());
     if (overriddenModel) childEnv.ANTHROPIC_MODEL = overriddenModel[1];
@@ -422,7 +437,6 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
     if (deferredDefault && hasDefault && !canResolveDefault) {
       throw new Error("Claude cannot resolve the authored default model in this launch; enable AWF reflection and the model catalogue for the main agent, or set an explicit model");
     }
-    const isMainLaunch = !isDetectionPhase(env.GH_AW_PHASE);
     const intent = getAWFMainModelIntent({ configuredModel: effectiveModel, provider, aliasMap, selectorEnabled, isMainLaunch });
     if (intent.kind === "authored_auto" && intent.providerPrefix) {
       // Resolve the authored alias against the configured endpoint, not the selector prefix.
@@ -432,20 +446,10 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
       if (intent.providerPrefix === "copilot" && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
         throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
       }
-      const selectorProvider = copilotProvider ? "copilot" : provider;
-      const envEffortOverride = (childEnv.CLAUDE_CODE_EFFORT_LEVEL || "").trim();
-      const omitEffortOnly = isMainLaunch && !options.cliEffort && envEffortOverride.toLowerCase() === "unset";
-      const effortOverride = omitEffortOnly ? null : options.cliEffort || envEffortOverride || intent.effortOverride || null;
       const selected = await selectModelFromAWF({
-        engine: "claude",
-        provider: selectorProvider,
-        effortOverride,
-        supportedEfforts: omitEffortOnly ? [] : undefined,
+        ...selectorOptions,
+        effortOverride: omitEffortOnly ? null : selectorOptions.effortOverride || intent.effortOverride,
         configuredModel: effectiveModel,
-        reflectData,
-        env,
-        logger,
-        fetchImpl: options.fetchImpl,
       });
       if (selected.status === "selected") {
         selectedViaTierSelector = true;
@@ -620,21 +624,17 @@ async function main() {
   let cliEffort = null;
   try {
     let modelEnv = process.env;
-    if (process.env.GH_AW_MODEL_ROUTING === "1") {
-      initialArgs = removeClaudeRoutingOverrides(initialArgs);
-    } else {
-      // CLI model and effort flags override env defaults, so capture them once before selection.
-      for (let i = 0; i < initialArgs.length; i++) {
-        if (initialArgs[i] === "--") break;
-        if (initialArgs[i] === "--model" && i + 1 < initialArgs.length) {
-          modelEnv = { ...modelEnv, ANTHROPIC_MODEL: initialArgs[++i] };
-        } else if (initialArgs[i].startsWith("--model=")) {
-          modelEnv = { ...modelEnv, ANTHROPIC_MODEL: initialArgs[i].slice("--model=".length) };
-        } else if (initialArgs[i] === "--effort" && i + 1 < initialArgs.length) {
-          cliEffort = initialArgs[++i].trim();
-        } else if (initialArgs[i].startsWith("--effort=")) {
-          cliEffort = initialArgs[i].slice("--effort=".length).trim();
-        }
+    // Capture the non-routed overrides before replacing them for the actual routed launch.
+    for (let i = 0; i < initialArgs.length; i++) {
+      if (initialArgs[i] === "--") break;
+      if (initialArgs[i] === "--model" && i + 1 < initialArgs.length) {
+        modelEnv = { ...modelEnv, ANTHROPIC_MODEL: initialArgs[++i] };
+      } else if (initialArgs[i].startsWith("--model=")) {
+        modelEnv = { ...modelEnv, ANTHROPIC_MODEL: initialArgs[i].slice("--model=".length) };
+      } else if (initialArgs[i] === "--effort" && i + 1 < initialArgs.length) {
+        cliEffort = initialArgs[++i].trim();
+      } else if (initialArgs[i].startsWith("--effort=")) {
+        cliEffort = initialArgs[i].slice("--effort=".length).trim();
       }
     }
     if (!reflection.ok && reflection.reason !== "disabled" && shouldRefreshClaudeModelDiscovery(modelEnv)) {
@@ -644,6 +644,10 @@ async function main() {
       if (!reflectData) log("awf-reflect: native Claude selector discovery failed after one refresh; using compatibility path");
     }
     childEnv = await buildClaudeChildEnv(reflectData, modelEnv, log, { cliEffort, refetchReflectData });
+    if (process.env.GH_AW_MODEL_ROUTING === "1") {
+      initialArgs = removeClaudeRoutingOverrides(initialArgs);
+      cliEffort = null;
+    }
     for (let i = 0; i < initialArgs.length; i++) {
       if (initialArgs[i] === "--") break;
       if (initialArgs[i] === "--model" && i + 1 < initialArgs.length) {
