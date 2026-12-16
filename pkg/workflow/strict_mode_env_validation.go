@@ -103,14 +103,13 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 		authoredConfig := *mainEngine.config
 		authoredConfig.ID = mainEngine.setting
 		data := &WorkflowData{
-			Engine:           &authoredConfig,
-			Model:            mainEngine.model,
-			engineCatalog:    c.engineCatalog,
-			engineDefinition: c.engineCatalog.Get(mainEngine.setting),
-			ModelPolicy:      modelpolicy.Resolved{Aliases: models},
+			Engine:            &authoredConfig,
+			Model:             mainEngine.model,
+			EngineDefinitions: EngineDefinitions{ByID: c.engineCatalog.definitions},
+			ModelPolicy:       modelpolicy.Resolved{Aliases: models},
 		}
 		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.setting)
-		for _, name := range fallbackProviderSecretNames(data) {
+		for _, name := range fallbackProviderSecretNames(c.pinServices().settings(data)) {
 			if allowedEnvVarKeys == nil {
 				allowedEnvVarKeys = make(map[string]struct{})
 			}

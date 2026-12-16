@@ -292,7 +292,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			cfg.EngineConstant,
 			model,
 			&workflowData.Slices.Network,
-			workflowData.engineVisibleTools(),
+			workflowData.EngineVisibleTools(),
 			workflowData.Slices.Runtimes.Merged,
 		)
 

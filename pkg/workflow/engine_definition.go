@@ -35,6 +35,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -385,10 +386,11 @@ type EngineDefinition struct {
 // EngineCatalog is a collection of EngineDefinition entries backed by an EngineRegistry
 // for runtime adapter resolution.
 type EngineCatalog struct {
-	offline     bool
-	version     string
-	definitions map[string]*EngineDefinition
-	registry    *EngineRegistry
+	offline          bool
+	version          string
+	definitions      map[string]*EngineDefinition
+	declaredRuntimes []*EngineDefinition
+	registry         *EngineRegistry
 }
 
 // Imports can replace entries in either map, but never edit a registered
@@ -399,7 +401,21 @@ func (c *EngineCatalog) clone() *EngineCatalog {
 	registry.engines = maps.Clone(registry.engines)
 	catalog.registry = &registry
 	catalog.definitions = maps.Clone(c.definitions)
+	catalog.declaredRuntimes = slices.Clone(c.declaredRuntimes)
 	return &catalog
+}
+
+func (c *Compiler) workflowEngineDefinitions(selected string) EngineDefinitions {
+	defs := EngineDefinitions{ByID: make(map[string]*EngineDefinition), DeclaredRuntimes: c.engineCatalog.declaredRuntimes}
+	for id, def := range c.engineCatalog.definitions {
+		if def != c.baseCatalog.Get(id) {
+			defs.ByID[id] = def
+		} else if id == selected {
+			copy := deepCopyEngineDefinition(*def)
+			defs.ByID[id] = &copy
+		}
+	}
+	return defs
 }
 
 type unknownEngineError struct {

@@ -77,8 +77,10 @@ func resolveAgentManifestPaths(registry *EngineRegistry, data *WorkflowData) (fo
 	files = []string{"AGENTS.md"}
 
 	var engine CodingAgentEngine
-	if data != nil && data.engineCatalog != nil {
-		engine = data.engineSettings().resolvedRuntime()
+	if data != nil && data.EngineDefinitions.ByID != nil {
+		run := engineSettings(data)
+		run.engineRegistry = registry
+		engine = run.resolvedRuntime()
 	}
 	if engine == nil && registry != nil {
 		engineID := strings.ToLower(resolveActivationEngineID(data))

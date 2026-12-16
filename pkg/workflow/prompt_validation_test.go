@@ -120,12 +120,12 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 					Tools:  NewTools(tools),
 				}
 				if tc.capabilities != nil {
-					data.engineDefinition = &EngineDefinition{
+					data.EngineDefinitions.ByID = map[string]*EngineDefinition{tc.engine: {
 						ID: tc.engine,
 						Behaviors: &EngineBehaviorDefinition{
 							Capabilities: *tc.capabilities,
 						},
-					}
+					}}
 				}
 				expectedGitHub := tc.githubFile
 				if safeOutputs {

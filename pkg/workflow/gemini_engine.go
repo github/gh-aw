@@ -273,7 +273,7 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 		if !ok {
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
 				&workflowData.Slices.Network,
-				workflowData.engineVisibleTools(),
+				workflowData.EngineVisibleTools(),
 				workflowData.Slices.Runtimes.Merged,
 			)
 		}

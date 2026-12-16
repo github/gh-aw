@@ -31,10 +31,11 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 
 	workingData := workflowForCompile(workflowData)
 	workflowData = &workingData
-	c.resetForCompile(workflowData, markdownPath)
-	if workflowData.engineCatalog == nil {
-		workflowData.engineCatalog = c.engineCatalog
-		workflowData.engineDefinition = c.engineCatalog.Get(ResolveEngineID(workflowData))
+	if err := c.resetForCompile(workflowData, markdownPath); err != nil {
+		return "", err
+	}
+	if workflowData.EngineDefinitions.ByID == nil {
+		workflowData.EngineDefinitions.ByID = c.engineCatalog.definitions
 	}
 
 	c.yamlOutput = true

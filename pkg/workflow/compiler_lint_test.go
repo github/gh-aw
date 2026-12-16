@@ -776,7 +776,7 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				WorkflowPolicy: resolvedPolicy,
 			}
 			defer compiler.finishRun(compiler.engineCatalog)
-			compiler.resetForCompile(data, "test.md")
+			require.NoError(t, compiler.resetForCompile(data, "test.md"))
 			err = compiler.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
 			if policy == "authored" {
 				require.NoError(t, err)

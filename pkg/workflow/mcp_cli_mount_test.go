@@ -564,12 +564,12 @@ func TestMCPCLIMountEngineCapabilities(t *testing.T) {
 			}
 			data := &WorkflowData{
 				Engine: &EngineConfig{ID: "custom-read-engine"},
-				engineDefinition: &EngineDefinition{
+				EngineDefinitions: EngineDefinitions{ByID: map[string]*EngineDefinition{"custom-read-engine": {
 					ID: "custom-read-engine",
 					Behaviors: &EngineBehaviorDefinition{
 						Capabilities: tc.capabilities,
 					},
-				},
+				}}},
 				Tools:       NewTools(tools),
 				SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 			}

@@ -86,7 +86,7 @@ func (c *Compiler) validateEngineRuntimeRequirements(workflowData *WorkflowData)
 	if err := validateEngineFeatures(workflowData.Engine); err != nil {
 		return err
 	}
-	definition := workflowData.engineDefinition
+	definition := workflowData.SelectedEngine()
 	if definition == nil && workflowData.Engine != nil && c.engineCatalog != nil {
 		definition = c.engineCatalog.Get(workflowData.Engine.ID)
 	}

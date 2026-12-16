@@ -322,7 +322,7 @@ func (c *Compiler) warnLegacyBehaviorInstallationCooldown(workflowData *Workflow
 	if workflowData == nil {
 		return
 	}
-	definition := workflowData.engineDefinition
+	definition := workflowData.SelectedEngine()
 	if definition == nil && workflowData.Engine != nil && c.engineCatalog != nil {
 		definition = c.engineCatalog.Get(workflowData.Engine.ID)
 	}

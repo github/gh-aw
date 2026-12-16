@@ -57,7 +57,7 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 	data.Permissions = NewPermissionsIssuesWrite()
 
 	run := NewMainEngineRun(data)
-	visibleTools := run.engineVisibleTools()
+	visibleTools := run.EngineVisibleTools()
 	assert.Contains(t, visibleTools, "github")
 	assert.NotContains(t, visibleTools, "private-server")
 	assert.Equal(t, "7", run.EngineConfig.HarnessMaxRetries)

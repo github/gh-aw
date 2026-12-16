@@ -98,6 +98,7 @@ type actionPinServices struct {
 	compiledVersion                      string
 	build                                *compilerBuild
 	allowedDomains                       func(*WorkflowData) (string, bool)
+	engineRegistry                       *EngineRegistry
 }
 
 func (p actionPinServices) effectiveCache() *ActionCache {
@@ -165,6 +166,7 @@ func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
 func (p actionPinServices) settings(input engineInput) *EngineRun {
 	run := engineSettings(input)
 	if _, workflow := input.(*WorkflowData); workflow && run != nil {
+		run.engineRegistry = p.engineRegistry
 		run.ActionPinMappings, run.ActionPinPrefixes = p.actions, p.prefixes
 		run.ContainerPinMappings = p.containers
 		run.StrictMode, run.AllowActionRefs, run.GHES = p.strict, p.allowRefs, p.ghes
@@ -739,7 +741,9 @@ func (c *Compiler) applyActionPinsToTypedSteps(steps []*WorkflowStep, data *Work
 	pins := c.pinServices()
 	if !c.compileState.active && data != nil {
 		pins.recordResolutionFailure = func(f GHAWManifestResolutionFailure) {
-			data.parseActionResolutionFailures = append(data.parseActionResolutionFailures, f)
+			data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, actionpins.ResolutionFailure{
+				Repo: f.Repo, Ref: f.Ref, ErrorType: actionpins.ResolutionErrorType(f.ErrorType),
+			})
 		}
 	}
 	return applyActionPinsToTypedStepsWithPins(steps, data, pins)

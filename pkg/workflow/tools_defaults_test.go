@@ -67,7 +67,7 @@ func TestEffectiveToolProjections(t *testing.T) {
 		}),
 		webFetchFallback: true,
 	}
-	visible := data.engineVisibleTools()
+	visible := data.EngineVisibleTools()
 	require.Equal(t, []string{"bash", "docs", "github", "web-fetch"}, slices.Sorted(maps.Keys(visible)))
 	require.Equal(t, []string{"docs", "github"}, getMCPCLIExcludeFromAgentConfig(data))
 	require.Equal(t, []any{"echo", "docs:*", "github:*"}, withMountedCLIShellCommandsInRestrictedBash(data)["bash"])
@@ -105,7 +105,7 @@ func TestEffectiveGitHubProjections(t *testing.T) {
 			setup := data.gatewaySetupServers()
 			inventory := data.manifestInventory()
 			declarations, _ := data.ManifestMCPDeclarations()
-			for _, tools := range []map[string]any{data.engineVisibleTools(), setup.tools, declarations} {
+			for _, tools := range []map[string]any{data.EngineVisibleTools(), setup.tools, declarations} {
 				github, ok := tools["github"]
 				require.Equal(t, tc.enabled, ok)
 				if ok {

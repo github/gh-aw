@@ -648,7 +648,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	// Emit engine config steps (from RenderConfig) before the AI execution step.
 	// These steps write runtime config files to disk (e.g. provider/model config files).
 	// Most engines return no steps here; only engines that require config files use this.
-	configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.engineDefinition, Config: data.Engine, Runtime: engine})
+	configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.SelectedEngine(), Config: data.Engine, Runtime: engine})
 	if err != nil {
 		return nil, "", fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
 	}

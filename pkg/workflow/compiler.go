@@ -96,12 +96,20 @@ func (c *Compiler) resetForParse(markdownPath string) {
 // resetForCompile resets per-workflow compile state while keeping parse results
 // needed by compilation (such as custom engine registrations) and long-lived
 // compiler options/caches intact.
-func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
+func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) error {
 	// A single-use worker must retain reads from the parse phase too.
 	if c.worker == nil {
 		c.workflowReads = workflowReadRecorder{}
 	}
-	c.workflowRun = c.newWorkflowRun(workflowData.engineCatalog)
+	c.workflowRun = c.newWorkflowRun(nil)
+	for id, def := range workflowData.EngineDefinitions.ByID {
+		c.engineCatalog.definitions[id] = def
+	}
+	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
+		if err := c.engineRegistry.registerDeclaredRuntime(def); err != nil {
+			return formatCompilerError(markdownPath, "error", err.Error(), err)
+		}
+	}
 	c.stringRun = workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual()
 	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
@@ -117,6 +125,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	if c.ghesArtifactCompat {
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
+	return nil
 }
 
 // Restore the host's built-ins without reloading the embedded definitions.
@@ -142,18 +151,13 @@ func (c *Compiler) recordDockerImages(images []string, pins []GHAWManifestContai
 }
 
 func (c *Compiler) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
-	var parseFailures []GHAWManifestResolutionFailure
+	var out []GHAWManifestResolutionFailure
 	if data != nil {
-		parseFailures = data.parseActionResolutionFailures
+		for _, ref := range data.Document.UnresolvedActions {
+			out = append(out, GHAWManifestResolutionFailure{Repo: ref.Repo, Ref: ref.Ref, ErrorType: string(ref.ErrorType)})
+		}
 	}
-	total := len(parseFailures) + len(c.compileState.actionResolutionFailures)
-	if total == 0 {
-		return nil
-	}
-	out := make([]GHAWManifestResolutionFailure, 0, total)
-	out = append(out, parseFailures...)
-	out = append(out, c.compileState.actionResolutionFailures...)
-	return out
+	return append(out, c.compileState.actionResolutionFailures...)
 }
 
 func (c *Compiler) compiledVersionForEmission() string {
@@ -281,7 +285,9 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) {
 	if !c.compileState.active {
 		defer c.finishRun(c.engineCatalog)
-		c.resetForCompile(workflowData, markdownPath)
+		if err := c.resetForCompile(workflowData, markdownPath); err != nil {
+			return "", nil, nil, err
+		}
 	}
 	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()
 	if err != nil {
@@ -674,7 +680,9 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 
 	workingData := workflowForCompile(workflowData)
 	workflowData = &workingData
-	c.resetForCompile(workflowData, markdownPath)
+	if err := c.resetForCompile(workflowData, markdownPath); err != nil {
+		return nil, err
+	}
 
 	// Generate lock file name
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)

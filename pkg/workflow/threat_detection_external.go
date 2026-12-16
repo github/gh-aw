@@ -287,7 +287,9 @@ func (c *Compiler) getThreatDetectionEngineID(data *WorkflowData) string {
 	}
 	// Exact imported IDs take precedence over legacy built-in aliases, matching
 	// main-agent engine resolution through this workflow's registry.
-	if engine, err := c.getAgenticEngine(engineID); err == nil {
+	if def := data.EngineDefinitions.ByID[engineID]; def != nil && def.RuntimeID != "" {
+		engineID = def.RuntimeID
+	} else if engine, err := c.getAgenticEngine(engineID); err == nil {
 		engineID = engine.GetID()
 	}
 	threatLog.Printf("Resolved base threat detection engine: %s", engineID)
@@ -305,7 +307,7 @@ func normalizeThreatDetectionEngineID(data *WorkflowData, engineID string) strin
 	// Helpers outside Compiler retain the workflow's imported identities. Never
 	// reinterpret a declared "codex-private" engine as the built-in Codex engine.
 	if data != nil {
-		if data.engineDefinition != nil && data.engineDefinition.ID == engineID {
+		if data.EngineDefinitions.ByID[engineID] != nil {
 			return engineID
 		}
 		if _, imported := data.enginePrerequisites[engineID]; imported {
@@ -477,6 +479,8 @@ func (c *Compiler) resolveDetectorVersion(data *WorkflowData, config *EngineConf
 	if !isThreatDetectionCapableEngineID(engineID) && config.Version == "" {
 		if data.Engine != nil && sameThreatDetectionEngine(data, engineID) && data.Engine.Version != "" {
 			config.Version = data.Engine.Version
+		} else if def := data.EngineDefinitions.ByID[engineID]; def != nil {
+			config.Version = def.Version
 		} else if def := c.engineCatalog.Get(engineID); def != nil {
 			config.Version = def.Version
 		}

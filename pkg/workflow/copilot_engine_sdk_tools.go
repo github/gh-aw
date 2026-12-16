@@ -174,7 +174,7 @@ func buildCopilotSDKToolConfig(workflowData *EngineRun, toolArgs []string) copil
 	if dynamicWorkflows {
 		sdkToolArgs = append(sdkToolArgs, "--allow-tool", "workflow")
 	}
-	tools := workflowData.engineVisibleTools()
+	tools := workflowData.EngineVisibleTools()
 	config := copilotSDKToolConfig{
 		Version:      copilotSDKToolConfigVersion,
 		MaxToolCalls: maxToolCalls,

@@ -184,8 +184,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
-	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
-	ctx.workflowData.engineCatalog = c.engineCatalog
+	ctx.workflowData.EngineDefinitions = c.workflowEngineDefinitions(engineSetup.engineSetting)
 	ctx.workflowData.Document.Source = model.NewSourceDocument(ctx.document)
 	return nil
 }

@@ -94,15 +94,20 @@ type engineRunSlices struct {
 // Shared policy checks run during workflow validation as well as rendering.
 // Renderers take only the concrete run, never the source workflow.
 type engineInput interface {
-	engineSettings() *EngineRun
-	engineVisibleTools() map[string]any
+	EngineVisibleTools() map[string]any
 }
 
 func engineSettings(input engineInput) *EngineRun {
-	if input == nil {
+	switch data := input.(type) {
+	case *WorkflowData:
+		return data.engineSettings()
+	case *EngineRun:
+		return data
+	case nil:
 		return nil
+	default:
+		panic("engine input must be a workflow or an engine run")
 	}
-	return input.engineSettings()
 }
 
 func (run *EngineRun) engineSettings() *EngineRun { return run }
@@ -112,11 +117,11 @@ func (run *EngineRun) resolvedRuntime() CodingAgentEngine {
 		return nil
 	}
 	id := ResolveEngineID(run)
-	if run.engineRegistry == nil {
-		return builtinEngine(id)
-	}
 	if run.engineDefinition != nil && run.engineDefinition.RuntimeID != "" {
 		id = run.engineDefinition.RuntimeID
+	}
+	if run.engineRegistry == nil {
+		return builtinEngine(id)
 	}
 	if id == "" {
 		return nil
@@ -135,7 +140,7 @@ func (run *EngineRun) emittedVersion() string {
 	return defaultCompilerBuild().emittedVersion()
 }
 
-func (run *EngineRun) engineVisibleTools() map[string]any {
+func (run *EngineRun) EngineVisibleTools() map[string]any {
 	return run.effectiveTools().engineVisibleTools(run.Slices.WorkQueue.Enabled())
 }
 
@@ -146,7 +151,7 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 	tools := data.effectiveTools()
 	run := &EngineRun{
 		phase: runPhaseAgent, Name: data.DisplayName, WorkflowID: data.WorkflowID,
-		engineDefinition: data.engineDefinition, Model: data.Model,
+		engineDefinition: data.SelectedEngine(), Model: data.Model,
 		PromptPath: constants.AwPromptsFile, Env: data.Env.YAML,
 		Tools: data.Tools, webFetchFallback: data.webFetchFallback,
 		ToolsTimeout: tools.ResolvedTimeout, ToolsStartupTimeout: tools.ResolvedStartupTimeout,
@@ -169,9 +174,6 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 	if data.Engine != nil {
 		cfg := *data.Engine
 		run.EngineConfig = &cfg
-	}
-	if data.engineCatalog != nil {
-		run.engineRegistry = data.engineCatalog.registry
 	}
 	run.Slices.ModelPolicy.AdaptiveSetting.Enabled = adaptiveRoutingActive(data)
 	if expr := data.Budgets.EffectiveCreditExpression(); expr != "" {

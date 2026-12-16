@@ -105,19 +105,13 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		"Document.Source", "Document.FrontmatterYAML", "Document.ResolvedFrontmatterYAML", "Document.FrontmatterFieldLines",
 		"Document.FrontmatterHash", "Document.RoutingFrontmatterHash", "Document.BodyHash", "Document.RawMarkdown", "Document.ImportedFiles",
 		"Document.ImportedMetadataDocuments", "Document.routingHashImports", "Document.IncludedFiles", "Document.ImportInputs",
-		"Document.AgentImportSpec", "Document.RepositoryImports", "Env.Sources", "Document.ActionPinSourceVersions",
+		"Document.AgentImportSpec", "Document.RepositoryImports", "Env.Sources", "Document.ActionPinSourceVersions", "Document.UnresolvedActions",
 	}
 	derived := []string{
-		"engineCatalog", "sandboxedAgentStepCount",
+		"EngineDefinitions", "sandboxedAgentStepCount",
 		"DisplayName", "WorkflowID", "Prompt.ImportedMarkdown", "Prompt.ImportPaths", "Prompt.PromptImports", "Prompt.MainWorkflowMarkdown",
 		"Prompt.PromptMarkdown", "Prompt.MarkdownContent", "SubAgentModels", "SubAgents", "AgentFile", "enginePrerequisites",
 		"AgentImageRunner", "webFetchFallback", "NeedsTextOutput", "ServicePortExpressions", "KnownActionCredentialEnvVars",
-	}
-	awaitingEviction := map[string][]string{
-		"run": {
-			"engineDefinition",
-		},
-		"result": {"parseActionResolutionFailures"},
 	}
 
 	var fields []string
@@ -147,12 +141,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 	classified := slices.Collect(maps.Keys(authoredWorkflowFields))
 	classified = append(classified, provenance...)
 	classified = append(classified, derived...)
-	var evictions []string
-	for owner, names := range awaitingEviction {
-		assert.Contains(t, []string{"host", "agentrun", "run", "result"}, owner)
-		evictions = append(evictions, names...)
-	}
-	assert.ElementsMatch(t, fields, append(classified, evictions...), "classify each WorkflowData field exactly once")
+	assert.ElementsMatch(t, fields, classified, "classify each WorkflowData field exactly once")
 
 	// Freeze the original names. Only removing a declaration retires its debt;
 	// neither reclassifying it as derived nor swapping in a new flag counts.
@@ -164,7 +153,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures",
 	}
 	remaining := slices.DeleteFunc(baseline, func(name string) bool { return !slices.Contains(fields, name) })
-	assert.ElementsMatch(t, remaining, evictions, "the awaiting-eviction list may only shrink as fields leave WorkflowData")
+	assert.Empty(t, remaining, "evicted compiler fields must not return to the workflow model")
 }
 
 func TestWorkflowDataAuthoredKeys(t *testing.T) {

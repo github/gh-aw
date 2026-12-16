@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
@@ -47,11 +48,12 @@ type WorkflowDocument struct {
 	ImportedFiles             []string              // list of files imported via imports field (rendered as comment in lock file)
 	ImportedMetadataDocuments map[string]string     // compiler-resolved raw imports for JSON metadata generation
 	routingHashImports        []parser.RoutingHashImport
-	IncludedFiles             []string          // list of files included via @include directives (rendered as comment in lock file)
-	ImportInputs              map[string]any    // input values from imports with inputs (for github.aw.inputs.* substitution)
-	AgentImportSpec           string            // Original import specification for agent file (e.g., "owner/repo/path@ref")
-	RepositoryImports         []string          // Repository-only imports (format: "owner/repo@ref") for .github folder merging
-	ActionPinSourceVersions   map[string]string // inline labels for frontmatter steps already pinned by SHA
+	IncludedFiles             []string                       // list of files included via @include directives (rendered as comment in lock file)
+	ImportInputs              map[string]any                 // input values from imports with inputs (for github.aw.inputs.* substitution)
+	AgentImportSpec           string                         // Original import specification for agent file (e.g., "owner/repo/path@ref")
+	RepositoryImports         []string                       // Repository-only imports (format: "owner/repo@ref") for .github folder merging
+	ActionPinSourceVersions   map[string]string              // inline labels for frontmatter steps already pinned by SHA
+	UnresolvedActions         []actionpins.ResolutionFailure `json:"-" yaml:"-"`
 }
 
 type WorkflowEnv struct {
@@ -113,8 +115,7 @@ type WorkflowData struct {
 	Model                   string            // Top-level LLM model override (from frontmatter model: field or imports)
 	Engine                  *EngineConfig     // Extended engine configuration
 	sandboxedAgentStepCount int               // Number of already numbered steps in the parsed agent sections.
-	engineCatalog           *EngineCatalog    // Read-only after parse, including imported detector runtimes.
-	engineDefinition        *EngineDefinition // Per-workflow metadata, retained across batch compiler registry resets
+	EngineDefinitions       EngineDefinitions `json:"-" yaml:"-"`
 	webFetchFallback        bool              // Resolved engine preference for MCP detection and manifest generation
 	AgentFile               string            // Path to custom agent file (from imports)
 
@@ -141,15 +142,28 @@ type WorkflowData struct {
 	Skills         skills.Config
 	Plugins        plugins.Config
 
-	Jobs                          map[string]any     // custom job configurations with dependencies
-	Cache                         string             // cache configuration
-	NeedsTextOutput               bool               // whether the workflow uses ${{ needs.task.outputs.text }}
-	SafeOutputs                   *SafeOutputsConfig // output configuration for automatic output routes
-	ThreatDetectionSuppressions   []ThreatDetectionSuppression
-	parseActionResolutionFailures []GHAWManifestResolutionFailure // immutable parse-time action pin failures recorded while pinning authored steps; never mutated during compile
-	ConcurrencyJobDiscriminator   string                          // optional discriminator expression appended to job-level concurrency groups (from concurrency.job-discriminator)
-	ServicePortExpressions        string                          // comma-separated ${{ job.services['<id>'].ports['<port>'] }} expressions for AWF --allow-host-service-ports
-	KnownActionCredentialEnvVars  map[string]struct{}             // env vars for clean_known_action_credentials.sh; keyed by GH_AW_CLEAN_* names; nil when no known credential-leaking actions are detected
+	Jobs                         map[string]any     // custom job configurations with dependencies
+	Cache                        string             // cache configuration
+	NeedsTextOutput              bool               // whether the workflow uses ${{ needs.task.outputs.text }}
+	SafeOutputs                  *SafeOutputsConfig // output configuration for automatic output routes
+	ThreatDetectionSuppressions  []ThreatDetectionSuppression
+	ConcurrencyJobDiscriminator  string              // optional discriminator expression appended to job-level concurrency groups (from concurrency.job-discriminator)
+	ServicePortExpressions       string              // comma-separated ${{ job.services['<id>'].ports['<port>'] }} expressions for AWF --allow-host-service-ports
+	KnownActionCredentialEnvVars map[string]struct{} // env vars for clean_known_action_credentials.sh; keyed by GH_AW_CLEAN_* names; nil when no known credential-leaking actions are detected
+}
+
+// EngineDefinitions contains the selected definition and workflow-local declarations.
+// An inline provider override can refer to a runtime declared by an earlier import.
+type EngineDefinitions struct {
+	ByID             map[string]*EngineDefinition
+	DeclaredRuntimes []*EngineDefinition
+}
+
+func (d *WorkflowData) SelectedEngine() *EngineDefinition {
+	if d == nil || d.Engine == nil {
+		return nil
+	}
+	return d.EngineDefinitions.ByID[d.Engine.ID]
 }
 
 // authoredFrontmatter is read-only. Without a source document, prefer the

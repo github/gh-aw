@@ -212,12 +212,12 @@ func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "legacy"},
-		engineDefinition: &EngineDefinition{
+		EngineDefinitions: EngineDefinitions{ByID: map[string]*EngineDefinition{"legacy": {
 			ID: "legacy",
 			Behaviors: &EngineBehaviorDefinition{
 				Installation: &EngineInstallationDefinition{Cooldown: &disabled},
 			},
-		},
+		}}},
 	}
 
 	output := captureStderrOutput(t, func() {
@@ -229,7 +229,7 @@ func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 
 	compiler.ResetWarningCount()
-	data.engineDefinition.Behaviors.Installation.Cooldown = nil
+	data.SelectedEngine().Behaviors.Installation.Cooldown = nil
 	output = captureStderrOutput(t, func() {
 		compiler.warnLegacyBehaviorInstallationCooldown(data, "workflow.md")
 	})

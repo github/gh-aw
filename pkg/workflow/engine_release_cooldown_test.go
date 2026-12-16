@@ -271,9 +271,9 @@ func TestEngineReleaseCooldownNPMAndDefaults(t *testing.T) {
 			c := NewCompiler()
 			data := &WorkflowData{Engine: &EngineConfig{ID: id}}
 			if id == "custom" {
-				data.engineDefinition = &EngineDefinition{ID: id, Behaviors: &EngineBehaviorDefinition{Installation: &EngineInstallationDefinition{
+				data.EngineDefinitions.ByID = map[string]*EngineDefinition{id: {ID: id, Behaviors: &EngineBehaviorDefinition{Installation: &EngineInstallationDefinition{
 					PackageManager: "npm", PackageName: "@example/custom", Version: "1.2.3",
-				}}}
+				}}}}
 			}
 			calls := 0
 			versionsSeen := make(chan string, 1)
@@ -490,7 +490,7 @@ func TestEngineReleaseCooldownResolvedTargets(t *testing.T) {
 	c := NewCompiler()
 	for _, id := range []string{"copilot-experimental", "codex-experimental"} {
 		data := &WorkflowData{Engine: &EngineConfig{ID: id}}
-		target, supported := c.engineReleaseTarget(data.Engine, data.engineDefinition)
+		target, supported := c.engineReleaseTarget(data.Engine, data.SelectedEngine())
 		require.True(t, supported)
 		engine, err := c.engineRegistry.GetEngineByPrefix(id)
 		require.NoError(t, err)
