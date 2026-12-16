@@ -269,16 +269,7 @@ Run the task.
 	require.Len(t, parent.BatchReport().SafeUpdateWarnings, 2)
 	require.Contains(t, parent.BatchReport().SafeUpdateWarnings[0], "A_TOKEN")
 	require.Contains(t, parent.BatchReport().SafeUpdateWarnings[1], "B_TOKEN")
-	require.Equal(t, serial.BatchReport().SafeUpdateWarnings, parent.BatchReport().SafeUpdateWarnings)
-	require.Equal(t, serial.BatchReport().WarningCount, parent.BatchReport().WarningCount)
-	require.Equal(t, serial.BatchReport().ExperimentalWarnings, parent.BatchReport().ExperimentalWarnings)
-	require.Equal(t, serial.BatchReport().LowSeverityWarnings, parent.BatchReport().LowSeverityWarnings)
-	require.Equal(t, serial.BatchReport().FeatureUsage, parent.BatchReport().FeatureUsage)
-	require.Equal(t, serial.BatchReport().ScheduleWarnings, parent.BatchReport().ScheduleWarnings)
-	require.Equal(t, serial.BatchReport().CopilotTipNeeded, parent.BatchReport().CopilotTipNeeded)
-	require.Equal(t, serial.BatchReport().DefaultRoutingCount, parent.BatchReport().DefaultRoutingCount)
-	require.Equal(t, serial.BatchReport().Diagnostics, parent.BatchReport().Diagnostics)
-	require.Equal(t, serial.BatchReport().EngineReleaseDetails, parent.BatchReport().EngineReleaseDetails)
+	require.Equal(t, serial.BatchReport(), parent.BatchReport())
 	require.Equal(t, 1, parent.BatchReport().EngineReleaseMetadataWarnings)
 	parent.FinishWorkerBatch()
 	require.NotContains(t, parent.priorManifests, "discard.lock.yml")
@@ -317,11 +308,16 @@ func TestCompilerWorkerPermissionWarningReplay(t *testing.T) {
 	for range 2 {
 		worker := parent.CloneForWorker()
 		require.NoError(t, worker.CompileWorkflow("test.md"))
+		before := parent.BatchReport().WarningCount
 		_, err := parent.MergeBatchState(worker.WorkerOutcome())
 		require.NoError(t, err)
 		require.Positive(t, worker.BatchReport().WarningCount)
+		require.Equal(t, before+worker.BatchReport().WarningCount, parent.BatchReport().WarningCount)
 	}
+	parent.ResetWarningCount()
+	require.Zero(t, parent.BatchReport().WarningCount)
 	require.NoError(t, parent.CompileWorkflow("test.md"))
+	require.Positive(t, parent.BatchReport().WarningCount)
 	require.Equal(t, 1, strings.Count(output.String(), "Reduce the required toolsets"), output.String())
 }
 
@@ -571,15 +567,19 @@ func TestCompilerWorkerFailureReplay(t *testing.T) {
 		parent.noEmit = noEmit
 		w := parent.CloneForWorker()
 		before := testutil.CaptureStderr(t, func() {
+			w.emitCountedWarning("before validation")
 			require.ErrorContains(t, w.CompileWorkflow("bad.md"), "expression size validation failed")
 		})
 		require.NotContains(t, before, "written to:")
 		require.NoFileExists(t, "bad.invalid.yml")
+		previous := parent.BatchReport().WarningCount
 		got := testutil.CaptureStderr(t, func() {
 			changed, err := parent.MergeBatchState(w.WorkerOutcome())
 			require.NoError(t, err)
 			require.False(t, changed)
 		})
+		require.Contains(t, got, "before validation")
+		require.Equal(t, previous+w.BatchReport().WarningCount, parent.BatchReport().WarningCount)
 		require.NoFileExists(t, "bad.lock.yml")
 		if noEmit {
 			require.NoFileExists(t, "bad.invalid.yml")

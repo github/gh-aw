@@ -497,6 +497,7 @@ esac
 `)
 	require.NoError(t, os.WriteFile(files[0], []byte(`---
 on: workflow_dispatch
+engine: {id: copilot, context-window: 1000000}
 strict: true
 jobs:
   helper:
@@ -525,6 +526,7 @@ Run.
 	}
 	for _, fail := range []bool{false, true} {
 		want, report, issues := run(1, fail)
+		require.Contains(t, want, "does not support context-window")
 		if fail {
 			require.NotEmpty(t, issues)
 			require.Contains(t, issues[0].Message, "write workflow lint warning")
