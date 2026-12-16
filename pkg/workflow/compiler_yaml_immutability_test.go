@@ -108,16 +108,25 @@ func writeReflectSnapshot(b *strings.Builder, path string, v reflect.Value, seen
 func TestCompileWorkflowDataIsReadOnlyAcrossDryRun(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const path = "workflow.md"
+	writeWorkflowFile(t, ".", "shared.md", `---
+env:
+  REGION: imported
+  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com
+---
+`)
 	writeWorkflowFile(t, ".", path, `---
 on: workflow_dispatch
 permissions:
   contents: read
 engine: copilot
+imports: [shared.md]
+env:
+  REGION: local
 safe-outputs:
   create-issue:
     max: 1
 ---
-Review the repository and report an issue.
+Review the repository for ${{ env.REGION }} and report an issue.
 `)
 	compiler := newHostContractCompiler(t, "file", path)
 	data, err := compiler.ParseWorkflowFile(path)
@@ -139,6 +148,17 @@ Review the repository and report an issue.
 	dry, _ := compile(true)
 	last, lastDiagnostics := compile(false)
 	assert.NotEqual(t, first, dry, "dry run must render a different lock")
+	assert.Contains(t, string(first), "#   - OTEL_EXPORTER_OTLP_ENDPOINT: shared.md")
+	assert.NotContains(t, string(dry), "#   - OTEL_EXPORTER_OTLP_ENDPOINT:")
+	for _, lock := range []string{string(first), string(dry)} {
+		assert.Contains(t, lock, "#   - REGION: (main workflow)")
+		assert.Contains(t, lock, "  REGION: local")
+		assert.Contains(t, extractWorkflowStepByName(t, lock, "Print prompt"), `REGION: ""`)
+	}
+	for _, step := range []string{"Validate prompt placeholders", "Print prompt"} {
+		assert.Contains(t, extractWorkflowStepByName(t, string(first), step), `OTEL_EXPORTER_OTLP_ENDPOINT: ""`)
+		assert.NotContains(t, extractWorkflowStepByName(t, string(dry), step), "OTEL_EXPORTER_OTLP_ENDPOINT:")
+	}
 	assert.Equal(t, first, last)
 	assert.Equal(t, firstDiagnostics, lastDiagnostics)
 }
