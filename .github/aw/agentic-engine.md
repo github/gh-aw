@@ -40,9 +40,10 @@ unavailable.
 
 Filter by task requirements first. Prefer corroborated active usage over
 filenames; break ties by task conventions and existing skills. Mark ambiguity;
-ask only if it changes feasibility or policy. If no clear preference applies
-and Pi meets all requirements, set `engine: pi` in new workflows. Omission uses
-the compiler default.
+ask only if it changes feasibility or policy. For new workflows, if neither
+engine evidence nor a similar workflow suggests a choice, default to
+`engine: copilot` when it meets task requirements. Omission uses the compiler
+default.
 
 Check [engine syntax](syntax-engine.md) and [skills/plugins](skills.md) for
 required native instructions, skills, plugins, tools, and transports. Shared
@@ -70,7 +71,7 @@ only on explicit request.
   Match documented provider names; never read or log values or report the
   inventory. Matches hint at setup, not access. If listing fails, mark
   availability unknown; do not seek broader access.
-- With no clearer choice, prefer GitHub Copilot inference via
+- With no clearer inference choice, default to GitHub Copilot inference via
   `permissions.copilot-requests: write` if the engine supports it and the
   organization-owned repo has centralized Copilot billing and Actions token
   access. No PAT or Copilot engine required. Personal repos are ineligible.
@@ -87,7 +88,7 @@ Report engine ID, provider, model or routing, auth mode, evidence/confidence, sk
 compatibility, and exceptions. For recommendations, propose a preference entry
 without writing. During authorized setup or authoring, update only the engine
 section of repository-root `preferences.md`: developer's preferred engine, selected ID,
-basis (explicit, inferred, or Pi fallback), evidence paths, confirmed inference
+basis (explicit, inferred, or Copilot default), evidence paths, confirmed inference
 preferences, selected inference, and exceptions or uncertainty. Separate durable
 preferences from task overrides. Store no credentials, personal information,
 or session data. Never persist preferences from a running workflow or bypass

@@ -70,11 +70,12 @@ class GuidanceTests(unittest.TestCase):
         contract = normalized(prefix.decode("utf-8"))
         for required in (
             "`copilot`", "`claude`", "`codex`", "`pi`",
-            "repository-root `preferences.md`", "explicit, inferred, or Pi fallback",
+            "repository-root `preferences.md`", "explicit, inferred, or Copilot default",
             "prefer confirmed choices to inference", "Prefer corroborated active usage",
             "`AGENTS.md` and `.agents/skills/` as shared, not engine evidence",
-            "no clear preference applies and Pi meets all requirements",
-            "`engine: pi`", "Omission uses the compiler default",
+            "if neither engine evidence nor a similar workflow suggests a choice",
+            "default to `engine: copilot` when it meets task requirements",
+            "Omission uses the compiler default",
             "Preserve engine and inference on unrelated updates",
             "Do not execute scripts, install tools",
             "Never weaken required security controls", "Store no credentials",
@@ -89,7 +90,7 @@ class GuidanceTests(unittest.TestCase):
         for required in (
             "up to three similar repository-owned `.github/workflows/` sources",
             "Distinguish explicit settings from inherited defaults",
-            "With no clearer choice, prefer GitHub Copilot inference",
+            "With no clearer inference choice, default to GitHub Copilot inference",
             "`permissions.copilot-requests: write`",
             "organization-owned repo has centralized Copilot billing and Actions token access",
             "Personal repos are ineligible",
@@ -101,6 +102,16 @@ class GuidanceTests(unittest.TestCase):
         ):
             with self.subTest(required=required):
                 self.assertIn(required, contract)
+
+    def test_creator_defaults_to_org_billed_copilot_without_engine_signals(self):
+        creator = ROOT / ".github/aw/create-agentic-workflow.md"
+        prefix = normalized(creator.read_bytes()[:7500].decode("utf-8"))
+        self.assertIn(
+            "With no engine hints or applicable workflow precedent, default to `engine: copilot` "
+            "if compatible, with organization billing (`permissions.copilot-requests: write`) "
+            "where supported.",
+            prefix,
+        )
 
     def test_browser_decision_routes_survive_prefix_reads(self):
         route = "playwright.md#browser-decision-and-readiness"

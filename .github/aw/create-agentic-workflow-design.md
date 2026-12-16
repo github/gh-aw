@@ -54,9 +54,9 @@ Choose by outcome, not a universal recurring-workflow default:
 
 Follow [constraints](workflow-constraints.md). Never grant the agent
 `issues: write`, `pull-requests: write` or `contents: write`.
-For Copilot inference recommend `permissions: { copilot-requests: write }`;
-follow [scope/caveats](syntax-core.md). Explain safe-output routing if direct
-writes are requested.
+Follow the [inference decision](agentic-engine.md#3-select-inference); set
+`permissions: { copilot-requests: write }` for organization-billed Copilot
+inference. Explain safe-output routing if direct writes are requested.
 
 ### 4. Select tools
 
