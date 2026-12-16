@@ -51,43 +51,31 @@ var engineCatalogLog = logger.New("workflow:engine_definition")
 
 type AuthStrategy = model.AuthStrategy
 
-const AuthStrategyAPIKey = model.AuthStrategyAPIKey
-const AuthStrategyOAuthClientCreds = model.AuthStrategyOAuthClientCreds
-const AuthStrategyBearer = model.AuthStrategyBearer
+const (
+	AuthStrategyAPIKey           = model.AuthStrategyAPIKey
+	AuthStrategyOAuthClientCreds = model.AuthStrategyOAuthClientCreds
+	AuthStrategyBearer           = model.AuthStrategyBearer
+)
 
-type AuthDefinition = model.AuthDefinition
-
-type RequestShape = model.RequestShape
-
-type ProviderSelection = model.ProviderSelection
-
-type ModelSelection = model.ModelSelection
-
-type EngineCapabilitiesDefinition = model.EngineCapabilitiesDefinition
-
-type EnginePluginsDefinition = model.EnginePluginsDefinition
-
-type EngineManifestDefinition = model.EngineManifestDefinition
-
-type EngineNetworkDefinition = model.EngineNetworkDefinition
-
-type EnginePythonRequirement = model.EnginePythonRequirement
-
-type EngineInstallationDefinition = model.EngineInstallationDefinition
-
-type EngineConfigFileDefinition = model.EngineConfigFileDefinition
-
-type EngineExecutionDefinition = model.EngineExecutionDefinition
-
-type EngineMCPDefinition = model.EngineMCPDefinition
-
-type EngineBehaviorDefinition = model.EngineBehaviorDefinition
-
-type EngineDurableDefinition = model.EngineDurableDefinition
-
-type AuthBinding = model.AuthBinding
-
-type EngineDefinition = model.EngineDefinition
+type (
+	AuthDefinition               = model.AuthDefinition
+	RequestShape                 = model.RequestShape
+	ProviderSelection            = model.ProviderSelection
+	ModelSelection               = model.ModelSelection
+	EngineCapabilitiesDefinition = model.EngineCapabilitiesDefinition
+	EnginePluginsDefinition      = model.EnginePluginsDefinition
+	EngineManifestDefinition     = model.EngineManifestDefinition
+	EngineNetworkDefinition      = model.EngineNetworkDefinition
+	EnginePythonRequirement      = model.EnginePythonRequirement
+	EngineInstallationDefinition = model.EngineInstallationDefinition
+	EngineConfigFileDefinition   = model.EngineConfigFileDefinition
+	EngineExecutionDefinition    = model.EngineExecutionDefinition
+	EngineMCPDefinition          = model.EngineMCPDefinition
+	EngineBehaviorDefinition     = model.EngineBehaviorDefinition
+	EngineDurableDefinition      = model.EngineDurableDefinition
+	AuthBinding                  = model.AuthBinding
+	EngineDefinition             = model.EngineDefinition
+)
 
 // EngineCatalog is a collection of EngineDefinition entries backed by an EngineRegistry
 // for runtime adapter resolution.

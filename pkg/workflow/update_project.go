@@ -7,11 +7,11 @@ import (
 
 var updateProjectLog = logger.New("workflow:update_project")
 
-type ProjectView = model.ProjectView
-
-type ProjectFieldDefinition = model.ProjectFieldDefinition
-
-type UpdateProjectConfig = model.UpdateProjectConfig
+type (
+	ProjectView            = model.ProjectView
+	ProjectFieldDefinition = model.ProjectFieldDefinition
+	UpdateProjectConfig    = model.UpdateProjectConfig
+)
 
 // parseUpdateProjectConfig handles update-project configuration
 func (c *Compiler) parseUpdateProjectConfig(outputMap map[string]any) *UpdateProjectConfig {

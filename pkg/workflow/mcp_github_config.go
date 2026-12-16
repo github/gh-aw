@@ -365,7 +365,7 @@ func getGitHubToolsets(githubTool map[string]any) string {
 	}
 	// default to action-friendly toolsets (excludes "users" which GitHub Actions tokens don't support)
 	githubConfigLog.Print("GitHub MCP toolsets: using default action-friendly toolsets")
-	return strings.Join(model.ActionFriendlyGitHubToolsets, ",")
+	return strings.Join(ActionFriendlyGitHubToolsets, ",")
 }
 
 func expandDefaultToolset(toolsetsStr string) string { return model.ExpandDefaultToolset(toolsetsStr) }

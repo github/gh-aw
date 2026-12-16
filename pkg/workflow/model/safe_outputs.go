@@ -384,8 +384,8 @@ type HideCommentConfig struct {
 
 type SafeOutputMergePresence struct {
 	Keys      map[string]struct{} `json:"-" yaml:"-"`
-	PrExpires bool                `json:"-" yaml:"-"`
-	PrDraft   bool                `json:"-" yaml:"-"`
+	PRExpires bool                `json:"-" yaml:"-"`
+	PRDraft   bool                `json:"-" yaml:"-"`
 }
 
 // LinkSubIssueConfig holds configuration for linking issues as sub-issues from agent output
@@ -589,7 +589,7 @@ type RequestContinuationConfig struct {
 
 	ParseError   error  `json:"-" yaml:"-"` // malformed authoring input, reported during validation
 	WorkflowFile string `json:"-" yaml:"-"` // resolved dispatch target file (e.g. summarize.lock.yml)
-	AwContext    bool   `json:"-" yaml:"-"` // dispatch target accepts the compiler-managed aw_context input
+	AWContext    bool   `json:"-" yaml:"-"` // dispatch target accepts the compiler-managed aw_context input
 }
 
 // ResolvePullRequestReviewThreadConfig holds configuration for resolving PR review threads.

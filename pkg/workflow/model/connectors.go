@@ -91,7 +91,7 @@ func (azure *ConnectorAzureOIDC) EngineAuth() *EngineAuthConfig {
 	}
 }
 
-// loginHost returns the Entra authority host for the configured Azure cloud.
+// LoginHost returns the Entra authority host for the configured Azure cloud.
 func (azure *ConnectorAzureOIDC) LoginHost() string {
 	switch azure.Cloud {
 	case "usgovernment":
@@ -130,7 +130,7 @@ func (config *WorkflowConnector) OperationOptions(operation string) ConnectorOpe
 }
 
 // ConnectorState consolidates all compiler-resolved connector state on
-// WorkflowData: resolved per-connector plans, compiled webhook subscriptions (from connector
+// Workflow: resolved per-connector plans, compiled webhook subscriptions (from connector
 // triggers and native gateway-dispatch), and connector inference-auth
 // provenance.
 //

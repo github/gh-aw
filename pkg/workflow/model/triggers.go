@@ -25,8 +25,8 @@ type IssueStatusFilterConfig struct {
 	StatusCategories []string `json:"status-categories,omitempty"`
 }
 
-// scheduleSource is one on.schedule entry as authored: its fuzzy schedule before
-// scattering and the scatter seed. fuzzyCron is empty for a cron expression.
+// ScheduleSource is one on.schedule entry as authored: its fuzzy schedule before
+// scattering and the scatter seed. FuzzyCron is empty for a cron expression.
 type ScheduleSource struct {
 	FuzzyCron, Seed string `json:"-" yaml:"-"`
 }

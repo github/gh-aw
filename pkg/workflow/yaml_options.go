@@ -5,6 +5,9 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
+// DefaultMarshalOptions retains the compiler's standard YAML formatting options.
+var DefaultMarshalOptions = model.DefaultMarshalOptions
+
 func marshalYAMLWithOptions(value any, options ...yaml.EncodeOption) ([]byte, error) {
 	return model.MarshalYAMLWithOptions(value, options...)
 }

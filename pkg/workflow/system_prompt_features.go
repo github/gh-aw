@@ -109,7 +109,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) s
 }
 
 func systemPromptSandboxSupported(data *WorkflowData) bool {
-	if len(collectMCPServerConfiguredMounts(data.Tools.McpConnectionTools())) != 0 || data.MCPScripts.Enabled() {
+	if len(collectMCPServerConfiguredMounts(data.Tools.MCPConnectionTools())) != 0 || data.MCPScripts.Enabled() {
 		return false
 	}
 	if gateway := data.Sandbox.MCP; gateway != nil {

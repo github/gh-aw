@@ -16,6 +16,7 @@ func TestSourceDocumentReturnsIndependentViews(t *testing.T) {
 
 	document.Location.FrontmatterLines[0] = "on: issues"
 	document.Frontmatter["on"] = "issues"
+	document.Frontmatter["steps"].([]any)[0].(map[string]any)["run"] = "echo changed at source"
 	document.Markdown = "Edited prompt."
 
 	view := source.Frontmatter()
@@ -37,4 +38,12 @@ func TestSourceDocumentReturnsIndependentViews(t *testing.T) {
 	assert.Equal(t, "on: workflow_dispatch", source.Location().FrontmatterLines[0])
 	assert.Contains(t, source.Location().FieldLines, "on")
 	assert.Equal(t, "Original prompt.\n", source.Markdown())
+}
+
+func TestSourceDocumentCopiesDecodedOnlyMappings(t *testing.T) {
+	steps := []map[string]any{{"env": map[any]any{"MODE": "original"}}}
+	source := NewSourceDocument(&aw.Document{Frontmatter: map[string]any{"steps": steps}})
+	steps[0]["env"] = nil
+	source.Frontmatter()["steps"].([]map[string]any)[0]["env"].(map[any]any)["MODE"] = "changed"
+	assert.Equal(t, "original", source.Snapshot().Frontmatter["steps"].([]map[string]any)[0]["env"].(map[any]any)["MODE"])
 }

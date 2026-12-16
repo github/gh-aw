@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
-	yaml "github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml"
 )
 
 var runsOnSnippetLog = logger.New("workflow:runs_on_snippet")
@@ -14,7 +14,7 @@ func runsOnMarshalOptions() []yaml.EncodeOption {
 	return append(opts, yaml.IndentSequence(true))
 }
 
-// renderRunsOnSnippet serializes a runs-on value into a "runs-on: ..." YAML snippet.
+// RenderRunsOnSnippet serializes a runs-on value into a "runs-on: ..." YAML snippet.
 // Returns empty string for empty/unset values.
 func RenderRunsOnSnippet(value any) string {
 	if IsEmptyRunsOnValue(value) {

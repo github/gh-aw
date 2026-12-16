@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -102,9 +103,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 		c.workflowReads = workflowReadRecorder{}
 	}
 	c.workflowRun = c.newWorkflowRun(nil)
-	for id, def := range workflowData.EngineDefinitions.ByID {
-		c.engineCatalog.definitions[id] = def
-	}
+	maps.Copy(c.engineCatalog.definitions, workflowData.EngineDefinitions.ByID)
 	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
 		if err := c.engineRegistry.registerDeclaredRuntime(def); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
@@ -678,8 +677,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 		workflowLog.Printf("Compilation completed in %v", time.Since(startTime))
 	}()
 
-	workingData := workflowForCompile(workflowData)
-	workflowData = &workingData
+	workflowData = workflowForCompile(workflowData)
 	if err := c.resetForCompile(workflowData, markdownPath); err != nil {
 		return nil, err
 	}
@@ -841,12 +839,12 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	return compileResult, nil
 }
 
-func workflowForCompile(data *WorkflowData) WorkflowData {
+func workflowForCompile(data *WorkflowData) *WorkflowData {
 	// Source hashes and direct-caller runner metadata belong to this attempt.
 	// Parsed workflows already distinguish explicit runners from defaults.
 	working := *data
 	if working.Document.Source == nil {
 		working.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(working.RunsOn))
 	}
-	return working
+	return &working
 }

@@ -271,7 +271,7 @@ func MarshalWithFieldOrder(data map[string]any, priorityFields []string) ([]byte
 	orderedData := OrderMapFields(data, priorityFields)
 
 	// Marshal the ordered data with proper options for GitHub Actions
-	return marshalYAMLWithOptions(orderedData, model.DefaultMarshalOptions...)
+	return marshalYAMLWithOptions(orderedData, DefaultMarshalOptions...)
 }
 
 func OrderMapFields(data map[string]any, priorityFields []string) yaml.MapSlice {

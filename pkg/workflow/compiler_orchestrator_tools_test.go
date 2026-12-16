@@ -882,7 +882,7 @@ Prompt.
 		require.True(t, ok, "expected merged docs MCP server in data.Tools")
 		assert.Equal(t, []any{"search"}, docsTool["allowed"], "earlier import allowlist must survive when a later import omits allowed")
 
-		resolvedDocs, ok := data.Tools.McpServerDeclarations()["docs"].(map[string]any)
+		resolvedDocs, ok := data.Tools.MCPServerDeclarations()["docs"].(map[string]any)
 		require.True(t, ok)
 		assert.Nil(t, resolvedDocs["allowed"], "ResolvedMCPServers should remain last-wins")
 	})

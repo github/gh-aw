@@ -15,6 +15,9 @@ var toolsetsLog = logger.New("workflow:github_toolsets")
 // These match the documented default toolsets in github-mcp-server.md
 var DefaultGitHubToolsets = []string{"context", "repos", "issues", "pull_requests"}
 
+// ActionFriendlyGitHubToolsets are available with a GitHub Actions token.
+var ActionFriendlyGitHubToolsets = model.ActionFriendlyGitHubToolsets
+
 // GitHubToolsetsExcludedFromAll defines toolsets that are NOT included when "all" is specified.
 // These toolsets are opt-in only to avoid granting unnecessary permissions by default.
 var GitHubToolsetsExcludedFromAll = []string{"dependabot"}
@@ -53,8 +56,8 @@ func ParseGitHubToolsets(toolsetsStr string) []string {
 			}
 		case "action-friendly":
 			// Add action-friendly toolsets (excludes "users" which GitHub Actions tokens don't support)
-			toolsetsLog.Printf("Expanding 'action-friendly' to %d toolsets", len(model.ActionFriendlyGitHubToolsets))
-			for _, dt := range model.ActionFriendlyGitHubToolsets {
+			toolsetsLog.Printf("Expanding 'action-friendly' to %d toolsets", len(ActionFriendlyGitHubToolsets))
+			for _, dt := range ActionFriendlyGitHubToolsets {
 				if !setutil.Contains(seenToolsets, dt) {
 					expanded = append(expanded, dt)
 					seenToolsets[dt] = struct {

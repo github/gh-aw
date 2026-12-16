@@ -1,16 +1,13 @@
-// Package model contains the resolved workflow and its value types.
+// Package model contains the resolved workflow and its value types. A workflow
+// owns declarations, not executable engine adapters. It can be edited between
+// compiles; each compile reads the current settings without updating them.
 package model
 
-import (
-	"maps"
-	"slices"
-
-	"github.com/github/gh-aw/pkg/workflow/aw"
-)
+import "github.com/github/gh-aw/pkg/workflow/aw"
 
 // SourceDocument is a read-only snapshot of a parsed AW document.
 type SourceDocument struct {
-	document *aw.Document
+	document aw.Document
 }
 
 // NewSourceDocument captures the source before compiler preprocessing.
@@ -18,7 +15,7 @@ func NewSourceDocument(document *aw.Document) *SourceDocument {
 	if document == nil {
 		return nil
 	}
-	return &SourceDocument{document: document.Clone()}
+	return &SourceDocument{document: *document.Clone()}
 }
 
 // Frontmatter returns an independent copy of the authored frontmatter.
@@ -28,10 +25,7 @@ func (source *SourceDocument) Frontmatter() map[string]any {
 
 // Location returns an independent copy of the source coordinates.
 func (source *SourceDocument) Location() aw.SourceLocation {
-	location := source.document.Location
-	location.FrontmatterLines = slices.Clone(location.FrontmatterLines)
-	location.FieldLines = maps.Clone(location.FieldLines)
-	return location
+	return source.document.Location.Clone()
 }
 
 // IsVirtual reports whether the source was parsed without a backing file.

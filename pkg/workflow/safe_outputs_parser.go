@@ -7,15 +7,13 @@ import (
 
 var safeOutputParserLog = logger.New("workflow:safe_outputs_parser")
 
-type SafeOutputTargetConfig = model.SafeOutputTargetConfig
-
-type SafeOutputAllowedLabelsConfig = model.SafeOutputAllowedLabelsConfig
-
-type SafeOutputFilterConfig = model.SafeOutputFilterConfig
-
-type SafeOutputDiscussionFilterConfig = model.SafeOutputDiscussionFilterConfig
-
-type SafeOutputAllowBlockConfig = model.SafeOutputAllowBlockConfig
+type (
+	SafeOutputTargetConfig           = model.SafeOutputTargetConfig
+	SafeOutputAllowedLabelsConfig    = model.SafeOutputAllowedLabelsConfig
+	SafeOutputFilterConfig           = model.SafeOutputFilterConfig
+	SafeOutputDiscussionFilterConfig = model.SafeOutputDiscussionFilterConfig
+	SafeOutputAllowBlockConfig       = model.SafeOutputAllowBlockConfig
+)
 
 // CloseJobConfig represents common configuration for close operations (close-issue, close-discussion, close-pull-request)
 type CloseJobConfig struct {

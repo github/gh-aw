@@ -353,7 +353,7 @@ func TestWorkflowLSPToolDoesNotEnterMCPConfiguration(t *testing.T) {
 	require.Contains(t, config.lsp.AgentServers, "typescript")
 	tools := buildEffectiveTools(&toolsProcessingResult{tools: config.tools, lsp: config.lsp, resolvedMCPServers: config.resolvedMCPServers})
 	require.Contains(t, tools.LSP.AgentServers, "typescript")
-	require.Equal(t, config.tools["lsp"], tools.McpServerDeclarations()["lsp"])
+	require.Equal(t, config.tools["lsp"], tools.MCPServerDeclarations()["lsp"])
 	require.Equal(t, config.tools["lsp"], tools.ToMap()["lsp"])
 	require.Equal(t, config.tools["lsp"], tools.EngineVisibleTools(false)["lsp"])
 }

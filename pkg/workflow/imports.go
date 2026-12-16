@@ -143,8 +143,8 @@ func captureSafeOutputMergePresence(config map[string]any) safeOutputMergePresen
 		presence.Keys[key] = struct{}{}
 	}
 	pr, _ := config["create-pull-request"].(map[string]any)
-	_, presence.PrExpires = pr["expires"]
-	_, presence.PrDraft = pr["draft"]
+	_, presence.PRExpires = pr["expires"]
+	_, presence.PRDraft = pr["draft"]
 	return presence
 }
 
@@ -196,7 +196,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 	importedDefinedTypes := make(map[string]struct {
 	})
 	importedCreatePullRequestDefaults := make(map[string]any)
-	mainPRFields := map[string]bool{"expires": authored.PrExpires, "draft": authored.PrDraft}
+	mainPRFields := map[string]bool{"expires": authored.PRExpires, "draft": authored.PRDraft}
 
 	// Collect all imported configs. This includes configs with only meta fields (like allowed-domains,
 	// staged, env, github-token, max-patch-size, runs-on) as well as those defining safe output types.
@@ -333,10 +333,10 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 			},
 		})
 		if importedConfig != nil && importedConfig.CreatePullRequests != nil {
-			if !authored.PrExpires {
+			if !authored.PRExpires {
 				result.CreatePullRequests.Expires = importedConfig.CreatePullRequests.Expires
 			}
-			if !authored.PrDraft {
+			if !authored.PRDraft {
 				result.CreatePullRequests.Draft = importedConfig.CreatePullRequests.Draft
 			}
 		}

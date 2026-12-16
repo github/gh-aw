@@ -21,10 +21,9 @@ var safeOutputsConfigLog = logger.New("workflow:safe_outputs_config")
 // Safe Output Configuration Types
 // ========================================
 
-type BaseSafeOutputConfig = model.BaseSafeOutputConfig
-
-type SafeOutputsConfig = model.SafeOutputsConfig
-
-type SafeOutputMessagesConfig = model.SafeOutputMessagesConfig
-
-type MentionsConfig = model.MentionsConfig
+type (
+	BaseSafeOutputConfig     = model.BaseSafeOutputConfig
+	SafeOutputsConfig        = model.SafeOutputsConfig
+	SafeOutputMessagesConfig = model.SafeOutputMessagesConfig
+	MentionsConfig           = model.MentionsConfig
+)

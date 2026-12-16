@@ -24,15 +24,13 @@ var workQueueImmutableRevision = regexp.MustCompile(`^[a-f0-9]{40}$|^[a-f0-9]{64
 var workQueueAdapterRestRoutePattern = regexp.MustCompile(`^/repos/\{owner\}/\{repo\}/[A-Za-z0-9_{}./-]+$`)
 var workQueueAdapterRestFieldPattern = regexp.MustCompile(`\{([A-Za-z_][A-Za-z_0-9]*)\}`)
 
-type WorkQueueClaimAdapter = model.WorkQueueClaimAdapter
-
-type WorkQueueGraphQL = model.WorkQueueGraphQL
-
-type WorkQueueGitTree = model.WorkQueueGitTree
-
-type WorkQueueRestRequest = model.WorkQueueRestRequest
-
-type WorkQueueRestVerifier = model.WorkQueueRestVerifier
+type (
+	WorkQueueClaimAdapter = model.WorkQueueClaimAdapter
+	WorkQueueGraphQL      = model.WorkQueueGraphQL
+	WorkQueueGitTree      = model.WorkQueueGitTree
+	WorkQueueRestRequest  = model.WorkQueueRestRequest
+	WorkQueueRestVerifier = model.WorkQueueRestVerifier
+)
 
 func parseWorkQueueClaimAdapters(value any) (map[string]*WorkQueueClaimAdapter, error) {
 	raw, ok := value.(map[string]any)

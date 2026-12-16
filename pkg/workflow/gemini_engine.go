@@ -81,7 +81,7 @@ func (e *GeminiEngine) GetRequiredSecretNames(workflowData *EngineRun) []string 
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.McpConnectionTools())
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.MCPConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}

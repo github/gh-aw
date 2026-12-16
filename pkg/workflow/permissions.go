@@ -44,64 +44,68 @@ func convertStringToPermissionScope(key string) PermissionScope {
 
 type PermissionLevel = model.PermissionLevel
 
-const PermissionRead = model.PermissionRead
-const PermissionWrite = model.PermissionWrite
-const PermissionNone = model.PermissionNone
+const (
+	PermissionRead  = model.PermissionRead
+	PermissionWrite = model.PermissionWrite
+	PermissionNone  = model.PermissionNone
+)
 
 type PermissionScope = model.PermissionScope
 
-const PermissionActions = model.PermissionActions
-const PermissionAttestations = model.PermissionAttestations
-const PermissionChecks = model.PermissionChecks
-const PermissionCodeQuality = model.PermissionCodeQuality
-const PermissionContents = model.PermissionContents
-const PermissionDeployments = model.PermissionDeployments
-const PermissionDiscussions = model.PermissionDiscussions
-const PermissionDrives = model.PermissionDrives
-const PermissionIdToken = model.PermissionIdToken
-const PermissionIssues = model.PermissionIssues
-const PermissionMetadata = model.PermissionMetadata
-const PermissionModels = model.PermissionModels
-const PermissionPackages = model.PermissionPackages
-const PermissionPages = model.PermissionPages
-const PermissionPullRequests = model.PermissionPullRequests
-const PermissionRepositoryProj = model.PermissionRepositoryProj
-const PermissionSecurityEvents = model.PermissionSecurityEvents
-const PermissionStatuses = model.PermissionStatuses
-const PermissionVulnerabilityAlerts = model.PermissionVulnerabilityAlerts
-const PermissionOrganizationProj = model.PermissionOrganizationProj
-const PermissionCopilotRequests = model.PermissionCopilotRequests
-const PermissionAdministration = model.PermissionAdministration
-const PermissionEnvironments = model.PermissionEnvironments
-const PermissionGitSigning = model.PermissionGitSigning
-const PermissionWorkflows = model.PermissionWorkflows
-const PermissionRepositoryHooks = model.PermissionRepositoryHooks
-const PermissionSingleFile = model.PermissionSingleFile
-const PermissionCodespaces = model.PermissionCodespaces
-const PermissionRepositoryCustomProperties = model.PermissionRepositoryCustomProperties
-const PermissionSecretScanningAlerts = model.PermissionSecretScanningAlerts
-const PermissionRepositoryAdvisories = model.PermissionRepositoryAdvisories
-const PermissionMembers = model.PermissionMembers
-const PermissionOrganizationAdministration = model.PermissionOrganizationAdministration
-const PermissionTeamDiscussions = model.PermissionTeamDiscussions
-const PermissionOrganizationHooks = model.PermissionOrganizationHooks
-const PermissionOrganizationMembers = model.PermissionOrganizationMembers
-const PermissionOrganizationPackages = model.PermissionOrganizationPackages
-const PermissionOrganizationSelfHostedRunners = model.PermissionOrganizationSelfHostedRunners
-const PermissionOrganizationCustomOrgRoles = model.PermissionOrganizationCustomOrgRoles
-const PermissionOrganizationCustomProperties = model.PermissionOrganizationCustomProperties
-const PermissionOrganizationCustomRepositoryRoles = model.PermissionOrganizationCustomRepositoryRoles
-const PermissionOrganizationAnnouncementBanners = model.PermissionOrganizationAnnouncementBanners
-const PermissionOrganizationEvents = model.PermissionOrganizationEvents
-const PermissionOrganizationPlan = model.PermissionOrganizationPlan
-const PermissionOrganizationUserBlocking = model.PermissionOrganizationUserBlocking
-const PermissionOrganizationPersonalAccessTokenReqs = model.PermissionOrganizationPersonalAccessTokenReqs
-const PermissionOrganizationPersonalAccessTokens = model.PermissionOrganizationPersonalAccessTokens
-const PermissionOrganizationCopilot = model.PermissionOrganizationCopilot
-const PermissionOrganizationCodespaces = model.PermissionOrganizationCodespaces
-const PermissionEmailAddresses = model.PermissionEmailAddresses
-const PermissionCodespacesLifecycleAdmin = model.PermissionCodespacesLifecycleAdmin
-const PermissionCodespacesMetadata = model.PermissionCodespacesMetadata
+const (
+	PermissionActions                             = model.PermissionActions
+	PermissionAttestations                        = model.PermissionAttestations
+	PermissionChecks                              = model.PermissionChecks
+	PermissionCodeQuality                         = model.PermissionCodeQuality
+	PermissionContents                            = model.PermissionContents
+	PermissionDeployments                         = model.PermissionDeployments
+	PermissionDiscussions                         = model.PermissionDiscussions
+	PermissionDrives                              = model.PermissionDrives
+	PermissionIdToken                             = model.PermissionIdToken
+	PermissionIssues                              = model.PermissionIssues
+	PermissionMetadata                            = model.PermissionMetadata
+	PermissionModels                              = model.PermissionModels
+	PermissionPackages                            = model.PermissionPackages
+	PermissionPages                               = model.PermissionPages
+	PermissionPullRequests                        = model.PermissionPullRequests
+	PermissionRepositoryProj                      = model.PermissionRepositoryProj
+	PermissionSecurityEvents                      = model.PermissionSecurityEvents
+	PermissionStatuses                            = model.PermissionStatuses
+	PermissionVulnerabilityAlerts                 = model.PermissionVulnerabilityAlerts
+	PermissionOrganizationProj                    = model.PermissionOrganizationProj
+	PermissionCopilotRequests                     = model.PermissionCopilotRequests
+	PermissionAdministration                      = model.PermissionAdministration
+	PermissionEnvironments                        = model.PermissionEnvironments
+	PermissionGitSigning                          = model.PermissionGitSigning
+	PermissionWorkflows                           = model.PermissionWorkflows
+	PermissionRepositoryHooks                     = model.PermissionRepositoryHooks
+	PermissionSingleFile                          = model.PermissionSingleFile
+	PermissionCodespaces                          = model.PermissionCodespaces
+	PermissionRepositoryCustomProperties          = model.PermissionRepositoryCustomProperties
+	PermissionSecretScanningAlerts                = model.PermissionSecretScanningAlerts
+	PermissionRepositoryAdvisories                = model.PermissionRepositoryAdvisories
+	PermissionMembers                             = model.PermissionMembers
+	PermissionOrganizationAdministration          = model.PermissionOrganizationAdministration
+	PermissionTeamDiscussions                     = model.PermissionTeamDiscussions
+	PermissionOrganizationHooks                   = model.PermissionOrganizationHooks
+	PermissionOrganizationMembers                 = model.PermissionOrganizationMembers
+	PermissionOrganizationPackages                = model.PermissionOrganizationPackages
+	PermissionOrganizationSelfHostedRunners       = model.PermissionOrganizationSelfHostedRunners
+	PermissionOrganizationCustomOrgRoles          = model.PermissionOrganizationCustomOrgRoles
+	PermissionOrganizationCustomProperties        = model.PermissionOrganizationCustomProperties
+	PermissionOrganizationCustomRepositoryRoles   = model.PermissionOrganizationCustomRepositoryRoles
+	PermissionOrganizationAnnouncementBanners     = model.PermissionOrganizationAnnouncementBanners
+	PermissionOrganizationEvents                  = model.PermissionOrganizationEvents
+	PermissionOrganizationPlan                    = model.PermissionOrganizationPlan
+	PermissionOrganizationUserBlocking            = model.PermissionOrganizationUserBlocking
+	PermissionOrganizationPersonalAccessTokenReqs = model.PermissionOrganizationPersonalAccessTokenReqs
+	PermissionOrganizationPersonalAccessTokens    = model.PermissionOrganizationPersonalAccessTokens
+	PermissionOrganizationCopilot                 = model.PermissionOrganizationCopilot
+	PermissionOrganizationCodespaces              = model.PermissionOrganizationCodespaces
+	PermissionEmailAddresses                      = model.PermissionEmailAddresses
+	PermissionCodespacesLifecycleAdmin            = model.PermissionCodespacesLifecycleAdmin
+	PermissionCodespacesMetadata                  = model.PermissionCodespacesMetadata
+)
 
 func GetAllPermissionScopes() []PermissionScope { return model.GetAllPermissionScopes() }
 

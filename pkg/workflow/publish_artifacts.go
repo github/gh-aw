@@ -28,11 +28,11 @@ const artifactStagingDirExpr = "${{ runner.temp }}/gh-aw/safeoutputs/upload-arti
 // from the main agent job to the upload_artifact job.
 const SafeOutputsUploadArtifactStagingArtifactName = "safe-outputs-upload-artifacts"
 
-type ArtifactFiltersConfig = model.ArtifactFiltersConfig
-
-type ArtifactDefaultsConfig = model.ArtifactDefaultsConfig
-
-type UploadArtifactConfig = model.UploadArtifactConfig
+type (
+	ArtifactFiltersConfig  = model.ArtifactFiltersConfig
+	ArtifactDefaultsConfig = model.ArtifactDefaultsConfig
+	UploadArtifactConfig   = model.UploadArtifactConfig
+)
 
 // parseUploadArtifactConfig parses the upload-artifact key from the safe-outputs map.
 func (c *Compiler) parseUploadArtifactConfig(outputMap map[string]any) *UploadArtifactConfig { //nolint:largefunc // Existing upload-artifact parsing remains centralized; Azure attachment staging only reuses its artifact channel.

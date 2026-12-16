@@ -106,7 +106,8 @@ func engineSettings(input engineInput) *EngineRun {
 	case nil:
 		return nil
 	default:
-		panic("engine input must be a workflow or an engine run")
+		workflowLog.Printf("Cannot project engine settings from unsupported input %T", input)
+		return nil
 	}
 }
 

@@ -237,7 +237,7 @@ func (c *Compiler) validateRequestContinuationRoute(data *WorkflowData, markdown
 			return err
 		}
 		config.WorkflowFile = file
-		config.AwContext = awContext
+		config.AWContext = awContext
 	default:
 		return fmt.Errorf("safe-outputs.request-continuation.route: unsupported route %q", config.Route)
 	}

@@ -55,15 +55,13 @@ type WebhookEvent struct {
 	Filters      map[string]WebhookFilter `json:"filters"`
 }
 
-type WebhookCondition = model.WebhookCondition
-
-type WebhookContext = model.WebhookContext
-
-type WebhookBatch = model.WebhookBatch
-
-type WebhookDispatch = model.WebhookDispatch
-
-type WebhookPayloadProjection = model.WebhookPayloadProjection
+type (
+	WebhookCondition         = model.WebhookCondition
+	WebhookContext           = model.WebhookContext
+	WebhookBatch             = model.WebhookBatch
+	WebhookDispatch          = model.WebhookDispatch
+	WebhookPayloadProjection = model.WebhookPayloadProjection
+)
 
 // WebhookPayloadProjectionPolicy versions the closed per-delivery notification.
 const WebhookPayloadProjectionPolicy = "resource-url-types-filters/v2"

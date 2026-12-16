@@ -161,16 +161,16 @@ type CopilotModelRoutingConfig struct {
 	Goal          string
 	Mode          string
 	AllowedModels []string
-	// implicit marks the compiler's cost/auto default, as opposed to an
+	// Implicit marks the compiler's cost/auto default, as opposed to an
 	// authored or imported engine.model-routing block. It is never emitted.
 	Implicit bool `json:"-" yaml:"-"`
-	// requested is the router value (for example router/economy) that selected
+	// Requested is the router value (for example router/economy) that selected
 	// routing through the main agent's model, or "" for engine.model-routing.
 	Requested string `json:"-" yaml:"-"`
-	// sizeAlias preserves the original choice for provider and detector
+	// SizeAlias preserves the original choice for provider and detector
 	// inheritance after the routed main model is cleared.
 	SizeAlias string `json:"-" yaml:"-"`
-	// selector is the main agent's model expression, in its downstream-job form,
+	// Selector is the main agent's model expression, in its downstream-job form,
 	// when the activation job decides from it at run time whether routing applies
 	// and with which mode. It is never emitted.
 	Selector string `json:"-" yaml:"-"`

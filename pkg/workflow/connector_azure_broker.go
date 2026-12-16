@@ -373,7 +373,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 }
 
 func validateConnectorAzureReaderTools(data *WorkflowData) error {
-	for name, raw := range data.Tools.McpConnectionTools() {
+	for name, raw := range data.Tools.MCPConnectionTools() {
 		if config := data.Connectors.Resolved[name]; config != nil && config.Agent != nil {
 			adapter, err := connectorAgentAdapter(config)
 			if err != nil {

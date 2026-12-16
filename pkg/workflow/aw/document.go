@@ -39,9 +39,14 @@ type documentSource struct {
 func (document *Document) Clone() *Document {
 	copy := *document
 	copy.Frontmatter = cloneMapping(document.Frontmatter)
-	copy.Location.FrontmatterLines = slices.Clone(document.Location.FrontmatterLines)
-	copy.Location.FieldLines = maps.Clone(document.Location.FieldLines)
+	copy.Location = document.Location.Clone()
 	return &copy
+}
+
+func (location SourceLocation) Clone() SourceLocation {
+	location.FrontmatterLines = slices.Clone(location.FrontmatterLines)
+	location.FieldLines = maps.Clone(location.FieldLines)
+	return location
 }
 
 // Parse accepts main workflows, shared imports, redirect placeholders, and
@@ -150,6 +155,18 @@ func cloneValue(value any) any {
 		return cloneMapping(node)
 	case map[string]string:
 		return maps.Clone(node)
+	case []map[string]any:
+		result := slices.Clone(node)
+		for i, item := range node {
+			result[i] = cloneMapping(item)
+		}
+		return result
+	case map[any]any:
+		result := maps.Clone(node)
+		for key, item := range node {
+			result[key] = cloneValue(item)
+		}
+		return result
 	case []string:
 		return slices.Clone(node)
 	case []any:

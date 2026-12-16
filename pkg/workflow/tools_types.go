@@ -30,7 +30,7 @@ func ParseToolsConfig(toolsMap map[string]any) (*ToolsConfig, error) {
 }
 
 func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
-	return model.McpServerConfigToMap(config)
+	return model.MCPServerConfigToMap(config)
 }
 
 func decodeMCPServerInventory(servers map[string]any) map[string]*MCPServerConfig {
@@ -46,15 +46,13 @@ func decodeMCPServerInventory(servers map[string]any) map[string]*MCPServerConfi
 	return inventory
 }
 
-type GitHubToolName = model.GitHubToolName
-
-type GitHubAllowedTools = model.GitHubAllowedTools
-
-type GitHubToolset = model.GitHubToolset
-
-type GitHubToolsets = model.GitHubToolsets
-
-type GitHubMCPMode = model.GitHubMCPMode
+type (
+	GitHubToolName     = model.GitHubToolName
+	GitHubAllowedTools = model.GitHubAllowedTools
+	GitHubToolset      = model.GitHubToolset
+	GitHubToolsets     = model.GitHubToolsets
+	GitHubMCPMode      = model.GitHubMCPMode
+)
 
 const (
 	// GitHubMCPModeLocal runs the GitHub MCP server as a Docker container on the runner.
@@ -86,27 +84,19 @@ func parseGitHubReposScope(value any) (GitHubReposScope, error) {
 	return model.ParseGitHubReposScope(value)
 }
 
-type GitHubToolConfig = model.GitHubToolConfig
-
-type PlaywrightToolConfig = model.PlaywrightToolConfig
-
-type BashToolConfig = model.BashToolConfig
-
-type WebFetchToolConfig = model.WebFetchToolConfig
-
-type WebSearchToolConfig = model.WebSearchToolConfig
-
-type EditToolConfig = model.EditToolConfig
-
-type AgenticWorkflowsToolConfig = model.AgenticWorkflowsToolConfig
-
-type CacheMemoryToolConfig = model.CacheMemoryToolConfig
-
-type DriveMemoryToolConfig = model.DriveMemoryToolConfig
-
-type CommentMemoryToolConfig = model.CommentMemoryToolConfig
-
-type MCPServerConfig = model.MCPServerConfig
+type (
+	GitHubToolConfig           = model.GitHubToolConfig
+	PlaywrightToolConfig       = model.PlaywrightToolConfig
+	BashToolConfig             = model.BashToolConfig
+	WebFetchToolConfig         = model.WebFetchToolConfig
+	WebSearchToolConfig        = model.WebSearchToolConfig
+	EditToolConfig             = model.EditToolConfig
+	AgenticWorkflowsToolConfig = model.AgenticWorkflowsToolConfig
+	CacheMemoryToolConfig      = model.CacheMemoryToolConfig
+	DriveMemoryToolConfig      = model.DriveMemoryToolConfig
+	CommentMemoryToolConfig    = model.CommentMemoryToolConfig
+	MCPServerConfig            = model.MCPServerConfig
+)
 
 // MCPGatewayRuntimeConfig represents the configuration for the MCP gateway runtime execution
 // The gateway routes MCP server calls through a unified HTTP endpoint

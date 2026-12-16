@@ -6,13 +6,12 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-type TriggerSummary = model.TriggerSummary
-
-type triggerInput = model.TriggerInput
-
-type pullRequestTargetPolicy = model.PullRequestTargetPolicy
-
-type checkoutPair = model.CheckoutPair
+type (
+	TriggerSummary          = model.TriggerSummary
+	triggerInput            = model.TriggerInput
+	pullRequestTargetPolicy = model.PullRequestTargetPolicy
+	checkoutPair            = model.CheckoutPair
+)
 
 // TriggerNames returns the sorted on: keys, including gh-aw options for forecast
 // compatibility. Scalar shorthand contributes a single name.

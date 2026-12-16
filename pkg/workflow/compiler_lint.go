@@ -273,6 +273,9 @@ func (c *Compiler) lintPolicyDocument(data *WorkflowData) *aw.Document {
 		return nil
 	}
 	document := data.Document.Source.Snapshot()
+	if document.Frontmatter == nil {
+		document.Frontmatter = make(map[string]any)
+	}
 	document.Frontmatter["strict"] = c.workflowStrict(data)
 	return document
 }

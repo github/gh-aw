@@ -311,7 +311,7 @@ func validateOIDCPermissions(workflowData *WorkflowData, workflowPermissions *Pe
 		errorPrefix = "engine.auth.type: github-oidc"
 	}
 
-	if !requiresIDTokenWrite && hasGitHubOIDCAuthInTools(workflowData.Tools.McpConnectionTools()) {
+	if !requiresIDTokenWrite && hasGitHubOIDCAuthInTools(workflowData.Tools.MCPConnectionTools()) {
 		requiresIDTokenWrite = true
 		errorPrefix = "mcp-servers.<name>.auth.type: github-oidc"
 	}
@@ -349,7 +349,7 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 	if workflowData == nil {
 		return nil
 	}
-	if !hasGitHubOIDCAuthInTools(workflowData.Tools.McpConnectionTools()) {
+	if !hasGitHubOIDCAuthInTools(workflowData.Tools.MCPConnectionTools()) {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)

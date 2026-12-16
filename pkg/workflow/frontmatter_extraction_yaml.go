@@ -7,7 +7,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var frontmatterLog = logger.New("workflow:frontmatter_extraction")
@@ -66,14 +65,14 @@ func (c *Compiler) extractTopLevelYAMLSection(frontmatter map[string]any, key st
 		orderedValue := OrderMapFields(valueMap, []string{})
 		// Wrap the ordered value with the key using MapSlice
 		wrappedData := yaml.MapSlice{{Key: key, Value: orderedValue}}
-		marshalOptions := model.DefaultMarshalOptions
+		marshalOptions := DefaultMarshalOptions
 		if key == "on" || key == "services" {
 			// Indent sequence items (e.g. schedule cron lists, event `types:`
 			// arrays, and service `ports:` lists) under their parent key so that
 			// yamllint's default indentation rule (indent-sequences: true) is
 			// satisfied. Scoped to the `on:` and `services:` sections so that
 			// custom `steps:` marshaling elsewhere is unaffected.
-			marshalOptions = append(append([]yaml.EncodeOption{}, model.DefaultMarshalOptions...), yaml.IndentSequence(true))
+			marshalOptions = append(append([]yaml.EncodeOption{}, DefaultMarshalOptions...), yaml.IndentSequence(true))
 		}
 		yamlBytes, err = marshalYAMLWithImplicitMappingNulls(wrappedData, marshalOptions...)
 		if err != nil {
@@ -81,9 +80,9 @@ func (c *Compiler) extractTopLevelYAMLSection(frontmatter map[string]any, key st
 		}
 	} else {
 		// Use standard marshaling for non-map types
-		marshalOptions := model.DefaultMarshalOptions
+		marshalOptions := DefaultMarshalOptions
 		if key == "on" || key == "services" {
-			marshalOptions = append(append([]yaml.EncodeOption{}, model.DefaultMarshalOptions...), yaml.IndentSequence(true))
+			marshalOptions = append(append([]yaml.EncodeOption{}, DefaultMarshalOptions...), yaml.IndentSequence(true))
 		}
 		yamlBytes, err = marshalYAMLWithImplicitMappingNulls(map[string]any{key: value}, marshalOptions...)
 		if err != nil {

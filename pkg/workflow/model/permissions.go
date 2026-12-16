@@ -510,7 +510,7 @@ func isJobScope(scope PermissionScope) bool {
 	return scope != PermissionMetadata && !IsGitHubAppOnlyScope(scope)
 }
 
-// forJob gives the job its own mutable grants without changing the workflow.
+// ForJob gives the job its own mutable grants without changing the workflow.
 func (p *Permissions) ForJob() *Permissions {
 	job := p.Clone()
 	if job.HasAll {

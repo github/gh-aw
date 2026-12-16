@@ -13,8 +13,10 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-const connectorDefaultMax = model.ConnectorDefaultMax
-const connectorMaximumMax = model.ConnectorMaximumMax
+const (
+	connectorDefaultMax = model.ConnectorDefaultMax
+	connectorMaximumMax = model.ConnectorMaximumMax
+)
 
 type ConnectorOperationOptions = model.ConnectorOperationOptions
 

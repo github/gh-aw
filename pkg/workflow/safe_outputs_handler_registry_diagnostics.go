@@ -25,7 +25,7 @@ var requestContinuationHandler = staticSafeOutput[RequestContinuationConfig]{
 		if c.Route == RequestContinuationRouteDispatch {
 			builder.AddIfNotEmpty("workflow", c.Workflow).
 				AddIfNotEmpty("workflow_file", c.WorkflowFile).
-				AddIfTrue("aw_context", c.AwContext)
+				AddIfTrue("aw_context", c.AWContext)
 		}
 		return builder.Build()
 	},

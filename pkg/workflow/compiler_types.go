@@ -107,8 +107,8 @@ type Compiler struct {
 	worker                   *deferredWorkflowOutput
 }
 
-// A parse owns its registrations. Compilation reads that snapshot but never
-// shares job construction or validation state with another attempt.
+// A run binds workflow-local declarations to the consuming host's adapters.
+// No job construction or validation state is shared between attempts.
 type workflowRun struct {
 	stringRun               bool
 	yamlOutput              bool

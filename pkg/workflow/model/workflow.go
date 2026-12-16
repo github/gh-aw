@@ -28,7 +28,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
-	yaml "github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml"
 )
 
 func (data *Workflow) StructuralDiffCrossRunFingerprints() bool {
@@ -231,7 +231,7 @@ func (d *Workflow) SelectedEngine() *EngineDefinition {
 	return d.EngineDefinitions.ByID[d.Engine.ID]
 }
 
-// authoredFrontmatter is read-only. Without a source document, prefer the
+// AuthoredFrontmatter is read-only. Without a source document, prefer the
 // self-contained YAML with imported constant aliases resolved, if available.
 // Decode the YAML before scanning so quoted and folded scalars are preserved.
 func (d *Workflow) AuthoredFrontmatter() (map[string]any, error) {

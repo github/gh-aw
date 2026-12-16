@@ -46,6 +46,8 @@ func HasCopilotRequestsWriteFromFrontmatter(frontmatter map[string]any) bool {
 
 type permissionLayout = model.PermissionLayout
 
-const standardPermissions = model.StandardPermissions
-const contentsFirstPermissions = model.ContentsFirstPermissions
-const wideAgentPermissions = model.WideAgentPermissions
+const (
+	standardPermissions      = model.StandardPermissions
+	contentsFirstPermissions = model.ContentsFirstPermissions
+	wideAgentPermissions     = model.WideAgentPermissions
+)

@@ -29,8 +29,7 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 		workflowLog.Printf("CompileToYAML completed in %v", time.Since(startTime))
 	}()
 
-	workingData := workflowForCompile(workflowData)
-	workflowData = &workingData
+	workflowData = workflowForCompile(workflowData)
 	if err := c.resetForCompile(workflowData, markdownPath); err != nil {
 		return "", err
 	}

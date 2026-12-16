@@ -4,8 +4,6 @@ package workflow
 
 import (
 	"testing"
-
-	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 func TestDefaultGitHubToolsets(t *testing.T) {
@@ -27,18 +25,18 @@ func TestActionFriendlyGitHubToolsets(t *testing.T) {
 	// Verify the action-friendly toolsets exclude "users"
 	expected := []string{"context", "repos", "issues", "pull_requests"}
 
-	if len(model.ActionFriendlyGitHubToolsets) != len(expected) {
-		t.Errorf("Expected %d action-friendly toolsets, got %d", len(expected), len(model.ActionFriendlyGitHubToolsets))
+	if len(ActionFriendlyGitHubToolsets) != len(expected) {
+		t.Errorf("Expected %d action-friendly toolsets, got %d", len(expected), len(ActionFriendlyGitHubToolsets))
 	}
 
 	for i, toolset := range expected {
-		if i >= len(model.ActionFriendlyGitHubToolsets) || model.ActionFriendlyGitHubToolsets[i] != toolset {
-			t.Errorf("Expected action-friendly toolset[%d] to be %s, got %s", i, toolset, model.ActionFriendlyGitHubToolsets[i])
+		if i >= len(ActionFriendlyGitHubToolsets) || ActionFriendlyGitHubToolsets[i] != toolset {
+			t.Errorf("Expected action-friendly toolset[%d] to be %s, got %s", i, toolset, ActionFriendlyGitHubToolsets[i])
 		}
 	}
 
 	// Verify "users" is not in action-friendly toolsets
-	for _, toolset := range model.ActionFriendlyGitHubToolsets {
+	for _, toolset := range ActionFriendlyGitHubToolsets {
 		if toolset == "users" {
 			t.Error("Action-friendly toolsets should not include 'users' toolset")
 		}

@@ -145,7 +145,7 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 	}
 
 	// HTTP MCP header secrets: values are always ${{ secrets.* }} references.
-	for varName := range collectHTTPMCPHeaderSecrets(workflowData.Tools.McpConnectionTools()) {
+	for varName := range collectHTTPMCPHeaderSecrets(workflowData.Tools.MCPConnectionTools()) {
 		addUnique(varName)
 	}
 

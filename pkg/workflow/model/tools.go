@@ -13,7 +13,7 @@ import (
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
-// deepCopyAny returns a fully independent copy of v for values produced by
+// DeepCopyAny returns a fully independent copy of v for values produced by
 // yaml.Unmarshal into interface{}. The possible concrete types are:
 // nil, bool, int, float64, string, []any, and map[string]any.
 func DeepCopyAny(v any) any {
@@ -42,7 +42,7 @@ type LedgerToolConfig = memory.LedgerToolConfig
 // LSPToolConfig configures language servers and their consumers under tools.lsp.
 type LSPToolConfig = lsp.ToolConfig
 
-// hasMCPConfig checks if a tool configuration has MCP configuration
+// HasMCPConfig checks if a tool configuration has MCP configuration
 func HasMCPConfig(toolConfig map[string]any) (bool, string) {
 	// Check for direct type field
 	if mcpType, hasType := toolConfig["type"]; hasType {
@@ -114,7 +114,7 @@ func (b *BashToolConfig) Restricted() bool {
 	return b != nil && b.AllowedCommands != nil && !slices.Contains(b.AllowedCommands, "*") && !slices.Contains(b.AllowedCommands, ":*")
 }
 
-// toAnySlice converts a []string to []any for storage in a map[string]any.
+// ToAnySlice converts a []string to []any for storage in a map[string]any.
 func ToAnySlice(ss []string) []any {
 	out := make([]any, 0, len(ss))
 	for _, s := range ss {
@@ -123,7 +123,7 @@ func ToAnySlice(ss []string) []any {
 	return out
 }
 
-// parseAgenticWorkflowsTool converts raw agentic-workflows tool configuration
+// ParseAgenticWorkflowsTool converts raw agentic-workflows tool configuration
 func ParseAgenticWorkflowsTool(val any) *AgenticWorkflowsToolConfig {
 	config := &AgenticWorkflowsToolConfig{}
 
@@ -296,8 +296,8 @@ func copyToolValues(dst, src map[string]any) {
 	}
 }
 
-// mcpServerConfigToMap restores the YAML value shapes expected by legacy readers.
-func McpServerConfigToMap(config MCPServerConfig) map[string]any {
+// MCPServerConfigToMap restores the YAML value shapes expected by legacy readers.
+func MCPServerConfigToMap(config MCPServerConfig) map[string]any {
 	result := make(map[string]any)
 
 	// Add common fields if they're set
@@ -461,16 +461,16 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 
 func (t *ToolsConfig) addMCPServerDeclarations(result map[string]any) {
 	for name, config := range t.Custom {
-		result[name] = McpServerConfigToMap(config)
+		result[name] = MCPServerConfigToMap(config)
 	}
 	for name, config := range t.ShadowedMCPServers {
-		result[name] = McpServerConfigToMap(config)
+		result[name] = MCPServerConfigToMap(config)
 	}
 }
 
-// mcpConnectionTools projects connection declarations for domain, credential,
+// MCPConnectionTools projects connection declarations for domain, credential,
 // image and mount inspection without serializing unrelated built-in tools.
-func (t *ToolsConfig) McpConnectionTools() map[string]any {
+func (t *ToolsConfig) MCPConnectionTools() map[string]any {
 	if t == nil {
 		return nil
 	}
@@ -490,14 +490,14 @@ func (t *ToolsConfig) IsDisabled(name string) bool {
 	return disabled
 }
 
-func (t *ToolsConfig) McpServerDeclarations() map[string]any {
+func (t *ToolsConfig) MCPServerDeclarations() map[string]any {
 	if t == nil {
 		return nil
 	}
 	servers := make(map[string]any, len(t.ResolvedMCPServers))
 	for name, config := range t.ResolvedMCPServers {
 		if config != nil {
-			servers[name] = McpServerConfigToMap(*config)
+			servers[name] = MCPServerConfigToMap(*config)
 		} else {
 			servers[name] = nil
 		}

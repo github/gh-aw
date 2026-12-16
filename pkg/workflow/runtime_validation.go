@@ -190,7 +190,7 @@ func validateBlockScalarExpressionSizes(lines []string, maxSize int) error {
 //
 //nolint:largefunc // Preserve the existing daemon-availability and validation flow.
 func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
-	tools := workflowData.Tools.McpConnectionTools()
+	tools := workflowData.Tools.MCPConnectionTools()
 	if len(tools) == 0 {
 		runtimeValidationLog.Print("No tools configured, skipping container validation")
 		return nil

@@ -18,7 +18,7 @@ var ActionFriendlyGitHubToolsets = []string{"context", "repos", "issues", "pull_
 
 var githubConfigLog = logger.New("workflow:mcp_github_config")
 
-// expandDefaultToolset expands "default" and "action-friendly" keywords to individual toolsets.
+// ExpandDefaultToolset expands "default" and "action-friendly" keywords to individual toolsets.
 // This ensures that "default" and "action-friendly" in the source expand to action-friendly toolsets
 // (excluding "users" which GitHub Actions tokens don't support).
 func ExpandDefaultToolset(toolsetsStr string) string {

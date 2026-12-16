@@ -6,7 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
-	yaml "github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/token"
 )
@@ -161,7 +161,7 @@ func recursivelyOrderYAMLValue(value any) any {
 	}
 }
 
-// marshalYAMLWithOptions preserves multiline values that bare literal blocks
+// MarshalYAMLWithOptions preserves multiline values that bare literal blocks
 // would misindent or normalize. Ordinary multiline strings retain literal style.
 func MarshalYAMLWithOptions(value any, options ...yaml.EncodeOption) ([]byte, error) {
 	return MarshalYAML(value, false, options...)

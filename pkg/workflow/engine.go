@@ -46,11 +46,11 @@ func toEngineEnvValueString(value any) (string, bool) {
 	}
 }
 
-type EngineConfig = model.EngineConfig
-
-type InlineEngineDriver = model.InlineEngineDriver
-
-type EngineAuthConfig = model.EngineAuthConfig
+type (
+	EngineConfig       = model.EngineConfig
+	InlineEngineDriver = model.InlineEngineDriver
+	EngineAuthConfig   = model.EngineAuthConfig
+)
 
 // NetworkPermissions represents network access permissions for workflow execution
 // Controls which domains the workflow can access during execution.

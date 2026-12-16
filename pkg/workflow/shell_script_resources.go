@@ -1,7 +1,5 @@
 package workflow
 
-import (
-	"github.com/github/gh-aw/pkg/workflow/model"
-)
+import "github.com/github/gh-aw/pkg/workflow/model"
 
 type ShellScriptResource = model.ShellScriptResource
