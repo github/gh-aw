@@ -54,13 +54,15 @@ func (c *Compiler) CloneForWorker() *Compiler {
 
 type deferredWorkflowOutput struct {
 	lockFile, yaml, markdownPath string
-	replay                       []func(*Compiler) error
+	beforeLint                   []func(*Compiler) error
+	finishLint                   func(*Compiler) error
+	postLint                     *postLintReport
 	actionUsage                  actionUsage
 	reads                        workflowReadRecorder
 }
 
 func (out *deferredWorkflowOutput) enqueue(effect func(*Compiler)) {
-	out.replay = append(out.replay, func(parent *Compiler) error {
+	out.beforeLint = append(out.beforeLint, func(parent *Compiler) error {
 		effect(parent)
 		return nil
 	})
@@ -154,6 +156,9 @@ func (c *Compiler) WorkerOutcome() WorkerOutcome {
 }
 
 // MergeBatchState accepts one outcome in input order after the workers join.
+// Unlike a discarded attempt, an accepted failure keeps the contributions and
+// diagnostics already delivered. A checked failure stops the remaining stages:
+// lint, routing and safe-update reports, generated action usage, then the lock.
 // Only an actual lock write (not invalid output) reports a change for replay.
 func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	out := result.output
@@ -162,10 +167,18 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	}
 	c.addFileContribution(result.fileContribution)
 	c.actionResolver.mergeActionUsage(&out.actionUsage)
-	for _, replay := range out.replay {
+	for _, replay := range out.beforeLint {
 		if err := replay(c); err != nil {
 			return false, err
 		}
+	}
+	if out.finishLint != nil {
+		if err := out.finishLint(c); err != nil {
+			return false, err
+		}
+	}
+	if out.postLint != nil {
+		out.postLint.publish(c)
 	}
 	if out.lockFile == "" {
 		return false, nil

@@ -161,7 +161,7 @@ func (c *Compiler) emitCountedWarning(line string) {
 // the host write is deferred to ordered replay.
 func (c *Compiler) writeCheckedDiagnostic(operation, line string) error {
 	if c.worker != nil {
-		c.worker.replay = append(c.worker.replay, func(parent *Compiler) error {
+		c.worker.beforeLint = append(c.worker.beforeLint, func(parent *Compiler) error {
 			return parent.writeCheckedDiagnostic(operation, line)
 		})
 		return nil
