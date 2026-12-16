@@ -70,7 +70,7 @@ func (c *Compiler) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, wo
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	scanRepositoryArtifactMetadata(ctx, root, scan)
+	scanRepositoryArtifactMetadata(ctx, &c.workflowReads, root, scan)
 	return sortedMarkdownMetadata(records), workflow
 }
 
@@ -272,7 +272,7 @@ func scanImportedDocumentMetadata(reads *workflowReadRecorder, root, markdownPat
 	}
 }
 
-func scanRepositoryArtifactMetadata(ctx context.Context, root string, scan func(string, string)) {
+func scanRepositoryArtifactMetadata(ctx context.Context, reads *workflowReadRecorder, root string, scan func(string, string)) {
 	directories := []string{activationSymlinkAgentDir, ".agents/agents", ".claude/agents", ".codex/agents", ".gemini/agents", ".pi/agents"}
 	var files []string
 	for _, directory := range directories {
@@ -306,6 +306,7 @@ func scanRepositoryArtifactMetadata(ctx context.Context, root string, scan func(
 		if _, ok := ignored[file]; ok {
 			continue
 		}
+		reads.recordPath(file)
 		if content, err := os.ReadFile(file); err == nil {
 			scan(string(content), "artifact")
 		} else {

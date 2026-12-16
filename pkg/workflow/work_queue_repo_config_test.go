@@ -50,6 +50,29 @@ func compileAWQueuePolicy(t *testing.T, c *Compiler, data *WorkflowData, path st
 	return policy
 }
 
+func TestAWQueuePolicyTracksOnlyIncludedLocks(t *testing.T) {
+	parent, path := awQueueCompilerFixture(t, "")
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	dir := filepath.Dir(path)
+	alias := filepath.Join(dir, "earlier.lock.yml")
+	require.NoError(t, os.Link(filepath.Join(dir, "alpha.md"), alias))
+	worker := parent.CloneForWorker()
+	_, err := worker.PrepareWorkQueuePolicy(awQueueDispatcherFixture(), path)
+	require.NoError(t, err)
+	require.False(t, worker.ReadOtherWorkflow(), "worker discovery and continuation checks only read Markdown")
+	var changed LockChanges
+	changed.Record(alias)
+	require.True(t, changed.RequiresReplay(worker.WorkerOutcome()), "the written lock aliases a discovered worker")
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "alpha.md"), []byte("---\non: workflow_dispatch\ntools:\n  work-queue:\n    worker: true\n---\n@include route.LOCK.YML\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "route.LOCK.YML"), []byte("Run.\n"), 0o600))
+	worker = parent.CloneForWorker()
+	_, err = worker.PrepareWorkQueuePolicy(awQueueDispatcherFixture(), path)
+	require.NoError(t, err)
+	require.True(t, worker.ReadOtherWorkflow(), "a worker's included lock still matters")
+}
+
 func TestAWQueueDefaultOnlyCompilerPolicy(t *testing.T) {
 	for _, config := range []string{"", "{}", `{"work_queue":{}}`} {
 		t.Run(config, func(t *testing.T) {

@@ -403,7 +403,7 @@ func validateRequestContinuationReceiverInputs(inputs map[string]any) error {
 // workQueueWorkerContinuationRoute returns the effective request-continuation route of
 // a worker source, resolving imported and included safe outputs as worker compilation does.
 func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, error) {
-	c.workflowReads.read = true
+	c.workflowReads.recordPath(mdPath)
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- discovered in the compiled workflow's own directory
 	if err != nil {
 		return "", err
