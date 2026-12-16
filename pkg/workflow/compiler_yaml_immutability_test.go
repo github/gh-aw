@@ -182,6 +182,41 @@ func TestCompileWorkflowDataValidationFailureLeavesInputAndRetryIntact(t *testin
 	assert.Equal(t, freshDiagnostics, retryDiagnostics)
 }
 
+func TestCompileWorkQueueMemoryLeavesInputUnchanged(t *testing.T) {
+	for _, host := range []string{"file", "string"} {
+		t.Run(host, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			const path = "worker.md"
+			compiler := newHostContractCompiler(t, host, path)
+			data := memoryWorker(workQueueMemoryFixture())
+			data.DisplayName = "Worker"
+			data.Engine = &EngineConfig{ID: "copilot"}
+			data.Triggers = TriggerSummary{YAML: "on:\n  workflow_dispatch:"}
+			data.Document = WorkflowDocument{RawMarkdown: "Process work.\n", FrontmatterYAML: "on: workflow_dispatch"}
+			data.SafeOutputs = &SafeOutputsConfig{
+				Scripts:       map[string]*SafeScriptConfig{},
+				ClaimAdapters: map[string]*WorkQueueClaimAdapter{},
+			}
+			compile := func() error {
+				t.Helper()
+				before := snapshotWorkflowData(data)
+				var err error
+				if host == "file" {
+					err = compiler.CompileWorkflowData(data, path)
+				} else {
+					_, err = compiler.CompileToYAML(data, path)
+				}
+				assert.Equal(t, before, snapshotWorkflowData(data))
+				return err
+			}
+			data.Sandbox.Agent = &AgentSandboxConfig{Disabled: true}
+			require.ErrorContains(t, compile(), "sandbox.agent: false")
+			data.Sandbox.Agent = nil
+			require.NoError(t, compile())
+		})
+	}
+}
+
 func TestCompileToYAMLLeavesInputUnchanged(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const path = "workflow.md"
