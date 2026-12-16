@@ -27,35 +27,36 @@ const { parseAPIProxyGuardRejectionFromEventLog, formatAPIProxyGuardRejection } 
 const RESULT_PREFIX = "THREAT_DETECTION_RESULT:";
 
 /**
- * Strip a single leading Markdown emphasis delimiter (bold `**`, italic `*`,
- * bold `__`, or italic `_`) from the start of a string, if present.
+ * Strip a single leading Markdown wrapper (bold `**` or `__`, italic `*` or `_`,
+ * or a run of backticks) from the start of a string, if present.
  *
- * Detection models sometimes wrap the verdict line in Markdown emphasis, e.g.:
+ * Detection models sometimes wrap the verdict line in Markdown, e.g.:
  *   **THREAT_DETECTION_RESULT:{"prompt_injection":false,...}**
+ *   ```THREAT_DETECTION_RESULT:{"prompt_injection":false,...}```
  * This helper allows callers to recognize the RESULT_PREFIX immediately after
  * such delimiters without treating arbitrary prose mentions of the prefix as
  * an authoritative verdict (matching remains anchored to the start of the line).
  *
  * @param {string} text - Trimmed line to inspect
- * @returns {string} The text with a single leading emphasis delimiter removed, if any
+ * @returns {string} The text with a single leading Markdown wrapper removed, if any
  */
-function stripLeadingMarkdownEmphasis(text) {
-  return text.replace(/^(\*\*|\*|__|_)/, "");
+function stripLeadingMarkdownWrapper(text) {
+  return text.replace(/^(\*\*|\*|__|_|`+)/, "");
 }
 
 /**
  * Check whether a trimmed line begins with RESULT_PREFIX, optionally preceded
- * by a single Markdown emphasis delimiter, and if so return the line with
+ * by a single Markdown wrapper, and if so return the line with
  * that delimiter stripped so downstream brace-counting extraction can operate
  * on it directly. Returns null if the line does not begin with the prefix
- * (with or without emphasis).
+ * (with or without a wrapper).
  *
  * @param {string} trimmedLine - A trimmed line to check
- * @returns {string|null} The line with leading emphasis stripped, or null if not a match
+ * @returns {string|null} The line with a leading wrapper stripped, or null if not a match
  */
 function matchResultPrefixLine(trimmedLine) {
   if (trimmedLine.startsWith(RESULT_PREFIX)) return trimmedLine;
-  const stripped = stripLeadingMarkdownEmphasis(trimmedLine);
+  const stripped = stripLeadingMarkdownWrapper(trimmedLine);
   if (stripped !== trimmedLine && stripped.startsWith(RESULT_PREFIX)) return stripped;
   return null;
 }
@@ -231,7 +232,7 @@ function extractFromStreamRecord(obj) {
       if (prefixLineIdx === -1) return null;
 
       // Rejoin all lines from the prefix line onward so that any JSON string
-      // values split by actual newlines are reassembled. Use the emphasis-
+      // values split by actual newlines are reassembled. Use the wrapper-
       // stripped version of the first line so brace-counting starts cleanly.
       const joined = [strippedFirstLine, ...resultLines.slice(prefixLineIdx + 1)].join("\n").trim();
 

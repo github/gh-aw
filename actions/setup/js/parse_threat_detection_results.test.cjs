@@ -379,6 +379,49 @@ describe("parseDetectionLog", () => {
       });
     });
 
+    describe.each(["raw", "stream-json"])("backtick wrappers in %s results", format => {
+      const encode = text => (format === "raw" ? text : JSON.stringify({ type: "result", subtype: "success", result: text }));
+      const clean = { prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [] };
+      const finding = { ...clean, prompt_injection: true, reasons: ['Found `untrusted` instructions with braces { and } and "quotes"'] };
+      const marker = verdict => "THREAT_DETECTION_RESULT:" + JSON.stringify(verdict);
+
+      it.each(["`", "``", "```"])("parses %s-wrapped clean and threat verdicts with surrounding whitespace", delimiter => {
+        for (const expected of [clean, finding]) {
+          const { verdict, error } = parseDetectionLog(encode(` \t${delimiter}${marker(expected)}${delimiter}  `));
+          expect(error).toBeUndefined();
+          expect(verdict).toEqual(expected);
+        }
+      });
+
+      it.each(["`", "```"])("rejects prose mentions inside or before %s wrappers", delimiter => {
+        for (const text of [`See ${delimiter}${marker(clean)}${delimiter}`, `${delimiter}Example: ${marker(clean)}${delimiter}`]) {
+          const { verdict, error } = parseDetectionLog(encode(text));
+          expect(verdict).toBeUndefined();
+          expect(error).toContain("No THREAT_DETECTION_RESULT found");
+          expect(parseDetectionLog(encode(`${text}\n${marker(finding)}`)).verdict).toEqual(finding);
+        }
+      });
+
+      it("deduplicates equivalent wrapped and plain verdicts", () => {
+        const content = [encode("```" + marker(clean) + "```"), encode(marker(clean))].join("\n");
+        expect(parseDetectionLog(content)).toEqual({ verdict: clean });
+      });
+
+      it("rejects conflicting wrapped and plain verdicts", () => {
+        const content = [encode("`" + marker(clean) + "`"), encode(marker(finding))].join("\n");
+        const { verdict, error } = parseDetectionLog(content);
+        expect(verdict).toBeUndefined();
+        expect(error).toContain("Multiple conflicting THREAT_DETECTION_RESULT entries");
+      });
+
+      it("still validates the wrapped verdict fields", () => {
+        const content = encode("```" + marker({ ...clean, prompt_injection: "false" }) + "```");
+        const { verdict, error } = parseDetectionLog(content);
+        expect(verdict).toBeUndefined();
+        expect(error).toContain('Invalid type for "prompt_injection"');
+      });
+    });
+
     it("should not treat a result-format example embedded in prose as the authoritative verdict", () => {
       const content =
         'The output format should look like this: some text THREAT_DETECTION_RESULT:{"prompt_injection":false,...} is an example.\nActual verdict below.\nTHREAT_DETECTION_RESULT:{"prompt_injection":true,"secret_leak":false,"malicious_patch":false,"reasons":["real threat"]}';
