@@ -14,8 +14,8 @@ func snapshot[T any](src T) T {
 func copyReferences(v reflect.Value) {
 	switch v.Kind() {
 	case reflect.Struct:
-		for i := range v.NumField() {
-			if field := v.Field(i); field.CanSet() {
+		for _, field := range v.Fields() {
+			if field.CanSet() {
 				copyReferences(field)
 			}
 		}
