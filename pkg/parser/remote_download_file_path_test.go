@@ -40,7 +40,12 @@ func TestCloneAndCheckoutSHAAfterBranchAdvances(t *testing.T) {
 	git, err := exec.LookPath("git")
 	require.NoError(t, err)
 	bin := t.TempDir()
-	script := "#!/bin/sh\nexec \"$TEST_GIT\" -c protocol.file.allow=always \"$@\"\n"
+	script := `#!/bin/sh
+case "$*" in
+  *" fetch "*" $REJECT_SHA") exit 1 ;;
+esac
+exec "$TEST_GIT" -c protocol.file.allow=always "$@"
+`
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700))
 	t.Setenv("TEST_GIT", git)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -53,6 +58,15 @@ func TestCloneAndCheckoutSHAAfterBranchAdvances(t *testing.T) {
 	revisions, err := gitutil.SourceCommandCombinedOutputContext(t.Context(), "", "-C", checkout, "rev-list", "--all")
 	require.NoError(t, err, "%s", revisions)
 	require.Equal(t, sha, strings.TrimSpace(string(revisions)), "the download should not fetch unrelated branch tips")
+
+	t.Setenv("REJECT_SHA", sha)
+	require.Error(t, cloneAndCheckoutSHA(t.Context(), "file://"+repo, t.TempDir(), sha), "never substitute the new tip")
+	run("tag", "v1", sha)
+	tagCheckout := t.TempDir()
+	require.NoError(t, cloneAndCheckoutSHA(t.Context(), "file://"+repo, tagCheckout, sha))
+	content, err = os.ReadFile(filepath.Join(tagCheckout, "shared.md"))
+	require.NoError(t, err)
+	require.Equal(t, "resolved", string(content))
 }
 
 func TestResolveAndValidateRemoteSymlinkBase(t *testing.T) {
