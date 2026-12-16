@@ -20,8 +20,8 @@ func TestBuildPreActivationJob_WithPermissionCheck(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:   "Test Workflow",
-		Slices: FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
@@ -49,8 +49,8 @@ func TestBuildPreActivationJob_WithoutPermissionCheck(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:   "Test Workflow",
-		Slices: FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 	}
 
 	job, err := compiler.buildPreActivationJob(workflowData, false)
@@ -68,8 +68,8 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
 			Commands:  commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
 			RunGating: rungating.Resolved{StopAfter: "2024-12-31T23:59:59Z"},
 		},
@@ -85,7 +85,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 		"Steps should include stop-time check")
 	assert.Contains(t, stepsStr, "GH_AW_STOP_TIME",
 		"Steps should include stop-time environment variable")
-	assert.Contains(t, stepsStr, workflowData.Slices.RunGating.StopAfter,
+	assert.Contains(t, stepsStr, workflowData.Triggers.RunGating.StopAfter,
 		"Steps should include the actual stop-time value")
 }
 
@@ -123,8 +123,8 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
-				Slices: FeatureSlices{
+				DisplayName: "Test Workflow",
+				Triggers: TriggerSummary{
 					Commands:           commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
 					ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.reaction)}},
 				},
@@ -170,8 +170,8 @@ func TestBuildPreActivationJob_WithCustomStepsAndOutputs(t *testing.T) {
 
 	// Create workflow data with custom pre-activation job
 	workflowData := &WorkflowData{
-		Name:   "Test Workflow",
-		Slices: FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 		Jobs: map[string]any{
 			"pre-activation": map[string]any{
 				"steps": []any{
@@ -205,9 +205,9 @@ func TestBuildActivationJob_Basic(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -223,9 +223,9 @@ func TestBuildActivationJob_WithPreActivation(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, true, "", "test.lock.yml")
@@ -242,9 +242,9 @@ func TestBuildActivationJob_WithReaction(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
-		Slices: FeatureSlices{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Triggers: TriggerSummary{
 			Commands:           commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
 			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket}},
 		},
@@ -267,9 +267,11 @@ func TestBuildActivationJob_ReactionAfterSetupScripts(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Slices:          FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart}}},
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
+			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart}},
+		},
+		Prompt: PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -298,7 +300,7 @@ func TestBuildActivationJob_SkipsSecretValidationWithEnvironment(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		Environment: "environment: production",
 	}
 
@@ -344,7 +346,7 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
 				Environment: tt.environment,
-				Slices:      FeatureSlices{RunGating: rungating.Resolved{ManualApproval: tt.approval}},
+				Triggers:    TriggerSummary{RunGating: rungating.Resolved{ManualApproval: tt.approval}},
 			}
 			job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
@@ -356,7 +358,7 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 func TestBuildActivationJob_ManualApprovalPreservesEnvironmentDeployment(t *testing.T) {
 	data := &WorkflowData{
 		Environment: "environment:\n  name: production\n  url: https://example.com\n  deployment: false",
-		Slices:      FeatureSlices{RunGating: rungating.Resolved{ManualApproval: "approval"}},
+		Triggers:    TriggerSummary{RunGating: rungating.Resolved{ManualApproval: "approval"}},
 	}
 
 	job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
@@ -378,8 +380,8 @@ func TestBuildActivationJob_OAuthTokenCheckStep(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -401,8 +403,8 @@ func TestBuildActivationJob_OAuthTokenCheckStep_DefaultTokenExprs(t *testing.T) 
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -422,9 +424,9 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverride(t *testing.T) 
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
 				constants.CopilotGitHubToken: "${{ secrets.MY_ORG_COPILOT_TOKEN }}",
@@ -448,9 +450,9 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverrideMultiline(t *te
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
 				constants.CopilotGitHubToken: "${{ secrets.EXAMPLE_TOKEN_A != '' && secrets.EXAMPLE_TOKEN_A ||\n    secrets.EXAMPLE_TOKEN_B != '' && secrets.EXAMPLE_TOKEN_B ||\n    secrets.EXAMPLE_TOKEN_C }}",
@@ -478,8 +480,8 @@ func TestBuildActivationJob_OAuthCheckAfterSecretValidation(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -504,8 +506,8 @@ func TestBuildActivationJob_OAuthTokenCheckFailedOutput(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -522,10 +524,10 @@ func TestBuildMainJob_Basic(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-		MarkdownContent: "# Test\n\nContent",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
 	job, err := compiler.buildMainJob(workflowData, false)
@@ -541,10 +543,10 @@ func TestBuildMainJob_WithActivation(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-		MarkdownContent: "# Test\n\nContent",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
 	job, err := compiler.buildMainJob(workflowData, true)
@@ -561,11 +563,11 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-		MarkdownContent: "# Test\n\nContent",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		Permissions:     NewPermissionsContentsReadIssuesWrite(),
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+		Engine:      &EngineConfig{ID: "copilot"},
+		Permissions: NewPermissionsContentsReadIssuesWrite(),
 	}
 
 	job, err := compiler.buildMainJob(workflowData, false)
@@ -649,8 +651,8 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Integration Test Workflow",
-		Slices: FeatureSlices{
+		DisplayName: "Integration Test Workflow",
+		Triggers: TriggerSummary{
 			Commands:           commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
 			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}},
 			RunGating:          rungating.Resolved{StopAfter: "2024-12-31T23:59:59Z"},
@@ -686,9 +688,9 @@ func TestBuildActivationJob_WithWorkflowRunRepoSafety(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-		MarkdownContent: "# Test\n\nContent",
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 	}
 
 	// Test with workflow_run repo safety enabled
@@ -726,10 +728,10 @@ func TestBuildMainJob_EngineSpecific(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:            "Test Workflow",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
-				MarkdownContent: "# Test\n\nContent",
-				EngineConfig:    &EngineConfig{ID: tt.engine},
+				DisplayName: "Test Workflow",
+				Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
+				Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
+				Engine:      &EngineConfig{ID: tt.engine},
 			}
 
 			job, err := compiler.buildMainJob(workflowData, false)

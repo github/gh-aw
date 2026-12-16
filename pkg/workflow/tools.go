@@ -19,9 +19,9 @@ var toolsLog = logger.New("workflow:tools")
 
 // applyDefaults applies default values for missing workflow sections
 func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error {
-	toolsLog.Printf("Applying defaults to workflow: name=%s, path=%s", data.Name, markdownPath)
+	toolsLog.Printf("Applying defaults to workflow: name=%s, path=%s", data.DisplayName, markdownPath)
 
-	isCommandTrigger := data.Triggers.YAML == "" && data.Slices.Commands.HasAny()
+	isCommandTrigger := data.Triggers.YAML == "" && data.Triggers.Commands.HasAny()
 
 	if data.Triggers.YAML == "" {
 		if err := c.applyDefaultOnSection(data); err != nil {
@@ -38,7 +38,7 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 	data.Concurrency = GenerateConcurrencyConfig(data, isCommandTrigger)
 
 	if data.RunName == "" {
-		data.RunName = fmt.Sprintf("run-name: %q", data.Name)
+		data.RunName = fmt.Sprintf("run-name: %q", data.DisplayName)
 	}
 
 	if data.TimeoutMinutes == "" {
@@ -53,7 +53,7 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 	if err := data.Tools.ParseError(); err != nil {
 		return err
 	}
-	data.Tools.applyDefaults(data.SafeOutputs, isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network))
+	data.Tools.applyDefaults(data.SafeOutputs, isSandboxEnabled(&data.Sandbox, &data.Network))
 
 	applyDefaultPermissions(data)
 	return nil
@@ -119,10 +119,10 @@ func collectExplicitlyDisabledTools(tools map[string]any) map[string]struct{} {
 // applyDefaultOnSection sets data.Triggers.YAML when it is empty by dispatching to the appropriate
 // trigger handler (command, label-command, or the catch-all polling schedule).
 func (c *Compiler) applyDefaultOnSection(data *WorkflowData) error {
-	if data.Slices.Commands.Slash.Enabled() {
+	if data.Triggers.Commands.Slash.Enabled() {
 		return c.applyCommandTriggerOnSection(data)
 	}
-	if data.Slices.Commands.Label.Enabled() {
+	if data.Triggers.Commands.Label.Enabled() {
 		return c.applyLabelCommandTriggerOnSection(data)
 	}
 	data.Triggers.Names = []string{"issue_comment", "issues", "pull_request", "push", "schedule", "workflow_dispatch"}
@@ -176,7 +176,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 	data.Triggers.YAML = yamlStr
 
 	// Add conditional logic for command workflows unless centralized mode is enabled.
-	cmds := data.Slices.Commands
+	cmds := data.Triggers.Commands
 	if !cmds.Slash.Centralized {
 		// Inherited search gates used to be present in the other-events map.
 		hasOtherEvents := len(cmds.Slash.OtherEvents) > 0 || hasSkipConditionsSearchGate(data)
@@ -209,7 +209,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 // In centralized mode it uses workflow_dispatch; in decentralized mode it merges comment events.
 // If label_command is also configured alongside the command trigger, it merges label events too.
 func (c *Compiler) buildCommandTriggerEventsMap(data *WorkflowData) (map[string]any, error) {
-	cmds := data.Slices.Commands
+	cmds := data.Triggers.Commands
 	commandEventsMap := make(map[string]any)
 	if cmds.Slash.Centralized {
 		if len(cmds.Slash.OtherEvents) > 0 {
@@ -278,7 +278,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	data.Triggers.YAML = yamlStr
 
 	// Build the label-command condition
-	label := data.Slices.Commands.Label
+	label := data.Triggers.Commands.Label
 	hasOtherEvents := len(label.OtherEvents) > 0 || hasSkipConditionsSearchGate(data)
 	labelConditionTree, err := buildLabelCommandCondition(label.Names, label.Events, hasOtherEvents)
 	if err != nil {
@@ -299,7 +299,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 // The returned bool is true when a workflow_dispatch item-number input was added, requiring
 // the caller to set data.Triggers.HasDispatchItemNumber.
 func (c *Compiler) buildLabelCommandEventsMap(data *WorkflowData) (map[string]any, bool) {
-	label := data.Slices.Commands.Label
+	label := data.Triggers.Commands.Label
 	labelEventsMap := make(map[string]any)
 	if label.Decentralized {
 		if len(label.OtherEvents) > 0 {

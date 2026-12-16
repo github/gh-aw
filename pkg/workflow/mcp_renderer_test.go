@@ -28,7 +28,7 @@ func TestRenderJSONMCPConfig_GatewayAgentIDValidatesAgainstSchema(t *testing.T) 
 		&output,
 		map[string]any{},
 		[]string{},
-		&WorkflowData{Name: "test-workflow", FrontmatterHash: "abc123"},
+		&WorkflowData{DisplayName: "test-workflow", Document: WorkflowDocument{FrontmatterHash: "abc123"}},
 		JSONMCPConfigOptions{
 			ConfigPath:    "/tmp/test/mcp-servers.json",
 			GatewayConfig: gatewayConfig,
@@ -224,7 +224,7 @@ func TestNewMCPConfigRenderer(t *testing.T) {
 }
 
 func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
-	worker := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
+	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 	t.Run("JSON Copilot", func(t *testing.T) {
 		var output strings.Builder
 		renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: "json", IncludeCopilotFields: true, IsLast: true})
@@ -308,14 +308,14 @@ func TestRenderWorkQueueMCPGuardPolicies(t *testing.T) {
 		for _, format := range formats {
 			for _, role := range []string{"worker", "observer"} {
 				t.Run(tt.name+"/"+format.name+"/"+role, func(t *testing.T) {
-					data := &WorkflowData{}
+					workQueue := workQueueObserverSlice()
 					if role == "worker" {
-						data.Slices.WorkQueue = workQueueWorkerSlice()
-					} else {
-						data.Slices.WorkQueue = workQueueObserverSlice()
+						workQueue = workQueueWorkerSlice()
 					}
+					data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueue}}
 					if tt.hasGitHub {
 						data.Tools = NewTools(map[string]any{"github": tt.github})
+						data.Tools.WorkQueue = workQueue
 					}
 					var output strings.Builder
 					renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: format.format, IncludeCopilotFields: format.copilotFields, IsLast: format.isLast})
@@ -352,7 +352,7 @@ func TestRenderWorkQueueMCPGuardPolicies(t *testing.T) {
 }
 
 func TestRenderWorkQueueObserverMCPIsReadOnly(t *testing.T) {
-	observer := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}}
+	observer := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}}
 	for _, format := range []string{"json", "toml"} {
 		t.Run(format, func(t *testing.T) {
 			var output strings.Builder
@@ -382,7 +382,7 @@ func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
 		t.Run(format, func(t *testing.T) {
 			var output strings.Builder
 			renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: format, IsLast: true})
-			renderer.RenderWorkQueueMCP(&output, &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}})
+			renderer.RenderWorkQueueMCP(&output, &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}})
 			source := map[string]string{
 				"GITHUB_SERVER_URL": "https://contoso.example",
 				"RUNNER_TEMP":       ".",
@@ -436,7 +436,7 @@ func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
 }
 
 func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}}
+	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}}
 	if !strings.Contains(strings.Join(data.gatewaySetupServers().names, ","), "work-queue") {
 		t.Fatal("expected the enabled queue tool to register an MCP server")
 	}
@@ -452,11 +452,11 @@ func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 		wantTools []string
 	}{
 		{
-			data:      &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}},
+			data:      &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}},
 			wantTools: []string{"work_queue_claim_finish", "work_queue_dispatch_next", "work_queue_read", "work_queue_submit"},
 		},
 		{
-			data:      &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
+			data:      &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
 			wantTools: []string{"work_queue_claim_finish", "work_queue_dispatch_next", "work_queue_idle", "work_queue_read", "work_queue_submit"},
 		},
 	} {
@@ -769,7 +769,7 @@ func TestRenderGitHubMCP_JSON_Copilot_Local(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 
 	var yaml strings.Builder
@@ -803,7 +803,7 @@ func TestRenderGitHubMCP_JSON_Claude_Local(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 
 	var yaml strings.Builder
@@ -838,7 +838,7 @@ func TestRenderGitHubMCP_JSON_Copilot_Remote(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 
 	var yaml strings.Builder
@@ -872,7 +872,7 @@ func TestRenderGitHubMCP_TOML(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 
 	var yaml strings.Builder
@@ -960,7 +960,7 @@ func TestOptionCombinations(t *testing.T) {
 				"mode":     "local",
 				"toolsets": "default",
 			}
-			workflowData := &WorkflowData{Name: "test"}
+			workflowData := &WorkflowData{DisplayName: "test"}
 			renderer.RenderGitHubMCP(&yaml, githubTool, workflowData)
 		})
 	}
@@ -1003,8 +1003,8 @@ func TestRenderJSONMCPConfig_OTLPGateway(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:            "test-workflow",
-				FrontmatterHash: "abc123",
+				DisplayName: "test-workflow",
+				Document:    WorkflowDocument{FrontmatterHash: "abc123"},
 			}
 
 			var output strings.Builder
@@ -1085,8 +1085,8 @@ func TestRenderJSONMCPConfig_SessionTimeout(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:            "test-workflow",
-				FrontmatterHash: "abc123",
+				DisplayName: "test-workflow",
+				Document:    WorkflowDocument{FrontmatterHash: "abc123"},
 			}
 
 			var output strings.Builder
@@ -1165,8 +1165,8 @@ func TestRenderJSONMCPConfig_ToolTimeout(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:            "test-workflow",
-				FrontmatterHash: "abc123",
+				DisplayName: "test-workflow",
+				Document:    WorkflowDocument{FrontmatterHash: "abc123"},
 			}
 
 			var output strings.Builder
@@ -1245,8 +1245,8 @@ func TestRenderJSONMCPConfig_StartupTimeout(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:            "test-workflow",
-				FrontmatterHash: "abc123",
+				DisplayName: "test-workflow",
+				Document:    WorkflowDocument{FrontmatterHash: "abc123"},
 			}
 
 			var output strings.Builder

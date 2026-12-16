@@ -22,33 +22,33 @@ func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData,
 	result := c.applyDryRunSemanticNarrowing(data)
 	defer logDryRunWorkflowChanges(data, result)
 	// Remove authored code and credentials before job construction and token wiring.
-	result.CustomSteps = ""
+	result.Steps = ""
 	result.PostSteps = ""
 	if err := prepareDryRunWorkflowDispatch(result); err != nil {
 		return nil, err
 	}
-	if result.Env != "" {
-		env, err := removeDryRunTelemetryEnv(result.Env)
+	if result.Env.YAML != "" {
+		env, err := removeDryRunTelemetryEnv(result.Env.YAML)
 		if err != nil {
 			return nil, err
 		}
-		result.Env = env
+		result.Env.YAML = env
 	}
-	result.EnvSources = maps.Clone(data.EnvSources)
-	for name := range result.EnvSources {
+	result.Env.Sources = maps.Clone(data.Env.Sources)
+	for name := range result.Env.Sources {
 		if isDryRunTelemetryEnv(name) {
-			delete(result.EnvSources, name)
+			delete(result.Env.Sources, name)
 		}
 	}
-	if result.EngineConfig != nil {
-		engine := *result.EngineConfig
+	if result.Engine != nil {
+		engine := *result.Engine
 		engine.Env = maps.Clone(engine.Env)
 		for name := range engine.Env {
 			if isDryRunTelemetryEnv(name) {
 				delete(engine.Env, name)
 			}
 		}
-		result.EngineConfig = &engine
+		result.Engine = &engine
 	}
 	return result, nil
 }

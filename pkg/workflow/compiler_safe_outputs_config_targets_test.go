@@ -97,7 +97,7 @@ func TestEmptySafeOutputsConfig(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: nil,
 	}
 
@@ -113,7 +113,7 @@ func TestHandlerConfigTargetRepo(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				TargetRepoSlug: "org/target-repo",
@@ -152,7 +152,7 @@ func TestHandlerConfigClosePullRequestTargetRepo(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			ClosePullRequests: &ClosePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -236,7 +236,7 @@ func TestHandlerConfigCreateCheckRunTarget(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateCheckRun: &CreateCheckRunConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -300,7 +300,7 @@ func TestHandlerConfigPatchSize(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					MaximumPatchSize: tt.maxPatchSize,
 					CreatePullRequests: &CreatePullRequestsConfig{
@@ -364,7 +364,7 @@ func TestHandlerConfigPatchFiles(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					MaximumPatchFiles: tt.maxPatchFiles,
 					CreatePullRequests: &CreatePullRequestsConfig{
@@ -446,7 +446,7 @@ func TestHandlerConfigCreatePullRequestPatchLimitsOverrideGlobals(t *testing.T) 
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			MaximumPatchSize:  4096,
 			MaximumPatchFiles: 800,
@@ -497,7 +497,7 @@ func TestHandlerConfigPushToPullRequestBranchPatchSizeOverridesGlobal(t *testing
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			MaximumPatchSize: 4096,
 			PushToPullRequestBranch: &PushToPullRequestBranchConfig{

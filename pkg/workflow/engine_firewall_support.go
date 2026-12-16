@@ -161,13 +161,13 @@ func defaultGetSquidLogsSteps(workflowData *WorkflowData, debugLog *logger.Logge
 
 	// Only add upload and parsing steps if firewall is enabled
 	if isFirewallEnabled(workflowData) {
-		debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", workflowData.Name)
+		debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", workflowData.DisplayName)
 
-		squidLogsUpload := generateSquidLogsUploadStep(workflowData.Name, workflowData, pins...)
+		squidLogsUpload := generateSquidLogsUploadStep(workflowData.DisplayName, workflowData, pins...)
 		steps = append(steps, squidLogsUpload)
 
 		// Add firewall log parsing step to create step summary
-		firewallLogParsing := generateFirewallLogParsingStep(workflowData.Name, workflowData)
+		firewallLogParsing := generateFirewallLogParsingStep(workflowData.DisplayName, workflowData)
 		steps = append(steps, firewallLogParsing)
 	} else {
 		debugLog.Print("Firewall disabled, skipping Squid logs upload")

@@ -84,14 +84,14 @@ func TestResolveTriggerAccessImportsAndErrors(t *testing.T) {
 			"on": map[string]any{"roles": []any{"admin", "write"}},
 		}, data, imports)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"admin", "write"}, data.Slices.TriggerAccess.Roles)
+		assert.Equal(t, []string{"admin", "write"}, data.Triggers.TriggerAccess.Roles)
 		assert.Equal(t, []string{
 			"dependabot[bot]",
 			"copilot-swe-agent",
 			"Copilot",
 			"copilot",
 			"@app/copilot-swe-agent",
-		}, data.Slices.TriggerAccess.Bots)
+		}, data.Triggers.TriggerAccess.Bots)
 	})
 
 	t.Run("wraps imported on.bots decode error with import path", func(t *testing.T) {

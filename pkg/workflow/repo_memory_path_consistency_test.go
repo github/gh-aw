@@ -73,7 +73,7 @@ func TestRepoMemoryPathConsistencyAcrossLayers(t *testing.T) {
 			}
 
 			data := &WorkflowData{
-				Slices: FeatureSlices{Memory: memory.Config{Repo: config}},
+				Tools: &ToolsConfig{Memory: memory.Config{Repo: config}},
 			}
 
 			// Test 1: Validate prompt section uses correct memory path (with trailing slash)
@@ -235,7 +235,7 @@ func TestRepoMemoryArtifactPathNoTrailingSlash(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Repo: config}},
+		Tools: &ToolsConfig{Memory: memory.Config{Repo: config}},
 	}
 
 	// Test artifact upload
@@ -304,7 +304,7 @@ func TestRepoMemoryArtifactNameFormat(t *testing.T) {
 			}
 
 			data := &WorkflowData{
-				Slices: FeatureSlices{Memory: memory.Config{Repo: config}},
+				Tools: &ToolsConfig{Memory: memory.Config{Repo: config}},
 			}
 
 			// Check artifact upload
@@ -387,7 +387,7 @@ func TestRepoMemoryMultipleMemoriesPathConsistency(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Repo: config}},
+		Tools: &ToolsConfig{Memory: memory.Config{Repo: config}},
 	}
 
 	// Test prompt generation
@@ -461,7 +461,7 @@ func TestRepoMemoryPathComponentIsolation(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Repo: config}},
+		Tools: &ToolsConfig{Memory: memory.Config{Repo: config}},
 	}
 
 	// Generate prompt section EnvVars (memory ID "test" uses multi template since it's not "default")

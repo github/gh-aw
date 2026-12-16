@@ -39,7 +39,7 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}})
 	require.NoError(t, err)
 	data := &WorkflowData{
-		Slices:      FeatureSlices{WorkQueue: wq},
+		Tools:       &ToolsConfig{WorkQueue: wq},
 		SafeOutputs: &SafeOutputsConfig{TokenBroker: true},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
@@ -99,7 +99,7 @@ func TestWorkQueueIssuesConfiguration(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			config := workQueueIssuesConfig(&WorkflowData{Slices: FeatureSlices{WorkQueue: wq}})
+			config := workQueueIssuesConfig(&WorkflowData{Tools: &ToolsConfig{WorkQueue: wq}})
 			if test.label == "" {
 				require.Nil(t, config)
 				return
@@ -127,7 +127,7 @@ func TestWorkQueueIssuesImportedOrphanedAge(t *testing.T) {
 
 	data, err := NewCompiler().ParseWorkflowFile(main)
 	require.NoError(t, err)
-	require.NoError(t, data.Slices.WorkQueue.DecodeError())
+	require.NoError(t, data.effectiveTools().WorkQueue.DecodeError())
 	config := workQueueIssuesConfig(data)
 	require.NotNil(t, config)
 	require.Equal(t, 7, config.OrphanedAfterDays)

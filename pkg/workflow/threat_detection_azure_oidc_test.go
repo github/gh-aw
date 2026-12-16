@@ -41,10 +41,10 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 				AzureTenantID: "tenant", AzureClientID: "client",
 			}
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "codex"},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Engine: &EngineConfig{ID: "codex"},
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
-				}},
+				},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{ID: "codex", Auth: auth},
@@ -52,10 +52,10 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 				},
 			}
 			if tt.sandboxVersion != "" {
-				data.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Version: tt.sandboxVersion}}
+				data.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Version: tt.sandboxVersion}}
 			}
 			if tt.inherited {
-				data.EngineConfig.Auth = auth
+				data.Engine.Auth = auth
 				data.SafeOutputs.ThreatDetection.EngineConfig = nil
 			}
 			if tt.envOnly {

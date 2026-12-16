@@ -56,10 +56,10 @@ Main workflow instructions.
 	require.NoError(t, err)
 
 	wantAllowed := []string{"defaults", "extra.example.com", "node", "python"}
-	assert.Equal(t, wantAllowed, data.Slices.Network.Allowed)
-	assert.Equal(t, []string{"tracker.example.com"}, data.Slices.Network.Blocked)
-	require.NotNil(t, data.Slices.Network.HostedWeb)
-	assert.False(t, data.Slices.Network.HostedWeb.Enabled)
+	assert.Equal(t, wantAllowed, data.Network.Allowed)
+	assert.Equal(t, []string{"tracker.example.com"}, data.Network.Blocked)
+	require.NotNil(t, data.Network.HostedWeb)
+	assert.False(t, data.Network.HostedWeb.Enabled)
 }
 
 func TestNetworkSliceRejectsImportedWildcardInStrictMode(t *testing.T) {
@@ -102,11 +102,9 @@ Main workflow.
 func TestAppendObservabilityAllowedDomainsUpdatesSliceWithoutMutatingOriginal(t *testing.T) {
 	backing := []string{"defaults", "unchanged.example.com"}
 	data := &WorkflowData{
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{
-				Allowed:           backing[:1],
-				ExplicitlyDefined: true,
-			},
+		Network: NetworkPermissions{
+			Allowed:           backing[:1],
+			ExplicitlyDefined: true,
 		},
 	}
 
@@ -118,7 +116,7 @@ func TestAppendObservabilityAllowedDomainsUpdatesSliceWithoutMutatingOriginal(t 
 
 	appendObservabilityAllowedDomains(data, resolved)
 
-	assert.Equal(t, []string{"defaults", "traces.example.com"}, data.Slices.Network.Allowed)
+	assert.Equal(t, []string{"defaults", "traces.example.com"}, data.Network.Allowed)
 	assert.Equal(t, []string{"defaults", "unchanged.example.com"}, backing)
 }
 
@@ -160,7 +158,7 @@ Main workflow.
 			compiler := NewCompiler(WithNoEmit(true))
 			data, err := compiler.ParseWorkflowFile(mainPath)
 			require.NoError(t, err)
-			assert.Equal(t, []string{"api.example.com"}, data.Slices.Network.Allowed)
+			assert.Equal(t, []string{"api.example.com"}, data.Network.Allowed)
 		})
 	}
 }
@@ -201,15 +199,13 @@ Main workflow.
 	compiler := NewCompiler(WithNoEmit(true))
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"api.example.com"}, data.Slices.Network.Allowed)
-	assert.Contains(t, data.CustomSteps, "Relaxed shared step")
+	assert.Equal(t, []string{"api.example.com"}, data.Network.Allowed)
+	assert.Contains(t, data.Steps, "Relaxed shared step")
 }
 
 func TestNetworkLegacyFieldsRemovedFromHubStructs(t *testing.T) {
 	wdType := reflect.TypeFor[WorkflowData]()
-	_, hasNetwork := wdType.FieldByName("Network")
 	_, hasNetworkPerms := wdType.FieldByName("NetworkPermissions")
-	assert.False(t, hasNetwork, "WorkflowData should not retain a legacy Network field")
 	assert.False(t, hasNetworkPerms, "WorkflowData should not retain a legacy NetworkPermissions field")
 
 	fcType := reflect.TypeFor[FrontmatterConfig]()
@@ -252,18 +248,16 @@ func TestDecodeMainNetworkRejectsInvalidHostedWebShapes(t *testing.T) {
 
 func TestThreatDetectionNetworkSetupDoesNotMutateMainSlice(t *testing.T) {
 	mainData := &WorkflowData{
-		Name:         "main",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{
-				Allowed:           []string{"api.example.com"},
-				Blocked:           []string{"blocked.example.com"},
-				ExplicitlyDefined: true,
-				Firewall: &FirewallConfig{
-					Enabled: true,
-					Version: "v0.26.0",
-					Args:    []string{"--debug"},
-				},
+		DisplayName: "main",
+		Engine:      &EngineConfig{ID: "copilot"},
+		Network: NetworkPermissions{
+			Allowed:           []string{"api.example.com"},
+			Blocked:           []string{"blocked.example.com"},
+			ExplicitlyDefined: true,
+			Firewall: &FirewallConfig{
+				Enabled: true,
+				Version: "v0.26.0",
+				Args:    []string{"--debug"},
 			},
 		},
 	}
@@ -274,5 +268,5 @@ func TestThreatDetectionNetworkSetupDoesNotMutateMainSlice(t *testing.T) {
 	assert.Empty(t, detectionData.Slices.Network.Allowed, "threat detection must not inherit main allowed domains")
 
 	detectionData.Slices.Network.Firewall.Args[0] = "--mutated"
-	assert.Equal(t, []string{"--debug"}, mainData.Slices.Network.Firewall.Args)
+	assert.Equal(t, []string{"--debug"}, mainData.Network.Firewall.Args)
 }

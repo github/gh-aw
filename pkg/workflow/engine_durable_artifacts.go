@@ -21,7 +21,7 @@ func generateCopilotCheckpointRedactionEnv(yaml *strings.Builder, plan *DurableE
 }
 
 func (c *Compiler) generateDurableArtifactRestore(yaml *strings.Builder, data *WorkflowData) {
-	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
+	if data.Engine == nil || data.Engine.Durable == nil {
 		return
 	}
 	files, err := json.Marshal(c.compileState.durableExecutionPlan.Files)
@@ -34,7 +34,7 @@ func (c *Compiler) generateDurableArtifactRestore(yaml *strings.Builder, data *W
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_AW_DURABLE_WORKFLOW: " + strconv.Quote(durableWorkflowID(data)) + "\n")
 	yaml.WriteString("          GH_AW_DURABLE_FILES: " + strconv.Quote(string(files)) + "\n")
-	yaml.WriteString("          GH_AW_DURABLE_ENGINE: " + strconv.Quote(data.EngineConfig.ID) + "\n")
+	yaml.WriteString("          GH_AW_DURABLE_ENGINE: " + strconv.Quote(data.Engine.ID) + "\n")
 	yaml.WriteString("          GH_AW_DURABLE_TOKEN: ${{ github.token }}\n")
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
@@ -54,7 +54,7 @@ func (c *Compiler) generateDurableFileStep(yaml *strings.Builder, data *Workflow
 	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_AW_DURABLE_FILES: " + strconv.Quote(string(files)) + "\n")
-	yaml.WriteString("          GH_AW_DURABLE_ENGINE: " + strconv.Quote(data.EngineConfig.ID) + "\n")
+	yaml.WriteString("          GH_AW_DURABLE_ENGINE: " + strconv.Quote(data.Engine.ID) + "\n")
 	yaml.WriteString("        with:\n          script: |\n")
 	yaml.WriteString("            const { " + operation + " } = require('${{ runner.temp }}/gh-aw/actions/durable_files.cjs');\n")
 	yaml.WriteString("            " + operation + "({ core });\n")
@@ -62,7 +62,7 @@ func (c *Compiler) generateDurableFileStep(yaml *strings.Builder, data *Workflow
 
 func (c *Compiler) generateDurableFileStage(yaml *strings.Builder, data *WorkflowData) {
 	condition := "always() && steps.durable_checkpoint.outcome == 'success' && steps.agentic_execution.outcome != 'skipped'"
-	if data.EngineConfig != nil && data.EngineConfig.ID == "copilot" {
+	if data.Engine != nil && data.Engine.ID == "copilot" {
 		condition += " && steps.capture_durable_sessions.outcome == 'success'"
 	}
 	c.generateDurableFileStep(yaml, data, "Stage durable session files", "stage_durable_files",
@@ -70,13 +70,13 @@ func (c *Compiler) generateDurableFileStage(yaml *strings.Builder, data *Workflo
 }
 
 func (c *Compiler) generateDurableArtifactUpload(yaml *strings.Builder, data *WorkflowData) {
-	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
+	if data.Engine == nil || data.Engine.Durable == nil {
 		return
 	}
 	bundle := durableStateDirectory + "/bundle/"
 	c.stepOrderTracker.RecordArtifactUpload("Upload durable checkpoint artifact", []string{bundle})
 	condition := "always() && steps.stage_durable_files.outcome == 'success' && steps.stage_durable_files.outputs.present == 'true' && " + secretRedactionSuccessCondition(data)
-	if data.EngineConfig != nil && data.EngineConfig.ID == "copilot" {
+	if data.Engine != nil && data.Engine.ID == "copilot" {
 		condition += " && steps.redact_secrets.outputs.durable_checkpoint_safe != 'false'"
 	}
 	yaml.WriteString("      - name: Validate durable checkpoint artifact\n")
@@ -84,7 +84,7 @@ func (c *Compiler) generateDurableArtifactUpload(yaml *strings.Builder, data *Wo
 	yaml.WriteString("        if: " + condition + "\n")
 	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
 	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_DURABLE_ENGINE: " + strconv.Quote(data.EngineConfig.ID) + "\n")
+	yaml.WriteString("          GH_AW_DURABLE_ENGINE: " + strconv.Quote(data.Engine.ID) + "\n")
 	files, err := json.Marshal(c.compileState.durableExecutionPlan.Files)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: cannot encode durable files: %v", err))
@@ -101,6 +101,6 @@ func (c *Compiler) generateDurableArtifactUpload(yaml *strings.Builder, data *Wo
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          name: ${{ steps.durable_checkpoint.outputs.artifact-name }}\n")
 	yaml.WriteString("          path: " + bundle + "\n")
-	yaml.WriteString("          retention-days: " + strconv.Itoa(data.EngineConfig.Durable.RetentionDays) + "\n")
+	yaml.WriteString("          retention-days: " + strconv.Itoa(data.Engine.Durable.RetentionDays) + "\n")
 	yaml.WriteString("          if-no-files-found: error\n")
 }

@@ -161,7 +161,7 @@ func TestBuildSafeJobsDefaultsEmptyRunsOn(t *testing.T) {
 				"notify": map[string]any{"runs-on": runsOn},
 			})
 			_, err := c.buildSafeJobs(&WorkflowData{
-				Name:        "test-workflow",
+				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 			}, false)
 
@@ -177,10 +177,10 @@ func TestBuildSafeJobsAttributionMetadata(t *testing.T) {
 	c := NewCompiler()
 	c.markdownPath = ".github/workflows/custom-finding.md"
 	data := &WorkflowData{
-		Name:      "Custom Finding",
-		TrackerID: "tracking-123",
-		Model:     "test-model",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Custom Finding",
+		TrackerID:   "tracking-123",
+		Model:       "test-model",
+		Engine: &EngineConfig{
 			ID:      "copilot",
 			Version: "1.0.0",
 		},
@@ -294,7 +294,7 @@ func TestBuildSafeJobs(t *testing.T) {
 	c := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Jobs: map[string]*SafeJobConfig{
 				"deploy": {
@@ -447,7 +447,7 @@ func TestParseAndBuildSafeJobsRunsOnList(t *testing.T) {
 	require.Equal(t, "runs-on:\n      - self-hosted\n      - linux", safeJobs["deploy"].RunsOn)
 
 	workflowData := &WorkflowData{
-		Name:        "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 	}
 
@@ -499,7 +499,7 @@ func TestParseAndBuildSafeJobsRunsOnObject(t *testing.T) {
 			})
 
 			_, err := c.buildSafeJobs(&WorkflowData{
-				Name:        "test-workflow",
+				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 			}, false)
 			require.NoError(t, err)
@@ -523,7 +523,7 @@ func TestBuildSafeJobsRejectsEmptyRunsOnObject(t *testing.T) {
 	})
 
 	_, err := c.buildSafeJobs(&WorkflowData{
-		Name:        "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 	}, false)
 	require.ErrorContains(t, err, "invalid runs-on for safe-job 'deploy'")
@@ -578,7 +578,7 @@ func TestParseAndBuildSafeJobsSingleRunsOnList(t *testing.T) {
 	require.Equal(t, "runs-on:\n      - self-hosted", safeJobs["deploy"].RunsOn)
 
 	workflowData := &WorkflowData{
-		Name:        "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 	}
 
@@ -602,7 +602,7 @@ func TestBuildSafeJobsWithNoConfiguration(t *testing.T) {
 
 	// Test with no SafeJobs
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 
 	_, err := c.buildSafeJobs(workflowData, false)
@@ -630,7 +630,7 @@ func TestBuildSafeJobsWithoutCustomIfCondition(t *testing.T) {
 	c := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Jobs: map[string]*SafeJobConfig{
 				"notify": {
@@ -681,7 +681,7 @@ func TestBuildSafeJobsWithDashesInName(t *testing.T) {
 	c := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Jobs: map[string]*SafeJobConfig{
 				"send-notification": {
@@ -956,7 +956,7 @@ func TestBuildSafeJobsEnvExpressionHoisting(t *testing.T) {
 	c := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			Jobs: map[string]*SafeJobConfig{
 				"publish": {

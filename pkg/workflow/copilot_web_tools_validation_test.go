@@ -61,8 +61,9 @@ func TestWebFetchMCPDisabled(t *testing.T) {
 
 func TestGeminiWebFetchProxyEnvironment(t *testing.T) {
 	data := &WorkflowData{
-		Tools:  NewTools(map[string]any{"web-fetch": nil}),
-		Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"http_proxy"}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
+		Tools:       NewTools(map[string]any{"web-fetch": nil}),
+		ExcludedEnv: excludedenv.Config{Names: []string{"http_proxy"}},
+		Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
 	}
 	allowed := NewGeminiEngine().geminiShellEnvironment(NewMainEngineRun(data))
 	require.NotContains(t, allowed, "HTTP_PROXY")
@@ -251,7 +252,7 @@ Use imported fetch configuration.
 
 				require.NoError(t, err)
 				require.True(t, usesWebFetchMCP(data))
-				require.Equal(t, sdk, data.EngineConfig.CopilotSDK)
+				require.Equal(t, sdk, data.Engine.CopilotSDK)
 				require.False(t, buildCopilotSDKToolConfig(NewMainEngineRun(data), nil).Capabilities.WebFetch)
 			}
 		})

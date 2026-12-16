@@ -27,8 +27,8 @@ func TestBundledDetectionAliasRetainsRuntimeConfiguration(t *testing.T) {
 		require.Equal(t, "codex", config.ID)
 		require.Equal(t, version, config.Version)
 		require.Equal(t, []string{argument}, config.Args)
-		require.Equal(t, "codex-experimental", data.EngineConfig.ID)
-		require.Equal(t, "0.105.0", data.EngineConfig.Version)
+		require.Equal(t, "codex-experimental", data.Engine.ID)
+		require.Equal(t, "0.105.0", data.Engine.Version)
 	}
 }
 
@@ -68,8 +68,8 @@ func TestBundledDetectionKeepsBuiltinPolicyForSameIDImport(t *testing.T) {
 			require.NoError(t, c.registerNamedEngineDefinitionFromJSON(definition))
 			detector := &EngineConfig{ID: id}
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: id},
-				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: detector}},
+				Engine:      &EngineConfig{ID: id},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: detector}},
 			}
 			if id == "agy" {
 				detector.Version = "0.0.0"

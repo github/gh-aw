@@ -255,10 +255,10 @@ type connectorInferenceAuthProvenance struct {
 
 // Only the effective auth installed by the selected profile can generate a grant.
 func usesConnectorInferenceOIDC(data *WorkflowData) bool {
-	if data == nil || data.EngineConfig == nil || data.Connectors.inferenceAuth == nil {
+	if data == nil || data.Engine == nil || data.Connectors.inferenceAuth == nil {
 		return false
 	}
-	auth := data.EngineConfig.Auth
+	auth := data.Engine.Auth
 	provenance := data.Connectors.inferenceAuth
 	if auth == nil || auth != provenance.auth || auth.Type != "github-oidc" || auth.Provider != "azure" {
 		return false
@@ -313,7 +313,7 @@ func validateResolvedConnectorInference(data *WorkflowData, importedEnvSources m
 				return fmt.Errorf("environment variable %s from import %q conflicts with connector-owned inference", key, source)
 			}
 		}
-		engine := data.EngineConfig
+		engine := data.Engine
 		if engine == nil || ResolveEngineID(data) != "copilot" {
 			return errors.New("connector inference requires the copilot engine after import merging")
 		}
@@ -344,7 +344,7 @@ func validateResolvedConnectorInference(data *WorkflowData, importedEnvSources m
 		}
 	}
 	if selected != nil {
-		data.Connectors.inferenceAuth = &connectorInferenceAuthProvenance{inference: selected, auth: data.EngineConfig.Auth}
+		data.Connectors.inferenceAuth = &connectorInferenceAuthProvenance{inference: selected, auth: data.Engine.Auth}
 	}
 	return nil
 }

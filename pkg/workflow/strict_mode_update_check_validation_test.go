@@ -68,9 +68,9 @@ func TestValidateUpdateCheck(t *testing.T) {
 			compiler.gitRoot = t.TempDir()
 
 			initialWarnings := compiler.BatchReport().WarningCount
-			policy, err := compiler.resolveWorkflowPolicy(tt.frontmatter, nil)
+			policy, err := resolveWorkflowPolicy(tt.frontmatter, nil)
 			require.NoError(t, err)
-			data := &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: policy}}
+			data := &WorkflowData{WorkflowPolicy: policy}
 			err = compiler.resolveActivationChecks(tt.frontmatter, data)
 
 			if tt.wantErr {
@@ -86,7 +86,7 @@ func TestValidateUpdateCheck(t *testing.T) {
 			if tt.wantWarning {
 				assert.Greater(t, compiler.BatchReport().WarningCount, initialWarnings,
 					"Expected a warning to be emitted")
-				assert.False(t, data.Slices.ActivationChecks.UpdateCheckEnabled(),
+				assert.False(t, data.Triggers.ActivationChecks.UpdateCheckEnabled(),
 					"Expected check-for-updates to be resolved as disabled")
 			} else if !tt.wantErr {
 				assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount,

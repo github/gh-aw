@@ -161,7 +161,7 @@ func TestHandlerConfigStagedMode(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
@@ -203,7 +203,7 @@ func TestHandlerConfigStagedExpression(t *testing.T) {
 
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -248,7 +248,7 @@ func TestAddHandlerManagerConfigEnvVar_CallWorkflow(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{

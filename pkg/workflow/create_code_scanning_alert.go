@@ -86,7 +86,7 @@ func (c *Compiler) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) 
 	// Compute the resolved token for checkout/upload in this job.
 	// We cannot pass tokens through job outputs (GitHub Actions masks secret references).
 	// We must either compute the static token directly or mint a fresh GitHub App token.
-	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
+	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 
 	var restoreToken string
 	var tokenMintSteps []string

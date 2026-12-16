@@ -25,7 +25,7 @@ func (c *Compiler) validateOnNeeds(data *WorkflowData) error {
 		return nil
 	}
 
-	onNeedsValidationLog.Printf("Validating on.needs: %d target(s), %d job(s)", len(data.Slices.ActivationHooks.Needs), len(data.Jobs))
+	onNeedsValidationLog.Printf("Validating on.needs: %d target(s), %d job(s)", len(data.Triggers.ActivationHooks.Needs), len(data.Jobs))
 
 	if err := validateOnNeedsTargets(data); err != nil {
 		return err
@@ -53,7 +53,7 @@ func (c *Compiler) validatePromptNeedsAvailableBeforeActivation(data *WorkflowDa
 
 	allowed := c.activationDependencySetForPromptNeeds(data)
 	runtimeMarkdown := c.collectRuntimeImportMarkdownForCompilerAnalysis(data)
-	promptMarkdown := data.MarkdownContent + "\n" + data.ImportedMarkdown + "\n" + runtimeMarkdown
+	promptMarkdown := data.Prompt.MarkdownContent + "\n" + data.Prompt.ImportedMarkdown + "\n" + runtimeMarkdown
 	extractor := newExpressionExtractor(c.diagnosticSink)
 	mappings, err := extractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(promptMarkdown))
 	if err != nil {
@@ -83,7 +83,7 @@ func (c *Compiler) validatePromptNeedsAvailableBeforeActivation(data *WorkflowDa
 
 func (c *Compiler) activationDependencySetForPromptNeeds(data *WorkflowData) map[string]struct{} {
 	allowed := make(map[string]struct{})
-	for _, jobName := range data.Slices.ActivationHooks.Needs {
+	for _, jobName := range data.Triggers.ActivationHooks.Needs {
 		allowed[jobName] = struct{}{}
 	}
 	for _, jobName := range c.getCustomJobsDependingOnPreActivation(data.Jobs) {
@@ -114,7 +114,7 @@ func extractNeedsJobReferencesFromPrompt(promptContent string) []string {
 }
 
 func validateOnNeedsTargets(data *WorkflowData) error {
-	onNeeds := data.Slices.ActivationHooks.Needs
+	onNeeds := data.Triggers.ActivationHooks.Needs
 	if len(onNeeds) == 0 {
 		return nil
 	}
@@ -161,7 +161,7 @@ func (c *Compiler) validateOnNeedsDependencyChains(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
-	onNeeds := data.Slices.ActivationHooks.Needs
+	onNeeds := data.Triggers.ActivationHooks.Needs
 	if len(onNeeds) == 0 {
 		return nil
 	}

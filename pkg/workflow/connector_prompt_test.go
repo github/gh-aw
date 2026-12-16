@@ -100,7 +100,7 @@ func TestConnectorRuntimeSetupKeepsSelectedPhaseCredentials(t *testing.T) {
 			require.NoError(t, err)
 
 			var output strings.Builder
-			_, _, err = c.generateRuntimeAndWorkspaceSetupSteps(&output, data, data.CustomSteps, false)
+			_, _, err = c.generateRuntimeAndWorkspaceSetupSteps(&output, data, data.Steps, false)
 			require.NoError(t, err)
 			assert.Contains(t, output.String(), "Mint connector "+route+" token tracker/reader")
 			assert.NotContains(t, output.String(), "Mint connector "+route+" token tracker/writer")

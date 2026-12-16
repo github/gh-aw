@@ -52,7 +52,7 @@ func renderMCPScriptsMCPConfigWithOptions(yaml *strings.Builder, mcpScripts *MCP
 
 	// Determine host based on whether agent is disabled
 	host := "host.docker.internal"
-	if workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled() {
+	if workflowData != nil && workflowData.Sandbox.AgentDisabled() {
 		// When agent is disabled (no firewall), use localhost instead of host.docker.internal
 		host = "localhost"
 		mcpScriptsRendererLog.Print("Agent disabled, using localhost for MCP Scripts server")

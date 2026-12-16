@@ -25,7 +25,7 @@ func workQueueMemoryFixture() map[string]any {
 
 func memoryWorker(raw any) *WorkflowData {
 	return &WorkflowData{
-		Slices: FeatureSlices{
+		Tools: &ToolsConfig{
 			WorkQueue: workqueueslice.FromConfig(workqueueslice.Config{
 				Enabled:   true,
 				Worker:    true,
@@ -106,7 +106,7 @@ func TestWorkQueueMemoryValidation(t *testing.T) {
 	}
 	require.Error(t, configureWorkQueueMemory(memoryWorker(nil)))
 	worker := memoryWorker(workQueueMemoryFixture())
-	worker.Slices.WorkQueue.Config.Worker = false
+	worker.Tools.WorkQueue.Config.Worker = false
 	require.ErrorContains(t, configureWorkQueueMemory(worker), "worker")
 	ordinary := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"custom": {Script: "return item;"}}}}
 	require.NoError(t, validateWorkQueueConfiguration(ordinary))

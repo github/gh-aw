@@ -14,7 +14,7 @@ import (
 func TestCopilotEngineExecutionStepsWithToolArguments(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"bash": []any{"echo", "git status"},
 			"edit": nil,
@@ -101,8 +101,8 @@ func TestCopilotEngineEditToolAddsAllowAllPaths(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:  "test-workflow",
-				Tools: NewTools(tt.tools),
+				DisplayName: "test-workflow",
+				Tools:       NewTools(tt.tools),
 			}
 			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
@@ -145,7 +145,7 @@ func TestCopilotEngineEditToolAddsAllowAllPaths(t *testing.T) {
 func TestCopilotEngineShellEscaping(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"bash": []any{"git add:*", "git commit:*"},
 		}),
@@ -191,7 +191,7 @@ func TestCopilotEngineShellEscaping(t *testing.T) {
 func TestCopilotEnginePromptFilePath(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"bash": []any{"git status"},
 		}),
@@ -232,7 +232,7 @@ func TestCopilotEnginePromptFilePath(t *testing.T) {
 func TestCopilotEngineGitHubToolsShellEscaping(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"allowed": []any{"add_issue_comment", "issue_read"},
@@ -341,8 +341,8 @@ func TestCopilotEngineNoAskUser(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := testRun(testRunPhase(tt.detection, false), &WorkflowData{
-				Name:         "test-workflow",
-				EngineConfig: tt.engineConfig,
+				DisplayName: "test-workflow",
+				Engine:      tt.engineConfig,
 			})
 
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")

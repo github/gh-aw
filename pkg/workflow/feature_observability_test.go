@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -240,8 +241,8 @@ func TestResolveObservability_MainDisabledSkipsMalformedImport(t *testing.T) {
 	}
 
 	require.NoError(t, NewCompiler().resolveObservability(frontmatter, workflowData, imports))
-	assert.True(t, workflowData.Slices.Observability.IsDisabled())
-	assert.Empty(t, workflowData.Slices.Observability.Endpoints)
+	assert.True(t, workflowData.Observability.IsDisabled())
+	assert.Empty(t, workflowData.Observability.Endpoints)
 }
 
 func TestResolveObservability_IgnoresUnrelatedAndLocalOnlyImportSettings(t *testing.T) {
@@ -257,9 +258,9 @@ func TestResolveObservability_IgnoresUnrelatedAndLocalOnlyImportSettings(t *test
 	}
 	data := &WorkflowData{}
 	require.NoError(t, NewCompiler().resolveObservability(nil, data, imports))
-	require.Len(t, data.Slices.Observability.Endpoints, 1)
-	assert.Equal(t, otlp["endpoint"], data.Slices.Observability.Endpoints[0].URL)
-	assert.Nil(t, data.Slices.Observability.WorkloadIdentity)
+	require.Len(t, data.Observability.Endpoints, 1)
+	assert.Equal(t, otlp["endpoint"], data.Observability.Endpoints[0].URL)
+	assert.Nil(t, data.Observability.WorkloadIdentity)
 	assert.Equal(t, "not-an-object", otlp["workload-identity"])
 }
 
@@ -267,11 +268,11 @@ func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	data, err := compiler.ParseWorkflowString("---\nname: Telemetry\non: workflow_dispatch\nengine: copilot\n---\n\nRecord telemetry.\n", "workflow.md")
 	require.NoError(t, err)
-	data.Slices = FeatureSlices{}
-	data.Env = ""
-	data.Slices.Network = NetworkPermissions{}
+	data.Observability = observability.Resolved{}
+	data.Env.YAML = ""
+	data.Network = NetworkPermissions{}
 	// The missing metadata reference would fail if compilation decoded the source again.
-	data.SourceDocument = &aw.Document{Frontmatter: map[string]any{
+	data.Document.Source = &aw.Document{Frontmatter: map[string]any{
 		"observability": map[string]any{"otlp": map[string]any{
 			"endpoint":            "https://collector.example.com/v1/traces",
 			"attributes":          map[string]any{"build": "${{ github.aw.metadata.missing }}"},
@@ -289,9 +290,9 @@ func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 	assert.Empty(t, compiler.generateOTLPOIDCMintStep(data))
 
 	compiler.injectOTLPConfig(data)
-	assert.Empty(t, data.Env)
-	assert.Empty(t, data.Slices.Network.Allowed)
-	assert.False(t, data.Slices.Observability.IsResolved())
+	assert.Empty(t, data.Env.YAML)
+	assert.Empty(t, data.Network.Allowed)
+	assert.False(t, data.Observability.IsResolved())
 
 	compiled, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
@@ -460,8 +461,8 @@ func TestCompileToYAML_UnwiredCallerDataSkipsDefaultCheckAndGatewayTelemetry(t *
 			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 			data, err := compiler.ParseWorkflowString("---\nname: Caller Provided\non: workflow_dispatch\nengine: copilot\n---\n\nRun task.\n", "workflow.md")
 			require.NoError(t, err)
-			data.Slices = FeatureSlices{}
-			data.Env = tt.env
+			data.Observability = observability.Resolved{}
+			data.Env.YAML = tt.env
 
 			compiled, err := compiler.CompileToYAML(data, "workflow.md")
 			require.NoError(t, err)
@@ -487,8 +488,8 @@ Run task.
 `, "workflow.md")
 	require.NoError(t, err)
 	compiler.injectOTLPConfig(data)
-	require.NotEmpty(t, data.Slices.Observability.PrimaryEndpoint().URL)
-	data.Env = "env:\n  GH_AW_OTLP_ENDPOINTS: '[]'"
+	require.NotEmpty(t, data.Observability.PrimaryEndpoint().URL)
+	data.Env.YAML = "env:\n  GH_AW_OTLP_ENDPOINTS: '[]'"
 
 	compiled, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
@@ -653,7 +654,7 @@ Verify imported OTLP auth is emitted in normal jobs and omitted in claim prepara
 				compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 				data, err := compiler.ParseWorkflowFile(workflowPath)
 				require.NoError(t, err)
-				assert.NotContains(t, data.SourceDocument.Frontmatter, "observability")
+				assert.NotContains(t, data.Document.Source.Frontmatter, "observability")
 
 				compiled, err := compiler.CompileToYAML(data, workflowPath)
 				require.NoError(t, err)

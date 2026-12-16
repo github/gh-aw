@@ -98,7 +98,7 @@ func TestGetCLICmdPrefix(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_RunOperationCLICodegen(t *testing.T) {
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{
 					Expires: 48,
@@ -201,7 +201,7 @@ func TestGenerateMaintenanceWorkflow_SetupCLISHAPinning(t *testing.T) {
 
 	workflowDataList := []*WorkflowData{
 		{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{
 					Expires: 48,
@@ -256,7 +256,7 @@ func TestGenerateMaintenanceWorkflow_RepoConfig(t *testing.T) {
 	makeList := func() []*WorkflowData {
 		return []*WorkflowData{
 			{
-				Name: "test-workflow",
+				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues: &CreateIssuesConfig{Expires: 24},
 				},
@@ -372,7 +372,7 @@ func TestGenerateMaintenanceWorkflow_RepoConfig(t *testing.T) {
 		// Workflow with expires configured – maintenance is disabled in aw.json.
 		list := []*WorkflowData{
 			{
-				Name: "my-workflow",
+				DisplayName: "my-workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues: &CreateIssuesConfig{Expires: 48},
 				},

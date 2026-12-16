@@ -53,7 +53,7 @@ func workQueueIssuesConfig(data *WorkflowData) *workqueueslice.IssuesConfig {
 	if data == nil {
 		return nil
 	}
-	return data.Slices.WorkQueue.EffectiveIssues()
+	return data.effectiveTools().WorkQueue.EffectiveIssues()
 }
 
 // WorkQueuePolicies holds bound policies in workflow order for repository generators.

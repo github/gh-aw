@@ -67,7 +67,7 @@ func TestDurableBuiltinSessionDeclarations(t *testing.T) {
 		t.Run(id, func(t *testing.T) {
 			engine, err := registry.GetEngine(id)
 			require.NoError(t, err)
-			data := &WorkflowData{WorkflowID: "test", EngineConfig: &EngineConfig{ID: id, Durable: &DurableConfig{RetentionDays: 7}}}
+			data := &WorkflowData{WorkflowID: "test", Engine: &EngineConfig{ID: id, Durable: &DurableConfig{RetentionDays: 7}}}
 			plan, err := engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 			require.NoError(t, err)
 			require.NoError(t, validateDurableFiles(plan.Files))
@@ -81,10 +81,10 @@ func TestDurableBuiltinSessionDeclarations(t *testing.T) {
 				require.NotContains(t, file, "config.toml")
 			}
 
-			data.EngineConfig.Args = []string{"--custom-supported-flag"}
+			data.Engine.Args = []string{"--custom-supported-flag"}
 			_, err = engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 			require.NoError(t, err)
-			data.EngineConfig.Driver = "custom.cjs"
+			data.Engine.Driver = "custom.cjs"
 			_, err = engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 			require.ErrorContains(t, err, "drivers")
 		})
@@ -113,7 +113,7 @@ func TestDurableThreatDetectionStartsFresh(t *testing.T) {
 	for _, id := range []string{"copilot", "claude", "codex", "pi"} {
 		t.Run(id, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: id, Durable: &DurableConfig{RetentionDays: 7},
 				},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
@@ -123,7 +123,7 @@ func TestDurableThreatDetectionStartsFresh(t *testing.T) {
 			text := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
 			require.NotContains(t, text, "GH_AW_DURABLE_STORAGE")
 			require.NotContains(t, text, durableSessionDirectory(id))
-			require.NotNil(t, data.EngineConfig.Durable)
+			require.NotNil(t, data.Engine.Durable)
 		})
 	}
 }

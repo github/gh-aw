@@ -571,7 +571,7 @@ func TestSafeOutputsAppTokenRemoveLabelsIssuesOptOut(t *testing.T) {
 
 	issuesFalse := false
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.GLOBAL_APP_ID }}",
@@ -663,7 +663,7 @@ func TestSafeOutputsAppTokenPermissionsOverride(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",
@@ -696,7 +696,7 @@ func TestSafeOutputsCreateCheckRunAppTokenMinimalPermissions(t *testing.T) {
 
 	t.Run("no target - only checks: write", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "Test Workflow",
+			DisplayName: "Test Workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateCheckRun: &CreateCheckRunConfig{
 					BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -727,7 +727,7 @@ func TestSafeOutputsCreateCheckRunAppTokenMinimalPermissions(t *testing.T) {
 
 	t.Run("with target - checks: write and pull-requests: read", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "Test Workflow",
+			DisplayName: "Test Workflow",
 			SafeOutputs: &SafeOutputsConfig{
 				CreateCheckRun: &CreateCheckRunConfig{
 					Target: "triggering",
@@ -765,7 +765,7 @@ func TestSafeOutputsPerHandlerGitHubAppAddComment(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.GLOBAL_APP_ID }}",
@@ -812,7 +812,7 @@ func TestSafeOutputsPerHandlerGitHubAppDispatchWorkflow(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.GLOBAL_APP_ID }}",
@@ -857,7 +857,7 @@ func TestSafeOutputsPerHandlerGitHubAppMultipleHandlers(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -912,7 +912,7 @@ func TestSafeOutputsPerHandlerGitHubAppReportIncomplete(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			ReportIncomplete: &ReportIncompleteConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -937,7 +937,7 @@ func TestSafeOutputsPerHandlerGitHubAppCloseHandlers(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CloseIssues: &CloseIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -972,7 +972,7 @@ func TestSafeOutputsPerHandlerGitHubAppDispatchRepository(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			DispatchRepository: &DispatchRepositoryConfig{
 				Tools: map[string]*DispatchRepositoryToolConfig{
@@ -1043,7 +1043,7 @@ func TestSafeOutputsPerHandlerGitHubAppAddLabels(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.GLOBAL_APP_ID }}",
@@ -1093,7 +1093,7 @@ func TestSafeOutputsPerHandlerGitHubAppAddLabelsIssuesOnly(t *testing.T) {
 
 	prFalse := false
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.GLOBAL_APP_ID }}",

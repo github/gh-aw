@@ -39,9 +39,9 @@ func TestResolveExperimentsDoesNotMutateParserInput(t *testing.T) {
 	data := &WorkflowData{}
 	require.NoError(t, NewCompiler().resolveExperiments(frontmatter, data, importsResult))
 
-	assert.Equal(t, experiments.StorageBroker, data.Slices.Experiments.Storage)
-	assert.Equal(t, "https://shared.example/assign", data.Slices.Experiments.BrokerURL)
-	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Slices.Experiments.Variants())
+	assert.Equal(t, experiments.StorageBroker, data.Experiments.Storage)
+	assert.Equal(t, "https://shared.example/assign", data.Experiments.BrokerURL)
+	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Experiments.Variants())
 
 	// Confirm the raw frontmatter map was not patched with imported broker settings.
 	assert.NotContains(t, localExperiments, "storage")
@@ -62,11 +62,11 @@ func TestParseWorkflowExperimentsResolvesImportedBroker(t *testing.T) {
 	data, err := compiler.ParseWorkflowString(source, file)
 	require.NoError(t, err)
 
-	assert.Equal(t, experiments.StorageBroker, data.Slices.Experiments.Storage)
-	assert.Equal(t, "https://broker.example/assign", data.Slices.Experiments.BrokerURL)
-	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Slices.Experiments.Variants())
-	assert.NotContains(t, data.SourceDocument.Frontmatter["experiments"], "storage")
-	assert.NotContains(t, data.SourceDocument.Frontmatter["experiments"], "broker-url")
+	assert.Equal(t, experiments.StorageBroker, data.Experiments.Storage)
+	assert.Equal(t, "https://broker.example/assign", data.Experiments.BrokerURL)
+	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Experiments.Variants())
+	assert.NotContains(t, data.Document.Source.Frontmatter["experiments"], "storage")
+	assert.NotContains(t, data.Document.Source.Frontmatter["experiments"], "broker-url")
 }
 
 func TestExperimentsLargeWholeFloatWeightPreservedInSpec(t *testing.T) {

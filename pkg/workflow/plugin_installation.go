@@ -20,7 +20,7 @@ func (c *Compiler) buildPluginAgentSteps(data *WorkflowData, engine CodingAgentE
 	}
 	auth := c.generatePluginAuthTokenSteps(data)
 	install := getEnginePluginInstallationStepsWithPins(engine, data, pins)
-	for i, ref := range data.Slices.Plugins.References {
+	for i, ref := range data.Plugins.References {
 		if ref.GitHubApp == nil {
 			continue
 		}
@@ -185,7 +185,7 @@ func (c *Compiler) generatePluginAuthTokenSteps(workflowData *WorkflowData) []Gi
 	}
 
 	var steps []GitHubActionStep
-	for i, ref := range workflowData.Slices.Plugins.References {
+	for i, ref := range workflowData.Plugins.References {
 		if ref.GitHubApp == nil {
 			continue
 		}
@@ -220,7 +220,7 @@ func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInst
 		activePins = pins[0]
 	}
 
-	refs := workflowData.Slices.Plugins.References
+	refs := workflowData.Plugins.References
 	steps := make([]GitHubActionStep, 0, pluginInstallationStepCapacity(len(refs)))
 	checkoutAction := getActionPinForDataWithPins("actions/checkout", workflowData, activePins)
 	for i, ref := range refs {

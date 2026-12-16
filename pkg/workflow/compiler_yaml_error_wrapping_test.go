@@ -149,8 +149,10 @@ func TestGenerateYAML_FrontmatterHashFailure(t *testing.T) {
 	// which fails because the file is missing.
 	compiler := NewCompiler(WithVersion("1.0.0"))
 	data := &WorkflowData{
-		Name:        "test-workflow",
-		RawMarkdown: "", // empty → triggers disk-read fallback
+		// empty → triggers disk-read fallback
+
+		DisplayName: "test-workflow",
+		Document:    WorkflowDocument{RawMarkdown: ""},
 	}
 
 	tmpDir := t.TempDir()

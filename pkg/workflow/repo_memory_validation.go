@@ -20,22 +20,22 @@ const (
 )
 
 func validateRepoMemoryLedgerIsolation(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.Slices.Memory.Repo == nil {
+	if workflowData == nil || workflowData.effectiveTools().Memory.Repo == nil {
 		return nil
 	}
-	memory := workflowData.Slices.Memory.Repo.LedgerEntry()
+	memory := workflowData.effectiveTools().Memory.Repo.LedgerEntry()
 	if memory == nil {
 		return nil
 	}
 	if !isCloudHypervisorRuntime(workflowData) {
 		return errors.New("tools.repo-memory.ledger requires sandbox.agent.runtime: cloud-hypervisor so AWF can deny the agent write access to ledger storage")
 	}
-	if workflowData.Slices.Sandbox.Agent == nil ||
-		workflowData.Slices.Sandbox.Agent.Config == nil || workflowData.Slices.Sandbox.Agent.Config.Filesystem == nil {
+	if workflowData.Sandbox.Agent == nil ||
+		workflowData.Sandbox.Agent.Config == nil || workflowData.Sandbox.Agent.Config.Filesystem == nil {
 		return nil
 	}
 	ledgerPath := path.Join(constants.TmpRepoMemoryDir, memory.ID, "ledger")
-	for _, allowed := range workflowData.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite {
+	for _, allowed := range workflowData.Sandbox.Agent.Config.Filesystem.AllowWrite {
 		allowedPath := path.Clean(allowed)
 		if pathContains(ledgerPath, allowedPath) || pathContains(allowedPath, ledgerPath) {
 			return fmt.Errorf("sandbox.agent.config.filesystem.allowWrite path %q overlaps repo-memory ledger storage; keep ledger/shards read-only and write records through ledger MCP tools", allowed)

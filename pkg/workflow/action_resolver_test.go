@@ -179,6 +179,21 @@ func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
 	}
 }
 
+func TestActionResolverRetriesAfterLookupDeadline(t *testing.T) {
+	resolver := NewActionResolver(NewActionCache(t.TempDir()))
+	resolver.lookup = func(context.Context, string, string) (string, error) {
+		return "", context.DeadlineExceeded
+	}
+	if _, err := resolver.ResolveSHA(t.Context(), "example/action", "v1"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected lookup deadline, got %v", err)
+	}
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
+	if got, err := resolver.ResolveSHA(t.Context(), "example/action", "v1"); err != nil || got != sha {
+		t.Fatalf("retry after deadline: got %q, %v; want %q, nil", got, err, sha)
+	}
+}
+
 func TestActionResolverFailedResolutionCache(t *testing.T) {
 	// Create a cache and resolver
 	tmpDir := testutil.TempDir(t, "test-*")

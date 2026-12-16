@@ -152,16 +152,14 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 			}
 			data := &WorkflowData{
 				Triggers: summarizeTriggers(frontmatter),
-				Slices: FeatureSlices{
-					TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}},
-					Checkout:      checkout.Resolved{ExplicitlyDisabled: true},
-					WorkflowPolicy: workflowpolicy.Resolved{
-						StrictDisabled: !strict,
-						MainFeatures:   features,
-						Features:       features,
-					},
+				Checkout: checkout.Resolved{ExplicitlyDisabled: true},
+				WorkflowPolicy: workflowpolicy.Resolved{
+					StrictDisabled: !strict,
+					MainFeatures:   features,
+					Features:       features,
 				},
 			}
+			data.Triggers.TriggerAccess = triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}}
 			output := testutil.CaptureStderr(t, func() {
 				require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "workflow.md"))
 			})
@@ -176,15 +174,15 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				assert.Contains(t, output, "acknowledge-risk does not suppress")
 			}
 			compiler.ResetWarningCount()
-			data.Slices.Checkout.ExplicitlyDisabled = false
+			data.Checkout.ExplicitlyDisabled = false
 			err := compiler.validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {
 				require.ErrorContains(t, err, "checkout enabled is extremely insecure")
 			} else {
 				require.NoError(t, err)
 			}
-			data.Slices.Checkout.ExplicitlyDisabled = true
-			data.Slices.TriggerAccess.Roles = []string{"all"}
+			data.Checkout.ExplicitlyDisabled = true
+			data.Triggers.TriggerAccess.Roles = []string{"all"}
 			err = compiler.validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {
 				require.ErrorContains(t, err, "on.roles containing 'all' or 'read'")

@@ -240,10 +240,10 @@ func (workflowData *WorkflowData) gatewaySetupServers() gatewayServers {
 	if HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		mcpTools = append(mcpTools, "safe-outputs")
 	}
-	if workflowData.Slices.Memory.Repo.LedgerEntry() != nil {
+	if workflowData.effectiveTools().Memory.Repo.LedgerEntry() != nil {
 		mcpTools = append(mcpTools, "ledger")
 	}
-	if workflowData.Slices.MCPScripts.Enabled() {
+	if workflowData.MCPScripts.Enabled() {
 		mcpTools = append(mcpTools, "mcp-scripts")
 	}
 	if enclavesEnabled(workflowData) {

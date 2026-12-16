@@ -115,10 +115,12 @@ func TestSBOMEffectiveMetadataAndSecrets(t *testing.T) {
 		User: url.UserPassword("example-user", "example-password"), RawQuery: "token=DO-NOT-EXPORT",
 	}).String()
 	data := &WorkflowData{
-		ImportedFiles:     []string{"direct.md", "transitive.md", "@builtin:engines/copilot.md"},
-		IncludedFiles:     []string{"included.md"},
-		RepositoryImports: []string{"org/repository@abc"},
-		AgentImportSpec:   "org/repository/agent.md@abc",
+		Document: WorkflowDocument{
+			ImportedFiles:     []string{"direct.md", "transitive.md", "@builtin:engines/copilot.md"},
+			IncludedFiles:     []string{"included.md"},
+			RepositoryImports: []string{"org/repository@abc"},
+			AgentImportSpec:   "org/repository/agent.md@abc",
+		},
 		Tools: &Tools{resolvedMCPServers: map[string]*MCPServerConfig{
 			"remote": {
 				URL:     endpoint,
@@ -286,7 +288,7 @@ jobs:
 
 func TestSBOMMetadataPreservesCanonicalHeaders(t *testing.T) {
 	lock := []byte("# gh-aw-metadata: {\"schema_version\":\"v4\"}\n# gh-aw-manifest: {\"version\":1}\n# other comment\nname: test\njobs: {}\n")
-	data := &WorkflowData{ImportedFiles: []string{"import.md"}}
+	data := &WorkflowData{Document: WorkflowDocument{ImportedFiles: []string{"import.md"}}}
 	withMetadata, err := WithSBOMMetadata(lock, data, nil)
 	require.NoError(t, err)
 	lines := strings.Split(string(withMetadata), "\n")

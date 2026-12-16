@@ -2408,9 +2408,11 @@ func TestSafeOutputsImportPreservesDisabledDiagnostics(t *testing.T) {
 		require.NoError(t, err)
 		data := &WorkflowData{
 			SafeOutputs: safeOutputs,
-			Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
-				ID: "events", Ledger: &RepoMemoryLedgerConfig{},
-			}}}}},
+			Tools: &ToolsConfig{
+				Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+					ID: "events", Ledger: &RepoMemoryLedgerConfig{},
+				}}}},
+			},
 		}
 
 		applyDefaultCreateIssue(data)

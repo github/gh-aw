@@ -18,19 +18,19 @@ func TestCopilotDynamicWorkflowsExperimentalWarning(t *testing.T) {
 		data   *WorkflowData
 		expect bool
 	}{
-		{name: "disabled by default", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}},
-		{name: "explicitly enabled", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", DynamicWorkflows: &enabled}}, expect: true},
-		{name: "explicitly disabled", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", DynamicWorkflows: &disabled}}},
-		{name: "SDK disabled by default", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true}}},
-		{name: "SDK explicitly enabled", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true, DynamicWorkflows: &enabled}}, expect: true},
-		{name: "SDK explicitly disabled", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true, DynamicWorkflows: &disabled}}},
-		{name: "legacy engine", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}},
-		{name: "legacy engine enabled", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", DynamicWorkflows: &enabled}}, expect: true},
-		{name: "legacy engine disabled", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", DynamicWorkflows: &disabled}}},
-		{name: "engine config overrides legacy Copilot", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "claude", DynamicWorkflows: &enabled}}},
-		{name: "engine config selects Copilot", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", DynamicWorkflows: &enabled}}, expect: true},
-		{name: "Claude dynamic workflows", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "claude", DynamicWorkflows: &enabled}}},
-		{name: "Codex", data: &WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}},
+		{name: "disabled by default", data: &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}},
+		{name: "explicitly enabled", data: &WorkflowData{Engine: &EngineConfig{ID: "copilot", DynamicWorkflows: &enabled}}, expect: true},
+		{name: "explicitly disabled", data: &WorkflowData{Engine: &EngineConfig{ID: "copilot", DynamicWorkflows: &disabled}}},
+		{name: "SDK disabled by default", data: &WorkflowData{Engine: &EngineConfig{ID: "copilot", CopilotSDK: true}}},
+		{name: "SDK explicitly enabled", data: &WorkflowData{Engine: &EngineConfig{ID: "copilot", CopilotSDK: true, DynamicWorkflows: &enabled}}, expect: true},
+		{name: "SDK explicitly disabled", data: &WorkflowData{Engine: &EngineConfig{ID: "copilot", CopilotSDK: true, DynamicWorkflows: &disabled}}},
+		{name: "legacy engine", data: &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}},
+		{name: "legacy engine enabled", data: &WorkflowData{Engine: &EngineConfig{ID: "copilot", DynamicWorkflows: &enabled}}, expect: true},
+		{name: "legacy engine disabled", data: &WorkflowData{Engine: &EngineConfig{ID: "copilot", DynamicWorkflows: &disabled}}},
+		{name: "engine config overrides legacy Copilot", data: &WorkflowData{Engine: &EngineConfig{ID: "claude", DynamicWorkflows: &enabled}}},
+		{name: "engine config selects Copilot", data: &WorkflowData{Engine: &EngineConfig{ID: "copilot", DynamicWorkflows: &enabled}}, expect: true},
+		{name: "Claude dynamic workflows", data: &WorkflowData{Engine: &EngineConfig{ID: "claude", DynamicWorkflows: &enabled}}},
+		{name: "Codex", data: &WorkflowData{Engine: &EngineConfig{ID: "codex"}}},
 		{name: "no engine", data: &WorkflowData{}},
 	}
 

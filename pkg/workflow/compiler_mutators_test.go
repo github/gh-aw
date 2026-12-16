@@ -119,7 +119,7 @@ Body
 	c.SetContext(t.Context())
 	activeData, err := c.ParseWorkflowString(activeWorkflow, "active.md")
 	require.NoError(t, err)
-	assert.Contains(t, activeData.CustomSteps, "octo-org/active-action@"+resolvedSHA)
+	assert.Contains(t, activeData.Steps, "octo-org/active-action@"+resolvedSHA)
 
 	logAfterActive, err := os.ReadFile(logFile)
 	require.NoError(t, err)
@@ -140,23 +140,23 @@ Body
 `
 	canceledData, err := c.ParseWorkflowString(canceledWorkflow, "canceled.md")
 	require.NoError(t, err)
-	assert.NotContains(t, canceledData.CustomSteps, resolvedSHA, "canceled context must not resolve uncached action pin")
-	assert.Contains(t, canceledData.CustomSteps, "octo-org/canceled-action@v1")
+	assert.NotContains(t, canceledData.Steps, resolvedSHA, "canceled context must not resolve uncached action pin")
+	assert.Contains(t, canceledData.Steps, "octo-org/canceled-action@v1")
 	require.NotEmpty(t, canceledData.parseActionResolutionFailures, "failed pin resolution under canceled context should be recorded")
 
 	// Plugin resolution reads the compiler context directly and returns the cancellation error.
 	pluginData := &WorkflowData{
-		Slices: testPluginSlices("octo-org/canceled-plugin@v1"),
+		Plugins: testPlugins("octo-org/canceled-plugin@v1"),
 	}
 	err = c.resolveFrontmatterPluginRefs(pluginData)
 	require.ErrorIs(t, err, context.Canceled)
 
 	// Skill resolution reads the compiler context directly and warns without invoking gh.
-	skillData := &WorkflowData{Slices: testSkillSlices("octo-org/canceled-skill@v1")}
+	skillData := &WorkflowData{Skills: testSkills("octo-org/canceled-skill@v1")}
 	stderr := withCapturedStderr(t, func() {
 		c.resolveFrontmatterSkillRefs(skillData, "canceled.md")
 	})
-	assert.Equal(t, "octo-org/canceled-skill@v1", skillData.Slices.Skills.References[0].Skill)
+	assert.Equal(t, "octo-org/canceled-skill@v1", skillData.Skills.References[0].Skill)
 	assert.Contains(t, stderr, context.Canceled.Error())
 
 	// Artifact retention mapping resolution propagates the caller context.
@@ -251,8 +251,8 @@ Body
 
 	canceledData, err := c.ParseWorkflowString(workflow, "unversioned-branch-pin.md")
 	require.NoError(t, err)
-	assert.NotContains(t, canceledData.CustomSteps, "actions/gh-drives-preview/checkout@"+resolvedSHA, "canceled context must not resolve branch-based embedded pin via gh")
-	assert.Contains(t, canceledData.CustomSteps, getActionPin("actions/gh-drives-preview/checkout"))
+	assert.NotContains(t, canceledData.Steps, "actions/gh-drives-preview/checkout@"+resolvedSHA, "canceled context must not resolve branch-based embedded pin via gh")
+	assert.Contains(t, canceledData.Steps, getActionPin("actions/gh-drives-preview/checkout"))
 
 	_, statErr := os.Stat(logFile)
 	require.ErrorIs(t, statErr, os.ErrNotExist, "canceled context must prevent gh invocations for branch-based embedded pins")
@@ -266,5 +266,5 @@ Body
 
 	activeData, err := activeCompiler.ParseWorkflowString(workflow, "unversioned-branch-pin.md")
 	require.NoError(t, err)
-	assert.Contains(t, activeData.CustomSteps, "actions/gh-drives-preview/checkout@"+resolvedSHA)
+	assert.Contains(t, activeData.Steps, "actions/gh-drives-preview/checkout@"+resolvedSHA)
 }

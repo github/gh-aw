@@ -24,16 +24,16 @@ func TestValidateLSPSupport(t *testing.T) {
 
 	t.Run("copilot engine accepts lsp", func(t *testing.T) {
 		err := compiler.validateLSPSupport(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Tools:        &ToolsConfig{LSP: lsp.Resolved{AgentServers: validLSP}},
+			Engine: &EngineConfig{ID: "copilot"},
+			Tools:  &ToolsConfig{LSP: lsp.Resolved{AgentServers: validLSP}},
 		})
 		require.NoError(t, err)
 	})
 
 	t.Run("non-copilot engine rejects lsp", func(t *testing.T) {
 		err := compiler.validateLSPSupport(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "codex"},
-			Tools:        &ToolsConfig{LSP: lsp.Resolved{AgentServers: validLSP}},
+			Engine: &EngineConfig{ID: "codex"},
+			Tools:  &ToolsConfig{LSP: lsp.Resolved{AgentServers: validLSP}},
 		})
 		require.Error(t, err)
 		require.ErrorContains(t, err, "only supported for engine: copilot")
@@ -43,7 +43,7 @@ func TestValidateLSPSupport(t *testing.T) {
 
 	t.Run("invalid lsp config fails validation", func(t *testing.T) {
 		err := compiler.validateLSPSupport(&WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
+			Engine: &EngineConfig{ID: "copilot"},
 			Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 				"python": {
 					Command: "",
@@ -86,7 +86,7 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 }
 
 func TestValidateLSPInstallVersionWithoutTypeScript(t *testing.T) {
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Tools: &ToolsConfig{LSP: lsp.Resolved{
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Tools: &ToolsConfig{LSP: lsp.Resolved{
 		AgentConfigPath: "tools.lsp.servers",
 		AgentServers: map[string]LSPServerConfig{
 			"yaml": {
@@ -112,7 +112,7 @@ func TestValidateJavaLSPProvisioning(t *testing.T) {
 		{name: "custom", command: "other-jdtls", runsOn: "windows-latest"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, RunsOn: tt.runsOn, Tools: &ToolsConfig{LSP: lsp.Resolved{
+			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, RunsOn: tt.runsOn, Tools: &ToolsConfig{LSP: lsp.Resolved{
 				AgentConfigPath: "tools.lsp.servers",
 				AgentServers: map[string]LSPServerConfig{
 					"java": {Command: tt.command, Args: tt.args, Version: tt.version, FileExtensions: map[string]string{".java": "java"}},

@@ -72,10 +72,10 @@ func isCopilotEditToolEnabled(tools map[string]any, workflowData *EngineRun) boo
 }
 
 func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
-	if !isCopilotSDKMode(workflowData) || len(workflowData.EngineConfig.Args) == 0 {
+	if !isCopilotSDKMode(workflowData) || len(workflowData.Engine.Args) == 0 {
 		return nil
 	}
-	for _, arg := range workflowData.EngineConfig.Args {
+	for _, arg := range workflowData.Engine.Args {
 		flag, _, _ := strings.Cut(arg, "=")
 		switch flag {
 		case "--allow-tool", "--allow-all-tools", "--deny-tool", "--available-tools", "--excluded-tools", "--allow-all", "--yolo":
@@ -88,7 +88,7 @@ func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
 // validateCopilotSDKModelCatalog rejects engine.copilot-sdk with engine.model-catalog: false:
 // SDK startup resolves its provider and model from the live catalogue.
 func validateCopilotSDKModelCatalog(workflowData *WorkflowData) error {
-	if !isCopilotSDKMode(workflowData) || !workflowData.EngineConfig.ModelCatalogDisabled {
+	if !isCopilotSDKMode(workflowData) || !workflowData.Engine.ModelCatalogDisabled {
 		return nil
 	}
 	return NewValidationError("engine.copilot-sdk", "true", "Copilot SDK mode resolves its provider and model from the live model catalogue, which engine.model-catalog: false disables",

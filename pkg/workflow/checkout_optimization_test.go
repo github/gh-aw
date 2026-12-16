@@ -249,7 +249,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
 				Permissions: NewPermissionsParser(tt.permissions).ToPermissions(),
-				CustomSteps: tt.customSteps,
+				Steps:       tt.customSteps,
 			}
 
 			result := compiler.shouldAddCheckoutStep(data)

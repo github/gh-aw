@@ -748,8 +748,8 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 
 	// Check the Compiler-level cache keyed by markdown path.
 	// A cached entry is reusable only when the current frontmatter hash matches.
-	if c.markdownPath != "" && data.FrontmatterHash != "" {
-		if cached, ok := c.allowedDomainsCache[c.markdownPath]; ok && cached.frontmatterHash == data.FrontmatterHash {
+	if c.markdownPath != "" && data.Document.FrontmatterHash != "" {
+		if cached, ok := c.allowedDomainsCache[c.markdownPath]; ok && cached.frontmatterHash == data.Document.FrontmatterHash {
 			c.compileState.allowedDomainsReady = true
 			c.compileState.allowedDomains = cached.domains
 			return cached.domains, nil
@@ -764,7 +764,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	// Compute domains from explicit network config, tools, and runtimes to match
 	// what's provided to the actual firewall at runtime. Engine domain sets are
 	// only included when explicitly referenced in network.allowed.
-	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Slices.Network, data.engineVisibleTools(), data.Slices.Runtimes.Merged)
+	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Network, data.engineVisibleTools(), data.Runtimes.Merged)
 
 	// Add Copilot BYOK/API target domains so GH_AW_ALLOWED_DOMAINS stays in sync with
 	// the runtime firewall allow-list for both standard and BYOK Copilot runs.
@@ -784,9 +784,9 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 
 	// Populate the Compiler-level cache so subsequent compilations of the same
 	// workflow path and unchanged frontmatter skip this computation entirely.
-	if c.markdownPath != "" && data.FrontmatterHash != "" {
+	if c.markdownPath != "" && data.Document.FrontmatterHash != "" {
 		c.allowedDomainsCache[c.markdownPath] = allowedDomain{
-			frontmatterHash: data.FrontmatterHash,
+			frontmatterHash: data.Document.FrontmatterHash,
 			domains:         base,
 		}
 	}
@@ -824,15 +824,15 @@ func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
 
 func validateDomainEngineModel(data *WorkflowData) (string, error) {
 	var engineID string
-	if data.EngineConfig != nil {
-		engineID = data.EngineConfig.ID
+	if data.Engine != nil {
+		engineID = data.Engine.ID
 
 	}
 	if engineID == "" {
 		return "", nil
 	}
 	model := ""
-	if data.EngineConfig != nil {
+	if data.Engine != nil {
 		model = data.Model
 	}
 	_, err := defaultDomainsForEngine(builtinRegistry, constants.EngineName(engineID), model)

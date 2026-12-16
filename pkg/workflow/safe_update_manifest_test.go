@@ -217,14 +217,16 @@ func TestNewGHAWManifest(t *testing.T) {
 
 func TestCollectMemoryValidationScripts(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
-			{ID: "repo", Validation: &MemoryValidationConfig{Script: "repo validation"}},
-		}}, Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
-			{ID: "cache", Validation: &MemoryValidationConfig{Script: "cache validation"}},
-			{ID: "unvalidated"},
-		}}, Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{
-			{ID: "drive", Validation: &MemoryValidationConfig{Script: "drive validation"}},
-		}}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+				{ID: "repo", Validation: &MemoryValidationConfig{Script: "repo validation"}},
+			}}, Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
+				{ID: "cache", Validation: &MemoryValidationConfig{Script: "cache validation"}},
+				{ID: "unvalidated"},
+			}}, Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{
+				{ID: "drive", Validation: &MemoryValidationConfig{Script: "drive validation"}},
+			}}},
+		},
 	}
 
 	scripts := collectMemoryValidationScripts(data)
@@ -268,11 +270,9 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 				"triage-script": {},
 			},
 		},
-		Slices: FeatureSlices{
-			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
-				"lookup": {Name: "lookup"},
-			}},
-		},
+		MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+			"lookup": {Name: "lookup"},
+		}},
 	}
 
 	servers := data.manifestInventory()
@@ -288,7 +288,7 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 
 func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
 	servers := (&WorkflowData{
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"samples": true}}},
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"samples": true}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 			NoOp:         &NoOpConfig{},

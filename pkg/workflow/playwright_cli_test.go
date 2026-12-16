@@ -45,11 +45,11 @@ func TestPlaywrightCLIInstallUsesBuilderOptions(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", Command: tt.command},
-				Tools:        NewTools(map[string]any{"playwright": nil}),
+				Engine: &EngineConfig{ID: "copilot", Command: tt.command},
+				Tools:  NewTools(map[string]any{"playwright": nil}),
 			}
 			if tt.cooldown != nil {
-				data.Slices.Runtimes = runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: tt.cooldown}}}
+				data.Runtimes = runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: tt.cooldown}}}
 			}
 
 			var yaml strings.Builder

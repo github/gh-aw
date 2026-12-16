@@ -258,103 +258,111 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 		return fixture
 	}
 
-	t.Run("selects compatible Chat Completions model over Responses-only model and records aw_session.jsonl", func(t *testing.T) {
-		var receivedReq map[string]any
-		var receivedMethod, receivedPath string
-		var decodeErr error
-		var callCount atomic.Int32
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			callCount.Add(1)
-			receivedMethod = r.Method
-			receivedPath = r.URL.Path
-			decodeErr = json.NewDecoder(r.Body).Decode(&receivedReq)
-			endpoints, _ := receivedReq["endpoints"].([]any)
-			// Simulate AWF choosing between Responses-only gpt-6.2-sol and Chat Completions claude-sonnet-5.5.
-			w.Header().Set("Content-Type", "application/json")
-			for _, ep := range endpoints {
-				if ep == "/chat/completions" {
-					_ = json.NewEncoder(w).Encode(map[string]any{
-						"status":           "selected",
-						"provider":         "copilot",
-						"wire_model":       "claude-sonnet-5.5",
-						"endpoint":         "/chat/completions",
-						"effort":           "medium",
-						"tier":             "standard",
-						"selection_source": "tier_fallback",
-					})
-					return
+	for _, phase := range []string{"agent", "detection"} {
+		t.Run("selects compatible Chat Completions model in "+phase, func(t *testing.T) {
+			var receivedReq map[string]any
+			var receivedMethod, receivedPath string
+			var decodeErr error
+			var callCount atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				callCount.Add(1)
+				receivedMethod = r.Method
+				receivedPath = r.URL.Path
+				decodeErr = json.NewDecoder(r.Body).Decode(&receivedReq)
+				endpoints, _ := receivedReq["endpoints"].([]any)
+				// Simulate AWF choosing between Responses-only gpt-6.2-sol and Chat Completions claude-sonnet-5.5.
+				w.Header().Set("Content-Type", "application/json")
+				for _, ep := range endpoints {
+					if ep == "/chat/completions" {
+						_ = json.NewEncoder(w).Encode(map[string]any{
+							"status":           "selected",
+							"provider":         "copilot",
+							"wire_model":       "claude-sonnet-5.5",
+							"endpoint":         "/chat/completions",
+							"effort":           "medium",
+							"tier":             "standard",
+							"selection_source": "tier_fallback",
+						})
+						return
+					}
 				}
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": "no_eligible_candidate", "provider": "copilot"})
-		}))
-		defer srv.Close()
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": "no_eligible_candidate", "provider": "copilot"})
+			}))
+			defer srv.Close()
 
-		dir := t.TempDir()
-		// Repository .env attempts to override model and endpoint; CLI flags must bind both.
-		require.NoError(t, os.WriteFile(filepath.Join(dir, ".env"), []byte("AIDER_MODEL=openai/wrong-model\nAIDER_OPENAI_API_BASE=https://wrong.example/v1\n"), 0o600))
-		fixture := newInspectFixture(t, dir)
-		cmd := aiderHarnessCommand(t, dir, "node", fixture)
-		reflectJSON, err := json.Marshal(map[string]any{
-			"ok": true,
-			"reflectData": map[string]any{
-				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
-				"endpoints": []any{
-					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
+			dir := t.TempDir()
+			// Repository .env attempts to override model and endpoint; CLI flags must bind both.
+			require.NoError(t, os.WriteFile(filepath.Join(dir, ".env"), []byte("AIDER_MODEL=openai/wrong-model\nAIDER_OPENAI_API_BASE=https://wrong.example/v1\n"), 0o600))
+			fixture := newInspectFixture(t, dir)
+			cmd := aiderHarnessCommand(t, dir, "node", fixture)
+			reflectJSON, err := json.Marshal(map[string]any{
+				"ok": true,
+				"reflectData": map[string]any{
+					"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
+					"endpoints": []any{
+						map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
+					},
 				},
-			},
+			})
+			require.NoError(t, err)
+			cmd.Env = append(cmd.Env,
+				"AWF_REFLECT_ENABLED=1",
+				"GH_AW_TMP_DIR="+dir,
+				"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+				"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
+				"AIDER_MODEL=copilot/auto",
+				"GH_AW_LLM_PROVIDER=github",
+				"GH_AW_PHASE="+phase,
+				"GH_AW_MODEL_ROUTING=0",
+			)
+			output, err := cmd.Output()
+			require.NoError(t, err)
+			require.Equal(t, int32(1), callCount.Load())
+			require.Equal(t, http.MethodPost, receivedMethod)
+			require.Equal(t, "/select-model", receivedPath)
+			require.NoError(t, decodeErr)
+			assert.Equal(t, "copilot", receivedReq["provider"])
+			assert.Equal(t, []any{"/chat/completions"}, receivedReq["endpoints"])
+			assert.Equal(t, []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, receivedReq["supported_efforts"])
+
+			var result struct {
+				Args []string
+				Env  map[string]string
+			}
+			require.NoError(t, json.Unmarshal(output, &result))
+			assert.Equal(t, "openai/claude-sonnet-5.5", result.Env["AIDER_MODEL"])
+			assert.Equal(t, "http://localhost:43123", result.Env["OPENAI_API_BASE"])
+			assert.Equal(t, "awf-proxy", result.Env["OPENAI_API_KEY"])
+			assert.NotContains(t, result.Env, "AIDER_REASONING_EFFORT")
+			assert.NotContains(t, result.Env, "GH_AW_AIDER_OMIT_REASONING_EFFORT")
+			assert.Equal(t, []string{
+				"--model", "openai/claude-sonnet-5.5",
+				"--openai-api-base", "http://localhost:43123",
+				"--reasoning-effort", "medium",
+				"--no-check-model-accepts-settings",
+				"--message-file", filepath.Join(dir, "prompt with spaces.md"),
+			}, result.Args)
+
+			if phase == "detection" {
+				require.NoFileExists(t, filepath.Join(dir, "agent/model-resolution.json"))
+				return
+			}
+			records := collectUnifiedSessionModelResolution(t, dir, "aider")
+			require.Len(t, records, 1)
+			assert.Equal(t, map[string]any{
+				"engine":           "aider",
+				"role":             "main",
+				"configured_model": "copilot/auto",
+				"resolved_model":   "claude-sonnet-5.5",
+				"provider":         "copilot",
+				"status":           "resolved",
+				"cause":            nil,
+				"effort":           "medium",
+				"tier":             "standard",
+				"selection_source": "tier_fallback",
+			}, records[0])
 		})
-		require.NoError(t, err)
-		cmd.Env = append(cmd.Env,
-			"AWF_REFLECT_ENABLED=1",
-			"GH_AW_TMP_DIR="+dir,
-			"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
-			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
-			"AIDER_MODEL=copilot/auto",
-			"GH_AW_LLM_PROVIDER=github",
-		)
-		output, err := cmd.Output()
-		require.NoError(t, err)
-		require.Equal(t, int32(1), callCount.Load())
-		require.Equal(t, http.MethodPost, receivedMethod)
-		require.Equal(t, "/select-model", receivedPath)
-		require.NoError(t, decodeErr)
-		assert.Equal(t, "copilot", receivedReq["provider"])
-		assert.Equal(t, []any{"/chat/completions"}, receivedReq["endpoints"])
-		assert.Equal(t, []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, receivedReq["supported_efforts"])
-
-		var result struct {
-			Args []string
-			Env  map[string]string
-		}
-		require.NoError(t, json.Unmarshal(output, &result))
-		assert.Equal(t, "openai/claude-sonnet-5.5", result.Env["AIDER_MODEL"])
-		assert.Equal(t, "http://localhost:43123", result.Env["OPENAI_API_BASE"])
-		assert.Equal(t, "awf-proxy", result.Env["OPENAI_API_KEY"])
-		assert.NotContains(t, result.Env, "AIDER_REASONING_EFFORT")
-		assert.NotContains(t, result.Env, "GH_AW_AIDER_OMIT_REASONING_EFFORT")
-		assert.Equal(t, []string{
-			"--model", "openai/claude-sonnet-5.5",
-			"--openai-api-base", "http://localhost:43123",
-			"--reasoning-effort", "medium",
-			"--no-check-model-accepts-settings",
-			"--message-file", filepath.Join(dir, "prompt with spaces.md"),
-		}, result.Args)
-
-		records := collectUnifiedSessionModelResolution(t, dir, "aider")
-		require.Len(t, records, 1)
-		assert.Equal(t, map[string]any{
-			"engine":           "aider",
-			"role":             "main",
-			"configured_model": "copilot/auto",
-			"resolved_model":   "claude-sonnet-5.5",
-			"provider":         "copilot",
-			"status":           "resolved",
-			"cause":            nil,
-			"effort":           "medium",
-			"tier":             "standard",
-			"selection_source": "tier_fallback",
-		}, records[0])
-	})
+	}
 
 	t.Run("omits effort flags when selector omits effort", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

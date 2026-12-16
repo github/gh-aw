@@ -22,7 +22,7 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 		{
 			name: "warns for multiple experiments with weighted traffic",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
+				Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
 					"prompt_style": {
 						Variants: []string{"concise", "verbose"},
 						Weight:   []int{80, 20},
@@ -30,33 +30,33 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 					"emoji": {
 						Variants: []string{"none", "heavy"},
 					},
-				}}},
+				}},
 			},
 			expectWarning: true,
 		},
 		{
 			name: "does not warn for single experiment even when weighted",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
+				Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
 					"prompt_style": {
 						Variants: []string{"concise", "verbose"},
 						Weight:   []int{70, 30},
 					},
-				}}},
+				}},
 			},
 			expectWarning: false,
 		},
 		{
 			name: "does not warn for multiple experiments without weighted traffic",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
+				Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
 					"prompt_style": {
 						Variants: []string{"concise", "verbose"},
 					},
 					"emoji": {
 						Variants: []string{"none", "heavy"},
 					},
-				}}},
+				}},
 			},
 			expectWarning: false,
 		},

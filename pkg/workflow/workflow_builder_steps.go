@@ -61,7 +61,7 @@ func (c *Compiler) prepareImportedSteps(steps []any, sectionName string, workflo
 func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error { //nolint:largefunc // Existing step merge handles main and imported steps together.
 	workflowBuilderLog.Print("Processing and merging custom steps")
 
-	workflowData.CustomSteps = c.extractTopLevelYAMLSection(frontmatter, "steps")
+	workflowData.Steps = c.extractTopLevelYAMLSection(frontmatter, "steps")
 
 	// Collect copilot-setup-steps from structured YAML workflow imports (these go at the start)
 	var copilotSetupSteps []any
@@ -100,9 +100,9 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 
 	// If there are main workflow steps, parse them
 	var mainSteps []any
-	if workflowData.CustomSteps != "" {
+	if workflowData.Steps != "" {
 		var mainStepsWrapper map[string]any
-		if err := yaml.Unmarshal([]byte(workflowData.CustomSteps), &mainStepsWrapper); err != nil {
+		if err := yaml.Unmarshal([]byte(workflowData.Steps), &mainStepsWrapper); err != nil {
 			return fmt.Errorf("custom steps YAML is not recognized, expected a 'steps:' mapping with a valid list of steps: %w", err)
 		}
 		if mainStepsVal, hasSteps := mainStepsWrapper["steps"]; hasSteps {
@@ -143,7 +143,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 		stepsYAML, err := yaml.Marshal(stepsWrapper)
 		if err == nil {
 			// Remove quotes from uses values with version comments
-			workflowData.CustomSteps = unquoteUsesWithComments(string(stepsYAML))
+			workflowData.Steps = unquoteUsesWithComments(string(stepsYAML))
 		}
 	}
 	return nil

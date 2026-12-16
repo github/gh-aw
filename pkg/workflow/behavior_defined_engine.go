@@ -326,8 +326,8 @@ func (e *BehaviorDefinedEngine) getPluginInstallationSteps(workflowData *Workflo
 	if commandName == "" && behavior.Execution != nil {
 		commandName = behavior.Execution.CommandName
 	}
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		commandName = workflowData.EngineConfig.Command
+	if workflowData != nil && workflowData.Engine != nil && workflowData.Engine.Command != "" {
+		commandName = workflowData.Engine.Command
 	}
 
 	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{

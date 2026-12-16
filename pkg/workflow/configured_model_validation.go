@@ -10,9 +10,9 @@ import (
 )
 
 func (c *Compiler) warnCopilotIntegrationModelAvailability(data *WorkflowData, markdownPath string) {
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.ID != "copilot" ||
+	if data == nil || data.Engine == nil || data.Engine.ID != "copilot" ||
 		NewCopilotEngine().ResolveLLMProvider(data.engineSettings()) != LLMProviderGitHub ||
-		data.EngineConfig.Env[constants.CopilotProviderBaseURL] != "" {
+		data.Engine.Env[constants.CopilotProviderBaseURL] != "" {
 		return
 	}
 	model := strings.ToLower(strings.TrimSpace(data.Model))
@@ -31,8 +31,8 @@ func (c *Compiler) warnCopilotIntegrationModelAvailability(data *WorkflowData, m
 }
 
 func (c *Compiler) warnCodexCopilotModelCompatibility(data *WorkflowData, markdownPath string) {
-	if data == nil || data.EngineConfig == nil ||
-		data.EngineConfig.ID != string(constants.CodexEngine) {
+	if data == nil || data.Engine == nil ||
+		data.Engine.ID != string(constants.CodexEngine) {
 		return
 	}
 
@@ -48,7 +48,7 @@ func (c *Compiler) warnCodexCopilotModelCompatibility(data *WorkflowData, markdo
 		return
 	}
 	// An alias is resolved at runtime by the Codex harness; its result cannot be judged here.
-	if configuredModelAliasKey(data.Model, data.Slices.ModelPolicy.Aliases) != "" {
+	if configuredModelAliasKey(data.Model, data.ModelPolicy.Aliases) != "" {
 		return
 	}
 
@@ -83,13 +83,13 @@ func configuredModelAliasKey(model string, aliases map[string][]string) string {
 // declarative engine's unshadowed automatic tier selector on an enabled provider.
 func engineHandlesDeclarativeAutoSelector(data *WorkflowData, engineID string) bool {
 	cap, ok := getModelRoutingEngineCapability(engineID)
-	if !ok || len(cap.SelectorProviders) == 0 || data == nil || data.EngineConfig == nil || data.EngineConfig.ModelCatalogDisabled {
+	if !ok || len(cap.SelectorProviders) == 0 || data == nil || data.Engine == nil || data.Engine.ModelCatalogDisabled {
 		return false
 	}
 	if isFirewallDisabledBySandboxAgent(data) || !apiProxySupportsModelSelector(data) {
 		return false
 	}
-	if overrides := workflowModelAliasOverrides(data.Slices.ModelPolicy.Aliases); overrides != nil {
+	if overrides := workflowModelAliasOverrides(data.ModelPolicy.Aliases); overrides != nil {
 		if _, shadowed := overrides["auto"]; shadowed {
 			return false
 		}
@@ -111,14 +111,14 @@ func engineHandlesDeclarativeAutoSelector(data *WorkflowData, engineID string) b
 // "resolve configured model" step (Gemini and declarative engines) is given a gh-aw
 // alias: the alias would reach the engine's CLI unchanged.
 func (c *Compiler) warnEngineCannotResolveModelAlias(data *WorkflowData, markdownPath string) {
-	if data == nil || data.EngineConfig == nil {
+	if data == nil || data.Engine == nil {
 		return
 	}
 	engineID := ResolveEngineID(data)
 	if engineID == "" || engineRunsSharedModelResolution(engineID) {
 		return
 	}
-	alias := configuredModelAliasKey(data.Model, data.Slices.ModelPolicy.Aliases)
+	alias := configuredModelAliasKey(data.Model, data.ModelPolicy.Aliases)
 	if alias == "" {
 		return
 	}
@@ -179,12 +179,12 @@ func (c *Compiler) warnClaudeCopilotDetectionSettingsOverride(data *WorkflowData
 	if td == nil || td.ID != string(constants.ClaudeEngine) {
 		return
 	}
-	detectionData := &WorkflowData{EngineConfig: td, Model: resolveThreatDetectionModel(data, td.ID, NewClaudeEngine())}
+	detectionData := &WorkflowData{Engine: td, Model: resolveThreatDetectionModel(data, td.ID, NewClaudeEngine())}
 	c.warnClaudeCopilotSettingsArgs("safe-outputs.threat-detection.engine.args", detectionData, markdownPath)
 }
 
 func (c *Compiler) warnClaudeCopilotSettingsArgs(field string, data *WorkflowData, markdownPath string) {
-	if data.EngineConfig == nil || !claudeArgsHaveSettings(data.EngineConfig.Args) || !claudeUsesCopilotInference(data) {
+	if data.Engine == nil || !claudeArgsHaveSettings(data.Engine.Args) || !claudeUsesCopilotInference(data) {
 		return
 	}
 	message := field + " passes --settings, so the Copilot model-id map (modelOverrides) for Claude Code was not added. " +

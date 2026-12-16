@@ -124,7 +124,7 @@ func (r *MCPConfigRendererUnified) RenderLedgerMCP(yaml *strings.Builder, workfl
 }
 
 func ledgerMCPConfiguredEnvNames(workflowData *WorkflowData) []string {
-	memory := workflowData.Slices.Memory.Repo.LedgerEntry()
+	memory := workflowData.effectiveTools().Memory.Repo.LedgerEntry()
 	if memory == nil {
 		return nil
 	}
@@ -240,7 +240,7 @@ func (r *MCPConfigRendererUnified) renderMCPScriptsTOML(yaml *strings.Builder, m
 
 	// Determine host based on whether agent is disabled
 	host := "host.docker.internal"
-	if workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled() {
+	if workflowData != nil && workflowData.Sandbox.AgentDisabled() {
 		// When agent is disabled (no firewall), use localhost instead of host.docker.internal
 		host = "localhost"
 		mcpRendererLog.Print("Using localhost for mcp-scripts (agent disabled)")

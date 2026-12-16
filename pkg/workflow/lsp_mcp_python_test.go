@@ -12,7 +12,7 @@ import (
 )
 
 func TestPythonLSPMCPProvisioning(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}}}
+	data := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
 	steps := pythonLSPMCPInstallSteps(data)
 	require.Len(t, steps, 1)
 	step := strings.Join(steps[0], "\n")

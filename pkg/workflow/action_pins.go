@@ -313,6 +313,10 @@ func mapPinnedUsesLine(line string, ctx *actionpins.PinContext) (string, error) 
 		repo, version := pinnedUsesRepoAndSourceVersion(reference)
 		if _, ok := ctx.Mappings[actionpins.FormatCacheKey(repo, version)]; ok {
 			ref, err := actionpins.ResolveActionPin(repo, version, ctx)
+			// A canceled lookup can still return a bundled fallback pin.
+			if ctxErr := ctxutil.OrBackground(ctx.Ctx).Err(); ctxErr != nil {
+				return line, ctxErr
+			}
 			if err != nil || ref == "" {
 				if err == nil {
 					err = errors.New("mapped target has no resolvable pin")
@@ -428,12 +432,11 @@ func (pins actionPinServices) resolveGatewayContainerFromMappings(image string, 
 	if len(mappings) == 0 {
 		return image
 	}
-	ctx := &actionpins.PinContext{ContainerMappings: mappings, EmitWarning: pins.emitWarning}
-	// Preserve standalone rendering, but share worker notices with pre-download.
-	if _, deferred := pins.writer.(*deferredWorkflowOutput); deferred {
-		ctx.Warnings = pins.warnings
-	}
-	return actionpins.ApplyContainerPinMapping(image, ctx)
+	return actionpins.ApplyContainerPinMapping(image, &actionpins.PinContext{
+		ContainerMappings: mappings,
+		Warnings:          pins.warnings,
+		EmitWarning:       pins.emitWarning,
+	})
 }
 
 // applyContainerPinMappingWithPins applies the container_pins redirect from aw.json

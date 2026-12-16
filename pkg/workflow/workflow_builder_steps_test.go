@@ -170,12 +170,12 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 	require.NoError(t, c.processAndMergeSteps(nil, data, imports))
 	require.True(t, c.sandboxedSteps.sections["steps"])
 	var wrapper map[string][]map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(data.CustomSteps), &wrapper))
+	require.NoError(t, yaml.Unmarshal([]byte(data.Steps), &wrapper))
 	require.Len(t, wrapper["steps"], 1)
 	assert.Equal(t, sandboxedRunStepShell(), wrapper["steps"][0]["shell"])
 	assert.NotContains(t, wrapper["steps"][0], "network")
 	require.NoError(t, c.sandboxedSteps.injectSandboxedRunAWFInstall(data))
-	assert.Contains(t, data.CustomSteps, "Install AWF binary for sandboxed run steps")
+	assert.Contains(t, data.Steps, "Install AWF binary for sandboxed run steps")
 }
 
 func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
@@ -287,7 +287,7 @@ post-steps:
 	// pre-steps preserve breadth-first import order (child before base), then main.
 	assert.Equal(t, []string{"PRESTEP-CHILD", "PRESTEP-BASE", "PRESTEP-MAIN"}, stepNames(data.PreSteps, "pre-steps"))
 	// steps prepend copilot-setup-steps, then dependency-ordered Markdown imports (base before child), then main.
-	assert.Equal(t, []string{"STEP-COPILOT", "STEP-BASE", "STEP-CHILD", "STEP-MAIN"}, stepNames(data.CustomSteps, "steps"))
+	assert.Equal(t, []string{"STEP-COPILOT", "STEP-BASE", "STEP-CHILD", "STEP-MAIN"}, stepNames(data.Steps, "steps"))
 	// pre-agent-steps preserve dependency order (base before child), then main.
 	assert.Equal(t, []string{"PREAGENT-BASE", "PREAGENT-CHILD", "PREAGENT-MAIN"}, stepNames(data.PreAgentSteps, "pre-agent-steps"))
 	// post-steps put main first, then dependency-ordered Markdown imports (base before child).
@@ -327,7 +327,7 @@ steps:
 	require.NoError(t, NewCompiler().processAndMergeSteps(frontmatter, data, importsResult))
 
 	var wrapper map[string][]map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(data.CustomSteps), &wrapper))
+	require.NoError(t, yaml.Unmarshal([]byte(data.Steps), &wrapper))
 	require.Len(t, wrapper["steps"], 1)
 	assert.Equal(t, "Gated step", wrapper["steps"][0]["name"])
 	assert.Equal(t, "echo aliased", wrapper["steps"][0]["run"])

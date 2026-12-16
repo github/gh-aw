@@ -32,8 +32,10 @@ func TestBehaviorDefinedEngine_CopilotClientKey(t *testing.T) {
 					engine, err := NewBehaviorDefinedEngine(def)
 					require.NoError(t, err)
 					data := &WorkflowData{
-						Name: "test", Model: model, EngineConfig: &EngineConfig{},
-						Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: disabled}}},
+						DisplayName: "test",
+						Model:       model,
+						Engine:      &EngineConfig{},
+						Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: disabled}},
 					}
 					firewallEnabled := engine.behaviorDefinedFirewallEnabled(NewMainEngineRun(data))
 					backend := engine.resolveBackend(data)
@@ -69,8 +71,10 @@ func TestBehaviorDefinedEngine_CopilotAWFStartupEnvironment(t *testing.T) {
 			require.NoError(t, err)
 			dir := t.TempDir()
 			data := &WorkflowData{
-				Name: "test", Model: "copilot/gpt-5", EngineConfig: &EngineConfig{},
-				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Command: "fake_awf"}}},
+				DisplayName: "test",
+				Model:       "copilot/gpt-5",
+				Engine:      &EngineConfig{},
+				Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Command: "fake_awf"}},
 			}
 			if useCopilotRequests {
 				data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
@@ -128,7 +132,7 @@ func TestBehaviorDefinedEngine_ProtectedCopilotClientKey(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
 	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{
-		Name: "test", Model: "copilot/gpt-5", EngineConfig: &EngineConfig{},
+		DisplayName: "test", Model: "copilot/gpt-5", Engine: &EngineConfig{},
 	}), "/tmp/gh-aw/agent-stdio.log")
 	step := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, step, `-- /bin/bash -c 'set +o histexpand; export OPENAI_API_KEY="$COPILOT_DUMMY_BYOK"`)
@@ -141,7 +145,7 @@ func TestBehaviorDefinedEngine_NonUniversalProviderEnv(t *testing.T) {
 	def := newHarnessEngineDefinition()
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	data := &WorkflowData{Name: "test", Model: "copilot/gpt-5", EngineConfig: &EngineConfig{}}
+	data := &WorkflowData{DisplayName: "test", Model: "copilot/gpt-5", Engine: &EngineConfig{}}
 	env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, NewMainEngineRun(data), true, "")
 	command := engine.buildFirewallCommand(def.Behaviors.Execution, NewMainEngineRun(data), "/tmp/test.log", "true", "")
 	assert.NotContains(t, env, constants.CopilotBYOKDummyAPIKeyEnvVar)

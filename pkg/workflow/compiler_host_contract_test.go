@@ -110,7 +110,7 @@ func TestCompilerHostServices(t *testing.T) {
 		require.Equal(t, "claude", short.engineSettings().resolvedRuntime().GetID())
 		parsed, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: config-renderer\n---\nRun.\n", "custom.md")
 		require.NoError(t, err)
-		target, err := parsed.engineCatalog.Resolve(engine.GetID(), parsed.EngineConfig)
+		target, err := parsed.engineCatalog.Resolve(engine.GetID(), parsed.Engine)
 		require.NoError(t, err)
 		require.Same(t, engine, target.Runtime)
 	}

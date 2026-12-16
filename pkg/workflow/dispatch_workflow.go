@@ -30,7 +30,7 @@ func (c *Compiler) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath
 	}
 
 	dispatch := outputs.DispatchWorkflow
-	workQueue := data.Slices.WorkQueue.Enabled()
+	workQueue := data.effectiveTools().WorkQueue.Enabled()
 	token := dispatch.GitHubToken
 	if !workQueue {
 		token = resolveHandlerGitHubToken(dispatch.GitHubApp, "dispatch-workflow", token)

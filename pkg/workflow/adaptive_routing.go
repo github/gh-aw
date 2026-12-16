@@ -57,8 +57,8 @@ func (c *Compiler) adaptiveRoutingActive(data *WorkflowData) bool {
 
 func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
-		data.Slices.ModelPolicy.AdaptiveSetting.Enabled &&
-		!data.Slices.WorkflowPolicy.SamplesEnabled()
+		data.ModelPolicy.AdaptiveSetting.Enabled &&
+		!data.WorkflowPolicy.SamplesEnabled()
 }
 
 // adaptiveRoutingIneligibility returns why the workflow cannot keep a routing history,
@@ -82,15 +82,15 @@ func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *ActionCach
 	if !routed {
 		return "its primary model is not chosen by model routing"
 	}
-	switch strings.ToLower(data.EngineConfig.ID) {
+	switch strings.ToLower(data.Engine.ID) {
 	case string(constants.CopilotEngine), string(constants.ClaudeEngine), string(constants.CodexEngine), string(constants.PiEngine):
 	default:
-		return fmt.Sprintf("the %s engine is not supported; recording routing history requires Copilot, Claude, Codex, or Pi", data.EngineConfig.ID)
+		return fmt.Sprintf("the %s engine is not supported; recording routing history requires Copilot, Claude, Codex, or Pi", data.Engine.ID)
 	}
 	if isWorkQueueWorker(data) {
 		return "work-queue workers are not supported"
 	}
-	if len(data.Slices.Experiments.Experiments) > 0 {
+	if len(data.Experiments.Experiments) > 0 {
 		return "workflows that run experiments are not supported"
 	}
 	if hasWorkflowCallTrigger(data.Triggers.YAML) {
@@ -151,7 +151,7 @@ func (c *Compiler) validateAdaptiveRouting(ctx *workflowBuildContext) error {
 	if err := wrapModelPolicyError(ctx.engineSetup.modelDiagnostics.Adaptive); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	setting := data.Slices.ModelPolicy.AdaptiveSetting
+	setting := data.ModelPolicy.AdaptiveSetting
 	if !setting.Enabled {
 		return nil
 	}
@@ -230,7 +230,7 @@ func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) ConditionNod
 		return nil
 	}
 	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
-	if data.Slices.ActivationChecks.UsesCurrentActivationContext() {
+	if data.Triggers.ActivationChecks.UsesCurrentActivationContext() {
 		// The lockfile does not pin activation inputs loaded from the PR commit.
 		return notPR
 	}
@@ -284,7 +284,7 @@ func adaptiveRoutingConcurrencyMode(data *WorkflowData) string {
 	if group == "gh-aw-${{ github.workflow }}" {
 		return "queued"
 	}
-	if data.EngineConfig != nil && data.EngineConfig.Durable != nil &&
+	if data.Engine != nil && data.Engine.Durable != nil &&
 		group == "gh-aw-durable-"+durableWorkflowID(data) {
 		return "queued"
 	}
@@ -358,10 +358,10 @@ func effectiveJobTimeoutMinutes(job *Job) int {
 // routing tier, goal, and the adaptive setting preserves learned failure history
 // across tier-only edits.
 func routingGenerationHash(data *WorkflowData) string {
-	if data == nil || !isSHA256Hex(data.RoutingFrontmatterHash) || !isSHA256Hex(data.BodyHash) {
+	if data == nil || !isSHA256Hex(data.Document.RoutingFrontmatterHash) || !isSHA256Hex(data.Document.BodyHash) {
 		return ""
 	}
-	return data.RoutingFrontmatterHash + ":" + data.BodyHash
+	return data.Document.RoutingFrontmatterHash + ":" + data.Document.BodyHash
 }
 
 func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engineID string) {
@@ -369,7 +369,7 @@ func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engi
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID)
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data))
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_ENGINE: %q\n", engineID)
-	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal)
+	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.Engine.ModelRouting.Goal)
 }
 
 func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
@@ -383,12 +383,12 @@ func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, dat
 	}
 	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        env:\n")
-	writeAdaptiveRoutingCoreEnv(yaml, data, strings.ToLower(data.EngineConfig.ID))
+	writeAdaptiveRoutingCoreEnv(yaml, data, strings.ToLower(data.Engine.ID))
 	if isModelRoutingDynamic(data) {
 		yaml.WriteString("          GH_AW_ROUTING_LEVEL: ${{ " + modelRoutingModeDownstream + " }}\n")
 		yaml.WriteString("          GH_AW_ROUTING_DYNAMIC_LEVEL: \"true\"\n")
 	} else {
-		fmt.Fprintf(yaml, "          GH_AW_ROUTING_LEVEL: %q\n", data.EngineConfig.ModelRouting.Mode) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		fmt.Fprintf(yaml, "          GH_AW_ROUTING_LEVEL: %q\n", data.Engine.ModelRouting.Mode) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	fmt.Fprintf(yaml, "          GH_AW_ROUTING_CONCURRENCY_MODE: %q\n", adaptiveRoutingConcurrencyMode(data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("          GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: \"" + adaptiveRoutingMaxRunTimePlaceholder + "\"\n")
@@ -533,7 +533,7 @@ func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 }
 
 func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCondition string) string {
-	engineID := strings.ToLower(data.EngineConfig.ID)
+	engineID := strings.ToLower(data.Engine.ID)
 	var step strings.Builder
 	step.WriteString("      - name: Record the run in the routing history\n")
 	step.WriteString("        id: push_routing_history\n")

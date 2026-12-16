@@ -26,10 +26,10 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
 				"RECEIVED_VALUE": "${{ needs.provide_value_to_agent.outputs.provided_value }}",
@@ -68,10 +68,10 @@ func TestBuildMainJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
 				"MY_VALUE": "${{ needs.custom_job.outputs.result }}",
@@ -164,10 +164,10 @@ func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
 				// activation is a valid direct dependency — no warning should be emitted
@@ -191,10 +191,10 @@ func TestBuildDetectionJobEngineEnvBuiltinWarning(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 		SafeOutputs: &SafeOutputsConfig{
@@ -264,16 +264,16 @@ func TestBuildDetectionJobInheritedTargetNeedsReferences(t *testing.T) {
 				detectionConfig.EngineConfig = &EngineConfig{ID: tt.detectionEngineID}
 			}
 			workflowData := &WorkflowData{
-				Name:         "Test Workflow",
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Jobs:         tt.jobs,
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
+				DisplayName: "Test Workflow",
+				Engine:      &EngineConfig{ID: "copilot"},
+				Jobs:        tt.jobs,
+				Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"copilot": {SessionId: tt.sessionID},
 						},
 					},
-				}},
+				},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: detectionConfig,
 					Jobs:            map[string]*SafeJobConfig{"create-issue": {}},
@@ -312,10 +312,10 @@ func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
 				"IGNORED_MODEL": "${{ needs.ignored_job.outputs.model }}",
@@ -381,10 +381,10 @@ func TestBuildDetectionJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
 				"VALUE_A": "${{ needs.custom_job.outputs.result }}",

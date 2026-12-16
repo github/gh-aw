@@ -34,13 +34,13 @@ type workQueueMemoryPreparation struct {
 }
 
 func configureWorkQueueMemory(data *WorkflowData) error {
-	if !data.Slices.WorkQueue.Enabled() || !data.Slices.WorkQueue.Config.HasMemory {
+	if !data.effectiveTools().WorkQueue.Enabled() || !data.effectiveTools().WorkQueue.Config.HasMemory {
 		return nil
 	}
 	if !isWorkQueueWorker(data) {
 		return errors.New("tools.work-queue.memory requires a declared work-queue worker")
 	}
-	config, err := parseWorkQueueMemory(data.Slices.WorkQueue.Config.RawMemory)
+	config, err := parseWorkQueueMemory(data.effectiveTools().WorkQueue.Config.RawMemory)
 	if err != nil {
 		return err
 	}

@@ -320,7 +320,7 @@ func (c *Compiler) generateSamplesReplayStep(yaml *strings.Builder, data *Workfl
 	// Build the per-repo token map so apply_samples.cjs can reach repos that
 	// require a non-default token (cross-repo `checkout:` entries with their
 	// own `github-token:` or `github-app:`).
-	repoTokens := collectSampleRepoTokens(data.Slices.Checkout.Entries)
+	repoTokens := collectSampleRepoTokens(data.Checkout.Entries)
 	repoTokensPayload := marshalRepoTokens(repoTokens)
 
 	yaml.WriteString("      - name: Replay safe-outputs samples (deterministic)\n")

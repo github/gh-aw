@@ -119,7 +119,7 @@ func TestClaudeEngineWithStagedFlag(t *testing.T) {
 
 	// Test with staged flag true
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")}},
 			Staged:       templatableBoolPtr("true"),
@@ -157,7 +157,7 @@ func TestCodexEngineWithStagedFlag(t *testing.T) {
 
 	// Test with staged flag true
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")}},
 			Staged:       templatableBoolPtr("true"),

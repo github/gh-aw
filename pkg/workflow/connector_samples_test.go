@@ -44,7 +44,7 @@ func TestConnectorSamplesConfiguration(t *testing.T) {
 				entries := collectSampleEntries(data.SafeOutputs)
 				require.Equal(t, []SampleEntry{{Tool: "tracker_add_comment", Arguments: map[string]any{"issue": "ISSUE-1", "text": "Example"}}}, entries)
 				require.NoError(t, validateSafeOutputsSamples(data.SafeOutputs))
-				assert.False(t, data.Slices.WorkflowPolicy.SamplesEnabled(), "samples alone must not enable replay")
+				assert.False(t, data.WorkflowPolicy.SamplesEnabled(), "samples alone must not enable replay")
 				assert.Equal(t, baseline.Connectors.Resolved["tracker"].Plan.Digest, data.Connectors.Resolved["tracker"].Plan.Digest)
 				assert.Equal(t, baseline.Connectors.Resolved["tracker"].SafeOutputs.Digest, data.Connectors.Resolved["tracker"].SafeOutputs.Digest)
 				assert.Nil(t, data.Connectors.Resolved["tracker"].Agent)
@@ -143,7 +143,7 @@ Review.
 			output, err := c.CompileToYAML(data, path)
 			require.NoError(t, err)
 			assert.Equal(t, mode != "normal", c.effectiveUseSamples(data))
-			assert.Equal(t, mode == "feature", data.Slices.WorkflowPolicy.SamplesEnabled())
+			assert.Equal(t, mode == "feature", data.WorkflowPolicy.SamplesEnabled())
 			assert.Equal(t, mode != "normal", strings.Contains(output, "Replay safe-outputs samples (deterministic)"))
 			if mode != "normal" {
 				assert.Contains(t, output, `"tool":"tracker_add_comment"`)

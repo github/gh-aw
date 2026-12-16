@@ -231,7 +231,7 @@ func (c *Compiler) setupJobEnv(data *WorkflowData) []string {
 	if data == nil {
 		return nil
 	}
-	setupLines := setupWorkflowEnv(data.Name, data.WorkflowID)
+	setupLines := setupWorkflowEnv(data.DisplayName, data.WorkflowID)
 	if v := getVersionForSetup(data, c.engineRegistry); v != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_VERSION: %q\n", v))
 	}

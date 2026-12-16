@@ -455,7 +455,7 @@ func TestSafeOutputAuthorizationPreparedClaimAdapters(t *testing.T) {
 					"mode": "prepared", "effect-type": "update_issue", "target-repo": "owner/repo",
 				}},
 			})
-			data := &WorkflowData{SafeOutputs: config, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
+			data := &WorkflowData{SafeOutputs: config, Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 			require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 			require.Equal(t, config.AuthorizationCoverage["custom"], config.AuthorizationCoverage["custom:prepare_claim_adapter"])
 			configuration, err := json.Marshal(config.ClaimAdapters["custom"])
@@ -510,7 +510,7 @@ func TestPreparedClaimAdapterStagingWithoutAuthorization(t *testing.T) {
 					"mode": "prepared", "effect-type": "update_issue", "target-repo": "owner/repo",
 				}},
 			})
-			data := &WorkflowData{SafeOutputs: config, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
+			data := &WorkflowData{SafeOutputs: config, Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 			job, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", []byte("{}"), false)
 			require.NoError(t, err)
 			require.Contains(t, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"], "inputs.global_preview")
@@ -542,7 +542,7 @@ func TestPreparedRawClaimAdapterGlobalStagingWithoutAuthorization(t *testing.T) 
 	staged := TemplatableBool("true")
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{Staged: &staged, Steps: []any{map[string]any{"run": "echo prepare"}}},
-		Slices:      FeatureSlices{WorkQueue: workQueueWorkerSlice()},
+		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 	}
 	job, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "raw_steps", []byte("{}"), false)
 	require.NoError(t, err)
@@ -557,7 +557,7 @@ func TestSafeOutputAuthorizationInjectedMemoryCoverage(t *testing.T) {
 		})
 		data := &WorkflowData{
 			SafeOutputs: config,
-			Slices: FeatureSlices{
+			Tools: &ToolsConfig{
 				Memory: memory.Config{
 					Comment: &CommentMemoryConfig{},
 					Repo:    &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes", Ledger: &RepoMemoryLedgerConfig{}}}},
@@ -581,12 +581,12 @@ func TestSafeOutputAuthorizationInjectedMemoryCoverage(t *testing.T) {
 	config.IDToken = &none
 	require.ErrorContains(t, resolveWorkflowSafeOutputAuthorizations(&WorkflowData{
 		SafeOutputs: config,
-		Slices:      FeatureSlices{Memory: memory.Config{Comment: &CommentMemoryConfig{}}},
+		Tools:       &ToolsConfig{Memory: memory.Config{Comment: &CommentMemoryConfig{}}},
 	}), "requires id-token: write")
 	staged := "true"
 	require.NoError(t, resolveWorkflowSafeOutputAuthorizations(&WorkflowData{
 		SafeOutputs: config,
-		Slices:      FeatureSlices{Memory: memory.Config{Comment: &CommentMemoryConfig{Staged: &staged}}},
+		Tools:       &ToolsConfig{Memory: memory.Config{Comment: &CommentMemoryConfig{Staged: &staged}}},
 	}))
 	require.False(t, safeOutputsAuthorizationNeedsOIDC(config))
 }

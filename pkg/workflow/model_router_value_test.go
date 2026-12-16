@@ -267,7 +267,7 @@ func TestCompileRouterOptOut(t *testing.T) {
 			requireNoDefaultRouting(t, old)
 			requireNoDefaultRouting(t, got)
 			require.Equal(t, old.awfConfigs(t), got.awfConfigs(t))
-			require.True(t, got.data.EngineConfig.ModelRoutingDisabled)
+			require.True(t, got.data.Engine.ModelRoutingDisabled)
 			require.Empty(t, got.data.Model)
 			// This is the generated runtime choice, both with and without overrides.
 			require.Contains(t, got.lock, "COPILOT_MODEL: ${{ vars.GH_AW_MODEL_AGENT_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'auto' }}")
@@ -522,10 +522,8 @@ func TestValidateRouterModelValuePlacement_ReservedAliasNamespace(t *testing.T) 
 	for _, alias := range []string{"router/economy", "Router/Economy"} {
 		t.Run(alias, func(t *testing.T) {
 			err := validateRouterModelValuePlacement(&WorkflowData{
-				Slices: FeatureSlices{
-					ModelPolicy: modelpolicy.Resolved{
-						Aliases: map[string][]string{alias: {}},
-					},
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: map[string][]string{alias: {}},
 				},
 			})
 			require.ErrorContains(t, err, "router and the router/* namespace are reserved and cannot be defined as model aliases")

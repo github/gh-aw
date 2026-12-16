@@ -129,7 +129,7 @@ func TestUploadCodeCoverageNoExperimentalWarning(t *testing.T) {
 func TestBuildUploadCodeCoverageJob(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UploadCodeCoverage: &UploadCodeCoverageConfig{
 				FailOnError:              boolPtr(true),
@@ -221,7 +221,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UploadCodeCoverage: &UploadCodeCoverageConfig{
 				FailOnError:              boolPtr(true),
@@ -247,7 +247,7 @@ func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
 func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubToken: "${{ secrets.SAFE_OUTPUTS_TOKEN }}",
 			UploadCodeCoverage: &UploadCodeCoverageConfig{
@@ -274,7 +274,7 @@ func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing
 func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UploadCodeCoverage: &UploadCodeCoverageConfig{
 				FailOnError:              boolPtr(true),
@@ -313,7 +313,7 @@ func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 func TestBuildUploadCodeCoverageJobMissingConfig(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
@@ -326,7 +326,7 @@ func TestBuildUploadCodeCoverageJobMissingConfig(t *testing.T) {
 func TestGenerateSafeOutputsCodeCoverageStagingUpload(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		Name: "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			UploadCodeCoverage: &UploadCodeCoverageConfig{
 				FailOnError: boolPtr(true),
@@ -348,7 +348,7 @@ func TestGenerateSafeOutputsCodeCoverageStagingUpload(t *testing.T) {
 
 func TestGenerateSafeOutputsCodeCoverageStagingUploadNoConfig(t *testing.T) {
 	data := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 

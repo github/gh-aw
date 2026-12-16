@@ -95,12 +95,12 @@ func resolvedMCPGatewaySandbox(workflowData *WorkflowData) SandboxConfig {
 		return SandboxConfig{}
 	}
 
-	if workflowData.Slices.Sandbox.MCP == nil {
+	if workflowData.Sandbox.MCP == nil {
 		mcpGatewayConfigLog.Print("No MCP gateway configuration found, setting default configuration")
-	} else if len(workflowData.Slices.Sandbox.MCP.Mounts) == 0 {
+	} else if len(workflowData.Sandbox.MCP.Mounts) == 0 {
 		mcpGatewayConfigLog.Print("Setting default gateway mounts")
 	}
-	if workflowData.Slices.Sandbox.MCP == nil || workflowData.Slices.Sandbox.MCP.PayloadDir == "" {
+	if workflowData.Sandbox.MCP == nil || workflowData.Sandbox.MCP.PayloadDir == "" {
 		mcpGatewayConfigLog.Print("Setting default gateway payloadDir")
 	}
 
@@ -122,7 +122,7 @@ func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
 	if workflowData == nil {
 		return
 	}
-	workflowData.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
+	workflowData.Sandbox = resolvedMCPGatewaySandbox(workflowData)
 }
 
 func sandboxWithGatewayDefaults(workflowData *EngineRun, extraMounts ...string) SandboxConfig {
@@ -313,7 +313,7 @@ func isAgentSandboxDisabled(workflowData *WorkflowData) bool {
 		return false
 	}
 	// Check if agent sandbox was explicitly disabled via sandbox.agent: false
-	disabled := workflowData.Slices.Sandbox.AgentDisabled()
+	disabled := workflowData.Sandbox.AgentDisabled()
 	if disabled {
 		mcpGatewayConfigLog.Print("Agent sandbox (firewall) is explicitly disabled via sandbox.agent: false")
 	}

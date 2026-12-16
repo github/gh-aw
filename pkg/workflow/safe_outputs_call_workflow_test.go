@@ -397,9 +397,8 @@ func TestCallWorkflowConclusionDependencies(t *testing.T) {
 				},
 			},
 		},
-		Triggers:        TriggerSummary{YAML: "issues"},
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		Triggers: TriggerSummary{YAML: "issues"},
+		Document: WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 	}
 
 	err = compiler.buildSafeOutputsJobs(workflowData, "main", testFile)

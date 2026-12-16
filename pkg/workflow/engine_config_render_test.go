@@ -72,14 +72,14 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 	const configStepName = "Write engine config"
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		Tools:           &ToolsConfig{},
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine:      &EngineConfig{ID: "copilot"},
+		Tools:       &ToolsConfig{},
 	}
 	engine := newConfigRenderingEngine([]map[string]any{{"name": configStepName, "run": "echo config"}})
 	require.NoError(t, compiler.engineRegistry.Register(engine))
-	data.EngineConfig.ID = engine.GetID()
+	data.Engine.ID = engine.GetID()
 
 	var yaml strings.Builder
 	err := compiler.generateMainJobSteps(&yaml, data, nil)
@@ -106,10 +106,10 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		Tools:           &ToolsConfig{},
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine:      &EngineConfig{ID: "copilot"},
+		Tools:       &ToolsConfig{},
 	}
 
 	var yaml strings.Builder

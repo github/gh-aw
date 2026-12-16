@@ -109,7 +109,7 @@ func TestValidateSafeJobNeeds_ValidTargets(t *testing.T) {
 		{
 			name: "needs unlock – valid when lock-for-agent is enabled",
 			data: &WorkflowData{
-				Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{LockForAgent: true}},
+				Triggers: TriggerSummary{ActivationFeedback: activationfeedback.Config{LockForAgent: true}},
 				SafeOutputs: &SafeOutputsConfig{
 					Jobs: map[string]*SafeJobConfig{
 						"packaging": {
@@ -481,7 +481,7 @@ func TestComputeValidSafeJobNeeds(t *testing.T) {
 
 	t.Run("with lock-for-agent enabled", func(t *testing.T) {
 		data := &WorkflowData{
-			Slices:      FeatureSlices{ActivationFeedback: activationfeedback.Config{LockForAgent: true}},
+			Triggers:    TriggerSummary{ActivationFeedback: activationfeedback.Config{LockForAgent: true}},
 			SafeOutputs: &SafeOutputsConfig{},
 		}
 		valid := computeValidSafeJobNeeds(data)

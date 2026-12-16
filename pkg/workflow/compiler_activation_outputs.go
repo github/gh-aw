@@ -39,7 +39,7 @@ func (c *Compiler) addActivationFeedbackAndValidationSteps(ctx *activationJobBui
 func (c *Compiler) addActivationCommandAndLabelOutputs(ctx *activationJobBuildContext) error {
 	data := ctx.data
 
-	if data.Slices.Commands.Slash.Enabled() {
+	if data.Triggers.Commands.Slash.Enabled() {
 		if ctx.preActivationJob {
 			ctx.outputs["slash_command"] = fmt.Sprintf("${{ needs.%s.outputs.%s }}", string(constants.PreActivationJobName), constants.MatchedCommandOutput)
 		} else {
@@ -54,7 +54,7 @@ func (c *Compiler) addActivationCommandAndLabelOutputs(ctx *activationJobBuildCo
 		ctx.steps = appendDailyAICQuotaStepIf(ctx.steps, data)
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 		ctx.steps = append(ctx.steps, "        env:\n")
-		labelNamesJSON, err := json.Marshal(data.Slices.Commands.Label.Names)
+		labelNamesJSON, err := json.Marshal(data.Triggers.Commands.Label.Names)
 		if err != nil {
 			return fmt.Errorf("failed to marshal label-command names: %w", err)
 		}
@@ -72,7 +72,7 @@ func (c *Compiler) addActivationCommandAndLabelOutputs(ctx *activationJobBuildCo
 		ctx.steps = append(ctx.steps, "      - name: Get trigger label name\n")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        id: %s\n", constants.GetTriggerLabelStepID))
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
-		if data.Slices.Commands.Slash.Enabled() {
+		if data.Triggers.Commands.Slash.Enabled() {
 			ctx.steps = append(ctx.steps, "        env:\n")
 			if ctx.preActivationJob {
 				ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_MATCHED_COMMAND: ${{ needs.%s.outputs.%s }}\n", string(constants.PreActivationJobName), constants.MatchedCommandOutput))
@@ -96,7 +96,7 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 	data := ctx.data
 	compilerActivationJobLog.Printf("Configuring activation needs and condition: pre_activation=%t, has_if=%t", ctx.preActivationJob, data.If != "")
 	customJobsBeforeActivation := c.getCustomJobsDependingOnPreActivation(data.Jobs)
-	for _, jobName := range data.Slices.ActivationHooks.Needs {
+	for _, jobName := range data.Triggers.ActivationHooks.Needs {
 		if !slices.Contains(customJobsBeforeActivation, jobName) {
 			customJobsBeforeActivation = append(customJobsBeforeActivation, jobName)
 		}
@@ -216,7 +216,7 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 }
 
 func hasSkillInventory(data *WorkflowData, useSamples ...bool) bool {
-	return data != nil && (data.Slices.Skills.Enabled() ||
+	return data != nil && (data.Skills.Enabled() ||
 		isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) ||
 		(systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples...)))
 }
@@ -309,15 +309,15 @@ func workQueueRuntimeRole(data *WorkflowData) string {
 	if data == nil {
 		return "observer"
 	}
-	return data.Slices.WorkQueue.RuntimeRole(hasWorkQueueDispatchTargets(data))
+	return data.effectiveTools().WorkQueue.RuntimeRole(hasWorkQueueDispatchTargets(data))
 }
 
 func isWorkQueueParticipant(data *WorkflowData) bool {
-	return data != nil && data.Slices.WorkQueue.IsParticipant(hasWorkQueueDispatchTargets(data))
+	return data != nil && data.effectiveTools().WorkQueue.IsParticipant(hasWorkQueueDispatchTargets(data))
 }
 
 func workQueueRequiresAssignment(data *WorkflowData) bool {
-	return data != nil && data.Slices.WorkQueue.RequiresAssignment()
+	return data != nil && data.effectiveTools().WorkQueue.RequiresAssignment()
 }
 
 // addActivationInfoArtifactUploadStep appends an archived upload of aw_info.json.
@@ -338,9 +338,9 @@ func (c *Compiler) addActivationInfoArtifactUploadStep(ctx *activationJobBuildCo
 // buildActivationEnvironment prefers the manual-approval environment and otherwise
 // inherits the workflow environment so activation uses the configured protection rules.
 func (c *Compiler) buildActivationEnvironment(ctx *activationJobBuildContext) string {
-	if ctx.data.Slices.RunGating.HasManualApproval() {
+	if ctx.data.Triggers.RunGating.HasManualApproval() {
 		compilerActivationJobLog.Print("Activation job uses manual-approval environment gate")
-		manualApproval := stringutil.StripANSI(ctx.data.Slices.RunGating.ManualApproval)
+		manualApproval := stringutil.StripANSI(ctx.data.Triggers.RunGating.ManualApproval)
 		var environmentConfig map[string]any
 		if err := yaml.Unmarshal([]byte(ctx.data.Environment), &environmentConfig); err == nil {
 			if environment, ok := environmentConfig["environment"].(map[string]any); ok {

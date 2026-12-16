@@ -416,7 +416,7 @@ func (c *Compiler) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool {
 // Bundled setup starts with the main Node pin before merged overrides are
 // applied. Keep this installation-only input out of detector network grants.
 func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
-	if version := data.Slices.Runtimes.Main["node"].Version; version != "" {
+	if version := data.Runtimes.Main["node"].Version; version != "" {
 		previous := detector.Slices.Runtimes.Merged
 		detector.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: version}}
 		defer func() { detector.Slices.Runtimes.Merged = previous }()
@@ -475,8 +475,8 @@ func (c *Compiler) externalDetectorSetupData(data *WorkflowData, engineID string
 func (c *Compiler) resolveDetectorVersion(data *WorkflowData, config *EngineConfig) {
 	engineID := config.ID
 	if !isThreatDetectionCapableEngineID(engineID) && config.Version == "" {
-		if data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) && data.EngineConfig.Version != "" {
-			config.Version = data.EngineConfig.Version
+		if data.Engine != nil && sameThreatDetectionEngine(data, engineID) && data.Engine.Version != "" {
+			config.Version = data.Engine.Version
 		} else if def := c.engineCatalog.Get(engineID); def != nil {
 			config.Version = def.Version
 		}
@@ -493,7 +493,7 @@ func (c *Compiler) buildImportedDetectorInstallation(data *WorkflowData, detecti
 	entries := map[string]runtimes.Entry{"node": {}} // the harness always needs Node
 	maps.Copy(entries, prereqs.Runtimes)
 	pins := c.pinServices()
-	requirements := detectRuntimeRequirements(&WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: entries}}}, c.version)
+	requirements := detectRuntimeRequirements(&WorkflowData{Runtimes: runtimes.Resolved{Merged: entries}}, c.version)
 	steps := generateRuntimeSetupStepsWithPins(requirements, data, pins)
 	for _, step := range getEngineInstallationStepsWithPins(engine, detectionData, pins) {
 		// Node was provisioned above, and AWF is installed separately.

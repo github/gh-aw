@@ -147,7 +147,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 						message += "\n\n" + missingPermissionsDefaultToolsetWarning
 					}
 
-					c.emitPermissionWarning(markdownPath, workflowData.FrontmatterHash, message)
+					c.emitPermissionWarning(markdownPath, workflowData.Document.FrontmatterHash, message)
 					c.IncrementWarningCount()
 				}
 			}
@@ -270,7 +270,7 @@ func shouldEmitCopilotRequestsEnableTip(workflowData *WorkflowData, workflowPerm
 	if workflowData == nil || workflowPermissions == nil {
 		return false
 	}
-	if workflowData.EngineConfig == nil || workflowData.EngineConfig.ID != "copilot" {
+	if workflowData.Engine == nil || workflowData.Engine.ID != "copilot" {
 		return false
 	}
 	if level, exists := workflowPermissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionNone {
@@ -306,7 +306,7 @@ func validateOIDCPermissions(workflowData *WorkflowData, workflowPermissions *Pe
 	requiresIDTokenWrite := false
 	errorPrefix := ""
 
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Auth != nil && workflowData.EngineConfig.Auth.Type == "github-oidc" && !usesConnectorInferenceOIDC(workflowData) {
+	if workflowData.Engine != nil && workflowData.Engine.Auth != nil && workflowData.Engine.Auth.Type == "github-oidc" && !usesConnectorInferenceOIDC(workflowData) {
 		requiresIDTokenWrite = true
 		errorPrefix = "engine.auth.type: github-oidc"
 	}
@@ -364,8 +364,8 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 }
 
 func validateCodexCopilotAwfVersion(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil ||
-		workflowData.EngineConfig.ID != string(constants.CodexEngine) ||
+	if workflowData == nil || workflowData.Engine == nil ||
+		workflowData.Engine.ID != string(constants.CodexEngine) ||
 		NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderGitHub {
 		return nil
 	}

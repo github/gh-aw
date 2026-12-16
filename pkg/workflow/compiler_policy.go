@@ -18,7 +18,7 @@ type featureBindings struct {
 // job assembly. Explicit choices already passed declaration validation.
 func (c *Compiler) bindAdaptiveRouting(data *WorkflowData) modelpolicy.AdaptiveSetting {
 	repo, err := c.loadRepoConfig()
-	adaptive := modelpolicy.Bind(data.Slices.ModelPolicy, err == nil && repo != nil && repo.AdaptiveRouting)
+	adaptive := modelpolicy.Bind(data.ModelPolicy, err == nil && repo != nil && repo.AdaptiveRouting)
 	if adaptive.Enabled && !adaptive.Explicit {
 		if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
 			adaptiveRoutingLog.Printf("Repository default model-routing.adaptive skipped for %s: %s", data.WorkflowID, reason)
@@ -31,18 +31,20 @@ func (c *Compiler) bindAdaptiveRouting(data *WorkflowData) modelpolicy.AdaptiveS
 // Project the bound features onto a render copy so a later compilation can
 // use a different host.
 func (c *Compiler) bindRenderFeatures(data *WorkflowData, path string) (*WorkflowData, error) {
-	gates, _, err := c.bindRunGating(data.Slices.RunGating, path)
+	gates, _, err := c.bindRunGating(data.Triggers.RunGating, path)
 	if err != nil {
 		return nil, err
 	}
 	features := &c.compileState.features
 	features.gates = gates
-	features.telemetry = observability.Bind(data.Slices.Observability, c.compileState.policy.DryRun)
+	features.telemetry = observability.Bind(data.Observability, c.compileState.policy.DryRun)
 	render := *data
-	render.Slices.RunGating.Admission = features.gates.Admission
-	render.Slices.ModelPolicy.AdaptiveSetting = features.adaptive
+	render.Triggers.RunGating.Admission = features.gates.Admission
+	render.ModelPolicy.AdaptiveSetting = features.adaptive
 	if features.queue.Issues != nil {
-		render.Slices.WorkQueue.Config.Issues = features.queue.Issues
+		tools := *data.effectiveTools()
+		tools.WorkQueue.Config.Issues = features.queue.Issues
+		render.Tools = &tools
 	}
 	return &render, nil
 }
@@ -107,7 +109,7 @@ func (c *Compiler) bindCompilePolicy(data *WorkflowData) compilePolicy {
 	}
 	authoredStrict := true
 	if data != nil {
-		authoredStrict = data.Slices.WorkflowPolicy.Strict()
+		authoredStrict = data.WorkflowPolicy.Strict()
 	}
 	return compilePolicy{
 		Strict:      c.bindStrictMode(authoredStrict),
@@ -155,7 +157,7 @@ func effectiveSamplesFlag(data *WorkflowData, useSamples ...bool) bool {
 	if len(useSamples) > 0 && useSamples[0] {
 		return true
 	}
-	return data != nil && data.Slices.WorkflowPolicy.SamplesEnabled()
+	return data != nil && data.WorkflowPolicy.SamplesEnabled()
 }
 
 // applyCompileTimeSamplesPolicy returns a shallow copy of data with threat

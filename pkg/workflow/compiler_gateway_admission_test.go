@@ -77,8 +77,8 @@ jobs:
 	assert.Equal(t, "${{ secrets.GH_AW_GATEWAY_OIDC_AUDIENCE || vars.GH_AW_GATEWAY_OIDC_AUDIENCE }}", verify.Env["GH_AW_GATEWAY_OIDC_AUDIENCE"])
 	assert.Equal(t, "${{ github.workflow_sha }}", verify.Env["GH_AW_GATEWAY_WORKFLOW_SHA"])
 	assert.Equal(t, "${{ github.workflow_ref }}", verify.Env["GH_AW_GATEWAY_WORKFLOW_REF"])
-	require.Regexp(t, "^[a-f0-9]{64}$", data.FrontmatterHash)
-	assert.Equal(t, data.FrontmatterHash, verify.Env["GH_AW_GATEWAY_WORKFLOW_HASH"])
+	require.Regexp(t, "^[a-f0-9]{64}$", data.Document.FrontmatterHash)
+	assert.Equal(t, data.Document.FrontmatterHash, verify.Env["GH_AW_GATEWAY_WORKFLOW_HASH"])
 	assert.Equal(t, ".github/workflows/version-check.lock.yml", verify.Env["GH_AW_GATEWAY_WORKFLOW_PATH"])
 	assert.Equal(t, "${{ github.run_id }}", verify.Env["GH_AW_GATEWAY_RUN_ID"])
 	assert.Equal(t, "${{ github.run_attempt }}", verify.Env["GH_AW_GATEWAY_RUN_ATTEMPT"])
@@ -132,15 +132,14 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 			compiler.actionMode = mode
 			compiler.jobManager = NewJobManager()
 			data := &WorkflowData{
-				Name: "configured", WorkflowID: "configured",
-				FrontmatterHash: strings.Repeat("a", 64),
-				Connectors:      ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State:     observability.StateConfigured,
-						Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
-						GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
-					},
+				DisplayName: "configured",
+				WorkflowID:  "configured",
+				Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64)},
+				Connectors:  ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
+					GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
 				},
 			}
 

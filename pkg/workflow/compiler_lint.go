@@ -156,14 +156,14 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 	if _, disabled := data.effectiveTools().explicitlyDisabledTools["github"]; disabled {
 		resolvedTools["github"] = false
 	}
-	if caches := data.Slices.Memory.Cache.DeclaredCacheEntries(); caches != nil {
+	if caches := data.effectiveTools().Memory.Cache.DeclaredCacheEntries(); caches != nil {
 		entries := make([]any, 0, len(caches))
 		for _, cache := range caches {
 			entries = append(entries, map[string]any{"id": cache.ID})
 		}
 		resolvedTools["cache-memory"] = entries
 	}
-	if data.Slices.Memory.Repo != nil && !data.Tools.isDisabled("repo-memory") {
+	if data.effectiveTools().Memory.Repo != nil && !data.Tools.isDisabled("repo-memory") {
 		resolvedTools["repo-memory"] = true
 	}
 	generatedActionRefs := c.compilerGeneratedActionRefs(data)
@@ -174,15 +174,15 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		generatedActionRefs = nil
 	}
 	resolvedScripts := make(map[string]string)
-	for name, tool := range data.Slices.MCPScripts.Tools {
+	for name, tool := range data.MCPScripts.Tools {
 		if tool != nil && tool.Run != "" {
 			resolvedScripts[name] = tool.Run
 		}
 	}
-	resolvedAgentSandbox := isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network)
+	resolvedAgentSandbox := isSandboxEnabled(&data.Sandbox, &data.Network)
 	input := workflowlint.Input{
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
-		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Slices.TriggerAccess.Roles, ResolvedMCPScripts: resolvedScripts,
+		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Triggers.TriggerAccess.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: &resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
 		CompiledWorkflow: true,
@@ -221,7 +221,7 @@ func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]st
 			}
 		}
 	}
-	for _, step := range data.Slices.ActivationHooks.Steps {
+	for _, step := range data.Triggers.ActivationHooks.Steps {
 		removeAuthoredActionRef(generated, step)
 	}
 	for _, step := range secretMaskingSteps(data) {
@@ -269,11 +269,11 @@ func removeAuthoredActionRef(generated map[string]struct{}, value map[string]any
 }
 
 func (c *Compiler) lintPolicyDocument(data *WorkflowData) *aw.Document {
-	if data.SourceDocument == nil {
+	if data.Document.Source == nil {
 		return nil
 	}
-	document := *data.SourceDocument
-	document.Frontmatter = data.SourceDocument.FrontmatterResult().Frontmatter
+	document := *data.Document.Source
+	document.Frontmatter = data.Document.Source.FrontmatterResult().Frontmatter
 	document.Frontmatter["strict"] = c.workflowStrict(data)
 	return &document
 }
