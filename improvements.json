@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-15",
+  "last_updated": "2026-12-16",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/introduction/ai-transparency.mdx",
+      "created": "2026-12-16",
+      "status": "pending",
+      "issue": "Filed in 2026-12-16 issue (so_gmRWrauJRM6P). Line 24 Safe output glossary entry has double spaces, a trailing space and an unclear comment example. Docs-only change"
+    },
+    {
+      "file": ".github/workflows/smoke-kiro.md",
+      "created": "2026-12-16",
+      "status": "pending",
+      "issue": "Filed in 2026-12-16 issue. Lines 65-67: run-started casual with ellipses, run-success vague, run-failure says {status} then 'unexpected error'. Recompile after editing (derived lock)"
+    },
     {
       "file": "pkg/workflow/lsp_validation.go",
       "created": "2026-12-15",
