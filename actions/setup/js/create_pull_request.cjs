@@ -1934,7 +1934,6 @@ async function main(config = {}) {
           validationConfig: config,
           onRecoveredCommit: () => {
             recoveredSignedCommit = true;
-            newCommitCount = 1;
           },
         });
         if (signedCommits && !pushedSha) {
@@ -1976,6 +1975,12 @@ async function main(config = {}) {
       // to branches with exactly one new commit (security: prevents use of CI trigger
       // token on multi-commit branches where workflow files may have been modified).
       let newCommitCount = 0;
+      const countNewCommits = async () => {
+        const { exitCode, stdout } = await exec.getExecOutput("git", ["rev-list", "--count", `origin/${baseBranch}..HEAD`]);
+        const count = stdout.trim();
+        if (exitCode !== 0 || !/^\d+$/.test(count)) throw new Error("Could not count new commits");
+        return Number(count);
+      };
       let pushedCommitSha;
       if (hasBundleFile) {
         trace("bund");
@@ -2013,8 +2018,7 @@ async function main(config = {}) {
 
             // Count new commits on PR branch relative to base
             try {
-              const { stdout: countStr } = await exec.getExecOutput("git", ["rev-list", "--count", `origin/${baseBranch}..HEAD`]);
-              newCommitCount = parseInt(countStr.trim(), 10);
+              newCommitCount = await countNewCommits();
               core.info(`${newCommitCount} new commit(s) on branch relative to origin/${baseBranch}`);
             } catch {
               core.info("Could not count new commits - extra empty commit will be skipped");
@@ -2039,8 +2043,7 @@ async function main(config = {}) {
                 core.info("Changes pushed to branch after bundle rewrite retry");
 
                 try {
-                  const { stdout: countStr } = await exec.getExecOutput("git", ["rev-list", "--count", `origin/${baseBranch}..HEAD`]);
-                  newCommitCount = parseInt(countStr.trim(), 10);
+                  newCommitCount = await countNewCommits();
                   core.info(`${newCommitCount} new commit(s) on branch relative to origin/${baseBranch}`);
                 } catch {
                   core.info("Could not count new commits - extra empty commit will be skipped");
@@ -2381,8 +2384,7 @@ async function main(config = {}) {
               // Count new commits on PR branch relative to base, used to restrict
               // the extra empty CI-trigger commit to exactly 1 new commit.
               try {
-                const { stdout: countStr } = await exec.getExecOutput("git", ["rev-list", "--count", `origin/${baseBranch}..HEAD`]);
-                newCommitCount = parseInt(countStr.trim(), 10);
+                newCommitCount = await countNewCommits();
                 core.info(`${newCommitCount} new commit(s) on branch relative to origin/${baseBranch}`);
               } catch {
                 // Non-fatal - newCommitCount stays 0, extra empty commit will be skipped
@@ -2533,8 +2535,7 @@ async function main(config = {}) {
 
               // Count new commits (will be 1 from the Initialize commit)
               try {
-                const { stdout: countStr } = await exec.getExecOutput("git", ["rev-list", "--count", `origin/${baseBranch}..HEAD`]);
-                newCommitCount = parseInt(countStr.trim(), 10);
+                newCommitCount = await countNewCommits();
                 core.info(`${newCommitCount} new commit(s) on branch relative to origin/${baseBranch}`);
               } catch {
                 // Non-fatal - newCommitCount stays 0, extra empty commit will be skipped
@@ -3005,7 +3006,6 @@ async function main(config = {}) {
         // Restricting to exactly 1 new commit prevents the CI trigger token being used on
         // multi-commit branches where workflow files may have been iteratively modified.
         transport.assertUnchanged();
-        if (recoveredSignedCommit) newCommitCount = 1;
         const ciTriggerResult = await pushExtraEmptyCommit({
           assertTransportUnchanged: transport.assertUnchanged,
           branchName,

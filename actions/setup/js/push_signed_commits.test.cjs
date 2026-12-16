@@ -431,6 +431,7 @@ describe("push_signed_commits integration tests", () => {
 
     it.each([
       ["lost acknowledgment", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
+      ["two commits", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["Claim receipt", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["resolved temporary ID", Object.assign(new Error("<!DOCTYPE html>Bad gateway"), { status: 502 })],
       ["delayed visibility", Object.assign(new Error("request timed out"), { status: 408 })],
@@ -455,6 +456,12 @@ describe("push_signed_commits integration tests", () => {
       fs.writeFileSync(path.join(workDir, changedPath), scenario === "resolved temporary ID" ? "Fixes #aw_issue1\n" : "signed content\n");
       git(["add", "."]);
       git(["commit", "-m", "New change", "-m", "Commit body\n\nSigned-off-by: Reviewer <reviewer@example.com>\nCo-authored-by: Coauthor <coauthor@example.com>"]);
+      const firstLocalHead = git(["rev-parse", "HEAD"]);
+      if (scenario === "two commits") {
+        fs.writeFileSync(path.join(workDir, changedPath), "second signed content\n");
+        git(["add", "."]);
+        git(["commit", "-m", "New change", "-m", "Commit body\n\nSigned-off-by: Reviewer <reviewer@example.com>\nCo-authored-by: Coauthor <coauthor@example.com>"]);
+      }
       const localHead = git(["rev-parse", "HEAD"]);
       global.exec = makeRealExec(workDir);
       const gitExec = vi.spyOn(global.exec, "exec");
@@ -473,13 +480,14 @@ describe("push_signed_commits integration tests", () => {
         return { data: { ref, object: { type: "commit", sha } } };
       });
       githubClient.graphql.mockImplementation(async (_query, { input }) => {
-        expect(input.expectedHeadOid).toBe(parent);
+        expect(input.expectedHeadOid).toBe(remoteHead);
         expect(input.message.body).toMatch(/^GH-AW-Publication-ID [0-9a-f-]+\n\n/);
         expect(input.message.body).toMatch(/Signed-off-by: Reviewer <reviewer@example\.com>\nCo-authored-by: Coauthor <coauthor@example\.com>$/);
         if (scenario !== "unchanged head") {
           const competing = scenario === "competing commit" || scenario === "competing after unchanged head";
           const message = competing ? "New change\n\nCommit body" : `${input.message.headline}\n\n${input.message.body}`;
-          let tree = git(["rev-parse", `${scenario === "different files" ? parent : localHead}^{tree}`]);
+          const firstOfTwo = scenario === "two commits" && remoteHead === parent;
+          let tree = git(["rev-parse", `${scenario === "different files" ? parent : firstOfTwo ? firstLocalHead : localHead}^{tree}`]);
           if (scenario === "resolved temporary ID") {
             const contents = Buffer.from(input.fileChanges.additions[0].contents, "base64");
             expect(contents.toString()).toBe("Fixes #42\n");
@@ -487,9 +495,10 @@ describe("push_signed_commits integration tests", () => {
             git(["add", changedPath]);
             tree = git(["write-tree"]);
           }
-          remoteHead = git(["commit-tree", tree, "-p", scenario === "wrong parent" ? localHead : parent, "-m", message]);
+          remoteHead = git(["commit-tree", tree, "-p", scenario === "wrong parent" ? localHead : remoteHead, "-m", message]);
           // The mock server updates the actual remote before losing the response.
           git(["push", "origin", `${remoteHead}:${ref}`]);
+          if (firstOfTwo) return { createCommitOnBranch: { commit: { oid: remoteHead } } };
         }
         throw acknowledgmentError;
       });
@@ -536,7 +545,7 @@ describe("push_signed_commits integration tests", () => {
           onRecoveredCommit: recovered,
         });
       const publication = claim ? withClaimExecution({ ...claim, effects }, () => withClaimOutputType("create_pull_request", publish)) : publish();
-      if (["lost acknowledgment", "Claim receipt", "resolved temporary ID", "delayed visibility", "timeout status", "connection reset code"].includes(scenario)) {
+      if (["lost acknowledgment", "two commits", "Claim receipt", "resolved temporary ID", "delayed visibility", "timeout status", "connection reset code"].includes(scenario)) {
         const published = await publication;
         expect(published).toBe(remoteHead);
         expect(published).not.toBe(localHead);
@@ -555,7 +564,8 @@ describe("push_signed_commits integration tests", () => {
           expect.objectContaining({ branch_name: branch, expected_head_oid: parent, commit: remoteHead, operation: "createCommitOnBranch", outcome: "succeeded", output_type: "create_pull_request" }),
         ]);
       }
-      expect(githubClient.graphql).toHaveBeenCalledOnce();
+      expect(githubClient.graphql).toHaveBeenCalledTimes(scenario === "two commits" ? 2 : 1);
+      if (scenario === "two commits") expect(git(["rev-parse", ref], bareDir)).toBe(remoteHead);
       expect(githubClient.rest.git.createRef).toHaveBeenCalledOnce();
       expect(gitExec.mock.calls.some(([program, args]) => program === "git" && args[0] === "push")).toBe(false);
       expect(git(["rev-parse", ref], bareDir)).toBe(remoteHead);
