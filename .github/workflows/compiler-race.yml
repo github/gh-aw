@@ -1,0 +1,42 @@
+name: Compiler race check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compiler-race:
+    name: Compiler race detector
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 2
+
+    # Keep the status on every PR. The merge commit's first parent is the base.
+    - name: Check compiler inputs
+      id: changes
+      if: github.event_name == 'pull_request'
+      run: |
+        changes=$(git diff --name-only --no-renames HEAD^1 HEAD -- \
+          pkg/workflow/ pkg/cli/ pkg/parser/ pkg/actionpins/ cmd/gh-aw/ \
+          Makefile go.mod go.sum .github/workflows/compiler-race.yml)
+        if [[ -z "$changes" ]]; then
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      if: steps.changes.outputs.skip != 'true'
+      with:
+        go-version-file: go.mod
+
+    - name: Run compiler race tests
+      if: steps.changes.outputs.skip != 'true'
+      run: make test-race-compiler

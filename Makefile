@@ -129,6 +129,11 @@ test-race:
 	go test -race -count=1 -short -parallel=4 -timeout=30m \
 		-run="$${RACE_TEST_RUN:-}" -skip="$${RACE_TEST_SKIP:-}" $(RACE_TEST_PACKAGES)
 
+.PHONY: test-race-compiler
+test-race-compiler:
+	$(MAKE) test-race RACE_TEST_PACKAGES='./pkg/cli ./pkg/workflow ./pkg/parser' \
+		RACE_TEST_RUN='^Test(CompileParallel|CompileDirectoryWorkers|CompilerWorker|ActionCache(Concurrent|Frozen)|ActionResolverConcurrent|CommitReachabilityCoalesces|EngineReleaseCooldown(Cache|IndependentCancellation)|RepositoryOwnerIsIndividualUser_Concurrent|ImportCache(AtomicPublication|Concurrent))'
+
 # Test impacted Go unit tests first for faster feedback (target budget: ~30s)
 .PHONY: test-unit
 test-unit:

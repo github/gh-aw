@@ -759,6 +759,12 @@ split-suite runner-minutes or a guaranteed fast-suite wall-clock budget.
 Local `test-unit-fast` and `test-unit-slow` retain the full suite's `-short`
 behavior; CI retains its existing non-short behavior.
 
+Run `make test-race-compiler` to check parallel compilation, worker isolation,
+serial/parallel parity, shared caches, and concurrent imports with Go's race
+detector. The **Compiler race detector** check runs this command on PRs that
+change compiler inputs or the gate itself, on pushes to `main`, and on manual
+dispatch. Unrelated PRs pass the check without setting up Go.
+
 Scheduled CI runs `make test-race` in four jobs: the four non-workflow
 packages run together, and `pkg/workflow` is split by top-level test name so
 each shard has its own 30-minute Go timeout. Local `make test-race` still runs
