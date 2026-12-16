@@ -45,7 +45,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 ### Current Implementation Synchronization
 
-The following implementation snapshot complements the detailed mapping in Section 7. Each row was verified against the current source and test paths on 2026-11-11.
+The following implementation snapshot complements the detailed mapping in Section 7. Each row was verified against the current source and test paths on 2026-12-16.
 
 | Requirement area | Implementation | Test reference | Verified |
 |---|---|---|---|
@@ -59,7 +59,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 | Actions/AW AST lint subsets | `pkg/workflow/lint/` | `pkg/workflow/lint/rule_contract_test.go`, `pkg/workflow/lint/repository_workflows_test.go` | 2026-11-04 |
 | Proxy diagnostic privacy | `actions/setup/js/redact_cli_proxy_diagnostics.cjs`, `actions/setup/js/start_mcp_gateway.cjs` | `actions/setup/js/redact_cli_proxy_diagnostics.test.cjs`, `actions/setup/js/start_mcp_gateway.test.cjs` | 2026-11-04 |
 | Secret-safe agent step-summary publication | `pkg/workflow/compiler_yaml_ai_execution.go`, `actions/setup/js/redact_secrets.cjs`, `actions/setup/js/append_agent_step_summary.cjs`, `actions/setup/sh/append_agent_step_summary.sh` | `pkg/workflow/redaction_upload_gating_test.go`, `actions/setup/js/redact_secrets.test.cjs`, `actions/setup/js/append_agent_step_summary.test.cjs` | 2026-11-11 |
-| Shared runtime secret publication boundary | `actions/setup/js/redact_secrets.cjs`, `diagnostic_sanitization.cjs`, `session_artifact.cjs`, `pi_provider_error.cjs` | `redact_secrets.test.cjs`, `diagnostic_sanitization.test.cjs`, `unified_session_payload.test.cjs`, `pi_provider_error.test.cjs` (all under `actions/setup/js/`) | 2026-12-01 |
+| Shared runtime secret publication boundary | `actions/setup/js/redact_secrets.cjs`, `actions/setup/js/diagnostic_sanitization.cjs`, `actions/setup/js/session_artifact.cjs`, `actions/setup/js/pi_provider_error.cjs`, `actions/setup/js/pi_session_redaction.cjs` | `actions/setup/js/redact_secrets.test.cjs`, `actions/setup/js/diagnostic_sanitization.test.cjs`, `actions/setup/js/unified_session_payload.test.cjs`, `actions/setup/js/pi_provider_error.test.cjs`, `actions/setup/js/pi_session_redaction.test.cjs` | 2026-12-16 |
 | Local-only runtime imports | `pkg/workflow/runtime_import_validation.go`, `actions/setup/js/runtime_import.cjs` | `pkg/workflow/runtime_import_target_policy_test.go`, `actions/setup/js/runtime_import_target_policy.test.cjs` | 2026-11-04 |
 | Fork admission and checkout expansion | `pkg/workflow/filters.go`, `pkg/workflow/checkout_manager.go` | `pkg/workflow/filters_forks_test.go`, `pkg/workflow/checkout_multi_test.go` | 2026-11-04 |
 | CTR-032 publisher provenance | `pkg/workflow/compiler_safe_outputs_steps.go`, `actions/setup/js/execution_provenance.cjs` | `pkg/workflow/safe_outputs_job_identity_test.go`, `actions/setup/js/execution_provenance.test.cjs` | 2026-11-04 |
@@ -580,9 +580,13 @@ JWT introspection. Failed summary redaction MUST withhold the content.
 The Safe Outputs [runtime secret boundary](../docs/src/content/docs/specs/safe-outputs-specification.md#runtime-secret-publication-boundary)
 defines the publication contract and its limits. Evidence includes
 `redact_secrets.test.cjs`, `diagnostic_sanitization.test.cjs`,
-`pi_provider_error.test.cjs`, and `unified_session_payload.test.cjs`.
-This runtime control introduces no new `CTR-*` rejection, permission, or
-proof that all secret encodings and arbitrary output channels are covered.
+`pi_provider_error.test.cjs`, `unified_session_payload.test.cjs`, and
+`pi_session_redaction.test.cjs` under `actions/setup/js/`. The Pi session
+adapter may preserve the exact `{{SESSION_DATA}}` template marker while
+applying the shared matcher to ordinary surrounding content; this is
+representation handling, not duplicated provider-token matching. This runtime
+control introduces no new `CTR-*` rejection, permission, or proof that all
+secret encodings and arbitrary output channels are covered.
 
 ### 5.2.5 Local Workflow Include Installation
 

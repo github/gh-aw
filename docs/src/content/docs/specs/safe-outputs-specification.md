@@ -2351,8 +2351,8 @@ and unrelated network or log channels remain outside this boundary. Existing
 artifact upload gates, content sanitization, and authorization remain independent.
 Regression evidence is in `redact_secrets.test.cjs`,
 `diagnostic_sanitization.test.cjs`, `pi_provider_error.test.cjs`,
-`durable_files.test.cjs`, and `unified_session_payload.test.cjs` under
-`actions/setup/js/`.
+`durable_files.test.cjs`, `unified_session_payload.test.cjs`, and
+`pi_session_redaction.test.cjs` under `actions/setup/js/`.
 
 #### Email autolink neutralization
 
