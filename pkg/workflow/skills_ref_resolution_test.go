@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -128,7 +129,7 @@ func TestResolveFrontmatterSkillRefs_WarnsAndKeepsUnpinnedRefOnResolutionFailure
 	resolver := NewActionResolver(cache)
 	// Mark this resolution as already failed so ResolveSHA short-circuits without
 	// attempting a network call.
-	resolver.failedResolutions[formatActionCacheKey("githubnext/does-not-exist", "no-such-ref")] = struct{}{}
+	resolver.markFailed(formatActionCacheKey("githubnext/does-not-exist", "no-such-ref"), errors.New("missing skill ref"))
 
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.actionCache = cache
@@ -141,5 +142,6 @@ func TestResolveFrontmatterSkillRefs_WarnsAndKeepsUnpinnedRefOnResolutionFailure
 
 	assert.Equal(t, "githubnext/does-not-exist@no-such-ref", data.Skills.References[0].Skill)
 	assert.Contains(t, output, "failed to resolve ref")
+	assert.Contains(t, output, "missing skill ref")
 	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }
