@@ -297,12 +297,12 @@ func workQueueAssignmentOpenCondition() ConditionNode {
 
 func isWorkQueueEnabled(input engineInput) bool {
 	data := engineSettings(input)
-	return data != nil && data.Slices.WorkQueue.Enabled()
+	return data != nil && data.WorkQueue().Enabled()
 }
 
 func isWorkQueueWorker(input engineInput) bool {
 	data := engineSettings(input)
-	return data != nil && data.Slices.WorkQueue.IsWorker()
+	return data != nil && data.WorkQueue().IsWorker()
 }
 
 func workQueueRuntimeRole(data *WorkflowData) string {

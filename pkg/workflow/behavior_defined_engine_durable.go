@@ -57,17 +57,14 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 		if err := validateNpmPackageName(dependency.PackageName); err != nil {
 			return nil, fmt.Errorf("engine %q durable dependency: %w", e.GetID(), err)
 		}
-		depData := *run
-		depConfig := *run.EngineConfig
-		depConfig.Version = dependency.Version
-		depData.EngineConfig = &depConfig
+		depData := run.WithVersion(dependency.Version)
 		depDefinition := deepCopyEngineDefinition(definition)
 		depDefinition.Behaviors.Installation = &dependency
 		depEngine, err := NewBehaviorDefinedEngine(&depDefinition)
 		if err != nil {
 			return nil, err
 		}
-		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.getInstallationSteps(&depData, pins)...)
+		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.getInstallationSteps(depData, pins)...)
 	}
 	return plan, nil
 }

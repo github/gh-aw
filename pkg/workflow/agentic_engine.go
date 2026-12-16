@@ -840,7 +840,7 @@ func resolveStepTimeoutValue(input engineInput) string {
 	if workflowData == nil {
 		return defaultValue
 	}
-	if raw := strings.TrimSpace(workflowData.TimeoutMinutes); raw != "" {
+	if raw := strings.TrimSpace(workflowData.TimeoutMinutes()); raw != "" {
 		if after, ok := strings.CutPrefix(raw, "timeout-minutes:"); ok {
 			raw = strings.TrimSpace(after)
 		}

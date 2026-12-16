@@ -3,6 +3,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"maps"
 	"path"
 	"slices"
@@ -176,8 +177,8 @@ func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
 func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
 	run := newDetectorSetup(data, engineID, pins)
-	configureBundledDetector(data, run)
-	return run
+	configureBundledDetector(data, &run)
+	return agentrun.NewDetection(data, run)
 }
 
 func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
@@ -190,11 +191,20 @@ func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
 	return config
 }
 
-func configureBundledDetector(data *WorkflowData, d *EngineRun) {
-	engineID := ResolveEngineID(d)
+func (c *Compiler) detectorAuthRun(data *WorkflowData, id string) *EngineRun {
+	run := bundledDetectorSetupWithPins(data, id, c.detectorSetupPins())
+	model := data.SafeOutputs.ThreatDetection.Model
+	if model == "" {
+		model = inheritedDetectionModel(data, id)
+	}
+	return run.WithModel(model)
+}
+
+func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
+	engineID := d.EngineConfig.ID
 	// Preserve explicit policy only for bundled detection, alongside the shared
 	// builder's OTLP exclusions, without aliasing the source workflow's slice.
-	d.Slices.ExcludedEnv = d.Slices.ExcludedEnv.Prepend(data.ExcludedEnv.Names...)
+	d.ExcludedEnv = d.ExcludedEnv.Prepend(data.ExcludedEnv.Names...)
 	if d.EngineConfig.Auth == nil && data.Engine != nil &&
 		sameThreatDetectionEngine(data, engineID) && data.Engine.Auth != nil {
 		auth := *data.Engine.Auth
@@ -217,7 +227,7 @@ func configureBundledDetector(data *WorkflowData, d *EngineRun) {
 		// AWF can replace HOME in the sandbox; do not rely on it for pip --user.
 		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
 	}
-	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(d) {
+	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(agentrun.NewDetection(data, *d)) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
 	}
 	explicitAPITarget := false

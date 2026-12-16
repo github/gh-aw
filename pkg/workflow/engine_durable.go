@@ -59,9 +59,9 @@ func applyEngineDurableField(config *EngineConfig, options map[string]any) {
 
 func durableWorkflowID(input engineInput) string {
 	data := engineSettings(input)
-	id := data.WorkflowID
+	id := data.WorkflowID()
 	if id == "" {
-		id = data.Name
+		id = data.Name()
 	}
 	return strings.ReplaceAll(stringutil.SanitizeForFilename(id), ".", "-")
 }
@@ -125,7 +125,7 @@ func validateDurableFiles(files []string) error {
 
 func durableExecutionEnv(input engineInput) (map[string]string, error) {
 	data := engineSettings(input)
-	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
+	if data.EngineConfig() == nil || data.EngineConfig().Durable == nil {
 		return nil, errors.New("engine.durable is required for durable execution")
 	}
 
@@ -139,7 +139,7 @@ func durableExecutionEnv(input engineInput) (map[string]string, error) {
 }
 
 func applyDurableExecutionEnv(env map[string]string, data *EngineRun) {
-	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
+	if data.EngineConfig() == nil || data.EngineConfig().Durable == nil {
 		return
 	}
 	durableEnv, err := durableExecutionEnv(data)

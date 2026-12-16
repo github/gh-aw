@@ -36,9 +36,9 @@ func isTokenBrokerEnabled(data *EngineRun) bool {
 	if data == nil {
 		return false
 	}
-	return data.Slices.TokenBroker.WithExternalUsage(
+	return data.TokenBroker().WithExternalUsage(
 		usesTokenBrokerGitHubTool(data),
-		data.brokerSafeOutputs,
+		data.BrokerSafeOutputs(),
 	).Enabled()
 }
 
@@ -70,7 +70,7 @@ func usesTokenBrokerInference(input engineInput) bool {
 
 func tokenBrokerRequestEnabled(input engineInput) bool {
 	data := engineSettings(input)
-	return data != nil && data.Slices.TokenBroker.CopilotRequest
+	return data != nil && data.TokenBroker().CopilotRequest
 }
 
 func usesTokenBrokerTasks(data *WorkflowData) bool {
@@ -85,7 +85,7 @@ func usesTokenBrokerTasks(data *WorkflowData) bool {
 
 func usesTokenBrokerGitHubTool(input engineInput) bool {
 	data := engineSettings(input)
-	return data != nil && data.effectiveTools().GitHub != nil && data.effectiveTools().GitHub.TokenBroker
+	return data != nil && data.EffectiveTools().GitHub != nil && data.EffectiveTools().GitHub.TokenBroker
 }
 
 func usesTokenBrokerSafeOutputs(data *WorkflowData) bool {
@@ -213,7 +213,7 @@ func renderTokenBrokerRequestStep(scriptPin, condition string) []string {
 
 func (c *Compiler) buildTokenBrokerInvalidationStep(input engineInput) []string {
 	data := engineSettings(input)
-	if data == nil || (!usesTokenBrokerInference(data) && !data.brokerTasks) {
+	if data == nil || (!usesTokenBrokerInference(data) && !data.BrokerTasks()) {
 		return nil
 	}
 	return c.buildBrokerInvalidationStep(data)
@@ -221,7 +221,7 @@ func (c *Compiler) buildTokenBrokerInvalidationStep(input engineInput) []string 
 
 func (c *Compiler) buildBrokerInvalidationStep(input engineInput) []string {
 	data := engineSettings(input)
-	return renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), usesTokenBrokerGitHubTool(data) || data.brokerSafeOutputs)
+	return renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), usesTokenBrokerGitHubTool(data) || data.BrokerSafeOutputs())
 }
 
 func renderBrokerInvalidationStep(scriptPin string, includesGitHubApp bool) []string {

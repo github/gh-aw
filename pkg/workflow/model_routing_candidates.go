@@ -32,8 +32,8 @@ type modelRoutingCandidateGroup struct {
 }
 
 func modelRoutingAliasMap(data *EngineRun) map[string][]string {
-	if data != nil && len(data.Slices.ModelPolicy.Aliases) > 0 {
-		return data.Slices.ModelPolicy.Aliases
+	if data != nil && len(data.ModelPolicy().Aliases) > 0 {
+		return data.ModelPolicy().Aliases
 	}
 	return getBuiltinOnlyAliasMap()
 }
@@ -43,7 +43,7 @@ func workflowProviderModelIDs(data *EngineRun, provider string) map[string]any {
 	if data == nil {
 		return nil
 	}
-	providers, ok := data.Slices.ModelPolicy.Costs["providers"].(map[string]any)
+	providers, ok := data.ModelPolicy().Costs["providers"].(map[string]any)
 	if !ok {
 		return nil
 	}
@@ -73,7 +73,7 @@ func resolveModelRoutingCandidateGroups(input engineInput, engineName string) ([
 	if !isModelRoutingEnabled(data) {
 		return nil, nil
 	}
-	routing := data.EngineConfig.ModelRouting
+	routing := data.EngineConfig().ModelRouting
 	if routing.AllowedModels == nil {
 		return nil, nil
 	}

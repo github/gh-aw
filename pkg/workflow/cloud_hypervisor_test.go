@@ -397,36 +397,39 @@ func TestCloudHypervisorAWFCommandEmitsAwfHomeMkdirBeforeInvocation(t *testing.T
 }
 
 func TestCloudHypervisorAWFCommandOmitsAwfHomeExcludeWithoutHomeSetup(t *testing.T) {
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot"},
+		Network: NetworkPermissions{
+			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFFilesystemAllowWriteMinVersion)},
+		},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+			ID:      "awf",
+			Runtime: AgentRuntimeCloudHypervisor,
+			Config: &SandboxRuntimeConfig{
+				Filesystem: &SRTFilesystemConfig{
+					AllowWrite: []string{"/workspace", "/workspace/.awf-home", "/tmp/gh-aw/agent"},
+				},
+			},
+		}},
+	}
 	config := AWFCommandConfig{
 		EngineName: "copilot",
-		Run: NewMainEngineRun(&WorkflowData{
-			Engine: &EngineConfig{ID: "copilot"},
-			Network: NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFFilesystemAllowWriteMinVersion)},
-			},
-			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
-				ID:      "awf",
-				Runtime: AgentRuntimeCloudHypervisor,
-				Config: &SandboxRuntimeConfig{
-					Filesystem: &SRTFilesystemConfig{
-						AllowWrite: []string{"/workspace", "/workspace/.awf-home", "/tmp/gh-aw/agent"},
-					},
-				},
-			}},
-		}),
+		Run:        NewMainEngineRun(data),
 	}
 
 	command := BuildAWFCommand(config)
 	assert.NotContains(t, command, "mkdir -p \"${GITHUB_WORKSPACE}/.awf-home\"")
 	assert.NotContains(t, command, "GH_AW_GIT_EXCLUDE")
 
-	config.Run.Slices.Network.Firewall.Version = string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
-	config.Run.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
+	data.Network.Firewall.Version = string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
+	data.Sandbox.Agent.Runtime = AgentRuntimeDocker
+	config.Run = NewMainEngineRun(data)
 	command = BuildAWFCommand(config)
 	assert.NotContains(t, command, "GH_AW_GIT_EXCLUDE")
 
-	config.Run.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
-	config.Run.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite = []string{"/workspace", "/tmp/gh-aw/agent"}
+	data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+	data.Sandbox.Agent.Config.Filesystem.AllowWrite = []string{"/workspace", "/tmp/gh-aw/agent"}
+	config.Run = NewMainEngineRun(data)
 	command = BuildAWFCommand(config)
 	assert.NotContains(t, command, "GH_AW_GIT_EXCLUDE")
 }

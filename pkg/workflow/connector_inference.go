@@ -26,8 +26,8 @@ func connectorInferenceAllowedDomains(data *EngineRun) []string {
 		return nil
 	}
 	var domains []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
-		if config := data.Connectors.Resolved[alias]; config != nil && config.Inference != nil {
+	for _, alias := range sliceutil.SortedKeys(data.Connectors().Resolved) {
+		if config := data.Connectors().Resolved[alias]; config != nil && config.Inference != nil {
 			domains = append(domains, config.Inference.AllowedDomains...)
 		}
 	}
@@ -226,7 +226,7 @@ func connectorInferenceEnvKey(key string) bool {
 func usesConnectorInference(input engineInput) bool {
 	data := engineSettings(input)
 	if data != nil {
-		for _, connector := range data.Connectors.Resolved {
+		for _, connector := range data.Connectors().Resolved {
 			if connector.Inference != nil {
 				return true
 			}

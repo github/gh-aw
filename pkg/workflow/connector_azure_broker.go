@@ -30,8 +30,8 @@ func connectorAzureReaderSecrets(input engineInput) []string {
 		return nil
 	}
 	var secrets []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
-		config := data.Connectors.Resolved[alias]
+	for _, alias := range sliceutil.SortedKeys(data.Connectors().Resolved) {
+		config := data.Connectors().Resolved[alias]
 		if config.Agent == nil {
 			continue
 		}

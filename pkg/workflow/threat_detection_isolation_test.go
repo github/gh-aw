@@ -1404,8 +1404,10 @@ func TestStandaloneCLIProxyStep(t *testing.T) {
 
 func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
-	detectionData := newDetectionBase(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}}, "claude", actionPinServices{})
-	detectionData.Tools = NewTools(cliTools())
+	detectionData := testRun(runPhaseDetection, &WorkflowData{
+		Engine: &EngineConfig{ID: "claude"}, Tools: NewTools(cliTools()),
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+	})
 	evalsData := testRun(runPhaseEvals, &WorkflowData{
 		Engine:  &EngineConfig{ID: "claude"},
 		Tools:   NewTools(cliTools()),

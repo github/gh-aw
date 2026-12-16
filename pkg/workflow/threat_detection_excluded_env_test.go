@@ -55,7 +55,7 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			}
 			require.ElementsMatch(t, policies["agent"], policies["detection"])
 			require.Equal(t, before, backing, "building detection must not modify the source backing array")
-			detector.Slices.ExcludedEnv.Names[0] = "DETECTOR_ONLY"
+			detector.ExcludedEnv().Names[0] = "DETECTOR_ONLY"
 			require.Equal(t, before, backing, "the detector must own its exclusion slice")
 		})
 	}

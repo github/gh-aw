@@ -344,7 +344,7 @@ func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 		},
 	}
 	require.True(t, usesTokenBrokerTasks(data))
-	assert.NotEqual(t, tokenBrokerCopilotRequestOutput, compiler.buildEvalsDecisionData(data).apiKey)
+	assert.NotEqual(t, tokenBrokerCopilotRequestOutput, compiler.buildEvalsDecisionData(data).APIKey())
 	assert.NotNil(t, data.SafeOutputs)
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)
@@ -363,9 +363,9 @@ func TestTokenBrokerDetectionInheritance(t *testing.T) {
 			},
 			Engine: &EngineConfig{ID: "claude"},
 		}, "copilot", actionPinServices{})
-		assert.Equal(t, enabled, detection.Slices.TokenBroker.Enabled())
-		assert.Equal(t, enabled, detection.Slices.TokenBroker.CopilotRequest)
-		assert.Equal(t, enabled, detection.Slices.TokenBroker.CopilotTask)
+		assert.Equal(t, enabled, detection.TokenBroker().Enabled())
+		assert.Equal(t, enabled, detection.TokenBroker().CopilotRequest)
+		assert.Equal(t, enabled, detection.TokenBroker().CopilotTask)
 		assert.Equal(t, enabled, usesTokenBrokerInference(detection))
 	}
 }

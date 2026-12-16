@@ -56,7 +56,7 @@ const (
 // its mode from the main agent's model expression.
 func isModelRoutingDynamic(input engineInput) bool {
 	data := engineSettings(input)
-	return isModelRoutingEnabled(data) && data.EngineConfig.ModelRouting.Selector != ""
+	return isModelRoutingEnabled(data) && data.EngineConfig().ModelRouting.Selector != ""
 }
 
 // applyDynamicModelRouting lets an eligible main-agent model expression resolve

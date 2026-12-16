@@ -263,10 +263,10 @@ func TestThreatDetectionNetworkSetupDoesNotMutateMainSlice(t *testing.T) {
 	}
 
 	detectionData := newDetectionBase(mainData, "copilot", actionPinServices{})
-	require.NotNil(t, detectionData.Slices.Network.Firewall)
-	assert.Equal(t, "v0.26.0", detectionData.Slices.Network.Firewall.Version)
-	assert.Empty(t, detectionData.Slices.Network.Allowed, "threat detection must not inherit main allowed domains")
+	require.NotNil(t, detectionData.Network().Firewall)
+	assert.Equal(t, "v0.26.0", detectionData.Network().Firewall.Version)
+	assert.Empty(t, detectionData.Network().Allowed, "threat detection must not inherit main allowed domains")
 
-	detectionData.Slices.Network.Firewall.Args[0] = "--mutated"
+	detectionData.Network().Firewall.Args[0] = "--mutated"
 	assert.Equal(t, []string{"--debug"}, mainData.Network.Firewall.Args)
 }

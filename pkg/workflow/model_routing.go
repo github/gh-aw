@@ -38,7 +38,7 @@ func decodeModelRoutingJSONDocument(raw string, value any) error {
 
 func isModelRoutingEnabled(input engineInput) bool {
 	data := engineSettings(input)
-	return data != nil && data.EngineConfig != nil && data.EngineConfig.ModelRouting != nil
+	return data != nil && data.EngineConfig() != nil && data.EngineConfig().ModelRouting != nil
 }
 
 func applyModelRoutingEnv(env map[string]string, data *EngineRun) {
@@ -51,7 +51,7 @@ func applyModelRoutingEnv(env map[string]string, data *EngineRun) {
 	// Signal an explicit model-routing: false opt-out when the router sidecar is
 	// still started (e.g. for an explicit router/* sub-agent), so model: auto
 	// sub-agents stay on tier-only selection instead of routing through awf-router.
-	if data != nil && data.EngineConfig != nil && data.EngineConfig.ModelRoutingDisabled && hasAWFRouterSidecar(data) {
+	if data != nil && data.EngineConfig() != nil && data.EngineConfig().ModelRoutingDisabled && hasAWFRouterSidecar(data) {
 		env["GH_AW_MODEL_ROUTING_DISABLED"] = "1"
 	}
 }
@@ -442,7 +442,7 @@ func validateModelRoutingWithCache(input engineInput, engineName string, cache *
 	if !isModelRoutingEnabled(workflowData) {
 		return nil
 	}
-	routing := workflowData.EngineConfig.ModelRouting
+	routing := workflowData.EngineConfig().ModelRouting
 	engineName = strings.ToLower(engineName)
 	declarativeName := declarativeTaskRoutingEngines[engineName]
 	policy := builtinEnginePolicies[engineName].routing
@@ -450,7 +450,7 @@ func validateModelRoutingWithCache(input engineInput, engineName string, cache *
 		if declarativeName == "" {
 			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider, Crush, DeepSeek Harness, and OpenCode definitions", "Choose a supported engine, or remove model routing.")
 		}
-		def := workflowData.engineDefinition
+		def := workflowData.EngineDefinition()
 		if routing.Requested == "" || def == nil || def.Behaviors == nil || !def.Behaviors.Capabilities.TaskModelRouting || def.Behaviors.HarnessScript == "" {
 			return NewValidationError("model", routing.Requested, fmt.Sprintf("%s task-level routing requires an explicit router model and a routing-capable %s definition", declarativeName, declarativeName),
 				fmt.Sprintf("Import an updated shared/%s.md definition and use model: router, or choose a non-routed model such as copilot/auto.", engineName))
@@ -459,7 +459,7 @@ func validateModelRoutingWithCache(input engineInput, engineName string, cache *
 	if !isFirewallEnabled(workflowData) {
 		return NewValidationError("engine.model-routing", "", "task-level model routing requires the AWF firewall", "Enable the AWF firewall for this workflow.")
 	}
-	if workflowData.EngineConfig.ModelCatalogDisabled {
+	if workflowData.EngineConfig().ModelCatalogDisabled {
 		return NewValidationError("engine.model-routing", "", "task-level model routing requires the live model catalogue, which engine.model-catalog: false disables",
 			"Remove model-routing (or set it to false), or remove engine.model-catalog: false.")
 	}

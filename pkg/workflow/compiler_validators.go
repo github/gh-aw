@@ -812,11 +812,7 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := c.getThreatDetectionEngineID(workflowData)
-		detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorSetupPins())
-		detectionData.Model = inheritedDetectionModel(workflowData, engineID)
-		if workflowData.SafeOutputs.ThreatDetection.Model != "" {
-			detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model
-		}
+		detectionData := c.detectorAuthRun(workflowData, engineID)
 		if err := validateDatabricksOIDC(detectionData); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
@@ -838,10 +834,10 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 
 func validateDatabricksOIDC(input engineInput) error {
 	data := engineSettings(input)
-	if data == nil || data.EngineConfig == nil {
+	if data == nil || data.EngineConfig() == nil {
 		return nil
 	}
-	config := data.EngineConfig
+	config := data.EngineConfig()
 	auth := config.Auth
 	agent := getAgentConfig(data)
 	if !isDatabricksOIDC(data) && effectiveDatabricksAuthProvider(data) != "databricks" {
@@ -895,11 +891,11 @@ func validateDatabricksOIDC(input engineInput) error {
 }
 
 func effectiveDatabricksAuthProvider(data *EngineRun) string {
-	provider, ok := parseEnvYAMLSection(data.Env)["AWF_AUTH_PROVIDER"].(string)
+	provider, ok := parseEnvYAMLSection(data.Env())["AWF_AUTH_PROVIDER"].(string)
 	if !ok {
 		provider = ""
 	}
-	config := data.EngineConfig
+	config := data.EngineConfig()
 	if value, ok := config.Env["AWF_AUTH_PROVIDER"]; ok {
 		provider = value
 	} else if config.Auth != nil && config.Auth.Provider != "" {
@@ -974,11 +970,7 @@ func (c *Compiler) validateThreatDetectionOpenAIWIFEngineAuth(workflowData *Work
 		return nil
 	}
 	engineID := c.getThreatDetectionEngineID(workflowData)
-	detectionData := bundledDetectorSetupWithPins(workflowData, engineID, c.detectorSetupPins())
-	detectionData.Model = inheritedDetectionModel(workflowData, engineID)
-	if workflowData.SafeOutputs.ThreatDetection.Model != "" {
-		detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model
-	}
+	detectionData := c.detectorAuthRun(workflowData, engineID)
 	if err := validateOpenAIWIFEngineAuthAtPath(detectionData, "safe-outputs.threat-detection.engine"); err != nil {
 		return err
 	}
@@ -987,10 +979,10 @@ func (c *Compiler) validateThreatDetectionOpenAIWIFEngineAuth(workflowData *Work
 
 func validateOpenAIWIFEngineAuthAtPath(input engineInput, engineConfigPath string) error {
 	workflowData := engineSettings(input)
-	if workflowData == nil || workflowData.EngineConfig == nil {
+	if workflowData == nil || workflowData.EngineConfig() == nil {
 		return nil
 	}
-	auth := resolveOpenAIWIFAuth(workflowData.EngineConfig)
+	auth := resolveOpenAIWIFAuth(workflowData.EngineConfig())
 	if auth == nil {
 		return nil
 	}
@@ -1008,7 +1000,7 @@ func validateOpenAIWIFEngineAuthAtPath(input engineInput, engineConfigPath strin
 	if len(missing) > 0 {
 		return fmt.Errorf("%s.auth with provider=openai requires the following fields: %s", engineConfigPath, strings.Join(missing, ", "))
 	}
-	if workflowData.EngineConfig.ID != "codex" {
+	if workflowData.EngineConfig().ID != "codex" {
 		return fmt.Errorf("%s.id: auth.provider=openai requires codex", engineConfigPath)
 	}
 	if !isFirewallEnabled(workflowData) {
