@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -168,10 +169,10 @@ func appendIntentLine(filename, line string) error {
 	if int64(len(line))+1+size > maxIntentBytes {
 		return plainError("work_queue_intent_limit")
 	}
-	if err := os.MkdirAll(filepath.Dir(filename), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(filename), constants.DirPermPublic); err != nil {
 		return err
 	}
-	file, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	file, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_WRONLY, constants.FilePermPublic)
 	if err != nil {
 		return err
 	}
@@ -179,7 +180,7 @@ func appendIntentLine(filename, line string) error {
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
-	return os.Chmod(filename, 0o644)
+	return os.Chmod(filename, constants.FilePermPublic)
 }
 
 // stageIntent appends one canonical staged intent.

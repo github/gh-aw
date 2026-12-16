@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 // Agent intent collection (`gh aw work-queue step collect-intents`): the agent job copies
@@ -71,7 +73,7 @@ func copyIntentFile(source, destination string) (int, error) {
 
 // collectIntents copies each present staged file of sourceDir into outputDir.
 func collectIntents(runtime *runtime, sourceDir, outputDir string) ([]intentCollection, error) {
-	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+	if err := os.MkdirAll(outputDir, constants.DirPermPublic); err != nil {
 		return nil, err
 	}
 	if info, err := os.Lstat(outputDir); err != nil || !info.IsDir() {

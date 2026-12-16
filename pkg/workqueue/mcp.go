@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -491,15 +492,15 @@ func (l *mcpServerLog) write(message string) {
 	}
 	timestamp := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	if !l.initialized {
-		if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(l.path), constants.DirPermPublic); err != nil {
 			return
 		}
-		if err := os.WriteFile(l.path, []byte("# work-queue MCP Server Log\n# Started: "+timestamp+"\n# Version: 6.0.0\n\n"), 0o644); err != nil {
+		if err := os.WriteFile(l.path, []byte("# work-queue MCP Server Log\n# Started: "+timestamp+"\n# Version: 6.0.0\n\n"), constants.FilePermPublic); err != nil {
 			return
 		}
 		l.initialized = true
 	}
-	file, err := os.OpenFile(l.path, os.O_APPEND|os.O_WRONLY, 0o644)
+	file, err := os.OpenFile(l.path, os.O_APPEND|os.O_WRONLY, constants.FilePermPublic)
 	if err != nil {
 		return
 	}
