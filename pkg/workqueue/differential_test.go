@@ -62,14 +62,7 @@ func readGolden(t *testing.T, dir, name string, count int) golden {
 	return golden{path: path, lines: lines}
 }
 
-// oracleBatch returns the expected result lines (goldenLine form; compare with
-// requireOracle) of the inputs of op from testdata/golden/<op>/<name>.jsonl.
-func oracleBatch[T any](t *testing.T, op, name string, inputs []T) golden {
-	t.Helper()
-	return readGolden(t, op, name, len(inputs))
-}
-
-// oracleMatches reports whether a Go result line equals an expectation from oracleBatch.
+// oracleMatches reports whether a Go result line equals an expectation from readGolden.
 func oracleMatches(expected, actual string) bool {
 	if expected == actual {
 		return true

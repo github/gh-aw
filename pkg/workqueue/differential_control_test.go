@@ -39,7 +39,7 @@ func requireControlOp(t *testing.T, op string, texts []string, compute func(t *t
 		value, err := compute(t, record)
 		actual[index] = strings.ReplaceAll(oracleResult(t, value, err), "DEBUG=workqueue:*", "DEBUG=work-queue:*")
 	}
-	requireOracle(t, texts, oracleBatch(t, op, "cases", inputs), actual)
+	requireOracle(t, texts, readGolden(t, op, "cases", len(inputs)), actual)
 }
 
 // withControlFile runs fn on a temporary file holding content (absent when nil).

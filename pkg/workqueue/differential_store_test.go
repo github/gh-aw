@@ -47,14 +47,12 @@ func TestDifferentialStore(t *testing.T) {
 			replace(`"max_attempts":3`, `"max_attempts":3,"other":1`), replace(`"default":{"concurrency":2,"max_attempts":3}`, `"default":5`),
 			replace(`"default":{"concurrency":2,"max_attempts":3}`, `"default":{"concurrency":2,"max_attempts":3},"bad\u0001":{"concurrency":2,"max_attempts":3}`),
 		}
-		inputs := make([]map[string]any, len(texts))
 		actual := make([]string, len(texts))
 		for index, text := range texts {
-			inputs[index] = map[string]any{"text": text}
 			err := validatePolicyEnvJSON([]byte(text))
 			actual[index] = oracleResult(t, true, err)
 		}
-		requireOracle(t, texts, oracleBatch(t, "validatePolicyEnv", "cases", inputs), actual)
+		requireOracle(t, texts, readGolden(t, "validatePolicyEnv", "cases", len(texts)), actual)
 	})
 
 	t.Run("readPolicyConfig", func(t *testing.T) {
@@ -70,19 +68,17 @@ func TestDifferentialStore(t *testing.T) {
 			{"GH_AW_WORK_QUEUE_POLICY": "{"}, {"GH_AW_WORK_QUEUE_POLICY": `{"version":6}`},
 		}
 		labels := make([]string, len(envs))
-		configInputs := make([]map[string]any, len(envs))
 		configActual := make([]string, len(envs))
 		envActual := make([]string, len(envs))
 		for index, env := range envs {
 			labels[index] = fmt.Sprint(env)
-			configInputs[index] = map[string]any{"env": env}
 			raw, err := readPolicyConfig(env)
 			configActual[index] = oracleResult(t, raw, err)
 			read, err := readPolicyEnv(env)
 			envActual[index] = oracleResult(t, read != nil, err)
 		}
-		requireOracle(t, labels, oracleBatch(t, "readPolicyConfig", "cases", configInputs), configActual)
-		requireOracle(t, labels, oracleBatch(t, "readPolicyEnv", "cases", configInputs), envActual)
+		requireOracle(t, labels, readGolden(t, "readPolicyConfig", "cases", len(envs)), configActual)
+		requireOracle(t, labels, readGolden(t, "readPolicyEnv", "cases", len(envs)), envActual)
 	})
 
 	t.Run("actorFromContext", func(t *testing.T) {
@@ -126,7 +122,7 @@ func TestDifferentialStore(t *testing.T) {
 			actor, err := (&runtime{Env: actorCase.Env}).Actor(actorCase.Role)
 			actual[index] = oracleResult(t, actor, err)
 		}
-		requireOracle(t, labels, oracleBatch(t, "actorFromContext", "cases", cases), actual)
+		requireOracle(t, labels, readGolden(t, "actorFromContext", "cases", len(cases)), actual)
 	})
 
 	t.Run("queueControlErrorCode", func(t *testing.T) {
@@ -184,6 +180,6 @@ func TestDifferentialStore(t *testing.T) {
 			}
 			actual[index] = oracleResult(t, controlErrorCode(err), nil)
 		}
-		requireOracle(t, labels, oracleBatch(t, "queueControlErrorCode", "cases", cases), actual)
+		requireOracle(t, labels, readGolden(t, "queueControlErrorCode", "cases", len(cases)), actual)
 	})
 }

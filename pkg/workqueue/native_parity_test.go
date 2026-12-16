@@ -1,6 +1,8 @@
 package workqueue
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -12,9 +14,9 @@ import (
 )
 
 // Differential replay (D1): the Go engine must produce the canonical projection,
-// wire and decision, or reject with the code, pinned by the protocol golden
-// testdata/golden/replay for the shared ledgers and systematic mutations of
-// their commits.
+// wire and decision, or reject with the code, for the shared ledgers and
+// systematic mutations of their commits. The protocol golden
+// testdata/golden/replay pins one line per group of inputs.
 
 type parityInput struct {
 	Transactions []any               `json:"transactions"`
@@ -23,6 +25,8 @@ type parityInput struct {
 	// Checkpoint, when set, also builds the replayed projection's Checkpoint commit as this actor.
 	Checkpoint *Actor `json:"checkpoint,omitempty"`
 	label      string
+	// group names the golden line that digests this input's result.
+	group string
 }
 
 // goReplayCommand is the oracle "replay" op in Go: {state, canonical, decision?,
@@ -139,7 +143,7 @@ func TestDifferentialReplay(t *testing.T) {
 	var fixture prefixFixture
 	loadFixture(t, "canonical-prefix.json", &fixture)
 	parameters := fixture.NextParameters
-	inputs := []parityInput{{Transactions: []any{}}}
+	inputs := []parityInput{{Transactions: []any{}, group: "empty"}}
 	replacements := []any{deleteSentinel, nil, json.Number("1"), json.Number("0"), "", "x", true, []any{}, map[string]any{}}
 	// addLedger adds every prefix, the checkpoint restore, the reversed (non-causal) ledger,
 	// per-commit mutations and checkpoint-state mutations of one shared ledger.
@@ -151,16 +155,16 @@ func TestDifferentialReplay(t *testing.T) {
 			commits[index] = value
 		}
 		for index := range commits {
-			inputs = append(inputs, parityInput{Transactions: commits[:index+1], Parameters: &parameters, RequestID: fixture.NextRequestID})
+			inputs = append(inputs, parityInput{Transactions: commits[:index+1], Parameters: &parameters, RequestID: fixture.NextRequestID, group: name + " prefixes"})
 		}
 		checkpoint, err := decodeStrict(checkpointRecord)
 		require.NoError(t, err)
-		inputs = append(inputs, parityInput{Transactions: []any{checkpoint}, Parameters: &parameters, RequestID: fixture.NextRequestID})
+		inputs = append(inputs, parityInput{Transactions: []any{checkpoint}, Parameters: &parameters, RequestID: fixture.NextRequestID, group: name + " checkpoint"})
 		reversed := make([]any, len(commits))
 		for index, commit := range commits {
 			reversed[len(commits)-1-index] = commit
 		}
-		inputs = append(inputs, parityInput{Transactions: reversed})
+		inputs = append(inputs, parityInput{Transactions: reversed, group: name + " reversed"})
 		for index, commit := range commits {
 			var paths []valuePath
 			collectPaths(commit, nil, 0, &paths)
@@ -171,7 +175,7 @@ func TestDifferentialReplay(t *testing.T) {
 						continue
 					}
 					transactions := append(append([]any{}, commits[:index]...), mutated)
-					inputs = append(inputs, parityInput{Transactions: transactions, label: fmt.Sprintf("%s commit %d %v -> %#v", name, index, path, replacement)})
+					inputs = append(inputs, parityInput{Transactions: transactions, label: fmt.Sprintf("%s commit %d %v -> %#v", name, index, path, replacement), group: fmt.Sprintf("%s commit %d", name, index)})
 				}
 			}
 		}
@@ -181,7 +185,7 @@ func TestDifferentialReplay(t *testing.T) {
 		for _, path := range paths {
 			for _, replacement := range replacements[:4] {
 				if mutated := mutate(checkpoint, path, replacement); mutated != nil {
-					inputs = append(inputs, parityInput{Transactions: []any{mutated}, label: fmt.Sprintf("%s checkpoint %v -> %#v", name, path, replacement)})
+					inputs = append(inputs, parityInput{Transactions: []any{mutated}, label: fmt.Sprintf("%s checkpoint %v -> %#v", name, path, replacement), group: name + " checkpoint mutations"})
 				}
 			}
 		}
@@ -195,29 +199,51 @@ func TestDifferentialReplay(t *testing.T) {
 	// dispatcher attempt that reserved it, and only that attempt records its launch.
 	rules := append(append(groupedDispatchCases(t, commits, checkpoint), pruningCases(t)...), reservedByCases(t, checkpoint)...)
 	for _, rule := range rules {
+		native := goReplayCommand(t, rule.input)
+		if rule.code == "" {
+			require.False(t, strings.HasPrefix(native, `{"ok":true,"value":{"error"`), "go: %s: %s", rule.input.label, native)
+		} else {
+			require.Equal(t, oracleResult(t, map[string]any{"error": rule.code}, nil), native, "go: %s", rule.input.label)
+		}
+		rule.input.group = "replay rules"
 		inputs = append(inputs, rule.input)
 	}
 	t.Logf("differential cases: %d", len(inputs))
-	expected := oracleBatch(t, "replay", "fixtures", inputs)
-	for index, rule := range rules {
-		native := goReplayCommand(t, rule.input)
-		if !*update {
-			want := expected.lines[len(inputs)-len(rules)+index]
-			require.True(t, oracleMatches(want, native), "%s\n go: %.300s\n golden: %.300s", rule.input.label, native, want)
+	requireReplayGroups(t, inputs)
+}
+
+// requireReplayGroups compares the replay results of inputs with the golden one
+// line per group: its case count, error codes and the SHA-256 of its results.
+func requireReplayGroups(t *testing.T, inputs []parityInput) {
+	t.Helper()
+	groups := []string{}
+	results := map[string][]string{}
+	for _, input := range inputs {
+		if _, seen := results[input.group]; !seen {
+			groups = append(groups, input.group)
 		}
-		if rule.code == "" {
-			require.False(t, strings.HasPrefix(native, `{"ok":true,"value":{"error"`), "go: %s: %s", rule.input.label, native)
-			continue
+		results[input.group] = append(results[input.group], goReplayCommand(t, input))
+	}
+	actual := make([]string, len(groups))
+	for index, group := range groups {
+		codes := map[string]int{}
+		for _, line := range results[group] {
+			var result struct {
+				Value struct {
+					Error string `json:"error"`
+				} `json:"value"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(line), &result))
+			if result.Value.Error != "" {
+				codes[result.Value.Error]++
+			}
 		}
-		require.Equal(t, oracleResult(t, map[string]any{"error": rule.code}, nil), native, "go: %s", rule.input.label)
+		sum := sha256.Sum256([]byte(strings.Join(results[group], "\n")))
+		line, err := CanonicalValue(map[string]any{"group": group, "cases": len(results[group]), "codes": codes, "sha256": hex.EncodeToString(sum[:])})
+		require.NoError(t, err)
+		actual[index] = string(line)
 	}
-	labels := make([]string, len(inputs))
-	actual := make([]string, len(inputs))
-	for index, input := range inputs {
-		labels[index] = input.label
-		actual[index] = goReplayCommand(t, input)
-	}
-	requireOracle(t, labels, expected, actual)
+	requireOracle(t, groups, readGolden(t, "replay", "fixtures", len(groups)), actual)
 }
 
 // groupedDispatchCase is one input with the literal error code both engines must return,
