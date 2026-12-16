@@ -794,7 +794,7 @@ execution evidence and cannot recover missing downstream artifacts.
 Ambiguous called-workflow artifact matches and invalid published files fail
 explicitly; invalid published data does not silently fall back to reconstruction.
 
-To fetch the unarchived `uas.jsonl` itself instead of using `gh aw sessions download`, use the REST API artifact download endpoint as shown in [Download from the command line](../../reference/artifacts/#download-from-the-command-line).
+To fetch the unarchived `uas.jsonl` itself instead of using `gh aw sessions download`, use the REST API artifact download endpoint as shown in [Download from the command line](/gh-aw/reference/artifacts/#download-from-the-command-line).
 
 ### 3.8 Compact unified session (Normative)
 
