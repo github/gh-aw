@@ -122,6 +122,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, file fileInputs) 
 	c.ensureSharedActionCacheAndResolver()
 	c.compileState = compileState{
 		active:          true,
+		cache:           &buildCache{},
 		policy:          c.bindCompilePolicy(workflowData),
 		features:        featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
 		compiledVersion: c.emittedVersion(),
@@ -190,7 +191,7 @@ func (c *Compiler) buildCompileResult(data *WorkflowData) *CompileResult {
 		DynamicSecretReferences:  slices.Clone(c.compileState.dynamicSecretReferences),
 		ActionResolutionFailures: failures,
 		CompiledVersion:          c.compiledVersionForEmission(),
-		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.runtimeRequirements),
+		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.cache.runtimeRequirements),
 		FrontmatterHash:          data.Document.FrontmatterHash,
 		BodyHash:                 data.Document.BodyHash,
 	}

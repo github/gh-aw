@@ -33,14 +33,15 @@ func (c *Compiler) detectRuntimeRequirementsCached(workflowData *WorkflowData) [
 	if c == nil {
 		return DetectRuntimeRequirements(workflowData)
 	}
-	if !c.compileState.active {
+	cache := c.compileState.cache
+	if cache == nil {
 		return detectRuntimeRequirements(workflowData, c.version)
 	}
-	if !c.compileState.runtimeRequirementsReady {
-		c.compileState.runtimeRequirements = detectRuntimeRequirements(workflowData, c.version)
-		c.compileState.runtimeRequirementsReady = true
+	if !cache.runtimesReady {
+		cache.runtimeRequirements = detectRuntimeRequirements(workflowData, c.version)
+		cache.runtimesReady = true
 	}
-	return cloneRuntimeRequirements(c.compileState.runtimeRequirements)
+	return cloneRuntimeRequirements(cache.runtimeRequirements)
 }
 
 // DetectRuntimeRequirements analyzes workflow data to detect required runtimes
