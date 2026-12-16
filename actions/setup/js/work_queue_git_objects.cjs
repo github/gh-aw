@@ -2,7 +2,7 @@
 "use strict";
 
 const childProcess = require("node:child_process");
-const { queueError } = require("./work_queue_codec.cjs");
+const { queueError } = require("./strict_json.cjs");
 
 const MAX_OBJECT_BYTES = 80 * 1024 * 1024;
 const OID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;

@@ -202,7 +202,7 @@ function registerTests({ describe, it }) {
           requests.map(({ claim_handle, message, resource, requireCompletion }) => ({ claim_handle, message, resource, requireCompletion })),
           [
             { claim_handle: "h1", message, resource: undefined, requireCompletion: false },
-            { claim_handle: "h1", message, resource: { repository: "owner/repo", host: require("./work_queue_host.cjs").expectedGitHubHost() }, requireCompletion: false },
+            { claim_handle: "h1", message, resource: { repository: "owner/repo", host: require("./github_host.cjs").expectedGitHubHost() }, requireCompletion: false },
           ]
         );
       } finally {

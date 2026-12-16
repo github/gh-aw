@@ -4,7 +4,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { authorizeWorkerClaim, failureNote, finishOperations, main, readClaimEffects } from "./finish_work_queue_claim.cjs";
-import { canonicalBytes } from "./work_queue_codec.cjs";
+import { canonicalBytes } from "./strict_json.cjs";
 import { replayTransactions } from "./work_queue_replay.cjs";
 import { continuationChild } from "./work_queue_graph.cjs";
 import { messageDigest } from "./request_continuation_routes.cjs";

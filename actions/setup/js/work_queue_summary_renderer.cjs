@@ -2,7 +2,7 @@
 "use strict";
 
 const { redactArtifactContent } = require("./redact_secrets.cjs");
-const { expectedGitHubHost } = require("./work_queue_host.cjs");
+const { expectedGitHubHost } = require("./github_host.cjs");
 
 const MAX_SUMMARY_ROWS = 32;
 const MAX_SUMMARY_BYTES = 32 * 1024;

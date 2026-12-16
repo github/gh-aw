@@ -1,11 +1,11 @@
 // @ts-check
-// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from work_queue_codec.cjs and carry stable work-queue protocol codes (for example policy_missing), not the E/ERR_ catalog codes.
+// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from strict_json.cjs and carry stable work-queue protocol codes (for example policy_missing), not the E/ERR_ catalog codes.
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const { serializeTransactionLog, openClaim } = require("./work_queue_replay.cjs");
 const { actorFromContext } = require("./work_queue_policy.cjs");
-const { MAX_SNAPSHOT_PARSE_BYTES, canonical, queueError } = require("./work_queue_codec.cjs");
+const { MAX_SNAPSHOT_PARSE_BYTES, canonical, queueError } = require("./strict_json.cjs");
 const { resolveWorkQueueRuntime } = require("./aw_context.cjs");
 const { loadQueue, publishRequest } = require("./work_queue_binding.cjs");
 const { assignmentForDispatch } = require("./work_queue_scheduler.cjs");

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 
@@ -21,11 +22,14 @@ type ExitError struct{ Code int }
 
 func (e *ExitError) Error() string { return fmt.Sprintf("exit with code %d", e.Code) }
 
-// RuntimeCommands returns the job-side commands of `gh aw work-queue`.
+// RuntimeCommands returns the job-side commands of `gh aw work-queue`. Their
+// standard output carries data (step lines, rpc responses, MCP messages), so it
+// is the process stdout even though the gh-aw root routes output to stderr.
 func RuntimeCommands() []*cobra.Command {
 	commands := []*cobra.Command{stepCommand(), rpcCommand(), memoryCommand()}
 	for _, command := range commands {
 		command.Annotations = map[string]string{RuntimeAnnotation: "true"}
+		command.SetOut(os.Stdout)
 	}
 	return commands
 }

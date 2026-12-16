@@ -135,7 +135,7 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, config object, 
 	if staged {
 		return adapterStagedResult(handle), nil
 	}
-	if !limitOK || limit < 1 {
+	if !limitOK || limit < 1 || x.effectOrdinal() > limit {
 		return nil, plainError("Queue asset output exceeds its trusted per-Claim maximum")
 	}
 	source, _ := message["path"].(string)

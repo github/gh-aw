@@ -60,7 +60,7 @@ module.exports = ({ load }) => {
       return routes().readBoundAgentOutput({ path: file, evidence: input.evidence, context: { runId: Number(input.run_id), runAttempt: input.run_attempt } });
     },
     "continuation.sanitizeMessage": input => routes().sanitizeContinuationMessage(input.message),
-    "continuation.assertBudget": input => routes().assertContinuationBudget(input.payload, input.continuation) ?? null,
+    "continuation.assertBudget": input => continuation().assertContinuationBudget(input.payload, input.continuation) ?? null,
     "continuation.parseReceipt": input => continuation().parseContinuationReceipt(input.raw) ?? null,
     "continuation.readConfig": input => continuation().readContinuationConfig(input.env),
     mcpCall(input) {

@@ -1,12 +1,12 @@
 // @ts-check
 "use strict";
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("native");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("native");
 const { posix } = require("node:path");
 
 const { dispatchWorkflow } = require("./dispatch_workflow_transport.cjs");
 const { getErrorStatus } = require("./error_helpers.cjs");
 const { sleep } = require("./error_recovery.cjs");
-const { queueError } = require("./work_queue_codec.cjs");
+const { queueError } = require("./strict_json.cjs");
 const { LAUNCH_REVISION } = require("./work_queue_replay.cjs");
 
 const API_VERSION = "2026-03-10";

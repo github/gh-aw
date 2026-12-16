@@ -1,11 +1,11 @@
 // @ts-check
 "use strict";
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("intents");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("intents");
 const { iterateLines, iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 
 const fs = require("fs");
 const path = require("path");
-const { canonical, closed, digest, identity, integer, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { canonical, closed, digest, identity, integer, parseStrictJSON, queueError } = require("./strict_json.cjs");
 const { fields: wireFields } = require("./wire_shapes.cjs");
 const { policyAllowsWorker, poolEnv } = require("./work_queue_policy.cjs");
 const { nodeId } = require("./work_queue_graph.cjs");

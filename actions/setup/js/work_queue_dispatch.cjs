@@ -1,10 +1,10 @@
 // @ts-check
-// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from work_queue_codec.cjs and carry stable work-queue protocol codes (for example policy_missing), not the E/ERR_ catalog codes.
+// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from strict_json.cjs and carry stable work-queue protocol codes (for example policy_missing), not the E/ERR_ catalog codes.
 "use strict";
 
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("dispatch");
-const { queueControlErrorCode } = require("./work_queue_logging.cjs");
-const { canonical, closed, integer, queueError } = require("./work_queue_codec.cjs");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("dispatch");
+const { queueControlErrorCode } = require("./work_queue_control_errors.cjs");
+const { canonical, closed, integer, queueError } = require("./strict_json.cjs");
 const { poolEnv, readWorkQueuePolicyEnv, workerWorkflow } = require("./work_queue_policy.cjs");
 const { approvalGate, gateKey } = require("./work_queue_graph.cjs");
 const { observationRefreshBudget } = require("./work_queue_limits.cjs");

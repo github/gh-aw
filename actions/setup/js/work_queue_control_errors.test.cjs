@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { createWorkQueueLogger, debugEnabled, queueControlErrorCode, queueControlErrorExplanation } = require("./work_queue_logging.cjs");
+const { debugEnabled } = require("./github_request_log.cjs");
+const { createWorkQueueLogger, queueControlErrorCode, queueControlErrorExplanation } = require("./work_queue_control_errors.cjs");
 const { fakeQueueGitHub, ledgerText, producer, submit, work } = require("./work_queue_test_helpers.cjs");
 const { publishWorkQueueRequest } = require("./work_queue_store.cjs");
 const { planDispatch } = require("./work_queue_scheduler.cjs");

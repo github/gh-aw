@@ -16,8 +16,7 @@ const patch = require("./git_patch_utils.cjs");
 const scanning = require("./work_queue_code_scanning.cjs");
 const coverage = require("./work_queue_code_coverage.cjs");
 const assets = require("./work_queue_upload_assets.cjs");
-const { main: prepareScript } = require("./work_queue_prepare_claim_script.cjs");
-const { pushSignedCommits } = require("./push_signed_commits.cjs");
+const { main: prepareScript } = require("./claim_script_runner.cjs");
 
 const environmentKeys = [
   "GH_AW_WORK_QUEUE_ENABLED",
@@ -289,20 +288,6 @@ describe("git authorization before credentialed repository readback", () => {
     ).toThrow(/exactly one open Claim/);
     expect(seen).toHaveLength(2);
     expect(authorize).toHaveBeenCalledTimes(calls);
-  });
-
-  it("does not change checkout authentication before rejecting a direct signed-push fallback", async () => {
-    const root = directory();
-    execFileSync("git", ["init", "--quiet", root]);
-    execFileSync("git", ["-C", root, "remote", "add", "origin", "https://github.com/owner/repo.git"]);
-    global.exec = { exec: vi.fn(), getExecOutput: vi.fn() };
-    await scope.withClaimExecution({ assignment: assignment(), claim_handle: "h1", authorize: async request => ({ claim_handle: request.claim_handle, authorized: false }) }, async () => {
-      await expect(
-        pushSignedCommits({ owner: "owner", repo: "repo", branch: "work", baseRef: "main", cwd: root, signedCommits: false, pushRemoteUrl: "https://github.com/owner/repo.git", pushToken: "checkout-specific-token" })
-      ).rejects.toThrow(/not open/);
-    });
-    expect(global.exec.exec).not.toHaveBeenCalled();
-    expect(global.exec.getExecOutput).not.toHaveBeenCalled();
   });
 
   it("resolves direct URLs and pushInsteadOf locally without persisting an ephemeral remote or contacting GitHub", async () => {

@@ -51,8 +51,8 @@ import (
 //go:embed js/add_mask_redaction.cjs js/json_string_scanner.cjs js/mask_value_matcher.cjs js/object_pack_constants.cjs js/redact_secrets.cjs js/object_pack_transport.cjs js/git_helpers.cjs js/git_patch_utils.cjs js/object_pack_fetch.cjs js/object_pack_limits.cjs js/workflow_file_exclusions.cjs js/safe_output_redaction.cjs js/safe_outputs_tools.json js/safe_outputs_config_redact.cjs js/safe_output_manifest.cjs js/safe_output_execution.cjs js/safe_outputs_status.cjs
 //go:embed js/staged_blob_reader.cjs js/commit_sha_helpers.cjs
 //go:embed js/otlp_header_helpers.cjs js/otlp.cjs js/work_queue_telemetry.cjs
-//go:embed js/work_queue_claim_scope.cjs js/work_queue_codec.cjs js/lock_file_headers.cjs js/work_queue_resource_scope.cjs js/wire_shapes.cjs js/wire_shapes.schema.json
-//go:embed js/work_queue_host.cjs
+//go:embed js/work_queue_claim_scope.cjs js/strict_json.cjs js/lock_file_headers.cjs js/work_queue_resource_scope.cjs js/wire_shapes.cjs js/wire_shapes.schema.json
+//go:embed js/github_host.cjs js/work_queue_client.cjs js/continuation_admission_authorizer.cjs
 //go:embed js/aw_context.cjs js/experiment_helpers.cjs js/finish_work_queue_claim.cjs
 //go:embed js/work_queue_continuation.cjs js/request_continuation_routes.cjs js/check_permissions_utils.cjs
 //go:embed js/webhook_context.cjs js/provider_issue_webhook.cjs js/webhook_resource.cjs js/github_event_info.cjs
@@ -66,7 +66,7 @@ import (
 //go:embed js/work_queue_git_transport.cjs js/work_queue_git_objects.cjs js/git_auth_env.cjs
 //go:embed js/work_queue_policy_config.cjs
 //go:embed js/work_queue_summary_renderer.cjs
-//go:embed js/work_queue_memory.cjs js/work_queue_logging.cjs
+//go:embed js/work_queue_memory.cjs js/github_request_log.cjs js/work_queue_control_errors.cjs
 //go:embed js/work_queue_native.cjs js/work_queue_control_receipts.cjs
 //go:embed js/dispatch_workflow_transport.cjs
 //go:embed js/work_queue_effect_resource.cjs js/work_queue_effect_client.cjs js/work_queue_claim_adapters.cjs

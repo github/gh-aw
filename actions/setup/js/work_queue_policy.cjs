@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { closed, fields, identity, integer, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { closed, fields, identity, integer, parseStrictJSON, queueError } = require("./strict_json.cjs");
 const { DEADLINE_MINUTES_MAX, MAX_PENDING_WORK } = require("./work_queue_limits.cjs");
 const { readWorkQueuePolicyConfig } = require("./work_queue_policy_config.cjs");
 

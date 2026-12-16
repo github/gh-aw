@@ -73,7 +73,7 @@ func (x *claimExecution) executeCoverage(ctx context.Context, config object, mes
 	if staged {
 		return adapterStagedResult(handle), nil
 	}
-	if !limitOK || limit < 1 {
+	if !limitOK || limit < 1 || x.effectOrdinal() > limit {
 		return nil, plainError("Queue coverage exceeds its trusted per-Claim maximum")
 	}
 	file, _ := message["file"].(string)

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { expectedGitHubHost, isTrustedGitHubApiUrl } = require("./work_queue_host.cjs");
+const { expectedGitHubHost, isTrustedGitHubApiUrl } = require("./github_host.cjs");
 const { resolveRepositoryTarget } = require("./work_queue_effect_resource.cjs");
 let originalEnv;
 

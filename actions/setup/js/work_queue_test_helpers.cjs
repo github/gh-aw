@@ -4,7 +4,7 @@ const { appendCommit, buildCommit, cloneState, newRequest, replayTransactions } 
 const { gateKey, nodeId } = require("./work_queue_graph.cjs");
 const { planDispatch } = require("./work_queue_scheduler.cjs");
 const { createHash } = require("node:crypto");
-const { canonical } = require("./work_queue_codec.cjs");
+const { canonical } = require("./strict_json.cjs");
 const { registerQueueLedgerClient } = require("./work_queue_git_transport.cjs");
 const { readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 

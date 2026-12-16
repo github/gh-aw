@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -155,7 +156,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, config object, messag
 	if staged {
 		return adapterStagedResult(handle), nil
 	}
-	if !maximumOK || maximum < 1 || 1 > maximum {
+	if !maximumOK || maximum < 1 || x.effectOrdinal() > maximum {
 		return nil, plainError("Queue code scanning exceeds the trusted per-Claim limit")
 	}
 	line, lineOK := positiveSafeInteger(message["line"])
@@ -198,7 +199,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, config object, messag
 	finding.Locations[0].PhysicalLocation.Region.StartColumn = column
 	run := sarifRun{Results: []sarifFinding{finding}}
 	run.Tool.Driver.Name, run.Tool.Driver.Version = driver, "1.0.0"
-	run.AutomationDetails.ID = prefix + "/1"
+	run.AutomationDetails.ID = prefix + "/" + strconv.FormatInt(x.effectOrdinal(), 10)
 	report, err := stringifyCompact(sarifReport{Version: "2.1.0", Schema: "https://json.schemastore.org/sarif-2.1.0.json", Runs: []sarifRun{run}})
 	if err != nil {
 		return nil, err

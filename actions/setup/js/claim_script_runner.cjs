@@ -3,7 +3,7 @@
 const { SAFE_OUTPUT_E001 } = require("./error_codes.cjs");
 const fs = require("fs");
 const path = require("path");
-const { closed, parseStrictJSON, identity } = require("./work_queue_codec.cjs");
+const { closed, parseStrictJSON, identity } = require("./strict_json.cjs");
 
 // This runs only in the compiler's read-only preparation job. It cannot publish
 // effects or delivery receipts; the trusted job independently ingests its data.

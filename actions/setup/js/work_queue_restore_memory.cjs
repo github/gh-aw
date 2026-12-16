@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { parseStrictJSON } = require("./work_queue_codec.cjs");
+const { parseStrictJSON } = require("./strict_json.cjs");
 const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 const { createHash } = require("node:crypto");
 

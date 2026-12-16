@@ -5,7 +5,7 @@ const { SAFE_OUTPUT_E001 } = require("./error_codes.cjs");
 
 const crypto = require("crypto");
 const path = require("path");
-const { canonical, closed, utf8Compare } = require("./work_queue_codec.cjs");
+const { canonical, closed, utf8Compare } = require("./strict_json.cjs");
 const {
   assertClaimAuthorized,
   currentClaimHandle,

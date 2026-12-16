@@ -76,7 +76,7 @@ module.exports = ({ root, load }) => {
     normalizeRuntimeMessage: input => withEnv(input, () => scope().normalizeRuntimeMessage(input.message)),
     repositoryFromRoute: input => withEnv(input, () => effectClient.repositoryFromRoute(input.route, input.params)),
     mutationArguments: input => effectClient.mutationArguments(input.query, input.variables),
-    effectLine: input => load("work_queue_codec.cjs").canonical(effectClient.effectLine(input.effect)),
+    effectLine: input => load("strict_json.cjs").canonical(effectClient.effectLine(input.effect)),
     graphEffectIdentity: input => load("work_queue_effect_client.cjs").graphEffectIdentity(input.query, input.variables, input.response),
     validateEffectResource: input => withEnv(input, () => load("work_queue_resource_scope.cjs").validateEffectResource(input.resource)),
     canonicalResourceTarget: input => withEnv(input, () => load("work_queue_effect_resource.cjs").canonicalResourceTarget(input.resource)),

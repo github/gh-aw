@@ -2,12 +2,12 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("effects");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("effects");
 
 const { assertClaimAuthorized, currentClaimHandle, recordClaimEffect, claimIdentity, assertClaimIdentity, currentClaimResourceEffects } = require("./work_queue_claim_scope.cjs");
-const { canonical, digest, parseStrictJSON } = require("./work_queue_codec.cjs");
+const { canonical, digest, parseStrictJSON } = require("./strict_json.cjs");
 const { canonicalResourceTarget, nativeDecimalIdentity, resolveRepositoryTarget, resolveParentResourceTarget } = require("./work_queue_effect_resource.cjs");
-const { expectedGitHubHost, isTrustedGitHubApiUrl } = require("./work_queue_host.cjs");
+const { expectedGitHubHost, isTrustedGitHubApiUrl } = require("./github_host.cjs");
 
 const READ_METHODS = new Set(["get", "list", "getSarif", "getAnalysis", "getComment", "getCommit", "getRef", "getTree", "getBlob", "getArtifact", "getBranch", "getByUsername", "getWorkflowRun", "getWorkflowRunAttempt", "compareCommits"]);
 const DEFAULT_EFFECTS_PATH = "/tmp/gh-aw/work-queue.effects.jsonl";

@@ -280,7 +280,7 @@ async function pushExtraEmptyCommit({ branchName, repoOwner, repoName, commitMes
         }
         await exec.exec("git", ["remote", "add", "ci-trigger", remoteUrl]);
         await exec.exec("git", ["commit", "--allow-empty", "-m", message]);
-        await require("./work_queue_git_effects.cjs").assertGitPushAuthorized({ remote: "ci-trigger", branch: branchName });
+        await require("./work_queue_client.cjs").assertGitPushAuthorized({ remote: "ci-trigger", branch: branchName });
         assertTransportUnchanged?.();
         const pushArgs = ["push"];
         if (requireExistingBranch) {

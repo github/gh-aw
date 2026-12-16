@@ -312,7 +312,11 @@ func rpcEffectGate(ctx context.Context, rt *Runtime, request json.RawMessage) (a
 		if len(repositories) == 1 {
 			repository = repositories[0]
 		}
-		return EffectGate{Kind: "write", Record: &EffectRecord{Repository: repository, Kind: "graphql"}, Targets: targets}, nil
+		gate := EffectGate{Kind: "write", Record: &EffectRecord{Repository: repository, Kind: "graphql"}, Targets: targets}
+		if roots, err := MutationArguments(input.Query, record); err == nil && len(roots) == 1 && roots[0].Field == "createCommitOnBranch" {
+			gate.CommitOnBranch = true
+		}
+		return gate, nil
 	}
 	if len(input.Names) == 0 {
 		return nil, plainError("Claim effect call requires its client property path")
@@ -471,6 +475,7 @@ func rpcEffectExecute(ctx context.Context, rt *Runtime, request json.RawMessage)
 	var input struct {
 		executionRequest
 		Kind    string          `json:"kind"`
+		Ordinal int64           `json:"ordinal"`
 		Adapter json.RawMessage `json:"adapter"`
 		Config  json.RawMessage `json:"config"`
 		Message json.RawMessage `json:"message"`
@@ -482,6 +487,7 @@ func rpcEffectExecute(ctx context.Context, rt *Runtime, request json.RawMessage)
 	if err != nil {
 		return nil, err
 	}
+	x.ordinal = input.Ordinal
 	effect := claimEffectRequest{Kind: input.Kind, Staged: input.Staged}
 	var values [3]any
 	for index, raw := range []json.RawMessage{input.Adapter, input.Config, input.Message} {

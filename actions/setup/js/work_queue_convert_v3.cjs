@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { canonical, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { canonical, parseStrictJSON, queueError } = require("./strict_json.cjs");
 const { CONVERSION_DEADLINE_MINUTES, LEDGER_BYTES, OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
 const { validateActor } = require("./work_queue_policy.cjs");
 const { validateWork } = require("./work_queue_graph.cjs");

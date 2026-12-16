@@ -1,10 +1,10 @@
 // @ts-check
-// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from work_queue_codec.cjs and carry stable work-queue protocol codes (for example policy_missing), not the E/ERR_ catalog codes.
+// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from strict_json.cjs and carry stable work-queue protocol codes (for example policy_missing), not the E/ERR_ catalog codes.
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { closed, parseStrictJSON, canonical } = require("./work_queue_codec.cjs");
+const { closed, parseStrictJSON, canonical } = require("./strict_json.cjs");
 const { fields: wireFields } = require("./wire_shapes.cjs");
 const { currentClaimHandle, normalizeRuntimeMessage, assertClaimAuthorized, claimArtifactPath, assertClaimArtifactFile, claimIdentity, assertClaimIdentity } = require("./work_queue_claim_scope.cjs");
 const { validateRestAdapter, createRestEffectHandler } = require("./work_queue_rest_adapter.cjs");

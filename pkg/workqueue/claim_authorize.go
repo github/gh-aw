@@ -284,7 +284,10 @@ type claimExecution struct {
 	targetRepository string
 	effects          []*effectAttempt
 	resources        *claimResourceScope
-	batch            *[]*effectAttempt
+	// ordinal is the 1-based number of this native effect within its handler
+	// factory (the JavaScript caller counts them across rpc calls).
+	ordinal int64
+	batch   *[]*effectAttempt
 }
 
 // newClaimExecution opens the execution of assignment's Claim.
@@ -446,17 +449,9 @@ func (x *claimExecution) resourceEffects(operation string) []object {
 	return x.resources.targets
 }
 
-// utf16Length is a string's JavaScript length.
-func utf16Length(text string) int {
-	length := 0
-	for _, r := range text {
-		if r >= 0x10000 {
-			length += 2
-		} else {
-			length++
-		}
-	}
-	return length
+// effectOrdinal is the per-Claim number of the current native effect.
+func (x *claimExecution) effectOrdinal() int64 {
+	return max(x.ordinal, 1)
 }
 
 // jsonClone deep-copies a generic JSON value.
