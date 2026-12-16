@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -70,9 +71,7 @@ func dispatchTick(now int64, parallel, retry int) scenarioStep {
 
 func (step scenarioStep) withEnv(key, value string) scenarioStep {
 	env := map[string]string{}
-	for name, current := range step.Env {
-		env[name] = current
-	}
+	maps.Copy(env, step.Env)
 	env[key] = value
 	step.Env = env
 	return step

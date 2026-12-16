@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"context"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -64,7 +65,7 @@ func graphTokens(query string) ([]string, error) {
 			}
 			continue
 		}
-		token := ""
+		var token string
 		switch {
 		case r == '"':
 			token = graphStringToken.FindString(rest)
@@ -488,9 +489,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 				}
 				for _, path := range pathCandidates {
 					scoped := object{}
-					for key, value := range target {
-						scoped[key] = value
-					}
+					maps.Copy(scoped, target)
 					if ref != nil {
 						scoped["ref"] = ref
 					}

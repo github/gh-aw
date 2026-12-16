@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"strings"
 
@@ -52,9 +53,7 @@ func orderedScoped(original any, normalized any) any {
 		return normalized
 	}
 	scoped := &orderedObject{keys: append([]string{}, ordered.keys...), values: map[string]any{}}
-	for key, value := range ordered.values {
-		scoped.values[key] = value
-	}
+	maps.Copy(scoped.values, ordered.values)
 	for _, key := range []string{"type", "claim_handle"} {
 		if value, ok := record[key]; ok && scoped.values[key] != value {
 			scoped.set(key, value)

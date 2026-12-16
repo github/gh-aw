@@ -531,7 +531,7 @@ func admissionRequirement(handlerConfig object) any {
 // admissionInputs are the immutable facts one admission decision binds.
 func admissionInputs(child Operation, claim *ClaimState, dispatchID, repository string, evidence *continuationEvidence, entry *continuationEntry) object {
 	return object{
-		"child":      json.RawMessage(child),
+		"child":      child,
 		"parent":     object{"work_id": claim.WorkID, "claim_id": claim.ClaimID, "dispatch_id": dispatchID},
 		"repository": repository,
 		"artifact":   object{"run_id": evidence.RunID, "run_attempt": evidence.RunAttempt, "sha256": evidence.SHA256, "index": entry.Index},

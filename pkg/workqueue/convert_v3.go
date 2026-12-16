@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -151,7 +152,7 @@ func walkJSONKeys(decoder *json.Decoder, path []any) ([]string, error) {
 	}
 	var keys []string
 	for index := 0; decoder.More(); index++ {
-		match := false
+		var match bool
 		if delimiter == '{' {
 			keyToken, err := decoder.Token()
 			if err != nil {
@@ -353,9 +354,7 @@ func applyV3Operation(tracked *v3Tracked, value any, order [2]float64, line int)
 
 func cloneV3Work(work map[string]any) map[string]any {
 	clone := make(map[string]any, len(work)+1)
-	for key, value := range work {
-		clone[key] = value
-	}
+	maps.Copy(clone, work)
 	return clone
 }
 

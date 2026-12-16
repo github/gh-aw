@@ -38,6 +38,7 @@ func expectedGitHubHost(serverURL string) (string, error) {
 	}
 	server, ok := httpsAuthority(serverURL)
 	if !ok || (server.Path != "" && server.Path != "/") {
+		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript error, pinned by goldens.
 		return "", errors.New("Work queue requires a valid GITHUB_SERVER_URL")
 	}
 	return strings.ToLower(server.Hostname()), nil
@@ -52,6 +53,7 @@ func trustedGitHubAPIURL(serverURL, apiURL string) (bool, error) {
 	}
 	api, ok := httpsAuthority(apiURL)
 	if !ok {
+		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript error, pinned by goldens.
 		return false, errors.New("Work queue requires a valid GITHUB_API_URL")
 	}
 	apiHost := strings.ToLower(api.Hostname())

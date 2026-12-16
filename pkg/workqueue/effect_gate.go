@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -45,10 +46,6 @@ var (
 	routeTemplateField      = regexp.MustCompile(`\{([A-Za-z_][A-Za-z_0-9]*)\}`)
 	headsTagsPattern        = regexp.MustCompile(`^(?:heads|tags)/`)
 )
-
-// readEffectMethods are Octokit method names that read; any other unspecified
-// method defaults to POST.
-var readEffectMethods = []string{"get", "list", "getSarif", "getAnalysis", "getComment", "getCommit", "getRef", "getTree", "getBlob", "getArtifact", "getBranch", "getByUsername", "getWorkflowRun", "getWorkflowRunAttempt", "compareCommits"}
 
 // expectedEffectFields are body fields copied into an effect's expected state.
 var expectedEffectFields = []string{"title", "body", "state", "state_reason", "milestone", "labels", "assignees"}
@@ -412,9 +409,7 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		if err != nil {
 			return nil, nil, err
 		}
-		for key, nested := range parent {
-			resource[key] = nested
-		}
+		maps.Copy(resource, parent)
 	}
 	if match := actionsRunPattern.FindStringSubmatch(pathname); match != nil {
 		resource["target_run_id"] = match[1]
@@ -429,9 +424,7 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		return nil, nil, err
 	}
 	target := object{}
-	for key, value := range resource {
-		target[key] = value
-	}
+	maps.Copy(target, resource)
 	target["repository"] = repository
 	if resolvedNumber != nil {
 		target["number"] = *resolvedNumber
@@ -473,9 +466,7 @@ func (x *claimExecution) authorizeTarget(ctx context.Context, repository string,
 	}
 	message["type"], message["claim_handle"], message["repo"] = "work_queue_resource_effect", x.identity.ClaimHandle, repository
 	targetFields := object{}
-	for key, value := range resource {
-		targetFields[key] = value
-	}
+	maps.Copy(targetFields, resource)
 	targetFields["repository"] = repository
 	if jsTruthy(number, true) {
 		message["item_number"] = number
@@ -621,9 +612,7 @@ func (x *claimExecution) gateREST(ctx context.Context, call RESTEffectCall) (Eff
 				}
 				matched++
 				scoped := object{}
-				for key, nested := range target {
-					scoped[key] = nested
-				}
+				maps.Copy(scoped, target)
 				scoped["path"] = path
 				authorized, err := x.authorizeTarget(ctx, repository, optionalNumber(number), scoped)
 				if err != nil {
@@ -745,9 +734,7 @@ func (x *claimExecution) restCall(ctx context.Context, names []string, method, t
 			merged[key] = value
 		}
 	}
-	for key, value := range body {
-		merged[key] = value
-	}
+	maps.Copy(merged, body)
 	call := RESTEffectCall{Names: names, Method: method, Route: template, URL: envAPIBase(x.rt.Env) + path, Params: merged}
 	if method != http.MethodGet && len(body) > 0 {
 		call.Body = body

@@ -3,6 +3,7 @@ package workqueue
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -222,9 +223,7 @@ func NormalizeClaimScope(message any, assignment any) (object, error) {
 		}
 	}
 	result := make(object, len(record)+1)
-	for key, value := range record {
-		result[key] = value
-	}
+	maps.Copy(result, record)
 	result["claim_handle"] = member["handle"]
 	return result, nil
 }
@@ -267,9 +266,7 @@ func NormalizeRuntimeMessage(message any, scope *ClaimScope, executionHandle str
 	if record, ok := message.(object); ok {
 		if kind, ok := record["type"].(string); ok && normalizeSafeOutputName(kind) != kind {
 			copied := make(object, len(record))
-			for key, value := range record {
-				copied[key] = value
-			}
+			maps.Copy(copied, record)
 			copied["type"] = normalizeSafeOutputName(kind)
 			message = copied
 		}

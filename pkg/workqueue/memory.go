@@ -508,7 +508,7 @@ func RestoreMemory(ctx context.Context, client GitHub, options MemoryRestoreOpti
 		content := string(decoded)
 		entryPath, _ := entry["path"].(string)
 		if strings.HasSuffix(entryPath, ".jsonl") {
-			for _, line := range strings.Split(content, "\n") {
+			for line := range strings.SplitSeq(content, "\n") {
 				line = strings.TrimSuffix(line, "\r")
 				if strings.TrimFunc(line, jsWhitespace) == "" {
 					continue

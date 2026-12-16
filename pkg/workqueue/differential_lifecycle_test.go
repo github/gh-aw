@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -431,7 +433,7 @@ func TestDifferentialLifecycleResolveRuntime(t *testing.T) {
 	}
 	labels := make([]string, len(inputs))
 	for index := range inputs {
-		labels[index] = fmt.Sprint(index)
+		labels[index] = strconv.Itoa(index)
 	}
 	runLifecycleDifferential(t, "resolveWorkQueueRuntime", "cases", labels, inputs, func(input map[string]any) (any, error) {
 		env, _ := input["env"].(map[string]string)
@@ -461,9 +463,7 @@ func TestDifferentialLifecycleContinuationRoutes(t *testing.T) {
 
 	request := func(fields map[string]any) map[string]any {
 		item := map[string]any{"type": "request_continuation", "message": "Audit page 2"}
-		for key, value := range fields {
-			item[key] = value
-		}
+		maps.Copy(item, fields)
 		return item
 	}
 	worker := map[string]any{"claims": []any{map[string]any{"handle": "h1"}}}
@@ -547,9 +547,7 @@ func TestDifferentialLifecycleContinuationRoutes(t *testing.T) {
 	issue := map[string]any{"kind": "issue", "host": "github.com", "repository": "owner/repo", "repository_id": "1", "resource_id": "9", "number": "4"}
 	withField := func(key string, value any) map[string]any {
 		copied := map[string]any{}
-		for k, v := range receipt {
-			copied[k] = v
-		}
+		maps.Copy(copied, receipt)
 		if value == nil {
 			delete(copied, key)
 		} else {
@@ -594,7 +592,7 @@ func TestDifferentialLifecycleContinuationRoutes(t *testing.T) {
 func indexLabels(count int) []string {
 	labels := make([]string, count)
 	for index := range labels {
-		labels[index] = fmt.Sprint(index)
+		labels[index] = strconv.Itoa(index)
 	}
 	return labels
 }

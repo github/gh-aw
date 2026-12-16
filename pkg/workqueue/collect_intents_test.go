@@ -13,7 +13,7 @@ import (
 )
 
 func TestCollectIntents(t *testing.T) {
-	run := func(t *testing.T, prepare func(source, output string)) ([]IntentCollection, error, string, string) {
+	run := func(t *testing.T, prepare func(source, output string)) ([]IntentCollection, string, string, error) {
 		t.Helper()
 		root := t.TempDir()
 		source, output := filepath.Join(root, "source"), filepath.Join(root, "output")
@@ -21,11 +21,11 @@ func TestCollectIntents(t *testing.T) {
 		prepare(source, output)
 		var stderr bytes.Buffer
 		results, err := collectIntents(&Runtime{Env: map[string]string{}, Out: &bytes.Buffer{}, Err: &stderr}, source, output)
-		return results, err, output, stderr.String()
+		return results, output, stderr.String(), err
 	}
 
 	t.Run("copies present files byte for byte", func(t *testing.T) {
-		results, err, output, _ := run(t, func(source, _ string) {
+		results, output, _, err := run(t, func(source, _ string) {
 			require.NoError(t, os.WriteFile(filepath.Join(source, "work-queue.intents.jsonl"), []byte("{\"x\":1}\n"), 0o644))
 		})
 		require.NoError(t, err)
@@ -40,7 +40,7 @@ func TestCollectIntents(t *testing.T) {
 	})
 
 	t.Run("rejects a symlinked source and fails the step", func(t *testing.T) {
-		results, err, output, stderr := run(t, func(source, _ string) {
+		results, output, stderr, err := run(t, func(source, _ string) {
 			target := filepath.Join(filepath.Dir(source), "secret")
 			require.NoError(t, os.WriteFile(target, []byte("secret"), 0o644))
 			require.NoError(t, os.Symlink(target, filepath.Join(source, "work-queue.finish.jsonl")))
@@ -52,7 +52,7 @@ func TestCollectIntents(t *testing.T) {
 	})
 
 	t.Run("rejects more than the staged line bound", func(t *testing.T) {
-		results, err, _, _ := run(t, func(source, _ string) {
+		results, _, _, err := run(t, func(source, _ string) {
 			require.NoError(t, os.WriteFile(filepath.Join(source, "work-queue.intents.jsonl"), []byte(strings.Repeat("{}\n", MaxIntents+1)), 0o644))
 		})
 		require.Error(t, err)
@@ -60,7 +60,7 @@ func TestCollectIntents(t *testing.T) {
 	})
 
 	t.Run("refuses a symlinked destination file", func(t *testing.T) {
-		results, err, _, _ := run(t, func(source, output string) {
+		results, _, _, err := run(t, func(source, output string) {
 			require.NoError(t, os.WriteFile(filepath.Join(source, "work-queue.intents.jsonl"), []byte("{}\n"), 0o644))
 			require.NoError(t, os.MkdirAll(output, 0o755))
 			require.NoError(t, os.Symlink(filepath.Join(filepath.Dir(output), "elsewhere"), filepath.Join(output, "work-queue.intents.jsonl")))

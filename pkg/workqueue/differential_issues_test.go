@@ -2,8 +2,8 @@ package workqueue
 
 import (
 	"encoding/json"
-	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -252,12 +252,12 @@ func issueBoardLedger(t *testing.T) []QueueCommit {
 	log = link(log, fourth.WorkID, foreign)
 	log, decision := testDispatchNext(t, log, testDispatchParameters(func(p *DispatchParameters) { p.MaxClaims, p.MaxDispatches, p.Concurrency = 3, 3, 3 }))
 	require.Len(t, decision.Dispatches, 3)
-	state, err := Replay(log)
+	_, err := Replay(log)
 	require.NoError(t, err)
 	// Complete the first dispatched Work, release the second (run_terminal), keep the third running.
 	for index, dispatchID := range decision.Dispatches {
-		log = testLaunch(t, log, dispatchID, fmt.Sprint(500+index))
-		worker := testWorker(fmt.Sprint(500+index), 1)
+		log = testLaunch(t, log, dispatchID, strconv.Itoa(500+index))
+		worker := testWorker(strconv.Itoa(500+index), 1)
 		log = testBind(t, log, dispatchID, worker)
 		if index == 0 {
 			log = appendTestCommit(t, log, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, testFinishOperations(t, log, dispatchID))
@@ -266,7 +266,7 @@ func issueBoardLedger(t *testing.T) []QueueCommit {
 		if index == 2 {
 			continue
 		}
-		state, err = Replay(log)
+		state, err := Replay(log)
 		require.NoError(t, err)
 		log = appendTestCommit(t, log, testReconciler, "release", ReleaseParameters{DispatchID: dispatchID, Reason: "run_terminal"}, ReleaseOperations(state, dispatchID, "run_terminal", nil))
 	}

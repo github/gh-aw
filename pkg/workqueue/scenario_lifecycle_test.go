@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -65,9 +66,7 @@ func workerStepEnv(runID, name string, extra map[string]string) map[string]strin
 		"GH_AW_WORK_QUEUE_EFFECTS":       "$DIR/" + name + ".effects.jsonl",
 		"GH_AW_WORK_QUEUE_FAILURE_NOTES": "$DIR/" + name + ".notes.jsonl",
 	}
-	for key, value := range extra {
-		env[key] = value
-	}
+	maps.Copy(env, extra)
 	return env
 }
 
@@ -102,10 +101,10 @@ func lifecycleWorks(count int, launched, bound []int) lifecycleFixture {
 	log := lcSubmit(nil, works...)
 	log, decision := lcDispatchNext(log, testDispatchParameters(nil))
 	for _, index := range launched {
-		log = lcLaunch(log, decision.Dispatches[index], fmt.Sprint(500+index))
+		log = lcLaunch(log, decision.Dispatches[index], strconv.Itoa(500+index))
 	}
 	for _, index := range bound {
-		log = lcBind(log, decision.Dispatches[index], testWorker(fmt.Sprint(500+index), 1))
+		log = lcBind(log, decision.Dispatches[index], testWorker(strconv.Itoa(500+index), 1))
 	}
 	return newLifecycleFixture(log, decision.Dispatches)
 }
@@ -147,9 +146,7 @@ func scenarioEffectLines(handle string, effects []map[string]any) string {
 	var lines strings.Builder
 	for _, effect := range effects {
 		line := map[string]any{"claim_handle": handle}
-		for key, value := range effect {
-			line[key] = value
-		}
+		maps.Copy(line, effect)
 		data, _ := json.Marshal(line)
 		lines.Write(data)
 		lines.WriteByte('\n')
@@ -168,10 +165,10 @@ func scenarioFinishEffects() scenario {
 	}
 	oversized := make([]map[string]any, 60)
 	for index := range oversized {
-		oversized[index] = map[string]any{"kind": "add_comment", "resource": map[string]any{"repository": scenarioRepository, "number": fmt.Sprint(index + 1)}}
+		oversized[index] = map[string]any{"kind": "add_comment", "resource": map[string]any{"repository": scenarioRepository, "number": strconv.Itoa(index + 1)}}
 	}
 	finish := func(now int64, index int, name string, files map[string]string, extra map[string]string) scenarioStep {
-		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(fmt.Sprint(500+index), name, extra), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(files)}
+		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(strconv.Itoa(500+index), name, extra), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(files)}
 	}
 	return scenario{
 		Ledger: fixture.ledger,
@@ -202,7 +199,7 @@ func scenarioFinishFailureNote() scenario {
 	d := fixture.dispatches
 	policy := lifecyclePolicy(16, 3, false)
 	finish := func(now int64, index int, name string, files map[string]string, extra map[string]string) scenarioStep {
-		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(fmt.Sprint(500+index), name, extra), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(files)}
+		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(strconv.Itoa(500+index), name, extra), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(files)}
 	}
 	return scenario{
 		Ledger: fixture.ledger,
@@ -242,7 +239,7 @@ func scenarioFinishContinuation() scenario {
 	step := func(now int64, index int, name string, receipt bool, extra map[string]string) scenarioStep {
 		files, sha := continuationRequestFiles(name, message)
 		files[name+".finish.jsonl"] = finishIntentLine(fixture.handles[index], "completed")
-		run := fmt.Sprint(500 + index)
+		run := strconv.Itoa(500 + index)
 		env := map[string]string{
 			"GH_AW_CONTINUATION_ROUTE":    "workqueue",
 			"GH_AW_CONTINUATION_EVIDENCE": run + ":1:" + sha,
@@ -251,9 +248,7 @@ func scenarioFinishContinuation() scenario {
 		if receipt {
 			env["GH_AW_WORK_QUEUE_CONTINUATIONS"] = continuationReceiptValue(fixture.handles[index], fixture.claims[index], message, "ready")
 		}
-		for key, value := range extra {
-			env[key] = value
-		}
+		maps.Copy(env, extra)
 		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(run, name, env), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(files)}
 	}
 	plain := scenarioStep{Entry: "finish", Now: 14_000, Env: workerStepEnv("501", "plain", map[string]string{"GH_AW_CONTINUATION_ROUTE": "workqueue"}), Event: assignmentEvent(d[1]), Files: scenarioPromptFiles(map[string]string{"plain.finish.jsonl": finishIntentLine(fixture.handles[1], "completed")})}
@@ -332,7 +327,7 @@ func scenarioMaintainCheckpoint() scenario {
 		effects, err := json.Marshal([]any{claimRefEffect("memory/notes", namespace, sha)})
 		lcMust(err)
 		completion := lcOps(CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: effects})
-		log = lcAppend(log, testWorker(fmt.Sprint(500+index), 1), "finish", DispatchIDParameters{DispatchID: dispatchID}, completion)
+		log = lcAppend(log, testWorker(strconv.Itoa(500+index), 1), "finish", DispatchIDParameters{DispatchID: dispatchID}, completion)
 		advertised := sha
 		if index == 1 {
 			advertised = fmt.Sprintf("%040x", 0xff)

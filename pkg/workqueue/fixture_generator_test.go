@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -112,9 +113,7 @@ func (o *jsObject) entry(key string) (any, bool) { value, ok := o.values[key]; r
 // spread is `{...o, ...pairs}`: a shallow copy with the pairs assigned in order.
 func (o *jsObject) spread(pairs ...any) *jsObject {
 	copied := &jsObject{keys: slices.Clone(o.keys), values: make(map[string]any, len(o.values))}
-	for key, value := range o.values {
-		copied.values[key] = value
-	}
+	maps.Copy(copied.values, o.values)
 	for index := 0; index < len(pairs); index += 2 {
 		copied.set(pairs[index].(string), pairs[index+1])
 	}

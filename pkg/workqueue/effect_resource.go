@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"maps"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -289,9 +290,7 @@ func resolveParentResourceTarget(ctx context.Context, env map[string]string, cli
 		return nil, err
 	}
 	merged := object{}
-	for key, value := range resource {
-		merged[key] = value
-	}
+	maps.Copy(merged, resource)
 	merged["kind"], merged["resource_id"], merged["number"] = kind, resourceID, number
 	target, err := resolveRepositoryTarget(ctx, env, client, merged)
 	if err != nil {
@@ -389,9 +388,7 @@ func (x *claimExecution) withGitEffects(ctx context.Context, repository, branch 
 	}
 	for _, path := range unique {
 		resource := object{}
-		for key, value := range target {
-			resource[key] = value
-		}
+		maps.Copy(resource, target)
 		resource["path"] = path
 		resources = append(resources, resource)
 	}
@@ -427,13 +424,13 @@ func (x *claimExecution) authorizeGitPush(ctx context.Context, remote, cwd, bran
 	}
 	urls := []string{}
 	if direct {
-		for _, line := range strings.Split(resolved, "\n") {
+		for line := range strings.SplitSeq(resolved, "\n") {
 			if strings.HasPrefix(line, alias+"\t") && strings.HasSuffix(line, " (push)") {
 				urls = append(urls, strings.TrimSuffix(strings.TrimPrefix(line, alias+"\t"), " (push)"))
 			}
 		}
 	} else {
-		for _, line := range strings.Split(strings.TrimSpace(resolved), "\n") {
+		for line := range strings.SplitSeq(strings.TrimSpace(resolved), "\n") {
 			if line != "" {
 				urls = append(urls, line)
 			}

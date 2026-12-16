@@ -286,6 +286,7 @@ func producerBackoffDecision(ctx context.Context, runtime *Runtime, config Backo
 	}
 	runs, ok := listing["workflow_runs"].([]any)
 	if !ok {
+		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript TypeError, pinned by goldens.
 		return BackoffDecision{}, errors.New("Cannot read properties of undefined (reading 'find')")
 	}
 	var previous object

@@ -50,7 +50,7 @@ func TestReportNormalizationRejectsInvalidNodes(t *testing.T) {
 		"marker name":     issueMarkerNode("1bad", "x"),
 	} {
 		_, _, err := reportText{}.render(report{Title: "T", Children: []*reportNode{node}})
-		assert.Error(t, err, name)
+		require.Error(t, err, name)
 	}
 	_, _, err := reportText{}.render(report{Title: " \u200b ", Children: nil})
 	assert.EqualError(t, err, "Report title must not be empty")

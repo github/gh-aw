@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 )
 
@@ -165,9 +166,7 @@ func NormalizeWorkQueueContext(awContext object, raw any, rawPresent bool) (obje
 		assignment = &parsed
 	}
 	normalized := object{}
-	for key, value := range awContext {
-		normalized[key] = value
-	}
+	maps.Copy(normalized, awContext)
 	if assignment != nil {
 		normalized["work_queue_assignment"] = object{"version": json.Number("6"), "dispatch_id": assignment.DispatchID}
 	}

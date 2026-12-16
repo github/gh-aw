@@ -45,7 +45,7 @@ func DefaultAllowedDomains(getenv func(string) string) []string {
 	domains := defaultAllowedDomains
 	if configured := getenv("GH_AW_ALLOWED_DOMAINS"); strings.TrimSpace(configured) != "" {
 		domains = nil
-		for _, domain := range strings.Split(configured, ",") {
+		for domain := range strings.SplitSeq(configured, ",") {
 			if domain = strings.ToLower(strings.TrimSpace(domain)); domain != "" {
 				domains = append(domains, domain)
 			}

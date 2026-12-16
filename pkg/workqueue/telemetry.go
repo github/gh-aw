@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -119,12 +120,7 @@ func (operation *queueOperation) capture(result telemetryResult) {
 }
 
 func containsString(values []string, value string) bool {
-	for _, candidate := range values {
-		if candidate == value {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(values, value)
 }
 
 // snapshotAttributes are counts of the committed projection; never a decision input.

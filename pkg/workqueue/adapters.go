@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -186,9 +187,7 @@ func (x *claimExecution) projectAdapterMessage(message any, adapterValue any, pa
 		projected[destination] = value
 	}
 	if expected, ok := adapter["expected"].(object); ok {
-		for key, value := range expected {
-			projected[key] = value
-		}
+		maps.Copy(projected, expected)
 	}
 	if effectType, _ := adapter["effect-type"].(string); builtinAdapterFields(effectType) != nil {
 		if err := builtinTargetNumber(projected); err != nil {
@@ -295,9 +294,7 @@ func (x *claimExecution) projectClaimAdapter(message any, adapterValue any, kind
 		return nil, plainError("Custom Claim output explicit repository conflicts with its trusted adapter")
 	}
 	scoped := object{}
-	for key, value := range original {
-		scoped[key] = value
-	}
+	maps.Copy(scoped, original)
 	scoped["repo"] = adapter["target-repo"]
 	if filename == "" {
 		messageType, _ := original["type"].(string)
@@ -356,9 +353,7 @@ func prepareAdapterContext(ctx context.Context, rt *Runtime, client GitHub, orde
 				continue
 			}
 			scoped := &orderedObject{keys: slices.Clone(ordered.keys), values: map[string]any{}}
-			for key, value := range ordered.values {
-				scoped.values[key] = value
-			}
+			maps.Copy(scoped.values, ordered.values)
 			scoped.set("claim_handle", handle)
 			selected = append(selected, scoped)
 		}

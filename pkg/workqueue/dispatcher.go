@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -200,9 +201,7 @@ func dispatchPoolTick(ctx context.Context, runtime *Runtime, payload object, pol
 	effective := *policy
 	if attempts := min(pool.MaxAttempts, dispatcher.Retry); attempts != pool.MaxAttempts {
 		effective.Pools = map[string]PoolEnv{}
-		for name, entry := range policy.Pools {
-			effective.Pools[name] = entry
-		}
+		maps.Copy(effective.Pools, policy.Pools)
 		pool.MaxAttempts = attempts
 		effective.Pools[dispatcher.Pool] = pool
 	}

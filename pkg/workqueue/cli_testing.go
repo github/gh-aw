@@ -82,9 +82,7 @@ func rpcBuildLedger(_ context.Context, _ *Runtime, request json.RawMessage) (any
 			return nil, err
 		}
 		operations := make([]Operation, 0, len(step.Operations))
-		for _, operation := range step.Operations {
-			operations = append(operations, Operation(operation))
-		}
+		operations = append(operations, step.Operations...)
 		planned := []string{}
 		if step.Plan {
 			var dispatch DispatchParameters

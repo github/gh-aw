@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"path/filepath"
 	"regexp"
@@ -161,9 +162,7 @@ func (o *controlOptions) inheritWorkerSubmission(state Projection, runtime WorkQ
 	for index, value := range nodes {
 		node := object{}
 		if source, ok := value.(object); ok {
-			for key, field := range source {
-				node[key] = field
-			}
+			maps.Copy(node, source)
 		}
 		if node["graph_id"] == nil {
 			node["graph_id"] = parent.GraphID
@@ -172,7 +171,7 @@ func (o *controlOptions) inheritWorkerSubmission(state Projection, runtime WorkQ
 			node["pool"] = parent.Pool
 		}
 		if node["priority"] == nil {
-			node["priority"] = json.Number(fmt.Sprint(parent.Priority))
+			node["priority"] = json.Number(strconv.Itoa(parent.Priority))
 		}
 		if _, set := node["worker_profile"]; !set && node["pool"] == parent.Pool {
 			node["worker_profile"] = parent.WorkerProfile
@@ -202,9 +201,7 @@ func incompleteResource(resource any) bool {
 func referenceResource(resource any, condition any, hasCondition bool) object {
 	reference := object{}
 	if record, ok := resource.(object); ok {
-		for key, value := range record {
-			reference[key] = value
-		}
+		maps.Copy(reference, record)
 	}
 	delete(reference, "condition")
 	if hasCondition {
@@ -232,9 +229,7 @@ func (o *controlOptions) resolveAdmissionResources(ctx context.Context, works []
 				condition, hasCondition := edge["condition"]
 				references = append(references, admissionReference{resource: referenceResource(edge["resource"], condition, hasCondition), apply: func(binding object) {
 					bound := object{}
-					for key, field := range edge {
-						bound[key] = field
-					}
+					maps.Copy(bound, edge)
 					bound["resource"] = binding
 					edges[index] = bound
 				}})
@@ -719,16 +714,14 @@ func intentMessage(intent object) object {
 	message := object{"intent_id": intent["intent_id"]}
 	switch parameters := intent["parameters"].(type) {
 	case object:
-		for key, value := range parameters {
-			message[key] = value
-		}
+		maps.Copy(message, parameters)
 	case []any:
 		for index, value := range parameters {
-			message[fmt.Sprint(index)] = value
+			message[strconv.Itoa(index)] = value
 		}
 	case string:
 		for index, unit := range utf16.Encode([]rune(parameters)) {
-			message[fmt.Sprint(index)] = string(utf16.Decode([]uint16{unit}))
+			message[strconv.Itoa(index)] = string(utf16.Decode([]uint16{unit}))
 		}
 	}
 	return message

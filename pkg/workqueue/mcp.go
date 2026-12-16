@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -154,9 +155,7 @@ func assignmentView(worker object) object {
 		claim := object{"claim_handle": member["handle"], "claim_id": member["claim_id"], "work_id": member["work_id"], "work": member["work"], "result_refs": member["result_refs"]}
 		if continuation, ok := member["continuation"].(object); ok {
 			copied := object{}
-			for key, field := range continuation {
-				copied[key] = field
-			}
+			maps.Copy(copied, continuation)
 			copied["message"] = sanitizeContinuationMessage(fmt.Sprint(continuation["message"]))
 			claim["continuation"] = copied
 		}

@@ -84,7 +84,7 @@ func sanitizeOTLPAttributes(attributes []otlpAttribute) []otlpAttribute {
 }
 
 func otlpGenAIV1(getenv func(string) string) bool {
-	for _, option := range strings.Split(getenv("OTEL_SEMCONV_STABILITY_OPT_IN"), ",") {
+	for option := range strings.SplitSeq(getenv("OTEL_SEMCONV_STABILITY_OPT_IN"), ",") {
 		if strings.TrimSpace(option) == "gen_ai_v1" {
 			return true
 		}
@@ -330,7 +330,7 @@ func postOTLPTraces(endpoint otlpEndpoint, payload []byte) {
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
 	target := otlpTracesURL(endpoint.URL)
-	for attempt := 0; attempt <= 2; attempt++ {
+	for attempt := range 3 {
 		if attempt > 0 {
 			time.Sleep(time.Duration(100<<(attempt-1)) * time.Millisecond)
 		}

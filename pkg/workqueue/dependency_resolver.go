@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -39,7 +40,7 @@ func dependencyLogin(value any) (string, bool) {
 		return "", false
 	}
 	for _, char := range []byte(login) {
-		if !(char == '-' || char >= '0' && char <= '9' || char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z') {
+		if char != '-' && (char < '0' || char > '9') && (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') {
 			return "", false
 		}
 	}
@@ -354,7 +355,7 @@ func (resolver *dependencyResolver) allowedScope(resource object) (dependencySco
 		return dependencyScope{}, jsMethodError(repository, hasRepository, "resource.repository", "toLowerCase")
 	}
 	for _, scope := range resolver.scopes {
-		if scope.Host == host && strings.ToLower(scope.Repository) == strings.ToLower(name) {
+		if scope.Host == host && strings.EqualFold(scope.Repository, name) {
 			return scope, nil
 		}
 	}
@@ -472,7 +473,7 @@ func dependencyApproval(data object, permissionOf func(login string) (object, er
 	user, _ := permission["user"].(object)
 	userLogin, loginOK := user["login"].(string)
 	level, levelOK := permission["permission"].(string)
-	if user == nil || dependencyAccountID(user["id"]) != id || !loginOK || strings.ToLower(userLogin) != strings.ToLower(login) || !levelOK {
+	if user == nil || dependencyAccountID(user["id"]) != id || !loginOK || !strings.EqualFold(userLogin, login) || !levelOK {
 		return dependencyFields{State: "unknown"}, nil
 	}
 	roleName, _ := permission["role_name"].(string)
@@ -678,17 +679,13 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 		return nil, nil, err
 	}
 	fieldValues, _ := encoded.(object)
-	for field, value := range fieldValues {
-		operation[field] = value
-	}
+	maps.Copy(operation, fieldValues)
 	digest, err := canonicalGeneric(operation)
 	if err != nil {
 		return nil, nil, err
 	}
 	observation := object{"observation_id": "observation:" + hashBytes(digest)}
-	for field, value := range operation {
-		observation[field] = value
-	}
+	maps.Copy(observation, operation)
 	return binding, observation, nil
 }
 

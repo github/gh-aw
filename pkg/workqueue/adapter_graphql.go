@@ -187,7 +187,7 @@ func (x *claimExecution) executeGraphQLAdapter(ctx context.Context, adapterValue
 		return nil, plainError("GraphQL mutation returned a foreign native resource")
 	}
 	observed := any(node)
-	for _, component := range strings.Split(repositoryField, ".") {
+	for component := range strings.SplitSeq(repositoryField, ".") {
 		record, ok := observed.(object)
 		if !ok || !has(record, component) {
 			return nil, plainError("GraphQL mutation response is missing a declared field")

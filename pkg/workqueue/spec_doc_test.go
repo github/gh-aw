@@ -231,8 +231,8 @@ func TestSpecDoc(t *testing.T) {
 				var target string
 				if repository := specRepositoryURL.FindStringSubmatch(destination); repository != nil {
 					target = filepath.Join(root, repository[1])
-				} else if strings.HasPrefix(destination, "/gh-aw/") {
-					target = filepath.Join(root, "docs/src/content/docs", strings.TrimPrefix(destination, "/gh-aw/"))
+				} else if page, ok := strings.CutPrefix(destination, "/gh-aw/"); ok {
+					target = filepath.Join(root, "docs/src/content/docs", page)
 				} else if specURLScheme.MatchString(destination) || strings.HasPrefix(destination, "/") {
 					continue
 				} else if destination != "" {
@@ -249,9 +249,7 @@ func TestSpecDoc(t *testing.T) {
 					}
 				}
 				_, err := os.Stat(target)
-				if !assert.NoError(t, err, "%s: %s", file, link) {
-					continue
-				}
+				require.NoError(t, err, "%s: %s", file, link)
 				if anchor != "" && strings.HasSuffix(target, ".md") {
 					data, err := os.ReadFile(target)
 					require.NoError(t, err)

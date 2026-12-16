@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"context"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -163,9 +164,7 @@ func (x *claimExecution) executeRESTAdapter(ctx context.Context, adapterValue an
 // withField returns a copy of record with key set.
 func withField(record object, key string, value any) object {
 	copied := make(object, len(record)+1)
-	for name, nested := range record {
-		copied[name] = nested
-	}
+	maps.Copy(copied, record)
 	copied[key] = value
 	return copied
 }

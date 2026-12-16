@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,9 +159,7 @@ func TestDifferentialClaimNormalization(t *testing.T) {
 		for _, message := range []string{`{"type":"noop"}`, `{"type":"missing_tool","claim_handle":"h1"}`, `{"type":"add_comment","claim_handle":"h2"}`, `{"type":"work_queue_submit"}`} {
 			for _, base := range contextCases {
 				input := map[string]any{"message": claimJSON(t, message)}
-				for key, value := range base.input {
-					input[key] = value
-				}
+				maps.Copy(input, base.input)
 				cases = append(cases, claimCase{label: base.label + " " + message, input: input})
 			}
 		}
@@ -478,5 +477,6 @@ func TestClaimOrderedStringify(t *testing.T) {
 	require.NoError(t, err)
 	text, err := jsStringify(value)
 	require.NoError(t, err)
+	//nolint:testifylint // asserts exact key order and bytes; JSONEq would ignore order.
 	require.Equal(t, `{"b":1,"a":{"d":"A\n","c":[true,null]}}`, text)
 }

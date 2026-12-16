@@ -248,10 +248,5 @@ func PolicyAllowsWorker(policy *PolicyEnv, pool, id string) bool {
 	if _, ok := policy.Pools[pool]; !ok {
 		return false
 	}
-	for _, worker := range policy.Workers {
-		if worker == id {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(policy.Workers, id)
 }

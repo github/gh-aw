@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,9 +81,6 @@ func canonicalLength(value any) int {
 	return len(data)
 }
 
-// trimJSSpace trims JavaScript whitespace from both ends.
-func trimJSSpace(text string) string { return strings.TrimFunc(text, jsSpace) }
-
 // cancellationMessage returns text as a valid cancellation message: whitespace
 // runs collapsed, shortened with … to fit; false when nothing valid remains.
 func cancellationMessage(text string) (string, bool) {
@@ -111,8 +111,8 @@ func cancellationMessage(text string) (string, bool) {
 // failureNote is the worker's stated reason among one Claim's scoped outputs:
 // the text of the last noop/report_* item, or none when it carries no usable text.
 func failureNote(messages []any) (string, bool) {
-	for index := len(messages) - 1; index >= 0; index-- {
-		item, _ := messages[index].(object)
+	for _, message := range slices.Backward(messages) {
+		item, _ := message.(object)
 		kind, _ := item["type"].(string)
 		field, ok := failureNoteFields[kind]
 		if !ok {
@@ -261,9 +261,7 @@ func boundedEffects(entries []any, handle string, runtime *Runtime) []any {
 			}
 		}
 		copied := object{}
-		for key, field := range effect {
-			copied[key] = field
-		}
+		maps.Copy(copied, effect)
 		copied["resource"] = kept
 		stripped[index] = copied
 	}
@@ -575,6 +573,7 @@ func promptPath(env map[string]string, name string) (string, error) {
 		directory = env["RUNNER_TEMP"] + "/gh-aw/prompts"
 	}
 	if directory == "" {
+		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript error, pinned by goldens.
 		return "", errors.New("Cannot resolve prompt path: neither GH_AW_PROMPTS_DIR nor RUNNER_TEMP is set")
 	}
 	return directory + "/" + name, nil
@@ -584,6 +583,7 @@ func promptPath(env map[string]string, name string) (string, error) {
 func renderPromptTemplate(path string, values map[string]string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
+		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript error, pinned by goldens.
 		return "", fmt.Errorf("Failed to read file %s: %w", path, err)
 	}
 	return promptTemplateKey.ReplaceAllStringFunc(string(data), func(match string) string {
@@ -608,7 +608,7 @@ func renderFinishSummary(env map[string]string, claims []*ClaimState) (string, e
 	if err != nil {
 		return "", err
 	}
-	text, err := renderPromptTemplate(path, map[string]string{"completed_claims": fmt.Sprint(completed), "failed_claims": fmt.Sprint(len(claims) - completed)})
+	text, err := renderPromptTemplate(path, map[string]string{"completed_claims": strconv.Itoa(completed), "failed_claims": strconv.Itoa(len(claims) - completed)})
 	if err != nil {
 		return "", err
 	}

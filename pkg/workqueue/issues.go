@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -318,8 +319,8 @@ func (p *issueProjector) viewOf(work *WorkState) issueCardView {
 			view.Blocker = blocker
 		}
 	}
-	if strings.HasPrefix(work.NodeKey, issueContinuation) {
-		view.ParentIssue = p.localIssue(p.current.Works[strings.TrimPrefix(work.NodeKey, issueContinuation)])
+	if parent, ok := strings.CutPrefix(work.NodeKey, issueContinuation); ok {
+		view.ParentIssue = p.localIssue(p.current.Works[parent])
 	}
 	if work.State == "claimed" {
 		if claim := p.current.Claims[work.ClaimID]; claim != nil && claim.State == "open" {
@@ -351,9 +352,7 @@ func (p *issueProjector) writeCard(number int, work *WorkState, fields map[strin
 		return p.api.create(p.ctx, title, body, p.cardLabels(work.Pool))
 	}
 	update := map[string]any{"title": title, "body": body}
-	for key, value := range fields {
-		update[key] = value
-	}
+	maps.Copy(update, fields)
 	return p.api.update(p.ctx, number, update)
 }
 
