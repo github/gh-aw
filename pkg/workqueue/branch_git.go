@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/hex"
@@ -45,8 +46,6 @@ const (
 	gitObjectHeaderMax = 128
 )
 
-var gitObjectIDPattern = regexp.MustCompile(`^(?:[a-f0-9]{40}|[a-f0-9]{64})$`)
-
 // gitCommitIdentity is the author and committer of queue commits.
 var gitCommitIdentity = [2]string{"github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"}
 
@@ -89,10 +88,7 @@ func newGitLedgerStore(ctx context.Context, b Branch) (*gitLedgerStore, error) {
 		return nil, err
 	}
 	server := (&url.URL{Scheme: "https", Host: host}).String()
-	remote := b.remoteURL
-	if remote == "" {
-		remote = server + "/" + b.Remote + ".git"
-	}
+	remote := cmp.Or(b.remoteURL, server+"/"+b.Remote+".git")
 	store := &gitLedgerStore{dir: dir, remote: remote, ref: "refs/heads/" + b.Name, branch: b.Name, advertised: map[string]string{}}
 	for _, value := range os.Environ() {
 		if key, _, _ := strings.Cut(value, "="); !strings.HasPrefix(key, "GIT_") || key == "GIT_EXEC_PATH" {
@@ -161,7 +157,7 @@ func (s *gitLedgerStore) advertise(ctx context.Context) error {
 		value, ref, _ := strings.Cut(line, "\t")
 		if ref == "HEAD" && strings.HasPrefix(value, "ref: refs/heads/") {
 			s.defaultName = strings.TrimPrefix(value, "ref: refs/heads/")
-		} else if ref != "" && gitObjectIDPattern.MatchString(value) {
+		} else if ref != "" && GitRevisionPattern.MatchString(value) {
 			s.advertised[ref] = value
 		}
 	}
@@ -253,7 +249,7 @@ var gitObjectHeaderPattern = regexp.MustCompile(`^([a-f0-9]+) ([a-z]+) (0|[1-9][
 
 // object reads one verified object of the fetched history with cat-file --batch.
 func (s *gitLedgerStore) object(ctx context.Context, oid, kind string) ([]byte, error) {
-	if !gitObjectIDPattern.MatchString(oid) {
+	if !GitRevisionPattern.MatchString(oid) {
 		return nil, queueError("ledger_invalid", "invalid queue Git object identity")
 	}
 	if err := s.fetchObjects(ctx); err != nil {
@@ -458,7 +454,7 @@ func (s *gitLedgerStore) prepareEmptyRepository(ctx context.Context) error {
 // push moves ref from expected ("" = absent) to sha ("" = delete) with a lease;
 // a lease lost to a proven race is errLedgerConflict, anything else ambiguous.
 func (s *gitLedgerStore) push(ctx context.Context, ref, sha, expected string) error {
-	if !strings.HasPrefix(ref, "refs/heads/") || (sha != "" && !gitObjectIDPattern.MatchString(sha)) || (expected != "" && !gitObjectIDPattern.MatchString(expected)) {
+	if !strings.HasPrefix(ref, "refs/heads/") || (sha != "" && !GitRevisionPattern.MatchString(sha)) || (expected != "" && !GitRevisionPattern.MatchString(expected)) {
 		return queueError("publication_invalid", "invalid checked queue ref update")
 	}
 	if _, err := s.git(ctx, false, nil, "check-ref-format", ref); err != nil {
@@ -472,7 +468,7 @@ func (s *gitLedgerStore) push(ctx context.Context, ref, sha, expected string) er
 		resolved := false
 		for line := range strings.SplitSeq(string(output), "\n") {
 			value, _, _ := strings.Cut(line, "\t")
-			resolved = resolved || gitObjectIDPattern.MatchString(value)
+			resolved = resolved || GitRevisionPattern.MatchString(value)
 		}
 		if !resolved || strings.Contains(string(output), "ref: "+ref+"\tHEAD") {
 			return queueError("repository_unavailable", "queue publication requires a readable, separate default branch")

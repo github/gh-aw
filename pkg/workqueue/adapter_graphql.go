@@ -4,17 +4,9 @@ package workqueue
 
 import (
 	"context"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
-)
-
-var (
-	graphAdapterName     = regexp.MustCompile(`^[A-Za-z][A-Za-z_0-9]*$`)
-	graphAdapterPath     = regexp.MustCompile(`^[A-Za-z][A-Za-z_0-9]*(?:\.[A-Za-z][A-Za-z_0-9]*){0,7}$`)
-	graphReservedFields  = []string{"owner", "repo", "repositoryId", "repositoryNameWithOwner", "query", "variables", "method", "url", "baseUrl", "headers", "request", "token", "auth", "data", "mediaType", "constructor", "prototype", "claim_handle", "claim_id", "work_id", "dispatch_id", "receipt_id"}
-	graphRepositoryInput = []string{"none", "repositoryId", "repositoryNameWithOwner"}
 )
 
 // adapterRepositoryQuery resolves the node ID of a GraphQL adapter's repository.
@@ -28,24 +20,24 @@ func validateGraphQLAdapter(adapter object) error {
 	}
 	for _, field := range []string{"mutation", "input-type", "response-field", "resource-type"} {
 		name, ok := config[field].(string)
-		if !ok || utf16Length(name) > 128 || !graphAdapterName.MatchString(name) || slices.Contains(graphReservedFields, name) {
+		if !ok || utf16Length(name) > 128 || !GraphQLNamePattern.MatchString(name) || slices.Contains(GraphQLReservedFields, name) {
 			return plainError("E001: Trusted GraphQL adapter requires fixed native operation names")
 		}
 	}
-	if input, _ := config["repository-input"].(string); !slices.Contains(graphRepositoryInput, input) {
+	if input, _ := config["repository-input"].(string); !slices.Contains(GraphQLRepositoryInputs, input) {
 		return plainError("Trusted GraphQL adapter requires explicit repository input binding")
 	}
-	if permission, _ := config["permission"].(string); !slices.Contains(adapterWritePermission, permission) {
+	if permission, _ := config["permission"].(string); !slices.Contains(AdapterWritePermissions, permission) {
 		return plainError("Trusted GraphQL adapter requires an explicit native write permission")
 	}
 	declared := adapterDeclarations(adapter)
 	if len(declared) == 0 || len(declared) > 64 || slices.ContainsFunc(declared, func(field string) bool {
-		return !graphAdapterName.MatchString(field) || slices.Contains(graphReservedFields, field)
+		return !GraphQLNamePattern.MatchString(field) || slices.Contains(GraphQLReservedFields, field)
 	}) {
 		return plainError("Trusted GraphQL adapter has invalid or reserved effect fields")
 	}
 	field, ok := config["repository-field"].(string)
-	if !ok || utf16Length(field) > 256 || !graphAdapterPath.MatchString(field) || slices.ContainsFunc(strings.Split(field, "."), func(component string) bool { return slices.Contains(graphReservedFields, component) }) {
+	if !ok || utf16Length(field) > 256 || !GraphQLPathPattern.MatchString(field) || slices.ContainsFunc(strings.Split(field, "."), func(component string) bool { return slices.Contains(GraphQLReservedFields, component) }) {
 		return plainError("Trusted GraphQL adapter requires a bounded native repository field path")
 	}
 	return nil
@@ -113,38 +105,15 @@ func graphNodeIdentity(id any) (string, error) {
 
 // executeGraphQLAdapter performs a github_graphql adapter effect.
 func (x *claimExecution) executeGraphQLAdapter(ctx context.Context, effect claimEffectRequest, staged bool) (object, error) {
-	adapterValue, message := effect.Adapter, effect.Message
-	adapter, ok := jsonClone(adapterValue).(object)
-	if !ok {
-		return nil, queueError("request_invalid", "Claim adapter must be an object")
-	}
-	if err := validateGraphQLAdapter(adapter); err != nil {
-		return nil, err
+	adapter, fields, preview, err := x.openAdapter(ctx, effect, "GraphQL", validateGraphQLAdapter, staged)
+	if preview != nil || err != nil {
+		return preview, err
 	}
 	config, _ := adapter["graphql"].(object)
 	target, _ := adapter["target-repo"].(string)
 	previous := x.targetRepository
 	x.targetRepository = target
 	defer func() { x.targetRepository = previous }()
-	if repo, ok := message["repo"]; ok && repo != target {
-		return nil, plainError("Explicit Claim repository conflicts with its trusted GraphQL adapter")
-	}
-	if _, err := x.assertAuthorized(ctx, withField(message, "repo", target), !staged); err != nil {
-		return nil, err
-	}
-	if staged {
-		return adapterStagedResult(x.identity.ClaimHandle), nil
-	}
-	fields, err := adapterInputFields(adapter, message, "Trusted GraphQL adapter is missing a declared input field")
-	if err != nil {
-		return nil, err
-	}
-	if err := boundedBytes(fields, maxAdapterInputBytes, "adapter input"); err != nil {
-		if ErrorCode(err) == "resource_limit" {
-			return nil, plainError("Trusted GraphQL effect input exceeds its byte ceiling")
-		}
-		return nil, err
-	}
 	input, _ := jsonClone(fields).(object)
 	switch config["repository-input"] {
 	case "repositoryId":

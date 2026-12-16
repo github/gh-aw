@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -90,10 +91,7 @@ func configStrings(config object, key string, fallback []string) []string {
 func (x *claimExecution) executeUploadAsset(ctx context.Context, effect claimEffectRequest, staged bool) (object, error) {
 	config, message := effect.Config, effect.Message
 	handle := x.identity.ClaimHandle
-	repository := configString(config, "target-repo")
-	if repository == "" {
-		repository = x.rt.Getenv("GITHUB_REPOSITORY")
-	}
+	repository := cmp.Or(configString(config, "target-repo"), x.rt.Getenv("GITHUB_REPOSITORY"))
 	if !adapterRepository.MatchString(repository) {
 		return nil, plainError("Queue asset requires its trusted repository destination")
 	}
@@ -101,33 +99,21 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, effect claimEff
 	namespace := claimNamespace(x.identity)
 	branchBase := configString(config, "branch")
 	if branchBase == "" {
-		workflow := x.rt.Getenv("GH_AW_WORKFLOW_ID")
-		if workflow == "" {
-			workflow = "work-queue"
-		}
+		workflow := cmp.Or(x.rt.Getenv("GH_AW_WORKFLOW_ID"), "work-queue")
 		branchBase = "assets/" + workflow
 	}
 	branch := normalizeBranchName(branchBase) + "-claims/" + namespace
 	allowed := configStrings(config, "allowed-exts", []string{".png", ".jpg", ".jpeg"})
 	maximumKB, maximumOK := configNumber(config, "max-size", 10240)
 	limit, limitOK := configNumber(config, "max", 10)
-	assetsDir := configString(config, "assets-dir")
-	if assetsDir == "" {
-		assetsDir = "/tmp/gh-aw/safeoutputs/assets"
-	}
+	assetsDir := cmp.Or(configString(config, "assets-dir"), "/tmp/gh-aw/safeoutputs/assets")
 	root, err := claimArtifactPath(assetsDir, handle, x.assignment)
 	if err != nil {
 		return nil, err
 	}
-	if value, ok := message["repo"]; ok && value != repository {
-		return nil, plainError("Queue asset explicit repository conflicts with its trusted adapter")
-	}
-	message, err = x.assertAuthorized(ctx, withField(message, "repo", repository), !staged)
-	if err != nil {
-		return nil, err
-	}
-	if staged {
-		return adapterStagedResult(handle), nil
+	message, preview, err := x.authorizeEffect(ctx, message, repository, "Queue asset explicit repository conflicts with its trusted adapter", staged)
+	if preview != nil || err != nil {
+		return preview, err
 	}
 	if !limitOK || limit < 1 || x.effectOrdinal() > limit {
 		return nil, plainError("Queue asset output exceeds its trusted per-Claim maximum")
@@ -214,10 +200,7 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, effect claimEff
 	if err != nil {
 		return nil, err
 	}
-	server := x.rt.Getenv("GITHUB_SERVER_URL")
-	if server == "" {
-		server = "https://github.com"
-	}
+	server := cmp.Or(x.rt.Getenv("GITHUB_SERVER_URL"), "https://github.com")
 	return object{"success": true, "repo": repository, "branch": branch, "path": assetPath, "sha": digest, "commit": commitSHA, "url": server + "/" + repository + "/blob/" + branch + "/" + assetPath + "?raw=true"}, nil
 }
 

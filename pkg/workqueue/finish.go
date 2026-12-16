@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,27 +41,9 @@ const (
 // not complete its task to the field holding the text.
 var failureNoteFields = map[string]string{"noop": "message", "report_incomplete": "reason", "report_missing_tool": "reason", "report_missing_data": "reason"}
 
-// defaultFinishIntentPath is the staged finish intents file of this runner.
-func defaultFinishIntentPath(env map[string]string) string {
-	temp := env["RUNNER_TEMP"]
-	if temp == "" {
-		temp = "/tmp"
-	}
-	return filepath.Join(temp, "gh-aw", "safeoutputs", "work-queue", "work-queue.finish.jsonl")
-}
-
-func finishIntentPath(env map[string]string) string {
-	if path := env["GH_AW_WORK_QUEUE_FINISH_INTENT"]; path != "" {
-		return path
-	}
-	return defaultFinishIntentPath(env)
-}
-
+// failureNotesPath is GH_AW_WORK_QUEUE_FAILURE_NOTES or the default failure-notes file.
 func failureNotesPath(env map[string]string) string {
-	if path := env["GH_AW_WORK_QUEUE_FAILURE_NOTES"]; path != "" {
-		return path
-	}
-	return defaultFailureNotesPath
+	return cmp.Or(env["GH_AW_WORK_QUEUE_FAILURE_NOTES"], defaultFailureNotesPath)
 }
 
 // canonicalLength is the UTF-8 length of a value's canonical JSON.
@@ -357,10 +339,7 @@ func authorizerScript(env map[string]string) string {
 
 // runContinuationAuthorizer runs one authorizer command with a JSON request.
 func runContinuationAuthorizer(ctx context.Context, runtime *runtime, command string, request any) (json.RawMessage, error) {
-	node := runtime.Getenv("GH_AW_NODE")
-	if node == "" {
-		node = "node"
-	}
+	node := cmp.Or(runtime.Getenv("GH_AW_NODE"), "node")
 	script := authorizerScript(runtime.Env)
 	executable, err := exec.LookPath(node)
 	if err != nil {
@@ -397,10 +376,7 @@ func runContinuationAuthorizer(ctx context.Context, runtime *runtime, command st
 		return nil, queueError("continuation_authorizer_unavailable", "the continuation admission authorizer returned no response")
 	}
 	if !response.OK {
-		code := response.Error.Code
-		if code == "" {
-			code = "continuation_authorization_failed"
-		}
+		code := cmp.Or(response.Error.Code, "continuation_authorization_failed")
 		return nil, queueError(code, "%s", response.Error.Message)
 	}
 	return response.Result, nil
@@ -590,15 +566,13 @@ func renderPromptTemplate(path string, values map[string]string) (string, error)
 	if err != nil {
 		return "", plainError(fmt.Sprintf("Failed to read file %s: %v", path, err))
 	}
-	return promptTemplateKey.ReplaceAllStringFunc(string(data), func(match string) string {
+	return templateKeyPattern.ReplaceAllStringFunc(string(data), func(match string) string {
 		if value, ok := values[match[1:len(match)-1]]; ok {
 			return value
 		}
 		return match
 	}), nil
 }
-
-var promptTemplateKey = regexp.MustCompile(`\{(\w+)\}`)
 
 // renderFinishSummary is the Claim outcome summary of the finish step.
 func renderFinishSummary(env map[string]string, claims []*ClaimState) (string, error) {

@@ -12,16 +12,12 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 )
 
 var (
-	gitRevisionPattern = regexp.MustCompile(`^(?:[a-f0-9]{40}|[a-f0-9]{64})$`)
-	gitBranchNamespace = regexp.MustCompile(`^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$`)
-	gitPathForbidden   = regexp.MustCompile(`[\\\x00-\x1f\x7f]`)
-	gitTreeWriteOps    = []string{"rest.git.createBlob", "rest.git.createTree", "rest.git.createCommit", "rest.git.createRef"}
+	gitTreeWriteOps = []string{"rest.git.createBlob", "rest.git.createTree", "rest.git.createCommit", "rest.git.createRef"}
 )
 
 // validateGitTreeAdapter checks a git_tree adapter: a parentless memory snapshot
@@ -41,11 +37,11 @@ func validateGitTreeAdapter(adapter object) error {
 		if _, err := closed(adapter["git-tree"], []string{"base-revision", "branch-prefix"}, []string{"pull-request", "base-branch"}, "trusted code adapter", "ledger_invalid"); err != nil {
 			return err
 		}
-		if revision, ok := config["base-revision"].(string); !ok || !gitRevisionPattern.MatchString(revision) {
+		if revision, ok := config["base-revision"].(string); !ok || !GitRevisionPattern.MatchString(revision) {
 			return plainError("E001: Trusted code adapter requires an immutable base revision")
 		}
 	}
-	if prefix, ok := config["branch-prefix"].(string); !ok || !gitBranchNamespace.MatchString(prefix) || len(prefix) > 128 {
+	if prefix, ok := config["branch-prefix"].(string); !ok || !GitBranchPattern.MatchString(prefix) || len(prefix) > 128 {
 		return plainError("E001: Trusted code adapter requires an immutable base revision and fixed branch namespace")
 	}
 	pull, hasPull := config["pull-request"]
@@ -53,7 +49,7 @@ func validateGitTreeAdapter(adapter object) error {
 		return plainError("Trusted code adapter pull-request must be boolean")
 	}
 	if pull == true {
-		if base, ok := config["base-branch"].(string); !ok || !gitBranchNamespace.MatchString(base) || len(base) > 128 {
+		if base, ok := config["base-branch"].(string); !ok || !GitBranchPattern.MatchString(base) || len(base) > 128 {
 			return plainError("Trusted code adapter pull request requires a fixed base branch")
 		}
 	}
@@ -71,7 +67,7 @@ func validateGitTreeAdapter(adapter object) error {
 // validGitPath is a clean repository-relative path without a .git component.
 func validGitPath(value any) bool {
 	text, ok := value.(string)
-	return ok && text != "" && len(text) <= 1024 && !gitPathForbidden.MatchString(text) &&
+	return ok && text != "" && len(text) <= 1024 && !forbiddenPathPattern.MatchString(text) &&
 		!slices.ContainsFunc(strings.Split(text, "/"), func(segment string) bool {
 			return segment == "" || segment == "." || segment == ".." || strings.EqualFold(segment, ".git")
 		})
@@ -97,7 +93,7 @@ func gitTreeLeaves(data object, sha string) (map[string]gitTreeLeaf, []string, e
 		entry, _ := value.(object)
 		path, _ := entry["path"].(string)
 		entrySHA, _ := entry["sha"].(string)
-		if entry == nil || !validGitPath(entry["path"]) || !gitRevisionPattern.MatchString(entrySHA) {
+		if entry == nil || !validGitPath(entry["path"]) || !GitRevisionPattern.MatchString(entrySHA) {
 			return nil, nil, plainError("Code delivery has a malformed native tree entry")
 		}
 		kind, _ := entry["type"].(string)
@@ -235,7 +231,7 @@ func gitBlobIdentity(content []byte, revision string) string {
 // gitShaOf is the immutable revision of a Git Data response, or "".
 func gitShaOf(data object) string {
 	sha, _ := data["sha"].(string)
-	if gitRevisionPattern.MatchString(sha) {
+	if GitRevisionPattern.MatchString(sha) {
 		return sha
 	}
 	return ""
@@ -252,7 +248,7 @@ func (x *claimExecution) readGitBase(ctx context.Context, owner, repo string, re
 	}
 	tree, _ := base["tree"].(object)
 	treeSHA, _ := tree["sha"].(string)
-	if base["sha"] != revision || !gitRevisionPattern.MatchString(treeSHA) {
+	if base["sha"] != revision || !GitRevisionPattern.MatchString(treeSHA) {
 		return nil, nil, nil, plainError("Code adapter base commit does not match its trusted immutable revision")
 	}
 	original, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/trees/"+treeSHA+"?recursive=1")

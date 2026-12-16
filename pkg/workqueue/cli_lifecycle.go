@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,47 +17,31 @@ import (
 // rpcFailureNote stages {claim_handle, messages, file?} as a failure note.
 func rpcFailureNote(_ context.Context, runtime *runtime, request json.RawMessage) (any, error) {
 	var input struct {
-		ClaimHandle *string         `json:"claim_handle"`
-		Messages    json.RawMessage `json:"messages"`
-		File        string          `json:"file"`
+		ClaimHandle *string     `json:"claim_handle"`
+		Messages    genericJSON `json:"messages"`
+		File        string      `json:"file"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
 	}
-	messages, _, err := decodeGeneric(input.Messages)
-	if err != nil {
-		return nil, err
-	}
-	list, ok := messages.([]any)
+	list, ok := input.Messages.Value.([]any)
 	if input.ClaimHandle == nil || !ok {
 		return nil, queueError("request_invalid", "finish.failure-note requires claim_handle and messages")
 	}
-	file := input.File
-	if file == "" {
-		file = failureNotesPath(runtime.Env)
-	}
-	staged, err := stageFailureNote(*input.ClaimHandle, list, file)
+	staged, err := stageFailureNote(*input.ClaimHandle, list, cmp.Or(input.File, failureNotesPath(runtime.Env)))
 	return map[string]bool{"staged": staged}, err
 }
 
 // rpcAssertBudget checks {payload, continuation} against the Work payload bound.
 func rpcAssertBudget(_ context.Context, _ *runtime, request json.RawMessage) (any, error) {
 	var input struct {
-		Payload      json.RawMessage `json:"payload"`
-		Continuation json.RawMessage `json:"continuation"`
+		Payload      genericJSON `json:"payload"`
+		Continuation genericJSON `json:"continuation"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
 	}
-	payload, _, err := decodeGeneric(input.Payload)
-	if err != nil {
-		return nil, err
-	}
-	continuation, _, err := decodeGeneric(input.Continuation)
-	if err != nil {
-		return nil, err
-	}
-	return nil, assertContinuationBudget(payload, continuation)
+	return nil, assertContinuationBudget(input.Payload.Value, input.Continuation.Value)
 }
 
 // snapshotShowCommand is `work-queue snapshot show`: the activation snapshot

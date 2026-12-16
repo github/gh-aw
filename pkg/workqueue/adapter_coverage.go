@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -50,10 +51,7 @@ func (x *claimExecution) executeCoverage(ctx context.Context, effect claimEffect
 	revision := x.rt.Getenv("GITHUB_SHA")
 	base := configString(config, "coverage-dir")
 	if base == "" {
-		temp := x.rt.Getenv("RUNNER_TEMP")
-		if temp == "" {
-			temp = "/tmp"
-		}
+		temp := cmp.Or(x.rt.Getenv("RUNNER_TEMP"), "/tmp")
 		base = filepath.Join(temp, "gh-aw", "safeoutputs", "upload-code-coverage")
 	}
 	root, err := claimArtifactPath(base, handle, x.assignment)
@@ -61,18 +59,12 @@ func (x *claimExecution) executeCoverage(ctx context.Context, effect claimEffect
 		return nil, err
 	}
 	limit, limitOK := configNumber(config, "max", 1)
-	if !hasRef || !nativeRevisionPattern.MatchString(revision) || !trustedRefPattern.MatchString(ref) {
+	if !hasRef || !GitRevisionPattern.MatchString(revision) || !trustedRefPattern.MatchString(ref) {
 		return nil, plainError("Queue coverage requires a trusted ref and immutable native revision")
 	}
-	if value, ok := message["repo"]; ok && value != repository {
-		return nil, plainError("Queue coverage explicit repository conflicts with its trusted adapter")
-	}
-	message, err = x.assertAuthorized(ctx, withField(message, "repo", repository), !staged)
-	if err != nil {
-		return nil, err
-	}
-	if staged {
-		return adapterStagedResult(handle), nil
+	message, preview, err := x.authorizeEffect(ctx, message, repository, "Queue coverage explicit repository conflicts with its trusted adapter", staged)
+	if preview != nil || err != nil {
+		return preview, err
 	}
 	if !limitOK || limit < 1 || x.effectOrdinal() > limit {
 		return nil, plainError("Queue coverage exceeds its trusted per-Claim maximum")
@@ -80,7 +72,7 @@ func (x *claimExecution) executeCoverage(ctx context.Context, effect claimEffect
 	file, _ := message["file"].(string)
 	language, _ := message["language"].(string)
 	label, _ := message["label"].(string)
-	if file == "" || filepath.Base(file) != file || file == "." || file == ".." || len(file) > 256 || sarifForbiddenPath.MatchString(file) ||
+	if file == "" || filepath.Base(file) != file || file == "." || file == ".." || len(file) > 256 || forbiddenPathPattern.MatchString(file) ||
 		language == "" || utf16Length(language) > 128 || label == "" || utf16Length(label) > 128 {
 		return nil, plainError("Queue coverage requires declared isolated report metadata")
 	}
@@ -106,19 +98,8 @@ func (x *claimExecution) executeCoverage(ctx context.Context, effect claimEffect
 	sum := sha256.Sum256(content)
 	digest := hex.EncodeToString(sum[:])
 	claimLabel := label + "/claim/" + claimNamespace(x.identity)
-	authority, err := resolveRepositoryTarget(ctx, x.rt.Env, x.client, target)
-	if err != nil {
-		return nil, err
-	}
-	encoded, err := gzipBase64(content)
-	if err != nil {
-		return nil, err
-	}
-	var data object
-	err = x.withResourceEffects(ctx, []object{authority}, []string{"request:PUT /repos/{owner}/{repo}/code-coverage/report"}, func() error {
-		var err error
-		data, err = x.restCall(ctx, []string{"request"}, http.MethodPut, "/repos/{owner}/{repo}/code-coverage/report", object{"owner": owner, "repo": repo, "commit_oid": revision, "ref": ref, "language_name": language, "label": claimLabel, "coverage_report": encoded})
-		return err
+	data, err := x.uploadReport(ctx, target, content, "request:PUT /repos/{owner}/{repo}/code-coverage/report", func(encoded string) (object, error) {
+		return x.restCall(ctx, []string{"request"}, http.MethodPut, "/repos/{owner}/{repo}/code-coverage/report", object{"owner": owner, "repo": repo, "commit_oid": revision, "ref": ref, "language_name": language, "label": claimLabel, "coverage_report": encoded})
 	})
 	if err != nil {
 		return nil, err

@@ -5,31 +5,28 @@ package workqueue
 import (
 	"context"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 var (
-	restAdapterRoute     = regexp.MustCompile(`^/repos/\{owner\}/\{repo\}/[A-Za-z0-9_{}./-]+$`)
-	restRouteSelector    = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
-	restAdapterMethods   = []string{"POST", "PUT", "PATCH"}
-	restReservedFields   = []string{"owner", "repo", "method", "url", "baseUrl", "headers", "request", "token", "auth", "data", "mediaType", "__proto__", "constructor", "prototype", "claim_handle", "claim_id", "work_id", "dispatch_id", "receipt_id"}
 	maxAdapterInputBytes = 1024 * 1024
 )
 
 // restRouteFields are the {selectors} of a fixed repository-relative REST route.
 func restRouteFields(route any) ([]string, error) {
 	text, ok := route.(string)
-	if !ok || !restAdapterRoute.MatchString(text) || strings.Contains(text, "..") || strings.Contains(text, "//") {
+	if !ok || !RESTRoutePattern.MatchString(text) || strings.Contains(text, "..") || strings.Contains(text, "//") {
 		return nil, plainError("E001: Trusted REST adapter requires a fixed repository-relative route")
 	}
 	fields := []string{}
-	for _, match := range routeTemplateField.FindAllStringSubmatch(text, -1) {
+	for _, match := range RouteTemplateField.FindAllStringSubmatch(text, -1) {
 		fields = append(fields, match[1])
 	}
-	if strings.ContainsAny(routeTemplateField.ReplaceAllString(text, ""), "{}") {
+	if strings.ContainsAny(RouteTemplateField.ReplaceAllString(text, ""), "{}") {
 		return nil, plainError("Malformed trusted REST adapter route")
 	}
 	return fields, nil
@@ -41,10 +38,10 @@ func validateRESTAdapter(adapter object) error {
 	if err != nil {
 		return err
 	}
-	if method, _ := request["method"].(string); !slices.Contains(restAdapterMethods, method) {
+	if method, _ := request["method"].(string); !slices.Contains(RESTAdapterMethods, method) {
 		return plainError("Trusted REST adapter requires an explicit supported mutation method")
 	}
-	if permission, _ := request["permission"].(string); !slices.Contains(adapterWritePermission, permission) {
+	if permission, _ := request["permission"].(string); !slices.Contains(AdapterWritePermissions, permission) {
 		return plainError("Trusted REST adapter requires an explicit native write permission")
 	}
 	fields, err := restRouteFields(request["route"])
@@ -53,7 +50,7 @@ func validateRESTAdapter(adapter object) error {
 	}
 	declared := adapterDeclarations(adapter)
 	if len(declared) == 0 || len(declared) > 64 || slices.ContainsFunc(declared, func(field string) bool {
-		return !adapterMessageField.MatchString(field) || slices.Contains(restReservedFields, field)
+		return !AdapterFieldPattern.MatchString(field) || slices.Contains(RESTReservedFields, field)
 	}) {
 		return plainError("Trusted REST adapter has invalid or reserved effect fields")
 	}
@@ -65,8 +62,41 @@ func validateRESTAdapter(adapter object) error {
 	return nil
 }
 
-// adapterInputFields are the adapter's fixed fields plus the message's mapped ones.
-func adapterInputFields(adapter, message object, missing string) (object, error) {
+// adapterStagedResult is a staged adapter's preview result.
+func adapterStagedResult(handle string) object {
+	return object{"success": true, "staged": true, "claim_handle": handle}
+}
+
+// authorizeEffect authorizes message on repository, its adapter's trusted
+// destination; conflict rejects a message naming another. A staged effect ends
+// with its preview result.
+func (x *claimExecution) authorizeEffect(ctx context.Context, message object, repository, conflict string, staged bool) (object, object, error) {
+	if value, ok := message["repo"]; ok && value != repository {
+		return nil, nil, plainError(conflict)
+	}
+	authorized, err := x.assertAuthorized(ctx, withField(message, "repo", repository), !staged)
+	if err != nil || !staged {
+		return authorized, nil, err
+	}
+	return nil, adapterStagedResult(x.identity.ClaimHandle), nil
+}
+
+// openAdapter validates a private copy of the effect's kind adapter, authorizes
+// the message on the adapter's fixed repository and returns the bounded effect
+// input: the adapter's fixed fields plus the message's mapped ones. A staged
+// effect ends with its preview result.
+func (x *claimExecution) openAdapter(ctx context.Context, effect claimEffectRequest, kind string, validate func(object) error, staged bool) (object, object, object, error) {
+	adapter, ok := jsonClone(effect.Adapter).(object)
+	if !ok {
+		return nil, nil, nil, queueError("request_invalid", "Claim adapter must be an object")
+	}
+	if err := validate(adapter); err != nil {
+		return nil, nil, nil, err
+	}
+	target, _ := adapter["target-repo"].(string)
+	if _, preview, err := x.authorizeEffect(ctx, effect.Message, target, "Explicit Claim repository conflicts with its trusted "+kind+" adapter", staged); preview != nil || err != nil {
+		return nil, nil, preview, err
+	}
 	fields := object{}
 	if expected, ok := adapter["expected"].(object); ok {
 		for key, value := range expected {
@@ -74,64 +104,42 @@ func adapterInputFields(adapter, message object, missing string) (object, error)
 		}
 	}
 	if fieldMap, ok := adapter["field-map"].(object); ok {
-		for _, field := range sortedKeys(fieldMap) {
-			value, ok := message[field]
+		for _, field := range sliceutil.SortedKeys(fieldMap) {
+			value, ok := effect.Message[field]
 			if !ok {
-				return nil, plainError(missing)
+				return nil, nil, nil, plainError("Trusted " + kind + " adapter is missing a declared input field")
 			}
 			fields[field] = value
 		}
 	}
-	return fields, nil
-}
-
-// adapterStagedResult is a staged adapter's preview result.
-func adapterStagedResult(handle string) object {
-	return object{"success": true, "staged": true, "claim_handle": handle}
+	if err := boundedBytes(fields, maxAdapterInputBytes, "adapter input"); err != nil {
+		if ErrorCode(err) == "resource_limit" {
+			return nil, nil, nil, plainError("Trusted " + kind + " effect input exceeds its byte ceiling")
+		}
+		return nil, nil, nil, err
+	}
+	return adapter, fields, nil, nil
 }
 
 // executeRESTAdapter performs a github_rest adapter effect.
 func (x *claimExecution) executeRESTAdapter(ctx context.Context, effect claimEffectRequest, staged bool) (object, error) {
-	adapterValue, message := effect.Adapter, effect.Message
-	adapter, ok := jsonClone(adapterValue).(object)
-	if !ok {
-		return nil, queueError("request_invalid", "Claim adapter must be an object")
-	}
-	if err := validateRESTAdapter(adapter); err != nil {
-		return nil, err
+	adapter, fields, preview, err := x.openAdapter(ctx, effect, "REST", validateRESTAdapter, staged)
+	if preview != nil || err != nil {
+		return preview, err
 	}
 	target, _ := adapter["target-repo"].(string)
-	if repo, ok := message["repo"]; ok && repo != target {
-		return nil, plainError("Explicit Claim repository conflicts with its trusted REST adapter")
-	}
-	if _, err := x.assertAuthorized(ctx, withField(message, "repo", target), !staged); err != nil {
-		return nil, err
-	}
-	if staged {
-		return adapterStagedResult(x.identity.ClaimHandle), nil
-	}
 	owner, repo := splitRepository(target)
-	fields, err := adapterInputFields(adapter, message, "Trusted REST adapter is missing a declared input field")
-	if err != nil {
-		return nil, err
-	}
-	if err := boundedBytes(fields, maxAdapterInputBytes, "adapter input"); err != nil {
-		if ErrorCode(err) == "resource_limit" {
-			return nil, plainError("Trusted REST effect input exceeds its byte ceiling")
-		}
-		return nil, err
-	}
 	request, _ := adapter["request"].(object)
 	template, _ := request["route"].(string)
 	values := withField(withField(fields, "owner", owner), "repo", repo)
 	var failure error
-	route := routeTemplateField.ReplaceAllStringFunc(template, func(field string) string {
+	route := RouteTemplateField.ReplaceAllStringFunc(template, func(field string) string {
 		value := values[field[1:len(field)-1]]
 		text, isText := value.(string)
 		if number, isNumber := safeInteger(value); isNumber {
 			text, isText = strconv.FormatInt(number, 10), true
 		}
-		if !isText || utf16Length(text) > 256 || !restRouteSelector.MatchString(text) || text == "." || text == ".." {
+		if !isText || utf16Length(text) > 256 || !repositoryPartPattern.MatchString(text) || text == "." || text == ".." {
 			failure = plainError("Trusted REST route requires a bounded concrete selector")
 			return ""
 		}

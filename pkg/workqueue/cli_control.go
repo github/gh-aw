@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -48,10 +49,7 @@ func runControlsStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 		return err
 	}
 	options.requireAssignment, _ = cmd.Flags().GetBool("require-assignment")
-	budgetText := runtime.Getenv("GH_AW_WORK_QUEUE_DISPATCH_BUDGET")
-	if budgetText == "" {
-		budgetText = "1"
-	}
+	budgetText := cmp.Or(runtime.Getenv("GH_AW_WORK_QUEUE_DISPATCH_BUDGET"), "1")
 	if !controlStagedMode(runtime.Env, options.config) {
 		if token, ok := runtime.LookupEnv("GH_AW_WORK_QUEUE_TOKEN"); ok && !dependencyReadToken(token) {
 			return plainError("work_queue_publisher_credential_token_invalid")
@@ -87,19 +85,15 @@ func runControlsStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 // {message, config, remaining_dispatches, staged} → receipt.
 func rpcDispatchIntent(ctx context.Context, runtime *runtime, request json.RawMessage) (any, error) {
 	var input struct {
-		Message             json.RawMessage `json:"message"`
-		Config              json.RawMessage `json:"config"`
-		RemainingDispatches *int64          `json:"remaining_dispatches"`
-		Staged              bool            `json:"staged"`
+		Message             genericJSON `json:"message"`
+		Config              genericJSON `json:"config"`
+		RemainingDispatches *int64      `json:"remaining_dispatches"`
+		Staged              bool        `json:"staged"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
 	}
-	value, _, err := decodeGeneric(input.Message)
-	if err != nil {
-		return nil, err
-	}
-	message, ok := value.(object)
+	message, ok := input.Message.Value.(object)
 	if !ok {
 		return nil, queueError("request_invalid", "message must be an object")
 	}
@@ -110,11 +104,7 @@ func rpcDispatchIntent(ctx context.Context, runtime *runtime, request json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	config, _, err := decodeGeneric(input.Config)
-	if err != nil {
-		return nil, err
-	}
-	if config, ok := config.(object); ok {
+	if config, ok := input.Config.Value.(object); ok {
 		options.config = config
 	}
 	options.staged = input.Staged
@@ -142,7 +132,7 @@ func planCommand() *cobra.Command {
 			}
 			path := intents
 			if path == "" {
-				path = defaultControlIntentPath(newRuntime(cmd.OutOrStdout(), cmd.ErrOrStderr()))
+				path = stagedIntentPath(newRuntime(cmd.OutOrStdout(), cmd.ErrOrStderr()).Env, controlIntentFile)
 			}
 			staged, err := stagePlanIntents(path, value)
 			if err != nil {

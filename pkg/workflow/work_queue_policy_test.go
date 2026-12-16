@@ -451,9 +451,9 @@ func TestWorkQueueDecodeErrorSurvivesInterleavedParse(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = compiler.PrepareWorkQueuePolicy(data, path)
-	require.ErrorContains(t, err, "tools.work-queue.issues.label")
+	require.ErrorContains(t, err, "tools.work-queue.issues: work_queue.issues.label")
 	_, err = compiler.CompileToYAML(data, path)
-	require.ErrorContains(t, err, "tools.work-queue.issues.label")
+	require.ErrorContains(t, err, "tools.work-queue.issues: work_queue.issues.label")
 }
 
 func TestWorkQueueCrossFieldBackoffErrorDeferredToPreparePolicy(t *testing.T) {

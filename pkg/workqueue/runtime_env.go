@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -115,10 +116,7 @@ func (r *runtime) ServerURL() (string, error) {
 
 // APIURL is GITHUB_API_URL, validated to belong to the GitHub host.
 func (r *runtime) APIURL() (string, error) {
-	apiURL := r.Getenv("GITHUB_API_URL")
-	if apiURL == "" {
-		apiURL = "https://api.github.com"
-	}
+	apiURL := cmp.Or(r.Getenv("GITHUB_API_URL"), "https://api.github.com")
 	trusted, err := trustedGitHubAPIURL(r.Getenv("GITHUB_SERVER_URL"), apiURL)
 	if err != nil {
 		return "", err
@@ -173,10 +171,7 @@ func (r *runtime) Branch() (Branch, error) {
 	if token == "" {
 		return Branch{}, queueError("repository_unavailable", "queue Git transport requires a repository token")
 	}
-	name := r.branch
-	if name == "" {
-		name = DefaultBranch
-	}
+	name := cmp.Or(r.branch, DefaultBranch)
 	branch := Branch{Remote: repository, Name: name, Host: host, token: token, clock: r.Now, getenv: r.Getenv}
 	if r.openStore != nil {
 		store, err := r.openStore(context.Background(), repository, name, token)

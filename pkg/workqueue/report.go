@@ -133,7 +133,7 @@ func (l *line) ledgerCode(value string) *line { return l.code(l.ledgerValue(valu
 
 // ref appends an Issue reference #number.
 func (l *line) ref(number string) *line {
-	if !reportIssueNumber.MatchString(number) {
+	if !decimalPattern.MatchString(number) {
 		l.fail(reportError("Invalid report issue reference"))
 		return l
 	}
@@ -285,13 +285,11 @@ func (m *markdown) fit() (string, error) {
 }
 
 var (
-	reportANSI          = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
 	reportControls      = regexp.MustCompile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 	reportInvisible     = regexp.MustCompile("[\u00ad\u034f\u200b-\u200f\u2060-\u2064\ufeff]")
 	reportTagCharacters = regexp.MustCompile("[\U000E0000-\U000E007F]")
 	reportBidi          = regexp.MustCompile("[\u202a-\u202e\u2066-\u2069]")
 	reportFullwidth     = regexp.MustCompile("[\uff01-\uff5e]")
-	reportIssueNumber   = regexp.MustCompile(`^[1-9]\d*$`)
 	reportBackticks     = regexp.MustCompile("`+")
 	reportUnescapeParen = regexp.MustCompile(`\\([()])`)
 	reportEscapeSymbols = regexp.MustCompile(`[|#~!]`)
@@ -400,7 +398,7 @@ func reportHarden(text string) string {
 // stripping until stable.
 func reportCanonicalize(text string) (string, error) {
 	for range 16 {
-		normalized := reportControls.ReplaceAllString(reportANSI.ReplaceAllString(reportHarden(text), ""), "")
+		normalized := reportControls.ReplaceAllString(ansiPattern.ReplaceAllString(reportHarden(text), ""), "")
 		if normalized == text {
 			return normalized, nil
 		}

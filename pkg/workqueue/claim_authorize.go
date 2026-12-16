@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"unicode/utf8"
 )
@@ -48,10 +47,7 @@ func readClaimScopeContext(rt *runtime, payload object, present bool) (*claimSco
 			return nil, err
 		}
 	}
-	filename := rt.Getenv("GH_AW_WORK_QUEUE_SNAPSHOT")
-	if filename == "" {
-		filename = defaultSnapshotPath
-	}
+	filename := snapshotPath(rt.Env)
 	info, err := os.Lstat(filename)
 	if errors.Is(err, fs.ErrNotExist) {
 		if configured == "observer" {
@@ -109,18 +105,6 @@ func readClaimScopeContext(rt *runtime, payload object, present bool) (*claimSco
 		}
 	}
 	return scope, nil
-}
-
-// finishIntentFilePath is GH_AW_WORK_QUEUE_FINISH_INTENT or the staged default.
-func finishIntentFilePath(env map[string]string) string {
-	if path := env["GH_AW_WORK_QUEUE_FINISH_INTENT"]; path != "" {
-		return path
-	}
-	temp := env["RUNNER_TEMP"]
-	if temp == "" {
-		temp = "/tmp"
-	}
-	return filepath.Join(temp, "gh-aw", "safeoutputs", "work-queue", "work-queue.finish.jsonl")
 }
 
 // effectScopeDenied is E004: a target outside the profile's effect scope.
@@ -245,7 +229,7 @@ func authorizeWorkerClaim(ctx context.Context, rt *runtime, request claimAuthori
 	}
 	proof.EffectScope = policy.EffectScope
 	if request.RequireCompletion {
-		intents, err := readFinishIntents(finishIntentFilePath(rt.Env))
+		intents, err := readFinishIntents(finishIntentPath(rt.Env))
 		if err != nil {
 			rt.Warning("Work queue finish intents are invalid; every Claim fails: " + err.Error())
 			intents = nil

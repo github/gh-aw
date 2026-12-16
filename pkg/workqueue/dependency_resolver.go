@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,7 +21,6 @@ import (
 // request observations for external edges, subjects and trackers.
 
 var (
-	dependencyCommitSHA        = regexp.MustCompile(`^(?:[a-f0-9]{40}|[a-f0-9]{64})$`)
 	dependencyHostPattern      = regexp.MustCompile(`^[a-z0-9.-]+$`)
 	dependencyRepoPattern      = regexp.MustCompile(`^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$`)
 	dependencyExternalCode     = regexp.MustCompile(`^external_[a-z_]+$`)
@@ -125,10 +125,7 @@ func dependencyCredentialBindings(raw string) (map[string]dependencyCredential, 
 // own repository through the job client, plus every repository bound to a
 // GH_AW_WORK_QUEUE_DEPENDENCY_READ_TOKEN_<n>.
 func newCompilerDependencyResolver(runtime *runtime, jobClient gitHub) (*dependencyResolver, error) {
-	serverRaw := runtime.Getenv("GITHUB_SERVER_URL")
-	if serverRaw == "" {
-		serverRaw = "https://github.com"
-	}
+	serverRaw := cmp.Or(runtime.Getenv("GITHUB_SERVER_URL"), "https://github.com")
 	server, err := dependencyURL(serverRaw)
 	if err != nil {
 		return nil, err
@@ -314,7 +311,7 @@ func dependencyPredicate(resource, data object) (dependencyFields, error) {
 		return dependencyFields{State: "unknown"}, nil
 	}
 	if merged {
-		if sha, ok := data["merge_commit_sha"].(string); ok && dependencyCommitSHA.MatchString(sha) {
+		if sha, ok := data["merge_commit_sha"].(string); ok && GitRevisionPattern.MatchString(sha) {
 			return dependencyFields{State: "ready", Merged: &merged, MergeCommit: sha}, nil
 		}
 		return dependencyFields{State: "unknown", Merged: &merged}, nil

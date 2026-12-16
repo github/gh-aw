@@ -468,19 +468,6 @@ func replayValues(records []any) (Projection, error) {
 	return state, nil
 }
 
-// replayRaw replays JSON commit records (one per element) in order.
-func replayRaw(records []json.RawMessage) (Projection, error) {
-	values := make([]any, 0, len(records))
-	for _, record := range records {
-		value, err := decodeStrict(record)
-		if err != nil {
-			return Projection{}, err
-		}
-		values = append(values, value)
-	}
-	return replayValues(values)
-}
-
 // replay replays typed commits in order.
 func replay(commits []QueueCommit) (Projection, error) {
 	values := make([]any, 0, len(commits))
@@ -530,15 +517,6 @@ func ReplayLedger(data []byte) (Projection, error) {
 	}
 	replayLog.Printf("replayed %d commits, %d works", len(state.Transactions), len(state.Works))
 	return state, nil
-}
-
-// parse parses and validates a ledger, returning its commits in file order.
-func parse(data []byte) ([]QueueCommit, error) {
-	state, err := ReplayLedger(data)
-	if err != nil {
-		return nil, err
-	}
-	return state.Transactions, nil
 }
 
 // Serialize replays commits and returns their canonical newline-terminated log.

@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 // dispatchPoolName validates pool names, which name generated wq-<pool>.yml workflows.
@@ -29,6 +30,25 @@ type IssuesSettings struct {
 // defaultIssuesSettings is the Issues projection of `issues: true`, and of project mode when `issues` is omitted.
 func defaultIssuesSettings() *IssuesSettings {
 	return &IssuesSettings{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}
+}
+
+// DecodeIssues decodes a JSON- or YAML-decoded work_queue.issues value.
+func DecodeIssues(raw any) (*IssuesSettings, error) {
+	data, err := json.Marshal(raw)
+	if err != nil {
+		return nil, settingsError("work_queue.issues", "must be JSON data")
+	}
+	return parseIssuesSettings(data)
+}
+
+// MaxBackoff bounds the producer backoff size and step.
+const MaxBackoff = 4096
+
+// BackoffConfig is the compiled GH_AW_WORK_QUEUE_BACKOFF of a scheduled producer.
+type BackoffConfig struct {
+	Size      int      `json:"size"`
+	Step      int      `json:"step,omitempty"`
+	Schedules []string `json:"schedules"`
 }
 
 func parseIssuesSettings(data []byte) (*IssuesSettings, error) {
@@ -96,7 +116,7 @@ func parseSettingsPools(data []byte, settings Settings) (map[string]PoolSettings
 	}
 	pools := map[string]PoolSettings{}
 	names := map[string]string{"default": "default"} // The implicit pool also generates a workflow.
-	for _, name := range sortedSettingsKeys(values) {
+	for _, name := range sliceutil.SortedKeys(values) {
 		property := "work_queue.pools." + name
 		if !dispatchPoolName.MatchString(name) {
 			return nil, settingsError(property, "pool name must start with an ASCII letter or digit and contain 1..64 ASCII letters, digits, '_' or '-' because it names the generated wq-<pool>.yml dispatcher workflow")

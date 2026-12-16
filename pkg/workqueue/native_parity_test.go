@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -338,7 +339,7 @@ func reservedByCases(t *testing.T, checkpoint any) []groupedDispatchCase {
 	for _, mutation := range mutations {
 		mutated := deepCopy(checkpoint).(map[string]any)
 		dispatches := mutated["operations"].([]any)[0].(map[string]any)["state"].(map[string]any)["dispatches"].(map[string]any)
-		for _, id := range sortedKeys(dispatches) {
+		for _, id := range sliceutil.SortedKeys(dispatches) {
 			dispatch := dispatches[id].(map[string]any)
 			if mutation.value == deleteSentinel {
 				delete(dispatch, "reserved_by")
@@ -354,7 +355,7 @@ func reservedByCases(t *testing.T, checkpoint any) []groupedDispatchCase {
 // claimsByState returns the first checkpoint Claim, in key order, in the given state.
 func claimsByState(t *testing.T, claims map[string]any, state string) map[string]any {
 	t.Helper()
-	for _, id := range sortedKeys(claims) {
+	for _, id := range sliceutil.SortedKeys(claims) {
 		if claim := claims[id].(map[string]any); claim["state"] == state {
 			return claim
 		}
@@ -479,9 +480,9 @@ func pruningCases(t *testing.T) []groupedDispatchCase {
 	// is never read again), gated Work with its gate, and the Work awaiting its Issue comment.
 	retained := []string{works["y"].WorkID, works["z"].WorkID, works["gated"].WorkID, works["backed"].WorkID}
 	sort.Strings(retained)
-	require.Equal(t, retained, sortedKeys(snapshot["works"].(object)))
-	require.Equal(t, retained, sortedKeys(snapshot["work_creators"].(object)))
-	require.Equal(t, []string{gateKey(issueResource("71"), "completed")}, sortedKeys(snapshot["observations"].(object)))
+	require.Equal(t, retained, sliceutil.SortedKeys(snapshot["works"].(object)))
+	require.Equal(t, retained, sliceutil.SortedKeys(snapshot["work_creators"].(object)))
+	require.Equal(t, []string{gateKey(issueResource("71"), "completed")}, sliceutil.SortedKeys(snapshot["observations"].(object)))
 	require.Len(t, snapshot["claims"], 2)
 	require.Len(t, snapshot["dispatches"], 2)
 

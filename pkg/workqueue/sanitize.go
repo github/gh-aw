@@ -27,7 +27,6 @@ const defaultSanitizeMaxLength = 524288
 const sanitizeTruncationNotice = "\n[Content truncated due to length]"
 
 var (
-	sanitizeANSI        = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
 	sanitizeInvisible   = regexp.MustCompile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u034f\u200b-\u200f\u2060-\u2064\ufeff\u202a-\u202e\u2066-\u2069\U000E0000-\U000E007F]")
 	sanitizeURL         = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s)]+`)
 	sanitizeScriptURL   = regexp.MustCompile(`(?i)(^|[\s(\[])(?:data|javascript|vbscript):[^\s)]*`)
@@ -66,7 +65,7 @@ func defaultAllowedDomains(getenv func(string) string) []string {
 func sanitizeText(text string, options sanitizeOptions) string {
 	text = norm.NFKC.String(strings.ToValidUTF8(text, "\uFFFD"))
 	text = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
-	text = sanitizeANSI.ReplaceAllString(text, "")
+	text = ansiPattern.ReplaceAllString(text, "")
 	text = sanitizeInvisible.ReplaceAllString(text, "")
 	text = stripHTMLComments(text)
 	text = strings.NewReplacer("<", "(", ">", ")").Replace(text)

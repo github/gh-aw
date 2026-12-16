@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -814,23 +813,11 @@ var (
 	dispatchBudgetPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]*)$`)
 )
 
-// defaultControlIntentPath is the staged control intent file of this runner.
-func defaultControlIntentPath(runtime *runtime) string {
-	temp := runtime.Getenv("RUNNER_TEMP")
-	if temp == "" {
-		temp = "/tmp"
-	}
-	return filepath.Join(temp, "gh-aw", "safeoutputs", "work-queue", "work-queue.intents.jsonl")
-}
-
 // runControls processes this job's staged intents and publishes
 // work_queue_requests; it fails only when an intent is blocked or a dispatcher
 // staged none.
 func (o *controlOptions) runControls(ctx context.Context, explicitBudget string) error {
-	path := o.runtime.Getenv("GH_AW_WORK_QUEUE_INTENTS")
-	if path == "" {
-		path = defaultControlIntentPath(o.runtime)
-	}
+	path := controlIntentPath(o.runtime.Env)
 	receipts, remaining, err := func() ([]controlReceipt, int, error) {
 		batch, err := readStagedIntentBatch(path)
 		if err != nil {

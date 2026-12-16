@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -41,24 +42,10 @@ type activationSnapshot struct {
 	projection Projection
 }
 
-// defaultIntentPath is the staged control intents file of this runner.
-func defaultIntentPath(env map[string]string) string {
-	temp := env["RUNNER_TEMP"]
-	if temp == "" {
-		temp = "/tmp"
-	}
-	return filepath.Join(temp, "gh-aw", "safeoutputs", "work-queue", "work-queue.intents.jsonl")
-}
-
 // loadActivationSnapshot reads and replays the activation snapshot at path
 // (GH_AW_WORK_QUEUE_SNAPSHOT, else the default path, when empty).
 func loadActivationSnapshot(env map[string]string, path string) (activationSnapshot, error) {
-	if path == "" {
-		path = env["GH_AW_WORK_QUEUE_SNAPSHOT"]
-	}
-	if path == "" {
-		path = defaultSnapshotPath
-	}
+	path = cmp.Or(path, snapshotPath(env))
 	info, err := os.Stat(path)
 	if err != nil {
 		return activationSnapshot{}, err
@@ -346,13 +333,7 @@ func stageControlIntent(options workQueueToolOptions, kind string, parameters an
 	if hasHandle {
 		intent["claim_handle"] = claimHandle
 	}
-	path := options.intentPath
-	if path == "" {
-		path = options.env["GH_AW_WORK_QUEUE_INTENTS"]
-	}
-	if path == "" {
-		path = defaultIntentPath(options.env)
-	}
+	path := cmp.Or(options.intentPath, controlIntentPath(options.env))
 	if err := stageIntent(path, intent); err != nil {
 		return nil, err
 	}
@@ -457,10 +438,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 			if !ok {
 				return nil, plainError("outcome must be completed or failed")
 			}
-			path := options.finishIntentPath
-			if path == "" {
-				path = finishIntentPath(options.env)
-			}
+			path := cmp.Or(options.finishIntentPath, finishIntentPath(options.env))
 			if _, err := stageFinishIntent(path, handle, text); err != nil {
 				return nil, err
 			}

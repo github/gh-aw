@@ -197,7 +197,7 @@ func pruneClaimBranches(ctx context.Context, runtime *runtime, branch Branch, po
 			resource, _ := effect["resource"].(map[string]any)
 			prefix, prefixOK := resource["claim_ref_prefix"].(string)
 			sha, shaOK := resource["id"].(string)
-			if resource == nil || resource["repository"] != state.Repository || !prefixOK || !claimRefPrefixPattern.MatchString(prefix) ||
+			if resource == nil || resource["repository"] != state.Repository || !prefixOK || !GitBranchPattern.MatchString(prefix) ||
 				resource["claim_ref"] != "refs/heads/"+prefix+"/claims/"+namespace || !shaOK {
 				continue
 			}

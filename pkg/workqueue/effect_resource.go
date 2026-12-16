@@ -23,7 +23,6 @@ var (
 	effectDecimalFields   = []string{"repository_id", "resource_id", "number", "comment_id", "run_id"}
 	effectReceiptKinds    = []string{"comment", "release", "check_run", "deployment", "repository", "unknown", "graphql", "git_blob", "git_tree", "git_commit", "git_ref", "queue_commit", "sarif", "code_coverage"}
 	effectIdentityKinds   = []string{"issue", "pull_request", "release", "check_run", "deployment", "comment"}
-	canonicalRepository   = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	nativeDecimalPattern  = regexp.MustCompile(`^[1-9][0-9]{0,255}$`)
 	gitRemoteURLPattern   = regexp.MustCompile(`^(?:https?|ssh)://`)
 	scpRemotePattern      = regexp.MustCompile(`^(?:[^@/:]+@)?([^/:]+):(.+)$`)
@@ -41,19 +40,13 @@ func envServerHost(env map[string]string) (string, error) {
 
 // envAPIBase is GITHUB_API_URL (default https://api.github.com) without a trailing slash.
 func envAPIBase(env map[string]string) string {
-	base := env["GITHUB_API_URL"]
-	if base == "" {
-		base = "https://api.github.com"
-	}
+	base := cmp.Or(env["GITHUB_API_URL"], "https://api.github.com")
 	return strings.TrimSuffix(base, "/")
 }
 
 // envAPITrusted is isTrustedGitHubApiUrl of env.
 func envAPITrusted(env map[string]string) (bool, error) {
-	apiURL := env["GITHUB_API_URL"]
-	if apiURL == "" {
-		apiURL = "https://api.github.com"
-	}
+	apiURL := cmp.Or(env["GITHUB_API_URL"], "https://api.github.com")
 	trusted, err := trustedGitHubAPIURL(env["GITHUB_SERVER_URL"], apiURL)
 	if err != nil {
 		return false, plainError(err.Error())
@@ -85,7 +78,7 @@ func sameNativeNumber(data object, number string) (bool, error) {
 func validateEffectResource(env map[string]string, resource any) (object, error) {
 	record, ok := resource.(object)
 	repository, _ := record["repository"].(string)
-	if !ok || !canonicalRepository.MatchString(repository) {
+	if !ok || !canonicalRepositoryPattern.MatchString(repository) {
 		return nil, queueError("claim_scope_invalid", "effect target requires a canonical repository")
 	}
 	validated := object{"repository": repository}
@@ -315,10 +308,7 @@ func resolveParentResourceTarget(ctx context.Context, env map[string]string, cli
 // gitPushRepository is the owner/name a git push URL targets on the configured
 // GitHub server.
 func gitPushRepository(env map[string]string, remote string) (string, error) {
-	serverURL := env["GITHUB_SERVER_URL"]
-	if serverURL == "" {
-		serverURL = "https://github.com"
-	}
+	serverURL := cmp.Or(env["GITHUB_SERVER_URL"], "https://github.com")
 	expected, err := url.Parse(serverURL)
 	if err != nil {
 		return "", plainError("Invalid URL")
@@ -344,7 +334,7 @@ func gitPushRepository(env map[string]string, remote string) (string, error) {
 		return "", plainError("Claim git push uses an unapproved server")
 	}
 	repository := strings.TrimSuffix(strings.TrimLeft(pathname, "/"), ".git")
-	if !canonicalRepository.MatchString(repository) {
+	if !canonicalRepositoryPattern.MatchString(repository) {
 		return "", plainError("Claim git push repository is invalid")
 	}
 	return repository, nil
@@ -394,9 +384,7 @@ func (x *claimExecution) withGitEffects(ctx context.Context, repository, branch 
 // authorizeGitPush is assertGitPushAuthorized: every push URL of remote must
 // target a repository the Claim may write, on its branch.
 func (x *claimExecution) authorizeGitPush(ctx context.Context, remote, cwd, branch string) ([]string, error) {
-	if remote == "" {
-		remote = "origin"
-	}
+	remote = cmp.Or(remote, "origin")
 	direct := gitRemoteURLPattern.MatchString(remote) || strings.Contains(remote, ":")
 	if !direct && !gitRemoteAliasPattern.MatchString(remote) {
 		return nil, plainError("Claim git remote alias is invalid")
