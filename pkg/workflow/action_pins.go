@@ -209,7 +209,7 @@ func (c *Compiler) getActionPin(repo string) string {
 					actionPinsLog.Printf("Using cached version for compiler-generated action %s because embedded version is unparseable: cache=%s embedded=%s",
 						repo, entry.Version, latestEmbedded.Version)
 					if resolver != nil {
-						resolver.markCacheKeyForContext(c.ctx, cacheKey)
+						resolver.markCacheKeyForContext(c.currentInputs().ctx, cacheKey)
 					}
 					return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
 				}
@@ -222,7 +222,7 @@ func (c *Compiler) getActionPin(repo string) string {
 			}
 			// Mark this cache key as used so it won't be pruned as orphaned
 			if resolver != nil {
-				resolver.markCacheKeyForContext(c.ctx, cacheKey)
+				resolver.markCacheKeyForContext(c.currentInputs().ctx, cacheKey)
 			}
 			return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
 		}

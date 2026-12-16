@@ -595,7 +595,7 @@ func TestCompilerWorkerDiagnosticThenSuccess(t *testing.T) {
 	parent := NewCompiler()
 	parent.PrepareWorkerBatch()
 	w := parent.CloneForWorker()
-	w.resetForParse("both.md")
+	w.resetForParse(w.inputsFor("both.md"))
 	out := w.workflowOutput()
 	// The host can receive diagnostic output before validation decides to continue.
 	before := testutil.CaptureStderr(t, func() {

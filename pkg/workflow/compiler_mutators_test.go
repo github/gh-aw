@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -19,6 +20,74 @@ func TestCompilerSetContext(t *testing.T) {
 	ctx := context.WithValue(context.Background(), struct{ k string }{"k"}, "v")
 	c.SetContext(ctx)
 	assert.Equal(t, ctx, c.ctx)
+}
+
+func TestFileInputsKeepScheduleAndRepositoryChecksTogether(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakeGHBin requires a POSIX shell")
+	}
+	fakeGHBin(t, `case "$2" in
+  /users/person) echo User ;;
+  /users/team) echo Organization ;;
+  /repos/person/one) echo '{"visibility":"public"}' ;;
+  /repos/team/two) echo '{"visibility":"private"}' ;;
+  *) exit 1 ;;
+esac`)
+	c := NewCompiler(WithWorkflowIdentifier("first.md"))
+	c.release = true
+	c.SetRepositorySlug("person/one")
+	path := filepath.Join(t.TempDir(), "daily.md")
+	require.NoError(t, os.WriteFile(path, []byte("---\non:\n  schedule: daily\n---\nRun.\n"), 0o600))
+	first := c.inputsFor(path)
+	c.SetWorkflowIdentifier("second.md")
+	c.SetRepositorySlug("team/two")
+
+	for _, tc := range []struct {
+		file       fileInputs
+		seed       string
+		individual bool
+		visibility string
+	}{
+		{first, "person/one/first.md", true, "public"},
+		{c.inputsFor(path), "team/two/second.md", false, "private"},
+	} {
+		data, err := c.parseFile(tc.file)
+		require.NoError(t, err)
+		require.Len(t, data.Triggers.ScheduleSources, 1)
+		assert.Equal(t, tc.seed, data.Triggers.ScheduleSources[0].Seed)
+		host := c.engineCatalog
+		require.NoError(t, c.resetForCompile(data, tc.file))
+		assert.Equal(t, tc.individual, c.repositoryOwnerIsIndividualUser())
+		assert.Equal(t, tc.visibility, c.computeRepositoryVisibility())
+		assert.False(t, c.shouldSkipLocalDispatchWorkflowValidation(tc.file.repositorySlug))
+		c.finishRun(host)
+	}
+	assert.Equal(t, "team/two", c.GetRepositorySlug())
+}
+
+func TestCompileWorkflowKeepsRequestThroughBothOperations(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("run.md", []byte("---\non: workflow_dispatch\n---\nRun.\n"), 0o600))
+	c := NewCompiler()
+	c.SetContext(t.Context())
+	next, cancel := context.WithCancel(t.Context())
+	cancel()
+	c.configuredModelValidator = func(*WorkflowData) []string {
+		c.SetContext(next)
+		_, err := c.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", "inspected.md")
+		require.NoError(t, err)
+		assert.NoError(t, c.getSharedImportCache().Context().Err())
+		return nil
+	}
+	require.NoError(t, c.CompileWorkflow("run.md"))
+	require.FileExists(t, "run.lock.yml")
+	require.ErrorIs(t, c.getSharedImportCache().Context().Err(), context.Canceled)
+	c.configuredModelValidator = nil
+	_, err := c.ParseWorkflowFile("run.md")
+	require.ErrorIs(t, err, context.Canceled)
+	c.SetContext(t.Context())
+	_, err = c.ParseWorkflowFile("run.md")
+	require.NoError(t, err)
 }
 
 func TestCompilerWarningCount(t *testing.T) {

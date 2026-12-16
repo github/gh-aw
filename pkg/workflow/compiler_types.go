@@ -107,9 +107,31 @@ type Compiler struct {
 	worker                   *deferredWorkflowOutput
 }
 
+// File and string entry points snapshot the receiving host's defaults. A
+// combined parse and compile shares this value, not the parser's working state.
+type fileInputs struct {
+	path           string
+	identifier     string
+	repositorySlug string
+	ctx            context.Context
+}
+
+func (c *Compiler) inputsFor(path string) fileInputs {
+	return fileInputs{path: path, identifier: c.workflowIdentifier, repositorySlug: c.repositorySlug, ctx: c.ctx}
+}
+
+// Standalone checks outside a parse or build use the current host defaults.
+func (c *Compiler) currentInputs() fileInputs {
+	if c.file != nil {
+		return *c.file
+	}
+	return c.inputsFor(c.markdownPath)
+}
+
 // A run binds workflow-local declarations to the consuming host's adapters.
 // No job construction or validation state is shared between attempts.
 type workflowRun struct {
+	file                    *fileInputs
 	stringRun               bool
 	yamlOutput              bool
 	actionModeOverride      ActionMode
