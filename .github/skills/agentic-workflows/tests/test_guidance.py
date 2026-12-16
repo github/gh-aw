@@ -69,27 +69,25 @@ class GuidanceTests(unittest.TestCase):
         self.assertLessEqual(len(prefix) + len(marker), 7500)
         contract = normalized(prefix.decode("utf-8"))
         for required in (
-            "`copilot`", "`claude`", "`codex`", "`pi`",
-            "repository-root `preferences.md`", "explicit, inferred, or Copilot default",
-            "prefer confirmed choices to inference", "Prefer corroborated active usage",
-            "`AGENTS.md` and `.agents/skills/` as shared, not engine evidence",
-            "if neither engine evidence nor a similar workflow suggests a choice",
-            "default to `engine: copilot` when it meets task requirements",
-            "Omission uses the compiler default",
+            "Honor an engine explicitly requested by the user or recorded in repository-root",
+            "`preferences.md`", "Do not infer or recommend an engine from repository signals",
+            "If neither the user nor repository `preferences.md` specifies an engine, do not",
+            "Omit `engine` and let the compiler apply its default",
+            "do not silently substitute another engine",
             "Preserve engine and inference on unrelated updates",
             "Do not execute scripts, install tools",
-            "Never weaken required security controls", "Store no credentials",
-            "For recommendations, propose a preference entry without writing",
+            "Never weaken required security controls", "store no credentials",
+            "Propose preference changes only when asked",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, contract)
+        self.assertNotIn("default to `engine:", contract)
+        self.assertNotIn("recommend a preference entry", contract)
 
     def test_inference_selection_contract_survives_prefix_reads(self):
         guide = ROOT / ".github/aw/agentic-engine.md"
         contract = normalized(guide.read_text().split("<!-- instruction-prefix-end -->")[0])
         for required in (
-            "up to three similar repository-owned `.github/workflows/` sources",
-            "Distinguish explicit settings from inherited defaults",
             "With no clearer inference choice, default to GitHub Copilot inference",
             "`permissions.copilot-requests: write`",
             "organization-owned repo has centralized Copilot billing and Actions token access",
@@ -103,15 +101,26 @@ class GuidanceTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, contract)
 
-    def test_creator_defaults_to_org_billed_copilot_without_engine_signals(self):
+    def test_creator_omits_unspecified_engine_and_uses_compiler_default(self):
         creator = ROOT / ".github/aw/create-agentic-workflow.md"
         prefix = normalized(creator.read_bytes()[:7500].decode("utf-8"))
-        self.assertIn(
-            "With no engine hints or applicable workflow precedent, default to `engine: copilot` "
-            "if compatible, with organization billing (`permissions.copilot-requests: write`) "
-            "where supported.",
-            prefix,
-        )
+        self.assertIn("Do not infer or recommend an engine", prefix)
+        self.assertIn("when none is specified, omit `engine` and use the compiler default", prefix)
+        self.assertNotIn("default to `engine:", prefix)
+
+        designer = (ROOT / ".github/aw/designer.md").read_text()
+        template = designer.split("## Generation Template\n", 1)[1]
+        engine_phase = designer.split("### Phase 7: Agentic engine and inference\n", 1)[1].split(
+            "\n### Phase 7b:", 1
+        )[0]
+        self.assertIn("otherwise do not recommend one", engine_phase)
+        self.assertIn("use the compiler default", engine_phase)
+        self.assertIn("otherwise omit it and use the compiler default", designer)
+        self.assertNotIn("engine:", template)
+        self.assertNotIn("# model:", template)
+
+        design = (ROOT / ".github/aw/create-agentic-workflow-design.md").read_text()
+        self.assertIn("Include `engine` only when explicitly selected", design)
 
     def test_browser_decision_routes_survive_prefix_reads(self):
         route = "playwright.md#browser-decision-and-readiness"

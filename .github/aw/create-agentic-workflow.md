@@ -81,9 +81,9 @@ never overwrite a workflow. Create one primary Markdown file and compiled `.lock
    In ad hoc evaluation, require measurement inputs (e.g. WCAG size classes);
    if missing, mark the scenario incomplete, never default the inputs.
 2. Keep the agent job read-only: never grant `issues: write`, `pull-requests: write`
-   or `contents: write`. Follow step 9. With no engine hints or applicable
-   workflow precedent, default to `engine: copilot` if compatible, with
-   organization billing (`permissions.copilot-requests: write`) where supported.
+   or `contents: write`. Follow step 9. Do not infer or recommend an engine;
+   when none is specified, omit `engine` and use the compiler default. Apply the
+   inference auth decision separately.
 3. Use configured safe outputs for mutations, never raw `gh`, API, GitHub write
    tools or `post-steps:`. Require `update-release` for release notes; restrict
    `create-pull-request.allowed-files`; require `noop` for duplicates or when
