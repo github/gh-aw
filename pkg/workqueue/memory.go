@@ -325,7 +325,7 @@ func prepareMemorySnapshot(env map[string]string, message json.RawMessage, confi
 		return memorySnapshot{}, err
 	}
 	schema, _ := config["schema"].(object)
-	encodedSchema, err := stringifyCompact(schema)
+	encodedSchema, err := marshalJSON(schema)
 	if err != nil {
 		return memorySnapshot{}, err
 	}
@@ -345,11 +345,11 @@ func prepareMemorySnapshot(env map[string]string, message json.RawMessage, confi
 	if err != nil {
 		return memorySnapshot{}, err
 	}
-	ordered, err := decodeOrdered(message)
+	original, err := decodeStrict(message)
 	if err != nil {
 		return memorySnapshot{}, err
 	}
-	normalized, err := normalizeClaimScope(orderedGeneric(ordered), normalizedAssignment)
+	normalized, err := normalizeClaimScope(original, normalizedAssignment)
 	if err != nil {
 		return memorySnapshot{}, err
 	}
@@ -364,12 +364,11 @@ func prepareMemorySnapshot(env map[string]string, message json.RawMessage, confi
 	if workID, ok := record["work_id"]; ok && workID != assignmentMember(normalizedAssignment)["work_id"] {
 		return memorySnapshot{}, plainError("Memory work_id conflicts with its original Claim")
 	}
-	orderedMemory, _ := orderedMember(ordered, "memory")
-	content, err := jsStringify(orderedMemory)
+	encoded, err := canonicalGeneric(original.(object)["memory"])
 	if err != nil {
 		return memorySnapshot{}, err
 	}
-	content += "\n"
+	content := string(encoded) + "\n"
 	if int64(len(content)) > maxBytes {
 		return memorySnapshot{}, plainError("Memory snapshot exceeds max-bytes")
 	}

@@ -38,11 +38,13 @@ const (
 
 // gateKey identifies an external dependency gate independently of repository renames.
 func gateKey(resource Resource, condition string) string {
-	return canonicalStringObject(map[string]string{"host": resource.Host, "repository_id": resource.RepositoryID, "resource_id": resource.ResourceID, "kind": resource.Kind, "condition": condition})
+	data, _ := marshalJSON(map[string]string{"host": resource.Host, "repository_id": resource.RepositoryID, "resource_id": resource.ResourceID, "kind": resource.Kind, "condition": condition}) // strings cannot fail to encode
+	return string(data)
 }
 
 func issueKey(resource Resource) string {
-	return canonicalStringArray(resource.Host, resource.RepositoryID, resource.ResourceID)
+	data, _ := marshalJSON([]string{resource.Host, resource.RepositoryID, resource.ResourceID}) // strings cannot fail to encode
+	return string(data)
 }
 
 func conditionsFor(kind string) []string {

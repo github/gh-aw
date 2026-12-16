@@ -8,10 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"math"
 	"reflect"
-	"slices"
 	"strconv"
 	"unicode/utf8"
 )
@@ -161,112 +159,64 @@ func decodeStrict(data []byte) (any, error) {
 	return value, nil
 }
 
-func writeCanonical(buffer *bytes.Buffer, value any) error {
-	switch value := value.(type) {
-	case map[string]any:
-		keys := slices.Sorted(maps.Keys(value))
-		buffer.WriteByte('{')
-		for i, key := range keys {
-			if i > 0 {
-				buffer.WriteByte(',')
-			}
-			writeCanonicalString(buffer, key)
-			buffer.WriteByte(':')
-			if err := writeCanonical(buffer, value[key]); err != nil {
-				return err
-			}
-		}
-		buffer.WriteByte('}')
-	case []any:
-		buffer.WriteByte('[')
-		for i, child := range value {
-			if i > 0 {
-				buffer.WriteByte(',')
-			}
-			if err := writeCanonical(buffer, child); err != nil {
-				return err
-			}
-		}
-		buffer.WriteByte(']')
-	case string:
-		writeCanonicalString(buffer, value)
-	case json.Number:
-		buffer.WriteString(string(value))
-	case bool:
-		buffer.WriteString(strconv.FormatBool(value))
-	case nil:
-		buffer.WriteString("null")
-	default:
-		return fmt.Errorf("unsupported canonical value %T", value)
-	}
-	return nil
-}
-
-func writeCanonicalString(buffer *bytes.Buffer, value string) {
-	buffer.WriteByte('"')
-	for _, char := range value {
-		switch char {
-		case '"':
-			buffer.WriteString(`\"`)
-		case '\\':
-			buffer.WriteString(`\\`)
-		case '\b':
-			buffer.WriteString(`\b`)
-		case '\f':
-			buffer.WriteString(`\f`)
-		case '\n':
-			buffer.WriteString(`\n`)
-		case '\r':
-			buffer.WriteString(`\r`)
-		case '\t':
-			buffer.WriteString(`\t`)
-		default:
-			if char < 0x20 {
-				fmt.Fprintf(buffer, `\u%04x`, char) //nolint:fprintferrorunchecked // bytes.Buffer writes cannot fail.
-			} else {
-				buffer.WriteRune(char)
-			}
-		}
-	}
-	buffer.WriteByte('"')
-}
-
-func canonicalGeneric(value any) ([]byte, error) {
+// marshalJSON encodes value as compact JSON without HTML escaping; map keys are
+// sorted bytewise. encoding/json always escapes U+2028 and U+2029, which the
+// canonical profile (spec §2.1) writes raw, so those escapes are restored.
+func marshalJSON(value any) ([]byte, error) {
 	var buffer bytes.Buffer
-	if err := writeCanonical(&buffer, value); err != nil {
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
 		return nil, err
 	}
-	return buffer.Bytes(), nil
+	data := buffer.Bytes()
+	return unescapeLineSeparators(data[:len(data)-1]), nil
 }
 
-// canonicalStringObject is the canonical encoding of an object whose members are all strings.
-func canonicalStringObject(members map[string]string) string {
-	var buffer bytes.Buffer
-	buffer.WriteByte('{')
-	for i, key := range slices.Sorted(maps.Keys(members)) {
-		if i > 0 {
-			buffer.WriteByte(',')
-		}
-		writeCanonicalString(&buffer, key)
-		buffer.WriteByte(':')
-		writeCanonicalString(&buffer, members[key])
+// unescapeLineSeparators replaces each \u2028 and \u2029 escape (one whose
+// backslash is not itself escaped) with the raw character.
+func unescapeLineSeparators(data []byte) []byte {
+	escape := []byte(`\u202`)
+	if !bytes.Contains(data, escape) {
+		return data
 	}
-	buffer.WriteByte('}')
-	return buffer.String()
+	var out []byte
+	start := 0
+	for offset := 0; ; {
+		index := bytes.Index(data[offset:], escape)
+		if index < 0 {
+			break
+		}
+		index += offset
+		offset = index + 1
+		if index+len(escape) >= len(data) {
+			break
+		}
+		last := data[index+len(escape)]
+		if last != '8' && last != '9' {
+			continue
+		}
+		backslashes := 0
+		for back := index - 1; back >= 0 && data[back] == '\\'; back-- {
+			backslashes++
+		}
+		if backslashes%2 == 1 {
+			continue
+		}
+		out = append(out, data[start:index]...)
+		out = utf8.AppendRune(out, 0x2020+rune(last-'0'))
+		start = index + len(escape) + 1
+		offset = start
+	}
+	return append(out, data[start:]...)
 }
 
-// canonicalStringArray is the canonical encoding of an array of strings.
-func canonicalStringArray(values ...string) string {
-	var buffer bytes.Buffer
-	buffer.WriteByte('[')
-	for i, value := range values {
-		if i > 0 {
-			buffer.WriteByte(',')
-		}
-		writeCanonicalString(&buffer, value)
+// canonicalGeneric is the canonical encoding of a JSON value.
+func canonicalGeneric(value any) ([]byte, error) {
+	if err := validateTypedValue(reflect.ValueOf(value), 0); err != nil {
+		return nil, err
 	}
-	buffer.WriteByte(']')
-	return buffer.String()
+	return marshalJSON(value)
 }
 
 // canonical uses the contract's integer-only JSON profile and UTF-8 key order.
@@ -380,5 +330,6 @@ func sha256Text(text string) string {
 
 // NodeID binds a Work identity to its graph and node key.
 func NodeID(graphID, nodeKey string) string {
-	return sha256Text(canonicalStringObject(map[string]string{"graph_id": graphID, "node_key": nodeKey}))
+	data, _ := marshalJSON(map[string]string{"graph_id": graphID, "node_key": nodeKey}) // strings cannot fail to encode
+	return hashBytes(data)
 }

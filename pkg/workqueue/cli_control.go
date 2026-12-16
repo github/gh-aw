@@ -112,35 +112,42 @@ func runControlsStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 // rpcDispatchIntent serves dispatch_workflow's work_queue_dispatch_next:
 // {message, config, remaining_dispatches, staged} → receipt.
 func rpcDispatchIntent(ctx context.Context, runtime *runtime, request json.RawMessage) (any, error) {
-	value, err := decodeStrict(request)
+	var input struct {
+		Message             json.RawMessage `json:"message"`
+		Config              json.RawMessage `json:"config"`
+		RemainingDispatches *int64          `json:"remaining_dispatches"`
+		Staged              bool            `json:"staged"`
+	}
+	if err := decodeRPC(request, &input); err != nil {
+		return nil, err
+	}
+	value, _, err := decodeGeneric(input.Message)
 	if err != nil {
 		return nil, err
 	}
-	record, _ := value.(object)
-	message, ok := record["message"].(object)
+	message, ok := value.(object)
 	if !ok {
-		return nil, typeError("Cannot destructure the work queue control message")
+		return nil, queueError("request_invalid", "message must be an object")
 	}
-	remaining, ok := record["remaining_dispatches"].(json.Number)
-	if !ok {
-		return nil, queueError("request_invalid", "remaining_dispatches must be a number")
-	}
-	budget, err := remaining.Int64()
-	if err != nil {
+	if input.RemainingDispatches == nil {
 		return nil, queueError("request_invalid", "remaining_dispatches must be an integer")
 	}
 	options, err := newControlOptions(runtime)
 	if err != nil {
 		return nil, err
 	}
-	if config, ok := record["config"].(object); ok {
+	config, _, err := decodeGeneric(input.Config)
+	if err != nil {
+		return nil, err
+	}
+	if config, ok := config.(object); ok {
 		options.config = config
 	}
-	options.staged = record["staged"] == true
+	options.staged = input.Staged
 	if options.dispatchClient, err = runtime.GitHub(tokenDispatch); err != nil {
 		return nil, err
 	}
-	return options.dispatchQueueIntent(ctx, message, int(budget))
+	return options.dispatchQueueIntent(ctx, message, int(*input.RemainingDispatches))
 }
 
 // planCommand is `work-queue plan stage`: stage the deterministic submission of
@@ -167,11 +174,11 @@ func planCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			encoded, err := controlJSON(map[string]any{"intent_id": staged[0]["intent_id"]})
+			encoded, err := marshalJSON(map[string]any{"intent_id": staged[0]["intent_id"]})
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), encoded)
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), string(encoded))
 			return err
 		},
 	}

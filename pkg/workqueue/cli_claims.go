@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -45,27 +46,21 @@ func decodeGeneric(raw json.RawMessage) (any, bool, error) {
 	return value, true, err
 }
 
-// orderedScoped is a normalized message in its original member order.
-func orderedScoped(original any, normalized any) any {
-	ordered, ok := original.(*orderedObject)
-	record, isRecord := normalized.(object)
+// scopedMessage is the original message with the type and claim_handle its
+// normalization assigned.
+func scopedMessage(original any, normalized any) any {
+	record, ok := original.(object)
+	normalizedRecord, isRecord := normalized.(object)
 	if !ok || !isRecord {
 		return normalized
 	}
-	scoped := &orderedObject{keys: append([]string{}, ordered.keys...), values: map[string]any{}}
-	maps.Copy(scoped.values, ordered.values)
+	scoped := maps.Clone(record)
 	for _, key := range []string{"type", "claim_handle"} {
-		if value, ok := record[key]; ok && scoped.values[key] != value {
-			scoped.set(key, value)
+		if value, ok := normalizedRecord[key]; ok {
+			scoped[key] = value
 		}
 	}
 	return scoped
-}
-
-// orderedJSON renders an ordered value as raw JSON for an rpc result.
-func orderedJSON(value any) (json.RawMessage, error) {
-	text, err := jsStringify(value)
-	return json.RawMessage(text), err
 }
 
 // executionRequest are the fields every per-Claim rpc carries.
@@ -173,11 +168,11 @@ func rpcClaimNormalize(_ context.Context, rt *runtime, request json.RawMessage) 
 	}
 	items := []any{}
 	for _, raw := range input.Messages {
-		ordered, err := decodeOrdered(raw)
+		original, err := decodeStrict(raw)
 		if err != nil {
 			return nil, err
 		}
-		normalized, err := normalizeRuntimeMessage(orderedGeneric(ordered), scope, input.CurrentHandle, queueEnabled(rt.Env), role)
+		normalized, err := normalizeRuntimeMessage(original, scope, input.CurrentHandle, queueEnabled(rt.Env), role)
 		if err != nil {
 			item := map[string]any{"ok": false, "message": err.Error()}
 			if code := ErrorCode(err); code != "" {
@@ -186,11 +181,11 @@ func rpcClaimNormalize(_ context.Context, rt *runtime, request json.RawMessage) 
 			items = append(items, item)
 			continue
 		}
-		message, err := orderedJSON(orderedScoped(ordered, normalized))
+		message, err := canonicalGeneric(scopedMessage(original, normalized))
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, map[string]any{"ok": true, "message": message})
+		items = append(items, map[string]any{"ok": true, "message": json.RawMessage(message)})
 	}
 	return map[string]any{"items": items}, nil
 }
@@ -468,7 +463,7 @@ func (x *claimExecution) executeClaimEffect(ctx context.Context, request claimEf
 	case "upload_asset":
 		return x.executeUploadAsset(ctx, request.Config, request.Message, staged)
 	}
-	return nil, plainError("Unsupported Claim effect handler " + quoteASCII(request.Kind))
+	return nil, plainError("Unsupported Claim effect handler " + strconv.Quote(request.Kind))
 }
 
 func rpcEffectExecute(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {
@@ -611,15 +606,12 @@ func loadPartitionedAgentOutput(rt *runtime, scope *claimScope) ([]any, bool, st
 		rt.Info("Agent output content is empty")
 		return nil, false, ""
 	}
-	if _, err := decodeStrict(data); err != nil {
-		return nil, false, "Error parsing agent output JSON: " + err.Error()
-	}
-	parsed, err := decodeOrdered(data)
+	parsed, err := decodeStrict(data)
 	if err != nil {
 		return nil, false, "Error parsing agent output JSON: " + err.Error()
 	}
-	itemsValue, _ := orderedMember(parsed, "items")
-	items, ok := itemsValue.([]any)
+	document, _ := parsed.(object)
+	items, ok := document["items"].([]any)
 	if !ok {
 		rt.Info("No valid items found in agent output")
 		return nil, false, ""
@@ -627,31 +619,21 @@ func loadPartitionedAgentOutput(rt *runtime, scope *claimScope) ([]any, bool, st
 	enabled, role := queueEnabled(rt.Env), rt.Getenv("GH_AW_WORK_QUEUE_ROLE")
 	result := make([]any, 0, len(items))
 	for _, item := range items {
-		ordered, isOrdered := item.(*orderedObject)
-		if isOrdered {
-			if kind, ok := ordered.values["type"].(string); ok && normalizeSafeOutputName(kind) != kind {
-				ordered.set("type", normalizeSafeOutputName(kind))
-			}
+		record, isRecord := item.(object)
+		if kind, ok := record["type"].(string); ok {
+			record["type"] = normalizeSafeOutputName(kind)
 		}
-		normalized, err := normalizeRuntimeMessage(orderedGeneric(item), scope, "", enabled, role)
+		normalized, err := normalizeRuntimeMessage(item, scope, "", enabled, role)
 		if err == nil {
-			result = append(result, orderedScoped(item, normalized))
+			result = append(result, scopedMessage(item, normalized))
 			continue
 		}
-		rejected := &orderedObject{values: map[string]any{}}
-		var kind any
-		if isOrdered {
-			kind = ordered.values["type"]
+		rejected := object{"type": record["type"], "_claimScopeError": err.Error()}
+		if handle, ok := record["claim_handle"]; ok && isRecord {
+			rejected["claim_handle"] = handle
 		}
-		rejected.set("type", kind)
-		if isOrdered {
-			if handle, ok := ordered.values["claim_handle"]; ok {
-				rejected.set("claim_handle", handle)
-			}
-		}
-		rejected.set("_claimScopeError", err.Error())
 		if code := ErrorCode(err); code != "" {
-			rejected.set("_claimScopeErrorCode", code)
+			rejected["_claimScopeErrorCode"] = code
 		}
 		result = append(result, rejected)
 	}
@@ -690,23 +672,11 @@ func runPrepareClaimAdapter(ctx context.Context, rt *runtime, _ *cobra.Command) 
 	if err != nil {
 		return err
 	}
-	orderedAssignment := any(scope.Assignment)
-	snapshotPath := rt.Getenv("GH_AW_WORK_QUEUE_SNAPSHOT")
-	if snapshotPath == "" {
-		snapshotPath = defaultSnapshotPath
-	}
-	if data, err := os.ReadFile(snapshotPath); err == nil {
-		if snapshot, err := decodeOrdered(data); err == nil {
-			if worker, ok := orderedMember(snapshot, "worker"); ok {
-				orderedAssignment = worker
-			}
-		}
-	}
 	client, err := rt.GitHub(tokenQueue)
 	if err != nil {
 		return err
 	}
-	result, err := prepareAdapterContext(ctx, rt, client, orderedAssignment, adapter, rt.Getenv("GH_AW_CLAIM_ADAPTER_INDEX"), rt.Getenv("GH_AW_CLAIM_ADAPTER_TYPE"), items, "")
+	result, err := prepareAdapterContext(ctx, rt, client, scope.Assignment, adapter, rt.Getenv("GH_AW_CLAIM_ADAPTER_INDEX"), rt.Getenv("GH_AW_CLAIM_ADAPTER_TYPE"), items, "")
 	if err != nil {
 		return err
 	}
@@ -722,11 +692,11 @@ func runPrepareClaimAdapter(ctx context.Context, rt *runtime, _ *cobra.Command) 
 			return err
 		}
 	}
-	payloadText, err := jsStringify(result.Payload)
+	payloadJSON, err := canonicalGeneric(result.Payload)
 	if err != nil {
 		return err
 	}
-	for _, output := range [][2]string{{"payload", payloadText}, {"directory", result.Directory}, {"claim_handle", result.ClaimHandle}} {
+	for _, output := range [][2]string{{"payload", string(payloadJSON)}, {"directory", result.Directory}, {"claim_handle", result.ClaimHandle}} {
 		if err := rt.SetOutput(output[0], output[1]); err != nil {
 			return err
 		}

@@ -222,7 +222,8 @@ func scenarioFinishFailureNote() scenario {
 
 // continuationRequestFiles are the bound agent output of a routed request.
 func continuationRequestFiles(name, message string) (map[string]string, string) {
-	output := `{"items":[{"type":"request_continuation","message":` + quoteASCII(message) + `}],"errors":[]}`
+	encoded, _ := marshalJSON(message)
+	output := `{"items":[{"type":"request_continuation","message":` + string(encoded) + `}],"errors":[]}`
 	return map[string]string{name + ".agent_output.json": output}, sha256Text(output)
 }
 

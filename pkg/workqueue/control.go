@@ -444,17 +444,6 @@ func supportsAwContext(config object, workflow string) bool {
 	return false
 }
 
-// controlJSON is JSON.stringify of value (no HTML escaping).
-func controlJSON(value any) (string, error) {
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(value); err != nil {
-		return "", err
-	}
-	return strings.TrimSuffix(buffer.String(), "\n"), nil
-}
-
 // launchDispatch re-checks the Dispatch's workflow against the allowlist, posts
 // the worker launch and reads back the created run, then records
 // Dispatch{started} with that run and revision, or a launch_failed Release.
@@ -505,11 +494,11 @@ func (o *controlOptions) postLaunch(ctx context.Context, dispatch *DispatchState
 	if err != nil {
 		return launchEvidence{}, err
 	}
-	assignment, err := controlJSON(workQueueAssignmentInput{Version: Version, DispatchID: dispatch.DispatchID})
+	assignment, err := marshalJSON(workQueueAssignmentInput{Version: Version, DispatchID: dispatch.DispatchID})
 	if err != nil {
 		return launchEvidence{}, err
 	}
-	inputs := map[string]string{"work_queue_assignment": assignment}
+	inputs := map[string]string{"work_queue_assignment": string(assignment)}
 	if supportsAwContext(o.config, dispatch.Workflow) {
 		if awContext, err := launchAwContextInput(o.runtime, o.payload); err != nil {
 			controlLog.Printf("launch.aw_context.failed")
@@ -883,11 +872,11 @@ func (o *controlOptions) runControls(ctx context.Context, explicitBudget *float6
 		receipts, remaining = []controlReceipt{blockedReceipt("staged_queue_intents_invalid", nil)}, 0
 	}
 	result := newControlResult(receipts, remaining)
-	encoded, err := controlJSON(result)
+	encoded, err := marshalJSON(result)
 	if err != nil {
 		return err
 	}
-	if err := o.runtime.SetOutput("work_queue_requests", encoded); err != nil {
+	if err := o.runtime.SetOutput("work_queue_requests", string(encoded)); err != nil {
 		return err
 	}
 	if err := o.runtime.SetOutput("work_queue_controls_status", result.Status); err != nil {

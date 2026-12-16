@@ -140,6 +140,12 @@ func structuredClone(value any) any {
 // fixturePrintWidth is the repository's Prettier printWidth.
 const fixturePrintWidth = 240
 
+// writeFixtureString writes a JSON string literal.
+func writeFixtureString(buffer *bytes.Buffer, value string) {
+	encoded, _ := marshalJSON(value)
+	buffer.Write(encoded)
+}
+
 // writeCompactJS renders JSON.stringify(value).
 func writeCompactJS(buffer *bytes.Buffer, value any) {
 	switch value := value.(type) {
@@ -149,7 +155,7 @@ func writeCompactJS(buffer *bytes.Buffer, value any) {
 			if index > 0 {
 				buffer.WriteByte(',')
 			}
-			writeJSString(buffer, key)
+			writeFixtureString(buffer, key)
 			buffer.WriteByte(':')
 			writeCompactJS(buffer, value.values[key])
 		}
@@ -164,7 +170,7 @@ func writeCompactJS(buffer *bytes.Buffer, value any) {
 		}
 		buffer.WriteByte(']')
 	case string:
-		writeJSString(buffer, value)
+		writeFixtureString(buffer, value)
 	case int:
 		buffer.WriteString(strconv.Itoa(value))
 	case bool:
@@ -192,7 +198,7 @@ func writeFixtureJSON(buffer *bytes.Buffer, value any, indent string, column int
 		for index, key := range value.keys {
 			buffer.WriteString("\n" + inner)
 			start := buffer.Len()
-			writeJSString(buffer, key)
+			writeFixtureString(buffer, key)
 			buffer.WriteString(": ")
 			last := index == len(value.keys)-1
 			writeFixtureJSON(buffer, value.values[key], inner, len(inner)+utf8.RuneCount(buffer.Bytes()[start:]), !last)

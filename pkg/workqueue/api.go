@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"strings"
-	"unicode/utf16"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -29,37 +27,6 @@ type NewWorkRequest struct {
 	Pool          string
 	WorkerProfile string
 	Priority      int
-}
-
-// quoteASCII quotes value as JSON.stringify does, then escapes every UTF-16 code
-// unit at or above U+007F as \uXXXX.
-func quoteASCII(value string) string {
-	var out strings.Builder
-	out.WriteByte('"')
-	for _, unit := range utf16.Encode([]rune(value)) {
-		switch {
-		case unit == '"':
-			out.WriteString(`\"`)
-		case unit == '\\':
-			out.WriteString(`\\`)
-		case unit == '\b':
-			out.WriteString(`\b`)
-		case unit == '\f':
-			out.WriteString(`\f`)
-		case unit == '\n':
-			out.WriteString(`\n`)
-		case unit == '\r':
-			out.WriteString(`\r`)
-		case unit == '\t':
-			out.WriteString(`\t`)
-		case unit < 0x20 || unit >= 0x7f:
-			fmt.Fprintf(&out, `\u%04x`, unit)
-		default:
-			out.WriteByte(byte(unit))
-		}
-	}
-	out.WriteByte('"')
-	return out.String()
 }
 
 // readBoundedInput applies the operator input bounds: size first, then fatal UTF-8.
@@ -179,7 +146,7 @@ func (b Branch) CancelWork(ctx context.Context, actor Actor, workIDs []string, r
 				}
 			} else {
 				if work == nil {
-					return nil, queueError("work_missing", "unknown Work %s", quoteASCII(id))
+					return nil, queueError("work_missing", "unknown Work %s", strconv.Quote(id))
 				}
 				if work.State == "cancelled" && work.CancellationReason == reason {
 					continue
@@ -210,7 +177,7 @@ func (b Branch) Release(ctx context.Context, actor Actor, dispatchID, reason str
 	return b.Publish(ctx, actor, "release", ReleaseParameters{DispatchID: dispatchID, Reason: reason}, func(state Projection, _ Request) ([]Operation, error) {
 		dispatch := state.Dispatches[dispatchID]
 		if dispatch == nil {
-			return nil, queueError("dispatch_missing", "unknown dispatch %s", quoteASCII(dispatchID))
+			return nil, queueError("dispatch_missing", "unknown dispatch %s", strconv.Quote(dispatchID))
 		}
 		claim := state.OpenClaim(dispatch)
 		if claim == nil {
