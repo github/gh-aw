@@ -128,15 +128,19 @@ func (c *Compiler) currentInputs() fileInputs {
 	return c.inputsFor(c.markdownPath)
 }
 
-// A run binds workflow-local declarations to the consuming host's adapters.
-// No job construction or validation state is shared between attempts.
+// Resolution records declarations, not adapters. Each build binds them to
+// its receiving host, even when another compiler parsed the workflow.
+type engineBinding struct {
+	engineRegistry *EngineRegistry
+	engineCatalog  *EngineCatalog
+}
+
 type workflowRun struct {
+	engineBinding
 	file                  *fileInputs
 	stringRun             bool
 	yamlOutput            bool
 	strictOverride        *bool
-	engineRegistry        *EngineRegistry
-	engineCatalog         *EngineCatalog
 	jobManager            *JobManager
 	stepOrderTracker      *StepOrderTracker
 	wildcardAppTokenSteps map[appTokenStepKey]bool
@@ -144,15 +148,18 @@ type workflowRun struct {
 	compileState          compileState
 }
 
-func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
-	if parsed == nil {
-		parsed = c.baseCatalog.clone()
+func (c *Compiler) newWorkflowRun(host *EngineCatalog) workflowRun {
+	return workflowRun{engineBinding: c.newEngineBinding(host)}
+}
+
+func (c *Compiler) newEngineBinding(host *EngineCatalog) engineBinding {
+	if host == nil {
+		host = c.baseCatalog.clone()
 	}
-	// Offline resolution belongs to the consuming host, not the parser.
-	catalog := *parsed
+	catalog := *host
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version
-	return workflowRun{
+	return engineBinding{
 		engineRegistry: catalog.registry,
 		engineCatalog:  &catalog,
 	}
