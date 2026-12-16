@@ -207,6 +207,9 @@ func TestActionResolverFailedResolutionCache(t *testing.T) {
 		if _, err := resolver.ResolveSHA(t.Context(), "owner/action", "missing"); err == nil || err.Error() != message {
 			t.Fatalf("got %v, want %q", err, message)
 		}
+		if _, ok := resolver.GetUsedCacheKeys()["owner/action@missing"]; !ok {
+			t.Fatal("failed lookup did not retain the attempted cache key")
+		}
 	}
 	if calls != 1 {
 		t.Errorf("got %d lookups, want 1", calls)

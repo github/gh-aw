@@ -322,14 +322,18 @@ func resolveFromGitHub(ctx context.Context, repo, version string) (string, error
 	forceGitHubComGHEnv(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
-		if callCtx.Err() != nil {
-			return "", callCtx.Err()
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("failed to resolve %s@%s: %w", repo, version, ctx.Err())
 		}
-		// Tag lookup failed. The ref may be a branch name rather than a tag.
-		// Fall back to the commits endpoint, which resolves both branch and tag
-		// names as well as SHAs, so that authors can pin to branches (e.g. "main").
+		// Snapshot the tag deadline before the commits fallback gets its own budget.
+		// A successful fallback is usable even if the tag request timed out.
+		tagErr := callCtx.Err()
 		resolverLog.Printf("Tag lookup for %s@%s failed (%v); falling back to commits endpoint", repo, version, err)
-		return resolveRefViaCommitsEndpoint(ctx, baseRepo, repo, version)
+		sha, fallbackErr := resolveRefViaCommitsEndpoint(ctx, baseRepo, repo, version)
+		if tagErr != nil && fallbackErr != nil {
+			return "", fmt.Errorf("tag lookup: %w; %w", tagErr, fallbackErr)
+		}
+		return sha, fallbackErr
 	}
 
 	sha, objType, err := ParseTagRefTSV(string(output))
@@ -433,7 +437,7 @@ func peelTagObject(ctx context.Context, baseRepo, repo, version, sha string) (ne
 	output, peelErr := cmd.Output()
 	if peelErr != nil {
 		if peelCtx.Err() != nil {
-			return "", "", peelCtx.Err()
+			peelErr = peelCtx.Err()
 		}
 		return "", "", fmt.Errorf("failed to peel annotated tag %s@%s: %w", repo, version, peelErr)
 	}

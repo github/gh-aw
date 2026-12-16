@@ -26,20 +26,27 @@ func TestActionResolverSubprocessDeadlines(t *testing.T) {
 	fakeGHBin(t, `case "$*" in
   *"/git/ref/tags/commit"*) exit 1 ;;
   *"/git/ref/tags/peel"*) printf '`+sha+`\ttag\n' ;;
-  *"/git/ref/tags/tag"*|*"/commits/commit"*|*"/git/tags/`+sha+`"*) exec sleep 60 ;;
+  *"/git/ref/tags/tag"*|*"/git/ref/tags/fallback"*|*"/commits/commit"*|*"/git/tags/`+sha+`"*) exec sleep 60 ;;
+  *"/commits/fallback"*) echo '`+sha+`' ;;
   *) exit 1 ;;
 esac
 `)
-	for _, ref := range []string{"tag", "commit", "peel"} {
+	for _, ref := range []string{"tag", "commit", "peel", "fallback"} {
 		t.Run(ref, func(t *testing.T) {
 			t.Parallel()
 			resolver := NewActionResolver(NewActionCache(""))
-			_, err := resolver.ResolveSHA(t.Context(), "example/action", ref)
+			got, err := resolver.ResolveSHA(t.Context(), "example/action", ref)
+			if ref == "fallback" {
+				require.NoError(t, err)
+				require.Equal(t, sha, got)
+				return
+			}
 			require.ErrorIs(t, err, context.DeadlineExceeded)
+			require.ErrorContains(t, err, "example/action@"+ref)
 			require.NoError(t, t.Context().Err())
 
 			resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
-			got, err := resolver.ResolveSHA(t.Context(), "example/action", ref)
+			got, err = resolver.ResolveSHA(t.Context(), "example/action", ref)
 			require.NoError(t, err)
 			require.Equal(t, sha, got)
 		})

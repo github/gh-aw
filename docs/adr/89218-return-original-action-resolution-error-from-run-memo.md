@@ -14,7 +14,7 @@ The resolver already excluded caller cancellation and deadline errors. However, 
 
 ### Decision
 
-Store the original lookup error per `repo@version` instead of a marker. Return it to later callers in the same run. For failed tag, commit, and annotated-tag requests, check the command context before treating the exit error as a lookup failure. Do not retain cancellations or timeouts. Leave successful caching and offline verification unchanged.
+Store the original lookup error per `repo@version` instead of a marker. Return it to later callers in the same run. For failed tag, commit, and annotated-tag requests, check the command context before treating the exit error as a lookup failure. If a tag request times out while the caller is still active, keep the commits fallback and use its result if successful. Do not retain cancellations or timeouts. Leave successful caching and offline verification unchanged.
 
 ### Alternatives Considered
 
