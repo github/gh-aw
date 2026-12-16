@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -565,6 +566,51 @@ Run.
 		} else {
 			assert.Equal(t, serial, results[1].Errors)
 		}
+	}
+}
+
+func TestCompileRemoteImportCancellation(t *testing.T) {
+	for _, tc := range []struct {
+		name, ref, endpoint string
+		workers             int
+	}{
+		{"serial lookup", "main", "/commits/main", 1},
+		{"parallel download", "0123456789abcdef0123456789abcdef01234567", "/contents/shared.md", 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := directoryCompileFixture(t, "remote", "other")
+			if tc.workers == 1 {
+				files = files[:1]
+			}
+			source := "---\non: workflow_dispatch\nimports:\n  - owner/repo/shared.md@" + tc.ref + "\n---\nRun.\n"
+			require.NoError(t, os.WriteFile(files[0], []byte(source), 0o644))
+			t.Setenv("GH_TOKEN", "test-token")
+			t.Setenv("GH_HOST", "github.com")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			original := http.DefaultTransport
+			t.Cleanup(func() { http.DefaultTransport = original })
+			var requests atomic.Int32
+			http.DefaultTransport = roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				requests.Add(1)
+				assert.True(t, strings.HasSuffix(req.URL.Path, tc.endpoint), req.URL.Path)
+				cancel()
+				select {
+				case <-req.Context().Done():
+					return nil, req.Context().Err()
+				case <-time.After(2 * time.Second):
+					t.Error("remote import did not observe compilation cancellation")
+					return nil, errors.New("stalled request")
+				}
+			})
+			var results []ValidationResult
+			stage := compilePipelineStage{compiler: workflow.NewCompiler(), config: CompileConfig{Workers: tc.workers}, stats: &CompilationStats{}, results: &results}
+			require.ErrorIs(t, stage.compile(ctx, files, false), context.Canceled)
+			assert.Equal(t, int32(1), requests.Load())
+			for _, file := range files {
+				assert.NoFileExists(t, stringutil.MarkdownToLockFile(file))
+			}
+		})
 	}
 }
 
