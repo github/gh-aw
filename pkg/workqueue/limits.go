@@ -21,6 +21,4 @@ const (
 	casAttempts = 8
 	// deadlineMinutesMax bounds the optional Work deadline (minutes after admission).
 	deadlineMinutesMax = 525600
-	// conversionDeadlineMinutes is the 3-day deadline stamped when converting a v3 or v5 ledger.
-	conversionDeadlineMinutes = 4320
 )

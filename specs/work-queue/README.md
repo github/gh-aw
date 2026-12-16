@@ -145,6 +145,6 @@ The model is a bounded check, not an unbounded proof, and it does not prove
 that the `pkg/workqueue` replay refines it; the shared fixtures under
 `fixtures/` pin that replay's results. It abstracts DAG dependencies,
 deadline time, dependency failure, observations, priorities other than FIFO
-order, the v3/v5 converters, checkpoints and the Issue projection. Effects are
+order, checkpoints and the Issue projection. Effects are
 `finish` commit, so a run that dies in between can repeat effects on the next
 Claim (at-least-once); the model tracks Claim ownership, not external effects.

@@ -114,26 +114,14 @@ func TestBranchReadsAbsentAndEmptyLedgerAsEmptyQueue(t *testing.T) {
 	require.Empty(t, snapshot.State.Transactions)
 }
 
-func TestBranchRejectsV3HeadWithConversionGuidance(t *testing.T) {
-	store := newFakeLedgerStore()
-	store.install([]byte(`{"actor":{},"operations":[],"version":3}` + "\n"))
-	_, err := testBranch(store).Read(context.Background())
-	requireCode(t, err, "unsupported_protocol")
-	require.Contains(t, err.Error(), "maintenance run converts the ledger")
-	version, ok := ledgerProtocol([]byte(`{"x":1,"version":3}` + "\n"))
-	require.True(t, ok)
-	require.Equal(t, 3, version)
-}
-
-func TestBranchRejectsV5HeadWithConversionGuidance(t *testing.T) {
-	store := newFakeLedgerStore()
-	store.install([]byte(`{"actor":{},"operations":[],"version":5}` + "\n"))
-	_, err := testBranch(store).Read(context.Background())
-	requireCode(t, err, "unsupported_protocol")
-	require.Contains(t, err.Error(), "maintenance run converts the ledger")
-	version, ok := ledgerProtocol([]byte(`{"x":1,"version":5}` + "\n"))
-	require.True(t, ok)
-	require.Equal(t, 5, version)
+func TestBranchRejectsLegacyHeadWithResetGuidance(t *testing.T) {
+	for _, version := range []int{3, 4, 5} {
+		store := newFakeLedgerStore()
+		store.install(fmt.Appendf(nil, `{"actor":{},"operations":[],"version":%d}`+"\n", version))
+		_, err := testBranch(store).Read(context.Background())
+		requireCode(t, err, "unsupported_protocol")
+		require.Contains(t, err.Error(), "archive and delete the queue branch", "v%d", version)
+	}
 }
 
 func TestBranchPublishCreatesAndExtendsTheLog(t *testing.T) {

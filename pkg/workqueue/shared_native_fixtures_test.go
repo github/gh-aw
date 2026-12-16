@@ -48,15 +48,6 @@ type prefixFixture struct {
 	NextParameters DispatchParameters `json:"next_parameters"`
 	NextRequestID  string             `json:"next_request_id"`
 	ledgerFixture
-	Migration struct {
-		Commits     []json.RawMessage `json:"commits"`
-		Canonical   string            `json:"canonical"`
-		Projection  json.RawMessage   `json:"projection"`
-		LateMigrate struct {
-			Commit json.RawMessage `json:"commit"`
-			Code   string          `json:"code"`
-		} `json:"late_migrate"`
-	} `json:"migration"`
 	Continuation ledgerFixture `json:"continuation"`
 	Steering     ledgerFixture `json:"steering"`
 	Deadline     struct {
@@ -141,14 +132,6 @@ func TestSharedNativeConformanceFixtures(t *testing.T) {
 		}
 	}
 
-	t.Run("migration", func(t *testing.T) {
-		require.Equal(t, fixture.Migration.Canonical, serializeRaw(t, fixture.Migration.Commits))
-		state, err := replayRaw(fixture.Migration.Commits)
-		require.NoError(t, err)
-		require.Equal(t, canonicalJSON(t, fixture.Migration.Projection), serializedProjection(t, state))
-		_, err = replayRaw(append(append([]json.RawMessage{}, fixture.Migration.Commits...), fixture.Migration.LateMigrate.Commit))
-		requireCode(t, err, fixture.Migration.LateMigrate.Code)
-	})
 	t.Run("deadline", func(t *testing.T) {
 		require.Equal(t, fixture.Deadline.Canonical, serializeRaw(t, fixture.Deadline.Commits))
 		state, err := replayRaw(fixture.Deadline.Commits)

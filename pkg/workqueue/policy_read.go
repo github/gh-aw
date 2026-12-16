@@ -3,9 +3,13 @@
 package workqueue
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
+	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -272,4 +276,76 @@ func (r *runtime) Actor(role string) (Actor, error) {
 		return Actor{}, err
 	}
 	return result, nil
+}
+
+// jsPropertyOrder orders object keys as JavaScript enumerates them: array
+// indices ascending, then the other keys in source order.
+func jsPropertyOrder(keys []string) []string {
+	var indices, names []string
+	for _, key := range keys {
+		if number, err := strconv.ParseUint(key, 10, 32); err == nil && number < 1<<32-1 && strconv.FormatUint(number, 10) == key {
+			indices = append(indices, key)
+		} else {
+			names = append(names, key)
+		}
+	}
+	slices.SortStableFunc(indices, func(a, b string) int {
+		return cmp.Compare(arrayIndexValue(a), arrayIndexValue(b))
+	})
+	return append(indices, names...)
+}
+
+// arrayIndexValue is the numeric value of a key that jsPropertyOrder
+// accepted as an array index; any other key orders as 0.
+func arrayIndexValue(key string) uint64 {
+	value, err := strconv.ParseUint(key, 10, 32)
+	if err != nil {
+		return 0
+	}
+	return value
+}
+
+// jsonObjectKeys returns the source key order of the object at path in data.
+func jsonObjectKeys(data []byte, path ...any) []string {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	keys, _ := walkJSONKeys(decoder, path)
+	return keys
+}
+
+func walkJSONKeys(decoder *json.Decoder, path []any) ([]string, error) {
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, err
+	}
+	delimiter, isDelimiter := token.(json.Delim)
+	if !isDelimiter {
+		return nil, nil
+	}
+	var keys []string
+	for index := 0; decoder.More(); index++ {
+		var match bool
+		if delimiter == '{' {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return nil, err
+			}
+			key, _ := keyToken.(string)
+			keys = append(keys, key)
+			match = len(path) > 0 && path[0] == key
+		} else {
+			match = len(path) > 0 && path[0] == index
+		}
+		if match {
+			return walkJSONKeys(decoder, path[1:])
+		}
+		var skip json.RawMessage
+		if err := decoder.Decode(&skip); err != nil {
+			return nil, err
+		}
+	}
+	if len(path) > 0 {
+		return nil, io.EOF
+	}
+	return keys, nil
 }

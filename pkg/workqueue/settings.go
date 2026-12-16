@@ -55,7 +55,7 @@ type PoolSettings struct {
 const DefaultFrequency = "every 1h"
 
 // dailyDeadlineMinutes is the implicit Work deadline for pools with a daily frequency.
-const dailyDeadlineMinutes = conversionDeadlineMinutes
+const dailyDeadlineMinutes = 4320
 
 // max_attempts includes the first try, so the default permits two retries.
 func defaultSettings() Settings {

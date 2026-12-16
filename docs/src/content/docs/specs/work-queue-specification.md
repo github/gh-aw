@@ -1,7 +1,7 @@
 ---
 title: Work Queue Specification
 spec: true
-description: Normative protocol version 6 for the gh-aw Git-backed work queue — ledger format, roles, operations, deadlines, scheduling, garbage collection, worker lifecycle, maintenance, and conversion from versions 3 and 5.
+description: Normative protocol version 6 for the gh-aw Git-backed work queue — ledger format, roles, operations, deadlines, scheduling, garbage collection, worker lifecycle, and maintenance.
 sidebar:
   order: 1380
 ---
@@ -55,7 +55,7 @@ Identity strings (IDs, pool and profile names) are non-empty, at most 256 UTF-8 
 
 | Field | Rule |
 | --- | --- |
-| `version` | MUST be `6`; any other value fails with `unsupported_protocol`. |
+| `version` | MUST be `6`; any other value fails with `unsupported_protocol`. Version 6 converts no older ledger: a version 3, 4 or 5 head fails for every role until an operator archives and deletes the queue branch and producers resubmit. |
 | `request.id` | `"request:" + sha256(canonical({actor, kind, parameters}))`. A request ID already in the ledger fails with `request_reused`. |
 | `id` | `"q_" + sha256(previous + "\n" + request.id)`, or `"q_" + sha256(request.id)` when `previous` is null. |
 | `previous` | The `id` of the preceding line, or `null` on line 1. Otherwise `ledger_invalid`. |
@@ -219,7 +219,7 @@ The compiler emits `GH_AW_WORK_QUEUE_POLICY` (chunked when large) to every queue
  "pools":{"default":{"concurrency":3,"max_attempts":3},"board":{"concurrency":1,"max_attempts":3,"mode":"project","deadline":4320}}}
 ```
 
-The object is closed. `pending_limit` 1–4,096; `effect_scope` is `owner/repo`; `workers` lists 1–256 approved worker workflow IDs, sorted and unique, each with a workflow path `.github/workflows/<id>.lock.yml` of at most 256 bytes; per pool `concurrency` 1–4,096, `max_attempts` 1–16, optional `mode`, which is present only as `"project"` (absent means issue mode, [section 16](#16-tracker-projection)), and optional `deadline` (integer minutes in `1..DEADLINE_MINUTES_MAX`). Every pool routes to every worker: worker profile `<id>` runs `.github/workflows/<id>.lock.yml` and its effects stay within the shared `effect_scope`. `issues` is `false` or `{label, title_prefix, orphaned_after_days?}`. Invalid environments fail with `policy_invalid`. The environment is derived from `.github/workflows/aw.json` `work_queue` and the workflows declaring `tools.work-queue.worker: true`; see [repository scheduling settings](/gh-aw/reference/work-queue/#repository-scheduling-settings).
+The object is closed. `pending_limit` 1–4,096; `effect_scope` is `owner/repo`; `workers` lists 1–256 approved worker workflow IDs, sorted and unique, each with a workflow path `.github/workflows/<id>.lock.yml` of at most 256 bytes; per pool `concurrency` 1–4,096, `max_attempts` 1–16, optional `mode`, which is present only as `"project"` (absent means issue mode, [section 15](#15-tracker-projection)), and optional `deadline` (integer minutes in `1..DEADLINE_MINUTES_MAX`). Every pool routes to every worker: worker profile `<id>` runs `.github/workflows/<id>.lock.yml` and its effects stay within the shared `effect_scope`. `issues` is `false` or `{label, title_prefix, orphaned_after_days?}`. Invalid environments fail with `policy_invalid`. The environment is derived from `.github/workflows/aw.json` `work_queue` and the workflows declaring `tools.work-queue.worker: true`; see [repository scheduling settings](/gh-aw/reference/work-queue/#repository-scheduling-settings).
 
 The optional boolean `prune_claim_branches` defaults to `false`. When enabled, maintenance MAY remove same-repository Claim branches before checkpointing drops the completed Claims. It MUST retain the uncheckpointed cleanup receipts and defer the checkpoint when a bounded cleanup batch is incomplete or fails, so a later maintenance run can retry. Deletion MUST match the Claim namespace, recorded adapter branch prefix and ref, and be conditional on the recorded commit still being the branch tip.
 
@@ -340,15 +340,14 @@ The worker's conclusion job reads the ledger as `reconciler`. If the run's Dispa
 
 Scheduled maintenance (role `reconciler`) MUST:
 
-1. Convert a version 3 or version 5 head ([section 15](#15-conversion-from-versions-3-and-5)).
-2. For each non-closed Dispatch with an open Claim:
+1. For each non-closed Dispatch with an open Claim:
    - `bound` or `started`: read the bound run (`run`) or the launched run (`launch.run_id`). `status: "completed"` → `Release{run_terminal}`; HTTP 404 → `Release{run_missing}`; otherwise leave it.
    - `reserved`: the launch outcome is unrecorded, and only the dispatcher run attempt in `reserved_by` can record it ([section 8](#8-transitions)). Read that attempt (`GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{run_attempt}`). Not `completed` → leave it, because the attempt may still launch; `status: "completed"` → `Release{run_terminal}`; HTTP 404 → `Release{run_missing}`. Once that attempt has ended, no launch can be recorded, and any run it POSTed finds no recorded launch at activation and can never bind the Dispatch. No clock, run listing, or run title is read.
    Each release is one `release` commit with the attempts rule, planned only while the latest head still shows the judged state, `run` and `launch` with an open Claim; a stale observation commits nothing. A read error skips that Dispatch with a warning.
-3. Write a checkpoint when the ledger has more than `CHECKPOINT_AFTER_LINES` lines.
-4. Run the Issue projection.
+2. Write a checkpoint when the ledger has more than `CHECKPOINT_AFTER_LINES` lines.
+3. Run the Issue projection.
 
-Only conversion and checkpoint failures fail maintenance. A run released while still queued later finds no open Claim at bind and exits as settled.
+Only checkpoint failures fail maintenance. A run released while still queued later finds no open Claim at bind and exits as settled.
 
 ## 14. Checkpoint
 
@@ -366,42 +365,11 @@ A dropped Work ID is unknown to later commits. Resubmitting the same graph and n
 
 Restoring a checkpoint MUST validate every record and cross-reference (`checkpoint_invalid`): every Work record carries its optional `deadline` (when set) and requires `admitted_at` (safe integer milliseconds), open Claims and `claimed` Work agree, completed Work carries its completion and effects, cancelled Work carries its reason, every Dispatch carries a closed `reserved_by {run_id, run_attempt}`, only bound or closed Dispatches carry a run, every Dispatch's `claims` holds exactly one Claim whose `dispatch_id` names it back (so no second Claim may point at a Dispatch), its pool and profile match that Claim's Work, a Dispatch is non-closed exactly when its Claim is open, and every Work has a creator. Every Claim must name a present Work. Every `work` predecessor of a non-terminal Work must be present. `requests` must be unique and must hold at most `RETAINED_REQUESTS` IDs. Restore is strict about missing records that are read and permissive about extra terminal records: a checkpoint that keeps an unneeded terminal Work is valid. A grouped Dispatch is rejected, never split or truncated. Work `continuation` and observation `approved_by` are validated with the same rules as their operations. A Work's `steering` holds 1–`STEER_MESSAGES` closed `{comment_id, message}` entries with distinct `comment_id`s (`checkpoint_invalid`), each message validated like its `WorkSteer` operation. A Claim's `cancellation_message` is validated like its `ClaimCancellation` operation's `message`. A Claim's `attempt`, when present, is a positive integer. Replay continues with the following lines; the checkpoint's own request ID joins `requests` and `commits` increases by one.
 
-## 15. Conversion from versions 3 and 5
-
-A job with role `dispatcher`, `producer`, `administrator`, or `reconciler` that reads a version 3 or version 5 head MUST convert it to version 6 before any other publication; other roles fail with `unsupported_protocol`. Version 5 conversion can be blocked while old ownership settles.
-
-### 15.1 Version 5 to version 6
-
-1. Replay the version 5 ledger in full (accepting `version: 5` commits and version 5 checkpoints without `admitted_at`).
-2. If any Work is `claimed`, Claim is `open`, or Dispatch is not `closed`, fail with `unsupported_protocol` without writing. Stop new version 5 dispatches and let version 5 workers finish, or use version 5 maintenance to settle abandoned ownership, before retrying. Version 6 workers cannot finish version 5 Claims.
-3. Preserve the entire replayed projection, including terminal Work, settled Claims, closed Dispatches, unused Observations and creators. This conversion checkpoint does not apply the ordinary checkpoint record-pruning rules. Set `admitted_at` on every Work record to the conversion time `at`, and set `deadline = CONVERSION_DEADLINE_MINUTES` (4,320 minutes / 3 days) on every `available` Work.
-4. Retain up to `RETAINED_REQUESTS` request IDs: first the most recent version 5 log lines, including a prior checkpoint's own request, then inherited checkpoint IDs in canonical ID order to fill remaining slots. Inherited IDs have no recorded recency order. The new checkpoint's own request is added on replay, outside the snapshot limit. If the complete conversion checkpoint exceeds the ledger byte bound, conversion fails without writing; do not silently discard records.
-5. Write one version 6 `Checkpoint` commit by an `administrator` actor whose Git parent is the version 5 head, retrying on compare-and-swap conflicts like any publication. Recheck ownership and limits against each new head.
-
-To drain a version 5 queue, pause new producers and dispatch scheduling without cancelling dispatchers that have already reserved Work. Let in-flight version 5 dispatchers record their launch outcomes and version 5 workers finish. Run maintenance from a version 5 revision to release abandoned ownership; version 6 maintenance cannot release it because conversion runs first. Once all Claims are settled and Dispatches closed, stop the remaining version 5 writers and retry conversion with a version 6 writer. Resume scheduling only on the version 6 revision. The compare-and-swap protects against a concurrent version 5 write, but pausing old writers prevents the drain from continually acquiring new ownership.
-
-### 15.2 Version 3 to version 6
-
-Only the converter reads version 3 fields.
-
-1. If line 1 is a version 3 `Checkpoint` (root commit, sole operation), start from its Work map with each Work's state and delivery status; otherwise start empty and replay from line 1, which MUST be the version 3 genesis (`previous: null`).
-2. Apply the remaining version 3 lines in order. Each line MUST parse as a version 3 commit whose `previous` is the prior line's `id`. `Work` adds Work, `Claim` marks it claimed, `ClaimCancellation` returns claimed Work to available, `Completion` completes it (or returns it when the version 3 Completion kept the Work open) with delivery pending, `Result` verifies delivery (or reopens kept-open Work), a version 3 delivery failure fails it, `WorkCancellation` cancels the Work, `WorkPriority` sets its effective priority, and a version 3 Issue link records its Issue. Available Work is carried regardless of any version 3 deadline and receives the `CONVERSION_DEADLINE_MINUTES` (3-day) conversion deadline.
-3. Abort with `ledger_invalid`, without writing, when a line is unreadable or not a version 3 commit, breaks the `previous` chain, carries a `Checkpoint` after line 1, or names unknown Work in an event. The converter never replaces a version 3 log it cannot replay completely.
-4. Keep `available` Work, sorted by version 3 position. Skip, with a warning each, Work whose pool or worker profile is not configured, Work that is invalid as version 6 `Work`, and claimed Work (its version 3 run cannot finish into the version 6 log).
-5. Resolve Work predecessors that are not carried. A predecessor completed with a verified version 3 `Result` satisfies the edge: the edge is removed from `depends_on` with a warning, and the version 3 Result is not forwarded as a result reference. Any other predecessor (completed without a verified Result, failed delivery, cancelled, claimed, or skipped) can never complete in version 6; its dependent is skipped with a warning, transitively. Edges to carried Work are kept.
-6. Map each to a version 6 `Work` operation with `work_id`, `graph_id`, `node_key`, `pool`, `priority` (the version 3 effective priority when present), `worker_profile`, `payload`, `depends_on`, `deadline: CONVERSION_DEADLINE_MINUTES`, and optional `subject`, `tracker` (the version 3 linked Issue), and `replacement_of`. Any version 3 deadline is replaced by the 3-day conversion deadline (warning).
-7. Write `migrate` commits by an `administrator` actor, at most `OPERATIONS_PER_COMMIT` operations each and the first with `previous: null`, as the new file content (empty when no Work is pending). The Git parent is the version 3 head. Retry on compare-and-swap conflicts like any publication.
-
-Claims, Dispatches, completed and cancelled Work, and request history of version 3 are not carried.
-
-A version 4 ledger is not converted. Every role, the converter included, fails with `unsupported_protocol` on a version 4 head until an operator archives the queue branch and deletes it; producers then resubmit their pending Work into a new version 6 ledger.
-A version 5 ledger written before `fairness_key` and `per_account_limit` were removed is not converted either. Its `Work` operations, Checkpoint Work records and `dispatch_next` requests fail replay with `request_invalid` or `checkpoint_invalid` until an operator resets the queue. A reset discards pending Work; producers are not required to resubmit it, so the operator restages what must survive. Every queue writer MUST be paused and running the new revision before the reset, or an old-revision run can write old-format records into the new ledger.
-
-## 16. Tracker projection
+## 15. Tracker projection
 
 A `projector` publishes best-effort `tracker_link` commits, each carrying the operations of one tracker mutation. Both modes track Work with Issues when `issues` is configured; project mode, which implies `issues`, labels a pool's task Issues for a GitHub Project in place of a board Issue. Projection failures MUST NOT fail the calling job.
 
-### 16.1 Issue mode
+### 15.1 Issue mode
 
 When `issues` is configured, per run the projector handles at most 50 Work of the configured pools in FIFO order. It skips Work tracked by a `project_item`:
 
@@ -418,11 +386,11 @@ A task Issue the projector created lists each cancelled Claim of its Work with i
 
 Comments carry `<!-- gh-aw-work-queue:<work_id>:<state> -->` markers and are not repeated when the marker is among the principal's recent comments. Closing the tracking Issue of `available` Work publishes `cancel_work` with `[WorkCancellation{reason:"tracker_closed"}]`; closing one of `claimed` Work publishes `release` with `[Release{reason:"operator"}, WorkCancellation{reason:"tracker_closed", claim_id}]`; terminal Work is unchanged. A comment on a tracking Issue by a writer publishes `tracker_link` with `[WorkSteer]` ([section 8.3](#83-steering)).
 
-### 16.2 Project mode
+### 15.2 Project mode
 
 A project-mode pool's task Issues carry a second label, `<label>:<pool>` (at most 50 characters), so a GitHub Project can add them by label and follow their native statuses. The projector adds the pool label to each open task Issue it created that lacks it, and to the task Issue it closes. A project-mode pool has no board Issue; the projector closes an open board Issue of the pool. The projector does not write `project_item` trackers; Work that a ledger tracks by one is not projected.
 
-## 17. Limits
+## 16. Limits
 
 | Constant | Value | Bound |
 | --- | --- | --- |
@@ -440,11 +408,10 @@ A project-mode pool's task Issues carry a second label, `<label>:<pool>` (at mos
 | `STEER_MESSAGES` | 8 | Steering messages per Work |
 | `CANCELLATION_MESSAGE_BYTES` | 1024 | Canonical bytes of one Claim cancellation message |
 | `DEADLINE_MINUTES_MAX` | 525600 | Maximum optional Work `deadline` in minutes (365 days) |
-| `CONVERSION_DEADLINE_MINUTES` | 4320 | Default Work `deadline` stamped during v3 and v5 conversion (3 days) |
 
 These are protocol constants, not configuration. Publication makes at most 8 compare-and-swap attempts.
 
-## 18. Error codes
+## 17. Error codes
 
 | Code | Meaning |
 | --- | --- |
@@ -473,7 +440,7 @@ These are protocol constants, not configuration. Publication makes at most 8 com
 | `policy_invalid` | Invalid compiled configuration |
 | `backoff_invalid` | Invalid compiled producer backoff ([section 10.1](#101-producer-backoff)) |
 
-## 19. Conformance
+## 18. Conformance
 
 An implementation MUST produce the recorded results for the shared fixtures in [`specs/work-queue/fixtures`](https://github.com/github/gh-aw/tree/main/specs/work-queue/fixtures); `pkg/workqueue` checks them in its Go tests:
 
@@ -488,11 +455,11 @@ An implementation MUST produce the recorded results for the shared fixtures in [
 
 Producer backoff ([section 10.1](#101-producer-backoff)) is evaluated by `gh aw work-queue step backoff` (`pkg/workqueue/backoff.go`) and does not affect replay; `TestDoubleSchedule` (`pkg/parser`) covers the doubled schedules.
 
-## 20. Formal model
+## 19. Formal model
 
 [`WorkQueueV4.tla`](https://github.com/github/gh-aw/blob/main/specs/work-queue/WorkQueueV4.tla) models each Dispatch slot as one attempt carrying exactly one Claim, and covers submission, `CancelWork` (abstracting `operator`, `tracker_closed`, `deadline_exceeded`, and `dependency_failed` cancellations of `available` Work), planning, launch, bind, completion (optionally admitting one previously absent continuation successor in the same commit), failure, termination, maintenance release, dispatcher-attempt completion, and re-runs. TLC checks, within the bounds in its [README](https://github.com/github/gh-aw/blob/main/specs/work-queue/README.md), that each Work has at most one open Claim, a completed Claim was completed by the run attempt its Dispatch is bound to, non-closed Dispatches never exceed `concurrency`, attempts never decrease or exceed `max_attempts`, terminal Work never changes, a reserved Dispatch is released only by its reserving dispatcher attempt's failed launch or after that attempt completed, and every submitted Work eventually completes or is cancelled under fair scheduling, maintenance, run progress, and dispatcher-attempt completion. Approval gates, deadline time, and dependency failure are abstracted; the shared fixtures cover them.
 
-## 21. Guarantees and non-guarantees
+## 20. Guarantees and non-guarantees
 
 The protocol guarantees that replay is deterministic, that a Work has at most one open Claim, that only the run bound to a Dispatch can complete its Claims, that pool concurrency is never exceeded by planned Dispatches, and that every Work settles within `max_attempts` Claims (or earlier via `deadline_exceeded` or `dependency_failed`) once scheduling and maintenance run.
 
