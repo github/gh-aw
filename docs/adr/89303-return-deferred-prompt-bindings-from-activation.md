@@ -1,44 +1,37 @@
 # ADR-89303: Return deferred prompt bindings from activation
 
 **Date**: 2026-12-16\
-**Status**: Draft\
-**Deciders**: rabeckett (PR author, to confirm)
+**Status**: Accepted\
+**Deciders**: rabeckett (PR author)
 
 ---
 
 ### Context
 
-Activation builds the agent prompt. The prompt can contain placeholders for values that exist only later in the run, such as a release ID produced by a custom job. For example, an imported prompt may refer to a release ID that does not exist yet. Activation leaves the placeholder, the agent substitutes the value later, and threat detection receives the same placeholder and stages the value separately as untrusted evidence rather than as instructions.
+An imported prompt can refer to a release ID that a custom job produces after activation. Activation leaves a placeholder. The agent substitutes the value later, while detection stages it separately as untrusted evidence rather than instructions.
 
-Before this PR, the bindings were recorded as a side effect of prompt generation in the compiler-wide field `compileState.deferredPromptExpressions`, and the agent substitution step and detection read that shared field. Their output could therefore depend on whatever an earlier prompt build had left behind. A failed prompt build followed by a corrected retry on the same compiler could diverge from a fresh compile. [Issue #89294](https://github.com/github/gh-aw/issues/89294) asks for the bindings to be produced once and returned explicitly, with no compiler-wide list and no reconstruction from rendered text. This builds on [ADR-89264](89264-pass-deferred-prompt-values-as-explicit-bindings.md), which made the step inputs explicit but left the compiler recording bindings during the build. Expression syntax, runtime imports, prompt trust rules, artifact formats, and access to job outputs are out of scope.
+[ADR-89264](89264-pass-deferred-prompt-values-as-explicit-bindings.md) made the step inputs explicit, but the compiler still recorded bindings as a side effect of prompt generation. The callers had to know when to read that list. [Issue #89294](https://github.com/github/gh-aw/issues/89294) removes this implicit dependency.
 
 ### Decision
 
 Activation prompt construction returns the bindings it creates together with the activation result, and the compiler passes that single result to the agent and detection builders.
 
-- `generatePrompt` returns `[]*ExpressionMapping`. `generatePromptInActivationJob` and `buildActivationJob` return those bindings with the job, so they are produced once.
-- `buildPreActivationAndActivationJobs` builds an `activationResult{hasActivation, bindings}` value. The main job, detection job, detection step builders, and safe-output job builders receive it in place of the earlier `detectionPromptInputs` value and direct reads of shared state.
-- The `compileState.deferredPromptExpressions` field is removed. Neither the agent substitution step nor detection reads compiler state.
-- `pkg/workflow/README.md` names the producer (activation prompt construction) and the two consumers (agent and detection).
+- Prompt construction uses the bindings to declare the allowed placeholders and returns them only on success.
+- After adding the activation job, the builder returns `activationResult{hasActivation, bindings}`. The result contains expressions, not runtime values. No compiler-wide list remains.
+- The agent uses those bindings after downloading the prompt. Detection uses them to select producer dependencies and stage evidence. Without activation, detection still cannot use the agent's copy as instructions.
 
 ### Alternatives Considered
 
-- **Keep the compiler-wide field and reset it before each build.** This is the status quo with a reset added. Output still depends on build order, and any stale state left by a failed build can leak into a retry on the same compiler. Rejected.
+- **Reset the compiler-wide list between builds.** This does not make the dependency visible within a build.
 - **Recompute bindings in each consumer from the rendered prompt text or the workflow markdown.** This duplicates placeholder parsing and expression eligibility in more places and can drift from what activation produced. The issue explicitly forbids reconstruction from rendered text. Rejected.
 - **Pass bindings through the activation artifact at runtime.** This would change the artifact format, which is a stated non-goal, and would move a compile-time decision into the runtime path. Rejected.
 
 ### Consequences
 
-Positive:
+Both consumers preserve the same placeholder names and ordering. Expression syntax, runtime imports, artifact formats and access to job outputs are unchanged.
 
-- The agent and detection consume bindings from one producer, so each step can be checked with explicit inputs and does not depend on earlier build state.
-- A failed prompt build followed by a corrected retry on the same compiler produces the same output and diagnostics as a fresh compile. The PR reports that all 381 workflows recompile without lock changes.
-
-Negative:
-
-- Activation's signature and every job builder that consumes it change, so the diff touches many test call sites and future activation changes carry more churn.
-- Correctness still depends on activation running first during compilation. A caller that passes an empty `activationResult{}` silently gets no bindings, so ordering mistakes are caught only by tests.
+Callers must pass the activation result through job setup. Tests compare a failed prompt build, a corrected retry and a different workflow against fresh compilers, including lock bytes, ordered diagnostics and input immutability.
 
 ---
 
-*Draft generated by the Design Decision Gate for PR #89303 from the PR body, linked issue #89294, and the PR diff. The author should confirm the decision, deciders, and alternatives before merging.*
+*Generated by the Design Decision Gate for PR #89303 and reviewed by the PR author.*
