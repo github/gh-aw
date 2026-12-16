@@ -23,6 +23,15 @@ var engineReleaseCooldownLog = logger.New("workflow:engine_release_cooldown")
 
 const engineReleaseCacheTTL = 5 * time.Minute
 
+// Full npm packuments embed every version and readme, so the streaming parser
+// intentionally accepts bodies larger than the buffered 8 MiB metadata limit.
+// These bounds only stop a hostile or misbehaving registry from exhausting
+// memory (byte cap) or the goroutine stack (nesting depth while skipping values).
+const (
+	maxNPMMetadataBytes = 256 * 1024 * 1024
+	maxNPMMetadataDepth = 128
+)
+
 type engineReleaseMetadata struct {
 	published time.Time
 	fetched   time.Time
@@ -301,7 +310,7 @@ func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string)
 		return time.Time{}, fmt.Errorf("release metadata returned HTTP %d", response.StatusCode)
 	}
 	if packageName != "" {
-		return parseNPMReleaseTime(response.Body, packageName, version)
+		return parseNPMReleaseTime(io.LimitReader(response.Body, maxNPMMetadataBytes), packageName, version)
 	}
 	const maxMetadataBytes = 8 * 1024 * 1024
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxMetadataBytes+1))
@@ -375,7 +384,7 @@ func parseNPMReleaseTime(body io.Reader, packageName, version string) (time.Time
 					if err := decoder.Decode(&timestamp); err != nil {
 						return time.Time{}, err
 					}
-				} else if err := skipJSONValue(decoder); err != nil {
+				} else if err := skipJSONValue(decoder, 0); err != nil {
 					return time.Time{}, err
 				}
 			}
@@ -387,7 +396,7 @@ func parseNPMReleaseTime(body io.Reader, packageName, version string) (time.Time
 				return time.Time{}, errors.New("npm release timestamps are not properly closed")
 			}
 		default:
-			if err := skipJSONValue(decoder); err != nil {
+			if err := skipJSONValue(decoder, 0); err != nil {
 				return time.Time{}, err
 			}
 		}
@@ -414,7 +423,10 @@ func parseNPMReleaseTime(body io.Reader, packageName, version string) (time.Time
 	return time.Parse(time.RFC3339Nano, timestamp)
 }
 
-func skipJSONValue(decoder *json.Decoder) error {
+func skipJSONValue(decoder *json.Decoder, depth int) error {
+	if depth > maxNPMMetadataDepth {
+		return errors.New("npm release metadata is nested too deeply")
+	}
 	token, err := decoder.Token()
 	if err != nil {
 		return err
@@ -429,7 +441,7 @@ func skipJSONValue(decoder *json.Decoder) error {
 			if _, err := decoder.Token(); err != nil {
 				return err
 			}
-			if err := skipJSONValue(decoder); err != nil {
+			if err := skipJSONValue(decoder, depth+1); err != nil {
 				return err
 			}
 		}
@@ -443,7 +455,7 @@ func skipJSONValue(decoder *json.Decoder) error {
 		return nil
 	case '[':
 		for decoder.More() {
-			if err := skipJSONValue(decoder); err != nil {
+			if err := skipJSONValue(decoder, depth+1); err != nil {
 				return err
 			}
 		}
