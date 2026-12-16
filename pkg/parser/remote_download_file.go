@@ -345,6 +345,9 @@ func downloadFileViaGit(ctx context.Context, owner, repo, path, ref, host string
 	// developer; exec.CommandContext with separate args (not shell execution) prevents shell injection.
 	archiveOutput, err := gitutil.SourceCommandOutputContext(ctx, repoURL, "archive", "--remote="+repoURL, ref, "--", path)
 	if err != nil {
+		if cancelErr := ctx.Err(); cancelErr != nil {
+			return nil, cancelErr
+		}
 		// If git archive fails, try with git clone + git show as a fallback
 		return downloadFileViaGitClone(ctx, owner, repo, path, ref, host)
 	}

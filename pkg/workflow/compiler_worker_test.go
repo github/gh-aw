@@ -112,6 +112,22 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	require.ErrorContains(t, err, "read-only import cache")
 }
 
+func TestCompilerRemoteImportCancellation(t *testing.T) {
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	c.SetContext(ctx)
+	cancel()
+	const spec = "owner/repo/shared.md@main"
+	err := scanImportedMarkdownFiles(c.diagnosticSink, []string{spec}, c.gitRoot, c.getSharedImportCache())
+	require.ErrorIs(t, err, context.Canceled)
+
+	source := filepath.Join(c.gitRoot, "remote.md")
+	require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\nimports:\n  - "+spec+"\n---\nRun.\n"), 0o644))
+	require.ErrorIs(t, c.CompileWorkflow(source), context.Canceled)
+	require.NoFileExists(t, stringutil.MarkdownToLockFile(source))
+}
+
 func TestCompilerWorkerBatchSnapshot(t *testing.T) {
 	c := NewCompiler()
 	c.gitRoot = t.TempDir()
