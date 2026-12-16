@@ -213,6 +213,21 @@ func TestResolveEffectiveEngineBatchNotice(t *testing.T) {
 	require.Equal(t, 1, c.BatchReport().FeatureUsage["gemini deprecation"])
 }
 
+func TestEngineOverrideKeepsImportedDeclarationLocal(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeWorkflowFile(t, ".", "shared.md", hostContractEngine)
+	const source = "---\non: workflow_dispatch\nengine: claude\nimports: [shared.md]\n---\nRun.\n"
+	c := newHostContractCompiler(t, "string", "main.md", WithEngineOverride("copilot"))
+	id, err := c.ResolveEffectiveEngineID(source, "main.md")
+	require.NoError(t, err)
+	require.Equal(t, "copilot", id)
+	data, err := c.ParseWorkflowString(source, "main.md")
+	require.NoError(t, err)
+	require.Equal(t, id, data.Engine.ID)
+	require.Contains(t, data.EngineDefinitions.ByID, "harness-engine")
+	require.False(t, c.engineRegistry.IsValidEngine("harness-engine"))
+}
+
 func TestCompilerInterleavedEngineCatalog(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeWorkflowFile(t, ".", "first.md", hostContractEngine)

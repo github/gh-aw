@@ -77,11 +77,9 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "actionAdvisories", "actionCache", "actionResolver", "ownerTypeCache", "engineReleaseCache", "engineReleaseClient":
 			require.False(t, a.IsNil(), "unprepared service %s", name)
 			require.True(t, a.Equal(b), "not sharing synchronized service %s", name)
-		case "workflowRun":
+		case "engineRegistrations":
 			require.NotSame(t, parent.engineCatalog, worker.engineCatalog)
 			require.NotSame(t, parent.engineRegistry, worker.engineRegistry)
-			require.Nil(t, worker.jobManager)
-			require.Nil(t, worker.stepOrderTracker)
 		case "importCache", "priorManifests", "actionPinWarnings",
 			"permissionWarningShown", "allowedDomainsCache", "worker":
 			require.False(t, b.IsNil(), "missing private state %s", name)
@@ -93,7 +91,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
 		case "stringInput":
 			require.True(t, a.Equal(b))
-		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads":
+		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "workflowRun":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
 			t.Errorf("classify Compiler.%s as copied, synchronized or isolated", name)

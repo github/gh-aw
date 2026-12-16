@@ -367,11 +367,9 @@ Inspect.
 `
 	writeWorkflowFile(t, ".", "first.md", fmt.Sprintf(definition, "1.9.0"))
 	writeWorkflowFile(t, ".", "second.md", fmt.Sprintf(definition, "2.0.0"))
-	c := newHostContractCompiler(t, "string", "a.md", WithEngineOverride("copilot"))
-	overridden := strings.Replace(source, "engine: copilot", "engine: claude", 1)
-	a, err := c.ParseWorkflowString(overridden, "a.md")
+	c := newHostContractCompiler(t, "string", "a.md")
+	a, err := c.ParseWorkflowString(source, "a.md")
 	require.NoError(t, err)
-	require.Equal(t, "copilot", a.Engine.ID)
 	b, err := c.ParseWorkflowString(strings.Replace(source, "first.md", "second.md", 1), "b.md")
 	require.NoError(t, err)
 	renderer := newHostContractCompiler(t, "string", "a.md")
