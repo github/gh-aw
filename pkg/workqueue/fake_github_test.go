@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -258,9 +259,7 @@ func init() {
 	repo := `/repos/([^/]+)/([^/]+)`
 	registerFakeRoute(http.MethodGet, repo, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
 		repository := map[string]any{"id": json.Number("1"), "node_id": "R_1", "full_name": f.owner + "/" + f.repo, "default_branch": "main", "size": json.Number("1")}
-		for key, value := range f.object("repository") {
-			repository[key] = value
-		}
+		maps.Copy(repository, f.object("repository"))
 		return http.StatusOK, repository
 	})
 	registerFakeRoute(http.MethodGet, repo+`/git/ref/(.+)`, true, func(f *fakeGitHub, request fakeRequest) (int, any) {

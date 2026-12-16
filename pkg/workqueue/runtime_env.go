@@ -120,6 +120,7 @@ func (r *Runtime) APIURL() (string, error) {
 		return "", err
 	}
 	if !trusted {
+		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript error, pinned by goldens.
 		return "", errors.New("Work queue requires GITHUB_API_URL on the GitHub host")
 	}
 	return strings.TrimSuffix(apiURL, "/"), nil

@@ -130,7 +130,7 @@ func (b Branch) SubmitWork(ctx context.Context, actor Actor, request NewWorkRequ
 	if err != nil {
 		return Publication{}, err
 	}
-	graphID := ""
+	var graphID string
 	if request.GraphID != nil {
 		graphID = *request.GraphID
 	} else {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -368,9 +369,7 @@ func (x *claimExecution) assertAuthorized(ctx context.Context, message any, requ
 // record is recordClaimEffect: it appends one attempted effect to the inventory.
 func (x *claimExecution) record(effect object) *effectAttempt {
 	fields := object{}
-	for key, value := range effect {
-		fields[key] = value
-	}
+	maps.Copy(fields, effect)
 	if x.outputType != "" {
 		fields["output_type"] = x.outputType
 	}
@@ -393,9 +392,7 @@ func (x *claimExecution) mark(kind string, fields object, match func(object) boo
 		if attempt.fields["kind"] != kind || attempt.fields["outcome"] != "succeeded" || (match != nil && !match(attempt.fields)) {
 			continue
 		}
-		for key, value := range fields {
-			attempt.fields[key] = value
-		}
+		maps.Copy(attempt.fields, fields)
 		count++
 	}
 	return count

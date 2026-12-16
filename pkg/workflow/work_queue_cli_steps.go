@@ -165,9 +165,10 @@ func workQueueStepEnv(token string, env []string) []string {
 
 // workQueueStepRun is the run: body of a queue step: `gh aw work-queue step <name>`.
 func workQueueStepRun(name string, flags ...string) []string {
-	command := fmt.Sprintf("%q work-queue step %s", GhAwBinaryPath, name)
+	var command strings.Builder
+	fmt.Fprintf(&command, "%q work-queue step %s", GhAwBinaryPath, name)
 	for _, flag := range flags {
-		command += " " + flag
+		command.WriteString(" " + flag)
 	}
-	return []string{"        run: |\n", "          " + command + "\n"}
+	return []string{"        run: |\n", "          " + command.String() + "\n"}
 }

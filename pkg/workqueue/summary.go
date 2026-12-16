@@ -162,5 +162,6 @@ func runSummaryStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) e
 		return errors.Join(summaryErr, err)
 	}
 	logFailure(summaryLog, "summary.failed", err)
+	//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript error, pinned by goldens.
 	return errors.New("Failed to summarize work queue activity")
 }

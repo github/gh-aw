@@ -16,7 +16,7 @@ type fieldsOfRecord struct {
 	Run     *string `json:"run"`
 	At      int64   `json:"at,omitzero"`
 	Ignored string  `json:"-"`
-	hidden  string
+	hidden  string  //nolint:unused // verifies fieldsOf skips unexported fields.
 }
 
 func TestFieldsOfSplitsRequiredAndOptionalInFieldOrder(t *testing.T) {

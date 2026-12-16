@@ -8,10 +8,13 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -57,9 +60,7 @@ func newClaimScenarioFixture(payload map[string]any) claimScenarioFixture {
 	ids := []string{}
 	for _, name := range names {
 		content := map[string]any{"task": name}
-		for key, value := range payload {
-			content[key] = value
-		}
+		maps.Copy(content, payload)
 		data, _ := json.Marshal(content)
 		work := WorkDefinition{Kind: "Work", WorkID: NodeID("graph", name), GraphID: "graph", NodeKey: name, Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: data, DependsOn: []Dependency{}}
 		works, ids = append(works, work), append(ids, work.WorkID)
@@ -91,7 +92,7 @@ func newClaimScenarioFixture(payload map[string]any) claimScenarioFixture {
 	}
 	for index, name := range names {
 		dispatchID := byName[name]
-		runID := fmt.Sprintf("%d", 100+index)
+		runID := strconv.Itoa(100 + index)
 		fixture.runs[name] = runID
 		actor := testDispatcher
 		actor.RunID, actor.RunAttempt = state.Dispatches[dispatchID].ReservedBy.RunID, state.Dispatches[dispatchID].ReservedBy.RunAttempt
@@ -146,18 +147,14 @@ func (fixture claimScenarioFixture) step(entry, name string, options map[string]
 		"GH_AW_WORK_QUEUE_EFFECTS":       "$DIR/claim/effects.jsonl",
 		"GITHUB_RUN_ID":                  fixture.runs[name],
 	}
-	for key, value := range env {
-		stepEnv[key] = value
-	}
+	maps.Copy(stepEnv, env)
 	handle := assignment["claims"].([]any)[0].(map[string]any)["handle"].(string)
 	stepFiles := map[string]string{
 		"claim/snapshot.json": string(snapshot),
 		"claim/finish.jsonl":  `{"version":6,"claim_handle":"` + handle + `","outcome":"completed"}` + "\n",
 		"claim/effects.jsonl": "",
 	}
-	for key, value := range files {
-		stepFiles[key] = value
-	}
+	maps.Copy(stepFiles, files)
 	inbound, _ := json.Marshal(map[string]any{"version": 6, "dispatch_id": assignment["dispatch_id"]})
 	return scenarioStep{Entry: entry, Now: 50000, Options: options, Env: stepEnv, Files: stepFiles, Event: map[string]any{"inputs": map[string]any{"work_queue_assignment": string(inbound)}}}
 }
@@ -186,9 +183,7 @@ func claimScenarioFailure(err error) map[string]any {
 }
 
 func asClaimDenied(err error, target **ClaimDeniedError) bool {
-	denied, ok := err.(*ClaimDeniedError)
-	*target = denied
-	return ok
+	return errors.As(err, target)
 }
 
 // runClaimScenario runs fn in the snapshot Claim's execution, publishing output
@@ -338,9 +333,7 @@ func init() {
 	})
 	issue := func(f *fakeGitHub, number string) map[string]any {
 		data := map[string]any{"id": json.Number("1" + number), "number": json.Number(number)}
-		for key, value := range f.object("issues", number) {
-			data[key] = value
-		}
+		maps.Copy(data, f.object("issues", number))
 		return data
 	}
 	registerFakeRoute(http.MethodGet, repo+`/issues/([0-9]+)`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
@@ -376,9 +369,7 @@ func init() {
 		}
 		content, _ := io.ReadAll(reader)
 		copied := map[string]any{}
-		for key, value := range params {
-			copied[key] = value
-		}
+		maps.Copy(copied, params)
 		copied[field] = map[string]any{"gunzipped": string(content)}
 		write.Params = copied
 	}

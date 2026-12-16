@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -393,9 +394,7 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, adapterValue
 			tree = append(tree, object{"path": file.path, "mode": file.mode, "type": "blob", "sha": sha})
 		}
 		parameters := object{"owner": owner, "repo": repo, "tree": tree}
-		for key, value := range baseTree {
-			parameters[key] = value
-		}
+		maps.Copy(parameters, baseTree)
 		createdTree, err := x.restCall(ctx, []string{"rest", "git", "createTree"}, http.MethodPost, "/repos/{owner}/{repo}/git/trees", parameters)
 		if err != nil {
 			return err

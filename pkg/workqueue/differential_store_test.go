@@ -43,9 +43,7 @@ func v3Work(key string, extra map[string]any) map[string]any {
 
 func v3Event(kind, key string, extra map[string]any) map[string]any {
 	event := map[string]any{"kind": kind, "work_id": NodeID("g", key)}
-	for field, value := range extra {
-		event[field] = value
-	}
+	maps.Copy(event, extra)
 	return event
 }
 
@@ -230,9 +228,7 @@ func TestDifferentialStore(t *testing.T) {
 		base := map[string]string{"GITHUB_REPOSITORY": testRepository, "GITHUB_RUN_ID": "100", "GITHUB_RUN_ATTEMPT": "2", "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/dispatcher.lock.yml@refs/heads/main"}
 		with := func(changes map[string]string) map[string]string {
 			env := map[string]string{}
-			for key, value := range base {
-				env[key] = value
-			}
+			maps.Copy(env, base)
 			for key, value := range changes {
 				if value == "<unset>" {
 					delete(env, key)

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -107,7 +108,7 @@ func abandonedReason(ctx context.Context, client GitHub, owner, repo string, dis
 	case dispatch.State != "bound" && dispatch.Launch != nil:
 		path = base + jsNumberText(dispatch.Launch.RunID)
 	default:
-		path = base + jsNumberText(dispatch.ReservedBy.RunID) + "/attempts/" + fmt.Sprint(dispatch.ReservedBy.RunAttempt)
+		path = base + jsNumberText(dispatch.ReservedBy.RunID) + "/attempts/" + strconv.Itoa(dispatch.ReservedBy.RunAttempt)
 	}
 	var run map[string]any
 	if _, err := RESTJSON(ctx, client, http.MethodGet, path, nil, &run, "X-GitHub-Api-Version", APIVersion); err != nil {

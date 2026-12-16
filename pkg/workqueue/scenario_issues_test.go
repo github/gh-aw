@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -37,9 +38,7 @@ func init() {
 	}
 	withCount := func(f *fakeGitHub, number string, value map[string]any) map[string]any {
 		copied := map[string]any{}
-		for key, item := range value {
-			copied[key] = item
-		}
+		maps.Copy(copied, value)
 		copied["comments"] = json.Number(strconv.Itoa(len(comments(f, number))))
 		return copied
 	}
@@ -221,9 +220,7 @@ func issueScenarioEnv(extra map[string]string) map[string]string {
 		"GITHUB_REPOSITORY_ID": "1", "GITHUB_WORKFLOW": "Queue events", "GITHUB_JOB": "issue_events", "GH_AW_WORKFLOW_ID": "queue-events",
 		"GH_AW_JOB_CHECK_RUN_ID": "7",
 	}
-	for key, value := range extra {
-		env[key] = value
-	}
+	maps.Copy(env, extra)
 	return env
 }
 
@@ -400,9 +397,7 @@ func issueClosedScenario() scenario {
 	}
 	closed := func(number int, extra map[string]any) map[string]any {
 		issue := map[string]any{"id": 5000 + number, "number": number, "state": "closed"}
-		for key, value := range extra {
-			issue[key] = value
-		}
+		maps.Copy(issue, extra)
 		return map[string]any{"action": "closed", "issue": issue}
 	}
 	env := func(name string) map[string]string {

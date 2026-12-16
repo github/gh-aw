@@ -49,6 +49,7 @@ func submittedByEarlierAttempt(ctx context.Context, runtime *Runtime, client Git
 			return false, err
 		}
 		if data.Jobs == nil {
+			//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript TypeError, pinned by goldens.
 			return false, errors.New("Cannot read properties of undefined (reading 'some')")
 		}
 		for _, job := range *data.Jobs {
