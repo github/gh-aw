@@ -314,8 +314,8 @@ func requireScenario(t *testing.T, name string, sc scenario) {
 
 // scenarios are the D5 scenarios by name ("S1"…); each component registers its
 // own in init.
-var scenarios = map[string]func() scenario{
-	"S1": func() scenario {
+var scenarios = map[string]func(testing.TB) scenario{
+	"S1": func(t testing.TB) scenario {
 		actor := map[string]any{"role": "administrator", "repository": scenarioRepository}
 		work := map[string]any{"payload": map[string]any{"task": "one"}, "node_key": "root", "pool": "default", "priority": 3, "worker_profile": "worker"}
 		return scenario{Steps: []scenarioStep{
@@ -335,7 +335,7 @@ func TestDifferentialScenario(t *testing.T) {
 	slices.Sort(names)
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
-			sc := scenarios[name]()
+			sc := scenarios[name](t)
 			sc.scope = scenarioScopes[name]
 			requireScenario(t, name, sc)
 		})

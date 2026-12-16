@@ -16,6 +16,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // Claim plane scenarios (S14-S16): library calls of the per-Claim execution
@@ -30,31 +33,14 @@ type claimScenarioFixture struct {
 	runs        map[string]string
 }
 
-func claimMust(err error) {
-	if err != nil {
-		panic(err)
-	}
-}
-
-func claimAppend(log []QueueCommit, actor Actor, kind string, parameters any, operations ...any) []QueueCommit {
-	state, err := replay(log)
-	claimMust(err)
-	request, err := NewRequest(kind, actor, parameters)
-	claimMust(err)
-	ops := []Operation{}
-	for _, operation := range operations {
-		op, err := Op(operation)
-		claimMust(err)
-		ops = append(ops, op)
-	}
-	commit := BuildCommit(state, actor, request, ops, int64(len(log)+1)*1000)
-	_, err = AppendCommit(state, commit)
-	claimMust(err)
-	return append(log, commit)
+// claimAppend appends a commit made at (len(log)+1) seconds.
+func claimAppend(t testing.TB, log []QueueCommit, actor Actor, kind string, parameters any, operations ...any) []QueueCommit {
+	t.Helper()
+	return appendTestCommitAt(t, log, actor, kind, parameters, mustOps(t, operations...), int64(len(log)+1)*1000)
 }
 
 // newClaimScenarioFixture builds the fixture; payload extends every Work payload.
-func newClaimScenarioFixture(payload map[string]any) claimScenarioFixture {
+func newClaimScenarioFixture(t testing.TB, payload map[string]any) claimScenarioFixture {
 	names := []string{"open", "cancelled", "completed", "unbound"}
 	works := []any{}
 	ids := []string{}
@@ -65,21 +51,21 @@ func newClaimScenarioFixture(payload map[string]any) claimScenarioFixture {
 		work := WorkDefinition{Kind: "Work", WorkID: NodeID("graph", name), GraphID: "graph", NodeKey: name, Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: data, DependsOn: []Dependency{}}
 		works, ids = append(works, work), append(ids, work.WorkID)
 	}
-	log := claimAppend(nil, testProducer, "submit", WorkIDsParameters{WorkIDs: ids}, works...)
+	log := claimAppend(t, nil, testProducer, "submit", WorkIDsParameters{WorkIDs: ids}, works...)
 	state, err := replay(log)
-	claimMust(err)
+	require.NoError(t, err)
 	parameters := DispatchParameters{Pool: "default", MaxClaims: 16, MaxDispatches: 16, Concurrency: 16, Profiles: testProfiles}
 	request, err := NewRequest("dispatch_next", testDispatcher, parameters)
-	claimMust(err)
+	require.NoError(t, err)
 	decision, err := PlanDispatch(state, parameters, request.ID)
-	claimMust(err)
+	require.NoError(t, err)
 	claims := []any{}
 	for _, operation := range decision.Operations {
 		claims = append(claims, operation)
 	}
-	log = claimAppend(log, testDispatcher, "dispatch_next", parameters, claims...)
+	log = claimAppend(t, log, testDispatcher, "dispatch_next", parameters, claims...)
 	state, err = replay(log)
-	claimMust(err)
+	require.NoError(t, err)
 	fixture := claimScenarioFixture{assignments: map[string]string{}, runs: map[string]string{}}
 	byName := map[string]string{}
 	for _, dispatchID := range decision.Dispatches {
@@ -87,7 +73,7 @@ func newClaimScenarioFixture(payload map[string]any) claimScenarioFixture {
 		var task struct {
 			Task string `json:"task"`
 		}
-		claimMust(json.Unmarshal(state.Works[claim.WorkID].Payload, &task))
+		require.NoError(t, json.Unmarshal(state.Works[claim.WorkID].Payload, &task))
 		byName[task.Task] = dispatchID
 	}
 	for index, name := range names {
@@ -96,31 +82,31 @@ func newClaimScenarioFixture(payload map[string]any) claimScenarioFixture {
 		fixture.runs[name] = runID
 		actor := testDispatcher
 		actor.RunID, actor.RunAttempt = state.Dispatches[dispatchID].ReservedBy.RunID, state.Dispatches[dispatchID].ReservedBy.RunAttempt
-		log = claimAppend(log, actor, "launch", DispatchIDParameters{DispatchID: dispatchID}, DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: runID, Revision: testRevision})
+		log = claimAppend(t, log, actor, "launch", DispatchIDParameters{DispatchID: dispatchID}, DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: runID, Revision: testRevision})
 		current, err := replay(log)
-		claimMust(err)
+		require.NoError(t, err)
 		assignment, err := AssignmentForDispatch(current, dispatchID)
-		claimMust(err)
+		require.NoError(t, err)
 		data, err := json.Marshal(assignment)
-		claimMust(err)
+		require.NoError(t, err)
 		fixture.assignments[name] = string(data)
 		if name == "unbound" {
 			continue
 		}
 		worker := testWorker(runID, 1)
-		log = claimAppend(log, worker, "bind", DispatchIDParameters{DispatchID: dispatchID}, BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: runID, RunAttempt: 1})
+		log = claimAppend(t, log, worker, "bind", DispatchIDParameters{DispatchID: dispatchID}, BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: runID, RunAttempt: 1})
 		current, err = replay(log)
-		claimMust(err)
+		require.NoError(t, err)
 		claim := current.OpenClaim(current.Dispatches[dispatchID])
 		switch name {
 		case "cancelled":
-			log = claimAppend(log, testReconciler, "release", ReleaseParameters{DispatchID: dispatchID, Reason: "operator"}, ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"})
+			log = claimAppend(t, log, testReconciler, "release", ReleaseParameters{DispatchID: dispatchID, Reason: "operator"}, ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"})
 		case "completed":
-			log = claimAppend(log, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: json.RawMessage("[]")})
+			log = claimAppend(t, log, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: json.RawMessage("[]")})
 		}
 	}
 	data, err := Serialize(log)
-	claimMust(err)
+	require.NoError(t, err)
 	fixture.ledger = string(data)
 	return fixture
 }
@@ -134,11 +120,11 @@ func claimScenarioPolicy(workers ...string) map[string]any {
 }
 
 // step runs a Claim library entry as the worker of the named Dispatch.
-func (fixture claimScenarioFixture) step(entry, name string, options map[string]any, env map[string]string, files map[string]string) scenarioStep {
+func (fixture claimScenarioFixture) step(t testing.TB, entry, name string, options map[string]any, env map[string]string, files map[string]string) scenarioStep {
 	var assignment map[string]any
-	claimMust(json.Unmarshal([]byte(fixture.assignments[name]), &assignment))
+	require.NoError(t, json.Unmarshal([]byte(fixture.assignments[name]), &assignment))
 	snapshot, err := json.Marshal(map[string]any{"version": 6, "sha": nil, "transactionLog": fixture.ledger, "origin": map[string]any{}, "role": "worker", "worker": assignment})
-	claimMust(err)
+	require.NoError(t, err)
 	stepEnv := map[string]string{
 		"GH_AW_WORK_QUEUE_ENABLED":       "true",
 		"GH_AW_WORK_QUEUE_ROLE":          "worker",
@@ -160,9 +146,9 @@ func (fixture claimScenarioFixture) step(entry, name string, options map[string]
 }
 
 // handle is the Claim handle of the named Dispatch.
-func (fixture claimScenarioFixture) handle(name string) string {
+func (fixture claimScenarioFixture) handle(t testing.TB, name string) string {
 	var assignment Assignment
-	claimMust(json.Unmarshal([]byte(fixture.assignments[name]), &assignment))
+	require.NoError(t, json.Unmarshal([]byte(fixture.assignments[name]), &assignment))
 	return assignment.Claims[0].Handle
 }
 
@@ -232,7 +218,11 @@ func claimOption(value any) any {
 func init() {
 	defer fakeScope("claims")()
 	scenarioEntries["claim_authorize"] = func(ctx context.Context, rt *runtime, step scenarioStep) error {
-		step.Options = claimDirOptions(rt, step.Options)
+		options, err := claimDirOptions(rt, step.Options)
+		if err != nil {
+			return err
+		}
+		step.Options = options
 		return runClaimScenario(ctx, rt, step, func(x *claimExecution) map[string]any {
 			resource, hasResource := step.Options["resource"]
 			message, proof, err := x.authorize(ctx, claimOption(step.Options["message"]), claimAuthorizeOptions{effect: step.Options["effect"] == true, resource: claimOption(resource), hasResource: hasResource, requireCompletion: step.Options["require_completion"] != false})
@@ -249,7 +239,11 @@ func init() {
 		})
 	}
 	scenarioEntries["claim_effect"] = func(ctx context.Context, rt *runtime, step scenarioStep) error {
-		step.Options = claimDirOptions(rt, step.Options)
+		options, err := claimDirOptions(rt, step.Options)
+		if err != nil {
+			return err
+		}
+		step.Options = options
 		return runClaimScenario(ctx, rt, step, func(x *claimExecution) map[string]any {
 			x.targetRepository, _ = step.Options["target_repository"].(string)
 			var value any
@@ -288,7 +282,11 @@ func init() {
 		})
 	}
 	scenarioEntries["effect_execute"] = func(ctx context.Context, rt *runtime, step scenarioStep) error {
-		step.Options = claimDirOptions(rt, step.Options)
+		options, err := claimDirOptions(rt, step.Options)
+		if err != nil {
+			return err
+		}
+		step.Options = options
 		return runClaimScenario(ctx, rt, step, func(x *claimExecution) map[string]any {
 			config, _ := claimOption(step.Options["config"]).(map[string]any)
 			if config == nil {
@@ -420,30 +418,30 @@ func init() {
 		return http.StatusOK, map[string]any{"data": map[string]any{"addComment": map[string]any{"clientMutationId": nil}}}
 	})
 
-	scenarios["S14"] = func() scenario {
-		fixture := newClaimScenarioFixture(nil)
-		open := fixture.handle("open")
+	scenarios["S14"] = func(t testing.TB) scenario {
+		fixture := newClaimScenarioFixture(t, nil)
+		open := fixture.handle(t, "open")
 		message := map[string]any{"type": "add_comment", "body": "hi"}
 		return scenario{Ledger: fixture.ledger, Policy: claimScenarioPolicy(), Steps: []scenarioStep{
-			fixture.step("claim_authorize", "open", map[string]any{"message": message}, nil, nil),
-			fixture.step("claim_authorize", "open", map[string]any{"message": message}, nil, map[string]string{"claim/finish.jsonl": ""}),
-			fixture.step("claim_authorize", "open", map[string]any{"message": message, "require_completion": false}, nil, map[string]string{"claim/finish.jsonl": ""}),
-			fixture.step("claim_authorize", "open", map[string]any{"message": message, "effect": true, "resource": map[string]any{"repository": scenarioRepository}}, nil, nil),
-			fixture.step("claim_authorize", "open", map[string]any{"message": message, "effect": true}, nil, nil),
-			fixture.step("claim_authorize", "open", map[string]any{"message": message, "effect": true, "resource": map[string]any{"repository": "other/repo"}}, nil, nil),
-			fixture.step("claim_authorize", "open", map[string]any{"message": map[string]any{"type": "add_comment", "repo": "other/repo"}}, nil, nil),
-			fixture.step("claim_authorize", "open", map[string]any{"message": message, "effect": true, "resource": map[string]any{"repository": scenarioRepository}}, map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "true"}, nil),
-			fixture.step("claim_authorize", "open", map[string]any{"message": map[string]any{"type": "noop", "claim_handle": "h-foreign"}}, nil, nil),
-			fixture.step("claim_authorize", "open", map[string]any{"message": map[string]any{"type": "noop", "claim_handle": open}}, map[string]string{"GH_AW_WORK_QUEUE_POLICY": mustJSON(claimScenarioPolicy("other"))}, nil),
-			fixture.step("claim_authorize", "open", map[string]any{"message": message}, map[string]string{"GITHUB_RUN_ATTEMPT": "2"}, nil),
-			fixture.step("claim_authorize", "cancelled", map[string]any{"message": message}, nil, nil),
-			fixture.step("claim_authorize", "completed", map[string]any{"message": message}, nil, nil),
-			fixture.step("claim_authorize", "unbound", map[string]any{"message": message}, nil, nil),
-			fixture.step("claim_authorize", "open", map[string]any{"message": message}, nil, map[string]string{"claim/finish.jsonl": "not json\n"}),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": message}, nil, nil),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": message}, nil, map[string]string{"claim/finish.jsonl": ""}),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": message, "require_completion": false}, nil, map[string]string{"claim/finish.jsonl": ""}),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": message, "effect": true, "resource": map[string]any{"repository": scenarioRepository}}, nil, nil),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": message, "effect": true}, nil, nil),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": message, "effect": true, "resource": map[string]any{"repository": "other/repo"}}, nil, nil),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": map[string]any{"type": "add_comment", "repo": "other/repo"}}, nil, nil),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": message, "effect": true, "resource": map[string]any{"repository": scenarioRepository}}, map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "true"}, nil),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": map[string]any{"type": "noop", "claim_handle": "h-foreign"}}, nil, nil),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": map[string]any{"type": "noop", "claim_handle": open}}, map[string]string{"GH_AW_WORK_QUEUE_POLICY": mustJSON(t, claimScenarioPolicy("other"))}, nil),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": message}, map[string]string{"GITHUB_RUN_ATTEMPT": "2"}, nil),
+			fixture.step(t, "claim_authorize", "cancelled", map[string]any{"message": message}, nil, nil),
+			fixture.step(t, "claim_authorize", "completed", map[string]any{"message": message}, nil, nil),
+			fixture.step(t, "claim_authorize", "unbound", map[string]any{"message": message}, nil, nil),
+			fixture.step(t, "claim_authorize", "open", map[string]any{"message": message}, nil, map[string]string{"claim/finish.jsonl": "not json\n"}),
 		}}
 	}
-	scenarios["S15"] = func() scenario {
-		fixture := newClaimScenarioFixture(nil)
+	scenarios["S15"] = func(t testing.TB) scenario {
+		fixture := newClaimScenarioFixture(t, nil)
 		owner, name := splitRepository(scenarioRepository)
 		rest := func(names []string, args []any, method, template string, params map[string]any) map[string]any {
 			return map[string]any{"output_type": "add_comment", "call": map[string]any{"names": names, "args": args}, "go": map[string]any{"names": names, "method": method, "template": template, "params": params}}
@@ -472,30 +470,30 @@ func init() {
 			return map[string]any{"output_type": "add_comment", "graphql": map[string]any{"query": query, "variables": variables}}
 		}
 		return scenario{Ledger: fixture.ledger, Policy: claimScenarioPolicy(), Steps: []scenarioStep{
-			fixture.step("claim_effect", "open", rest([]string{"rest", "issues", "createComment"}, []any{comment}, "POST", "/repos/{owner}/{repo}/issues/{issue_number}/comments", comment), nil, nil),
-			fixture.step("claim_effect", "open", rest([]string{"rest", "issues", "update"}, []any{update}, "PATCH", "/repos/{owner}/{repo}/issues/{issue_number}", update), nil, nil),
-			fixture.step("claim_effect", "open", rest([]string{"rest", "issues", "updateComment"}, []any{commentUpdate}, "PATCH", "/repos/{owner}/{repo}/issues/comments/{comment_id}", commentUpdate), nil, nil),
-			fixture.step("claim_effect", "open", rest([]string{"rest", "checks", "create"}, []any{checkRun}, "POST", "/repos/{owner}/{repo}/check-runs", checkRun), nil, nil),
-			fixture.step("claim_effect", "open", rest([]string{"request"}, []any{"POST /repos/{owner}/{repo}/issues/{issue_number}/comments", comment}, "POST", "/repos/{owner}/{repo}/issues/{issue_number}/comments", comment), nil, nil),
-			fixture.step("claim_effect", "open", rest([]string{"rest", "issues", "createComment"}, []any{foreign}, "POST", "/repos/{owner}/{repo}/issues/{issue_number}/comments", foreign), nil, nil),
-			fixture.step("claim_effect", "open", rest([]string{"rest", "issues", "get"}, []any{read}, "GET", "/repos/{owner}/{repo}/issues/{issue_number}", read), nil, nil),
-			fixture.step("claim_effect", "open", withResources(rest([]string{"rest", "git", "createTree"}, []any{tree("a.txt", "b.txt")}, "POST", "/repos/{owner}/{repo}/git/trees", tree("a.txt", "b.txt"))), nil, nil),
-			fixture.step("claim_effect", "open", withResources(rest([]string{"rest", "git", "createTree"}, []any{tree("a.txt", "c.txt")}, "POST", "/repos/{owner}/{repo}/git/trees", tree("a.txt", "c.txt"))), nil, nil),
-			fixture.step("claim_effect", "open", rest([]string{"rest", "git", "createTree"}, []any{tree("a.txt")}, "POST", "/repos/{owner}/{repo}/git/trees", tree("a.txt")), nil, nil),
-			fixture.step("claim_effect", "open", graph("mutation($id: ID!) { addComment(input: {subjectId: $id, body: \"x\"}) { clientMutationId } }", map[string]any{"id": "I_7"}), nil, nil),
-			fixture.step("claim_effect", "open", graph("mutation($id: ID!) { addComment(input: {subjectId: $id, body: \"x\"}) { clientMutationId } }", map[string]any{"id": "I_9"}), nil, nil),
-			fixture.step("claim_effect", "open", graph("mutation { addComment(input: {subjectId: \"I_7\"}) { clientMutationId } }", map[string]any{}), nil, nil),
-			fixture.step("claim_effect", "open", graph("mutation($r: String!) { createCommitOnBranch(input: {branch: {repositoryNameWithOwner: $r, branchName: \"main\"}, fileChanges: {additions: [{path: \"a.txt\", contents: \"eA==\"}]}, expectedHeadOid: \"abc\"}) { commit { oid } } }", map[string]any{"r": scenarioRepository}), nil, nil),
-			fixture.step("claim_effect", "open", rest([]string{"rest", "issues", "createComment"}, []any{comment}, "POST", "/repos/{owner}/{repo}/issues/{issue_number}/comments", comment), map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "true"}, nil),
+			fixture.step(t, "claim_effect", "open", rest([]string{"rest", "issues", "createComment"}, []any{comment}, "POST", "/repos/{owner}/{repo}/issues/{issue_number}/comments", comment), nil, nil),
+			fixture.step(t, "claim_effect", "open", rest([]string{"rest", "issues", "update"}, []any{update}, "PATCH", "/repos/{owner}/{repo}/issues/{issue_number}", update), nil, nil),
+			fixture.step(t, "claim_effect", "open", rest([]string{"rest", "issues", "updateComment"}, []any{commentUpdate}, "PATCH", "/repos/{owner}/{repo}/issues/comments/{comment_id}", commentUpdate), nil, nil),
+			fixture.step(t, "claim_effect", "open", rest([]string{"rest", "checks", "create"}, []any{checkRun}, "POST", "/repos/{owner}/{repo}/check-runs", checkRun), nil, nil),
+			fixture.step(t, "claim_effect", "open", rest([]string{"request"}, []any{"POST /repos/{owner}/{repo}/issues/{issue_number}/comments", comment}, "POST", "/repos/{owner}/{repo}/issues/{issue_number}/comments", comment), nil, nil),
+			fixture.step(t, "claim_effect", "open", rest([]string{"rest", "issues", "createComment"}, []any{foreign}, "POST", "/repos/{owner}/{repo}/issues/{issue_number}/comments", foreign), nil, nil),
+			fixture.step(t, "claim_effect", "open", rest([]string{"rest", "issues", "get"}, []any{read}, "GET", "/repos/{owner}/{repo}/issues/{issue_number}", read), nil, nil),
+			fixture.step(t, "claim_effect", "open", withResources(rest([]string{"rest", "git", "createTree"}, []any{tree("a.txt", "b.txt")}, "POST", "/repos/{owner}/{repo}/git/trees", tree("a.txt", "b.txt"))), nil, nil),
+			fixture.step(t, "claim_effect", "open", withResources(rest([]string{"rest", "git", "createTree"}, []any{tree("a.txt", "c.txt")}, "POST", "/repos/{owner}/{repo}/git/trees", tree("a.txt", "c.txt"))), nil, nil),
+			fixture.step(t, "claim_effect", "open", rest([]string{"rest", "git", "createTree"}, []any{tree("a.txt")}, "POST", "/repos/{owner}/{repo}/git/trees", tree("a.txt")), nil, nil),
+			fixture.step(t, "claim_effect", "open", graph("mutation($id: ID!) { addComment(input: {subjectId: $id, body: \"x\"}) { clientMutationId } }", map[string]any{"id": "I_7"}), nil, nil),
+			fixture.step(t, "claim_effect", "open", graph("mutation($id: ID!) { addComment(input: {subjectId: $id, body: \"x\"}) { clientMutationId } }", map[string]any{"id": "I_9"}), nil, nil),
+			fixture.step(t, "claim_effect", "open", graph("mutation { addComment(input: {subjectId: \"I_7\"}) { clientMutationId } }", map[string]any{}), nil, nil),
+			fixture.step(t, "claim_effect", "open", graph("mutation($r: String!) { createCommitOnBranch(input: {branch: {repositoryNameWithOwner: $r, branchName: \"main\"}, fileChanges: {additions: [{path: \"a.txt\", contents: \"eA==\"}]}, expectedHeadOid: \"abc\"}) { commit { oid } } }", map[string]any{"r": scenarioRepository}), nil, nil),
+			fixture.step(t, "claim_effect", "open", rest([]string{"rest", "issues", "createComment"}, []any{comment}, "POST", "/repos/{owner}/{repo}/issues/{issue_number}/comments", comment), map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "true"}, nil),
 		}}
 	}
-	scenarios["S16"] = func() scenario {
-		fixture := newClaimScenarioFixture(nil)
-		handle := fixture.handle("open")
+	scenarios["S16"] = func(t testing.TB) scenario {
+		fixture := newClaimScenarioFixture(t, nil)
+		handle := fixture.handle(t, "open")
 		var assignment map[string]any
-		claimMust(json.Unmarshal([]byte(fixture.assignments["open"]), &assignment))
+		require.NoError(t, json.Unmarshal([]byte(fixture.assignments["open"]), &assignment))
 		identity, err := claimIdentityOf(handle, assignment)
-		claimMust(err)
+		require.NoError(t, err)
 		namespace := claimNamespace(identity)
 		restAdapter := map[string]any{"mode": "prepared", "effect-type": "github_rest", "target-repo": scenarioRepository, "field-map": map[string]any{"issue_number": "issue", "body": "text"}, "request": map[string]any{"method": "POST", "route": "/repos/{owner}/{repo}/issues/{issue_number}/comments", "permission": "issues"}}
 		graphAdapter := map[string]any{"mode": "prepared", "effect-type": "github_graphql", "target-repo": scenarioRepository, "field-map": map[string]any{"body": "text"}, "graphql": map[string]any{"mutation": "addThing", "input-type": "AddThingInput", "response-field": "thing", "resource-type": "Thing", "repository-field": "repository.nameWithOwner", "repository-input": "repositoryId", "permission": "issues"}}
@@ -504,32 +502,32 @@ func init() {
 		assetSource := "/tmp/chart.png"
 		assetFile := "assets/claims/" + namespace + "/" + sha256Text(assetSource) + ".png"
 		return scenario{Ledger: fixture.ledger, Policy: claimScenarioPolicy(), Steps: []scenarioStep{
-			fixture.step("effect_execute", "open", map[string]any{"kind": "github_rest", "output_type": "custom_comment", "adapter": restAdapter, "message": map[string]any{"type": "github_rest", "issue_number": "7", "body": "from adapter"}}, nil, nil),
-			fixture.step("effect_execute", "open", map[string]any{"kind": "github_rest", "adapter": restAdapter, "message": map[string]any{"type": "github_rest", "issue_number": "../x", "body": "x"}}, nil, nil),
-			fixture.step("effect_execute", "open", map[string]any{"kind": "github_rest", "adapter": restAdapter, "message": map[string]any{"type": "github_rest", "issue_number": "7", "body": "x"}}, map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "true"}, nil),
-			fixture.step("effect_execute", "open", map[string]any{"kind": "github_graphql", "output_type": "custom_thing", "adapter": graphAdapter, "message": map[string]any{"type": "github_graphql", "body": "thing"}}, nil, nil),
-			fixture.step("effect_execute", "open", map[string]any{"kind": "git_tree", "output_type": "persist_memory", "adapter": memoryAdapter, "message": map[string]any{"type": "git_tree", "files": []any{map[string]any{"path": "memory.json", "content": "{\"notes\":[]}\n"}}}}, nil, nil),
-			fixture.step("effect_execute", "open", map[string]any{"kind": "git_tree", "adapter": memoryAdapter, "message": map[string]any{"type": "git_tree", "files": []any{map[string]any{"path": "other.json", "content": "{}"}}}}, nil, nil),
-			fixture.step("effect_execute", "open", map[string]any{"kind": "sarif", "output_type": "create_code_scanning_alert", "config": map[string]any{"target-ref": "refs/heads/main", "workflow_filename": "scan"}, "message": map[string]any{"type": "create_code_scanning_alert", "file": "src/a.go", "line": 3, "severity": "info", "message": "finding <x> & y"}}, nil, nil),
-			fixture.step("effect_execute", "open", map[string]any{"kind": "sarif", "config": map[string]any{"target-ref": "refs/heads/main"}, "message": map[string]any{"type": "create_code_scanning_alert", "file": "../a.go", "line": 3, "severity": "info", "message": "m"}}, nil, nil),
-			fixture.step("effect_execute", "open", map[string]any{"kind": "code_coverage", "output_type": "upload_code_coverage", "config": map[string]any{"target-ref": "refs/heads/main", "coverage-dir": "$DIR/coverage"}, "message": map[string]any{"type": "upload_code_coverage", "file": "lcov.info", "language": "go", "label": "unit"}}, nil, map[string]string{coverageFile: "TN:\nend_of_record\n"}),
-			fixture.step("effect_execute", "open", map[string]any{"kind": "upload_asset", "output_type": "upload_asset", "config": map[string]any{"assets-dir": "$DIR/assets"}, "message": map[string]any{"type": "upload_asset", "path": assetSource}}, map[string]string{"GH_AW_WORKFLOW_ID": "scenario"}, map[string]string{assetFile: "PNGDATA"}),
-			fixture.step("effect_execute", "open", map[string]any{"kind": "upload_asset", "config": map[string]any{"assets-dir": "$DIR/assets"}, "message": map[string]any{"type": "upload_asset", "path": "/tmp/chart.gif"}}, nil, nil),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "github_rest", "output_type": "custom_comment", "adapter": restAdapter, "message": map[string]any{"type": "github_rest", "issue_number": "7", "body": "from adapter"}}, nil, nil),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "github_rest", "adapter": restAdapter, "message": map[string]any{"type": "github_rest", "issue_number": "../x", "body": "x"}}, nil, nil),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "github_rest", "adapter": restAdapter, "message": map[string]any{"type": "github_rest", "issue_number": "7", "body": "x"}}, map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "true"}, nil),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "github_graphql", "output_type": "custom_thing", "adapter": graphAdapter, "message": map[string]any{"type": "github_graphql", "body": "thing"}}, nil, nil),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "git_tree", "output_type": "persist_memory", "adapter": memoryAdapter, "message": map[string]any{"type": "git_tree", "files": []any{map[string]any{"path": "memory.json", "content": "{\"notes\":[]}\n"}}}}, nil, nil),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "git_tree", "adapter": memoryAdapter, "message": map[string]any{"type": "git_tree", "files": []any{map[string]any{"path": "other.json", "content": "{}"}}}}, nil, nil),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "sarif", "output_type": "create_code_scanning_alert", "config": map[string]any{"target-ref": "refs/heads/main", "workflow_filename": "scan"}, "message": map[string]any{"type": "create_code_scanning_alert", "file": "src/a.go", "line": 3, "severity": "info", "message": "finding <x> & y"}}, nil, nil),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "sarif", "config": map[string]any{"target-ref": "refs/heads/main"}, "message": map[string]any{"type": "create_code_scanning_alert", "file": "../a.go", "line": 3, "severity": "info", "message": "m"}}, nil, nil),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "code_coverage", "output_type": "upload_code_coverage", "config": map[string]any{"target-ref": "refs/heads/main", "coverage-dir": "$DIR/coverage"}, "message": map[string]any{"type": "upload_code_coverage", "file": "lcov.info", "language": "go", "label": "unit"}}, nil, map[string]string{coverageFile: "TN:\nend_of_record\n"}),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "upload_asset", "output_type": "upload_asset", "config": map[string]any{"assets-dir": "$DIR/assets"}, "message": map[string]any{"type": "upload_asset", "path": assetSource}}, map[string]string{"GH_AW_WORKFLOW_ID": "scenario"}, map[string]string{assetFile: "PNGDATA"}),
+			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "upload_asset", "config": map[string]any{"assets-dir": "$DIR/assets"}, "message": map[string]any{"type": "upload_asset", "path": "/tmp/chart.gif"}}, nil, nil),
 		}}
 	}
 }
 
-func mustJSON(value any) string {
+func mustJSON(t testing.TB, value any) string {
 	data, err := json.Marshal(value)
-	claimMust(err)
+	require.NoError(t, err)
 	return string(data)
 }
 
 // claimDirOptions substitutes the step directory for $DIR in step options.
-func claimDirOptions(rt *runtime, options map[string]any) map[string]any {
+func claimDirOptions(rt *runtime, options map[string]any) (map[string]any, error) {
 	data, _ := json.Marshal(options)
 	dir, _ := json.Marshal(filepath.Dir(rt.Getenv("RUNNER_TEMP")))
 	var substituted map[string]any
-	claimMust(json.Unmarshal([]byte(strings.ReplaceAll(string(data), "$DIR", strings.Trim(string(dir), `"`))), &substituted))
-	return substituted
+	err := json.Unmarshal([]byte(strings.ReplaceAll(string(data), "$DIR", strings.Trim(string(dir), `"`))), &substituted)
+	return substituted, err
 }

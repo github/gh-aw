@@ -238,21 +238,21 @@ func issueScenarioTracker(number int) Resource {
 	return Resource{Kind: "issue", Host: "github.com", Repository: scenarioRepository, RepositoryID: "1", ResourceID: strconv.Itoa(5000 + number), Number: strconv.Itoa(number)}
 }
 
-func issueScenarioLink(t *testing.T, log []QueueCommit, workID string, tracker Resource) []QueueCommit {
+func issueScenarioLink(t testing.TB, log []QueueCommit, workID string, tracker Resource) []QueueCommit {
 	t.Helper()
 	op := TrackerLinkOperation{Kind: "TrackerLink", WorkID: workID, Tracker: tracker}
 	projector := Actor{Role: "projector", Repository: testRepository}
 	return appendTestCommit(t, log, projector, "tracker_link", TrackerLinkParameters{Operations: mustOps(t, op)}, mustOps(t, op))
 }
 
-func issueScenarioLedger(t *testing.T, log []QueueCommit) string {
+func issueScenarioLedger(t testing.TB, log []QueueCommit) string {
 	t.Helper()
 	data, err := Serialize(log)
 	require.NoError(t, err)
 	return string(data)
 }
 
-func issueScenarioWork(t *testing.T, key, pool string, mutate func(*WorkDefinition)) WorkDefinition {
+func issueScenarioWork(t testing.TB, key, pool string, mutate func(*WorkDefinition)) WorkDefinition {
 	return testWork(t, key, func(work *WorkDefinition) {
 		work.Pool, work.GraphID = pool, pool+"-graph"
 		payload, _ := json.Marshal(map[string]string{"title": "Task " + key, "task": "Handle the " + key + " shard."})
@@ -264,7 +264,7 @@ func issueScenarioWork(t *testing.T, key, pool string, mutate func(*WorkDefiniti
 }
 
 // issueScenarioDispatch claims every eligible Work of pool and binds each run.
-func issueScenarioDispatch(t *testing.T, log []QueueCommit, pool string, limit int) ([]QueueCommit, []string) {
+func issueScenarioDispatch(t testing.TB, log []QueueCommit, pool string, limit int) ([]QueueCommit, []string) {
 	t.Helper()
 	log, decision := testDispatchNext(t, log, testDispatchParameters(func(p *DispatchParameters) {
 		p.Pool, p.MaxClaims, p.MaxDispatches, p.Concurrency = pool, limit, limit, limit
@@ -287,8 +287,7 @@ func issueScenarioPlanningStatuses() []any {
 	}
 }
 
-func issueProjectionScenario() scenario {
-	t := &testing.T{}
+func issueProjectionScenario(t testing.TB) scenario {
 	marker := func(workID string) string { return "<!-- gh-aw-work-queue-issue:" + workID + " -->" }
 	fresh := issueScenarioWork(t, "fresh", "default", nil)
 	running := issueScenarioWork(t, "running", "default", func(w *WorkDefinition) { w.Priority = 1 })
@@ -355,8 +354,7 @@ func issueProjectionScenario() scenario {
 
 // issueUnverifiedProjectorScenario: without a verified projector identity no
 // marked Issue is reused, so the Work gets a new card.
-func issueUnverifiedProjectorScenario() scenario {
-	t := &testing.T{}
+func issueUnverifiedProjectorScenario(t testing.TB) scenario {
 	work := issueScenarioWork(t, "lost", "default", nil)
 	log := testSubmit(t, nil, work)
 	marked := issueScenarioRecord(30, "[wq] Task lost", "<!-- gh-aw-work-queue-issue:"+work.WorkID+" -->", "open", []string{"wq"}, true)
@@ -368,8 +366,7 @@ func issueUnverifiedProjectorScenario() scenario {
 	}
 }
 
-func issueClosedScenario() scenario {
-	t := &testing.T{}
+func issueClosedScenario(t testing.TB) scenario {
 	marker := func(workID string) string { return "<!-- gh-aw-work-queue-issue:" + workID + " -->" }
 	available := issueScenarioWork(t, "available", "default", func(w *WorkDefinition) { w.Priority = 5 })
 	claimed := issueScenarioWork(t, "claimed", "default", func(w *WorkDefinition) { w.Priority = 1 })
@@ -422,8 +419,7 @@ func issueClosedScenario() scenario {
 	}
 }
 
-func issueSteerScenario() scenario {
-	t := &testing.T{}
+func issueSteerScenario(t testing.TB) scenario {
 	marker := func(workID string) string { return "<!-- gh-aw-work-queue-issue:" + workID + " -->" }
 	steered := issueScenarioWork(t, "steered", "default", nil)
 	full := issueScenarioWork(t, "full", "default", nil)

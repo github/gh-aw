@@ -24,7 +24,7 @@ func testWorker(runID string, attempt int) Actor {
 	return Actor{Role: "worker", Repository: testRepository, Workflow: testWorkerWorkflow, RunID: runID, RunAttempt: attempt}
 }
 
-func testWork(t *testing.T, key string, mutate func(*WorkDefinition)) WorkDefinition {
+func testWork(t testing.TB, key string, mutate func(*WorkDefinition)) WorkDefinition {
 	t.Helper()
 	payload, err := json.Marshal(map[string]string{"task": key})
 	require.NoError(t, err)
@@ -36,7 +36,7 @@ func testWork(t *testing.T, key string, mutate func(*WorkDefinition)) WorkDefini
 	return work
 }
 
-func mustOps(t *testing.T, values ...any) []Operation {
+func mustOps(t testing.TB, values ...any) []Operation {
 	t.Helper()
 	operations := make([]Operation, 0, len(values))
 	for _, value := range values {
@@ -47,18 +47,29 @@ func mustOps(t *testing.T, values ...any) []Operation {
 	return operations
 }
 
-func buildTestCommit(t *testing.T, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation) QueueCommit {
+func buildTestCommit(t testing.TB, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation) QueueCommit {
+	t.Helper()
+	return buildTestCommitAt(t, log, actor, kind, parameters, operations, 1)
+}
+
+func buildTestCommitAt(t testing.TB, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation, at int64) QueueCommit {
 	t.Helper()
 	state, err := replay(log)
 	require.NoError(t, err)
 	request, err := NewRequest(kind, actor, parameters)
 	require.NoError(t, err)
-	return BuildCommit(state, actor, request, operations, 1)
+	return BuildCommit(state, actor, request, operations, at)
 }
 
-func appendTestCommit(t *testing.T, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation) []QueueCommit {
+func appendTestCommit(t testing.TB, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation) []QueueCommit {
 	t.Helper()
-	commit := buildTestCommit(t, log, actor, kind, parameters, operations)
+	return appendTestCommitAt(t, log, actor, kind, parameters, operations, 1)
+}
+
+// appendTestCommitAt appends a commit made at time at (milliseconds).
+func appendTestCommitAt(t testing.TB, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation, at int64) []QueueCommit {
+	t.Helper()
+	commit := buildTestCommitAt(t, log, actor, kind, parameters, operations, at)
 	state, err := replay(log)
 	require.NoError(t, err)
 	_, err = AppendCommit(state, commit)
@@ -66,7 +77,7 @@ func appendTestCommit(t *testing.T, log []QueueCommit, actor Actor, kind string,
 	return append(append([]QueueCommit{}, log...), commit)
 }
 
-func testSubmit(t *testing.T, log []QueueCommit, works ...WorkDefinition) []QueueCommit {
+func testSubmit(t testing.TB, log []QueueCommit, works ...WorkDefinition) []QueueCommit {
 	t.Helper()
 	ids := []string{}
 	values := []any{}
@@ -85,7 +96,7 @@ func testDispatchParameters(mutate func(*DispatchParameters)) DispatchParameters
 	return parameters
 }
 
-func testDispatchNext(t *testing.T, log []QueueCommit, parameters DispatchParameters) ([]QueueCommit, Decision) {
+func testDispatchNext(t testing.TB, log []QueueCommit, parameters DispatchParameters) ([]QueueCommit, Decision) {
 	t.Helper()
 	state, err := replay(log)
 	require.NoError(t, err)
@@ -111,7 +122,7 @@ const testRevision = "cccccccccccccccccccccccccccccccccccccccc"
 
 // testLaunch records the launch of worker run runID for a Dispatch by the dispatcher
 // attempt that reserved it, the only actor replay lets record it.
-func testLaunch(t *testing.T, log []QueueCommit, dispatchID, runID string) []QueueCommit {
+func testLaunch(t testing.TB, log []QueueCommit, dispatchID, runID string) []QueueCommit {
 	t.Helper()
 	state, err := replay(log)
 	require.NoError(t, err)
@@ -121,12 +132,12 @@ func testLaunch(t *testing.T, log []QueueCommit, dispatchID, runID string) []Que
 	return appendTestCommit(t, log, actor, "launch", DispatchIDParameters{DispatchID: dispatchID}, mustOps(t, DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: runID, Revision: testRevision}))
 }
 
-func testBind(t *testing.T, log []QueueCommit, dispatchID string, worker Actor) []QueueCommit {
+func testBind(t testing.TB, log []QueueCommit, dispatchID string, worker Actor) []QueueCommit {
 	t.Helper()
 	return appendTestCommit(t, log, worker, "bind", DispatchIDParameters{DispatchID: dispatchID}, mustOps(t, BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: worker.RunID, RunAttempt: worker.RunAttempt}))
 }
 
-func testFinishOperations(t *testing.T, log []QueueCommit, dispatchID string) []Operation {
+func testFinishOperations(t testing.TB, log []QueueCommit, dispatchID string) []Operation {
 	t.Helper()
 	state, err := replay(log)
 	require.NoError(t, err)
@@ -137,7 +148,7 @@ func testFinishOperations(t *testing.T, log []QueueCommit, dispatchID string) []
 	return mustOps(t, values...)
 }
 
-func requireCode(t *testing.T, err error, code string) {
+func requireCode(t testing.TB, err error, code string) {
 	t.Helper()
 	require.Error(t, err)
 	var protocol *ProtocolError

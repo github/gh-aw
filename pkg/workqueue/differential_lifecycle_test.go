@@ -32,22 +32,22 @@ type lifecycleFixture struct {
 	claims     []string
 }
 
-func buildLifecycleFixture() lifecycleFixture {
-	works := []WorkDefinition{lcWork("a"), lcWork("b"), lcWork("c"), lcWork("d")}
-	log := lcSubmit(nil, works...)
-	log, decision := lcDispatchNext(log, testDispatchParameters(nil))
-	log = lcLaunch(log, decision.Dispatches[0], "500")
-	log = lcLaunch(log, decision.Dispatches[1], "501")
-	log = lcLaunch(log, decision.Dispatches[2], "502")
-	log = lcBind(log, decision.Dispatches[0], testWorker("500", 1))
-	return newLifecycleFixture(log, decision.Dispatches)
+func buildLifecycleFixture(t testing.TB) lifecycleFixture {
+	works := []WorkDefinition{testWork(t, "a", nil), testWork(t, "b", nil), testWork(t, "c", nil), testWork(t, "d", nil)}
+	log := testSubmit(t, nil, works...)
+	log, decision := testDispatchNext(t, log, testDispatchParameters(nil))
+	log = testLaunch(t, log, decision.Dispatches[0], "500")
+	log = testLaunch(t, log, decision.Dispatches[1], "501")
+	log = testLaunch(t, log, decision.Dispatches[2], "502")
+	log = testBind(t, log, decision.Dispatches[0], testWorker("500", 1))
+	return newLifecycleFixture(t, log, decision.Dispatches)
 }
 
-func newLifecycleFixture(log []QueueCommit, dispatches []string) lifecycleFixture {
+func newLifecycleFixture(t testing.TB, log []QueueCommit, dispatches []string) lifecycleFixture {
 	state, err := replay(log)
-	lcMust(err)
+	require.NoError(t, err)
 	data, err := Serialize(log)
-	lcMust(err)
+	require.NoError(t, err)
 	fixture := lifecycleFixture{log: log, ledger: string(data), dispatches: dispatches}
 	for _, id := range dispatches {
 		claim := state.Claims[state.Dispatches[id].Claims[0]]
@@ -55,84 +55,6 @@ func newLifecycleFixture(log []QueueCommit, dispatches []string) lifecycleFixtur
 		fixture.claims = append(fixture.claims, claim.ClaimID)
 	}
 	return fixture
-}
-
-// Fixture builders panic on error: scenario builders run without a *testing.T.
-
-func lcMust(err error) {
-	if err != nil {
-		panic(err)
-	}
-}
-
-func lcWork(key string) WorkDefinition {
-	payload, err := json.Marshal(map[string]string{"task": key})
-	lcMust(err)
-	return WorkDefinition{Kind: "Work", WorkID: NodeID("graph", key), GraphID: "graph", NodeKey: key, Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: payload, DependsOn: []Dependency{}}
-}
-
-func lcOps(values ...any) []Operation {
-	operations := make([]Operation, 0, len(values))
-	for _, value := range values {
-		operation, err := Op(value)
-		lcMust(err)
-		operations = append(operations, operation)
-	}
-	return operations
-}
-
-func lcAppend(log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation) []QueueCommit {
-	state, err := replay(log)
-	lcMust(err)
-	request, err := NewRequest(kind, actor, parameters)
-	lcMust(err)
-	commit := BuildCommit(state, actor, request, operations, 1)
-	_, err = AppendCommit(state, commit)
-	lcMust(err)
-	return append(append([]QueueCommit{}, log...), commit)
-}
-
-func lcSubmit(log []QueueCommit, works ...WorkDefinition) []QueueCommit {
-	ids := []string{}
-	values := []any{}
-	for _, work := range works {
-		ids = append(ids, work.WorkID)
-		values = append(values, work)
-	}
-	return lcAppend(log, testProducer, "submit", WorkIDsParameters{WorkIDs: ids}, lcOps(values...))
-}
-
-func lcDispatchNext(log []QueueCommit, parameters DispatchParameters) ([]QueueCommit, Decision) {
-	state, err := replay(log)
-	lcMust(err)
-	request, err := NewRequest("dispatch_next", testDispatcher, parameters)
-	lcMust(err)
-	decision, err := PlanDispatch(state, parameters, request.ID)
-	lcMust(err)
-	values := []any{}
-	for _, operation := range decision.Operations {
-		values = append(values, operation)
-	}
-	return lcAppend(log, testDispatcher, "dispatch_next", parameters, lcOps(values...)), decision
-}
-
-func lcLaunch(log []QueueCommit, dispatchID, runID string) []QueueCommit {
-	state, err := replay(log)
-	lcMust(err)
-	actor := testDispatcher
-	actor.RunID, actor.RunAttempt = state.Dispatches[dispatchID].ReservedBy.RunID, state.Dispatches[dispatchID].ReservedBy.RunAttempt
-	return lcAppend(log, actor, "launch", DispatchIDParameters{DispatchID: dispatchID}, lcOps(DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: runID, Revision: testRevision}))
-}
-
-func lcBind(log []QueueCommit, dispatchID string, worker Actor) []QueueCommit {
-	return lcAppend(log, worker, "bind", DispatchIDParameters{DispatchID: dispatchID}, lcOps(BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: worker.RunID, RunAttempt: worker.RunAttempt}))
-}
-
-func lcFinishOps(log []QueueCommit, dispatchID string) []Operation {
-	state, err := replay(log)
-	lcMust(err)
-	claim := state.OpenClaim(state.Dispatches[dispatchID])
-	return lcOps(CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: json.RawMessage("[]")})
 }
 
 // lifecyclePolicy is a v6 policy environment for pool default.
@@ -189,7 +111,7 @@ func runLifecycleDifferential[T any](t *testing.T, op, golden string, labels []s
 }
 
 func TestDifferentialLifecycleSnapshotEnvelope(t *testing.T) {
-	fixture := buildLifecycleFixture()
+	fixture := buildLifecycleFixture(t)
 	state := lifecycleReplay(t, fixture.ledger)
 	assignment, err := AssignmentForDispatch(state, fixture.dispatches[0])
 	require.NoError(t, err)
@@ -291,9 +213,9 @@ type lifecycleContinuationArg struct {
 }
 
 func TestDifferentialLifecycleLedgerOperations(t *testing.T) {
-	fixture := buildLifecycleFixture()
-	finished := lcAppend(fixture.log, testWorker("500", 1), "finish", DispatchIDParameters{DispatchID: fixture.dispatches[0]}, lcFinishOps(fixture.log, fixture.dispatches[0]))
-	closedLedger := newLifecycleFixture(finished, fixture.dispatches).ledger
+	fixture := buildLifecycleFixture(t)
+	finished := appendTestCommit(t, fixture.log, testWorker("500", 1), "finish", DispatchIDParameters{DispatchID: fixture.dispatches[0]}, testFinishOperations(t, fixture.log, fixture.dispatches[0]))
+	closedLedger := newLifecycleFixture(t, finished, fixture.dispatches).ledger
 	policy := lifecyclePolicy(16, 1, false)
 	labels := []string{"bound", "launched", "reserved", "unknown", "closed", "empty ledger", "exhausted"}
 	inputs := []lifecycleLedgerInput{
@@ -314,7 +236,7 @@ func TestDifferentialLifecycleLedgerOperations(t *testing.T) {
 }
 
 func TestDifferentialLifecycleFinishOperations(t *testing.T) {
-	fixture := buildLifecycleFixture()
+	fixture := buildLifecycleFixture(t)
 	handle := fixture.handles[0]
 	policy := lifecyclePolicy(16, 3, false)
 	lastAttempt := lifecyclePolicy(16, 1, false)
@@ -655,11 +577,11 @@ func runMCPCall(t *testing.T, input mcpCallInput) any {
 // lifecycleSnapshots are the activation snapshots of the D6 MCP calls by name.
 func lifecycleSnapshots(t *testing.T) map[string]string {
 	t.Helper()
-	fixture := buildLifecycleFixture()
+	fixture := buildLifecycleFixture(t)
 	state := lifecycleReplay(t, fixture.ledger)
 	assignment, err := AssignmentForDispatch(state, fixture.dispatches[0])
 	require.NoError(t, err)
-	parent := continuationParentFixture()
+	parent := continuationParentFixture(t)
 	childState := lifecycleReplay(t, parent.ledger)
 	childAssignment, err := AssignmentForDispatch(childState, parent.dispatches[0])
 	require.NoError(t, err)
@@ -685,20 +607,20 @@ func lifecycleSnapshots(t *testing.T) map[string]string {
 
 // continuationParentFixture is a ledger whose completed Work admitted a
 // continuation child with no hops left; the child is dispatched to run 600 and bound.
-func continuationParentFixture() lifecycleFixture {
-	parent := lcWork("parent")
-	log := lcSubmit(nil, parent)
-	log, decision := lcDispatchNext(log, testDispatchParameters(nil))
-	log = lcLaunch(log, decision.Dispatches[0], "590")
-	log = lcBind(log, decision.Dispatches[0], testWorker("590", 1))
+func continuationParentFixture(t testing.TB) lifecycleFixture {
+	parent := testWork(t, "parent", nil)
+	log := testSubmit(t, nil, parent)
+	log, decision := testDispatchNext(t, log, testDispatchParameters(nil))
+	log = testLaunch(t, log, decision.Dispatches[0], "590")
+	log = testBind(t, log, decision.Dispatches[0], testWorker("590", 1))
 	child, err := continuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2 of the docs", Remaining: 0}, nil)
-	lcMust(err)
-	operations := append(lcFinishOps(log, decision.Dispatches[0]), lcOps(child)...)
-	log = lcAppend(log, testWorker("590", 1), "finish", DispatchIDParameters{DispatchID: decision.Dispatches[0]}, operations)
-	log, next := lcDispatchNext(log, testDispatchParameters(func(parameters *DispatchParameters) { parameters.MaxClaims = 15 }))
-	log = lcLaunch(log, next.Dispatches[0], "600")
-	log = lcBind(log, next.Dispatches[0], testWorker("600", 1))
-	return newLifecycleFixture(log, next.Dispatches)
+	require.NoError(t, err)
+	operations := append(testFinishOperations(t, log, decision.Dispatches[0]), mustOps(t, child)...)
+	log = appendTestCommit(t, log, testWorker("590", 1), "finish", DispatchIDParameters{DispatchID: decision.Dispatches[0]}, operations)
+	log, next := testDispatchNext(t, log, testDispatchParameters(func(parameters *DispatchParameters) { parameters.MaxClaims = 15 }))
+	log = testLaunch(t, log, next.Dispatches[0], "600")
+	log = testBind(t, log, next.Dispatches[0], testWorker("600", 1))
+	return newLifecycleFixture(t, log, next.Dispatches)
 }
 
 func TestDifferentialLifecycleMCP(t *testing.T) {
