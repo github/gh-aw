@@ -15,7 +15,6 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { canonicalProviderName, reflectProviderAliases } = require("./provider_names.cjs");
 const { isValidAWFWireModel } = require("./awf_wire_model.cjs");
 const { buildProviderCatalog, isModelCatalogDisabled, loadModelAliasMap, resolveConfiguredModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
-const { normalizeClaudeModel } = require("./model_fallback.cjs");
 const { readBoundedRegularFile } = require("./validate_recovery_envelopes.cjs");
 
 /** Model IDs, aliases and policy patterns, such as `github-copilot/*haiku*`. */
@@ -180,6 +179,7 @@ async function recordRoutedBaseline(options) {
 
   // Keep the harness/Actions shim out of pure session readers.
   const { canUseAWFMainModelSelector, parseAutomaticModelSelector, selectModelFromAWF } = require("./awf_model_routing.cjs");
+  const { normalizeClaudeModel } = require("./model_fallback.cjs");
   const aliasMap = loadModelAliasMap({ reflectData, env, envVar: engine === "pi" ? "GH_AW_PI_MODEL_ALIASES" : undefined });
   // Activation displays "agent" for an omitted Claude/Pi model and "auto" for Copilot.
   const configured = String(info.model || "").trim();
