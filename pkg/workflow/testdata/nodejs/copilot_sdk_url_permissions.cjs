@@ -31,7 +31,7 @@ if (serverArgs.includes("--agent")) {
 assert.equal(handler({ kind: "shell", fullCommandText: `curl ${url.url}` }).kind, "approve-once");
 assert.equal(handler({ kind: "shell", fullCommandText: `wget ${url.url}` }).kind, "reject");
 assert.equal(handler(url).kind, expected);
-assert.equal(handler({ kind: "url", url: "https://blocked.example/" }).kind, expected);
+assert.equal(handler({ kind: "url", url: "https://blocked.example.com/" }).kind, expected);
 
 const mcpOnly = buildCopilotSDKPermissionHandler(config.permissions, approveAll, { mcpOnly: true });
 assert.equal(mcpOnly(url).kind, "reject");

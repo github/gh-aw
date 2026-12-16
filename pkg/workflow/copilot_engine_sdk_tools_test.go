@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -255,12 +256,16 @@ engine:
   args: %s
 network:
   allowed: [defaults, example.com]
+  blocked: [blocked.example.com]
+sandbox:
+  agent: awf
 tools:
   bash: ["curl:*"]
 ---
 
 # SDK URL permission contract
 `
+	var defaultAllowed, defaultBlocked, optInAllowed, optInBlocked []string
 	for _, tt := range []struct {
 		name      string
 		args      string
@@ -310,6 +315,7 @@ tools:
 					Steps []struct {
 						Name string            `yaml:"name"`
 						Env  map[string]string `yaml:"env"`
+						Run  string            `yaml:"run"`
 					} `yaml:"steps"`
 				} `yaml:"jobs"`
 			}
@@ -317,20 +323,39 @@ tools:
 				t.Fatal(err)
 			}
 			var env map[string]string
+			var run string
 			for _, step := range generated.Jobs["agent"].Steps {
 				if step.Name == copilotExecutionStepName {
 					env = step.Env
+					run = step.Run
 					break
 				}
 			}
 			if env == nil {
 				t.Fatal("compiled workflow is missing the Copilot execution step")
 			}
+			if !strings.Contains(run, `awf --config `) {
+				t.Fatal("compiled Copilot execution step does not invoke AWF")
+			}
+			allowed := firewallDomainRules(t, run, "allowDomains")
+			blocked := firewallDomainRules(t, run, "blockDomains")
+			if !slices.Contains(allowed, "example.com") || !slices.Contains(blocked, "blocked.example.com") {
+				t.Fatalf("generated AWF rules: allowed = %v, blocked = %v", allowed, blocked)
+			}
+			if tt.name == "default" {
+				defaultAllowed, defaultBlocked = allowed, blocked
+			}
+			if tt.name == "opt in" {
+				optInAllowed, optInBlocked = allowed, blocked
+			}
 			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "copilot_sdk_url_permissions.cjs"), env["GH_AW_COPILOT_SDK_SERVER_ARGS"], env["GH_AW_COPILOT_SDK_TOOL_CONFIG"], tt.want, t.TempDir())
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("compiled SDK URL permission check failed: %v\n%s", err, out)
 			}
 		})
+	}
+	if defaultAllowed != nil && optInAllowed != nil && (!slices.Equal(optInAllowed, defaultAllowed) || !slices.Equal(optInBlocked, defaultBlocked)) {
+		t.Errorf("URL opt-in changed AWF rules: allowed = %v, blocked = %v; default allowed = %v, blocked = %v", optInAllowed, optInBlocked, defaultAllowed, defaultBlocked)
 	}
 }
 
