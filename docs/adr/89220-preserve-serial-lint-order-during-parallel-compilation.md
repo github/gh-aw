@@ -1,8 +1,8 @@
 # ADR-89220: Preserve Serial Lint Diagnostic Order During Parallel Compilation
 
 **Date**: 2026-12-16
-**Status**: Draft
-**Deciders**: Not stated in PR evidence (PR author: rabeckett)
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 **Linked issue**: [#89213](https://github.com/github/gh-aw/issues/89213)
 
 ---
@@ -27,12 +27,12 @@ Replay worker lint and post-lint effects in the ordered merge stage, using the s
 - Default and auto model-routing reports, safe-update warnings, warning counters, and `MarkCompilerGeneratedActionsAsUsed` move into a `publish` closure. Workers enqueue it for replay after lint. Serial compilation calls it directly.
 - `WorkerOutcome` no longer carries `safeUpdateWarnings` or `defaultRoutingCount`, because those effects now arrive through replay.
 
-Commit-reachability checks run only for accepted workflows, during merge.
+Only accepted worker results run commit-reachability checks during merge. The runner reserves the rule's position in the list of analysis errors and sorts the combined diagnostics before reporting them.
 
 ### Alternatives Considered
 
 1. **Keep the deferred `lint` hook and sort its output into the buffered diagnostics.** Rejected. The hook still runs after post-lint effects have been applied to the parent, so a lint write failure would still leak routing, safe-update, and counter state. Sorting fixes only the output order.
-2. **Run commit-reachability checks inside each speculative worker, as before the deferral.** Rejected. Discarded attempts would advance the shared circuit breaker and perform lookups for workflows that are never accepted. The issue lists this as a non-goal.
+2. **Run commit-reachability checks inside each speculative worker.** Rejected. Discarded attempts would advance the shared circuit breaker and perform lookups for workflows that are never accepted.
 
 ### Consequences
 
@@ -45,5 +45,8 @@ Commit-reachability checks run only for accepted workflows, during merge.
 **Negative**
 
 - Correct ordering now depends on the sequence of replay closures. A new worker-side effect that bypasses `publish` or `replay` can run out of order without a compile error.
-- Commit-reachability lookups now run during the ordered merge, so accepted workflows wait for them there instead of overlapping with other workers' compile work.
-- The lint runner and compiler worker gain more indirection (`prepare`, `PrepareWorkerLint`, `replay`, `publish`), which raises the cost of future changes to the lint pipeline.
+- Workers retain ordinary lint findings until ordered replay rather than formatting them immediately.
+
+---
+
+Reviewed by the PR author.
