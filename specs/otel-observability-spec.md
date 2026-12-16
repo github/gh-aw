@@ -443,7 +443,8 @@ Neither mode may remove, rename or change the value of any gh-aw-defined `gh-aw.
 Making GenAI mode the default is a breaking change introduced in version 0.12.0. It supersedes the version 0.8.0
 schedule, which kept compatibility mode as the default for three minor releases and six months; see
 `docs/adr/` "Default to GenAI semantic conventions". Compatibility-only names remain supported through
-`gen_ai_compat` and are not removed by this version.
+`gen_ai_compat` and are not removed by this version. `gen_ai_compat` is deprecated: it is a migration aid, and
+removing it requires a later major release, a changeset and an amendment to this section.
 
 In compatibility mode, the export MUST be a superset of the export before §6.7 was added: every span (name, kind,
 parent, status), attribute, resource attribute, metric and data point keeps its value; only clock-dependent values

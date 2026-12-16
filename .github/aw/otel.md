@@ -77,7 +77,7 @@ Choose the owning span first, then the attribute. Missing attributes mean unknow
 
 | Question | Use | Owner and conditions |
 |---|---|---|
-| Agent latency | Span duration of `gh-aw.<job>.agent` | Dedicated agent span, when `agent_cli_start_ms` and `agent_output.json` timing allow it |
+| Agent latency | Span duration of `invoke_agent <workflow>` (`gh-aw.<job>.agent` with `gen_ai_compat`) | Dedicated agent span, when `agent_cli_start_ms` and `agent_output.json` timing allow it |
 | Job wall time | `gh-aw.action_minutes` (minutes) | Conclusion span; computed as `(end - start) / 60000` |
 | Tokens | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_write.input_tokens` | Dedicated agent span; otherwise the conclusion span of the job that owns usage. Compatibility mode also emits `gen_ai.usage.cache_creation.input_tokens` and `gen_ai.usage.total_tokens` |
 | AI credits | `gh-aw.aic` (double) | Usage-owning span only; explicit zero is measured, absence is unknown |

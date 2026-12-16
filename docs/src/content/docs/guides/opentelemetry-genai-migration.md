@@ -77,7 +77,7 @@ Exports from before and after the change stay in your backend side by side. Unti
 
 ## Remove the fallback
 
-When your queries handle the current shape, remove `OTEL_SEMCONV_STABILITY_OPT_IN: gen_ai_compat` from each workflow. The current GenAI conventions are still experimental upstream, so later gh-aw releases may change this output again when those conventions change.
+When your queries handle the current shape, remove `OTEL_SEMCONV_STABILITY_OPT_IN: gen_ai_compat` from each workflow. `gen_ai_compat` is deprecated: it remains supported in this major version, but a later major release can remove it. The current GenAI conventions are still experimental upstream, so later gh-aw releases may change this output again when those conventions change.
 
 ## Related documentation
 
