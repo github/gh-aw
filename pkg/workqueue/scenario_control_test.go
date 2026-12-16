@@ -18,11 +18,11 @@ import (
 
 // controlLedger builds a valid ledger commit by commit with explicit times.
 type controlLedger struct {
-	t       *testing.T
+	t       testing.TB
 	commits []QueueCommit
 }
 
-func newControlLedger(t *testing.T) *controlLedger { return &controlLedger{t: t} }
+func newControlLedger(t testing.TB) *controlLedger { return &controlLedger{t: t} }
 
 func (l *controlLedger) add(actor Actor, kind string, parameters any, at int64, operations ...any) QueueCommit {
 	l.t.Helper()
@@ -160,8 +160,7 @@ func init() {
 		return notFound()
 	})
 
-	scenarios["S2"] = func() scenario {
-		t := &testing.T{}
+	scenarios["S2"] = func(t testing.TB) scenario {
 		ledger := newControlLedger(t)
 		expired := testWork(t, "expired", func(work *WorkDefinition) { work.Deadline = 1 })
 		parent := testWork(t, "parent", nil)
@@ -178,8 +177,7 @@ func init() {
 		}}
 	}
 
-	scenarios["S3"] = func() scenario {
-		t := &testing.T{}
+	scenarios["S3"] = func(t testing.TB) scenario {
 		ledger := newControlLedger(t)
 		works := []any{}
 		for _, key := range []string{"w1", "w2", "w3", "w4"} {
@@ -206,8 +204,7 @@ func init() {
 		}}
 	}
 
-	scenarios["S4"] = func() scenario {
-		t := &testing.T{}
+	scenarios["S4"] = func(t testing.TB) scenario {
 		ledger := newControlLedger(t)
 		ledger.submit(testProducer, 1000, testWork(t, "existing", nil))
 		node := func(task string) map[string]any { return map[string]any{"payload": map[string]any{"task": task}} }
@@ -241,8 +238,7 @@ func init() {
 		}}
 	}
 
-	scenarios["S4worker"] = func() scenario {
-		t := &testing.T{}
+	scenarios["S4worker"] = func(t testing.TB) scenario {
 		log := testSubmit(t, nil, testWork(t, "parent", func(work *WorkDefinition) { work.Priority = 2 }))
 		log, dispatchID, _ := claimAndBind(t, log, "201", "100")
 		data, err := Serialize(log)
@@ -263,7 +259,7 @@ func init() {
 		}}
 	}
 
-	scenarios["S4schedule"] = func() scenario {
+	scenarios["S4schedule"] = func(t testing.TB) scenario {
 		schedule := func(now int64, env map[string]string) scenarioStep {
 			step := scenarioStep{Entry: "schedule", Now: now, Event: map[string]any{"schedule": "0 * * * *"}, Env: map[string]string{"GH_AW_WORKFLOW_ID": "worker", "GH_AW_WORK_QUEUE_SCHEDULE_POOL": "default", "GITHUB_EVENT_NAME": "schedule"}}
 			for key, value := range env {
@@ -291,16 +287,15 @@ func init() {
 		}}
 	}
 
-	scenarios["S5"] = func() scenario { return dependencyRefreshScenario(2) }
+	scenarios["S5"] = func(t testing.TB) scenario { return dependencyRefreshScenario(t, 2) }
 	// S5approval: with free capacity the approved continuation successor is
 	// claimed, so its ready approval is committed with that Claim.
-	scenarios["S5approval"] = func() scenario { return dependencyRefreshScenario(4) }
+	scenarios["S5approval"] = func(t testing.TB) scenario { return dependencyRefreshScenario(t, 4) }
 }
 
 // dependencyRefreshScenario refreshes Issue, pull request and approval gates
 // at pool concurrency: 2 defers the approval of an unclaimed successor.
-func dependencyRefreshScenario(concurrency int) scenario {
-	t := &testing.T{}
+func dependencyRefreshScenario(t testing.TB, concurrency int) scenario {
 	parent := testWork(t, "p", func(work *WorkDefinition) {
 		work.Payload = json.RawMessage(`{"effect_contract":{"kind":"none"},"task":"audit pages"}`)
 		work.Priority = 4

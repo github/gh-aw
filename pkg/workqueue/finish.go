@@ -388,6 +388,7 @@ func runContinuationAuthorizer(ctx context.Context, runtime *runtime, command st
 		OK     bool            `json:"ok"`
 		Result json.RawMessage `json:"result"`
 		Error  struct {
+			Code    string `json:"code"`
 			Message string `json:"message"`
 		} `json:"error"`
 	}
@@ -395,7 +396,11 @@ func runContinuationAuthorizer(ctx context.Context, runtime *runtime, command st
 		return nil, queueError("continuation_authorizer_unavailable", "the continuation admission authorizer returned no response")
 	}
 	if !response.OK {
-		return nil, errors.New(response.Error.Message)
+		code := response.Error.Code
+		if code == "" {
+			code = "continuation_authorization_failed"
+		}
+		return nil, queueError(code, "%s", response.Error.Message)
 	}
 	return response.Result, nil
 }
@@ -419,6 +424,14 @@ func authorizeContinuationAdmission(ctx context.Context, runtime *runtime, requi
 		return nil, queueError("continuation_authorizer_unavailable", "the continuation admission authorizer returned an invalid decision")
 	}
 	return &continuationAdmission{Decision: decision.Decision, EvidencePath: decision.EvidencePath, digest: digest, deadline: runtime.Now().Add(time.Duration(decision.Remaining) * time.Millisecond)}, nil
+}
+
+// expireAdmission records that an admission's validity ended before its
+// successor was published; it never fails.
+func expireAdmission(ctx context.Context, runtime *runtime, admission *continuationAdmission) {
+	if _, err := runContinuationAuthorizer(ctx, runtime, "expire", object{"evidencePath": admission.EvidencePath, "decision": admission.Decision}); err != nil {
+		claimsLog.Printf("admission.expire.failed")
+	}
 }
 
 // recordAdmissionOutcome records the operation status of an admission; it never fails.
@@ -506,6 +519,7 @@ func prepareContinuations(ctx context.Context, runtime *runtime, queue queue, di
 			return queueError("continuation_authorization_scope_changed", "the successor no longer matches its authorized admission")
 		}
 		if runtime.Now().After(admission.deadline) {
+			expireAdmission(ctx, runtime, admission)
 			return errors.New("ERR_SAFE_OUTPUT_AUTHORIZATION: invalid_validity")
 		}
 		return nil
@@ -717,13 +731,13 @@ func runFinishStep(ctx context.Context, runtime *runtime, _ *cobra.Command) erro
 	if err := runtime.Summary(summary); err != nil {
 		return err
 	}
-	if policy != nil && projectIssues != nil {
+	if policy != nil {
 		client, err := runtime.GitHub(tokenQueue)
 		if err != nil {
 			runtime.Warning("Work queue Issue projection failed: " + err.Error())
 		} else {
 			state := published.State
-			projectIssues(ctx, runtime, client, policy, &state)
+			projectQueueIssues(ctx, runtime, client, policy, &state)
 		}
 	}
 	return nil

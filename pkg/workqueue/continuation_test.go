@@ -12,13 +12,13 @@ import (
 var testApproval = Resource{Kind: "issue", Host: "github.com", Repository: testRepository, RepositoryID: "1", ResourceID: "55", Number: "5"}
 
 // boundParent submits parent, claims, launches and binds it to worker run "21".
-func boundParent(t *testing.T, log []QueueCommit, parent WorkDefinition, dispatcherRun string) ([]QueueCommit, string, Actor) {
+func boundParent(t testing.TB, log []QueueCommit, parent WorkDefinition, dispatcherRun string) ([]QueueCommit, string, Actor) {
 	t.Helper()
 	log = testSubmit(t, log, parent)
 	return claimAndBind(t, log, dispatcherRun, "21")
 }
 
-func claimAndBind(t *testing.T, log []QueueCommit, dispatcherRun, workerRun string) ([]QueueCommit, string, Actor) {
+func claimAndBind(t testing.TB, log []QueueCommit, dispatcherRun, workerRun string) ([]QueueCommit, string, Actor) {
 	t.Helper()
 	dispatcher := testDispatcher
 	dispatcher.RunID = dispatcherRun
@@ -40,7 +40,7 @@ func claimAndBind(t *testing.T, log []QueueCommit, dispatcherRun, workerRun stri
 	return testBind(t, log, dispatchID, worker), dispatchID, worker
 }
 
-func finishWithChild(t *testing.T, log []QueueCommit, dispatchID string, worker Actor, children ...any) (QueueCommit, error) {
+func finishWithChild(t testing.TB, log []QueueCommit, dispatchID string, worker Actor, children ...any) (QueueCommit, error) {
 	t.Helper()
 	values := []any{}
 	for _, operation := range testFinishOperations(t, log, dispatchID) {

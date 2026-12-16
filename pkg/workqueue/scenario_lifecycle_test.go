@@ -5,6 +5,7 @@ package workqueue
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"os"
@@ -70,16 +71,16 @@ func workerStepEnv(runID, name string, extra map[string]string) map[string]strin
 	return env
 }
 
-func scenarioPolicy(text string) any {
+func scenarioPolicy(t testing.TB, text string) any {
 	var policy any
-	lcMust(json.Unmarshal([]byte(text), &policy))
+	require.NoError(t, json.Unmarshal([]byte(text), &policy))
 	return policy
 }
 
 // scenarioPromptFiles installs the finish summary template where the step reads it.
-func scenarioPromptFiles(files map[string]string) map[string]string {
+func scenarioPromptFiles(t testing.TB, files map[string]string) map[string]string {
 	template, err := os.ReadFile(filepath.Join("..", "..", "actions", "setup", "md", "work_queue_reconciliation_summary.md"))
-	lcMust(err)
+	require.NoError(t, err)
 	if files == nil {
 		files = map[string]string{}
 	}
@@ -93,27 +94,27 @@ func finishIntentLine(handle, outcome string) string {
 
 // lifecycleWorks submits n Work keyed w0…, dispatches them, and launches and
 // binds the given dispatch indexes to runs base+index.
-func lifecycleWorks(count int, launched, bound []int) lifecycleFixture {
+func lifecycleWorks(t testing.TB, count int, launched, bound []int) lifecycleFixture {
 	works := make([]WorkDefinition, count)
 	for index := range works {
-		works[index] = lcWork(fmt.Sprintf("w%d", index))
+		works[index] = testWork(t, fmt.Sprintf("w%d", index), nil)
 	}
-	log := lcSubmit(nil, works...)
-	log, decision := lcDispatchNext(log, testDispatchParameters(nil))
+	log := testSubmit(t, nil, works...)
+	log, decision := testDispatchNext(t, log, testDispatchParameters(nil))
 	for _, index := range launched {
-		log = lcLaunch(log, decision.Dispatches[index], strconv.Itoa(500+index))
+		log = testLaunch(t, log, decision.Dispatches[index], strconv.Itoa(500+index))
 	}
 	for _, index := range bound {
-		log = lcBind(log, decision.Dispatches[index], testWorker(strconv.Itoa(500+index), 1))
+		log = testBind(t, log, decision.Dispatches[index], testWorker(strconv.Itoa(500+index), 1))
 	}
-	return newLifecycleFixture(log, decision.Dispatches)
+	return newLifecycleFixture(t, log, decision.Dispatches)
 }
 
 // S6: activation snapshot bind (bind, rerun, observer, staged, unverified, reserved, settled).
-func scenarioSnapshotBind() scenario {
-	fixture := lifecycleWorks(5, []int{0, 1, 2, 4}, []int{4})
-	log := lcAppend(fixture.log, testWorker("504", 1), "finish", DispatchIDParameters{DispatchID: fixture.dispatches[4]}, lcFinishOps(fixture.log, fixture.dispatches[4]))
-	fixture = newLifecycleFixture(log, fixture.dispatches)
+func scenarioSnapshotBind(t testing.TB) scenario {
+	fixture := lifecycleWorks(t, 5, []int{0, 1, 2, 4}, []int{4})
+	log := appendTestCommit(t, fixture.log, testWorker("504", 1), "finish", DispatchIDParameters{DispatchID: fixture.dispatches[4]}, testFinishOperations(t, fixture.log, fixture.dispatches[4]))
+	fixture = newLifecycleFixture(t, log, fixture.dispatches)
 	d := fixture.dispatches
 	worker := func(now int64, run, name string, dispatch string, extra map[string]string) scenarioStep {
 		return scenarioStep{Entry: "snapshot", Now: now, Args: []string{"--require-assignment"}, Env: workerStepEnv(run, name, extra), Event: assignmentEvent(dispatch)}
@@ -155,8 +156,8 @@ func effectLines(handle string, effects []map[string]any) string {
 }
 
 // S7: finish completed with effects; bounded effects drop cleanup metadata, then all effects.
-func scenarioFinishEffects() scenario {
-	fixture := lifecycleWorks(3, []int{0, 1, 2}, []int{0, 1, 2})
+func scenarioFinishEffects(t testing.TB) scenario {
+	fixture := lifecycleWorks(t, 3, []int{0, 1, 2}, []int{0, 1, 2})
 	d := fixture.dispatches
 	issue := map[string]any{"kind": "create_issue", "resource": map[string]any{"repository": scenarioRepository, "number": "7"}}
 	metadata := make([]map[string]any, 25)
@@ -168,12 +169,12 @@ func scenarioFinishEffects() scenario {
 		oversized[index] = map[string]any{"kind": "add_comment", "resource": map[string]any{"repository": scenarioRepository, "number": strconv.Itoa(index + 1)}}
 	}
 	finish := func(now int64, index int, name string, files map[string]string, extra map[string]string) scenarioStep {
-		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(strconv.Itoa(500+index), name, extra), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(files)}
+		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(strconv.Itoa(500+index), name, extra), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(t, files)}
 	}
 	return scenario{
 		Ledger: fixture.ledger,
 		Steps: []scenarioStep{
-			{Entry: "finish", Now: 9_000, Env: workerStepEnv("500", "unassigned", nil), Files: scenarioPromptFiles(nil)},
+			{Entry: "finish", Now: 9_000, Env: workerStepEnv("500", "unassigned", nil), Files: scenarioPromptFiles(t, nil)},
 			finish(9_500, 0, "staged", map[string]string{"staged.finish.jsonl": finishIntentLine(fixture.handles[0], "completed")}, map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "true"}),
 			finish(10_000, 0, "effects", map[string]string{
 				"effects.finish.jsonl":  finishIntentLine(fixture.handles[0], "completed"),
@@ -194,16 +195,16 @@ func scenarioFinishEffects() scenario {
 }
 
 // S8: finish failed with a staged failure note, the attempts rule and invalid staged files.
-func scenarioFinishFailureNote() scenario {
-	fixture := lifecycleWorks(3, []int{0, 1, 2}, []int{0, 1, 2})
+func scenarioFinishFailureNote(t testing.TB) scenario {
+	fixture := lifecycleWorks(t, 3, []int{0, 1, 2}, []int{0, 1, 2})
 	d := fixture.dispatches
 	policy := lifecyclePolicy(16, 3, false)
 	finish := func(now int64, index int, name string, files map[string]string, extra map[string]string) scenarioStep {
-		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(strconv.Itoa(500+index), name, extra), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(files)}
+		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(strconv.Itoa(500+index), name, extra), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(t, files)}
 	}
 	return scenario{
 		Ledger: fixture.ledger,
-		Policy: scenarioPolicy(policy),
+		Policy: scenarioPolicy(t, policy),
 		Steps: []scenarioStep{
 			finish(10_000, 0, "noted", map[string]string{
 				"noted.notes.jsonl": `{"claim_handle":"other","message":"Not this Claim"}` + "\n" + `{"claim_handle":"` + fixture.handles[0] + `","message":"First reason"}` + "\n" + `{"claim_handle":"` + fixture.handles[0] + `","message":"Could not reach the API"}` + "\n",
@@ -233,8 +234,8 @@ func continuationReceiptValue(handle, claimID, message, status string) string {
 }
 
 // S9: finish with a routed workqueue continuation: admitted child, pending limit, missing receipt, no output.
-func scenarioFinishContinuation() scenario {
-	fixture := lifecycleWorks(2, []int{0, 1}, []int{0, 1})
+func scenarioFinishContinuation(t testing.TB) scenario {
+	fixture := lifecycleWorks(t, 2, []int{0, 1}, []int{0, 1})
 	d := fixture.dispatches
 	message := "Audit page 2 of the docs"
 	step := func(now int64, index int, name string, receipt bool, extra map[string]string) scenarioStep {
@@ -250,12 +251,12 @@ func scenarioFinishContinuation() scenario {
 			env["GH_AW_WORK_QUEUE_CONTINUATIONS"] = continuationReceiptValue(fixture.handles[index], fixture.claims[index], message, "ready")
 		}
 		maps.Copy(env, extra)
-		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(run, name, env), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(files)}
+		return scenarioStep{Entry: "finish", Now: now, Env: workerStepEnv(run, name, env), Event: assignmentEvent(d[index]), Files: scenarioPromptFiles(t, files)}
 	}
-	plain := scenarioStep{Entry: "finish", Now: 14_000, Env: workerStepEnv("501", "plain", map[string]string{"GH_AW_CONTINUATION_ROUTE": "workqueue"}), Event: assignmentEvent(d[1]), Files: scenarioPromptFiles(map[string]string{"plain.finish.jsonl": finishIntentLine(fixture.handles[1], "completed")})}
+	plain := scenarioStep{Entry: "finish", Now: 14_000, Env: workerStepEnv("501", "plain", map[string]string{"GH_AW_CONTINUATION_ROUTE": "workqueue"}), Event: assignmentEvent(d[1]), Files: scenarioPromptFiles(t, map[string]string{"plain.finish.jsonl": finishIntentLine(fixture.handles[1], "completed")})}
 	return scenario{
 		Ledger: fixture.ledger,
-		Policy: scenarioPolicy(lifecyclePolicy(16, 3, false)),
+		Policy: scenarioPolicy(t, lifecyclePolicy(16, 3, false)),
 		Steps: []scenarioStep{
 			step(10_000, 0, "admitted", true, nil),
 			step(11_000, 1, "limited", true, map[string]string{"GH_AW_WORK_QUEUE_POLICY": lifecyclePolicy(1, 3, false)}),
@@ -267,8 +268,8 @@ func scenarioFinishContinuation() scenario {
 }
 
 // S9-depth: a continuation child with no hops left completes with a depth_limit receipt.
-func scenarioFinishContinuationDepth() scenario {
-	fixture := continuationParentFixture()
+func scenarioFinishContinuationDepth(t testing.TB) scenario {
+	fixture := continuationParentFixture(t)
 	message := "Audit page 3 of the docs"
 	files, sha := continuationRequestFiles("depth", message)
 	files["depth.finish.jsonl"] = finishIntentLine(fixture.handles[0], "completed")
@@ -281,21 +282,21 @@ func scenarioFinishContinuationDepth() scenario {
 	}
 	return scenario{
 		Ledger: fixture.ledger,
-		Policy: scenarioPolicy(lifecyclePolicy(16, 3, false)),
-		Steps:  []scenarioStep{{Entry: "finish", Now: 10_000, Env: workerStepEnv("600", "depth", env), Event: assignmentEvent(fixture.dispatches[0]), Files: scenarioPromptFiles(files)}},
+		Policy: scenarioPolicy(t, lifecyclePolicy(16, 3, false)),
+		Steps:  []scenarioStep{{Entry: "finish", Now: 10_000, Env: workerStepEnv("600", "depth", env), Event: assignmentEvent(fixture.dispatches[0]), Files: scenarioPromptFiles(t, files)}},
 	}
 }
 
 // S10: worker termination and maintenance of abandoned Dispatches.
-func scenarioTerminateMaintain() scenario {
-	fixture := lifecycleWorks(5, []int{0, 1, 2, 3}, []int{0, 1})
+func scenarioTerminateMaintain(t testing.TB) scenario {
+	fixture := lifecycleWorks(t, 5, []int{0, 1, 2, 3}, []int{0, 1})
 	d := fixture.dispatches
 	terminate := func(now int64, run string, dispatch string, extra map[string]string) scenarioStep {
 		return scenarioStep{Entry: "terminate", Now: now, Env: workerStepEnv(run, "terminate", extra), Event: assignmentEvent(dispatch)}
 	}
 	return scenario{
 		Ledger: fixture.ledger,
-		Policy: scenarioPolicy(lifecyclePolicy(16, 1, false)),
+		Policy: scenarioPolicy(t, lifecyclePolicy(16, 1, false)),
 		GitHub: map[string]any{
 			"runs":         map[string]any{"500": scenarioRun(500, "in_progress"), "502": scenarioRun(502, "completed"), "503": scenarioRun(503, "in_progress")},
 			"run_attempts": map[string]any{"100/1": map[string]any{"id": 100, "status": "in_progress"}},
@@ -315,20 +316,20 @@ func scenarioTerminateMaintain() scenario {
 
 // S10-checkpoint: maintenance prunes completed Claim branches before
 // checkpointing a long ledger; a failed deletion defers the checkpoint.
-func scenarioMaintainCheckpoint() scenario {
-	fixture := lifecycleWorks(3, []int{0, 1, 2}, []int{0, 1, 2})
+func scenarioMaintainCheckpoint(t testing.TB) scenario {
+	fixture := lifecycleWorks(t, 3, []int{0, 1, 2}, []int{0, 1, 2})
 	log := fixture.log
 	state, err := replay(log)
-	lcMust(err)
+	require.NoError(t, err)
 	refs := map[string]any{}
 	for index, dispatchID := range fixture.dispatches[:2] {
 		claim := state.Claims[state.Dispatches[dispatchID].Claims[0]]
 		namespace := claimNamespace(claimIdentityRecord{DispatchID: claim.DispatchID, ClaimID: claim.ClaimID, WorkID: claim.WorkID, ClaimHandle: claim.Handle})
 		sha := fmt.Sprintf("%040x", 0xa0+index)
 		effects, err := json.Marshal([]any{claimRefEffect("memory/notes", namespace, sha)})
-		lcMust(err)
-		completion := lcOps(CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: effects})
-		log = lcAppend(log, testWorker(strconv.Itoa(500+index), 1), "finish", DispatchIDParameters{DispatchID: dispatchID}, completion)
+		require.NoError(t, err)
+		completion := mustOps(t, CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: effects})
+		log = appendTestCommit(t, log, testWorker(strconv.Itoa(500+index), 1), "finish", DispatchIDParameters{DispatchID: dispatchID}, completion)
 		advertised := sha
 		if index == 1 {
 			advertised = fmt.Sprintf("%040x", 0xff)
@@ -336,23 +337,23 @@ func scenarioMaintainCheckpoint() scenario {
 		refs["heads/memory/notes/claims/"+namespace] = advertised
 	}
 	current, err := replay(log)
-	lcMust(err)
+	require.NoError(t, err)
 	for index := 0; len(log) <= checkpointAfterLines+2; index++ {
-		work := lcWork(fmt.Sprintf("filler%d", index))
+		work := testWork(t, fmt.Sprintf("filler%d", index), nil)
 		request, err := NewRequest("submit", testProducer, WorkIDsParameters{WorkIDs: []string{work.WorkID}})
-		lcMust(err)
-		commit := BuildCommit(current, testProducer, request, lcOps(work), 1)
+		require.NoError(t, err)
+		commit := BuildCommit(current, testProducer, request, mustOps(t, work), 1)
 		current, err = AppendCommit(current, commit)
-		lcMust(err)
+		require.NoError(t, err)
 		log = append(log, commit)
 	}
 	first := state.Claims[state.Dispatches[fixture.dispatches[0]].Claims[0]]
 	namespace := claimNamespace(claimIdentityRecord{DispatchID: first.DispatchID, ClaimID: first.ClaimID, WorkID: first.WorkID, ClaimHandle: first.Handle})
 	data, err := Serialize(log)
-	lcMust(err)
+	require.NoError(t, err)
 	return scenario{
 		Ledger: string(data),
-		Policy: scenarioPolicy(lifecyclePolicy(4096, 3, true)),
+		Policy: scenarioPolicy(t, lifecyclePolicy(4096, 3, true)),
 		GitHub: map[string]any{
 			"refs":         refs,
 			"runs":         map[string]any{"502": scenarioRun(502, "in_progress")},
@@ -371,7 +372,7 @@ func scenarioMaintainCheckpoint() scenario {
 // safe-output authorization: without Node it fails closed and publishes
 // nothing; with an authorizer it admits the successor and records the outcome.
 func TestFinishContinuationAdmissionHook(t *testing.T) {
-	base := scenarioFinishContinuation()
+	base := scenarioFinishContinuation(t)
 	authorizer := "runner/gh-aw/actions/continuation_admission_authorizer.cjs"
 	step := base.Steps[0]
 	step.Env["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"] = `{"authorization":{"endpoint":"https://authority.example/decide"}}`
@@ -407,5 +408,37 @@ func TestFinishContinuationAdmissionHook(t *testing.T) {
 		data, err := os.ReadFile(record)
 		require.NoError(t, err)
 		require.Equal(t, "record\n", string(data))
+	})
+
+	t.Run("expired", func(t *testing.T) {
+		directory := t.TempDir()
+		record := filepath.Join(directory, "commands.log")
+		node := filepath.Join(directory, "node")
+		script := "#!/bin/sh\ncat > /dev/null\necho \"$2\" >> " + record + "\nif [ \"$2\" = authorize ]; then\n  echo '{\"ok\":true,\"result\":{\"decision\":{\"state\":\"allowed\"},\"digest\":\"d\",\"evidencePath\":\"" + filepath.Join(directory, "evidence.json") + "\",\"remaining_validity_ms\":-1000}}'\nelse\n  echo '{\"ok\":true,\"result\":{}}'\nfi\n"
+		require.NoError(t, os.WriteFile(node, []byte(script), 0o755))
+		sc := base
+		expired := step
+		expired.Env = maps.Clone(step.Env)
+		expired.Env["GH_AW_NODE"] = node
+		sc.Steps = []scenarioStep{expired}
+		var report scenarioReport
+		require.NoError(t, json.Unmarshal([]byte(runGoScenario(t, sc)[0]), &report))
+		require.Equal(t, 1, report.Exit)
+		require.Equal(t, base.Ledger, report.Ledger)
+		data, err := os.ReadFile(record)
+		require.NoError(t, err)
+		require.Equal(t, "authorize\nexpire\nrecord\n", string(data))
+	})
+
+	t.Run("authorizer error code", func(t *testing.T) {
+		node := filepath.Join(t.TempDir(), "node")
+		script := "#!/bin/sh\ncat > /dev/null\necho '{\"ok\":false,\"error\":{\"code\":\"denied\",\"message\":\"ERR_SAFE_OUTPUT_AUTHORIZATION: denied\"}}'\n"
+		require.NoError(t, os.WriteFile(node, []byte(script), 0o755))
+		rt := &runtime{Env: map[string]string{"GH_AW_NODE": node, "RUNNER_TEMP": t.TempDir()}, Out: io.Discard}
+		require.NoError(t, os.MkdirAll(filepath.Dir(authorizerScript(rt.Env)), 0o755))
+		require.NoError(t, os.WriteFile(authorizerScript(rt.Env), nil, 0o644))
+		_, err := runContinuationAuthorizer(t.Context(), rt, "authorize", object{})
+		require.Equal(t, "denied", ErrorCode(err))
+		require.Contains(t, err.Error(), "ERR_SAFE_OUTPUT_AUTHORIZATION: denied")
 	})
 }

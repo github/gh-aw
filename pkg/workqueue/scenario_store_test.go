@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"testing"
 )
 
 // Store scenarios (S17): v3 and v5 ledgers converted by a converting role while
@@ -27,19 +28,19 @@ func init() {
 	}
 	v3Genesis := v3Line("c1", nil, v3Work("a", nil), v3Work("b", nil))
 	v3Raced := v3Ledger(v3Genesis, v3Line("c2", "c1", v3Work("c", nil), v3Event("Claim", "a", nil)))
-	scenarios["S17_v3"] = func() scenario {
+	scenarios["S17_v3"] = func(t testing.TB) scenario {
 		return scenario{Ledger: v3Ledger(v3Genesis), Policy: storeTestPolicy, GitHub: map[string]any{"race": []any{v3Raced}}, Steps: []scenarioStep{
 			{Entry: "operator_convert", Now: 10_000},
 			{Entry: "operator_read", Now: 11_000},
 		}}
 	}
-	scenarios["S17_v3_without_policy"] = func() scenario {
+	scenarios["S17_v3_without_policy"] = func(t testing.TB) scenario {
 		return scenario{Ledger: v3Ledger(v3Genesis), Steps: []scenarioStep{{Entry: "operator_convert", Now: 10_000}}}
 	}
-	scenarios["S17_v3_non_converting_role"] = func() scenario {
+	scenarios["S17_v3_non_converting_role"] = func(t testing.TB) scenario {
 		return scenario{Ledger: v3Ledger(v3Genesis), Policy: storeTestPolicy, Steps: []scenarioStep{{Entry: "operator_read", Now: 10_000}}}
 	}
-	scenarios["S17_v5"] = func() scenario {
+	scenarios["S17_v5"] = func(t testing.TB) scenario {
 		submitted := storeScenarioSubmit("a", "b")
 		// The racing writer extends the v5 log; the retry converts the longer log.
 		raced := append(append([]QueueCommit{}, submitted...), storeScenarioSubmitOn(submitted, "c")...)
@@ -48,7 +49,7 @@ func init() {
 			{Entry: "operator_read", Now: 21_000},
 		}}
 	}
-	scenarios["S17_v5_converted_concurrently"] = func() scenario {
+	scenarios["S17_v5_converted_concurrently"] = func(t testing.TB) scenario {
 		submitted := storeScenarioSubmit("a")
 		converted, err := convertV5Contents([]byte(storeScenarioV5(submitted)), testAdministrator, 15_000)
 		if err != nil {

@@ -1,17 +1,17 @@
 // @ts-check
 "use strict";
-// @safe-outputs-exempt USE-001 — CLI hook run by the Go finish step, not a safe-output handler; errors reach Go as JSON codes.
 
 // Trusted continuation admission authorizer: prepares and authorizes
 // `request_continuation:admit` (executor `queue`) under the global safe-output
 // authorization, and records its outcome. The Go finish step runs it as
-//   node continuation_admission_authorizer.cjs authorize|record
+//   node continuation_admission_authorizer.cjs authorize|expire|record
 // with one JSON request on stdin and one JSON response on stdout:
 //   {"ok":true,"result":…} or {"ok":false,"error":{"code","message"}}.
 // Workflow commands (e.g. masks) go to stderr, which the caller forwards to the step log.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { ERR_VALIDATION } = require("./error_codes.cjs");
 
 const ADMIT = "request_continuation:admit";
 
@@ -67,6 +67,16 @@ function recordAuthorizationOutcome({ evidencePath, decision, operationStatus, c
   return authorizationProtocol().recordAuthorizationOutcome({ evidencePath, authorization: decision, operationStatus, core: coreApi });
 }
 
+/**
+ * Persist the invalid_validity evidence of an admission whose validity ended
+ * before the finish step published its successor.
+ * @param {{evidencePath: string, decision: any}} options
+ */
+function expireAdmission({ evidencePath, decision }) {
+  const { reason_code } = authorizationProtocol().recordAuthorizationExpiry({ evidencePath, authorization: decision });
+  return { reason_code };
+}
+
 /** A minimal github-script `core` whose workflow commands go to stderr. */
 const stderrCore = {
   debug: message => process.stderr.write(`::debug::${message}\n`),
@@ -83,8 +93,9 @@ async function run(command, request) {
     const remaining = Math.min(protocol.TOTAL_TIMEOUT_MS - (Date.now() - start), Date.parse(result.decision.expires_at) - Date.now() - protocol.MIN_VALIDITY_MS);
     return { ...result, remaining_validity_ms: Math.max(0, Math.floor(remaining)) };
   }
+  if (command === "expire") return expireAdmission({ evidencePath: request.evidencePath, decision: request.decision });
   if (command === "record") return recordAuthorizationOutcome({ evidencePath: request.evidencePath, decision: request.decision, operationStatus: request.operationStatus, core: stderrCore });
-  throw new Error(`unknown continuation authorizer command ${command}`);
+  throw new Error(`${ERR_VALIDATION}: unknown continuation authorizer command ${command}`);
 }
 
 if (require.main === module) {
@@ -93,4 +104,4 @@ if (require.main === module) {
     .catch(error => process.stdout.write(JSON.stringify({ ok: false, error: { code: error?.reason_code ?? error?.code ?? "continuation_authorization_failed", message: error instanceof Error ? error.message : String(error) } }) + "\n"));
 }
 
-module.exports = { ADMIT, authorizationProtocol, authorizeAdmission, recordAuthorizationOutcome };
+module.exports = { ADMIT, authorizationProtocol, authorizeAdmission, expireAdmission, recordAuthorizationOutcome };

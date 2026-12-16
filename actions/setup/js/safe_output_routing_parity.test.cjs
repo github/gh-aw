@@ -546,6 +546,14 @@ describe("real immutable Claim routing", () => {
     });
   });
 
+  it.each(["upload_asset", "sarif", "code_coverage"])("refuses a native %s effect under safe-output authorization", async kind => {
+    const original = assignment();
+    await scope.withClaimExecution({ assignment: original, claim_handle: "h1", authorize }, async () => {
+      const handler = scope.createClaimEffectHandler(kind, { authorization: { endpoint: "https://authority.example/decide" } });
+      await expect(handler({ type: kind })).rejects.toThrow(`E001: Queue ${kind} effects do not support safe-output authorization`);
+    });
+  });
+
   it("rejects retained handler factories from a different dispatch even when their local handle is identical", async () => {
     const original = assignment();
     let handlers;
