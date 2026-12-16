@@ -138,7 +138,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	if out == nil || c.worker != nil {
 		return false, errors.New("worker outcomes must be merged on the parent compiler")
 	}
-	c.fileContribution.add(result.fileContribution)
+	c.addFileContribution(result.fileContribution)
 	c.actionResolver.mergeActionUsage(&out.actionUsage)
 	for _, replay := range out.replay {
 		if err := replay(c); err != nil {

@@ -17,7 +17,7 @@ type fileContribution struct {
 	featureUsage         map[string]int
 }
 
-func (total *fileContribution) add(file fileContribution) {
+func (total *fileContribution) addFileContribution(file fileContribution) {
 	total.warningCount += file.warningCount
 	total.experimentalWarnings += file.experimentalWarnings
 	total.lowSeverityWarnings += file.lowSeverityWarnings
