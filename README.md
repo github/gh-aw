@@ -36,7 +36,7 @@ Built-in AI engines include GitHub Copilot, Claude Code, OpenAI Codex, Google Ge
 
 ## Quick Start
 
-See [install.md](install.md) for installation instructions, including the
+See [install.md](.github/aw/install.md) for installation instructions, including the
 Codespaces Bash installer.
 
 Install the GitHub CLI extension:
