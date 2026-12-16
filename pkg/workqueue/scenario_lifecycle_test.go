@@ -3,16 +3,16 @@
 package workqueue
 
 import (
-	"maps"
-	"testing"
-
 	"encoding/json"
 	"fmt"
-	"github.com/stretchr/testify/require"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // Differential scenarios S6–S10 of the worker lifecycle: activation snapshot
