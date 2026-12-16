@@ -1003,11 +1003,12 @@ Do a basic task.
 	engine, err := compiler.getAgenticEngine("copilot")
 	require.NoError(t, err)
 	var directExecSteps, freshExecSteps strings.Builder
-	compiler.generateEngineExecutionSteps(&directExecSteps, simpleData, engine, "/tmp/agent.log")
+	agent := &preparedAgent{engine: engine}
+	compiler.generateEngineExecutionSteps(&directExecSteps, simpleData, agent, "/tmp/agent.log")
 	freshCompiler := NewCompiler(WithSkipValidation(true))
 	freshCompiler.quiet = true
 	freshCompiler.gitRoot = tmpDir
-	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, simpleData, engine, "/tmp/agent.log")
+	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, simpleData, agent, "/tmp/agent.log")
 	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
 
 	var directHeader, freshHeader strings.Builder

@@ -21,10 +21,10 @@ import (
 // embedded in the workflow's markdown content. It is the first validator called in
 // validateWorkflowData and guards against unsafe GitHub Actions expressions.
 func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath string) error {
-	if envMap := parseEnvYAMLSection(workflowData.Env.YAML); len(envMap) > 0 {
-		if err := validateTopLevelEnvExpressions(envMap); err != nil {
-			return formatCompilerError(markdownPath, "error", err.Error(), err)
-		}
+	// Both checks need the original values, before any dry-run filtering.
+	env := parseEnvYAMLSection(workflowData.Env.YAML)
+	if err := validateTopLevelEnvExpressions(env); err != nil {
+		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
 	// Check for secrets serialization expressions FIRST — before the general allowlist —
@@ -66,7 +66,7 @@ func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath 
 		}
 	}
 
-	if err := validatePromptSecretBindings(workflowData, c.collectRuntimeImportMarkdownForPromptExpressions(workflowData)); err != nil {
+	if err := validatePromptSecretBindings(&workflowData.Prompt, c.collectRuntimeImportMarkdownForPromptExpressions(workflowData), env); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	// Warn when the prompt explicitly references /tmp/ or /tmp/gh-aw/ directly instead
@@ -501,31 +501,28 @@ func (c *Compiler) validateWorkflowConcurrency(workflowData *WorkflowData, markd
 // configurations the compiler cannot honour.
 func (c *Compiler) emitSandboxRuntimeWarnings(workflowData *WorkflowData, markdownPath string) {
 	if declaresIgnoredFilesystemAllowWrite(workflowData) {
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
 			"sandbox.agent.config.filesystem.allow-write is ignored for this runtime and was not written to the AWF config. "+
 				"Only sandbox.agent.runtime: cloud-hypervisor enforces the policy without breaking the agent container: "+
 				"the Docker runtimes narrow AWF's own writable bind mounts (including its internal /tmp/awf-init mount) "+
 				"to read-only."))
-		c.IncrementWarningCount()
 	}
 }
 
 func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownPath string) {
 	if workflowData.SafeOutputs != nil && workflowData.Triggers.HasDispatchInputs && workflowData.ConcurrencyJobDiscriminator == "" {
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
 			"workflow_dispatch workflow has no concurrency.job-discriminator; the generated conclusion concurrency group is shared by all dispatches of this workflow. "+
 				"Set a discriminator (for example, `${{ github.run_id }}`) to give each dispatch its own slot."))
-		c.IncrementWarningCount()
 	}
 	if workflowData.Concurrency != "" && strings.Contains(workflowData.Concurrency, "cancel-in-progress: true") && hasBotSelfCancelRisk(workflowData) {
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
 			"Custom workflow-level concurrency with cancel-in-progress: true may cause self-cancellation.\n"+
 				"safe-outputs.github-app can post comments that re-trigger this workflow via issue_comment,\n"+
 				"and those passive bot-authored runs can collide with the primary run's concurrency group.\n"+
 				"Add `contains(github.actor, '[bot]') && github.run_id ||` at the start of your concurrency\n"+
 				"group expression to route bot-triggered runs to a unique key and prevent self-cancellation.\n"+
 				"See: https://gh.io/gh-aw/reference/concurrency for details."))
-		c.IncrementWarningCount()
 	}
 	c.emitSandboxRuntimeWarnings(workflowData, markdownPath)
 	c.warnClaudeCopilotDetectionSettingsOverride(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath)
@@ -533,28 +530,25 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 	c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
 		workflowData.SafeOutputs.GitHubApp != nil && workflowData.SafeOutputs.AssignToAgent.GitHubToken == "" {
-		c.emitDiagnostic(console.FormatWarningMessageStderr(
+		c.emitCountedWarning(console.FormatWarningMessageStderr(
 			"assign-to-agent does not support GitHub App tokens. " +
 				"The Copilot assignment API requires a fine-grained PAT. " +
 				"The token fallback chain (GH_AW_AGENT_TOKEN || GH_AW_GITHUB_TOKEN || GITHUB_TOKEN) will be used automatically. " +
 				"Add github-token: to your assign-to-agent config to specify a different token."))
-		c.IncrementWarningCount()
 	}
 
 	c.emitExperimentalFeatureWarnings(workflowData)
 	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.EffectiveTools().Memory.Repo) {
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", warning))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", warning))
 	}
 	c.emitSamplesCoverageWarnings(workflowData, markdownPath)
 	if workflowData.Triggers.Commands.Slash.Enabled() && len(workflowData.Triggers.TriggerAccess.Bots) > 0 {
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
 			"Both slash_command and bots triggers are configured. If a bot listed in bots: "+
 				"posts a comment that starts with the slash command text (e.g., /command-name), "+
 				"it will trigger the workflow and occupy the concurrency slot, potentially "+
 				"blocking simultaneous manual invocations. To ensure the workflow only runs on "+
 				"explicit user commands, remove the 'bots:' field."))
-		c.IncrementWarningCount()
 	}
 	if workflowData.Redirect != "" {
 		c.emitDiagnostic(formatCompilerMessage(markdownPath, "info", "workflow redirect configured: updates move to "+workflowData.Redirect))

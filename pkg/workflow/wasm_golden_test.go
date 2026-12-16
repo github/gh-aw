@@ -288,6 +288,45 @@ func TestWasmGolden_CompileWithImports(t *testing.T) {
 	})
 }
 
+func TestWasmGolden_PromptEnvironmentEdits(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "workflow.md"
+	compiler := newHostContractCompiler(t, "string", path)
+	data, err := compiler.ParseWorkflowString(`---
+on: workflow_dispatch
+engine: copilot
+env:
+  REGION: local
+---
+Review ${{ env.REGION }}.
+`, path)
+	require.NoError(t, err)
+	compile := func() (string, error) {
+		t.Helper()
+		before := snapshotWorkflowData(data)
+		output, err := compiler.CompileToYAML(data, path)
+		require.Equal(t, before, snapshotWorkflowData(data))
+		return output, err
+	}
+	original, err := compile()
+	require.NoError(t, err)
+	require.Contains(t, extractWorkflowStepByName(t, original, "Print prompt"), `REGION: ""`)
+
+	data.Env.YAML = "env:\n  REGION: ${{ secrets.PRIVATE }}\n  INVALID: ${{ runner.os }}\n"
+	_, err = compile()
+	require.ErrorContains(t, err, "env.INVALID")
+	data.Env.YAML = "env:\n  REGION: ${{ secrets.PRIVATE }}\n"
+	_, err = compile()
+	const message = "prompt expression env.REGION references a credential; prompt creation has no secrets available. Use a non-secret environment variable or pass credentials only to the step that needs them"
+	require.EqualError(t, err, formatCompilerError(path, "error", message, nil).Error())
+
+	data.Env.YAML = "env:\n  REGION: updated\n  NOTES: |\n    first\n    second\n"
+	updated, err := compile()
+	require.NoError(t, err)
+	require.Contains(t, updated, "  REGION: updated")
+	require.Contains(t, extractWorkflowStepByName(t, updated, "Print prompt"), `NOTES: ""`)
+}
+
 // TestWasmGolden_RoundTrip verifies that compiling the same input twice produces
 // identical output (determinism check for the wasm compiler path).
 func TestWasmGolden_RoundTrip(t *testing.T) {

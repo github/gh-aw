@@ -94,14 +94,22 @@ func (c *Compiler) validateEngineDurable(data *WorkflowData) error {
 	if err != nil {
 		return err
 	}
-	plan, err := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, c.pinServices())
+	_, err = validatedDurablePlan(engine, data, c.pinServices())
+	return err
+}
+
+func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins actionPinServices) (*DurableExecutionPlan, error) {
+	plan, err := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if plan == nil || len(plan.ExecutionSteps) == 0 {
-		return fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
+		return nil, fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
 	}
-	return validateDurableFiles(plan.Files)
+	if err := validateDurableFiles(plan.Files); err != nil {
+		return nil, err
+	}
+	return plan, nil
 }
 
 func validateDurableFiles(files []string) error {
