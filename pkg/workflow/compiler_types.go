@@ -103,7 +103,7 @@ type Compiler struct {
 	engineReleaseCache       *engineReleaseCache
 	engineReleaseClient      *http.Client
 	engineReleaseNow         func() time.Time
-	workflowReads            workflowReadRecorder // Attempt outcome, retained even when compilation fails.
+	workflowReads            workflowReadRecorder // Current operation, also observed by the worker's import cache.
 	worker                   *deferredWorkflowOutput
 }
 
@@ -191,7 +191,6 @@ type compileState struct {
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
 	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
-	installedEngineVersion    string                          // version selected during agent installation, if any
 	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
 	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
 	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures

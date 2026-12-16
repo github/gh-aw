@@ -60,7 +60,7 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildMainJob should succeed")
 
 	assert.Equal(t, []string{"activation", "provide_value_to_agent"}, job.Needs)
@@ -97,7 +97,7 @@ func TestBuildMainJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildMainJob should succeed")
 
 	count := 0
@@ -186,7 +186,7 @@ func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
 	}
 
 	initialWarnings := compiler.BatchReport().WarningCount
-	_, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
+	_, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildMainJob should succeed")
 
 	assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount,
