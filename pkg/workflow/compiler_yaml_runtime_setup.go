@@ -291,7 +291,7 @@ func (c *Compiler) generateActivationArtifactAndCommentMemorySteps(yaml *strings
 	generateRestoreAmbientFoldersStep(yaml, data)
 	// Resolve staged instructions before their later workspace restore, and split prompts
 	// before comment-memory appends guidance only to the combined prompt.
-	c.generateDeferredPromptSubstitutionStep(yaml, data)
+	c.generateDeferredPromptSubstitutionStep(yaml, data, c.compileState.deferredPromptExpressions)
 
 	// Materialize tools.comment-memory state as editable markdown files BEFORE user steps.
 	// This prepares /tmp/gh-aw/comment-memory/*.md from prior comment history and injects

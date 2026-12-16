@@ -620,7 +620,7 @@ func TestBuildDetectionEngineExecutionStepUsesExplicitCopilotForPi(t *testing.T)
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true})
 	if len(steps) == 0 {
 		t.Fatal("expected non-empty steps")
 	}
@@ -652,7 +652,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data)
+		steps := compiler.buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true})
 		if len(steps) == 0 {
 			t.Fatal("expected non-empty steps")
 		}
@@ -682,7 +682,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data)
+		steps := compiler.buildDetectionJobSteps(data, detectionPromptInputs{hasActivation: true})
 		if len(steps) == 0 {
 			t.Fatal("expected non-empty steps")
 		}
