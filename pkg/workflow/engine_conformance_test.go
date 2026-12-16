@@ -127,6 +127,7 @@ func conformanceQueueEnv(t *testing.T, engine string) []string {
 		"GH_AW_WORK_QUEUE_SNAPSHOT=" + snapshot,
 		"GITHUB_EVENT_PATH=" + conformanceEventPath(t, `{"version":6,"dispatch_id":"dispatch"}`),
 		"GH_AW_WORK_QUEUE_ENABLED=true", "GH_AW_WORK_QUEUE_ROLE=worker",
+		"GH_AW_WORK_QUEUE_CLI=" + nodejstest.WorkQueueCLI(t),
 	}
 }
 
