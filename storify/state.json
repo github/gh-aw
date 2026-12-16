@@ -1,18 +1,18 @@
 {
   "last_run_window": {
-    "start": "2026-12-14T07:53:07Z",
-    "end": "2026-12-15T07:53:07Z",
-    "coverage": "Partial: 238 cached run records created 2026-12-15T02:34:43Z to 07:53:07Z. Count limit left the earlier part of the window uncollected; no fleet refetch. Failure plan selected five cached audits, covering 12 of 19 eligible clusters; seven uncovered. Total AIC is partial."
+    "start": "2026-12-15T07:52:37Z",
+    "end": "2026-12-16T07:52:37Z",
+    "coverage": "Partial: 308 cached records created 2026-12-16T01:26:06Z to 07:52:37Z including current run. Count-limited continuation 2026-12-15T07:56:23Z to 2026-12-16T01:25:49Z before run 49692696780 not fetched; earlier window not represented. GitHub issue search denied (403)."
   },
   "key_themes": [
-    "Six unique cached dispatcher runs failed both preparation and trusted controls; a replacement issue opened after the previous tracker expired, and three cached failures followed. No cause or recovery verified.",
-    "Three cached runs failed checkout recording and skipped their agent CLI; simulator memory validation and push also failed. Shared cause unverified.",
-    "Agent succeeded, then GitHub App token generation failed in safe_outputs and conclusion again; cause unknown."
+    "19 scheduled submission failures and 11 queue snapshot failures in distinct cached clusters; common cause unknown.",
+    "Smoke admission and drain checks failed; prior dispatcher tracker expired before a subsequent failed run.",
+    "Step Name Alignment again failed app-token generation after agent success."
   ],
   "carry_forward_questions": [
-    "What causes dispatcher preparation and trusted-control failures, and do runs recover after tracker #88856?",
-    "What causes checkout recording failures across simulator and work-queue runs, and does simulator memory publish after startup succeeds?",
-    "Does Step Name Alignment recover from token generation failures?",
-    "Can the full 24-hour window be collected without hitting count limits?"
+    "What caused scheduled submissions and queue snapshots to fail, and do they recover?",
+    "Does a human intervention or replacement tracker address the dispatcher failures?",
+    "Does Step Name Alignment publish successfully in a later run?",
+    "Can the full 24-hour window be collected without the count limit?"
   ]
 }
