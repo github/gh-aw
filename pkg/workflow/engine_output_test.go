@@ -22,7 +22,7 @@ behaviors:
 `), &definition))
 	engine, err := NewBehaviorDefinedEngine(&definition)
 	require.NoError(t, err)
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{Engine: &EngineConfig{ID: definition.ID}, SafeOutputs: &SafeOutputsConfig{}}
 	paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
 	require.Contains(t, paths, "/tmp/gh-aw/agent/native.traj.json")

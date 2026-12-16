@@ -426,7 +426,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err)
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	config, err := testDecodeRepoMemory(toolsConfig, "")
 	require.NoError(t, err)
 	require.NotNil(t, config)

@@ -2432,7 +2432,7 @@ func TestBuildAWFConfigJSON_ValidateFlag(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			Run:            newMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}}, actionPinServices{validateAWF: true}),
+			Run:            newMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}}, actionPinServices{validateAWF: true}, nil),
 		}
 		_, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err, "valid config with ValidateAWFConfig=true should not error")

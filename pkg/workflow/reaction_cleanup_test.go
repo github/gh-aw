@@ -62,7 +62,7 @@ func TestReactionCleanupConclusion(t *testing.T) {
 		},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	job, err := c.buildConclusionJob(data, "agent", []string{"add_comment"})
 	require.NoError(t, err)
 	require.NotNil(t, job)
@@ -118,7 +118,7 @@ func TestReactionCleanupRunsAfterConclusionReporting(t *testing.T) {
 			if tc.workQueue {
 				data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
 			}
-			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			allSteps := strings.Join(job.Steps, "")
 			cleanupIndex := strings.Index(allSteps, "Remove trigger reaction on completion")

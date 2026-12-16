@@ -14,6 +14,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
+	c := NewAuthorizationVerificationCompiler(t.TempDir())
+	build := &WorkflowData{}
+	require.NoError(t, c.resetForCompile(build, "build.md"))
+
+	source := &WorkflowData{}
+	frontmatter := map[string]any{
+		"pre-steps": []any{map[string]any{"uses": "unknown-org/source-action@v1"}},
+	}
+	require.NoError(t, c.processAndMergePreSteps(frontmatter, source, nil))
+	require.Len(t, source.Document.UnresolvedActions, 1)
+	assert.Equal(t, "unknown-org/source-action", source.Document.UnresolvedActions[0].Repo)
+	assert.Empty(t, c.buildCompileResult(build).ActionResolutionFailures)
+}
+
 func TestProcessAndMergePreStepSections(t *testing.T) {
 	for _, section := range []string{"pre-steps", "pre-agent-steps"} {
 		t.Run(section, func(t *testing.T) {

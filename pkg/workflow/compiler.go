@@ -97,14 +97,10 @@ func (c *Compiler) resetForParse(markdownPath string) {
 	c.configureGHESCompatibility()
 }
 
-// resetForCompile resets per-workflow compile state while keeping parse results
-// needed by compilation (such as custom engine registrations) and long-lived
-// compiler options/caches intact.
+// compileWorkflowData and compileToYAML start each build here, binding the
+// workflow's declarations to the rendering host's engine registrations.
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) error {
-	// A single-use worker must retain reads from the parse phase too.
-	if c.worker == nil {
-		c.workflowReads = workflowReadRecorder{}
-	}
+	c.workflowReads = workflowReadRecorder{}
 	c.workflowRun = c.newWorkflowRun(nil)
 	maps.Copy(c.engineCatalog.definitions, workflowData.EngineDefinitions.ByID)
 	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
@@ -131,8 +127,9 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 }
 
 // Restore the host's built-ins without reloading the embedded definitions.
-// The path and read recorder remain available for the worker outcome.
+// Complete reads even when parsing or build setup returned an error.
 func (c *Compiler) finishRun(host *EngineCatalog) {
+	c.collectWorkflowReads()
 	c.compileState.active = false
 	c.workflowRun = c.newWorkflowRun(host)
 }
@@ -152,6 +149,8 @@ func (c *Compiler) recordDockerImages(images []string, pins []GHAWManifestContai
 	c.compileState.dockerImagePins = mergeDockerImagePins(c.compileState.dockerImagePins, pins)
 }
 
+// Combine source failures with this build's lookups (including safe outputs).
+// Keep source order for linting and let result and manifest sorting use a fresh slice.
 func (c *Compiler) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
 	var out []GHAWManifestResolutionFailure
 	if data != nil {
@@ -284,13 +283,9 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 	return slices.Equal(githubTool.Toolset, []GitHubToolset{"default"})
 }
 
+// generateAndValidateYAML requires a build prepared by resetForCompile.
+// The caller owns cleanup, including when setup or rendering fails.
 func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) {
-	if !c.compileState.active {
-		defer c.finishRun(c.engineCatalog)
-		if err := c.resetForCompile(workflowData, markdownPath); err != nil {
-			return "", nil, nil, err
-		}
-	}
 	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()
 	if err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
