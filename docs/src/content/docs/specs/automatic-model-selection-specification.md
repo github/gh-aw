@@ -8,9 +8,9 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.11.0\
+**Version**: 1.12.0\
 **Status**: Draft\
-**Publication Date**: 2026-12-11\
+**Publication Date**: 2026-12-16\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [automatic-model-selection-specification](/gh-aw/specs/automatic-model-selection-specification/)\
 **Latest Published Version**: This document
@@ -529,6 +529,11 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.12.0 (Draft)
+
+- **Added**: Defined the no-routing baseline for routed main-agent launches: resolve explicit pins and aliases, or perform an independent tier-fallback selection with `record: false`; validate the result against the provider catalogue; publish only a concrete verified baseline model; and leave the baseline unknown without failing the routed launch when selection, catalogue, or pricing evidence is unavailable (§6.3).
+- **Retained**: Routed launch-model selection and all existing routing, fallback, compatibility, security, and serialization requirements.
 
 ### Version 1.11.0 (Draft)
 
