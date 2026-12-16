@@ -960,6 +960,8 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
 
     const source = [
       "<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.</p>",
+      "<p><EM>value</EM> and <STRONG>bold</STRONG> with <B>bold</B></p>",
+      "Paragraph\n  # continuation",
       "<h2>Heading</h2>",
       "  <h4>Indented heading</h4>",
       "<blockquote><p>Quote</p></blockquote>",
@@ -970,9 +972,12 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
       "<pre><code>literal</code></pre>",
       "<table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>",
       "<table><tr><td>First<br>line</td><td><code>value</code> &mdash; <kbd>K</kbd></td></tr></table>",
+      "<table><tr><th>Key</th><th>Value</th></tr><tr><td>a</td><td>First\nsecond<br>third</td></tr></table>",
     ].join("\n\n");
     const expected = [
       "Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.",
+      "*value* and **bold** with **bold**",
+      "Paragraph\n \\# continuation",
       "## Heading",
       "#### Indented heading",
       "> Quote",
@@ -983,6 +988,7 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
       "```\nliteral\n```",
       "| Key | Value |\n| --- | --- |\n| a | b |",
       "<table><tr><td>First<br>line</td><td><code>value</code> &mdash; <kbd>K</kbd></td></tr></table>",
+      "| Key | Value |\n| --- | --- |\n| a | First second<br>third |",
     ].join("\n\n");
     const { main } = await import("./update_issue.cjs");
     const handler = await main({ target: "*" });
@@ -991,7 +997,7 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     expect(result.success).toBe(true);
     expect(mockGithub.rest.issues.update).toHaveBeenCalledTimes(1);
     const published = mockGithub.rest.issues.update.mock.calls[0][0].body;
-    expect(published.startsWith(`${expected}\n\n`)).toBe(true);
+    expect(published.slice(0, expected.length)).toBe(expected);
     expect(published).not.toContain("Old body to replace");
     const repeated = await handler({ issue_number: 100, operation: "replace", body: expected }, {});
     expect(repeated.success).toBe(true);

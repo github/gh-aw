@@ -443,7 +443,8 @@ function parseReportMarkdown(
       } else if ((match = /^<sub>([\s\S]*?)<\/sub>/i.exec(source))) {
         nodes.push(fromSource({ type: "subscript", children: inline(match[1], inlineDepth + 1, inLink) }));
       } else if ((match = /^<(em|i|strong|b|s|del)>([\s\S]*?)<\/\1>/i.exec(source))) {
-        const type = ["em", "i"].includes(match[1]) ? "emphasis" : ["strong", "b"].includes(match[1]) ? "strong" : "strike";
+        const name = match[1].toLowerCase();
+        const type = ["em", "i"].includes(name) ? "emphasis" : ["strong", "b"].includes(name) ? "strong" : "strike";
         nodes.push(fromSource({ type, children: inline(match[2], inlineDepth + 1, inLink) }));
       } else if ((match = /^<br[ \t]*\/?>/i.exec(source))) {
         nodes.push(fromSource({ type: "line_break" }));
@@ -475,6 +476,46 @@ function parseReportMarkdown(
 
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
   let index = 0;
+  let htmlSource;
+  let htmlLineOffsets;
+  let htmlTokenPositions;
+  let htmlClosePositions;
+  function indexHTMLBlocks() {
+    if (htmlSource !== undefined) return;
+    htmlSource = lines.join("\n");
+    htmlLineOffsets = [];
+    let offset = 0;
+    for (const line of lines) {
+      htmlLineOffsets.push(offset);
+      offset += line.length + 1;
+    }
+    htmlTokenPositions = new Map();
+    htmlClosePositions = new Map();
+    const tokens = /<(\/?)(p|h[1-6]|blockquote|ul|ol|pre|table)(?=[\s>])/gi;
+    let token;
+    while ((token = tokens.exec(htmlSource))) {
+      const name = token[2].toLowerCase();
+      const positions = htmlTokenPositions.get(name) ?? [];
+      positions.push(token.index);
+      htmlTokenPositions.set(name, positions);
+      if (token[1] && htmlSource.slice(token.index, token.index + name.length + 3).toLowerCase() === `</${name}>`) {
+        const closingPositions = htmlClosePositions.get(name) ?? [];
+        closingPositions.push(token.index);
+        htmlClosePositions.set(name, closingPositions);
+      }
+    }
+  }
+  /** @param {number[]} positions @param {number} target */
+  function nextPosition(positions, target) {
+    let low = 0;
+    let high = positions.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (positions[middle] < target) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
   const nested = source =>
     parseReportMarkdown(source, {
       context,
@@ -495,7 +536,9 @@ function parseReportMarkdown(
   const isFieldLine = line => /^(?:\{\w+\}\s*)+$/.test(line.trim()) && (!inlineSlots || [...line.matchAll(/\{(\w+)\}/g)].some(field => !Object.hasOwn(inlineSlots, field[1])));
   const isBlockStart = line =>
     openingFence(line) ||
-    /^(?:#{1,6}\s|>|<details(?:\s+open)?>(?:\s*$|\s*<summary>)|<\/details>\s*$|[-*+]\s|\d+\.\s|---\s*$|<(?:p|h[1-6]|blockquote|ul|ol|pre|hr|table)(?:>|\/>))/i.test(line.trim()) ||
+    /^(?:#{1,6}\s|>|[-*+]\s|\d+\.\s|---\s*$)/.test(line) ||
+    /^<details(?:\s+open)?>(?:\s*$|\s*<summary>)|^<\/details>\s*$/i.test(line.trim()) ||
+    /^ {0,3}<(?:p|h[1-6]|blockquote|ul|ol|pre|hr|table)(?:>|\/>)/i.test(line) ||
     isFieldLine(line) ||
     isBlockSlot(line) ||
     (allowMetadata && (/^(?:<!--|\[gh-aw-workflow-call-id\]: # ")/.test(line.trim()) || isReportReferenceDefinition(line))) ||
@@ -506,12 +549,32 @@ function parseReportMarkdown(
    * @param {string} name
    */
   function htmlBlock(name) {
-    const source = lines.slice(index).join("\n");
-    const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const match = new RegExp(`^ {0,3}<${escapedName}>([\\s\\S]*?)<\\/${escapedName}>[ \\t]*(?=\\n|$)`, "i").exec(source);
-    if (!match || new RegExp(`<\\/?${escapedName}(?:\\s|>)`, "i").test(match[1])) return undefined;
-    index += match[0].split("\n").length;
-    return { tag: name, content: match[1], raw: match[0] };
+    indexHTMLBlocks();
+    const line = lines[index];
+    const opening = /^ {0,3}<([a-z0-9]+)>/i.exec(line);
+    if (!opening || opening[1].toLowerCase() !== name) return undefined;
+    const start = htmlLineOffsets[index];
+    const contentStart = start + opening[0].length;
+    const closingPositions = htmlClosePositions.get(name) ?? [];
+    const closingIndex = nextPosition(closingPositions, contentStart);
+    if (closingIndex === closingPositions.length) return undefined;
+    const closingStart = closingPositions[closingIndex];
+    const tokenPositions = htmlTokenPositions.get(name) ?? [];
+    const nestedIndex = nextPosition(tokenPositions, contentStart);
+    if (nestedIndex < tokenPositions.length && tokenPositions[nestedIndex] < closingStart) return undefined;
+    const closingEnd = closingStart + name.length + 3;
+    let low = 0;
+    let high = htmlLineOffsets.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (htmlLineOffsets[middle] <= closingStart) low = middle + 1;
+      else high = middle;
+    }
+    const closingLine = low - 1;
+    const lineEnd = htmlLineOffsets[closingLine] + lines[closingLine].length;
+    if (!/^[ \t]*$/.test(htmlSource.slice(closingEnd, lineEnd))) return undefined;
+    index = closingLine + 1;
+    return { tag: name, content: htmlSource.slice(contentStart, closingStart), raw: htmlSource.slice(start, lineEnd) };
   }
   /** @param {string} source */
   function htmlTable(source) {
@@ -535,7 +598,11 @@ function parseReportMarkdown(
       for (const cell of row[1].matchAll(pattern)) {
         if (row[1].slice(end, cell.index).trim()) return undefined;
         tags.push(cell[1].toLowerCase());
-        cells.push(inline(cell[2].trim()));
+        const value = cell[2]
+          .split(/(<code>[\s\S]*?<\/code>)/gi)
+          .map((part, index) => (index % 2 ? part : part.replace(/\r?\n[ \t]*/g, " ")))
+          .join("");
+        cells.push(inline(value.trim()));
         end = cell.index + cell[0].length;
       }
       if (row[1].slice(end).trim() || !cells.length) return undefined;
@@ -681,7 +748,7 @@ function parseReportMarkdown(
         nodes.push(valid ? fromSource({ type: "list", ordered, items }) : fromSource({ type: "paragraph", children: inline(match.raw) }));
       } else if (htmlTag === "pre" && (match = htmlBlock("pre"))) {
         const code = /^<code>([\s\S]*?)<\/code>$/i.exec(match.content);
-        nodes.push(fromSource({ type: "code_block", language: "", value: code ? code[1] : match.content }));
+        nodes.push(fromSource({ type: "code_block", language: "", value: substitute(code ? code[1] : match.content) }));
       } else if (htmlTag === "table" && (match = htmlBlock("table"))) {
         const table = htmlTable(match.content);
         nodes.push(table ? fromSource({ type: "table", ...table }) : fromSource({ type: "paragraph", children: inline(match.raw) }));

@@ -201,6 +201,44 @@ describe("report HTML import boundary", () => {
     expect(renderReport(redacted).body).toContain("Content redacted.");
   });
 
+  it.each([
+    ["<p><EM>value</EM></p>", "emphasis", "*value*\n"],
+    ["<p><STRONG>value</STRONG></p>", "strong", "**value**\n"],
+    ["<p><B>value</B></p>", "strong", "**value**\n"],
+  ])("normalizes mixed-case inline formatting in %s", (source, type, expected) => {
+    const input = parse(source);
+    expect(input.children[0].children[0].type).toBe(type);
+    expect(renderReport(input).body).toBe(expected);
+    expect(renderReport(parse(expected)).body).toBe(expected);
+  });
+
+  it("collapses physical HTML cell wraps while retaining explicit breaks", () => {
+    const source = "<table><tr><th>Key</th><th>Value</th></tr><tr><td>a</td><td>First\nsecond<br>third</td></tr></table>";
+    const input = parse(source);
+    const body = "| Key | Value |\n| --- | --- |\n| a | First second<br>third |\n";
+    expect(input.children[0].type).toBe("table");
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it("substitutes templates in preformatted HTML blocks", () => {
+    const input = report(parseReportMarkdown("<pre><code>{workflow_name}</code></pre>", { context: { workflow_name: "Worker" }, agentTainted: true }));
+    const body = "```\nWorker\n```\n";
+    expect(input.children[0]).toMatchObject({ type: "code_block", value: "Worker" });
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
+  it("keeps indented Markdown continuations in their paragraph", () => {
+    const source = "Paragraph\n  # continuation";
+    const input = parse(source);
+    expect(input.children).toHaveLength(1);
+    expect(input.children[0].type).toBe("paragraph");
+    const body = "Paragraph\n \\# continuation\n";
+    expect(renderReport(input).body).toBe(body);
+    expect(renderReport(parse(body)).body).toBe(body);
+  });
+
   it("preserves headerless HTML table cells and their formatting across round trips", () => {
     const source = "<table><tr><td>First<br>line</td><td><code>value</code> &mdash; <kbd>K</kbd></td></tr></table>";
     const input = parse(source);
@@ -281,6 +319,21 @@ describe("report HTML import boundary", () => {
 
     expect(body).toBe(`${source}\n`);
     expect(parse(body).children).toHaveLength(3000);
+  });
+
+  it("indexes many short HTML blocks without rebuilding the remaining document", () => {
+    const source = Array.from({ length: 1000 }, (_, index) => `<p>Block ${index}</p>`).join("\n");
+    const input = parse(source);
+    expect(input.children).toHaveLength(1000);
+    expect(renderReport(input).body).toBe(Array.from({ length: 1000 }, (_, index) => `Block ${index}`).join("\n\n") + "\n");
+  });
+
+  it("handles many HTML block candidates with no closing tags", () => {
+    const source = Array.from({ length: 1000 }, (_, index) => `<p>Unclosed ${index}`).join("\n");
+    const input = parse(source);
+    expect(input.children).toHaveLength(1000);
+    expect(renderReport(input).body).toContain("&lt;p&gt;Unclosed 0");
+    expect(renderReport(input).body).toContain("&lt;p&gt;Unclosed 999");
   });
 
   it("keeps line breaks and entities literal in code and escapes unsupported markup", () => {
