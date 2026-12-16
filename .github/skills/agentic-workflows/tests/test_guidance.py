@@ -69,27 +69,26 @@ class GuidanceTests(unittest.TestCase):
         self.assertLessEqual(len(prefix) + len(marker), 7500)
         contract = normalized(prefix.decode("utf-8"))
         for required in (
-            "`copilot`", "`claude`", "`codex`", "`pi`",
-            "repository-root `preferences.md`", "explicit, inferred, or Pi fallback",
-            "prefer confirmed choices to inference", "Prefer corroborated active usage",
-            "`AGENTS.md` and `.agents/skills/` as shared, not engine evidence",
-            "no clear preference applies and Pi meets all requirements",
-            "`engine: pi`", "Omission uses the compiler default",
+            "Honor an engine explicitly requested by the user or recorded in repository-root",
+            "`preferences.md`", "Do not infer or recommend an engine from repository signals",
+            "If neither the user nor repository `preferences.md` specifies an engine, do not",
+            "Omit `engine` and let the compiler apply its default",
+            "do not silently substitute another engine",
             "Preserve engine and inference on unrelated updates",
             "Do not execute scripts, install tools",
-            "Never weaken required security controls", "Store no credentials",
-            "For recommendations, propose a preference entry without writing",
+            "Never weaken required security controls", "store no credentials",
+            "Propose preference changes only when asked",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, contract)
+        self.assertNotIn("default to `engine:", contract)
+        self.assertNotIn("recommend a preference entry", contract)
 
     def test_inference_selection_contract_survives_prefix_reads(self):
         guide = ROOT / ".github/aw/agentic-engine.md"
         contract = normalized(guide.read_text().split("<!-- instruction-prefix-end -->")[0])
         for required in (
-            "up to three similar repository-owned `.github/workflows/` sources",
-            "Distinguish explicit settings from inherited defaults",
-            "With no clearer choice, prefer GitHub Copilot inference",
+            "With no clearer inference choice, default to GitHub Copilot inference",
             "`permissions.copilot-requests: write`",
             "organization-owned repo has centralized Copilot billing and Actions token access",
             "Personal repos are ineligible",
@@ -101,6 +100,27 @@ class GuidanceTests(unittest.TestCase):
         ):
             with self.subTest(required=required):
                 self.assertIn(required, contract)
+
+    def test_creator_omits_unspecified_engine_and_uses_compiler_default(self):
+        creator = ROOT / ".github/aw/create-agentic-workflow.md"
+        prefix = normalized(creator.read_bytes()[:7500].decode("utf-8"))
+        self.assertIn("Do not infer or recommend an engine", prefix)
+        self.assertIn("when none is specified, omit `engine` and use the compiler default", prefix)
+        self.assertNotIn("default to `engine:", prefix)
+
+        designer = (ROOT / ".github/aw/designer.md").read_text()
+        template = designer.split("## Generation Template\n", 1)[1]
+        engine_phase = designer.split("### Phase 7: Agentic engine and inference\n", 1)[1].split(
+            "\n### Phase 7b:", 1
+        )[0]
+        self.assertIn("otherwise do not recommend one", engine_phase)
+        self.assertIn("use the compiler default", engine_phase)
+        self.assertIn("otherwise omit it and use the compiler default", designer)
+        self.assertNotIn("engine:", template)
+        self.assertNotIn("# model:", template)
+
+        design = (ROOT / ".github/aw/create-agentic-workflow-design.md").read_text()
+        self.assertIn("Include `engine` only when explicitly selected", design)
 
     def test_browser_decision_routes_survive_prefix_reads(self):
         route = "playwright.md#browser-decision-and-readiness"
@@ -691,7 +711,7 @@ class GuidanceTests(unittest.TestCase):
         ):
             self.assertIn(required, index)
         self.assertIn("](debug-scenarios.md)", guide)
-        self.assertLess(guide.index("## Select the Next Route"), guide.index("gh extension install"))
+        self.assertLess(guide.index("## Select the Next Route"), guide.index("](install.md)"))
 
     def test_specialized_guides_keep_links_and_legacy_anchors(self):
         self.assertEqual(heading_anchor("3. Audit the Supplied Run"), "3-audit-the-supplied-run")
@@ -1036,7 +1056,7 @@ class GuidanceTests(unittest.TestCase):
     def test_bootstrap_uses_available_capabilities_before_cli_setup(self):
         guide = BOOTSTRAP.read_text()
         capability = guide.index("Use available evidence capabilities")
-        install = guide.index("gh extension install")
+        install = guide.index("](install.md)")
         self.assertLess(capability, install)
         for required in (
             "[CLI/MCP mapping](cli-commands.md)",
@@ -1047,6 +1067,30 @@ class GuidanceTests(unittest.TestCase):
             "discover its existing runs",
         ):
             self.assertIn(required, guide[capability:install])
+
+    def test_codespaces_install_routes_to_token_free_bash(self):
+        prefix_limit = 7500
+        for path, target in (
+            (SKILL / "SKILL.md", "`.github/aw/install.md`"),
+            (ROOT / "pkg/cli/data/agentic_workflows_skill.md", "`.github/aw/install.md`"),
+            (BOOTSTRAP, "](install.md)"),
+            (ROOT / ".github/aw/workflow-editing.md", "](install.md)"),
+            (ROOT / ".github/aw/cli-commands.md", "](install.md)"),
+            (ROOT / "install.md", "](.github/aw/install.md)"),
+        ):
+            with self.subTest(path=path):
+                self.assertIn(target.encode(), path.read_bytes()[:prefix_limit])
+
+        guide = ROOT / ".github/aw/install.md"
+        self.assertLessEqual(guide.stat().st_size, prefix_limit)
+        install = guide.read_text()
+        self.assertIn("SAML-scoped", install)
+        command = install.split("```bash\n", 1)[1].split("```", 1)[0]
+        self.assertIn("https://raw.githubusercontent.com/github/gh-aw/main/install-gh-aw.sh", command)
+        self.assertIn('GH_TOKEN= bash "$installer"\n  gh aw version', command)
+        self.assertNotIn("gh aw init", command)
+        self.assertNotIn("--skip-checksum", command)
+        self.assertNotIn("gh auth", command)
 
     def test_session_search_uses_parent_run_not_job_url(self):
         guide = TRIAGE.read_text()
