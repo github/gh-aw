@@ -85,7 +85,7 @@ async function findReusablePullRequest({ githubClient, repoParts, branchName, he
 }
 
 async function createOrUpdatePullRequest(options) {
-  const { githubClient, repoParts, title, body, branchName, headRepo, baseBranch, draft, existingPullRequest, assertTransportUnchanged } = options;
+  const { githubClient, repoParts, title, body, branchName, headRepo, disableMaintainerEdits, baseBranch, draft, existingPullRequest, assertTransportUnchanged } = options;
   return withRetry(
     async () => {
       assertTransportUnchanged?.();
@@ -102,6 +102,7 @@ async function createOrUpdatePullRequest(options) {
         body,
         head: branchName,
         ...(headRepo ? { head_repo: headRepo } : {}),
+        ...(disableMaintainerEdits ? { maintainer_can_modify: false } : {}),
         base: baseBranch,
         draft,
       });
