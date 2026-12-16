@@ -31,8 +31,12 @@ func (steps agentSteps) writeTo(yaml *strings.Builder) {
 	}
 }
 
+// preparedAgent belongs to one main job. Its optional durable plan is validated
+// after engine installation and before MCP setup, then used through checkpoint
+// upload. Neither detection nor the next workflow inherits it.
 type preparedAgent struct {
 	engine           CodingAgentEngine
+	durablePlan      *DurableExecutionPlan
 	afterAgent       agentSteps
 	afterGatewayStop agentSteps
 }
