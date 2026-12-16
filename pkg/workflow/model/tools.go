@@ -8,33 +8,11 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/types"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
-
-// DeepCopyAny returns a fully independent copy of v for values produced by
-// yaml.Unmarshal into interface{}. The possible concrete types are:
-// nil, bool, int, float64, string, []any, and map[string]any.
-func DeepCopyAny(v any) any {
-	switch val := v.(type) {
-	case map[string]any:
-		cp := make(map[string]any, len(val))
-		for k, elem := range val {
-			cp[k] = DeepCopyAny(elem)
-		}
-		return cp
-	case []any:
-		cp := make([]any, 0, len(val))
-		for _, elem := range val {
-			cp = append(cp, DeepCopyAny(elem))
-		}
-		return cp
-	default:
-		// Scalars (nil, bool, int, float64, string) are immutable value types.
-		return v
-	}
-}
 
 // LedgerToolConfig is the normalized tools.ledger configuration.
 type LedgerToolConfig = memory.LedgerToolConfig
@@ -292,7 +270,7 @@ func stringMapValues(values map[string]string) map[string]any {
 
 func copyToolValues(dst, src map[string]any) {
 	for key, value := range src {
-		dst[key] = DeepCopyAny(value)
+		dst[key] = aw.CloneYAMLValue(value)
 	}
 }
 
@@ -435,16 +413,16 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 		result["lsp"] = t.LSPDeclaration
 	}
 	if t.CacheMemory != nil {
-		result["cache-memory"] = DeepCopyAny(t.CacheMemory.Raw)
+		result["cache-memory"] = aw.CloneYAMLValue(t.CacheMemory.Raw)
 	}
 	if t.DriveMemory != nil {
-		result["drive-memory"] = DeepCopyAny(t.DriveMemory.Raw)
+		result["drive-memory"] = aw.CloneYAMLValue(t.DriveMemory.Raw)
 	}
 	if t.CommentMemory != nil {
-		result["comment-memory"] = DeepCopyAny(t.CommentMemory.Raw)
+		result["comment-memory"] = aw.CloneYAMLValue(t.CommentMemory.Raw)
 	}
 	if t.RepoMemory != nil {
-		result["repo-memory"] = DeepCopyAny(t.RepoMemory.Raw)
+		result["repo-memory"] = aw.CloneYAMLValue(t.RepoMemory.Raw)
 	}
 	if t.Timeout != nil {
 		result["timeout"] = t.Timeout.ToValue()
