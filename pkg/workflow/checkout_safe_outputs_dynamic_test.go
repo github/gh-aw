@@ -166,6 +166,7 @@ Do nothing.
 						} `yaml:"steps"`
 					} `yaml:"jobs"`
 				}
+
 				require.NoError(t, yaml.Unmarshal(lock, &workflow))
 				for _, jobName := range []string{"agent", "safe_outputs"} {
 					job, ok := workflow.Jobs[jobName]
@@ -210,6 +211,135 @@ Do nothing.
 						require.Greater(t, handler, manifest, "handler must see the manifest before repository lookup")
 						require.NotEmpty(t, checkoutCondition)
 					}
+				}
+			})
+		}
+	}
+}
+
+func TestCompileUnsignedCheckoutAppPush(t *testing.T) {
+	const readApp = `      client-id: ${{ vars.READ_APP_ID }}
+      private-key: ${{ secrets.READ_APP_KEY }}
+      owner: org
+      repositories: ["target"]
+`
+	const checkoutApp = `      client-id: ${{ vars.CHECKOUT_APP_ID }}
+      private-key: ${{ secrets.CHECKOUT_APP_KEY }}
+      owner: org
+      repositories: ["target", "unrelated"]
+      permissions:
+        members: read
+`
+	for _, handler := range []string{"create-pull-request", "push-to-pull-request-branch"} {
+		for _, tc := range []struct {
+			name, checkout, options, permissions string
+		}{
+			{"named", "repository: org/target", "    signed-commits: false\n", "write"},
+			{"dynamic singleton", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target]", "    signed-commits: false\n", "write"},
+			{"dynamic multiple", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target, org/unrelated]", "    signed-commits: false\n", "read"},
+			{"dynamic variable", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [\"${{ vars.CHECKOUT_REPOS }}\"]", "    signed-commits: false\n", "read"},
+			{"submodules", "repository: org/target\n    submodules: recursive", "    signed-commits: false\n", "read"},
+			{"signed", "repository: org/target", "    signed-commits: true\n", "read"},
+			{"explicit token", "repository: org/target", "    signed-commits: false\n    github-token: ${{ secrets.PUSH_TOKEN }}\n", "read"},
+			{"fork", "repository: org/target", "    signed-commits: false\n    head-repo: org/fork\n    head-github-token: ${{ secrets.FORK_TOKEN }}\n    allowed-repos: [org/fork]\n", "read"},
+		} {
+			t.Run(handler+"/"+tc.name, func(t *testing.T) {
+				source := fmt.Sprintf(`---
+strict: true
+on:
+  workflow_dispatch:
+    inputs:
+      repositories:
+        type: string
+engine: copilot
+network: defaults
+permissions:
+  contents: read
+  issues: read
+checkout:
+  - ref: main
+  - %s
+    path: target
+    github-app:
+%s    safe-outputs-github-app:
+%s  - repository: org/unrelated
+    path: unrelated
+    safe-outputs-github-app:
+%ssafe-outputs:
+  threat-detection: true
+  github-app:
+    client-id: ${{ vars.WRITE_APP_ID }}
+    private-key: ${{ secrets.WRITE_APP_KEY }}
+    owner: org
+    repositories: [target]
+  %s:
+    target-repo: org/target
+%s---
+Test checkout credentials.
+`, tc.checkout, readApp, checkoutApp, checkoutApp, handler, tc.options)
+				workflowPath := filepath.Join(t.TempDir(), "checkout.md")
+				require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o644))
+				var diagnostics strings.Builder
+				require.NoError(t, NewCompiler(WithDiagnosticSink(&diagnostics)).CompileWorkflow(workflowPath))
+				if tc.name == "dynamic multiple" || tc.name == "dynamic variable" {
+					require.Contains(t, diagnostics.String(), "No contents: write grant was added to the runtime checkout token")
+				}
+				if tc.name == "submodules" {
+					require.Contains(t, diagnostics.String(), "shares its credential with submodules or LFS")
+				}
+				lock, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
+				require.NoError(t, err)
+				type step struct {
+					Name string
+					ID   string
+					With map[string]string
+					Env  map[string]string
+				}
+				var workflow struct {
+					Jobs map[string]struct{ Steps []step }
+				}
+				require.NoError(t, yaml.Unmarshal(lock, &workflow))
+				find := func(job, nameOrID string) step {
+					t.Helper()
+					for _, s := range workflow.Jobs[job].Steps {
+						if s.ID == nameOrID || s.Name == nameOrID {
+							return s
+						}
+					}
+					t.Fatalf("step %q missing from job %q", nameOrID, job)
+					return step{}
+				}
+				for _, job := range []string{"agent", "detection", "safe_outputs"} {
+					require.Equal(t, "read", find(job, "checkout-app-token-1").With["permission-contents"])
+				}
+				grant := find("safe_outputs", "checkout-safe-output-app-token-1").With
+				require.Equal(t, tc.permissions, grant["permission-contents"])
+				require.Equal(t, "read", find("safe_outputs", "checkout-safe-output-app-token-2").With["permission-contents"])
+				process := find("safe_outputs", "process_safe_outputs")
+				require.Contains(t, process.With["github-token"], "steps.safe-outputs-app-token.outputs.token")
+				if tc.name == "explicit token" {
+					require.Equal(t, "${{ secrets.PUSH_TOKEN }}", process.Env["GITHUB_TOKEN"])
+				} else {
+					require.Equal(t, "write", find("safe_outputs", "safe-outputs-app-token").With["permission-contents"])
+				}
+				const scoped = "${{ steps.checkout-safe-output-app-token-1.outputs.token }}"
+				if tc.permissions == "write" {
+					require.Equal(t, "target", grant["repositories"])
+					require.NotContains(t, grant, "permission-issues")
+					require.NotContains(t, grant, "permission-members")
+					require.NotContains(t, process.Env["GITHUB_TOKEN"], "checkout-safe-output-app-token-1")
+				}
+				if strings.Contains(tc.checkout, "multi: true") {
+					runtime := find("safe_outputs", "Checkout runtime repositories (1)")
+					require.Equal(t, scoped, runtime.Env["GH_AW_DYNAMIC_TOKEN"])
+					require.Equal(t, "true", runtime.Env["GH_AW_DYNAMIC_PERSIST"])
+				} else if tc.permissions == "write" {
+					checkoutStep := find("safe_outputs", "Checkout org/target into target")
+					require.Equal(t, scoped, checkoutStep.With["token"])
+					require.Equal(t, "true", checkoutStep.With["persist-credentials"])
+					configure := find("safe_outputs", "Configure Git credentials")
+					require.Equal(t, "org/target", configure.Env["GH_AW_GIT_PERSISTED_CREDENTIAL_REPOS"])
+					require.NotContains(t, configure.Env["GIT_TOKEN"], scoped)
 				}
 			})
 		}

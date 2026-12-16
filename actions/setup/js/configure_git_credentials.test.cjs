@@ -84,6 +84,19 @@ describe("configure_git_credentials.sh repository identity", () => {
     expect(result.stderr).not.toContain("workflow:git_credentials");
   });
 
+  it("keeps a scoped checkout's persisted header without installing the shared token", () => {
+    const header = "http.https://github.com/.extraheader";
+    git("config", header, "AUTHORIZATION: Basic fixture");
+    const scopedEnv = { ...env, GH_AW_GIT_REPOSITORY: "OWNER/Target", GH_AW_GIT_PERSISTED_CREDENTIAL_REPOS: "owner/target owner/other" };
+    const result = runScript(scopedEnv, target);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toContain("identity verified before credential configuration");
+    expect(git("remote", "get-url", "origin")).toBe("https://github.com/owner/target.git");
+    expect(git("config", header)).toBe("AUTHORIZATION: Basic fixture");
+    git("remote", "set-url", "origin", "https://github.com/owner/workflow.git");
+    expect(runScript(scopedEnv, target).status).toBe(1);
+  });
+
   it.each([
     ["explicit debug", { GH_AW_GIT_CREDENTIALS_DEBUG: "true" }],
     ["runner debug", { RUNNER_DEBUG: "1" }],

@@ -102,6 +102,8 @@ type CheckoutManager struct {
 	// dynamicPushToken may reference same-job app-token outputs. Runtime checkouts
 	// retain it directly instead of relying on the static git-credential setup step.
 	dynamicPushToken string
+	// unsignedPushRepositories binds each elevated safe-output checkout token to one repository.
+	unsignedPushRepositories map[int]string
 	// defaultRefOverride forces the workspace-root checkout to a compiler-generated
 	// ref, such as a branch allocated before agent execution.
 	defaultRefOverride string

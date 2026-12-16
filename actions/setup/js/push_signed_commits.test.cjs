@@ -17,7 +17,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createRequire } from "module";
 import fs from "fs";
 import path from "path";
-import { spawnSync } from "child_process";
+import { execFile, spawnSync } from "child_process";
+import { createServer } from "http";
+import { promisify } from "util";
 import os from "os";
 import { fileURLToPath } from "url";
 
@@ -357,6 +359,87 @@ describe("push_signed_commits integration tests", () => {
     global.exec = makeRealExec(workDir);
     await expect(pushSignedCommits({ githubClient: makeMockGithubClient(), owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, signedCommits: false, requireAbsentBranch: true })).resolves.toBe(head);
     expect(execGit(["rev-parse", `refs/heads/${branch}`], { cwd: bareDir }).stdout.trim()).toBe(head);
+  });
+
+  it.each(["create", "update"])("uses the persisted checkout App header to %s a branch with a merge commit", async operation => {
+    const branch = "with-merge";
+    execGit(["checkout", "-b", branch], { cwd: workDir });
+    execGit(["commit", "--allow-empty", "-m", "PR change"], { cwd: workDir });
+    if (operation === "update") execGit(["push", "origin", branch], { cwd: workDir });
+    execGit(["checkout", "main"], { cwd: workDir });
+    execGit(["commit", "--allow-empty", "-m", "Base change"], { cwd: workDir });
+    execGit(["checkout", branch], { cwd: workDir });
+    execGit(["merge", "--no-ff", "main", "-m", "Merge updated base"], { cwd: workDir });
+    const head = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+
+    const auth = app => `Basic ${Buffer.from(`x-access-token:${app}`).toString("base64")}`;
+    const server = createServer(async (req, res) => {
+      const url = new URL(req.url || "/", "http://localhost");
+      const isPush = url.searchParams.get("service") === "git-receive-pack" || url.pathname.endsWith("/git-receive-pack");
+      if (req.headers.authorization !== auth("checkout-write-app") && (isPush || req.headers.authorization !== auth("checkout-read-app"))) {
+        res.writeHead(403).end();
+        return;
+      }
+      const body = [];
+      for await (const chunk of req) body.push(chunk);
+      const backend = spawnSync("git", ["http-backend"], {
+        env: {
+          ...process.env,
+          GIT_PROJECT_ROOT: path.dirname(bareDir),
+          GIT_HTTP_EXPORT_ALL: "1",
+          PATH_INFO: `/${path.basename(bareDir)}${url.pathname.slice("/org/target.git".length)}`,
+          QUERY_STRING: url.search.slice(1),
+          REQUEST_METHOD: req.method,
+          CONTENT_TYPE: req.headers["content-type"] || "",
+          REMOTE_USER: "checkout-app[bot]",
+        },
+        input: Buffer.concat(body),
+      });
+      const split = backend.stdout.indexOf("\r\n\r\n");
+      const headers = backend.stdout.subarray(0, split).toString().split("\r\n");
+      const contentType = headers.find(header => header.startsWith("Content-Type: "));
+      res.writeHead(backend.status === 0 && contentType ? 200 : 500, contentType ? { "Content-Type": contentType.slice(14) } : {});
+      res.end(backend.stdout.subarray(split + 4));
+    });
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("Expected an HTTP test port");
+      const url = `http://127.0.0.1:${address.port}`;
+      execGit(["remote", "set-url", "origin", `${url}/org/target.git`], { cwd: workDir });
+      const header = `http.${url}/.extraheader`;
+      const git = promisify(execFile);
+      global.exec = {
+        async getExecOutput(command, args, opts) {
+          try {
+            return { ...(await git(command, args, { cwd: workDir, env: opts.env })), exitCode: 0 };
+          } catch (error) {
+            if (!opts.ignoreReturnCode) throw error;
+            return { ...error, exitCode: error.code };
+          }
+        },
+      };
+      const githubClient = makeMockGithubClient();
+      const push = () =>
+        pushSignedCommits({
+          githubClient,
+          owner: "org",
+          repo: "target",
+          branch,
+          baseRef: "origin/main",
+          cwd: workDir,
+          signedCommits: false,
+          ...(operation === "create" ? { requireAbsentBranch: true } : { requireExistingBranch: true }),
+        });
+      execGit(["config", header, `AUTHORIZATION: ${auth("checkout-read-app")}`], { cwd: workDir });
+      await expect(push()).rejects.toThrow("403");
+      execGit(["config", header, `AUTHORIZATION: ${auth("checkout-write-app")}`], { cwd: workDir });
+      await expect(push()).resolves.toBe(head);
+      expect(githubClient.graphql).not.toHaveBeenCalled();
+      expect(execGit(["rev-list", "--parents", "-1", branch], { cwd: bareDir }).stdout.trim().split(" ")).toHaveLength(3);
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
   });
 
   describe("ordinary signed branch creation", () => {

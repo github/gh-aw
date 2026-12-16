@@ -91,10 +91,19 @@ func (cm *CheckoutManager) GenerateSafeOutputCheckoutAppTokenSteps(c *Compiler, 
 		if entry.key.multi {
 			repository = ""
 		}
+		app, tokenPermissions := entry.safeOutputApp, permissions
+		if repo := cm.unsignedPushRepositories[checkoutIndex]; repo != "" {
+			owner, name, _ := strings.Cut(repo, "/")
+			app = app.Clone()
+			app.Owner = owner
+			app.Repositories = []string{name}
+			app.Permissions = nil
+			tokenPermissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionWrite})
+		}
 		steps = append(steps, collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
-			entry.safeOutputApp,
-			permissions,
+			app,
+			tokenPermissions,
 			"",
 			repository,
 			fmt.Sprintf("Generate safe_outputs GitHub App token for checkout (%d)", checkoutIndex),
@@ -141,6 +150,11 @@ func (cm *CheckoutManager) GenerateAdditionalCheckoutSteps(getActionPin func(str
 				pushToken = cm.pushToken
 			}
 			lines = append(lines, generateDynamicCheckoutSteps(entry, checkoutIndex, cm.keepCredentialsForPush, pushToken, getActionPin)...)
+			continue
+		}
+		if cm.unsignedPushRepositories[checkoutIndex] != "" {
+			token := dynamicCheckoutToken(entry, checkoutIndex, true, cm.pushToken)
+			lines = append(lines, renderCheckoutStepLines(entry, checkoutIndex, true, token, getActionPin)...)
 			continue
 		}
 		lines = append(lines, generateCheckoutStepLines(entry, checkoutIndex, cm.keepCredentialsForPush, cm.pushToken, getActionPin)...)
@@ -325,24 +339,37 @@ func pruneNestedSparseCheckoutPaths(paths []string) []string {
 
 func (cm *CheckoutManager) generateConfigureGitCredentialsStepsForRoot(gitRemoteToken string, condition ConditionNode, rootRepo string) []string {
 	conditionStr := RenderCondition(condition)
+	var persistedRepos []string
+	for index, entry := range cm.ordered {
+		if repo := cm.unsignedPushRepositories[index]; repo != "" && !entry.key.multi {
+			persistedRepos = append(persistedRepos, repo)
+		}
+	}
+	persistedRepoEnv := formatYAMLEnv("          ", "GH_AW_GIT_PERSISTED_CREDENTIAL_REPOS", strings.Join(persistedRepos, " "))
 	subRepos := cm.credentialSubrepositories()
 	rootCandidates := cm.runtimeRootCandidates()
 	if len(subRepos) == 0 && len(rootCandidates) == 0 {
-		return []string{
+		steps := []string{
 			"      - name: Configure Git credentials\n",
 			fmt.Sprintf("        if: %s\n", conditionStr),
 			"        env:\n",
 			fmt.Sprintf("          GH_AW_GIT_REPOSITORY: %s\n", rootRepo),
 			"          GITHUB_SERVER_URL: ${{ github.server_url }}\n",
 			fmt.Sprintf("          GIT_TOKEN: %s\n", gitRemoteToken),
-			"        run: bash \"${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh\"\n",
 		}
+		if len(persistedRepos) > 0 {
+			steps = append(steps, persistedRepoEnv)
+		}
+		return append(steps, "        run: bash \"${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh\"\n")
 	}
 	steps := []string{
 		"      - name: Configure Git credentials\n",
 		fmt.Sprintf("        if: %s\n", conditionStr),
 	}
 	steps = append(steps, credentialEnvironmentLines(rootRepo, gitRemoteToken, subRepos)...)
+	if len(persistedRepos) > 0 {
+		steps = append(steps, persistedRepoEnv)
+	}
 	steps = append(steps, runtimeRootEnvironmentLines(rootCandidates)...)
 	steps = append(steps, runtimeRootCredentialCommandLines(subRepos, rootCandidates)...)
 	return steps
@@ -417,6 +444,14 @@ func (cm *CheckoutManager) GenerateDefaultCheckoutStep(
 // (persist-credentials: true) and the post-checkout cleanup step is suppressed so a later
 // git fetch/push can authenticate.
 func generateCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentialsForPush bool, pushToken string, getActionPin func(string) string) []string {
+	token := resolveCheckoutTokenExpression(entry, index, false)
+	if token == "" && keepCredentialsForPush {
+		token = pushToken
+	}
+	return renderCheckoutStepLines(entry, index, keepCredentialsForPush, token, getActionPin)
+}
+
+func renderCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentialsForPush bool, token string, getActionPin func(string) string) []string {
 	checkoutManagerLog.Printf("Generating checkout step lines: index=%d, repo=%q, path=%q, ref=%q, appAuth=%v",
 		index, entry.key.repository, entry.key.path, entry.ref, entry.githubApp != nil)
 	name := "Checkout " + checkoutStepName(entry.key)
@@ -439,16 +474,8 @@ func generateCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentia
 	if entry.key.path != "" {
 		fmt.Fprintf(&sb, "          path: %s\n", entry.key.path)
 	}
-	// Determine resolved token: github-app-minted token takes precedence
-	resolvedToken := resolveCheckoutTokenExpression(entry, index, false)
-	// safe_outputs job: when this checkout declares no token/app of its own, persist the
-	// resolved push token so the retained .git/config credential matches the token the
-	// safe-output handlers use to fetch/push.
-	if resolvedToken == "" && keepCredentialsForPush && pushToken != "" {
-		resolvedToken = pushToken
-	}
-	if resolvedToken != "" {
-		fmt.Fprintf(&sb, "          token: %s\n", resolvedToken)
+	if token != "" {
+		fmt.Fprintf(&sb, "          token: %s\n", token)
 	}
 	writeCheckoutDepthAndSparse(&sb, entry)
 	if len(entry.sparsePatterns) > 0 {
