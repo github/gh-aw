@@ -15,7 +15,7 @@ import { sanitizeContent } from "./sanitize_content.cjs";
 
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
-const { digest } = require("./work_queue_codec.cjs");
+const { digest } = require("./strict_json.cjs");
 /** The scheduled pool dispatcher's request for the code-scanning pool. */
 const maintenanceDispatch = { pool: POOL, max_claims: BATCH, max_dispatches: BATCH };
 const repository = "owner/repo";

@@ -9,7 +9,7 @@ const path = require("node:path");
 
 const root = process.argv[2];
 const load = name => require(path.join(root, name));
-const { canonical, identity, parseStrictJSON } = load("work_queue_codec.cjs");
+const { canonical, identity, parseStrictJSON } = load("strict_json.cjs");
 const { decimal } = load("work_queue_policy.cjs");
 const { checkpointCommit, replayTransactions, serializeProjection, serializeTransactionLog, validateOperation } = load("work_queue_replay.cjs");
 const { planDispatch } = load("work_queue_scheduler.cjs");

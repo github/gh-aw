@@ -82,7 +82,7 @@ async function claimScenario(fn, options) {
   } catch (error) {
     result = claimFailure(error);
   }
-  core.setOutput("result", load("work_queue_codec.cjs").canonical(result));
+  core.setOutput("result", load("strict_json.cjs").canonical(result));
   load("work_queue_effect_client.cjs").appendClaimEffects(effects);
 }
 
@@ -97,12 +97,12 @@ const ENTRIES = {
     const { WorkQueue } = load("work_queue.cjs");
     const queue = new WorkQueue({ githubClient: global.github, repository: process.env.GITHUB_REPOSITORY });
     const { state } = await queue.read();
-    core.setOutput("projection", load("work_queue_codec.cjs").canonical(load("work_queue_replay.cjs").serializeProjection(state)));
+    core.setOutput("projection", load("strict_json.cjs").canonical(load("work_queue_replay.cjs").serializeProjection(state)));
   },
   operator_convert: async () => {
     const { loadQueue } = load("work_queue_binding.cjs");
     const { state } = await loadQueue({ githubClient: global.github, context: global.context, role: "administrator", core });
-    core.setOutput("projection", load("work_queue_codec.cjs").canonical(load("work_queue_replay.cjs").serializeProjection(state)));
+    core.setOutput("projection", load("strict_json.cjs").canonical(load("work_queue_replay.cjs").serializeProjection(state)));
   },
   dispatch: options => load("workqueue.cjs").main(options),
   schedule: options => load("work_queue_schedule.cjs").main(options),

@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const fixtures = require("./work_queue_conformance_fixtures.json");
-const { canonical, identity, parseStrictJSON } = require("./work_queue_codec.cjs");
+const { canonical, identity, parseStrictJSON } = require("./strict_json.cjs");
 const { decimal } = require("./work_queue_policy.cjs");
 const { appendCommit, buildCommit, checkpointCommit, newRequest, parseTransactionLog, replayTransactions, serializeProjection, serializeTransactionLog, validateOperation } = require("./work_queue_replay.cjs");
 const { assignmentForDispatch, claimIdentity, planDispatch } = require("./work_queue_scheduler.cjs");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { registerTests } from "./work_queue_codec_checks.cjs";
-const { parseStrictJSON } = require("./work_queue_codec.cjs");
+const { parseStrictJSON } = require("./strict_json.cjs");
 registerTests({ describe, it });
 
 describe("strict JSON numeric options", () => {

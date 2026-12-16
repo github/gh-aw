@@ -1,9 +1,9 @@
 // @ts-check
 "use strict";
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("scheduler");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("scheduler");
 
 const { createHash } = require("node:crypto");
-const { closed, fields, identity, integer, queueError } = require("./work_queue_codec.cjs");
+const { closed, fields, identity, integer, queueError } = require("./strict_json.cjs");
 const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
 const { dependencyStatus, hasFailedDependency, resultReferences } = require("./work_queue_graph.cjs");
 const { openClaim } = require("./work_queue_replay.cjs");

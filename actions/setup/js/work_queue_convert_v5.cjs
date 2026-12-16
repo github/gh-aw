@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { canonical, queueError } = require("./work_queue_codec.cjs");
+const { canonical, queueError } = require("./strict_json.cjs");
 const { CONVERSION_DEADLINE_MINUTES, RETAINED_REQUESTS } = require("./work_queue_limits.cjs");
 const { validateActor } = require("./work_queue_policy.cjs");
 const { PROTOCOL_VERSION, commitId, newRequest, replayTransactionLog, serializeProjection } = require("./work_queue_replay.cjs");

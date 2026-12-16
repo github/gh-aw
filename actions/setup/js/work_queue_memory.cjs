@@ -1,10 +1,10 @@
 // @ts-check
 "use strict";
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("memory");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("memory");
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { closed, integer, parseStrictJSON, validString } = require("./work_queue_codec.cjs");
+const { closed, integer, parseStrictJSON, validString } = require("./strict_json.cjs");
 const { fields: wireFields } = require("./wire_shapes.cjs");
 const { normalizeAssignment, normalizeClaimScope } = require("./work_queue_claim_scope.cjs");
 const { ASSIGNMENT_BYTES } = require("./work_queue_limits.cjs");

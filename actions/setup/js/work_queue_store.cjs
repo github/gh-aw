@@ -2,8 +2,8 @@
 "use strict";
 
 const { TextDecoder } = require("node:util");
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("store");
-const { canonical, identity, integer, queueError } = require("./work_queue_codec.cjs");
+const log = require("./work_queue_control_errors.cjs").createWorkQueueLogger("store");
+const { canonical, identity, integer, queueError } = require("./strict_json.cjs");
 const { LEDGER_BYTES } = require("./work_queue_limits.cjs");
 const { validateActor } = require("./work_queue_policy.cjs");
 const { writeWorkQueueUpdateSummary } = require("./work_queue_summary_renderer.cjs");

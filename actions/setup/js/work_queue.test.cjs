@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { WorkQueue } = require("./work_queue.cjs");
-const { canonical } = require("./work_queue_codec.cjs");
+const { canonical } = require("./strict_json.cjs");
 const { administrator, bind, dispatcher, dispatchNext, fakeQueueGitHub, finish, launch, ledgerText, repository, submit, work } = require("./work_queue_test_helpers.cjs");
 
 describe("WorkQueue", () => {

@@ -3,7 +3,7 @@
 
 const { AsyncLocalStorage } = require("node:async_hooks");
 const { createHash } = require("node:crypto");
-const { queueControlErrorCode } = require("./work_queue_logging.cjs");
+const { queueControlErrorCode } = require("./work_queue_control_errors.cjs");
 
 /** @typedef {Record<string, string | number | boolean>} Attributes */
 /** @type {AsyncLocalStorage<{attributes: Attributes, snapshot?: {state: object}}>} */

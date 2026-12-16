@@ -1,5 +1,5 @@
 // @ts-check
-// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from work_queue_codec.cjs and carry stable work-queue protocol codes (for example policy_missing), not the E/ERR_ catalog codes.
+// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from strict_json.cjs and carry stable work-queue protocol codes (for example policy_missing), not the E/ERR_ catalog codes.
 "use strict";
 
 // Finalizer side of routed `request_continuation` for queue workers: match the
@@ -7,7 +7,7 @@
 // successor Work beside its parent's Completion, and authorize its admission.
 const fs = require("fs");
 
-const { parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { parseStrictJSON, queueError } = require("./strict_json.cjs");
 const { continuationChild, validateResource } = require("./work_queue_graph.cjs");
 const { policyAllowsWorker } = require("./work_queue_policy.cjs");
 const { ADMIT, authorizationProtocol, authorizeAdmission, recordAuthorizationOutcome } = require("./continuation_admission_authorizer.cjs");
@@ -171,8 +171,19 @@ function admissionInputs({ child, claim, dispatchId, repository, evidence, entry
   };
 }
 
+/**
+ * Child size rule shared with the ledger: payload plus continuation within PAYLOAD_BYTES.
+ * @param {unknown} payload @param {{route: string, message: string, remaining: number}} continuation
+ */
+function assertContinuationBudget(payload, continuation) {
+  const { canonicalBytes } = require("./strict_json.cjs");
+  const { PAYLOAD_BYTES } = require("./work_queue_limits.cjs");
+  if (canonicalBytes(payload) + canonicalBytes(continuation) > PAYLOAD_BYTES) throw Object.assign(new Error("continuation_payload_too_large"), { code: "continuation_payload_too_large" });
+}
+
 module.exports = {
   ADMIT,
+  assertContinuationBudget,
   admissionInputs,
   admissionRequirement,
   authorizationProtocol,

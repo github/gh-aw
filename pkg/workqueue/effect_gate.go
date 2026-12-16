@@ -513,6 +513,9 @@ type EffectGate struct {
 	Kind    string        `json:"kind"`
 	Record  *EffectRecord `json:"record,omitempty"`
 	Targets []object      `json:"targets,omitempty"`
+	// CommitOnBranch marks a single createCommitOnBranch mutation, whose
+	// response commit is recorded with the effect.
+	CommitOnBranch bool `json:"commit_on_branch,omitempty"`
 }
 
 // compiledRESTResources are the compiled adapter targets of a REST call, if any.

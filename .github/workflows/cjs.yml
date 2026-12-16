@@ -8,6 +8,7 @@ on:
       - 'actions/setup/md/**'
       - 'scripts/**/*.js'
       - 'scripts/check-cgo-cjs-workflow-purity.sh'
+      - 'pkg/workqueue/**'
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
@@ -21,6 +22,7 @@ on:
       - 'actions/setup/md/**'
       - 'scripts/**/*.js'
       - 'scripts/check-cgo-cjs-workflow-purity.sh'
+      - 'pkg/workqueue/**'
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
@@ -223,9 +225,44 @@ jobs:
           OTEL_CONFORMANCE_REPORT_DIR: ${{ runner.temp }}/gh-aw-genai-conformance
         run: make validate-otel-conformance
 
+  build-cli:
+    # The JavaScript work queue client runs the gh-aw binary (work-queue rpc).
+    needs: [checkout-cache]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Restore checkout
+        id: restore-checkout
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .
+          key: checkout-cjs-${{ github.run_id }}-${{ github.sha }}
+      - name: Checkout on cache miss
+        if: steps.restore-checkout.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build gh-aw CLI
+        run: CGO_ENABLED=0 go build -o gh-aw ./cmd/gh-aw
+      - name: Upload gh-aw CLI
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gh-aw-cli
+          path: gh-aw
+          retention-days: 1
+
   js-tests:
     name: JS Tests (shard ${{ matrix.shard }}/8)
-    needs: [checkout-cache]
+    needs: [checkout-cache, build-cli]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -250,6 +287,15 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 2
           persist-credentials: false
+      - name: Download gh-aw CLI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gh-aw-cli
+          path: ${{ runner.temp }}/gh-aw-cli
+      - name: Expose gh-aw CLI to the work queue client
+        run: |
+          chmod +x "${{ runner.temp }}/gh-aw-cli/gh-aw"
+          echo "GH_AW_WORK_QUEUE_CLI=${{ runner.temp }}/gh-aw-cli/gh-aw" >> "$GITHUB_ENV"
       - name: Set up Node.js
         id: setup-node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
@@ -275,7 +321,7 @@ jobs:
         run: cd actions/setup/js && npm run test:js -- --no-file-parallelism --shard=${{ matrix.shard }}/8
 
   impacted-js-tests:
-    needs: [checkout-cache]
+    needs: [checkout-cache, build-cli]
     runs-on: ubuntu-latest
     # Tests are bounded to JS_IMPACTED_TEST_MAX_SECONDS (120s); the rest covers install and typecheck.
     timeout-minutes: 8
@@ -298,6 +344,15 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 2
           persist-credentials: false
+      - name: Download gh-aw CLI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gh-aw-cli
+          path: ${{ runner.temp }}/gh-aw-cli
+      - name: Expose gh-aw CLI to the work queue client
+        run: |
+          chmod +x "${{ runner.temp }}/gh-aw-cli/gh-aw"
+          echo "GH_AW_WORK_QUEUE_CLI=${{ runner.temp }}/gh-aw-cli/gh-aw" >> "$GITHUB_ENV"
       - name: Set up Node.js
         id: setup-node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
@@ -325,7 +380,7 @@ jobs:
 
   docker-root-owned-cleanup:
     name: Docker root-owned staging cleanup
-    needs: [checkout-cache]
+    needs: [checkout-cache, build-cli]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -351,6 +406,15 @@ jobs:
           persist-credentials: false
       - name: Ensure runner is unprivileged
         run: test "$(id -u)" -ne 0
+      - name: Download gh-aw CLI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gh-aw-cli
+          path: ${{ runner.temp }}/gh-aw-cli
+      - name: Expose gh-aw CLI to the work queue client
+        run: |
+          chmod +x "${{ runner.temp }}/gh-aw-cli/gh-aw"
+          echo "GH_AW_WORK_QUEUE_CLI=${{ runner.temp }}/gh-aw-cli/gh-aw" >> "$GITHUB_ENV"
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
         with:

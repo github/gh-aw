@@ -3,7 +3,7 @@
 const { SAFE_OUTPUT_E001 } = require("./error_codes.cjs");
 // @safe-outputs-exempt SEC-005 — work_queue_claim_adapters.cjs validates the fixed adapter repository; assertClaimAuthorized and the guarded effect client authorize resolved targets before writes.
 
-const { canonicalBytes, closed } = require("./work_queue_codec.cjs");
+const { canonicalBytes, closed } = require("./strict_json.cjs");
 const { fields: wireFields } = require("./wire_shapes.cjs");
 const { assertClaimAuthorized, claimIdentity, assertClaimIdentity, currentClaimHandle } = require("./work_queue_claim_scope.cjs");
 const { wrapClaimEffectClient } = require("./work_queue_effect_client.cjs");

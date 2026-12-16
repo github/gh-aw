@@ -1,10 +1,10 @@
 // @ts-check
 "use strict";
 
-const { canonical, canonicalBytes, closed, digest, fields, identity, integer, queueError, utf8Compare, validString } = require("./work_queue_codec.cjs");
+const { canonical, canonicalBytes, closed, digest, fields, identity, integer, queueError, utf8Compare, validString } = require("./strict_json.cjs");
 const { ASSIGNMENT_BYTES, DEADLINE_MINUTES_MAX, EFFECTS_BYTES, GRAPH_NODES, MAX_PENDING_WORK, PAYLOAD_BYTES, PREDECESSORS, boundedBytes } = require("./work_queue_limits.cjs");
 const { decimal } = require("./work_queue_policy.cjs");
-const { expectedGitHubHost } = require("./work_queue_host.cjs");
+const { expectedGitHubHost } = require("./github_host.cjs");
 
 const [WORK_REQUIRED, WORK_OPTIONAL] = fields("Work");
 const RESOURCE_FIELDS = fields("Resource");

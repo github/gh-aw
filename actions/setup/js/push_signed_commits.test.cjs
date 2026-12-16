@@ -26,9 +26,10 @@ const require = createRequire(import.meta.url);
 // Import module once – globals are resolved at call time, not import time.
 const { pushSignedCommits, unquoteCPath } = require("./push_signed_commits.cjs");
 const { resolveExperimentStateRebaseConflict } = require("./push_experiment_state.cjs");
+// The JavaScript git-effect binding is a queue module kept for the differential oracle;
+// push_signed_commits.cjs itself authorizes through the Go client.
 const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
 const { withClaimExecution, currentClaimResourceEffects } = require("./work_queue_claim_scope.cjs");
-const { wrapClaimEffectClient } = require("./work_queue_effect_client.cjs");
 const REPOSITORY = "owner/repo";
 
 function signedClaimFixture() {
@@ -348,82 +349,6 @@ describe("push_signed_commits integration tests", () => {
 
   describe("Claim-scoped signed replay", () => {
     const repository = { repository: REPOSITORY, host: "github.com", repository_id: "7" };
-
-    it.each([true, false])("creates a new branch only for an authorized Claim (authorized: %s)", async authorized => {
-      const branch = "claim-new-branch";
-      execGit(["checkout", "-b", branch], { cwd: workDir });
-      fs.mkdirSync(path.join(workDir, "eslint-factory"));
-      fs.writeFileSync(path.join(workDir, "eslint-factory/rule.ts"), "export {};\n");
-      execGit(["add", "."], { cwd: workDir });
-      execGit(["commit", "-m", "Add permitted rule"], { cwd: workDir });
-      global.exec = makeRealExec(workDir);
-      const source = makeMockGithubClient();
-      source.rest.repos = { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) };
-      const scope = signedClaimFixture();
-      if (!authorized) scope.authorize.mockImplementation(async request => ({ claim_handle: request.claim_handle, authorized: false, state: "unbound" }));
-      const replay = () =>
-        withClaimExecution(scope, () =>
-          pushSignedCommits({
-            githubClient: wrapClaimEffectClient(source, { claim_handle: scope.claim_handle }),
-            owner: "owner",
-            repo: "repo",
-            branch,
-            baseRef: "origin/main",
-            cwd: workDir,
-            allowGitPushFallback: false,
-            initialCommit: "rest",
-          })
-        );
-      if (authorized) {
-        await expect(replay()).resolves.toBe("signed-oid-abc123");
-        expect(source.rest.git.createRef).toHaveBeenCalledOnce();
-        expect(source.rest.git.createCommit).toHaveBeenCalledOnce();
-        expect(source.graphql).not.toHaveBeenCalled();
-      } else {
-        await expect(replay()).rejects.toThrow(/not open/);
-        expect(source.rest.git.createRef).not.toHaveBeenCalled();
-        expect(source.graphql).not.toHaveBeenCalled();
-      }
-    });
-
-    it.each([1, 2])("signs a 129-file commit in a %i-commit replay without unsigned fallback", async commitCount => {
-      const branch = "claim-large-replay";
-      execGit(["checkout", "-b", branch], { cwd: workDir });
-      execGit(["push", "-u", "origin", branch], { cwd: workDir });
-      for (let commit = 0; commit < commitCount; commit++) {
-        const count = commit === commitCount - 1 ? 129 : 1;
-        for (let index = 0; index < count; index++) fs.writeFileSync(path.join(workDir, `file-${index}.ts`), `export const revision = ${commit};\n`);
-        execGit(["add", "."], { cwd: workDir });
-        execGit(["commit", "-m", `Replay commit ${commit + 1}`], { cwd: workDir });
-      }
-      global.exec = makeRealExec(workDir);
-      const source = makeMockGithubClient();
-      source.graphql.mockImplementation(async () => ({ createCommitOnBranch: { commit: { oid: `signed-oid-${source.graphql.mock.calls.length}` } } }));
-      source.rest.repos = { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) };
-      const scope = signedClaimFixture([repository]);
-      const initialRemote = execGit(["rev-parse", `refs/heads/${branch}`], { cwd: bareDir }).stdout.trim();
-      await expect(
-        withClaimExecution(scope, () =>
-          pushSignedCommits({
-            githubClient: wrapClaimEffectClient(source, { claim_handle: scope.claim_handle }),
-            owner: "owner",
-            repo: "repo",
-            branch,
-            baseRef: "origin/main",
-            cwd: workDir,
-            validationConfig: { max_patch_files: 200 },
-          })
-        )
-      ).resolves.toBe(`signed-oid-${commitCount}`);
-      expect(source.graphql).toHaveBeenCalledTimes(commitCount);
-      expect(source.graphql.mock.calls[commitCount - 1][1].input.fileChanges.additions).toHaveLength(129);
-      if (commitCount === 2) expect(source.graphql.mock.calls[1][1].input.expectedHeadOid).toBe("signed-oid-1");
-      expect(source.rest.repos.get).toHaveBeenCalledTimes(2 * commitCount);
-      const authorizedPaths = scope.authorize.mock.calls.filter(([request]) => request.resource?.path).map(([request]) => request.resource.path);
-      for (let index = 0; index < 129; index++) expect(authorizedPaths).toContain(`file-${index}.ts`);
-      expect(execGit(["rev-parse", `refs/heads/${branch}`], { cwd: bareDir }).stdout.trim()).toBe(initialRemote);
-      expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("falling back to git push"));
-    });
 
     it.each([0, 1])("preflights an oversized native payload after %i valid commits without writes or fallback", async validCommits => {
       const branch = "claim-oversized-replay";
@@ -1201,55 +1126,6 @@ describe("push_signed_commits integration tests", () => {
       } else {
         expect(githubClient.graphql).not.toHaveBeenCalled();
       }
-    });
-
-    it("discards orphaned REST objects after losing a Claim-scoped branch-creation race", async () => {
-      execGit(["checkout", "-b", "claim-race-branch"], { cwd: workDir });
-      fs.writeFileSync(path.join(workDir, "race.txt"), "Race content\n");
-      execGit(["add", "race.txt"], { cwd: workDir });
-      execGit(["commit", "-m", "Race commit"], { cwd: workDir });
-      const expectedParentOid = execGit(["rev-parse", "HEAD^"], { cwd: workDir }).stdout.trim();
-      const concurrentOid = "a".repeat(40);
-      const finalOid = "signed-oid-final";
-      const realExec = makeRealExec(workDir);
-      let createRefAttempted = false;
-      global.exec = {
-        ...realExec,
-        getExecOutput: vi.fn(async (program, args, opts = {}) => {
-          if (program === "git" && args[0] === "ls-remote" && args.includes("refs/heads/claim-race-branch")) {
-            const stdout = createRefAttempted ? `${concurrentOid}\trefs/heads/claim-race-branch\n` : "";
-            return { exitCode: 0, stdout, stderr: "" };
-          }
-          return realExec.getExecOutput(program, args, opts);
-        }),
-      };
-      const concurrentError = Object.assign(new Error("Reference refs/heads/claim-race-branch already exists"), { status: 422 });
-      const githubClient = makeMockGithubClient();
-      githubClient.graphql.mockImplementation(async () => ({ createCommitOnBranch: { commit: { oid: finalOid } } }));
-      githubClient.rest.git.createRef.mockImplementation(async () => {
-        createRefAttempted = true;
-        throw concurrentError;
-      });
-      githubClient.rest.repos = { get: vi.fn(async () => ({ data: { id: 7, full_name: REPOSITORY } })) };
-      const claim = signedClaimFixture([{ repository: REPOSITORY, host: "github.com", repository_id: "7" }]);
-      const effects = [];
-      await expect(
-        withClaimExecution({ ...claim, effects }, () =>
-          pushSignedCommits({
-            githubClient: wrapClaimEffectClient(githubClient, { claim_handle: claim.claim_handle, authorize: claim.authorize }),
-            owner: "owner",
-            repo: "repo",
-            branch: "claim-race-branch",
-            initialCommit: "rest",
-            baseRef: "origin/main",
-            cwd: workDir,
-            allowGitPushFallback: false,
-          })
-        )
-      ).resolves.toBe(finalOid);
-      expect(effects.filter(effect => ["git_blob", "git_tree", "git_commit"].includes(effect.kind))).toEqual([]);
-      expect(effects.find(effect => effect.kind === "graphql")).toMatchObject({ commit: finalOid, outcome: "succeeded" });
-      expect(githubClient.graphql).toHaveBeenCalledOnce();
     });
 
     it.each([false, undefined])("never publishes an initial commit without a verified signature (%s)", async verified => {

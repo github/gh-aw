@@ -1,5 +1,5 @@
 // @ts-check
-// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from work_queue_codec.cjs and carry stable work-queue protocol codes, not the E/ERR_ catalog codes.
+// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from strict_json.cjs and carry stable work-queue protocol codes, not the E/ERR_ catalog codes.
 "use strict";
 
 require("./shim.cjs");
@@ -7,7 +7,7 @@ require("./shim.cjs");
 const fs = require("node:fs");
 const { TextDecoder } = require("node:util");
 const { WorkQueue } = require("./work_queue.cjs");
-const { MAX_SNAPSHOT_PARSE_BYTES, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { MAX_SNAPSHOT_PARSE_BYTES, parseStrictJSON, queueError } = require("./strict_json.cjs");
 const { LEDGER_BYTES } = require("./work_queue_limits.cjs");
 
 const CLI_IDENTITY = { name: "GitHub Work Queue", email: "work-queue@github.com" };

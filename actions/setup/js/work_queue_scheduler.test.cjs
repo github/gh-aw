@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
-const { canonical } = require("./work_queue_codec.cjs");
+const { canonical } = require("./strict_json.cjs");
 const { replayTransactions, serializeProjection } = require("./work_queue_replay.cjs");
 const { assignmentForDispatch, claimIdentity, planDispatch, validateDispatchParameters } = require("./work_queue_scheduler.cjs");
 
