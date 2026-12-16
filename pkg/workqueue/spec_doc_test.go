@@ -103,13 +103,14 @@ func TestSpecDoc(t *testing.T) {
 		require.Equal(t, 6, Version)
 		assert.Contains(t, spec, `{"version":6,`)
 
-		for kind, fields := range opFields {
+		for kind, strategy := range operationKinds {
+			fields := strategy.shape
 			cells := specTableRow(t, spec, kind)
 			assert.Equal(t, specSorted(fields.required), specSorted(specBackticks(cells[1])), "%s required fields", kind)
 			assert.Equal(t, specSorted(fields.optional), specSorted(specBackticks(cells[2])), "%s optional fields", kind)
 		}
 		for _, removed := range []string{"Policy", "PoolInstall", "Deployment", "Control", "Result", "DeliveryFailure"} {
-			assert.NotContains(t, opFields, removed)
+			assert.NotContains(t, operationKinds, removed)
 		}
 
 		for kind, request := range requestKinds {
@@ -128,7 +129,8 @@ func TestSpecDoc(t *testing.T) {
 		roleEnd := strings.Index(spec, "## 7. Projection")
 		require.Greater(t, roleEnd, reasonEnd)
 		roleSection := spec[reasonEnd:roleEnd]
-		for kind, kindRoles := range operationRoles {
+		for kind, strategy := range operationKinds {
+			kindRoles := strategy.roles
 			var row string
 			for line := range strings.SplitSeq(roleSection, "\n") {
 				if strings.HasPrefix(line, "| ") && slices.Contains(specBackticks(strings.Split(line, "|")[1]), kind) {

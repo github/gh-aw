@@ -195,7 +195,7 @@ func init() {
 		var output bytes.Buffer
 		encoder := json.NewEncoder(&output)
 		encoder.SetEscapeHTML(false)
-		if err := encoder.Encode(ProjectIssues(ctx, runtime, client, policy, nil)); err != nil {
+		if err := encoder.Encode(projectQueueIssues(ctx, runtime, client, policy, nil)); err != nil {
 			return err
 		}
 		return runtime.SetOutput("projection", strings.TrimSuffix(output.String(), "\n"))

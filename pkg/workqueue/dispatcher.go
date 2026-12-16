@@ -186,7 +186,7 @@ func dispatchTasks(ctx context.Context, runtime *runtime, payload object, policy
 			telemetryAttribute{Key: "gh-aw.work_queue.dispatch.launched", Value: int64(started)},
 			telemetryAttribute{Key: "gh-aw.work_queue.dispatch.launch_failed", Value: int64(len(receipt.Launches) - started)})
 	}
-	if traceID := runtime.Getenv("GITHUB_AW_OTEL_TRACE_ID"); spanExporter != nil && dispatcherTraceID.MatchString(traceID) && traceID != strings.Repeat("0", 32) {
+	if traceID := runtime.Getenv("GITHUB_AW_OTEL_TRACE_ID"); dispatcherTraceID.MatchString(traceID) && traceID != strings.Repeat("0", 32) {
 		spanExporter(runtime.Getenv, "work_queue.dispatch", attributes, start, runtime.Now(), err != nil)
 	}
 	return receipt, err
@@ -260,9 +260,9 @@ func runDispatcherTick(ctx context.Context, runtime *runtime) error {
 	}
 	dispatches := receipt.dispatchCount()
 	// Cards and boards follow the claims this tick made; the projection never fails the job.
-	if policy.Issues != nil && projectIssues != nil {
+	if policy.Issues != nil {
 		if client, err := runtime.GitHub(tokenProjector); err == nil {
-			projectIssues(ctx, runtime, client, policy, nil)
+			projectQueueIssues(ctx, runtime, client, policy, nil)
 		} else {
 			runtime.Warning("Work queue Issue projection failed; maintenance retries it.")
 		}

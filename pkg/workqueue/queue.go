@@ -76,14 +76,11 @@ func (q queue) Load(ctx context.Context) (Snapshot, error) {
 // on every compare-and-swap retry and returning none commits nothing.
 func (q queue) Publish(ctx context.Context, kind string, parameters any, operationsFor OperationsFor) (Publication, error) {
 	publication, err := q.branch().Publish(ctx, q.Actor, kind, parameters, operationsFor)
-	if err == nil && publishSummary != nil && q.runtime != nil && publication.Committed && !publication.Recovered && publication.Commit != nil {
-		publishSummary(q.runtime, publication.State, *publication.Commit, publication.Head, q.Branch.Name)
+	if err == nil && q.runtime != nil && publication.Committed && !publication.Recovered && publication.Commit != nil {
+		writeWorkQueueUpdateSummary(q.runtime, publication.State, *publication.Commit, publication.Head, q.Branch.Name)
 	}
 	return publication, err
 }
-
-// publishSummary writes the step summary of a committed publication; nil is a no-op.
-var publishSummary func(rt *runtime, state Projection, commit QueueCommit, head, branch string)
 
 // Checkpoint checkpoints the ledger as the queue's actor (see Branch.CheckpointWith).
 func (q queue) Checkpoint(ctx context.Context, minimumLines int, before BeforeCheckpoint) (CheckpointResult, error) {

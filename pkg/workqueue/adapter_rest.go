@@ -91,7 +91,8 @@ func adapterStagedResult(handle string) object {
 }
 
 // executeRESTAdapter performs a github_rest adapter effect.
-func (x *claimExecution) executeRESTAdapter(ctx context.Context, adapterValue any, message object, staged bool) (object, error) {
+func (x *claimExecution) executeRESTAdapter(ctx context.Context, effect claimEffectRequest, staged bool) (object, error) {
+	adapterValue, message := effect.Adapter, effect.Message
 	adapter, ok := jsonClone(adapterValue).(object)
 	if !ok {
 		return nil, queueError("request_invalid", "Claim adapter must be an object")

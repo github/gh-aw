@@ -24,7 +24,7 @@ const maxClaimPrunesPerCheckpoint = 32
 
 // projectIssuesAfterRun projects Issues best-effort after a reconciler publication.
 func projectIssuesAfterRun(ctx context.Context, runtime *runtime, policy *PolicyEnv) {
-	if policy == nil || projectIssues == nil {
+	if policy == nil {
 		return
 	}
 	client, err := runtime.GitHub(tokenQueue)
@@ -33,7 +33,7 @@ func projectIssuesAfterRun(ctx context.Context, runtime *runtime, policy *Policy
 		runtime.Warning("Work queue Issue projection failed; maintenance retries it.")
 		return
 	}
-	projectIssues(ctx, runtime, client, policy, nil)
+	projectQueueIssues(ctx, runtime, client, policy, nil)
 }
 
 // runTerminateStep is `work-queue step terminate`: release this run's Dispatch

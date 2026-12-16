@@ -310,7 +310,8 @@ func (x *claimExecution) publishMemoryRoot(ctx context.Context, owner, repo, ref
 
 // executeGitTreeAdapter delivers prepared files as one immutable Claim branch
 // (and, when configured, its pull request).
-func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, adapterValue any, message object, staged bool) (object, error) {
+func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, effect claimEffectRequest, staged bool) (object, error) {
+	adapterValue, message := effect.Adapter, effect.Message
 	adapter, ok := jsonClone(adapterValue).(object)
 	if !ok {
 		return nil, queueError("request_invalid", "Claim adapter must be an object")

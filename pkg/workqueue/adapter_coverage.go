@@ -38,7 +38,8 @@ func readIsolatedFile(filename string, limit int64, invalid string) ([]byte, err
 }
 
 // executeCoverage uploads one staged coverage report under the Claim's label.
-func (x *claimExecution) executeCoverage(ctx context.Context, config object, message object, staged bool) (object, error) {
+func (x *claimExecution) executeCoverage(ctx context.Context, effect claimEffectRequest, staged bool) (object, error) {
+	config, message := effect.Config, effect.Message
 	handle := x.identity.ClaimHandle
 	repository := x.rt.Getenv("GITHUB_REPOSITORY")
 	if !adapterRepository.MatchString(repository) {

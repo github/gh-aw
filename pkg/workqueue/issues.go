@@ -24,7 +24,14 @@ const issueMaxProjected = 50
 // issueStatusCategory is the planning-status category of each Work state.
 var issueStatusCategory = map[string]string{"available": "planned", "claimed": "started", "completed": "completed", "cancelled": "not_planned"}
 
-func init() { projectIssues = ProjectIssues }
+// issueProjection is the outcome of one best-effort Issue projection pass.
+type issueProjection struct {
+	Created   int      `json:"created"`
+	Commented int      `json:"commented"`
+	Closed    int      `json:"closed"`
+	Updated   int      `json:"updated"`
+	Warnings  []string `json:"warnings"`
+}
 
 // issueEndedAttempts are, per Work, its cancelled Claims in attempt order,
 // numbered back from the Work's attempts.
@@ -503,10 +510,10 @@ func (p *issueProjector) sortedWorks(keep func(*WorkState) bool) []*WorkState {
 	return works
 }
 
-// ProjectIssues projects the queue onto Issues after a publication (best effort:
+// projectQueueIssues projects the queue onto Issues after a publication (best effort:
 // every failure becomes a warning). state is the published projection, or nil
 // to load the queue as the projector.
-func ProjectIssues(ctx context.Context, runtime *runtime, client gitHub, policy *PolicyEnv, state *Projection) issueProjection {
+func projectQueueIssues(ctx context.Context, runtime *runtime, client gitHub, policy *PolicyEnv, state *Projection) issueProjection {
 	result := issueProjection{Warnings: []string{}}
 	if policy == nil || policy.Issues == nil {
 		return result

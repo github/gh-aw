@@ -5,60 +5,39 @@ import (
 	"slices"
 )
 
+// applyOperation applies one validated operation; a Checkpoint has no apply
+// step because it can only be the sole first line of the log.
 func (state *Projection) applyOperation(kind string, operation Operation, commit QueueCommit, ordinal, index int) error {
-	switch kind {
-	case "Work":
-		var work WorkDefinition
-		if err := json.Unmarshal(operation, &work); err != nil {
-			return err
-		}
-		if _, exists := state.Works[work.WorkID]; exists {
-			return nil
-		}
-		record := &WorkState{WorkDefinition: work, State: "available", Position: Position{Commit: ordinal, Operation: index}, AdmittedAt: commit.At}
-		state.Works[work.WorkID] = record
-		state.WorkCreators[work.WorkID] = commit.Actor
-		if state.admission != nil {
-			state.admission.add(record)
-		}
-		return nil
-	case "Observation":
-		var observation ObservationOperation
-		if err := json.Unmarshal(operation, &observation); err != nil {
-			return err
-		}
-		state.Observations[gateKey(observation.Resource, observation.Condition)] = observation
-		return nil
-	case "Claim":
-		return decodeAndApply(operation, commit, state.applyClaim)
-	case "Dispatch":
-		return decodeAndApply(operation, commit, state.applyDispatch)
-	case "Bound":
-		return decodeAndApply(operation, commit, state.applyBound)
-	case "Completion":
-		return decodeAndApply(operation, commit, state.applyCompletion)
-	case "ClaimCancellation":
-		return decodeAndApply(operation, commit, state.applyClaimCancellation)
-	case "WorkCancellation":
-		return decodeAndApply(operation, commit, state.applyWorkCancellation)
-	case "Release":
-		return decodeAndApply(operation, commit, state.applyRelease)
-	case "TrackerLink":
-		return decodeAndApply(operation, commit, state.applyTrackerLink)
-	case "TrackerUpdate":
-		return decodeAndApply(operation, commit, state.applyTrackerUpdate)
-	case "WorkSteer":
-		return decodeAndApply(operation, commit, state.applyWorkSteer)
+	if apply := operationKinds[kind].apply; apply != nil {
+		return apply(state, operation, commit, ordinal, index)
 	}
 	return queueError("checkpoint_invalid", "a Checkpoint must be the sole first line of the log")
 }
 
-func decodeAndApply[T any](operation Operation, commit QueueCommit, apply func(T, QueueCommit) error) error {
-	var typed T
-	if err := json.Unmarshal(operation, &typed); err != nil {
+func applyWork(state *Projection, operation Operation, commit QueueCommit, ordinal, index int) error {
+	var work WorkDefinition
+	if err := json.Unmarshal(operation, &work); err != nil {
 		return err
 	}
-	return apply(typed, commit)
+	if _, exists := state.Works[work.WorkID]; exists {
+		return nil
+	}
+	record := &WorkState{WorkDefinition: work, State: "available", Position: Position{Commit: ordinal, Operation: index}, AdmittedAt: commit.At}
+	state.Works[work.WorkID] = record
+	state.WorkCreators[work.WorkID] = commit.Actor
+	if state.admission != nil {
+		state.admission.add(record)
+	}
+	return nil
+}
+
+func applyObservation(state *Projection, operation Operation, _ QueueCommit, _, _ int) error {
+	var observation ObservationOperation
+	if err := json.Unmarshal(operation, &observation); err != nil {
+		return err
+	}
+	state.Observations[gateKey(observation.Resource, observation.Condition)] = observation
+	return nil
 }
 
 func (state *Projection) requireWork(id string) (*WorkState, error) {
