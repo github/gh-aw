@@ -76,25 +76,40 @@ func buildCreatedFilter(startDate, endDate, beforeDate string) string {
 	}
 }
 
-// fetchJobDetailsWithCounts fetches all job information for a workflow run in a single API
-// call and returns the full detail slice together with the count of failed jobs.
-// It is the single source of truth for the jobs endpoint.
-func fetchJobDetailsWithCounts(ctx context.Context, runID int64, outputDir string, verbose bool, attempts ...int) ([]JobInfoWithDuration, int, error) {
+func fetchRunEvidence(ctx context.Context, repo, message, endpoint string) ([]byte, error) {
+	if repo == "" {
+		return workflow.RunGHCombinedContext(ctx, message, "api", "repos/{owner}/{repo}/"+endpoint, "--paginate", "--slurp")
+	}
+	args, err := repositoryAPIArgs(repo, "", endpoint, "--paginate", "--slurp")
+	if err != nil {
+		return nil, err
+	}
+	return workflow.RunGHCombinedContext(ctx, message, args...)
+}
+
+type jobDetailsTarget struct {
+	runID   int64
+	attempt int
+	repo    string
+}
+
+func (r *DownloadResult) jobTarget() jobDetailsTarget {
+	return jobDetailsTarget{runID: r.Run.DatabaseID, attempt: r.Run.Attempt, repo: r.repoTarget}
+}
+
+// fetchJobDetailsWithCounts returns all jobs for the selected run or attempt and counts failures.
+func fetchJobDetailsWithCounts(ctx context.Context, target jobDetailsTarget, outputDir string, verbose bool) ([]JobInfoWithDuration, int, error) {
+	runID := target.runID
 	logsGitHubAPILog.Printf("Fetching job details: runID=%d", runID)
 	if verbose {
 		fmt.Fprintln(os.Stderr, console.FormatVerboseMessage(fmt.Sprintf("Fetching job details for run %d", runID)))
 	}
 
-	endpoint := fmt.Sprintf("repos/{owner}/{repo}/actions/runs/%d", runID)
-	if len(attempts) > 0 {
-		attempt := attempts[0]
-		if attempt > 0 {
-			endpoint = path.Join(endpoint, "attempts", strconv.Itoa(attempt))
-		}
+	endpoint := fmt.Sprintf("actions/runs/%d", runID)
+	if target.attempt > 0 {
+		endpoint = path.Join(endpoint, "attempts", strconv.Itoa(target.attempt))
 	}
-	output, err := workflow.RunGHCombinedContext(ctx, "Fetching job details...", "api",
-		path.Join(endpoint, "jobs?per_page=100"),
-		"--paginate", "--slurp")
+	output, err := fetchRunEvidence(ctx, target.repo, "Fetching job details...", path.Join(endpoint, "jobs?per_page=100"))
 	if err != nil {
 		if verbose {
 			fmt.Fprintln(os.Stderr, console.FormatVerboseMessage(fmt.Sprintf("Failed to fetch job details for run %d: %v", runID, err)))
@@ -374,8 +389,8 @@ func workflowRunURLHostname(runURL string) string {
 // fetchJobDetails gets detailed job information including durations for a workflow run.
 // Errors from the underlying API call are suppressed so that callers can continue
 // processing even when job data is unavailable (e.g. missing permissions).
-func fetchJobDetails(ctx context.Context, runID int64, outputDir string, verbose bool, attempts ...int) ([]JobInfoWithDuration, error) {
-	jobs, _, err := fetchJobDetailsWithCounts(ctx, runID, outputDir, verbose, attempts...)
+func fetchJobDetails(ctx context.Context, target jobDetailsTarget, outputDir string, verbose bool) ([]JobInfoWithDuration, error) {
+	jobs, _, err := fetchJobDetailsWithCounts(ctx, target, outputDir, verbose)
 	if err != nil {
 		var cacheErr *jobDetailsCacheError
 		if errors.As(err, &cacheErr) {

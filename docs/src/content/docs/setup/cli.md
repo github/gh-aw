@@ -792,6 +792,10 @@ Episode grouping requires a nonempty `context.episode_id`; runs without it remai
 > [!NOTE]
 > A downstream warning that a workflow file returned HTTP 404 does not mean `gh aw logs` failed to download the run. The command downloads run artifacts by run ID; workflow source lookup is a separate operation performed by the consumer. GitHub's workflows API can retain entries for deleted or renamed files. Live-inventory consumers should ignore non-active workflows and paths absent from the repository contents listing. Historical consumers should use each JSON run's `repository`, `workflow_path`, and `sha` fields instead of the current default branch, and treat missing source as unavailable metadata rather than a failed log download.
 
+With `--repo [HOST/]OWNER/REPO`, `gh aw logs` looks up jobs and pull requests
+in the selected repository, even outside a Git checkout. The selection takes
+precedence over `GH_REPO` and the current checkout.
+
 Logs preserve each run's raw GitHub conclusion. `job_count: 0` means the Jobs API
 confirmed no jobs for that attempt; an absent `job_count` means unavailable evidence.
 Confirmed jobless failures remain visible as `confirmed_no_jobs` clusters, but

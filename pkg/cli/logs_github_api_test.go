@@ -471,7 +471,7 @@ func TestFetchJobDetailsWithCountsIncludesSteps(t *testing.T) {
 	cachePath := filepath.Join(outputDir, jobsAPIResponseFileName)
 	require.NoError(t, os.WriteFile(cachePath, []byte("old cache"), 0o644))
 
-	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), 28307653871, outputDir, false, 2)
+	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), jobDetailsTarget{runID: 28307653871, attempt: 2}, outputDir, false)
 	require.NoError(t, err)
 	require.Len(t, jobs, 1)
 	assert.Equal(t, 1, failedJobs, "failed job count should include failed jobs")
@@ -511,7 +511,7 @@ func TestFetchJobDetailsWithCountsReturnsJobsWhenCacheWriteFails(t *testing.T) {
 	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	missingOutputDir := filepath.Join(t.TempDir(), "missing", "run")
-	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), 28307653871, missingOutputDir, false)
+	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), jobDetailsTarget{runID: 28307653871}, missingOutputDir, false)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to cache jobs API response")
@@ -531,7 +531,7 @@ func TestFetchJobDetailsWithCountsSkipsMalformedJobs(t *testing.T) {
 
 	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), 28307653871, "", false)
+	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), jobDetailsTarget{runID: 28307653871}, "", false)
 
 	require.NoError(t, err)
 	require.Len(t, jobs, 2)
@@ -551,7 +551,7 @@ func TestFetchJobDetailsWithCountsSkipsMalformedPages(t *testing.T) {
 
 	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), 28307653871, "", false)
+	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), jobDetailsTarget{runID: 28307653871}, "", false)
 
 	require.NoError(t, err)
 	require.Len(t, jobs, 2)
@@ -576,7 +576,7 @@ func TestFetchJobDetailsWithCountsNullConclusion(t *testing.T) {
 
 	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), 28307653871, "", false)
+	jobs, failedJobs, err := fetchJobDetailsWithCounts(context.Background(), jobDetailsTarget{runID: 28307653871}, "", false)
 	require.NoError(t, err)
 	require.Len(t, jobs, 1, "in-progress jobs with null conclusion should not be dropped")
 	assert.Equal(t, 0, failedJobs, "in-progress job should not count as failed")

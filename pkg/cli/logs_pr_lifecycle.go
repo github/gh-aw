@@ -7,8 +7,6 @@ import (
 	"net/url"
 	"strconv"
 	"time"
-
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 // ObsoletePREvidence records lifecycle evidence, not a diagnosis of GitHub's failure.
@@ -55,14 +53,13 @@ func obsoletePRWindow(run WorkflowRun) (time.Time, bool) {
 
 // GitHub can drop pull_requests from a run after merge. Resolve the exact head
 // commit instead of guessing a PR number from its branch name or display title.
-func fetchObsoletePREvidence(ctx context.Context, run WorkflowRun) (*ObsoletePREvidence, error) {
+func fetchObsoletePREvidence(ctx context.Context, run WorkflowRun, repo string) (*ObsoletePREvidence, error) {
 	queuedAt, eligible := obsoletePRWindow(run)
 	if !eligible {
 		return nil, nil
 	}
-	output, err := workflow.RunGHCombinedContext(ctx, "Checking PR lifecycle...", "api",
-		fmt.Sprintf("repos/{owner}/{repo}/commits/%s/pulls?per_page=100", url.PathEscape(run.HeadSha)),
-		"--paginate", "--slurp")
+	endpoint := fmt.Sprintf("commits/%s/pulls?per_page=100", url.PathEscape(run.HeadSha))
+	output, err := fetchRunEvidence(ctx, repo, "Checking PR lifecycle...", endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("failed to check PR lifecycle for run %d: %w", run.DatabaseID, err)
 	}
