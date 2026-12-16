@@ -11,12 +11,12 @@ func HasMCPServers(input engineInput) bool {
 	if workflowData == nil {
 		return false
 	}
-	if usesWebFetchMCP(workflowData) || workflowData.effectiveTools().LSP.MCPEnabled() || cacheMemoryNeedsMCPBootstrap(workflowData) ||
-		workflowData.safeOutputsEnabled || workflowData.Slices.MCPScripts.Enabled() {
+	if usesWebFetchMCP(workflowData) || workflowData.EffectiveTools().LSP.MCPEnabled() || cacheMemoryNeedsMCPBootstrap(workflowData) ||
+		workflowData.SafeOutputsEnabled() || workflowData.MCPScripts().Enabled() {
 		return true
 	}
 
-	for name, value := range workflowData.effectiveTools().ToMap() {
+	for name, value := range workflowData.EffectiveTools().ToMap() {
 		if value != false && (name == "github" || name == "agentic-workflows" || isMCPServerConfig(value)) {
 			return true
 		}
@@ -26,5 +26,5 @@ func HasMCPServers(input engineInput) bool {
 
 func cacheMemoryNeedsMCPBootstrap(input engineInput) bool {
 	data := engineSettings(input)
-	return data != nil && data.Slices.Memory.Cache != nil && !data.Tools.IsDisabled("cache-memory")
+	return data != nil && data.Memory().Cache != nil && !data.Tools().IsDisabled("cache-memory")
 }

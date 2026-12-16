@@ -2365,6 +2365,8 @@ safe-outputs:
 
 Extend the consolidated `safe_outputs` job dependencies with custom workflow jobs (for example, credential fetchers). `safe-outputs.needs` is merged with built-in dependencies (`agent`, `activation`, optional `detection`, optional `unlock`) and deduplicated.
 
+Listing a job here does not add it to the agent's dependencies. During tool setup, the agent can use outputs only from its direct dependencies. For example, if `release` runs before `activation` and only the handler needs its output, the compiler removes the expression from the agent's tool configuration but keeps it for the handler.
+
 ```yaml wrap
 jobs:
   secrets_fetcher:

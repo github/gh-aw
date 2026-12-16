@@ -73,34 +73,34 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 
 			main := NewMainEngineRun(data)
 			require.Contains(t, main.EngineVisibleTools(), "private")
-			require.Equal(t, data.Tools.LSP, main.Tools.LSP)
+			require.Equal(t, data.Tools.LSP, main.Tools().LSP)
 			require.NotContains(t, main.EngineVisibleTools(), "lsp")
 			run := c.newDetectionEngineRun(data, engine)
-			assert.Equal(t, runPhaseDetection, run.phase)
-			assert.Equal(t, "detector-model", run.Model)
-			assert.Equal(t, "0", run.EngineConfig.HarnessMaxRetries)
-			assert.Equal(t, 3, run.Slices.Budgets.MaxTurnCacheMisses)
-			assert.Empty(t, run.Slices.Budgets.MaxTurns)
-			assert.Empty(t, run.Slices.Network.Allowed)
-			assert.Equal(t, data.Network.Blocked, run.Slices.Network.Blocked)
-			assert.Equal(t, "v0.29.22", run.Slices.Sandbox.Agent.Version)
-			assert.NotContains(t, run.Slices.Sandbox.Agent.Mounts, "/agent:/agent:rw")
-			assert.Empty(t, run.SkipQuestions)
+			assert.Equal(t, runPhaseDetection, run.Phase())
+			assert.Equal(t, "detector-model", run.Model())
+			assert.Equal(t, "0", run.EngineConfig().HarnessMaxRetries)
+			assert.Equal(t, 3, run.Budgets().MaxTurnCacheMisses)
+			assert.Empty(t, run.Budgets().MaxTurns)
+			assert.Empty(t, run.Network().Allowed)
+			assert.Equal(t, data.Network.Blocked, run.Network().Blocked)
+			assert.Equal(t, "v0.29.22", run.Sandbox().Agent.Version)
+			assert.NotContains(t, run.Sandbox().Agent.Mounts, "/agent:/agent:rw")
+			assert.Empty(t, run.SkipQuestions())
 			assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.EngineVisibleTools())
-			assert.Empty(t, run.Tools.ResolvedMCPServers)
-			assert.Zero(t, run.Tools.LSP)
+			assert.Empty(t, run.Tools().ResolvedMCPServers)
+			assert.Zero(t, run.Tools().LSP)
 			if engine.GetID() == "copilot" {
-				require.Equal(t, []string{"agent-model"}, run.Slices.ModelPolicy.Aliases["private-model"])
-				run.Slices.ModelPolicy.Aliases["private-model"][0] = "changed"
-				assert.Equal(t, "agent-model", data.ModelPolicy.Aliases["private-model"][0])
+				require.Equal(t, []string{"agent-model"}, run.ModelPolicy().Aliases["private-model"])
+				data.ModelPolicy.Aliases["private-model"][0] = "changed"
+				assert.Equal(t, "agent-model", run.ModelPolicy().Aliases["private-model"][0])
 			} else {
-				assert.NotContains(t, run.Slices.ModelPolicy.Aliases, "private-model")
-				assert.NotContains(t, run.EngineConfig.Env, "MAIN")
+				assert.NotContains(t, run.ModelPolicy().Aliases, "private-model")
+				assert.NotContains(t, run.EngineConfig().Env, "MAIN")
 			}
 
-			assert.Nil(t, run.Slices.Network.Firewall)
-			run.Slices.Network.Blocked[0] = "changed"
-			assert.Equal(t, "blocked.example", data.Network.Blocked[0])
+			assert.Nil(t, run.Network().Firewall)
+			data.Network.Blocked[0] = "changed"
+			assert.Equal(t, "blocked.example", run.Network().Blocked[0])
 		})
 	}
 }
@@ -125,7 +125,7 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 			primary := collectDockerImages(nil, data, ActionModeRelease)
 			assert.NotContains(t, primary, agent, "Cloud Hypervisor primary boots from its bundle")
 			compiler := NewCompiler()
-			steps := strings.Join(compiler.buildDetectionJobSteps(data), "")
+			steps := strings.Join(compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 			assert.Contains(t, steps, agent, "detection runs the configured Docker agent")
 			assert.Contains(t, compiler.compileState.dockerImages, agent)
 			assert.Contains(t, compiler.compileState.dockerImagePins, GHAWManifestContainer{Image: agent})
@@ -158,12 +158,12 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 		},
 		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}, DockerImagePullPolicy: sandbox.DockerImagePullPolicyNever},
 	}
-	steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+	steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
 		t.Fatalf("detection download step missing local-only policy: %s", steps)
 	}
 	data.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = false
-	steps = strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+	steps = strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
 		t.Fatalf("deprecated-flag detection download step missing local-only policy: %s", steps)
 	}
@@ -171,7 +171,7 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 	data.Sandbox.DockerImagePullPolicy = sandbox.DockerImagePullPolicyAlways
 	for _, featureEnabled := range []bool{true, false} {
 		data.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = featureEnabled
-		steps = strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+		steps = strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 		if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: always") {
 			t.Fatalf("detection download step missing explicit pull policy with feature enabled=%v: %s", featureEnabled, steps)
 		}
@@ -188,7 +188,7 @@ func TestBuildDetectionJobStepsCodexAvoidsDuplicateContainerPullStep(t *testing.
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	stepsString := strings.Join(steps, "")
 
 	if count := strings.Count(stepsString, "name: Download container images"); count != 1 {
@@ -217,7 +217,7 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data)
+		steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 		joined := strings.Join(steps, "")
 
 		if !strings.Contains(joined, "Download container images") {
@@ -242,7 +242,7 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data)
+		steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 		joined := strings.Join(steps, "")
 
 		// Bundled detection pulls containers directly, including when the deprecated
@@ -529,7 +529,7 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 			if engineName == "" {
 				engineName = "claude"
 			}
-			if got := detectionData.Slices.Sandbox.Agent.CACert; got != tt.want {
+			if got := detectionData.Sandbox().Agent.CACert; got != tt.want {
 				t.Fatalf("detection CA certificate = %q, want %q", got, tt.want)
 			}
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
@@ -553,9 +553,10 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 			if tt.want == "" && strings.Contains(configJSON, `"caCert"`) {
 				t.Error("apiProxy.caCert must be omitted when not configured")
 			}
-			detectionData.Slices.Sandbox.Agent.CACert = "/tmp/changed.pem"
-			if extractAPIProxyCACert(data) != originalCACert {
-				t.Error("detection sandbox must not mutate the agent sandbox")
+			assert.Equal(t, originalCACert, extractAPIProxyCACert(data))
+			if data.Sandbox.Agent != nil {
+				data.Sandbox.Agent.CACert = "/tmp/changed.pem"
+				assert.Equal(t, tt.want, detectionData.Sandbox().Agent.CACert)
 			}
 		})
 	}
@@ -629,12 +630,11 @@ func TestBuildThreatDetectionAWFConfigTargets(t *testing.T) {
 				t.Errorf("sessionId = %q, want agent-session", target.SessionID)
 			}
 
-			detectionData.Slices.Sandbox.Agent.Targets["copilot"].ExtraHeaders["x-gateway-id"] = "changed"
-			detectionData.Slices.Sandbox.Agent.Targets["copilot"].ExtraBodyFields["provider"] = "changed"
-			if agentTargets["copilot"].ExtraHeaders["x-gateway-id"] != "my-id" ||
-				agentTargets["copilot"].ExtraBodyFields["provider"] != "anthropic" {
-				t.Error("detection targets must not mutate the agent targets")
-			}
+			agentTargets["copilot"].ExtraHeaders["x-gateway-id"] = "changed"
+			agentTargets["copilot"].ExtraBodyFields["provider"] = "changed"
+			inherited := detectionData.Sandbox().Agent.Targets["copilot"]
+			assert.Equal(t, "my-id", inherited.ExtraHeaders["x-gateway-id"])
+			assert.Equal(t, "anthropic", inherited.ExtraBodyFields["provider"])
 		})
 	}
 }
@@ -742,24 +742,22 @@ func TestBuildThreatDetectionWorkflowDataPropagatesImageOverrides(t *testing.T) 
 	detectionData := newDetectionBase(data, "", pins)
 
 	for role, image := range images {
-		if detectionData.Slices.Sandbox.Agent.Images[role] != image {
-			t.Errorf("detection image %q = %q, want %q", role, detectionData.Slices.Sandbox.Agent.Images[role], image)
+		if detectionData.Sandbox().Agent.Images[role] != image {
+			t.Errorf("detection image %q = %q, want %q", role, detectionData.Sandbox().Agent.Images[role], image)
 		}
 	}
 	for source, target := range containerPins {
-		if detectionData.ContainerPinMappings[source] != target {
-			t.Errorf("detection container pin %q = %q, want %q", source, detectionData.ContainerPinMappings[source], target)
+		if detectionData.ContainerPinMappings()[source] != target {
+			t.Errorf("detection container pin %q = %q, want %q", source, detectionData.ContainerPinMappings()[source], target)
 		}
 	}
 
-	detectionData.Slices.Sandbox.Agent.Images[awfImageRoleSquid] = "changed"
-	detectionData.ContainerPinMappings["ghcr.io/github/gh-aw-firewall/squid:v1"] = "changed"
-	if images[awfImageRoleSquid] == "changed" {
-		t.Error("detection image overrides must not alias the parent map")
-	}
-	if containerPins["ghcr.io/github/gh-aw-firewall/squid:v1"] == "changed" {
-		t.Error("detection container pin mappings must not alias the parent map")
-	}
+	const source = "ghcr.io/github/gh-aw-firewall/squid:v1"
+	want := images[awfImageRoleSquid]
+	images[awfImageRoleSquid] = "changed"
+	containerPins[source] = "changed"
+	assert.Equal(t, want, detectionData.Sandbox().Agent.Images[awfImageRoleSquid])
+	assert.Equal(t, want, detectionData.ContainerPinMappings()[source])
 }
 
 func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
@@ -780,7 +778,7 @@ func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
 	}
 
 	detectionData := newDetectionBase(data, "", actionPinServices{})
-	if !reflect.DeepEqual(detectionData.Slices.ModelPolicy.Costs, modelCostOverrides) {
+	if !reflect.DeepEqual(detectionData.ModelPolicy().Costs, modelCostOverrides) {
 		t.Fatal("detection workflow should inherit authored model cost overrides")
 	}
 	if got := extractModelCostProviders(detectionData); !reflect.DeepEqual(got, modelCostOverrides["providers"]) {

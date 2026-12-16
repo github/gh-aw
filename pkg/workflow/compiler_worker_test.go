@@ -42,7 +42,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	parent.actionAdvisories = NewActionAdvisoryChecker(nil)
 	parent.fileTracker = &SimpleMockFileTracker{}
 	parent.workflowIdentifier, parent.markdownPath = "old", "old.md"
-	parent.workflowReads.read = true
+	parent.workflowReads.recordRuntimeImport("old.lock.yml")
 	parent.priorManifests["old.lock.yml"] = &GHAWManifest{}
 	parent.engineReleaseWarnings = map[string]bool{"old": true}
 	parent.getSharedImportCache()
@@ -79,9 +79,8 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "workflowRun":
 			require.NotSame(t, parent.engineCatalog, worker.engineCatalog)
 			require.NotSame(t, parent.engineRegistry, worker.engineRegistry)
-			require.NotSame(t, parent.jobManager, worker.jobManager)
-			require.NotSame(t, parent.stepOrderTracker, worker.stepOrderTracker)
-			require.NotSame(t, parent.artifactManager, worker.artifactManager)
+			require.Nil(t, worker.jobManager)
+			require.Nil(t, worker.stepOrderTracker)
 		case "importCache", "priorManifests", "actionPinWarnings",
 			"permissionWarningShown", "allowedDomainsCache", "worker":
 			require.False(t, b.IsNil(), "missing private state %s", name)
@@ -101,8 +100,33 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	}
 	require.Same(t, parent.priorManifests["old.lock.yml"], worker.priorManifests["old.lock.yml"])
 	require.Equal(t, parent.importCache.GetCacheDir(), worker.importCache.GetCacheDir())
+	require.Same(t, parent.ctx, parent.importCache.Context())
+	require.Same(t, worker.ctx, worker.importCache.Context())
+	next, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	worker.SetContext(next)
+	require.Equal(t, next.Done(), worker.importCache.Context().Done())
+	require.Same(t, parent.ctx, parent.importCache.Context())
 	_, err := worker.importCache.Set("owner", "repo", "shared.md", "sha", []byte("data"))
 	require.ErrorContains(t, err, "read-only import cache")
+}
+
+func TestCompilerRemoteImportCancellation(t *testing.T) {
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	c.SetContext(ctx)
+	cancel()
+	const spec = "owner/repo/shared.md@main"
+	err := scanImportedMarkdownFiles(c.diagnosticSink, []string{spec}, c.gitRoot, c.getSharedImportCache())
+	require.ErrorIs(t, err, context.Canceled)
+
+	source := filepath.Join(c.gitRoot, "remote.md")
+	require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\nimports:\n  - "+spec+"\n---\nRun.\n"), 0o644))
+	_, err = c.ParseWorkflowFile(source)
+	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, c.CompileWorkflow(source), context.Canceled)
+	require.NoFileExists(t, stringutil.MarkdownToLockFile(source))
 }
 
 func TestCompilerWorkerBatchSnapshot(t *testing.T) {
@@ -133,15 +157,27 @@ func TestCompilerWorkerBatchSnapshot(t *testing.T) {
 }
 
 func TestCompilerWorkerOrderedMerge(t *testing.T) {
-	paths := []string{"a.md", "b.md", "discard.md"}
+	paths := []string{"a.md", "b.md", "discard.md", "discard2.md"}
 	setup := func(options ...CompilerOption) *Compiler {
 		t.Chdir(t.TempDir())
 		for _, path := range paths {
 			key := strings.ToUpper(strings.TrimSuffix(path, ".md")) + "_TOKEN"
 			writeWorkflowFile(t, ".", path, `---
 on: workflow_dispatch
-engine: copilot
+engine:
+  id: copilot
+  context-window: 1000000
 strict: true
+redirect: owner/repo/workflows/new-location.md@main
+tools:
+  lsp:
+    languages: [typescript]
+    agent: true
+sandbox:
+  agent:
+    config:
+      filesystem:
+        allow-write: ["/tmp/gh-aw/agent"]
 jobs:
   helper:
     runs-on: ubuntu-latest
@@ -219,6 +255,11 @@ Run the task.
 	require.Empty(t, stderr)
 	got := captured.String()
 	require.Equal(t, want, got)
+	require.Equal(t, 2, strings.Count(got, "does not support context-window"))
+	require.Equal(t, 2, strings.Count(got, "'tools.lsp.agent: true' is deprecated"))
+	require.Equal(t, 2, strings.Count(got, "sandbox.agent.config.filesystem.allow-write is ignored"))
+	require.Equal(t, 2, strings.Count(got, "workflow redirect configured"))
+	require.NotContains(t, got, "discard")
 	for _, once := range []string{"shared tip", "is outdated", "Action pin mapping applied", "Could not validate engine.cooldown"} {
 		require.Equal(t, 1, strings.Count(got, once), once)
 	}
@@ -227,16 +268,7 @@ Run the task.
 	require.Len(t, parent.BatchReport().SafeUpdateWarnings, 2)
 	require.Contains(t, parent.BatchReport().SafeUpdateWarnings[0], "A_TOKEN")
 	require.Contains(t, parent.BatchReport().SafeUpdateWarnings[1], "B_TOKEN")
-	require.Equal(t, serial.BatchReport().SafeUpdateWarnings, parent.BatchReport().SafeUpdateWarnings)
-	require.Equal(t, serial.BatchReport().WarningCount, parent.BatchReport().WarningCount)
-	require.Equal(t, serial.BatchReport().ExperimentalWarnings, parent.BatchReport().ExperimentalWarnings)
-	require.Equal(t, serial.BatchReport().LowSeverityWarnings, parent.BatchReport().LowSeverityWarnings)
-	require.Equal(t, serial.BatchReport().FeatureUsage, parent.BatchReport().FeatureUsage)
-	require.Equal(t, serial.BatchReport().ScheduleWarnings, parent.BatchReport().ScheduleWarnings)
-	require.Equal(t, serial.BatchReport().CopilotTipNeeded, parent.BatchReport().CopilotTipNeeded)
-	require.Equal(t, serial.BatchReport().DefaultRoutingCount, parent.BatchReport().DefaultRoutingCount)
-	require.Equal(t, serial.BatchReport().Diagnostics, parent.BatchReport().Diagnostics)
-	require.Equal(t, serial.BatchReport().EngineReleaseDetails, parent.BatchReport().EngineReleaseDetails)
+	require.Equal(t, serial.BatchReport(), parent.BatchReport())
 	require.Equal(t, 1, parent.BatchReport().EngineReleaseMetadataWarnings)
 	parent.FinishWorkerBatch()
 	require.NotContains(t, parent.priorManifests, "discard.lock.yml")
@@ -275,11 +307,16 @@ func TestCompilerWorkerPermissionWarningReplay(t *testing.T) {
 	for range 2 {
 		worker := parent.CloneForWorker()
 		require.NoError(t, worker.CompileWorkflow("test.md"))
+		before := parent.BatchReport().WarningCount
 		_, err := parent.MergeBatchState(worker.WorkerOutcome())
 		require.NoError(t, err)
 		require.Positive(t, worker.BatchReport().WarningCount)
+		require.Equal(t, before+worker.BatchReport().WarningCount, parent.BatchReport().WarningCount)
 	}
+	parent.ResetWarningCount()
+	require.Zero(t, parent.BatchReport().WarningCount)
 	require.NoError(t, parent.CompileWorkflow("test.md"))
+	require.Positive(t, parent.BatchReport().WarningCount)
 	require.Equal(t, 1, strings.Count(output.String(), "Reduce the required toolsets"), output.String())
 }
 
@@ -399,6 +436,108 @@ func TestCompilerWorkerSnapshotDependencies(t *testing.T) {
 	require.Empty(t, parent.importCache.ResolvedLocalFiles())
 }
 
+func TestCompilerWorkerLockAliases(t *testing.T) {
+	dir := makeTestWorkflowsDir(t)
+	parent := NewCompiler()
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	lock := filepath.Join(dir, "a.lock.yml")
+	writeWorkflowFile(t, dir, "a.lock.yml", "on: push\n")
+	require.NoError(t, os.Link(lock, filepath.Join(dir, "b.lock.yml")))
+	require.NoError(t, os.Link(lock, filepath.Join(dir, "alias.md")))
+	writeWorkflowFile(t, dir, "b.md", "---\non: workflow_dispatch\nstrict: true\n---\nRun.\n")
+	baseline := parent.CloneForWorker()
+	require.NoError(t, baseline.CompileWorkflow(filepath.Join(dir, "b.md")))
+	dispatch := parent.CloneForWorker()
+	_, err := findWorkflowFile(&dispatch.workflowReads, "alias", filepath.Join(dir, "caller.md"))
+	require.NoError(t, err)
+
+	// The path cleans to a.lock.yml, but the filesystem resolves it under other.
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "other", "sub"), 0o755))
+	require.NoError(t, os.Symlink("other/sub", filepath.Join(dir, "bridge")))
+	require.NoError(t, os.Symlink("bridge/../a.lock.yml", filepath.Join(dir, "ref.txt")))
+	unrelated := parent.CloneForWorker()
+	unrelated.workflowReads.recordRuntimeImport(filepath.Join(dir, "ref.txt"))
+
+	writeWorkflowFile(t, dir, "a.lock.yml", "on: workflow_dispatch\n")
+	var changed LockChanges
+	changed.Record(lock)
+	require.True(t, changed.RequiresReplay(baseline.WorkerOutcome()), "safe-update read the aliased filesystem baseline")
+	require.True(t, changed.RequiresReplay(dispatch.WorkerOutcome()), "dispatch inspected an aliased Markdown target")
+	require.False(t, changed.RequiresReplay(unrelated.WorkerOutcome()), "cleaning a symlink hop must not invent an alias")
+}
+
+func TestCompilerWorkerAliasedLocalInputs(t *testing.T) {
+	parent := NewFileCompiler(CompilerOptions{Approve: true}) // No filesystem safe-update baseline.
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	for _, tc := range []struct {
+		name, input, content, source string
+	}{
+		{"stop time", "reader.lock.yml", "GH_AW_STOP_TIME: 2030-12-31 23:59:59\n", "on:\n  workflow_dispatch:\n  stop-after: +48h"},
+		{"ledger schema", "schema.json", `{"type":"object"}`, "on: workflow_dispatch\ntools:\n  ledger:\n    items:\n      schema: schema.json"},
+		{"agent metadata", "../agents/reviewer.md", "---\nmodel: small\n---\nReview.", "on: workflow_dispatch"},
+		{"local action", "local/action.yaml", "name: local\ninputs:\n  item:\n    description: Item\n", "on: workflow_dispatch\nsafe-outputs:\n  actions:\n    local:\n      uses: ./local"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := makeTestWorkflowsDir(t)
+			lock := filepath.Join(dir, "earlier.lock.yml")
+			input := filepath.Join(dir, tc.input)
+			require.NoError(t, os.MkdirAll(filepath.Dir(input), 0o755))
+			writeWorkflowFile(t, dir, "earlier.lock.yml", tc.content)
+			require.NoError(t, os.Link(lock, input))
+			writeWorkflowFile(t, dir, "reader.md", "---\n"+tc.source+"\n---\nRun.\n")
+			worker := parent.CloneForWorker()
+			require.NoError(t, worker.CompileWorkflow(filepath.Join(dir, "reader.md")))
+			writeWorkflowFile(t, dir, "earlier.lock.yml", "on: push\n")
+			var changed LockChanges
+			changed.Record(lock)
+			require.True(t, changed.RequiresReplay(worker.WorkerOutcome()))
+		})
+	}
+}
+
+func TestCompilerWorkerCompletedReads(t *testing.T) {
+	dir := makeTestWorkflowsDir(t)
+	parent := NewCompiler(WithNoEmit(true))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	path := filepath.Join(dir, "reader.md")
+	writeWorkflowFile(t, dir, "reader.md", "---\non: workflow_dispatch\ninlined-imports: false\n---\n@include parsed.lock.yml\n<!-- {{#runtime-import hashed.lock.yml}} -->\n")
+	parsed := filepath.Join(dir, "parsed.lock.yml")
+	hashed := filepath.Join(dir, "hashed.lock.yml")
+
+	missing := parent.CloneForWorker()
+	_, err := missing.ParseWorkflowFile(path)
+	require.ErrorContains(t, err, "parsed.lock.yml")
+	failed := missing.WorkerOutcome()
+	writeWorkflowFile(t, dir, "parsed.lock.yml", "Instructions.\n")
+	var parseChange LockChanges
+	parseChange.Record(parsed)
+	require.True(t, parseChange.RequiresReplay(failed))
+
+	early := parent.CloneForWorker()
+	data, err := early.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	require.True(t, early.ReadOtherWorkflow())
+	data.EngineDefinitions.DeclaredRuntimes = []*EngineDefinition{{ID: "broken"}}
+	require.ErrorContains(t, early.CompileWorkflowData(data, path), "missing behaviors")
+	require.False(t, early.ReadOtherWorkflow(), "build setup failed before reading any lock")
+	outcome := early.WorkerOutcome()
+	require.True(t, outcome.ReadOtherWorkflow)
+	require.True(t, parseChange.RequiresReplay(outcome))
+
+	writeWorkflowFile(t, dir, "hashed.lock.yml", "Hash input.\n")
+	var hashChange LockChanges
+	hashChange.Record(hashed)
+	require.False(t, hashChange.RequiresReplay(outcome))
+	worker := parent.CloneForWorker()
+	require.NoError(t, worker.CompileWorkflow(path))
+	outcome = worker.WorkerOutcome()
+	require.True(t, parseChange.RequiresReplay(outcome))
+	require.True(t, hashChange.RequiresReplay(outcome))
+}
+
 func TestCompilerWorkerFailureReplay(t *testing.T) {
 	t.Chdir(t.TempDir())
 	parent := newHostContractCompiler(t, "file", "caller.md")
@@ -427,15 +566,19 @@ func TestCompilerWorkerFailureReplay(t *testing.T) {
 		parent.noEmit = noEmit
 		w := parent.CloneForWorker()
 		before := testutil.CaptureStderr(t, func() {
+			w.emitCountedWarning("before validation")
 			require.ErrorContains(t, w.CompileWorkflow("bad.md"), "expression size validation failed")
 		})
 		require.NotContains(t, before, "written to:")
 		require.NoFileExists(t, "bad.invalid.yml")
+		previous := parent.BatchReport().WarningCount
 		got := testutil.CaptureStderr(t, func() {
 			changed, err := parent.MergeBatchState(w.WorkerOutcome())
 			require.NoError(t, err)
 			require.False(t, changed)
 		})
+		require.Contains(t, got, "before validation")
+		require.Equal(t, previous+w.BatchReport().WarningCount, parent.BatchReport().WarningCount)
 		require.NoFileExists(t, "bad.lock.yml")
 		if noEmit {
 			require.NoFileExists(t, "bad.invalid.yml")
@@ -452,7 +595,7 @@ func TestCompilerWorkerDiagnosticThenSuccess(t *testing.T) {
 	parent := NewCompiler()
 	parent.PrepareWorkerBatch()
 	w := parent.CloneForWorker()
-	w.resetForParse("both.md")
+	w.resetForParse(w.inputsFor("both.md"))
 	out := w.workflowOutput()
 	// The host can receive diagnostic output before validation decides to continue.
 	before := testutil.CaptureStderr(t, func() {
@@ -485,7 +628,7 @@ func TestCompilerWorkerGatewayPinNotices(t *testing.T) {
 		pins := c.pinServices()
 		var output strings.Builder
 		pins.containers = map[string]string{github: mirror, custom: mirror}
-		r := buildMCPRendererFactory(data, "json", false, false, pins)(true)
+		r := buildMCPRendererFactory(data, "json", false, false, mcpRenderInputs{pins: pins})(true)
 		r.RenderGitHubMCP(&output, map[string]any{"type": "local", "version": "v1.0.0"}, data)
 		require.NoError(t, renderCustomMCPConfigWrapperWithContext(&output, "custom", map[string]any{"container": custom}, true, data, pins))
 		require.Equal(t, 2, strings.Count(output.String(), mirror))
@@ -529,7 +672,7 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 			w.repositoryPins.containers = map[string]string{source: target}
 			require.NoError(t, w.validateBYOKProviderHostAllowlist(data, "test.md"))
 			require.NoError(t, w.validateWIFEngineAuth(data))
-			job, err := w.buildDetectionJob(data)
+			job, err := w.buildDetectionJob(data, activationResult{hasActivation: true})
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			accepted = append(accepted, w.WorkerOutcome())

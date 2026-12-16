@@ -13,7 +13,7 @@ func resolveEngineCooldownDays(input engineInput) int {
 	if data == nil {
 		return npmDefaultCooldownDays
 	}
-	return engineCooldownDays(data.EngineConfig)
+	return engineCooldownDays(data.EngineConfig())
 }
 
 func engineCooldownDays(config *EngineConfig) int {

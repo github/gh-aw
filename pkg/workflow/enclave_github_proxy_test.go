@@ -147,7 +147,8 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	compiler := &Compiler{}
 	engine := NewCopilotEngine()
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, engine, workflowData))
+	_, setupErr := compiler.generateMCPSetup(&yaml, engine, workflowData, nil)
+	require.NoError(t, setupErr)
 
 	setup := yaml.String()
 	assert.Contains(t, setup, `ghcr.io/github/gh-aw-mcpg:`+string(constants.DefaultMCPGatewayVersion))

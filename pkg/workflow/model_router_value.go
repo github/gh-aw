@@ -42,8 +42,8 @@ func sizeAliasMode(model string) string {
 
 func routableSizeAlias(data *EngineRun, model string) string {
 	mode := sizeAliasMode(model)
-	if mode == "" || data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled || len(data.EngineConfig.FallbackModels) > 0 ||
-		data.Slices.ModelPolicy.HasCustomAlias(model) || enclavesEnabled(data) {
+	if mode == "" || data.EngineConfig() == nil || data.EngineConfig().ModelRoutingDisabled || len(data.EngineConfig().FallbackModels) > 0 ||
+		data.ModelPolicy().HasCustomAlias(model) || enclavesEnabled(data) {
 		return ""
 	}
 	return mode

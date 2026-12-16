@@ -246,7 +246,7 @@ func TestCompilerActivationMarkdownMetadataQuoting(t *testing.T) {
 }
 
 func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	const header = "      - id: generate_aw_info\n        name: Run info\n        env:\n"
 	job := &Job{
 		Name: "activation",
@@ -266,8 +266,8 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 }
 
 func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
-	compiler := NewCompiler()
-	job, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test", Prompt: PromptConfig{MarkdownContent: "# Work"}}, false, "", "test.lock.yml")
+	compiler := newJobBuilderCompiler()
+	job, _, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test", Prompt: PromptConfig{MarkdownContent: "# Work"}}, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	value := json.RawMessage(`{"description":"See # example uses: ","model":"` + strings.Repeat("x", activationMetadataChunkSize) + `"}`)
@@ -283,7 +283,7 @@ func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 }
 
 func TestCompilerActivationMarkdownMetadataErrors(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{}}
 	require.NoError(t, compiler.embedActivationMarkdownMetadata(catalog), "an empty catalog embeds nothing")
 	catalog.Records = append(catalog.Records, GHAWMarkdownMetadataRecord{SHA256: strings.Repeat("a", 64), Kind: "artifact", Value: json.RawMessage(`{"model":"small"}`)})
@@ -366,7 +366,7 @@ func TestRepositoryArtifactMetadataGitIgnore(t *testing.T) {
 	scan := func() string {
 		t.Helper()
 		var found strings.Builder
-		scanRepositoryArtifactMetadata(context.Background(), root, func(content, kind string) {
+		scanRepositoryArtifactMetadata(context.Background(), new(workflowReadRecorder), root, func(content, kind string) {
 			require.Equal(t, "artifact", kind)
 			found.WriteString(content)
 		})
@@ -489,7 +489,8 @@ func TestCompilerMarkdownMetadataAcrossPromptChunks(t *testing.T) {
 		},
 	}
 	var output strings.Builder
-	require.NoError(t, c.generatePrompt(&output, data, false, nil))
+	_, err := c.generatePrompt(&output, data, false, nil)
+	require.NoError(t, err)
 	require.Len(t, c.compileState.compiledPromptMarkdown, 1)
 	require.Greater(t, len(c.compileState.compiledPromptMarkdown[0]), 21000)
 	blocks := parser.ExtractMarkdownMetadataBlocks(c.compileState.compiledPromptMarkdown[0])

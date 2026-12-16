@@ -40,6 +40,11 @@
 //   - Enabled (default): MCP servers run through gateway proxy
 //   - Disabled (sandbox: false): Direct MCP server communication
 //
+// Only inputs referenced by the sanitized safe-outputs config are forwarded.
+// Setup gives the same bindings to the gateway and nested tool renderer, then
+// returns them to the prepared agent for ordinary execution or sample replay.
+// The earlier durable plan and the separate detection run do not receive them.
+//
 // Related files:
 //   - mcp_setup_awf_install.go: Agentic-workflows gh-aw install step generation
 //   - mcp_setup_safe_outputs.go: All safe-outputs YAML generation
@@ -73,39 +78,36 @@ import (
 
 var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
-// prepareSafeOutputsConfig resolves dispatch/call workflow targets, builds the
-// sanitized safe-outputs config, and extracts the GH_AW_INPUT_* forwarding
-// allowlist shared by MCP setup and later engine rendering.
-func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData) (string, error) {
+// prepareSafeOutputsConfig resolves dispatch/call workflow targets and builds the
+// sanitized safe-outputs config.
+func (c *Compiler) prepareSafeOutputsConfig(workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
 	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
 		return "", err
 	}
 	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
-	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), c.compileState.agentJobNeeds...)
+	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
 	}
-	c.compileState.safeOutputsInputEnvVars = extractSafeOutputsInputEnvVars(safeOutputConfig)
 	return safeOutputConfig, nil
 }
 
-// generateMCPSetup generates the MCP server configuration setup
-func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData) error { //nolint:largefunc // Existing setup orchestration preserves step ordering.
+func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
 	mcpSetupGeneratorLog.Print("Generating MCP server configuration setup")
 	if workflowData == nil {
-		return nil
+		return nil, nil
 	}
 
 	setup := gatewaySetupServers(workflowData)
 	mcpTools := setup.names
 	tools := toolsWithEnclaveGitHubIssues(setup.tools, workflowData)
 	if err := c.generateLSPMCPSnapshotStep(yaml, workflowData, engine); err != nil {
-		return err
+		return nil, err
 	}
 
-	safeOutputConfig, err := c.prepareSafeOutputsConfig(workflowData)
+	safeOutputConfig, err := c.prepareSafeOutputsConfig(workflowData, agentJobNeeds)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if mcpSetupGeneratorLog.Enabled() {
@@ -115,8 +117,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	// Resolve MCP gateway defaults on a local EngineRun before collecting Docker images
 	// without mutating workflowData.Slices.Sandbox.
 	pins := c.pinServices()
-	dockerRun := pins.settings(workflowData)
-	dockerRun.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
+	dockerRun := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 
 	// Collect all Docker images that will be used and generate download step
 	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.GetActionMode(), pins)
@@ -131,7 +132,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	if codex, ok := engine.(*CodexEngine); ok {
 		step, err := codex.renderConfigurationStep(workflowData, mcpTools, noServers && !needsSetupWithoutMCPTools)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, line := range step {
 			yaml.WriteString(line)
@@ -140,22 +141,23 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	}
 	if noServers && !needsSetupWithoutMCPTools && !usesWebFetchMCPForEngine(engine, workflowData) {
 		mcpSetupGeneratorLog.Print("No MCP tools configured, skipping MCP setup")
-		return nil
+		return nil, nil
 	}
 
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
 	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows, workflowData)
 
-	if err := generateSafeOutputsSetup(c, yaml, safeOutputConfig, workflowData); err != nil {
-		return err
+	inputs, err := generateSafeOutputsSetup(c, yaml, safeOutputConfig, workflowData)
+	if err != nil {
+		return nil, err
 	}
 	if err := generateMCPScriptsSetup(yaml, workflowData); err != nil {
-		return fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
+		return nil, fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
 	}
-	// Forward GH_AW_INPUT_* env vars extracted from the sanitized safe-outputs config
-	// so the MCP gateway container receives them in its -e allowlist and the nested
-	// safe-outputs container inherits them via its env_vars/env allowlist.
-	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, c.compileState.safeOutputsInputEnvVars, c.pinServices())
+	if err := generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, inputs, pins); err != nil {
+		return nil, err
+	}
+	return inputs, nil
 }
 
 func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowData) map[string]any {
@@ -265,26 +267,4 @@ func generateSafeOutputsConfigIfEnabled(workflowData *WorkflowData, exclusions [
 		return "", fmt.Errorf("failed to generate safe outputs config: %w", err)
 	}
 	return safeOutputConfig, nil
-}
-
-// extractSafeOutputsInputEnvVars returns a map of GH_AW_INPUT_* environment variable names
-// to their GitHub Actions expressions for all ${{ inputs.* }} references in the safe-outputs
-// config. The map is used to populate the MCP gateway step env block AND the docker run -e
-// allowlist, so the containerised safe-outputs MCP server can resolve the ${GH_AW_INPUT_…}
-// shell-style placeholders written into config.json at compile time.
-func extractSafeOutputsInputEnvVars(safeOutputConfig string) map[string]string {
-	if safeOutputConfig == "" {
-		return nil
-	}
-	envKeys, envValues := buildSafeOutputsConfigRuntimeEnvVars(safeOutputConfig)
-	result := make(map[string]string)
-	for _, key := range envKeys {
-		if strings.HasPrefix(key, "GH_AW_INPUT_") {
-			result[key] = envValues[key]
-		}
-	}
-	if len(result) == 0 {
-		return nil
-	}
-	return result
 }

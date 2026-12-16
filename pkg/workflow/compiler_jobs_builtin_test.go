@@ -85,7 +85,7 @@ func TestBuildActivationJob(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() returned error: %v", err)
 	}
@@ -116,7 +116,7 @@ func TestBuildActivationJobWithReaction(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() returned error: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestBuildActivationJobLockFilename(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	job, err := compiler.buildActivationJob(workflowData, false, "", "example.workflow.lock.yml")
+	job, _, err := compiler.buildActivationJob(workflowData, false, "", "example.workflow.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() returned error: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestBuildMainJobWithActivation(t *testing.T) {
 		Permissions: NewPermissionsContentsRead(),
 	}
 
-	job, err := compiler.buildMainJob(workflowData, true)
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	if err != nil {
 		t.Fatalf("buildMainJob() returned error: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 				},
 			}
 
-			job, err := compiler.buildMainJob(workflowData, true)
+			job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 			if err != nil {
 				t.Fatalf("buildMainJob() returned error: %v", err)
 			}

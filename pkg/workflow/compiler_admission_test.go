@@ -295,7 +295,7 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 				assert.NotContains(t, evals, "GH_AW_MAX_AI_CREDITS")
 				for _, external := range []bool{false, true} {
 					data.WorkflowPolicy.Features = map[string]any{string(constants.GHAWDetectionFeatureFlag): external}
-					detection := strings.Join(compiler.buildDetectionJobSteps(data), "")
+					detection := strings.Join(compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 					assert.Equal(t, !dryRun, strings.Contains(detection, "GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}"))
 					assert.Equal(t, !dryRun, strings.Contains(detection, "GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}"))
 					assert.NotContains(t, detection, "needs.activation.outputs.admission-max-ai-credits-evals")
@@ -405,7 +405,7 @@ func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
-	job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
+	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
@@ -425,7 +425,7 @@ func TestAdmissionConclusionUploadOrdering(t *testing.T) {
 		if worker {
 			data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
 		}
-		job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+		job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 		require.NoError(t, err)
 		require.NotNil(t, job)
 		steps := strings.Join(job.Steps, "")
@@ -455,7 +455,7 @@ func TestConclusionAdmissionRequiresValidWorkflowHashes(t *testing.T) {
 		{name: "uppercase hash", frontmatterHash: strings.Repeat("A", 64), bodyHash: strings.Repeat("b", 64)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := NewCompiler().buildConclusionJob(&WorkflowData{
+			_, err := newJobBuilderCompiler().buildConclusionJob(&WorkflowData{
 				DisplayName: "test",
 				Triggers:    TriggerSummary{RunGating: rungating.Resolved{Admission: true}},
 				SafeOutputs: &SafeOutputsConfig{},
@@ -476,8 +476,9 @@ func TestAdmissionJobCannotBeCustomized(t *testing.T) {
 			{"steps": []any{map[string]any{"run": "echo unsafe"}}},
 		} {
 			data := &WorkflowData{Jobs: map[string]any{name: config}}
-			require.ErrorContains(t, NewCompiler().applyBuiltinJobPreSteps(data), "jobs."+name+" is compiler-owned")
-			require.ErrorContains(t, NewCompiler().applyBuiltinJobAugmentations(data), "jobs."+name+" is compiler-owned")
+			compiler := newJobBuilderCompiler()
+			require.ErrorContains(t, compiler.applyBuiltinJobPreSteps(data), "jobs."+name+" is compiler-owned")
+			require.ErrorContains(t, compiler.applyBuiltinJobAugmentations(data), "jobs."+name+" is compiler-owned")
 		}
 	}
 

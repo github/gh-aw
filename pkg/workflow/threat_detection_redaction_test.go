@@ -41,7 +41,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 				if topology != "" {
 					data.Runner = runner.Config{Topology: topology}
 				}
-				content := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+				content := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 				var parsed struct {
 					Steps []struct {
 						Name            string            `yaml:"name"`
@@ -237,7 +237,7 @@ func TestDetectionRedactionSameEngineInheritedSecret(t *testing.T) {
 			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
 			SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
-		steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+		steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 		for _, name := range []string{"Redact secrets in detection logs", "Redact secrets in detection artifacts"} {
 			step := extractWorkflowStepByName(t, steps, name)
 			assert.Contains(t, step, "SECRET_INHERITED_ENGINE_SECRET: ${{ secrets.INHERITED_ENGINE_SECRET }}")

@@ -49,14 +49,14 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 
 	// Build activation and agent jobs first
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
 	// Build safe outputs jobs (creates detection job when threat detection is enabled)
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -115,11 +115,11 @@ func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -168,14 +168,14 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 
 	// Build activation and agent jobs first
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
 	// Build safe outputs jobs (creates detection job when threat detection is enabled)
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -235,13 +235,13 @@ func TestUpdateCacheMemoryJobHasWorkflowIDEnv(t *testing.T) {
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -289,13 +289,13 @@ func TestUpdateCacheMemoryJobConditionRequiresAgentSuccess(t *testing.T) {
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -339,13 +339,13 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -386,13 +386,13 @@ func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 
@@ -434,13 +434,13 @@ func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
-	activationJob, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
+	activationJob, _, _ := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	compiler.jobManager.AddJob(activationJob)
 
-	agentJob, _ := compiler.buildMainJob(data, true)
+	agentJob, _, _ := compiler.buildMainJob(data, activationResult{hasActivation: true})
 	compiler.jobManager.AddJob(agentJob)
 
-	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md"); err != nil {
+	if err := compiler.buildSafeOutputsJobs(data, string(constants.AgentJobName), "test.md", activationResult{hasActivation: true}); err != nil {
 		t.Fatalf("buildSafeOutputsJobs() error: %v", err)
 	}
 

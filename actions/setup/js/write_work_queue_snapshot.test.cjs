@@ -4,7 +4,9 @@ import fs from "fs";
 import os from "node:os";
 import path from "path";
 import { main } from "./write_work_queue_snapshot.cjs";
+import { loadQueue } from "./work_queue_binding.cjs";
 import { readClaimScopeContext } from "./work_queue_claim_scope.cjs";
+import { replayTransactionLog } from "./work_queue_replay.cjs";
 import { readWorkQueueLog } from "./work_queue_store.cjs";
 import { WORKER_REVISION, dispatchNext, dispatcher, fakeQueueGitHub, launch, ledgerText, release, submit, work, workflowRun } from "./work_queue_test_helpers.cjs";
 import { workerContext, workerQueue } from "./work_queue_worker.test_helpers.cjs";
@@ -177,6 +179,26 @@ describe("worker launch provenance", () => {
 });
 
 describe("nonworker activation snapshot", () => {
+  it("previews v5 for a dispatcher and leaves migration to the writer", async () => {
+    const role = "dispatcher";
+    vi.stubEnv("GITHUB_WORKFLOW_REF", `owner/repo/${dispatcher.workflow}@refs/heads/main`);
+    const item = work("a");
+    const v5 = ledgerText(submit([], [item]).map(commit => ({ ...commit, version: 5 })));
+    const fake = fakeQueueGitHub(v5);
+    const head = fake.refs.get("work-queue");
+    const options = { githubClient: fake.githubClient, context: { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {} }, core: core(), role };
+
+    const snapshot = await main({ ...options, snapshotPath: snapshotPath() });
+    expect(snapshot).toMatchObject({ version: 6, sha: head, role, worker: null });
+    expect(replayTransactionLog(snapshot.transactionLog).works.get(item.work_id)).toMatchObject({ state: "available" });
+    expect(fake.state.writes).toBe(0);
+    expect(fake.contents()).toBe(v5);
+
+    await loadQueue(options);
+    expect((await ledger(fake.githubClient)).protocol).toBe(6);
+    expect(fake.state.updates).toBe(1);
+  });
+
   it("captures a read-only dispatcher snapshot without writing", async () => {
     const queue = workerQueue({ bound: false });
     vi.stubEnv("GITHUB_WORKFLOW_REF", `owner/repo/${dispatcher.workflow}@refs/heads/main`);

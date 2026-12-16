@@ -22,7 +22,7 @@ import (
 // It deduplicates runtime setup steps locally without mutating data.CustomSteps,
 // returning the effective custom steps and whether they contain a checkout action
 // (used by the caller to compute needsGitConfig).
-func (c *Compiler) generateRuntimeAndWorkspaceSetupSteps(yaml *strings.Builder, data *WorkflowData, customSteps string, needsCheckout bool) (string, bool, error) {
+func (c *Compiler) generateRuntimeAndWorkspaceSetupSteps(yaml *strings.Builder, data *WorkflowData, customSteps string, needsCheckout bool, bindings []*ExpressionMapping) (string, bool, error) {
 	runtimeSetupSteps, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(data, customSteps)
 	if err != nil {
 		return "", false, err
@@ -57,7 +57,7 @@ func (c *Compiler) generateRuntimeAndWorkspaceSetupSteps(yaml *strings.Builder, 
 	// so that deterministic steps: blocks can read prior comment-memory state without an LLM
 	// turn. Unlike cache-memory/repo-memory (pure restores), comment-memory fetches comment
 	// content via the GitHub API, which is available at this point in the job.
-	c.generateActivationArtifactAndCommentMemorySteps(yaml, data)
+	c.generateActivationArtifactAndCommentMemorySteps(yaml, data, bindings)
 
 	// Add cache-memory steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/cache-memory/<key>/ without an LLM turn.
@@ -275,7 +275,7 @@ func (c *Compiler) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, cu
 // The activation artifact (aw-prompts/prompt.txt, base/ snapshot, etc.) is downloaded here so
 // the comment-memory setup can inject prompt guidance into prompt.txt. The rest of the agent
 // setup (git config, engine install, MCP) still runs in generateEngineInstallAndPreAgentSteps.
-func (c *Compiler) generateActivationArtifactAndCommentMemorySteps(yaml *strings.Builder, data *WorkflowData) {
+func (c *Compiler) generateActivationArtifactAndCommentMemorySteps(yaml *strings.Builder, data *WorkflowData, bindings []*ExpressionMapping) {
 	// Download activation artifact from activation job (contains aw_info.json, prompt.txt,
 	// base/ snapshot and engine-specific sub-agent/skill dirs).
 	// In workflow_call context, apply the per-invocation prefix to avoid name clashes.
@@ -291,7 +291,7 @@ func (c *Compiler) generateActivationArtifactAndCommentMemorySteps(yaml *strings
 	generateRestoreAmbientFoldersStep(yaml, data)
 	// Resolve staged instructions before their later workspace restore, and split prompts
 	// before comment-memory appends guidance only to the combined prompt.
-	c.generateDeferredPromptSubstitutionStep(yaml, data)
+	c.generateDeferredPromptSubstitutionStep(yaml, data, bindings)
 
 	// Materialize tools.comment-memory state as editable markdown files BEFORE user steps.
 	// This prepares /tmp/gh-aw/comment-memory/*.md from prior comment history and injects

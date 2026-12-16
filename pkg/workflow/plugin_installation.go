@@ -97,7 +97,7 @@ func pluginLocalPaths(workflowData *EngineRun) []string {
 	if workflowData == nil {
 		return nil
 	}
-	refs := workflowData.Slices.Plugins.References
+	refs := workflowData.Plugins().References
 	paths := make([]string, 0, len(refs))
 	for i, ref := range refs {
 		parsed := parseSkillRefSpec(ref.Plugin)

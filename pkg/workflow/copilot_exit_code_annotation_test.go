@@ -132,8 +132,7 @@ func TestCompiledDirectExecution_RegistersExitTrapBeforeEvidenceWrites(t *testin
 	var compiled strings.Builder
 	NewCompiler().generateEngineExecutionSteps(
 		&compiled,
-		&WorkflowData{DisplayName: "direct"},
-		NewClaudeEngine(),
+		&preparedAgent{data: &WorkflowData{DisplayName: "direct"}, engine: NewClaudeEngine()},
 		"/tmp/gh-aw/test.log",
 	)
 

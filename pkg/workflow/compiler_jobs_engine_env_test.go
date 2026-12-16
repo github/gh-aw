@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -33,9 +34,20 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 			ID: "copilot",
 			Env: map[string]string{
 				"RECEIVED_VALUE": "${{ needs.provide_value_to_agent.outputs.provided_value }}",
+				"REPEAT":         "${{ needs.provide_value_to_agent.outputs.provided_value }}",
 			},
 		},
+		Tools: NewTools(map[string]any{"safe-outputs": map[string]any{}}),
+		SafeOutputs: &SafeOutputsConfig{
+			Needs:                []string{"provide_value_to_agent", "early", "release"},
+			AddComments:          &AddCommentsConfig{AllowedCommentIDs: []string{"${{ needs.provide_value_to_agent.outputs.comment_ids }}"}},
+			ApproveWorkflowRun:   &ApproveWorkflowRunConfig{AllowedPullRequests: []string{"${{ needs.early.outputs.pull_requests }}"}},
+			DataEnabled:          true,
+			DataSchemaExpression: "${{ needs.release.outputs.schema }}",
+		},
 		Jobs: map[string]any{
+			"early":   map[string]any{"needs": "pre_activation"},
+			"release": map[string]any{"needs": "agent"},
 			"provide_value_to_agent": map[string]any{
 				"runs-on": "ubuntu-latest",
 				"needs":   "pre_activation",
@@ -48,17 +60,14 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, true)
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildMainJob should succeed")
 
-	// The agent job must directly depend on provide_value_to_agent because engine.env
-	// references its outputs; without this, needs.provide_value_to_agent would be undefined.
-	assert.Contains(t, job.Needs, "provide_value_to_agent",
-		"agent job must directly depend on provide_value_to_agent referenced in engine.env")
-	assert.Contains(t, compiler.compileState.agentJobNeeds, "provide_value_to_agent",
-		"agent dependencies must be available while generating safe-outputs config")
-	assert.Contains(t, job.Needs, string(constants.ActivationJobName),
-		"agent job must also depend on activation")
+	assert.Equal(t, []string{"activation", "provide_value_to_agent"}, job.Needs)
+	steps := strings.Join(job.Steps, "")
+	assert.Contains(t, steps, "needs.provide_value_to_agent.outputs.comment_ids")
+	assert.NotContains(t, steps, "needs.early.outputs.pull_requests")
+	assert.NotContains(t, steps, "needs.release.outputs.schema")
 }
 
 // TestBuildMainJobEngineEnvNeedsNotDuplicated verifies that a job referenced in both
@@ -88,7 +97,7 @@ func TestBuildMainJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, true)
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildMainJob should succeed")
 
 	count := 0
@@ -177,7 +186,7 @@ func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
 	}
 
 	initialWarnings := compiler.BatchReport().WarningCount
-	_, err := compiler.buildMainJob(workflowData, true)
+	_, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildMainJob should succeed")
 
 	assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount,
@@ -211,7 +220,7 @@ func TestBuildDetectionJobEngineEnvBuiltinWarning(t *testing.T) {
 	}
 
 	initialWarnings := compiler.BatchReport().WarningCount
-	_, err := compiler.buildDetectionJob(workflowData)
+	_, err := compiler.buildDetectionJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildDetectionJob should succeed")
 
 	assert.Equal(t, initialWarnings+1, compiler.BatchReport().WarningCount,
@@ -281,7 +290,7 @@ func TestBuildDetectionJobInheritedTargetNeedsReferences(t *testing.T) {
 			}
 
 			initialWarnings := compiler.BatchReport().WarningCount
-			job, err := compiler.buildDetectionJob(workflowData)
+			job, err := compiler.buildDetectionJob(workflowData, activationResult{hasActivation: true})
 			require.NoError(t, err, "buildDetectionJob should succeed")
 			require.NotNil(t, job, "detection job should be created")
 
@@ -357,7 +366,7 @@ func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(workflowData)
+	job, err := compiler.buildDetectionJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildDetectionJob should succeed")
 	require.NotNil(t, job, "detection job should be created")
 
@@ -405,7 +414,7 @@ func TestBuildDetectionJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildDetectionJob(workflowData)
+	job, err := compiler.buildDetectionJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildDetectionJob should succeed")
 	require.NotNil(t, job, "detection job should be created")
 

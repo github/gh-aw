@@ -38,7 +38,7 @@ func TestArcDindDockerHostDetection(t *testing.T) {
 	patch, probe, hostRef := buildArcDindDockerHostSettings(config, nil)
 	assert.Equal(t, buildArcDindChrootConfigPatchBody(), patch,
 		"explicit ARC DinD must patch the chroot config independently of DOCKER_HOST")
-	config.Run.phase = runPhaseDetection
+	config.Run = newDetectionBase(&WorkflowData{Runner: config.Run.Runner()}, "copilot", actionPinServices{})
 	detectionPatch, _, _ := buildArcDindDockerHostSettings(config, nil)
 	assert.Equal(t, buildArcDindChrootConfigPatchBodyBash(), detectionPatch,
 		"explicit ARC DinD detection must also patch the chroot config independently of DOCKER_HOST")
@@ -250,20 +250,21 @@ func TestBuildAWFArgs_ImageTagIncludesDigests(t *testing.T) {
 }
 
 func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
+	data := &WorkflowData{
+		DisplayName: "Test",
+		Engine:      &EngineConfig{ID: "copilot"},
+		Prompt:      PromptConfig{MarkdownContent: "test"},
+		Runner:      runner.Config{Topology: runner.TopologyArcDind},
+		Sandbox: SandboxConfig{
+			Agent: &AgentSandboxConfig{ID: "awf"},
+		},
+	}
 	config := AWFCommandConfig{
 		EngineName:    "copilot",
 		EngineCommand: "copilot run",
 		LogFile:       "/tmp/log.txt",
 		PathSetup:     "export PATH=/usr/bin:$PATH",
-		Run: NewMainEngineRun(&WorkflowData{
-			DisplayName: "Test",
-			Engine:      &EngineConfig{ID: "copilot"},
-			Prompt:      PromptConfig{MarkdownContent: "test"},
-			Runner:      runner.Config{Topology: runner.TopologyArcDind},
-			Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{ID: "awf"},
-			},
-		}),
+		Run:           NewMainEngineRun(data),
 	}
 
 	command := BuildAWFCommand(config)
@@ -290,13 +291,15 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 	assert.Contains(t, command, `export GH_AW_HARNESS_TELEMETRY_DIR="${RUNNER_TEMP}/gh-aw/sandbox/agent"`)
 	assert.NotContains(t, command, "base/copilot-agents")
 
-	config.Run.EngineConfig = &EngineConfig{ID: "copilot", CopilotSDK: true}
+	data.Engine = &EngineConfig{ID: "copilot", CopilotSDK: true}
+	config.Run = NewMainEngineRun(data)
 	command = BuildAWFCommand(config)
 	assert.Contains(t, command, `cp -a "/tmp/gh-aw/base/copilot-agents/." "${RUNNER_TEMP}/gh-aw/base/copilot-agents/"`)
 	assert.Contains(t, command, `--mount "${RUNNER_TEMP}/gh-aw/base/copilot-agents:/tmp/gh-aw/base/copilot-agents:ro"`)
 	assert.Contains(t, command, `--mount "${RUNNER_TEMP}/gh-aw/.github/agents:/tmp/gh-aw/.github/agents:ro"`)
 
-	config.Run.Slices.Runner.Topology = ""
+	data.Runner.Topology = ""
+	config.Run = NewMainEngineRun(data)
 	command = BuildAWFCommand(config)
 	assert.NotContains(t, command, "${RUNNER_TEMP}/gh-aw/home/")
 }

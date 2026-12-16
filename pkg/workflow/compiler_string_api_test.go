@@ -1003,11 +1003,12 @@ Do a basic task.
 	engine, err := compiler.getAgenticEngine("copilot")
 	require.NoError(t, err)
 	var directExecSteps, freshExecSteps strings.Builder
-	compiler.generateEngineExecutionSteps(&directExecSteps, simpleData, engine, "/tmp/agent.log")
+	agent := &preparedAgent{data: simpleData, engine: engine}
+	compiler.generateEngineExecutionSteps(&directExecSteps, agent, "/tmp/agent.log")
 	freshCompiler := NewCompiler(WithSkipValidation(true))
 	freshCompiler.quiet = true
 	freshCompiler.gitRoot = tmpDir
-	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, simpleData, engine, "/tmp/agent.log")
+	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, agent, "/tmp/agent.log")
 	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
 
 	var directHeader, freshHeader strings.Builder
@@ -1016,8 +1017,9 @@ Do a basic task.
 	assert.Equal(t, freshHeader.String(), directHeader.String(), "direct generateManifestHeader must not reuse prior markdown metadata")
 	assert.NotContains(t, directHeader.String(), "Assist with release checks.")
 
-	directDetection := strings.Join(compiler.buildPrepareDetectionFilesStep(simpleData), "")
-	assert.NotContains(t, directDetection, "GH_AW_DEFERRED_", "direct buildPrepareDetectionFilesStep must not reuse prior deferred prompt expressions")
+	var substitution strings.Builder
+	compiler.generateDeferredPromptSubstitutionStep(&substitution, simpleData, nil)
+	assert.Empty(t, substitution.String(), "no deferred bindings means no substitution step")
 
 	// Reusing the same compiler for a simpler full compile matches a fresh compiler byte-for-byte.
 	reusedOutput, err := compiler.CompileToYAML(simpleData, "simple.md")
@@ -1207,6 +1209,8 @@ func TestCompileResult_SafeOutputActionFailuresSurviveRecompile(t *testing.T) {
 on: workflow_dispatch
 engine: copilot
 strict: false
+steps:
+  - uses: unknown-org/source-action@v2
 safe-outputs:
   actions:
     custom-output:
@@ -1226,6 +1230,9 @@ safe-outputs:
 	compiler.actionResolver.offline = true
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
+	require.Len(t, data.Document.UnresolvedActions, 1)
+	sourceFailure := data.Document.UnresolvedActions[0]
+	require.Equal(t, "unknown-org/source-action", sourceFailure.Repo)
 	require.Len(t, data.SafeOutputs.Actions, 2)
 	for _, action := range data.SafeOutputs.Actions {
 		action.Inputs = map[string]*ActionYAMLInput{}
@@ -1247,15 +1254,26 @@ safe-outputs:
 		}
 		assert.Equal(t, []GHAWManifestResolutionFailure{
 			{Repo: "unknown-org/another-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
+			{Repo: "unknown-org/source-action", Ref: "v2", ErrorType: "dynamic_resolution_failed"},
 			{Repo: "unknown-org/unpinned-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
 		}, failures)
 		for _, failure := range failures {
 			assert.Contains(t, manifest.ResolutionFailures, failure)
 		}
+		require.Len(t, data.Document.UnresolvedActions, 1)
+		assert.Equal(t, sourceFailure, data.Document.UnresolvedActions[0])
 		for _, action := range data.SafeOutputs.Actions {
 			assert.Empty(t, action.ResolvedRef, "compilation must not store fallback refs on parsed actions")
 		}
 	}
+
+	cleanPath := filepath.Join(dir, "clean.md")
+	require.NoError(t, os.WriteFile(cleanPath, []byte("---\non: workflow_dispatch\nengine: copilot\nstrict: false\n---\n# Clean\n"), 0o600))
+	clean, err := compiler.ParseWorkflowFile(cleanPath)
+	require.NoError(t, err)
+	result, err := compiler.CompileWorkflowDataWithResult(clean, cleanPath)
+	require.NoError(t, err)
+	assert.Empty(t, result.ActionResolutionFailures)
 }
 
 func TestCompileResult_RuntimeSetupPreservesParsedSteps(t *testing.T) {

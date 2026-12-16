@@ -103,13 +103,35 @@ type Compiler struct {
 	engineReleaseCache       *engineReleaseCache
 	engineReleaseClient      *http.Client
 	engineReleaseNow         func() time.Time
-	workflowReads            workflowReadRecorder // Attempt outcome, retained even when compilation fails.
+	workflowReads            workflowReadRecorder // Current operation, also observed by the worker's import cache.
 	worker                   *deferredWorkflowOutput
+}
+
+// File and string entry points snapshot the receiving host's defaults. A
+// combined parse and compile shares this value, not the parser's working state.
+type fileInputs struct {
+	path           string
+	identifier     string
+	repositorySlug string
+	ctx            context.Context
+}
+
+func (c *Compiler) inputsFor(path string) fileInputs {
+	return fileInputs{path: path, identifier: c.workflowIdentifier, repositorySlug: c.repositorySlug, ctx: c.ctx}
+}
+
+// Standalone checks outside a parse or build use the current host defaults.
+func (c *Compiler) currentInputs() fileInputs {
+	if c.file != nil {
+		return *c.file
+	}
+	return c.inputsFor(c.markdownPath)
 }
 
 // A run binds workflow-local declarations to the consuming host's adapters.
 // No job construction or validation state is shared between attempts.
 type workflowRun struct {
+	file                    *fileInputs
 	stringRun               bool
 	yamlOutput              bool
 	actionModeOverride      ActionMode
@@ -118,7 +140,6 @@ type workflowRun struct {
 	engineCatalog           *EngineCatalog
 	jobManager              *JobManager
 	stepOrderTracker        *StepOrderTracker
-	artifactManager         *ArtifactManager
 	scheduleFriendlyFormats map[int]string
 	scheduleSources         []scheduleSource
 	wildcardAppTokenSteps   map[appTokenStepKey]bool
@@ -135,17 +156,15 @@ func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version
 	return workflowRun{
-		engineRegistry:   catalog.registry,
-		engineCatalog:    &catalog,
-		jobManager:       NewJobManager(),
-		stepOrderTracker: NewStepOrderTracker(),
-		artifactManager:  NewArtifactManager(),
+		engineRegistry: catalog.registry,
+		engineCatalog:  &catalog,
 	}
 }
 
 // CompileResult holds post-compile results returned explicitly to callers
 // rather than written back onto WorkflowData.
 type CompileResult struct {
+	LockFileChanged          bool `json:"-"` // Actual write, independent of subsequent CLI validation.
 	WorkQueue                workqueueslice.Bound
 	DynamicSecretReferences  []string
 	ActionResolutionFailures []GHAWManifestResolutionFailure
@@ -159,23 +178,20 @@ type CompileResult struct {
 // a single compilation and are reset at the start of every compile.
 type compileState struct {
 	features                  featureBindings
-	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
-	policy                    compilePolicy                   // effective host compilation policy bound for this compile run
-	dryRunNarrowed            bool                            // true once original declarations validated and semantic dry-run narrowing ran
+	active                    bool          // true while compiling (used to scope nested helper resets and route compile-time pin failures)
+	policy                    compilePolicy // effective host compilation policy bound for this compile run
+	dryRunNarrowed            bool          // true once original declarations validated and semantic dry-run narrowing ran
+	jobEnv                    *workflowEnvView
 	hashes                    *workflowHashes                 // source fingerprints computed before rendering
 	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
 	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
-	durableExecutionPlan      *DurableExecutionPlan           // durable execution plan for the current compile's agent job
-	installedEngineVersion    string                          // version selected during agent installation, if any
-	deferredPromptExpressions []*ExpressionMapping            // prompt values resolved after activation in the agent job
 	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
 	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
 	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
 	dockerImages              []string                        // container images collected during compile (pinned refs when pins are cached)
 	dockerImagePins           []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
-	safeOutputsInputEnvVars   map[string]string               // sanitized GH_AW_INPUT_* forwarding allowlist for gateway, MCP renderers, engine runs, and sample replay
 	resolvedSafeOutputActions map[string]*SafeOutputActionConfig
 	compiledVersion           string // emitted compiler version (GetCompiledVersionForEmission(c.version))
 	runtimeRequirements       []RuntimeRequirement
@@ -183,8 +199,6 @@ type compileState struct {
 	allowedDomainsReady       bool
 	allowedDomains            string // Agent policy only, never sanitization-only domains.
 	pullRequestTargetWarned   bool
-	activationJobOmitted      bool
-	agentJobNeeds             []string
 }
 
 type allowedDomain struct {

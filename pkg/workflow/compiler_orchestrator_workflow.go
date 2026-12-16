@@ -39,9 +39,22 @@ type workflowBuildContext struct {
 // ParseWorkflowFile parses a workflow markdown file and returns a WorkflowData structure.
 // This is the main orchestration function that coordinates all compilation phases.
 func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error) {
-	defer c.finishRun(c.engineCatalog)
-	c.resetForParse(markdownPath)
+	return c.parseFile(c.inputsFor(markdownPath))
+}
 
+func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
+	defer c.finishRun(c.engineCatalog)
+	c.resetForParse(file)
+
+	data, err := c.parseWorkflowFile(file.path)
+	// Formatted import diagnostics intentionally omit the underlying error chain.
+	if cancelErr := c.requestContext().Err(); cancelErr != nil {
+		return nil, cancelErr
+	}
+	return data, err
+}
+
+func (c *Compiler) parseWorkflowFile(markdownPath string) (*WorkflowData, error) {
 	orchestratorWorkflowLog.Printf("Starting workflow file parsing: %s", markdownPath)
 
 	parseResult, err := c.parseFrontmatterSection(markdownPath)

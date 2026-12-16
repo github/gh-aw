@@ -1514,14 +1514,12 @@ func TestCodexEngineForwardsSafeOutputsInputEnvVars(t *testing.T) {
 			},
 		},
 	}
-	pins := actionPinServices{
-		safeOutputsInputEnvVars: map[string]string{
-			"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
-			"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
-		},
+	inputs := map[string]string{
+		"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
+		"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
 	}
 
-	steps := engine.GetExecutionSteps(newMainEngineRun(workflowData, pins), "test-log")
+	steps := engine.GetExecutionSteps(newMainEngineRun(workflowData, actionPinServices{}, inputs), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}

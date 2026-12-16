@@ -213,6 +213,7 @@ func TestCompilerLintCheckoutCleanupProvenanceErrors(t *testing.T) {
 
 func renderCheckoutLintTestJob(t *testing.T, compiler *Compiler, job *Job) string {
 	t.Helper()
+	compiler.startJobTracking()
 	require.NoError(t, job.indexCheckoutOrigins())
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	var out strings.Builder

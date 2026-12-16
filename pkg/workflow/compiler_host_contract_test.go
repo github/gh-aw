@@ -107,10 +107,10 @@ func TestCompilerHostServices(t *testing.T) {
 		require.Contains(t, manifestFiles, "CLAUDE.md")
 		short, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n", "short.md")
 		require.NoError(t, err)
-		require.Equal(t, "claude", workflowEngineSettings(short).resolvedRuntime().GetID())
+		require.Equal(t, "claude", workflowEngineSettings(short).ResolvedRuntime().GetID())
 		parsed, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: config-renderer\n---\nRun.\n", "custom.md")
 		require.NoError(t, err)
-		require.Same(t, engine, tc.c.pinServices().settings(parsed).resolvedRuntime())
+		require.Same(t, engine, tc.c.pinServices().settings(parsed).ResolvedRuntime())
 	}
 }
 
@@ -196,6 +196,80 @@ Run the task.
 	require.Equal(t, want, got)
 }
 
+func TestDurableRetryIsolation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = "---\non: workflow_dispatch\nstrict: false\nengine:\n  id: copilot\n  cooldown: 0\n  durable: {}\n---\nContinue the task.\n"
+	c := newHostContractCompiler(t, "string", "task.md")
+	for _, tc := range []struct {
+		name, source string
+	}{
+		{"failed", source + strings.Repeat("x", MaxExpressionSize+1)},
+		{"retry", source},
+		{"ordinary", strings.Replace(source, "  durable: {}\n", "", 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fresh := newHostContractCompiler(t, "string", "task.md")
+			want, wantErr := compileContractHost(fresh, "string", "task.md", tc.source)
+			start := len(c.BatchReport().Diagnostics)
+			got, err := compileContractHost(c, "string", "task.md", tc.source)
+			if tc.name == "failed" {
+				require.ErrorContains(t, wantErr, "expression size validation failed")
+				require.EqualError(t, err, wantErr.Error())
+			} else {
+				require.NoError(t, wantErr)
+				require.NoError(t, err)
+				require.Equal(t, tc.name == "retry", strings.Contains(got, DurableRestoreStepName))
+			}
+			require.Equal(t, want, got)
+			require.Equal(t, fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:])
+		})
+	}
+}
+
+func TestSafeOutputInputSetupRetry(t *testing.T) {
+	t.Chdir(t.TempDir())
+	// Use different releases so the batch's once-per-release warnings match fresh compilers.
+	const source = `---
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        type: string
+engine: claude
+strict: false
+safe-outputs:
+  create-pull-request:
+    target-repo: example/${{ inputs.repo }}
+sandbox:
+  mcp:
+    version: "v0.4.34"
+mcp-servers:
+  example:
+    type: http
+    url: https://example.com/mcp
+    ca-cert-file: ca.pem
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", "valid.md")
+	_, err := compileContractHost(c, "string", "bad.md", source)
+	require.ErrorContains(t, err, "requires MCP Gateway v0.4.35")
+	failed := newHostContractCompiler(t, "string", "bad.md")
+	_, wantErr := compileContractHost(failed, "string", "bad.md", source)
+	require.EqualError(t, wantErr, err.Error())
+	require.Equal(t, failed.BatchReport().Diagnostics, c.BatchReport().Diagnostics)
+	const valid = "---\non: workflow_dispatch\nengine: copilot\nsafe-outputs:\n  create-issue:\n    max: 1\n---\nRun the task.\n"
+	start := len(c.BatchReport().Diagnostics)
+	got, err := compileContractHost(c, "string", "valid.md", valid)
+	require.NoError(t, err)
+	fresh := newHostContractCompiler(t, "string", "valid.md")
+	want, err := compileContractHost(fresh, "string", "valid.md", valid)
+	require.NoError(t, err)
+	require.NotContains(t, got, "GH_AW_INPUT_REPO")
+	require.Equal(t, want, got)
+	require.Equal(t, fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:])
+}
+
 func TestCompilerFailedRunIsolation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const source = `---
@@ -230,6 +304,8 @@ Run the task.
 	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
 	_, err = compileContractHost(c, "string", "bad.md", bad+strings.Repeat("x", MaxExpressionSize+1))
 	require.ErrorContains(t, err, "expression size validation failed")
+	require.Nil(t, c.jobManager)
+	require.Nil(t, c.stepOrderTracker)
 	before := len(c.BatchReport().Diagnostics)
 	got, err := c.CompileToYAML(data, "valid.md")
 	require.NoError(t, err)

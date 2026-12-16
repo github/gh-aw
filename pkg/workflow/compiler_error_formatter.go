@@ -149,6 +149,14 @@ func (s diagnosticSink) emitDiagnostic(line string) {
 	}
 }
 
+// emitCountedWarning is for ordinary warnings that count once per occurrence,
+// even if delivery fails. Use emitDiagnostic for notices and writeCheckedDiagnostic
+// when a failed write must prevent lock publication.
+func (c *Compiler) emitCountedWarning(line string) {
+	c.emitDiagnostic(line)
+	c.IncrementWarningCount()
+}
+
 // Checked warnings must still fail compilation before publishing a lock when
 // the host write is deferred to ordered replay.
 func (c *Compiler) writeCheckedDiagnostic(operation, line string) error {

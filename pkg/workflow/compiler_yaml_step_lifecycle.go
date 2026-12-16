@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/goccy/go-yaml"
 )
 
 var compilerYamlStepLifecycleLog = logger.New("workflow:compiler_yaml:steps")
@@ -16,6 +17,47 @@ var compilerYamlStepLifecycleLog = logger.New("workflow:compiler_yaml:steps")
 func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
 	formatted := fmt.Sprintf(format, args...)
 	yaml.WriteString(formatted)
+}
+
+func (c *Compiler) executingWorkflowContext(data *WorkflowData) string {
+	if !c.ghesArtifactCompat || data == nil {
+		return "job"
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(data.Triggers.YAML), &parsed); err != nil {
+		return "job"
+	}
+	on, ok := parsed["on"]
+	if !ok {
+		return "job"
+	}
+	switch value := on.(type) {
+	case string:
+		if value == "" {
+			return "job"
+		}
+	case []any:
+		if len(value) == 0 {
+			return "job"
+		}
+		for _, trigger := range value {
+			name, ok := trigger.(string)
+			if !ok || name == "" {
+				return "job"
+			}
+		}
+	case map[string]any:
+		if len(value) == 0 {
+			return "job"
+		}
+	default:
+		return "job"
+	}
+	// A callable workflow must never record its caller as the executing workflow.
+	if containsTrigger(on, "workflow_call") {
+		return "job"
+	}
+	return "github"
 }
 
 func (c *Compiler) generatePreSteps(yaml *strings.Builder, data *WorkflowData) {
@@ -180,9 +222,9 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		writeFormattedYAML(yaml, "          GH_AW_INFO_CLI_VERSION: \"%s\"\n", c.version)
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_NAME: %q\n", data.DisplayName)
-	// Unlike github.workflow_ref, job.workflow_ref identifies the executing reusable workflow.
-	yaml.WriteString("          GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}\n")
-	yaml.WriteString("          GH_AW_INFO_WORKFLOW_SHA: ${{ job.workflow_sha }}\n")
+	workflowContext := c.executingWorkflowContext(data)
+	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", workflowContext)
+	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_SHA: ${{ %s.workflow_sha }}\n", workflowContext)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_EXPERIMENTAL: \"%t\"\n", engine.IsExperimental())
 	writeFormattedYAML(yaml, "          GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: \"%t\"\n", engine.GetCapabilities().ToolsAllowlist)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_STAGED: \"%s\"\n", stagedValue)

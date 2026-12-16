@@ -357,6 +357,7 @@ func TestEmitGeneralToolWarningsIgnoredFilesystemAllowWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
+				Redirect: "owner/repo/workflows/new-location.md@main",
 				Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Runtime: tt.runtime,
@@ -367,30 +368,25 @@ func TestEmitGeneralToolWarningsIgnoredFilesystemAllowWrite(t *testing.T) {
 				},
 			}
 
-			oldStderr := os.Stderr
-			r, w, err := os.Pipe()
-			require.NoError(t, err)
-			os.Stderr = w
-			t.Cleanup(func() {
-				os.Stderr = oldStderr
-				_ = r.Close()
+			stderrOutput := testutil.CaptureStderr(t, func() {
+				compiler.emitGeneralToolWarnings(workflowData, "test.md")
 			})
-
-			compiler.emitGeneralToolWarnings(workflowData, "test.md")
-
-			require.NoError(t, w.Close())
-			os.Stderr = oldStderr
-
-			var buf bytes.Buffer
-			_, err = io.Copy(&buf, r)
-			require.NoError(t, err)
-			stderrOutput := buf.String()
-
+			assert.Contains(t, stderrOutput, "workflow redirect configured: updates move to "+workflowData.Redirect)
+			assert.Empty(t, compiler.BatchReport().Diagnostics)
 			if tt.expectWarning {
-				assert.Contains(t, stderrOutput, expectedMessage)
+				assert.Equal(t, 1, strings.Count(stderrOutput, expectedMessage))
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
 				assert.NotContains(t, stderrOutput, expectedMessage)
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
+
+			reader, writer := io.Pipe()
+			require.NoError(t, reader.Close())
+			defer writer.Close()
+			failing := NewCompiler(WithDiagnosticSink(writer))
+			failing.emitGeneralToolWarnings(workflowData, "test.md")
+			assert.Equal(t, compiler.BatchReport().WarningCount, failing.BatchReport().WarningCount)
 		})
 	}
 }

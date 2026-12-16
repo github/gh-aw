@@ -361,6 +361,9 @@ func scanImportedMarkdownFiles(sink diagnosticSink, importedFiles []string, mark
 		}
 		fullPath, resolveErr := parser.ResolveIncludePath(importFilePath, markdownDir, importCache)
 		if resolveErr != nil {
+			if err := importCache.Context().Err(); err != nil {
+				return err
+			}
 			orchestratorEngineLog.Printf("Skipping security scan for unresolvable import: %s: %v", importedFile, resolveErr)
 			sink.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("Skipping security scan for unresolvable import '%s': %v", importedFile, resolveErr)))
 			continue

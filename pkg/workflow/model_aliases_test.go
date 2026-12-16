@@ -153,9 +153,9 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 		assert.Contains(t, jsonStr, `"models"`, "models key must appear in AWF config JSON")
 
 		// the alias map is populated in WorkflowData
-		assert.NotEmpty(t, config.Run.Slices.ModelPolicy.Aliases, "Aliases should be populated on ModelPolicy slice")
-		assert.Contains(t, config.Run.Slices.ModelPolicy.Aliases, "sonnet", "Aliases should include sonnet alias")
-		assert.Contains(t, config.Run.Slices.ModelPolicy.Aliases, "haiku", "Aliases should include haiku alias")
+		assert.NotEmpty(t, config.Run.ModelPolicy().Aliases, "Aliases should be populated on ModelPolicy slice")
+		assert.Contains(t, config.Run.ModelPolicy().Aliases, "sonnet", "Aliases should include sonnet alias")
+		assert.Contains(t, config.Run.ModelPolicy().Aliases, "haiku", "Aliases should include haiku alias")
 	})
 
 	t.Run("imported and frontmatter overrides are reflected in AWF config JSON", func(t *testing.T) {

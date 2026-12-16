@@ -53,9 +53,9 @@ func (c *Compiler) generateUnifiedArtifactUpload(yaml *strings.Builder, paths []
 	compilerYamlArtifactsLog.Printf("Generated unified artifact upload step with %d paths", len(paths))
 }
 
-func (c *Compiler) generateTrackedSecretRedactionStep(yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedDurableFiles bool) {
+func (c *Compiler) generateTrackedSecretRedactionStep(yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
 	var step strings.Builder
-	c.generateSecretRedactionStep(&step, yamlContent, data, stagedDurableFiles)
+	c.generateSecretRedactionStep(&step, yamlContent, data, stagedPlan)
 	yaml.WriteString(strings.Replace(step.String(),
 		"      - name: Redact secrets in logs\n",
 		"      - name: Redact secrets in logs\n        id: redact_secrets\n",

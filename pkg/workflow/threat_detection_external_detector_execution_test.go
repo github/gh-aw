@@ -41,7 +41,7 @@ func TestNativeCustomCopilotCommandKeepsStandardExternalDetectorInstallation(t *
 		assert.NotContains(t, strings.Join(step, "\n"), "install_copilot_cli.sh")
 	}
 	detection := bundledDetectorSetup(data, "copilot")
-	assert.Empty(t, detection.EngineConfig.Command)
+	assert.Empty(t, detection.EngineConfig().Command)
 	assert.Equal(t, "/opt/custom/copilot", data.Engine.Command)
 	install := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
 	assert.Contains(t, install, "install_copilot_cli.sh")
@@ -110,7 +110,7 @@ func TestExternalDetectorMaxTurnsSetsAWFInvocationLimit(t *testing.T) {
 	}
 
 	detection := bundledDetectorSetup(data, "claude")
-	assert.Equal(t, 3, detection.Slices.Budgets.MaxRuns)
+	assert.Equal(t, 3, detection.Budgets().MaxRuns)
 	assert.Contains(t, strings.Join(compiler.buildExternalDetectorExecutionStep(data), ""), `\"maxRuns\":3`)
 }
 

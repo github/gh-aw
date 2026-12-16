@@ -28,7 +28,7 @@ func TestConclusionStructuralDiffEvidenceIntake(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{}, Tools: &ToolsConfig{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
-			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			steps := strings.Join(job.Steps, "")
@@ -62,6 +62,7 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewFileCompiler(CompilerOptions{GHESCompat: tt.ghes})
+			compiler.startJobTracking()
 			compiler.configureGHESCompatibility()
 			job, err := compiler.buildConclusionJob(&WorkflowData{
 				DisplayName: "Test workflow", Triggers: TriggerSummary{YAML: tt.trigger}, SafeOutputs: &SafeOutputsConfig{},

@@ -61,7 +61,7 @@ const modelRoutingActiveDownstream = "needs.activation.outputs." + modelRoutingD
 // rather than an authored or imported engine.model-routing block.
 func isModelRoutingImplicit(input engineInput) bool {
 	data := engineSettings(input)
-	return isModelRoutingEnabled(data) && data.EngineConfig.ModelRouting.Implicit
+	return isModelRoutingEnabled(data) && data.EngineConfig().ModelRouting.Implicit
 }
 
 // modelRoutingRuntimeVariables returns the Actions variables that select a fixed
@@ -79,7 +79,7 @@ func isModelRoutingRuntimeGuarded(input engineInput) bool {
 	if !isModelRoutingImplicit(data) && !isModelRoutingDynamic(data) {
 		return false
 	}
-	_, _, ok := modelRoutingRuntimeVariables(data.EngineConfig.ID)
+	_, _, ok := modelRoutingRuntimeVariables(data.EngineConfig().ID)
 	return ok
 }
 

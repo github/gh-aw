@@ -58,18 +58,19 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 		}
 	}
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows, pins.trial)
-	run := pins.settings(workflowData)
-	run.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
+	run := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 	if err := writeGatewayBootstrap(yaml, run, workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
 		return err
 	}
-	return renderEngineMCPConfigWithPins(engine, yaml, tools, mcpTools, workflowData, pins)
+	return renderEngineMCPConfig(engine, yaml, tools, mcpTools, workflowData, mcpRenderInputs{
+		pins: pins, safeOutputInputs: safeOutputsInputEnvVars,
+	})
 }
 
 func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *WorkflowData, engine CodingAgentEngine, tools map[string]any, mcpTools []string, mcpEnvVars, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
 	yaml.WriteString("      - name: Start MCP Gateway\n")
 	yaml.WriteString("        id: start-mcp-gateway\n")
-	gatewayConfig := run.Slices.Sandbox.MCP
+	gatewayConfig := run.Sandbox().MCP
 	stepEnvVars := maps.Clone(mcpEnvVars)
 	stepEnvVars["DEBUG"] = mcpDebugEnv
 	customGatewayEnvNames := sanitizedGatewayEnvNames(gatewayConfig.Env)
@@ -234,7 +235,7 @@ func resolveMCPGatewayValues(input engineInput, gatewayConfig *sandbox.MCPConfig
 	}
 	domain := gatewayConfig.Domain
 	if domain == "" {
-		if workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled() {
+		if workflowData != nil && workflowData.Sandbox().AgentDisabled() {
 			domain = "localhost"
 		} else if isAWFNetworkIsolationEnabled(workflowData) {
 			domain = "awmg-mcpg"

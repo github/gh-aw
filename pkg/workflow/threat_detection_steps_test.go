@@ -42,7 +42,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": tt.bundled}},
 				SafeOutputs:    &SafeOutputsConfig{ThreatDetection: config},
 			}
-			job := strings.Join(c.buildDetectionJobSteps(data), "")
+			job := strings.Join(c.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 			assert.Equal(t, tt.step, strings.Contains(job, "stage_npm_metadata.cjs"))
 			assert.Equal(t, tt.step, strings.Contains(job, "--npm-lockfile-evidence"))
 			assert.Equal(t, tt.requests, strings.Contains(job, "NPM_METADATA_ALLOWED: 'true'"))
@@ -66,7 +66,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 		Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
 	}
-	job := strings.Join(c.buildDetectionJobSteps(data), "")
+	job := strings.Join(c.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 	assert.Contains(t, job, "NPM_METADATA_ALLOWED: 'false'")
 }
 
@@ -81,7 +81,7 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 					}},
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
-				steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+				steps := strings.Join(NewCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 				assert.NotContains(t, steps, "setup_threat_detection.cjs")
 				// Inspect the execution step itself, not a condition elsewhere in the job.
 				stepID := "id: detection_agentic_execution"
@@ -117,7 +117,7 @@ func TestThreatDetectionDeprecatedFlagStepsDependencies(t *testing.T) {
 	}
 
 	// Build bundled detection steps
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 	if steps == nil {
 		t.Fatal("Expected bundled detection steps to be created")
 	}
@@ -163,7 +163,7 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data)
+		steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 
 		if len(steps) == 0 {
 			t.Fatal("Expected non-empty steps")
@@ -231,7 +231,7 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data)
+		steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 
 		if len(steps) == 0 {
 			t.Fatal("Expected non-empty steps")
@@ -293,7 +293,7 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildDetectionJobSteps(data)
+		steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 		stepsString := strings.Join(steps, "")
 
 		preStepPos := strings.Index(stepsString, "Custom Pre Step")
@@ -378,7 +378,7 @@ func TestThreatDetectionStepsIncludeUpload(t *testing.T) {
 		},
 	}
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionJobSteps(data, activationResult{hasActivation: true})
 
 	if len(steps) == 0 {
 		t.Fatal("Expected non-empty steps")
@@ -483,11 +483,10 @@ func TestPrepareDetectionFilesShellRegression(t *testing.T) {
 }
 
 func TestPrepareDetectionFilesStepEnforcesStagingContract(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.compileState.deferredPromptExpressions = []*ExpressionMapping{
-		{EnvVar: "GH_AW_DEFERRED_0A", Content: "needs.release.outputs.release_id"},
-	}
-	joined := strings.Join(compiler.buildPrepareDetectionFilesStep(&WorkflowData{}), "")
+	joined := strings.Join(buildPrepareDetectionFilesStep(activationResult{
+		hasActivation: true,
+		bindings:      []*ExpressionMapping{{EnvVar: "GH_AW_DEFERRED_0A", Content: "needs.release.outputs.release_id"}},
+	}), "")
 	require.Contains(t, joined, "          GH_AW_DEFERRED_0A: ${{ needs.release.outputs.release_id }}\n")
 	require.Contains(t, joined, `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw" GH_AW_DEFERRED_0A`)
 	require.NotContains(t, joined, "continue-on-error")

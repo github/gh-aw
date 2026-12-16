@@ -237,7 +237,7 @@ func (c *Compiler) emitPermissionWarning(path, fingerprint, message string) {
 // default ensures the copilot-requests tip continues to be shown whenever the owner
 // type cannot be determined, preserving prior behavior.
 func (c *Compiler) repositoryOwnerIsIndividualUser() bool {
-	slug := c.repositorySlug
+	slug := c.currentInputs().repositorySlug
 	owner, repo, ok := strings.Cut(slug, "/")
 	if !ok || owner == "" || repo == "" {
 		workflowLog.Printf("Skipping owner-type check: slug %q is not in owner/repo format", slug)

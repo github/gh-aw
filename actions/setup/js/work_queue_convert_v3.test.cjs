@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -208,7 +208,9 @@ describe("v3 to v6 conversion", () => {
     ]);
   });
 
-  it("writes the converted log once, as a child of the v3 head, and loads it for writing roles only", async () => {
+  it("writes the converted log once, as a child of the v3 head, and loads it for writing roles only", async ({ onTestFinished }) => {
+    vi.stubEnv("GITHUB_WORKFLOW_REF", `github/gh-aw/${administrator.workflow}@refs/heads/main`);
+    onTestFinished(() => vi.unstubAllEnvs());
     const fake = h.fakeQueueGitHub(v3, { repository: "github/gh-aw" });
     const head = fake.refs.get("work-queue");
     const options = { githubClient: fake.githubClient, owner: "github", repo: "gh-aw", actor: administrator, policy: policy(), core: { info() {}, warning() {} } };
@@ -220,6 +222,10 @@ describe("v3 to v6 conversion", () => {
     const context = { repo: { owner: "github", repo: "gh-aw" }, runId: 5, runAttempt: 1 };
     const unconverted = h.fakeQueueGitHub(v3, { repository: "github/gh-aw" });
     await expect(loadQueue({ githubClient: unconverted.githubClient, context, role: "worker", policy: policy() })).rejects.toMatchObject({ code: "unsupported_protocol" });
+    const preview = await loadQueue({ githubClient: unconverted.githubClient, context, role: "dispatcher", policy: policy(), readOnly: true });
+    expect(preview.protocol).toBe(6);
+    expect(preview.state.stats.available).toBe(72);
+    expect(unconverted.state.writes).toBe(0);
     const loaded = await loadQueue({ githubClient: unconverted.githubClient, context, role: "dispatcher", policy: policy(), core: { info() {}, warning() {} } });
     expect(loaded.state.stats.available).toBe(72);
   });

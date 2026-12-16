@@ -81,7 +81,7 @@ func (r *MCPConfigRendererUnified) RenderSafeOutputsMCP(yaml *strings.Builder, w
 	}
 
 	// JSON format
-	renderSafeOutputsMCPConfigWithOptions(yaml, r.options.IsLast, r.options.IncludeCopilotFields, workflowData, r.options.actionPins)
+	r.renderSafeOutputsJSON(yaml, workflowData)
 }
 
 // RenderLedgerMCP registers the ledger server in the existing gh-aw node MCP container.
@@ -196,7 +196,7 @@ func (r *MCPConfigRendererUnified) renderSafeOutputsTOML(yaml *strings.Builder, 
 		"GITHUB_TOKEN", "GITHUB_WORKSPACE", "RUNNER_TEMP",
 	}
 	safeOutputsEnvVars = append(safeOutputsEnvVars, objectPackLimitEnvNames...)
-	safeOutputsEnvVars = append(safeOutputsEnvVars, sliceutil.SortedKeys(r.options.actionPins.safeOutputsInputEnvVars)...)
+	safeOutputsEnvVars = append(safeOutputsEnvVars, sliceutil.SortedKeys(r.options.safeOutputInputs)...)
 	quoted := make([]string, 0, len(safeOutputsEnvVars))
 	for _, v := range safeOutputsEnvVars {
 		quoted = append(quoted, "\""+v+"\"")
@@ -341,11 +341,10 @@ func (r *MCPConfigRendererUnified) renderAgenticWorkflowsTOML(yaml *strings.Buil
 	yaml.WriteString("          env_vars = [\"DEBUG\", \"GH_TOKEN\", \"GITHUB_TOKEN\", \"GITHUB_ACTOR\", \"GITHUB_REPOSITORY\"]\n")
 }
 
-// renderSafeOutputsMCPConfigWithOptions generates the Safe Outputs MCP server configuration with engine-specific options.
-// The server runs as a containerized stdio MCP server in the published gh-aw node image.
-func renderSafeOutputsMCPConfigWithOptions(yaml *strings.Builder, isLast bool, includeCopilotFields bool, workflowData *WorkflowData, pins actionPinServices) { //nolint:largefunc // Existing config emission preserves field ordering.
+func (r *MCPConfigRendererUnified) renderSafeOutputsJSON(yaml *strings.Builder, workflowData *WorkflowData) { //nolint:largefunc // Existing config emission preserves field ordering.
+	isLast, includeCopilotFields := r.options.IsLast, r.options.IncludeCopilotFields
 	mcpRendererBuiltinLog.Printf("Rendering Safe Outputs MCP config with options: isLast=%v, includeCopilotFields=%v", isLast, includeCopilotFields)
-	containerImage := resolveMCPGatewayContainerImageWithPins(constants.DefaultGhAwNodeImage, workflowData, pins)
+	containerImage := resolveMCPGatewayContainerImageWithPins(constants.DefaultGhAwNodeImage, workflowData, r.options.actionPins)
 	yaml.WriteString("              \"" + constants.SafeOutputsMCPServerID.String() + "\": {\n")
 
 	if includeCopilotFields {
@@ -410,7 +409,7 @@ func renderSafeOutputsMCPConfigWithOptions(yaml *strings.Builder, isLast bool, i
 
 	// Append GH_AW_INPUT_* vars referenced by the safe-outputs config so the nested
 	// container can resolve ${GH_AW_INPUT_…} shell-style placeholders at runtime.
-	for _, name := range sliceutil.SortedKeys(pins.safeOutputsInputEnvVars) {
+	for _, name := range sliceutil.SortedKeys(r.options.safeOutputInputs) {
 		envVars = append(envVars, struct {
 			name      string
 			value     string
