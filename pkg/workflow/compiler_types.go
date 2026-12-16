@@ -103,7 +103,7 @@ type Compiler struct {
 	engineReleaseCache       *engineReleaseCache
 	engineReleaseClient      *http.Client
 	engineReleaseNow         func() time.Time
-	workflowReads            workflowReadRecorder // Attempt outcome, retained even when compilation fails.
+	workflowReads            workflowReadRecorder // Current operation, also observed by the worker's import cache.
 	worker                   *deferredWorkflowOutput
 }
 

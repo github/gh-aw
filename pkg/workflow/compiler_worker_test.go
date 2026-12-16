@@ -498,6 +498,47 @@ func TestCompilerWorkerAliasedLocalInputs(t *testing.T) {
 	}
 }
 
+func TestCompilerWorkerCompletedReads(t *testing.T) {
+	dir := makeTestWorkflowsDir(t)
+	parent := NewCompiler(WithNoEmit(true))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	path := filepath.Join(dir, "reader.md")
+	writeWorkflowFile(t, dir, "reader.md", "---\non: workflow_dispatch\ninlined-imports: false\n---\n@include parsed.lock.yml\n<!-- {{#runtime-import hashed.lock.yml}} -->\n")
+	parsed := filepath.Join(dir, "parsed.lock.yml")
+	hashed := filepath.Join(dir, "hashed.lock.yml")
+
+	missing := parent.CloneForWorker()
+	_, err := missing.ParseWorkflowFile(path)
+	require.ErrorContains(t, err, "parsed.lock.yml")
+	failed := missing.WorkerOutcome()
+	writeWorkflowFile(t, dir, "parsed.lock.yml", "Instructions.\n")
+	var parseChange LockChanges
+	parseChange.Record(parsed)
+	require.True(t, parseChange.RequiresReplay(failed))
+
+	early := parent.CloneForWorker()
+	data, err := early.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	require.True(t, early.ReadOtherWorkflow())
+	data.EngineDefinitions.DeclaredRuntimes = []*EngineDefinition{{ID: "broken"}}
+	require.ErrorContains(t, early.CompileWorkflowData(data, path), "missing behaviors")
+	require.False(t, early.ReadOtherWorkflow(), "build setup failed before reading any lock")
+	outcome := early.WorkerOutcome()
+	require.True(t, outcome.ReadOtherWorkflow)
+	require.True(t, parseChange.RequiresReplay(outcome))
+
+	writeWorkflowFile(t, dir, "hashed.lock.yml", "Hash input.\n")
+	var hashChange LockChanges
+	hashChange.Record(hashed)
+	require.False(t, hashChange.RequiresReplay(outcome))
+	worker := parent.CloneForWorker()
+	require.NoError(t, worker.CompileWorkflow(path))
+	outcome = worker.WorkerOutcome()
+	require.True(t, parseChange.RequiresReplay(outcome))
+	require.True(t, hashChange.RequiresReplay(outcome))
+}
+
 func TestCompilerWorkerFailureReplay(t *testing.T) {
 	t.Chdir(t.TempDir())
 	parent := newHostContractCompiler(t, "file", "caller.md")
