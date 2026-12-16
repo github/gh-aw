@@ -59,7 +59,7 @@ safe-outputs:
 
 `target-repo` names the upstream repository that owns the base branch. `head-repo`, when set, names the automation-owned fork that receives the pushed branch. When they differ, the created PR uses an owner-qualified head (`fork-owner:branch`), and both repositories must be allowlisted. See [Cross-Repository Operations](/gh-aw/reference/cross-repository/) for `target-repo`, `allowed-repos`, and authentication.
 
-When a separate fork uses `head-github-token` or `head-github-app` to publish the branch, the upstream credential opens the PR with maintainer edits disabled (`maintainer_can_modify: false`). This avoids asking the upstream credential to grant write access to the fork. Existing PRs keep their current maintainer edit setting.
+When a separate fork uses `head-github-token` or `head-github-app` to publish the branch, the upstream credential opens the PR with maintainer edits disabled (`maintainer_can_modify: false`). This avoids asking the upstream credential to grant write access to the fork, but upstream maintainers can no longer push fixes to that fork branch. Existing PRs keep their current maintainer edit setting.
 
 ### Steering issues
 

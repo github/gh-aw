@@ -5541,10 +5541,10 @@ describe("create_pull_request - branch-prefix config", () => {
   });
 
   it.each([
-    ["fork-owner/test-repo", "fork-owner:my-feature", false],
-    ["test-owner/docs-automation", "test-owner:my-feature", false],
-    ["test-owner/test-repo", "my-feature", undefined],
-  ])("scopes maintainer edits on creation from %s with a dedicated head credential", async (headRepo, head, maintainerCanModify) => {
+    ["fork-owner/test-repo", "fork-owner:my-feature", { head_repo: "fork-owner/test-repo", maintainer_can_modify: false }],
+    ["test-owner/docs-automation", "test-owner:my-feature", { head_repo: "test-owner/docs-automation", maintainer_can_modify: false }],
+    ["test-owner/test-repo", "my-feature", {}],
+  ])("scopes maintainer edits on creation from %s with a dedicated head credential", async (headRepo, head, expectedExtraFields) => {
     const forkClient = { rest: { pulls: { create: vi.fn() } } };
     const getOctokit = vi.fn(token => (token === "upstream-pr" ? global.github : forkClient));
     vi.stubGlobal("getOctokit", getOctokit);
@@ -5568,11 +5568,8 @@ describe("create_pull_request - branch-prefix config", () => {
       expect(forkClient.rest.pulls.create).not.toHaveBeenCalled();
       expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
       const request = global.github.rest.pulls.create.mock.calls[0][0];
-      expect(request).toMatchObject({ owner: "test-owner", repo: "test-repo", head });
-      if (maintainerCanModify === false) {
-        expect(request).toMatchObject({ head_repo: headRepo, maintainer_can_modify: false });
-      } else {
-        expect(request).not.toHaveProperty("head_repo");
+      expect(request).toMatchObject({ owner: "test-owner", repo: "test-repo", head, ...expectedExtraFields });
+      if (headRepo === "test-owner/test-repo") {
         expect(request).not.toHaveProperty("maintainer_can_modify");
       }
     } finally {
