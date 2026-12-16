@@ -205,10 +205,14 @@ func TestCompileWorkflowDataValidationFailureLeavesInputAndRetryIntact(t *testin
 func TestDeferredPromptRetryIsolation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const path = "release.md"
-	const source = `---
+	const header = `---
 on: workflow_dispatch
-engine: copilot
-safe-outputs:
+strict: false
+engine:
+  id: copilot
+  cooldown: 0
+`
+	const source = header + `safe-outputs:
   create-issue:
 jobs:
   release:
@@ -221,14 +225,18 @@ Release: ${{ needs.release.result }}
 `
 	reused := newHostContractCompiler(t, "string", path)
 	for _, tc := range []struct{ name, source string }{
-		{"failed", source + "{{#if experiments.reasoning_depth iterative}}\nRetry\n{{/if}}\n"},
+		{"failed", source},
 		{"corrected", source},
-		{"ordinary", "---\non: workflow_dispatch\nengine: copilot\n---\nReview the repository.\n"},
+		{"ordinary", header + "---\nReview the repository.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fresh := newHostContractCompiler(t, "string", path)
 			data, err := fresh.ParseWorkflowString(tc.source, path)
 			require.NoError(t, err)
+			if tc.name == "failed" {
+				// Fail during prompt construction, not source validation.
+				data.Prompt.PromptMarkdown = data.Prompt.MainWorkflowMarkdown + "\n{{#if experiments.reasoning_depth iterative}}\nRetry\n{{/if}}\n"
+			}
 			before := snapshotWorkflowData(data)
 			start := len(reused.BatchReport().Diagnostics)
 			got, err := reused.CompileToYAML(data, path)
