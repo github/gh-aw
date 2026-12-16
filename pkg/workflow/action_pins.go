@@ -94,7 +94,7 @@ type actionPinServices struct {
 	recordDockerImages                   func([]string, []GHAWManifestContainer)
 	compiledVersion                      string
 	build                                *compilerBuild
-	allowedDomains                       func(*WorkflowData) (string, bool)
+	allowedDomains                       *string
 	engineRegistry                       *EngineRegistry
 }
 
