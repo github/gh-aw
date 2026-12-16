@@ -10,6 +10,7 @@ import (
 )
 
 var literalPushRepository = regexp.MustCompile(`^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$`)
+var checkoutRepositoryWildcard = regexp.MustCompile(`\$\{\{.*?\}\}|\$\{\{.*|\*|\?|\[[^]]*\]|\[`)
 
 // unsignedPRPushTargets excludes fork pushes and workflows with an explicit
 // handler token, which takes precedence for shared PR checkout credentials.
@@ -28,7 +29,7 @@ func unsignedPRPushTargets(outputs *SafeOutputsConfig) map[string]bool {
 		}
 		for _, repo := range repositories {
 			repo = strings.ToLower(repo)
-			if literalPushRepository.MatchString(repo) || strings.ContainsAny(repo, "*$") {
+			if literalPushRepository.MatchString(repo) || strings.ContainsAny(repo, "*?$[") {
 				targets[repo] = targets[repo] || allowWorkflows
 			}
 		}
@@ -69,7 +70,7 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 		}
 		matches, allowWorkflows := unsignedPushTargetMatches(repo, targets)
 		if !matches {
-			limitedDynamicScope = limitedDynamicScope || (len(targets) > 0 && strings.Contains(repo, "${{"))
+			limitedDynamicScope = limitedDynamicScope || (strings.Contains(repo, "${{") && dynamicCheckoutMayContainTarget([]string{repo}, targets))
 			continue
 		}
 		if selected[repo] {
@@ -77,12 +78,20 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 		}
 		checkoutPath, knownPath := knownCheckoutPushPath(entry)
 		if !knownPath || slices.ContainsFunc(cm.ordered[i+1:], func(later *resolvedCheckout) bool {
-			laterPath, known := knownCheckoutPushPath(later)
-			if known {
-				return laterPath == checkoutPath
+			// Default checkout is emitted before every additional checkout,
+			// regardless of its position in the authored list.
+			if later.isDefault() {
+				return false
 			}
-			return strings.Contains(later.key.path, "${{") ||
-				strings.HasPrefix(checkoutPath, path.Clean(later.key.path)+"/")
+			laterPath, known := knownCheckoutPushPath(later)
+			if !known {
+				if strings.Contains(later.key.path, "${{") {
+					return true
+				}
+				laterPath = path.Clean(later.key.path)
+			}
+			return laterPath == "." || laterPath == checkoutPath ||
+				strings.HasPrefix(checkoutPath, laterPath+"/")
 		}) {
 			limitedDynamicScope = true
 			continue
@@ -131,21 +140,38 @@ func unsignedPushTargetMatches(repo string, targets map[string]bool) (matches, a
 
 func dynamicCheckoutMayContainTarget(allowed []string, targets map[string]bool) bool {
 	for _, value := range allowed {
-		if strings.Contains(value, "${{") && len(targets) > 0 {
+		if strings.Contains(value, "${{") && strings.ContainsAny(value, ",\r\n") && len(targets) > 0 {
 			return true
 		}
 		for _, pattern := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == '\r' || r == '\n' }) {
 			for target := range targets {
 				pattern = strings.ToLower(strings.TrimSpace(pattern))
-				forward, _ := path.Match(pattern, target)
-				reverse, _ := path.Match(target, pattern)
-				if forward || reverse || target == "*" {
+				if checkoutRepositoryPatternsMayOverlap(pattern, target) {
 					return true
 				}
 			}
 		}
 	}
 	return false
+}
+
+// Expressions and glob patterns are unknown at compile time. Only rule out an
+// overlap when their literal prefixes or suffixes are incompatible.
+func checkoutRepositoryPatternsMayOverlap(a, b string) bool {
+	bounds := func(value string) (string, string, bool) {
+		matches := checkoutRepositoryWildcard.FindAllStringIndex(value, -1)
+		if len(matches) == 0 {
+			return value, value, false
+		}
+		return value[:matches[0][0]], value[matches[len(matches)-1][1]:], true
+	}
+	ap, as, aw := bounds(a)
+	bp, bs, bw := bounds(b)
+	if !aw && !bw {
+		return a == b
+	}
+	return (strings.HasPrefix(ap, bp) || strings.HasPrefix(bp, ap)) &&
+		(strings.HasSuffix(as, bs) || strings.HasSuffix(bs, as))
 }
 
 func (cm *CheckoutManager) unsignedPushCheckoutPath(index int) string {

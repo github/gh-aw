@@ -152,7 +152,7 @@ func (cm *CheckoutManager) GenerateAdditionalCheckoutSteps(getActionPin func(str
 			if pushToken == "" {
 				pushToken = cm.pushToken
 			}
-			lines = append(lines, generateDynamicCheckoutSteps(entry, checkoutIndex, cm.keepCredentialsForPush, pushToken, getActionPin)...)
+			lines = append(lines, generateDynamicCheckoutStepsWithVerification(entry, checkoutIndex, cm.keepCredentialsForPush, pushToken, getActionPin, cm.unsignedPushRepositories[checkoutIndex] != "")...)
 			continue
 		}
 		if cm.unsignedPushRepositories[checkoutIndex] != "" {

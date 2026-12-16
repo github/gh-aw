@@ -18,7 +18,7 @@ const { removeDuplicateTitleFromDescription } = require("./remove_duplicate_titl
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { SAFE_OUTPUT_CONTRACT_TARGET_BRANCH, SAFE_OUTPUT_CONTRACT_PATCH_FILES, SAFE_OUTPUT_CONTRACT_PATCH_SIZE, SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, SAFE_OUTPUT_CONTRACT_EMPTY_PATCH } = require("./error_codes.cjs");
+const { ERR_VALIDATION, SAFE_OUTPUT_CONTRACT_TARGET_BRANCH, SAFE_OUTPUT_CONTRACT_PATCH_FILES, SAFE_OUTPUT_CONTRACT_PATCH_SIZE, SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, SAFE_OUTPUT_CONTRACT_EMPTY_PATCH } = require("./error_codes.cjs");
 const { replaceTemporaryIdReferences, replaceTemporaryIdReferencesInPatch, getOrGenerateTemporaryId } = require("./temporary_id.cjs");
 const { resolveTargetRepoConfig, resolveAndValidateRepo, resolveFailureIssueRepo } = require("./repo_helpers.cjs");
 const { addExpirationToFooter } = require("./ephemerals.cjs");
@@ -32,9 +32,9 @@ const { getDetectionReasonText } = require("./threat_detection_warning.cjs");
 const { generateHistoryUrl } = require("./generate_history_link.cjs");
 const { normalizeBranchName } = require("./normalize_branch_name.cjs");
 const { pushExtraEmptyCommit } = require("./extra_empty_commit.cjs");
-const { createCheckoutManager } = require("./dynamic_checkout.cjs");
+const { createCheckoutManager, getIndependentGitAuthEnv } = require("./dynamic_checkout.cjs");
 const { closeOlderPullRequests } = require("./close_older_pull_requests.cjs");
-const { findRepoCheckout } = require("./find_repo_checkout.cjs");
+const { findRepoCheckout, resolveMappedCheckout } = require("./find_repo_checkout.cjs");
 const { resolveBaseBranch } = require("./get_base_branch.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { buildWorkflowRunUrl } = require("./workflow_metadata_helpers.cjs");
@@ -260,15 +260,16 @@ function parseAutoMergeConfig(value) {
  * @param {string} originalAgentBranch - Original source branch name from the agent, if different
  * @param {{ exec: Function, getExecOutput: Function }} execApi - GitHub Actions exec API
  * @param {boolean} [allowFullHistoryFetch=false] - Explicit opt-in to unbounded prerequisite recovery.
+ * @param {Record<string, string>} [gitAuthEnv]
  * @returns {Promise<void>}
  */
-async function applyBundleToBranch(bundleFilePath, branchName, originalAgentBranch, execApi, allowFullHistoryFetch = false) {
+async function applyBundleToBranch(bundleFilePath, branchName, originalAgentBranch, execApi, allowFullHistoryFetch = false, gitAuthEnv) {
   const bundleBranchRef = `refs/heads/${originalAgentBranch || branchName}`;
   const bundleTargetRef = `refs/heads/${branchName}`;
   const bundleTempRef = createBundleTempRef(branchName);
 
   try {
-    await ensureFullHistoryForBundle(execApi, {}, { bundleFilePath, allowFullHistoryFetch });
+    await ensureFullHistoryForBundle(execApi, gitAuthEnv ? { env: gitAuthEnv } : {}, { bundleFilePath, allowFullHistoryFetch });
     core.info(`Applying bundle ${bundleFilePath} to ${bundleTargetRef} using temp ref ${bundleTempRef} from ${bundleBranchRef}`);
 
     await importLocalBundle(execApi, bundleFilePath, bundleBranchRef, bundleTempRef);
@@ -634,6 +635,7 @@ function enforcePullRequestLimits(patchContent, maxFiles = MAX_FILES) {
  *   Only meaningful when preserveBranchName is true.
  * @param {string} [options.remoteTarget] - Remote name or URL used for remote branch existence checks.
  * @param {string} [options.remoteToken] - Optional token used for authenticated remote branch checks.
+ * @param {Record<string, string>} [options.gitAuthEnv] - Independent per-command checkout authentication.
  * @param {string} [options.cwd] - Optional working directory for git operations; scopes git config overrides to the correct checkout.
  * @param {() => void} [options.assertTransportUnchanged]
  * @returns {Promise<{branch: string, expectedRemoteHead?: string}>}
@@ -644,7 +646,11 @@ async function handleRemoteBranchCollision(branchName, preserveBranchName, optio
   let remoteHead;
   try {
     const remoteTarget = options.remoteTarget || "origin";
-    const checkRemoteBranch = async () => exec.getExecOutput("git", ["ls-remote", "--heads", remoteTarget, ref], cwd ? { cwd } : {});
+    const checkRemoteBranch = async () =>
+      exec.getExecOutput("git", ["ls-remote", "--heads", remoteTarget, ref], {
+        ...(cwd ? { cwd } : {}),
+        ...(options.gitAuthEnv ? { env: options.gitAuthEnv } : {}),
+      });
     let checkResult;
     if (options.remoteToken) {
       checkResult = await withGitHubHostToken(options.remoteToken, checkRemoteBranch, cwd);
@@ -900,11 +906,12 @@ async function main(config = {}) {
   // When target-repo: "*" is configured and repos are checked out into subdirectories,
   // the checkout_mapping tells us where each repo lives on disk.
   const checkoutMapping = config.checkout_mapping || null;
+  const independentFallback = Boolean(checkoutMapping || config.scoped_checkout_mapping);
 
   // Create checkout manager for multi-repo support (fallback for unmapped repositories)
   // Token is available via GITHUB_TOKEN environment variable (set by the workflow job)
   const checkoutToken = process.env.GITHUB_TOKEN;
-  const checkoutManager = checkoutToken ? createCheckoutManager(checkoutToken, { defaultBaseBranch: configBaseBranch }) : null;
+  const checkoutManager = checkoutToken ? createCheckoutManager(checkoutToken, { defaultBaseBranch: configBaseBranch, independentAuth: independentFallback }) : null;
 
   // Log multi-repo support status
   if (checkoutMapping) {
@@ -1110,17 +1117,21 @@ async function main(config = {}) {
     // 3. createCheckoutManager: dynamic git remote switching (legacy allowed-repos)
     /** @type {any} */
     let repoCwd = undefined;
+    let usedCheckoutFallback = false;
     const workflowRepo = process.env.GITHUB_REPOSITORY || "";
     const isTargetingDifferentRepo = itemRepo && itemRepo.toLowerCase() !== workflowRepo.toLowerCase();
+    const selectedPath = config.scoped_checkout_mapping?.[itemRepo.toLowerCase()];
 
-    if (itemRepo && checkoutMapping) {
-      // Use checkout mapping to find the subdirectory for this repo
+    if (itemRepo) {
       const targetLower = itemRepo.toLowerCase();
-      const mappedPath = checkoutMapping[targetLower];
-      if (mappedPath) {
-        const absolutePath = require("path").resolve(process.env.GITHUB_WORKSPACE || process.cwd(), mappedPath);
-        repoCwd = absolutePath;
-        core.info(`Using checkout mapping: ${itemRepo} -> ${mappedPath}`);
+      const mappedPath = selectedPath ?? (isTargetingDifferentRepo ? checkoutMapping?.[targetLower] : undefined);
+      if (mappedPath !== undefined) {
+        try {
+          repoCwd = resolveMappedCheckout(itemRepo, mappedPath) || undefined;
+        } catch (error) {
+          return { success: false, error: getErrorMessage(error) };
+        }
+        if (repoCwd) core.info(`Using checkout mapping: ${itemRepo} -> ${mappedPath}`);
       }
     }
     if (isTargetingDifferentRepo && !repoCwd) {
@@ -1128,6 +1139,15 @@ async function main(config = {}) {
       const checkoutResult = findRepoCheckout(itemRepo, process.env.GITHUB_WORKSPACE, { allowedRepos: [...allowedRepos] });
       if (checkoutResult.success) {
         repoCwd = checkoutResult.path;
+        if (selectedPath !== undefined) {
+          try {
+            const relative = require("path").relative(process.env.GITHUB_WORKSPACE || process.cwd(), repoCwd);
+            repoCwd = resolveMappedCheckout(itemRepo, relative) || undefined;
+            if (!repoCwd) return { success: false, error: `Discovered checkout for '${itemRepo}' is missing or unsafe` };
+          } catch (error) {
+            return { success: false, error: getErrorMessage(error) };
+          }
+        }
         core.info(`Found checkout for ${itemRepo} at: ${repoCwd}`);
       } else if (checkoutManager) {
         // Fall back to dynamic remote switching (changes git remote in workspace root)
@@ -1139,16 +1159,44 @@ async function main(config = {}) {
             error: `Failed to checkout repository ${itemRepo}: ${switchResult.error}`,
           };
         }
+        usedCheckoutFallback = independentFallback;
         if (switchResult.switched) {
           core.info(`Switched checkout to repository: ${itemRepo} (dynamic remote switch)`);
         }
       } else {
-        // No checkout found and no checkout manager available.
-        // Proceed without repoCwd — if a patch/bundle is required it will fail at apply time;
-        // if allow_empty is set the PR can still be created via API alone.
+        if (checkoutMapping || config.scoped_checkout_mapping) {
+          return { success: false, error: `Repository '${itemRepo}' not found in workspace and no checkout manager available` };
+        }
         core.warning(`Repository '${itemRepo}' not found in workspace and no checkout manager available; proceeding from workspace root`);
       }
     }
+    if (selectedPath !== undefined && !isTargetingDifferentRepo && !repoCwd) {
+      try {
+        if (!resolveMappedCheckout(itemRepo, ".")) return { success: false, error: `Checkout for '${itemRepo}' is missing or unsafe` };
+      } catch (error) {
+        return { success: false, error: getErrorMessage(error) };
+      }
+    }
+    const fallbackGitAuthEnv = () => {
+      if (!usedCheckoutFallback) return undefined;
+      const remoteUrl = `${(process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "")}/${itemRepo}.git`;
+      let cwd;
+      try {
+        cwd = fs.realpathSync(process.cwd());
+      } catch {
+        throw new Error(`${ERR_VALIDATION}: Unable to resolve the current checkout`);
+      }
+      if (resolveMappedCheckout(itemRepo, ".", remoteUrl) !== cwd) {
+        throw new Error(`${ERR_VALIDATION}: Selected checkout for '${itemRepo}' is missing; refusing remote access`);
+      }
+      /** @type {Record<string, string>} */
+      const env = {};
+      for (const [key, value] of Object.entries(getIndependentGitAuthEnv(remoteUrl, checkoutToken || ""))) {
+        if (value !== undefined) env[key] = value;
+      }
+      return env;
+    };
+    const fetchForTarget = (/** @type {string[]} */ args) => (usedCheckoutFallback ? exec.exec("git", args, { env: fallbackGitAuthEnv() }) : exec.exec("git", args));
 
     // If we have a repoCwd (subdirectory checkout), change process cwd for git operations
     const originalCwd = process.cwd();
@@ -1881,12 +1929,14 @@ async function main(config = {}) {
       const runBranchPush = async () => {
         transport.assertUnchanged();
         const cwd = process.cwd();
+        const gitAuthEnv = !pushRemoteUrl ? fallbackGitAuthEnv() : undefined;
         // Keep the original lease through transient retries and bundle rewrites.
         pushTarget ??= await handleRemoteBranchCollision(branchName, preserveBranchName, {
           assertTransportUnchanged: transport.assertUnchanged,
           recreateRef,
           remoteTarget: pushRemoteUrl || "origin",
           remoteToken: headGitHubToken,
+          gitAuthEnv,
           cwd,
         });
         branchName = pushTarget.branch;
@@ -1912,6 +1962,7 @@ async function main(config = {}) {
             : undefined,
           baseRef: `origin/${baseBranch}`,
           cwd,
+          gitAuthEnv,
           pushRemoteUrl,
           pushToken: headGitHubToken,
           signedCommits,
@@ -1943,7 +1994,7 @@ async function main(config = {}) {
           fetchArgs = ["fetch", "--depth=1", "origin", baseBranch];
         }
       }
-      await exec.exec("git", fetchArgs);
+      await fetchForTarget(fetchArgs);
       if (hasBundleFile) {
         const baseResult = await exec.getExecOutput("git", ["rev-parse", "--verify", `origin/${baseBranch}^{commit}`]);
         bundleProtectionBaseCommit = baseResult.stdout.trim();
@@ -1967,7 +2018,7 @@ async function main(config = {}) {
         // unlike git format-patch which flattens history and drops merge resolution content.
         core.info(`Applying changes from bundle: ${bundleFilePath}`);
         try {
-          await applyBundleToBranch(bundleFilePath, branchName, originalAgentBranch, exec, config.allow_full_history_fetch === true);
+          await applyBundleToBranch(bundleFilePath, branchName, originalAgentBranch, exec, config.allow_full_history_fetch === true, fallbackGitAuthEnv());
         } catch (bundleError) {
           trace("bfal");
           transport.assertUnchanged();
@@ -2126,7 +2177,7 @@ async function main(config = {}) {
           core.info(`Using base_commit embedded in the patch for patch apply: ${recordedBaseCommit}`);
           try {
             try {
-              await exec.exec("git", ["fetch", "origin", recordedBaseCommit, "--depth=1"]);
+              await fetchForTarget(["fetch", "origin", recordedBaseCommit, "--depth=1"]);
             } catch (fetchError) {
               core.info(`Note: could not fetch base commit ${recordedBaseCommit} explicitly (${getErrorMessage(fetchError)}); will verify local availability next`);
             }
@@ -2247,7 +2298,7 @@ async function main(config = {}) {
                   // In shallow clones (fetch-depth: 1) the base commit may not be locally available.
                   // Attempt to fetch it explicitly before checking whether it exists.
                   try {
-                    await exec.exec("git", ["fetch", "origin", originalBaseCommit, "--depth=1"]);
+                    await fetchForTarget(["fetch", "origin", originalBaseCommit, "--depth=1"]);
                   } catch (fetchError) {
                     // Non-fatal: the commit may already be available, or the server may not support
                     // fetching individual SHAs (e.g. some GHE configurations). Log for troubleshooting.

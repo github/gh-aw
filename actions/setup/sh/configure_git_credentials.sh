@@ -30,6 +30,7 @@
 #   GITHUB_TOKEN         - Authentication token; falls back to GIT_TOKEN
 #   GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS - Newline-separated workspace-relative paths
 #                                        whose checkout credential must be kept as-is
+#   GH_AW_GIT_REQUIRE_CHECKOUT - Fail if the current directory lacks a checkout or origin
 #
 # Exit codes:
 #   0 - Success
@@ -144,6 +145,10 @@ fi
 # Git worktrees and submodules use a .git file rather than a directory.
 if [ ! -d .git ] && [ ! -f .git ]; then
   git_credentials_debug "authentication_skipped=no_checkout"
+  if [ "${GH_AW_GIT_REQUIRE_CHECKOUT:-}" = "true" ]; then
+    echo "Git checkout identity verification requires a checkout with an origin." >&2
+    exit 1
+  fi
   echo "Git configured with standard GitHub Actions identity" >&2
   exit 0
 fi
@@ -163,6 +168,10 @@ else
     exit 1
   fi
   git_credentials_debug "authentication_skipped=no_origin"
+  if [ "${GH_AW_GIT_REQUIRE_CHECKOUT:-}" = "true" ]; then
+    echo "Git checkout identity verification requires a checkout with an origin." >&2
+    exit 1
+  fi
   echo "Git configured with standard GitHub Actions identity" >&2
   exit 0
 fi

@@ -68,8 +68,8 @@ func normalizeCurrentCheckoutPatchPath(path string) string {
 	return filepath.ToSlash(path)
 }
 
-// injectCheckoutMapping adds a checkout_mapping to handler config for create_pull_request
-// and push_to_pull_request_branch for wildcard targets or scoped unsigned pushes.
+// injectCheckoutMapping adds ordinary wildcard and scoped unsigned push mappings
+// to create_pull_request and push_to_pull_request_branch handler configs.
 // The mapping tells the JS handler where each repository is checked out on disk,
 // enabling it to operate on multiple repositories without dynamic git remote switching.
 //
@@ -106,16 +106,16 @@ func injectCheckoutMapping(handlerName string, handlerCfg map[string]any, data *
 	// including when multiple paths contain the destination repository.
 	checkouts := NewCheckoutManager(data.Checkout.Entries)
 	checkouts.resolveUnsignedCheckoutPushes(data.SafeOutputs)
+	scopedMapping := make(map[string]string)
 	for index, repo := range checkouts.unsignedPushRepositories {
-		mapping[repo] = checkouts.unsignedPushCheckoutPath(index)
+		scopedMapping[repo] = checkouts.unsignedPushCheckoutPath(index)
 	}
 
-	// Only inject if there are actual cross-repo checkouts configured
-	if len(mapping) == 0 {
-		patchWorkspaceLog.Printf("No checkout mapping entries for handler=%s (wildcard target-repo but no cross-repo checkout: configs)", handlerName)
-		return
+	if len(mapping) > 0 {
+		handlerCfg["checkout_mapping"] = mapping
 	}
-
-	handlerCfg["checkout_mapping"] = mapping
-	patchWorkspaceLog.Printf("Injected checkout_mapping for handler=%s: %d entries", handlerName, len(mapping))
+	if len(scopedMapping) > 0 {
+		handlerCfg["scoped_checkout_mapping"] = scopedMapping
+	}
+	patchWorkspaceLog.Printf("Checkout mappings for handler=%s: ordinary=%d scoped=%d entries", handlerName, len(mapping), len(scopedMapping))
 }

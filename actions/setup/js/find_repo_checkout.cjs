@@ -240,6 +240,71 @@ function resolveManifestPath(workspaceRoot, relPath) {
 }
 
 /**
+ * Resolve a configured checkout only when it exists as a checkout in the workspace.
+ * Require all effective origin URLs to identify the selected repository before
+ * any handler can use its checkout credentials.
+ * @param {string} repoSlug
+ * @param {string} relativePath
+ * @param {string} [exactRemote]
+ * @returns {string|null}
+ */
+function resolveMappedCheckout(repoSlug, relativePath, exactRemote) {
+  const workspace = process.env.GITHUB_WORKSPACE || process.cwd();
+  if (typeof relativePath !== "string" || path.isAbsolute(relativePath)) return null;
+  let root;
+  try {
+    root = fs.realpathSync(workspace);
+  } catch {
+    return null;
+  }
+  const candidate = path.resolve(root, relativePath || ".");
+  if (candidate !== root && !candidate.startsWith(root + path.sep)) return null;
+  let realPath;
+  try {
+    realPath = fs.realpathSync(candidate);
+    if ((realPath !== root && !realPath.startsWith(root + path.sep)) || !fs.existsSync(path.join(realPath, ".git"))) return null;
+  } catch {
+    return null;
+  }
+  const env = {
+    ...process.env,
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "safe.directory",
+    GIT_CONFIG_VALUE_0: realPath,
+  };
+  try {
+    const server = new URL(process.env.GITHUB_SERVER_URL || "https://github.com");
+    const expectedHost = server.hostname.toLowerCase();
+    for (const args of [
+      ["remote", "get-url", "--all", "origin"],
+      ["remote", "get-url", "--push", "--all", "origin"],
+    ]) {
+      const urls = execGitSync(args, { cwd: realPath, env, suppressLogs: true }).trim().split("\n");
+      if (
+        !urls.length ||
+        urls.some(url => {
+          if (exactRemote && url !== exactRemote) return true;
+          if (!isTrustedRemoteHost(url) || extractRemoteHost(url) !== expectedHost || extractRepoSlugFromUrl(url) !== normalizeRepoSlug(repoSlug)) return true;
+          if (url.startsWith("https://")) {
+            try {
+              return new URL(url).host.toLowerCase() !== server.host.toLowerCase();
+            } catch {
+              return true;
+            }
+          }
+          return !/^git@[^:]+:[^/]+\/[^/]+$/.test(url);
+        })
+      ) {
+        throw new Error("identity mismatch");
+      }
+    }
+  } catch {
+    throw new Error(`Selected checkout for '${repoSlug}' has an invalid origin; refusing to use it`);
+  }
+  return realPath;
+}
+
+/**
  * Find the checkout directory for a given repo slug
  * Searches the workspace for git repos and matches by remote URL
  *
@@ -390,6 +455,7 @@ function buildRepoCheckoutMap(workspaceRoot) {
 
 module.exports = {
   findRepoCheckout,
+  resolveMappedCheckout,
   buildRepoCheckoutMap,
   extractRepoSlugFromUrl,
   extractRemoteHost,

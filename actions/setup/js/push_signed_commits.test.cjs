@@ -374,10 +374,11 @@ describe("push_signed_commits integration tests", () => {
 
     const auth = app => `Basic ${Buffer.from(`x-access-token:${app}`).toString("base64")}`;
     const requestPaths = [];
+    const remotePath = "/org/target.git";
     const server = createServer(async (req, res) => {
       const url = new URL(req.url || "/", "http://localhost");
       requestPaths.push(url.pathname);
-      if (!url.pathname.startsWith("/org/target.git/")) {
+      if (!url.pathname.startsWith(`${remotePath}/`)) {
         res.writeHead(404).end();
         return;
       }
@@ -393,7 +394,7 @@ describe("push_signed_commits integration tests", () => {
           ...process.env,
           GIT_PROJECT_ROOT: path.dirname(bareDir),
           GIT_HTTP_EXPORT_ALL: "1",
-          PATH_INFO: `/${path.basename(bareDir)}${url.pathname.slice("/org/target.git".length)}`,
+          PATH_INFO: `/${path.basename(bareDir)}${url.pathname.slice(remotePath.length)}`,
           QUERY_STRING: url.search.slice(1),
           REQUEST_METHOD: req.method,
           CONTENT_TYPE: req.headers["content-type"] || "",
@@ -412,7 +413,7 @@ describe("push_signed_commits integration tests", () => {
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("Expected an HTTP test port");
       const url = `http://127.0.0.1:${address.port}`;
-      execGit(["remote", "set-url", "origin", `${url}/org/target.git`], { cwd: workDir });
+      execGit(["remote", "set-url", "origin", `${url}${remotePath}`], { cwd: workDir });
       const header = `http.${url}/.extraheader`;
       const git = promisify(execFile);
       global.exec = {
@@ -441,16 +442,16 @@ describe("push_signed_commits integration tests", () => {
       await expect(push()).rejects.toThrow("403");
       const duplicate = path.join(workDir, "duplicate");
       execGit(["clone", "--no-hardlinks", workDir, duplicate]);
-      execGit(["remote", "set-url", "origin", `${url}/org/target.git`], { cwd: duplicate });
+      execGit(["remote", "set-url", "origin", `${url}${remotePath}`], { cwd: duplicate });
       execGit(["config", header, `AUTHORIZATION: ${auth("checkout-read-app")}`], { cwd: duplicate });
       execGit(["config", header, `AUTHORIZATION: ${auth("checkout-write-app")}`], { cwd: workDir });
       await expect(push(duplicate)).rejects.toThrow("403");
       execGit(["remote", "set-url", "origin", `${url}/org/unrelated.git`], { cwd: workDir });
       await expect(push()).rejects.toThrow();
-      execGit(["remote", "set-url", "origin", `${url}/org/target.git`], { cwd: workDir });
+      execGit(["remote", "set-url", "origin", `${url}${remotePath}`], { cwd: workDir });
       await expect(push()).resolves.toBe(head);
       expect(requestPaths).toContain("/org/unrelated.git/info/refs");
-      expect(requestPaths.filter(p => p.endsWith("/git-receive-pack"))).toEqual(["/org/target.git/git-receive-pack"]);
+      expect(requestPaths.filter(p => p.endsWith("/git-receive-pack"))).toEqual([`${remotePath}/git-receive-pack`]);
       expect(githubClient.graphql).not.toHaveBeenCalled();
       expect(execGit(["rev-list", "--parents", "-1", branch], { cwd: bareDir }).stdout.trim().split(" ")).toHaveLength(3);
     } finally {
