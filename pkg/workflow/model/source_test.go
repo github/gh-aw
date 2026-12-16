@@ -47,3 +47,14 @@ func TestSourceDocumentCopiesDecodedOnlyMappings(t *testing.T) {
 	source.Frontmatter()["steps"].([]map[string]any)[0]["env"].(map[any]any)["MODE"] = "changed"
 	assert.Equal(t, "original", source.Snapshot().Frontmatter["steps"].([]map[string]any)[0]["env"].(map[any]any)["MODE"])
 }
+
+func TestSourceDocumentIsolatesTypedCollections(t *testing.T) {
+	steps := []map[string]string{{"run": "original"}}
+	source := NewSourceDocument(&aw.Document{Frontmatter: map[string]any{"steps": steps}})
+	steps[0]["run"] = "changed at source"
+	view := source.Frontmatter()["steps"].([]map[string]string)
+	assert.Equal(t, "original", view[0]["run"])
+	view[0]["run"] = "changed via view"
+	source.Snapshot().Frontmatter["steps"].([]map[string]string)[0] = nil
+	assert.Equal(t, "original", source.Frontmatter()["steps"].([]map[string]string)[0]["run"])
+}

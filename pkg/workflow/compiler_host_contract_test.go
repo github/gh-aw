@@ -114,6 +114,37 @@ func TestCompilerHostServices(t *testing.T) {
 	}
 }
 
+func TestCompilerHostEngineDefinitionsAreIsolated(t *testing.T) {
+	t.Chdir(t.TempDir())
+	catalog := NewEngineCatalog(NewEngineRegistry())
+	catalog.Register(&EngineDefinition{
+		ID: "host-engine", RuntimeID: "claude", MCP: new(true),
+		Behaviors: &EngineBehaviorDefinition{
+			Plugins:     &EnginePluginsDefinition{InstallArgs: []string{"install"}},
+			OutputFiles: []string{"result.txt"},
+		},
+	})
+	c := NewCompiler(WithEngineCatalog(catalog))
+	c.GetSharedActionResolver().offline = true
+	const source = "---\non: workflow_dispatch\nengine: host-engine\n---\nReview the repository.\n"
+	first, err := c.ParseWorkflowString(source, "first.md")
+	require.NoError(t, err)
+	second, err := c.ParseWorkflowString(source, "second.md")
+	require.NoError(t, err)
+
+	edited := first.SelectedEngine()
+	require.NotNil(t, edited)
+	*edited.MCP = false
+	edited.Behaviors.Plugins.InstallArgs[0] = "changed"
+	edited.Behaviors.OutputFiles[0] = "changed.txt"
+	for _, def := range []*EngineDefinition{second.SelectedEngine(), catalog.Get("host-engine")} {
+		require.NotNil(t, def)
+		require.Equal(t, "install", def.Behaviors.Plugins.InstallArgs[0])
+		require.Equal(t, "result.txt", def.Behaviors.OutputFiles[0])
+		require.True(t, *def.MCP)
+	}
+}
+
 func TestCompilerUsesRenderingHostsAdapter(t *testing.T) {
 	t.Chdir(t.TempDir())
 	newHost := func(step string) *Compiler {
