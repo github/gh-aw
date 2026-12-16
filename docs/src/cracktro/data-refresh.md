@@ -3,6 +3,7 @@
 Load when adding, changing or refreshing a slide that shows measured data.
 
 Every slide that shows measured data has a refresh mini skill. Load only the one for the slide you are refreshing.
+Find the slide ID in `slides.md` and edit `docs/public/cracktro/deck/<id>.js`; shared styles and helpers stay in `deck.js`.
 For a slide with a `## Story` section, read that section for its thesis and reconsider conditions; keep it after the refresh procedure so long dossiers cannot push queries, update steps or validation beyond the 8,000-byte prompt-file prefix.
 
 ## Convention (required for any new or changed data slide)
@@ -14,7 +15,7 @@ For a slide with a `## Story` section, read that section for its thesis and reco
 - **Repository:** never hard-code the slug. Commands write `-R "$REPO"`, `repos/$REPO/...` and `repo:$REPO` (double-quoted so it expands) after `. docs/src/cracktro/refresh/repo.sh`. Per-slide Bash helpers source `. "$(dirname "${BASH_SOURCE[0]}")/repo.sh"`; Node helpers use `import { repo } from "./repo.mjs"` and call `repo()` when needed. These wrappers use the upstream skill, fetched on first local use or restored by the workflow. The helpers resolve `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, then the `origin` remote. The `Repo` column says `$REPO`; name another repository only when the slide measures it (`scan-fix-learn`).
 - **Front matter:**
   - `name: cracktro-refresh-<slug>`
-  - `description: Recompute the measured data on the cracktro "<Title>" slide and update deck.js.`
+  - `description: Recompute the measured data on the cracktro "<Title>" slide and update deck/<id>.js.`
 - **Sections, in this order:**
   - `## Workflows mined`: a table with columns `Workflow file | Repo | Role in the slide's flow | Signal mined`. Add one row per agentic workflow whose output was counted, including indirect ones (assigners, reviewers identified by footer). Use the real file name and check that it exists. Add a "Copilot coding agent (not a workflow)" row when its work is counted.
   - `## 1. Slide`: the `// <Title>` marker, the CSS prefix, and the exact constants and strings that hold data.

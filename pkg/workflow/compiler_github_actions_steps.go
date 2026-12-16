@@ -129,13 +129,13 @@ func (c *Compiler) generateDeferredPromptSubstitutionStep(yaml *strings.Builder,
 	fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFile) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	generatePlaceholderEnvironment(yaml, c.compileState.deferredPromptExpressions, "      ")
 	engineID := ""
-	if data.EngineConfig != nil {
-		engineID = data.EngineConfig.ID
+	if data.Engine != nil {
+		engineID = data.Engine.ID
 	}
-	baseDir := engineConfigBaseDirForRegistry(c.engineRegistry, engineID)
+	baseDir := c.engineConfigBaseDir(engineID)
 	generatePlaceholderSubstitutionScript(yaml, c.compileState.deferredPromptExpressions, "      ",
-		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "agents"), Extension: parser.GetEngineSubAgentExt(engineID)},
-		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "skills"), Extension: engineInlineSkillExt(engineID)},
+		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "agents"), Extension: parser.GetEngineSubAgentExt(c.engineRuntimeID(engineID))},
+		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "skills"), Extension: engineInlineSkillExt(c.engineRuntimeID(engineID))},
 	)
 }
 

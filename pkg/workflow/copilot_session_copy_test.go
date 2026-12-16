@@ -13,7 +13,7 @@ import (
 func TestCopilotSessionFileCopyStep(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 
 	// Get the firewall logs collection step (which now includes session file copy)

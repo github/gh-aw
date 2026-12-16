@@ -3,7 +3,7 @@
 
 const { canonicalBytes, integer, queueError } = require("./work_queue_codec.cjs");
 
-// Protocol v5 bounds. They are constants of the wire format, never Policy: the
+// Protocol v6 bounds. They are constants of the wire format, never Policy: the
 // compiled policy environment carries only pool scheduling preferences.
 const PAYLOAD_BYTES = 16 * 1024;
 const OPERATIONS_PER_COMMIT = 256;
@@ -18,6 +18,10 @@ const MAX_PENDING_WORK = 4096;
 // A Checkpoint keeps at most this many request IDs, the most recent of the log it
 // folds, so request_reused deduplicates a request through at least the next epoch.
 const RETAINED_REQUESTS = 4096;
+// Bounds on optional Work deadlines (minutes after admission) and the default
+// deadline stamped when converting a v3 or v5 ledger.
+const DEADLINE_MINUTES_MAX = 525600;
+const CONVERSION_DEADLINE_MINUTES = 4320;
 
 const DEFAULT_OBSERVATION_REFRESH_BUDGET = 128;
 
@@ -45,6 +49,8 @@ function observationRefreshBudget(maxClaims, maximum = DEFAULT_OBSERVATION_REFRE
 module.exports = {
   ASSIGNMENT_BYTES,
   CHECKPOINT_AFTER_LINES,
+  CONVERSION_DEADLINE_MINUTES,
+  DEADLINE_MINUTES_MAX,
   EFFECTS_BYTES,
   GRAPH_NODES,
   LEDGER_BYTES,

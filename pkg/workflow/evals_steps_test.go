@@ -20,10 +20,12 @@ import (
 )
 
 func evalsTestData() *WorkflowData {
-	return &WorkflowData{Slices: FeatureSlices{Evals: evals.Config{Questions: []evals.Question{
-		{ID: "builds", Question: "Does it build?"},
-		{ID: "tests", Question: "Did tests pass?"},
-	}}}}
+	return &WorkflowData{
+		Evals: evals.Config{Questions: []evals.Question{
+			{ID: "builds", Question: "Does it build?"},
+			{ID: "tests", Question: "Did tests pass?"},
+		}},
+	}
 }
 
 func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
@@ -33,29 +35,29 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 		"custom-count": map[string]any{"script": "return 1"},
 	}})
 	require.NoError(t, err)
-	data.Slices.Graders = *graders
+	data.Graders = *graders
 	wantGrader, err := compiler.newGraderJobInput(data)
 	require.NoError(t, err)
 	require.NotNil(t, wantGrader)
 	wantDecisions := compiler.buildEvalsDecisionData(data)
 
-	data.EngineConfig = &EngineConfig{
+	data.Engine = &EngineConfig{
 		ID: "claude", HarnessScript: "custom.cjs", HarnessMaxRetries: "7",
 		Env: map[string]string{"AGENT_AUTH": "${{ secrets.AGENT_AUTH }}"},
 	}
 	data.Tools = &Tools{GitHub: &GitHubToolConfig{GitHubToken: "${{ secrets.WORKFLOW_AUTH }}"}}
-	data.Tools.resolvedMCPServers = map[string]*MCPServerConfig{"private-server": {Command: "custom-mcp"}}
-	data.Slices.Network.Allowed = []string{"agent.example.com"}
-	data.Slices.Sandbox.Agent = &AgentSandboxConfig{Mounts: []string{"/agent:/agent:ro"}}
-	data.Slices.Budgets.MaxTurns = "12"
-	data.Slices.SkipIfDecision.Questions = []string{"Skip the agent?"}
-	data.Slices.Observability.Endpoints = []observability.ResolvedEndpoint{{URL: "https://telemetry.example.com"}}
-	data.Slices.Observability.WorkloadIdentity = &observability.WorkloadIdentity{Provider: "azure", Audience: "agent-only"}
+	data.Tools.ResolvedMCPServers = map[string]*MCPServerConfig{"private-server": {Command: "custom-mcp"}}
+	data.Network.Allowed = []string{"agent.example.com"}
+	data.Sandbox.Agent = &AgentSandboxConfig{Mounts: []string{"/agent:/agent:ro"}}
+	data.Budgets.MaxTurns = "12"
+	data.SkipIfDecision.Questions = []string{"Skip the agent?"}
+	data.Observability.Endpoints = []observability.ResolvedEndpoint{{URL: "https://telemetry.example.com"}}
+	data.Observability.WorkloadIdentity = &observability.WorkloadIdentity{Provider: "azure", Audience: "agent-only"}
 	data.Environment = "production"
 	data.Permissions = NewPermissionsIssuesWrite()
 
 	run := NewMainEngineRun(data)
-	visibleTools := run.engineVisibleTools()
+	visibleTools := run.EngineVisibleTools()
 	assert.Contains(t, visibleTools, "github")
 	assert.NotContains(t, visibleTools, "private-server")
 	assert.Equal(t, "7", run.EngineConfig.HarnessMaxRetries)
@@ -79,7 +81,7 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 		t.Run(engine, func(t *testing.T) {
 			data := evalsTestData()
 			data.Model = "unrelated-agent-model"
-			data.EngineConfig = &EngineConfig{ID: engine, Command: "custom-command", HarnessScript: "custom.cjs", Agent: "custom-agent"}
+			data.Engine = &EngineConfig{ID: engine, Command: "custom-command", HarnessScript: "custom.cjs", Agent: "custom-agent"}
 			compiler := NewCompiler()
 			steps := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
 			assert.Contains(t, steps, "name: Execute BinEval Decisions")
@@ -91,14 +93,14 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 			for _, excluded := range []string{"copilot_harness", "claude_harness", "codex_harness", "custom-command", "custom-agent", "custom.cjs", "unrelated-agent-model", "Install GitHub Copilot", "Install Claude", "Install Codex", "Install AWF", "Setup Node.js", "Download container images", "firewall", "api-proxy", "--env-all", "GH_AW_MAX_AI_CREDITS"} {
 				assert.NotContains(t, steps, excluded)
 			}
-			assert.Equal(t, "custom-command", data.EngineConfig.Command)
+			assert.Equal(t, "custom-command", data.Engine.Command)
 		})
 	}
 }
 
 func TestEvalsDecisionsQuestionsAreYAMLData(t *testing.T) {
 	data := evalsTestData()
-	data.Slices.Evals.Questions = []evals.Question{{ID: `id'"\\;$(touch /tmp/pwned)`, Question: "line one\nline two; `echo unsafe`"}}
+	data.Evals.Questions = []evals.Question{{ID: `id'"\\;$(touch /tmp/pwned)`, Question: "line one\nline two; `echo unsafe`"}}
 	var steps []struct {
 		Env map[string]string `yaml:"env"`
 	}
@@ -108,8 +110,8 @@ func TestEvalsDecisionsQuestionsAreYAMLData(t *testing.T) {
 	var decoded []struct{ ID, Question string }
 	require.NoError(t, json.Unmarshal([]byte(steps[0].Env["GH_AW_EVALS_QUESTIONS"]), &decoded))
 	require.Len(t, decoded, 1)
-	assert.Equal(t, data.Slices.Evals.Questions[0].ID, decoded[0].ID)
-	assert.Equal(t, data.Slices.Evals.Questions[0].Question, decoded[0].Question)
+	assert.Equal(t, data.Evals.Questions[0].ID, decoded[0].ID)
+	assert.Equal(t, data.Evals.Questions[0].Question, decoded[0].Question)
 }
 
 func TestEvalsDecisionsModelAndProvider(t *testing.T) {
@@ -119,7 +121,7 @@ func TestEvalsDecisionsModelAndProvider(t *testing.T) {
 	assert.Equal(t, "copilot/gpt-6-luna-decisions", compiler.resolveEvalsExecutionModel(data))
 	t.Setenv(compilerenv.DefaultEvalsModel, "copilot/decision-model")
 	assert.Equal(t, "copilot/decision-model", compiler.resolveEvalsExecutionModel(data))
-	data.Slices.Evals.Model = "openai/gpt-6-luna"
+	data.Evals.Model = "openai/gpt-6-luna"
 	steps := strings.Join(evalsDecisionSteps(compiler, data), "")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_BASE_URL: https://api.openai.com/v1")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_PROVIDER: openai")
@@ -132,8 +134,8 @@ func TestEvalsDecisionsIndependentOfSandboxTopology(t *testing.T) {
 	compiler := NewCompiler()
 	data := evalsTestData()
 	expected := strings.Join(evalsDecisionSteps(compiler, data), "")
-	data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
-	data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24.21.0"}}
+	data.Runner = runner.Config{Topology: runner.TopologyArcDind}
+	data.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24.21.0"}}
 	assert.Equal(t, expected, strings.Join(evalsDecisionSteps(compiler, data), ""))
 }
 
@@ -142,13 +144,13 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 		t.Run(model, func(t *testing.T) {
 			compiler := NewCompiler()
 			data := evalsTestData()
-			data.Slices.Evals.Model = model
+			data.Evals.Model = model
 			before := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
 			assert.NotContains(t, before, "Ask the routing judge")
 			assert.NotContains(t, before, "needs.agent.result")
 
-			data.Slices.ModelPolicy.AdaptiveRouting = true
-			data.FrontmatterHash, data.RoutingFrontmatterHash, data.BodyHash = strings.Repeat("a", 64), strings.Repeat("c", 64), strings.Repeat("b", 64)
+			data.ModelPolicy.AdaptiveSetting.Enabled = true
+			data.Document.FrontmatterHash, data.Document.RoutingFrontmatterHash, data.Document.BodyHash = strings.Repeat("a", 64), strings.Repeat("c", 64), strings.Repeat("b", 64)
 			var steps []struct {
 				Name string            `yaml:"name"`
 				If   string            `yaml:"if"`
@@ -174,14 +176,14 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 				assert.Equal(t, execute.Env[name], judge.Env[name], name)
 			}
 			assert.NotContains(t, judge.Env, "GH_AW_EVALS_QUESTIONS")
-			assert.Equal(t, data.RoutingFrontmatterHash+":"+data.BodyHash, judge.Env["GH_AW_ROUTING_GENERATION"])
+			assert.Equal(t, data.Document.RoutingFrontmatterHash+":"+data.Document.BodyHash, judge.Env["GH_AW_ROUTING_GENERATION"])
 		})
 	}
 }
 
 func TestEvalsDecisionsFailureAndPublicationContract(t *testing.T) {
 	data := evalsTestData()
-	data.Slices.Evals.Model = "${{ inputs.model }}"
+	data.Evals.Model = "${{ inputs.model }}"
 	compiler := NewCompiler()
 	steps := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
 	assert.Contains(t, steps, "GH_AW_EVALS_MODEL: ${{ inputs.model }}")
@@ -202,9 +204,9 @@ func TestEvalsDecisionsFailureAndPublicationContract(t *testing.T) {
 
 func TestEvalsDecisionsSecretRedaction(t *testing.T) {
 	data := evalsTestData()
-	data.Slices.Evals.Model = "${{ secrets.EVAL_MODEL }}"
-	data.Slices.Evals.Questions[0].Question = "Does it use ${{ secrets.EVAL_PROMPT }}?"
-	redaction := strings.Join(NewCompiler().buildRedactEvalsSecretsStep(data, data.Slices.Evals.Model), "")
+	data.Evals.Model = "${{ secrets.EVAL_MODEL }}"
+	data.Evals.Questions[0].Question = "Does it use ${{ secrets.EVAL_PROMPT }}?"
+	redaction := strings.Join(NewCompiler().buildRedactEvalsSecretsStep(data, data.Evals.Model), "")
 	assert.Contains(t, redaction, "SECRET_EVAL_MODEL: ${{ secrets.EVAL_MODEL }}")
 	assert.Contains(t, redaction, "SECRET_EVAL_PROMPT: ${{ secrets.EVAL_PROMPT }}")
 }
@@ -217,7 +219,7 @@ func TestEvalsDecisionsPermissions(t *testing.T) {
 	permissions := compiler.buildEvalsJobPermissions(data, decisionsData)
 	assert.Contains(t, permissions.RenderToYAML(), "copilot-requests: write")
 	assert.Contains(t, strings.Join(evalsDecisionSteps(compiler, data), ""), "GH_AW_DECISIONS_API_KEY: ${{ github.token }}")
-	data.Slices.Evals.Model = "openai/gpt-6-luna"
+	data.Evals.Model = "openai/gpt-6-luna"
 	permissions = compiler.buildEvalsJobPermissions(data, compiler.buildEvalsDecisionData(data))
 	assert.NotContains(t, permissions.RenderToYAML(), "copilot-requests")
 	assert.Contains(t, permissions.RenderToYAML(), "contents: read")

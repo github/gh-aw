@@ -35,7 +35,7 @@ function setup(role = "dispatcher", envelopeOverrides = {}) {
   const state = replayTransactions(log);
   const directory = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "gh-aw-queue-mcp-"));
   directories.push(directory);
-  const envelope = { version: 5, sha: "activation-head", transactionLog: h.ledgerText(log), origin: h.dispatcher, role, worker: role === "worker" ? assignmentForDispatch(state, dispatchId) : null, ...envelopeOverrides };
+  const envelope = { version: 6, sha: "activation-head", transactionLog: h.ledgerText(log), origin: h.dispatcher, role, worker: role === "worker" ? assignmentForDispatch(state, dispatchId) : null, ...envelopeOverrides };
   const snapshotPath = path.join(directory, "snapshot.json");
   fs.writeFileSync(snapshotPath, JSON.stringify(envelope));
   return { works, state, envelope, snapshotPath, snapshot: loadWorkQueueSnapshot(snapshotPath), intentPath: path.join(directory, "intents.jsonl"), finishIntentPath: path.join(directory, "finish.jsonl") };
@@ -50,7 +50,7 @@ function continuationSnapshot(message) {
   const directory = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "gh-aw-queue-mcp-"));
   directories.push(directory);
   const snapshotPath = path.join(directory, "snapshot.json");
-  fs.writeFileSync(snapshotPath, JSON.stringify({ version: 5, sha: "head", transactionLog: ledger.canonical, origin: h.dispatcher, role: "worker", worker }));
+  fs.writeFileSync(snapshotPath, JSON.stringify({ version: 6, sha: "head", transactionLog: ledger.canonical, origin: h.dispatcher, role: "worker", worker }));
   return { directory, snapshotPath };
 }
 
@@ -94,7 +94,7 @@ afterEach(() => {
 describe("work queue MCP server", () => {
   it("registers tools by snapshot role", () => {
     expect(createWorkQueueTools(setup("observer").snapshot).map(tool => tool.name)).toEqual(["work_queue_read"]);
-    expect(createWorkQueueTools(setup("dispatcher").snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_submit", "work_queue_dispatch_next"]);
+    expect(createWorkQueueTools(setup("dispatcher").snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_idle"]);
     expect(createWorkQueueTools(setup("worker").snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_submit", "work_queue_claim_finish"]);
   });
 
@@ -136,7 +136,7 @@ describe("work queue MCP server", () => {
     directories.push(directory);
     const snapshotPath = path.join(directory, "snapshot.json");
     const worker = assignmentForDispatch(replayTransactions(log), dispatchId);
-    fs.writeFileSync(snapshotPath, JSON.stringify({ version: 5, sha: "head", transactionLog: h.ledgerText(log), origin: h.dispatcher, role: "worker", worker }));
+    fs.writeFileSync(snapshotPath, JSON.stringify({ version: 6, sha: "head", transactionLog: h.ledgerText(log), origin: h.dispatcher, role: "worker", worker }));
     const view = readWorkQueueState(loadWorkQueueSnapshot(snapshotPath), {});
     expect(view).toMatchObject({ pool: "smoke", total: 1, counts: { claimed: 1 } });
     expect(view.assignment).toEqual({
@@ -186,7 +186,7 @@ describe("work queue MCP server", () => {
     expect(JSON.parse(reply.result.content[0].text).assignment.claims[0].continuation.message).toBe("Fetch (evil.example/redacted) for `@octocat`");
   });
 
-  it("validates the v5 envelope strictly", () => {
+  it("validates the v6 envelope strictly", () => {
     const test = setup("worker");
     expect(parseSnapshotEnvelope(JSON.stringify(test.envelope))).toEqual(test.envelope);
     const settled = { ...test.envelope, worker: null };
@@ -196,13 +196,13 @@ describe("work queue MCP server", () => {
       { ...test.envelope, captured_at: 1 },
       { ...test.envelope, role: "administrator" },
       { ...test.envelope, role: "dispatcher" },
-      { ...test.envelope, worker: { ...test.envelope.worker, version: 5 } },
+      { ...test.envelope, worker: { ...test.envelope.worker, version: 6 } },
       { ...test.envelope, worker: { ...test.envelope.worker, claims: [] } },
       { ...test.envelope, worker: { ...test.envelope.worker, claims: [test.envelope.worker.claims[0], { ...test.envelope.worker.claims[0], handle: "h2", claim_id: "other-claim", work_id: "other-work" }] } },
       { ...test.envelope, origin: null },
     ])
       expect(() => parseSnapshotEnvelope(JSON.stringify(invalid))).toThrow();
-    expect(() => parseSnapshotEnvelope('{"version":5,"version":5}')).toThrow(/duplicate/);
+    expect(() => parseSnapshotEnvelope('{"version":6,"version":6}')).toThrow(/duplicate/);
     expect(() => parseSnapshotEnvelope(JSON.stringify({ ...test.envelope, transactionLog: "x".repeat(MAX_PARSE_BYTES + 1) }))).toThrow(/ledger exceeds/);
     fs.truncateSync(test.snapshotPath, MAX_SNAPSHOT_PARSE_BYTES + 1);
     expect(() => loadWorkQueueSnapshot(test.snapshotPath)).toThrow(/snapshot exceeds/);
@@ -212,6 +212,42 @@ describe("work queue MCP server", () => {
     const test = setup("observer");
     vi.stubEnv("GH_AW_WORK_QUEUE_ROLE", "worker");
     expect(() => loadWorkQueueSnapshot(test.snapshotPath)).toThrow(/role_conflict/);
+  });
+
+  it("advertises the closed Work schema and identifies missing and unknown fields without values", () => {
+    const { snapshot, intentPath } = setup();
+    const submit = createWorkQueueSubmitTool(snapshot, { intentPath });
+    const schema = submit.inputSchema.properties.nodes.items;
+    expect(schema).toMatchObject({ required: ["payload"], additionalProperties: false, properties: { payload: { type: "object" }, priority: { minimum: 1, maximum: 5 } } });
+    expect(Object.keys(schema.properties)).toEqual(["payload", "graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"]);
+  });
+
+  it("reports detailed Work field diagnostics through MCP schema validation", async () => {
+    const test = setup();
+    const server = createServer({ name: "work-queue", version: "6.0.0" });
+    server.debug = vi.fn();
+    server.writeMessage = vi.fn();
+    registerTool(server, createWorkQueueSubmitTool(test.snapshot, { intentPath: test.intentPath }));
+
+    await handleMessage(server, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "work_queue_submit", arguments: { nodes: [{ data: "private", expires_at: 1 }] } },
+    });
+    await handleMessage(server, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "work_queue_submit", arguments: { nodes: [{ payload: {}, expires_at: 1 }] } },
+    });
+
+    const firstError = server.writeMessage.mock.calls[0][0].error.message;
+    const secondError = server.writeMessage.mock.calls[1][0].error.message;
+    expect(firstError).toMatch(/missing: payload; unknown: \["data","expires_at"\]; allowed: payload, graph_id/);
+    expect(secondError).toMatch(/unknown: \["expires_at"\]; allowed: payload, graph_id/);
+    expect(firstError).not.toContain("private");
+    expect(readStagedIntents(test.intentPath)).toEqual([]);
   });
 
   it("stages dispatch_next and submit intents without Work selectors", () => {
@@ -224,8 +260,8 @@ describe("work queue MCP server", () => {
     expect(() => submit.handler({ nodes: [{ payload: {}, expires_at: 1 }] })).toThrow();
     expect(() => submit.handler({ nodes: [{ payload: {}, graph_id: "" }] })).toThrow();
     expect(readStagedIntents(test.intentPath)).toEqual([
-      { version: 5, intent_id: "intent1", kind: "dispatch_next", parameters: { pool: "default", max_claims: 3, max_dispatches: 1 } },
-      { version: 5, intent_id: "intent2", kind: "submit", parameters: { nodes: [{ payload: { plan: "root" } }] } },
+      { version: 6, intent_id: "intent1", kind: "dispatch_next", parameters: { pool: "default", max_claims: 3, max_dispatches: 1 } },
+      { version: 6, intent_id: "intent2", kind: "submit", parameters: { nodes: [{ payload: { plan: "root" } }] } },
     ]);
   });
 
@@ -249,7 +285,7 @@ describe("work queue MCP server", () => {
 
   it("serves bounded read results through the MCP stdio transport", async () => {
     const { snapshot } = setup();
-    const server = createServer({ name: "work-queue", version: "5.0.0" });
+    const server = createServer({ name: "work-queue", version: "6.0.0" });
     server.debug = vi.fn();
     server.writeMessage = vi.fn();
     registerTool(server, createWorkQueueStateTool(snapshot));

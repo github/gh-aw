@@ -34,7 +34,7 @@ func generateNodeJsSetupStep(data *WorkflowData) GitHubActionStep {
 }
 
 func generateNodeJsSetupStepWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
-	data := engineSettings(input)
+	data := pins.settings(input)
 	step := GitHubActionStep{
 		"      - name: Setup Node.js",
 		"        uses: " + getActionPinForDataWithPins("actions/setup-node", data, pins),
@@ -67,7 +67,7 @@ func resolveNodeSetupVersion(input engineInput) string {
 // step when a runtimes.node.action-repo / action-version override is configured,
 // mirroring generateSetupStep, including workflow-aware default action pins.
 func resolveNodeSetupActionRefWithPins(input engineInput, pins actionPinServices) string {
-	data := engineSettings(input)
+	data := pins.settings(input)
 	actionRepo, actionVersion := resolveNodeSetupActionOverride(data)
 	if actionRepo == "" && actionVersion == "" {
 		return getActionPinForDataWithPins("actions/setup-node", data, pins)
@@ -88,7 +88,7 @@ func generateNodeJsSetupStepForWorkflow(data *WorkflowData) GitHubActionStep {
 }
 
 func generateNodeJsSetupStepForWorkflowWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
-	data := engineSettings(input)
+	data := pins.settings(input)
 	return rewriteNodeSetupStep(generateNodeJsSetupStepWithPins(data, pins), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
 }
 
@@ -228,7 +228,7 @@ func buildStandardNpmEngineInstallSteps(
 			CooldownDays:      configuredDays,
 		},
 	)
-	steps = append([]GitHubActionStep{generateNodeJsSetupStepForWorkflowWithPins(workflowData, activePins)}, steps...)
+	steps = append([]GitHubActionStep{generateNodeJsSetupStepForWorkflowWithPins(input, activePins)}, steps...)
 	if isNVXRuntime(workflowData) {
 		steps = append(steps, GenerateMicroVMNpmCLIInstallStep(
 			packageName, version, stepName+" in microVM path", cacheKeyPrefix, false, cooldownEnabled, days,
@@ -266,7 +266,7 @@ func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, input engine
 	if len(npmSteps) > 0 {
 		firstStep := npmSteps[0]
 		if extractStepName(strings.Join(firstStep, "\n")) == "Setup Node.js" {
-			firstStep = rewriteNodeSetupStep(firstStep, resolveNodeSetupActionRefWithPins(workflowData, activePins), resolveNodeSetupVersion(workflowData))
+			firstStep = rewriteNodeSetupStep(firstStep, resolveNodeSetupActionRefWithPins(input, activePins), resolveNodeSetupVersion(workflowData))
 		}
 		steps = append(steps, firstStep)
 	}
@@ -484,7 +484,7 @@ func resolveRuntimeCooldown(workflowData *WorkflowData, runtimeID string) bool {
 		return true
 	}
 
-	settings := workflowData.Slices.Runtimes
+	settings := workflowData.Runtimes
 	if cooldown := settings.Main[runtimeID].Cooldown; cooldown != nil {
 		return *cooldown
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"path"
 	"strings"
 	"time"
@@ -95,7 +94,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 	if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
 		// Direct mode exposes function-backed exec_command, not the unsupported
 		// code-mode exec custom tool.
-		features["shell_tool"] = !workflowData.effectiveTools().bashDisabled
+		features["shell_tool"] = !workflowData.effectiveTools().BashDisabled
 		features["code_mode"] = false
 		features["code_mode_only"] = false
 		config.Defaults["model_catalog_json"] = path.Join(codexHome(workflowData), "models.json")
@@ -126,13 +125,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 		if err != nil {
 			return nil, err
 		}
-		if workflowRunPhase(workflowData) == runPhaseDetection {
-			// Detection inherits inference settings, not the agent's MCP tool configuration.
-			if _, exists := config.Overrides["mcp_servers"]; exists {
-				codexMCPLog.Print("Skipping inherited agent MCP settings for Codex detection")
-				delete(config.Overrides, "mcp_servers")
-			}
-		}
+
 		if err := validateCodexManagedConfig(config, isFirewallEnabled(workflowData), e.ResolveLLMProvider(workflowData) == LLMProviderGitHub); err != nil {
 			return nil, err
 		}
@@ -377,10 +370,10 @@ func (e *CodexEngine) renderConfigurationStep(input engineInput, mcpTools []stri
 }
 
 func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.EngineConfig == nil {
+	if workflowData == nil || workflowData.Engine == nil {
 		return nil
 	}
-	config := workflowData.EngineConfig
+	config := workflowData.Engine
 	engineID := ResolveEngineID(workflowData)
 	if engineID == "" {
 		engineID = config.ID
@@ -398,7 +391,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 	if config.Command != "" {
 		return nil
 	}
-	provider := NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings())
+	provider := NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData))
 	if provider != LLMProviderOpenAI && provider != LLMProviderGitHub {
 		return NewValidationError("engine.model-provider", string(provider),
 			"Codex requires an OpenAI Responses-compatible provider",
@@ -409,8 +402,8 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 			"Codex with the GitHub provider requires the AWF sandbox",
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
-	if tools := workflowData.Tools; tools.isDisabled("web-fetch") && tools.WebSearch != nil {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
+	if tools := workflowData.Tools; tools.IsDisabled("web-fetch") && tools.WebSearch != nil {
+		c.emitDiagnostic(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
 		c.IncrementWarningCount()
 	}
 	return nil

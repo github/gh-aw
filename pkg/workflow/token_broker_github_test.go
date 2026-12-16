@@ -81,7 +81,7 @@ func TestTokenBrokerGitHubCompileConsumers(t *testing.T) {
 				mode = "mode: gh-proxy"
 			}
 			data, output, jobs := compileGitHubBrokerTest(t, "tools:\n  github:\n    "+mode+"\n    token-broker: true\nsafe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-issue:\n")
-			assert.True(t, data.Slices.TokenBroker.Enabled())
+			assert.True(t, data.TokenBroker.Enabled())
 			assert.True(t, data.Tools.GitHub.TokenBroker)
 			assert.True(t, data.SafeOutputs.TokenBroker)
 			assertGitHubBrokerConsumer(t, jobs["agent"], "github-mcp-app-token")
@@ -178,10 +178,10 @@ func TestTokenBrokerGitHubExperimentalWarning(t *testing.T) {
 
 			if tc.enabled {
 				assert.Contains(t, output.String(), warning)
-				assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 			} else {
 				assert.NotContains(t, output.String(), warning)
-				assert.Zero(t, compiler.GetExperimentalWarningCount())
+				assert.Zero(t, compiler.BatchReport().ExperimentalWarnings)
 			}
 		})
 	}
@@ -203,7 +203,7 @@ func TestTokenBrokerGitHubOptInIsolation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fields := tc.fields + "safe-outputs:\n  threat-detection: false\n  token-broker:" + map[bool]string{true: "", false: " false"}[tc.safeBroker] + "\n  create-issue:\n"
 			data, output, jobs := compileGitHubBrokerTest(t, fields)
-			assert.Equal(t, tc.agentBroker || tc.safeBroker, data.Slices.TokenBroker.Enabled())
+			assert.Equal(t, tc.agentBroker || tc.safeBroker, data.TokenBroker.Enabled())
 			if tc.agentBroker {
 				assertGitHubBrokerConsumer(t, jobs["agent"], "github-mcp-app-token")
 			} else {
@@ -354,9 +354,9 @@ func TestTokenBrokerImportedSafeOutputsEnablesSlice(t *testing.T) {
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.True(t, data.Slices.TokenBroker.Enabled())
+	assert.True(t, data.TokenBroker.Enabled())
 	assert.True(t, data.SafeOutputs.TokenBroker)
-	assert.False(t, data.Slices.TokenBroker.HasCopilotCapability())
+	assert.False(t, data.TokenBroker.HasCopilotCapability())
 	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), tokenBrokerURLEnv)
 
 	var warningOut strings.Builder

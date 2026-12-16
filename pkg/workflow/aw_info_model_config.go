@@ -53,15 +53,15 @@ func copilotEngineHarness(engineID string, data *WorkflowData) string {
 func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (string, string) {
 	config := awInfoModelConfig{}
 	if isModelRoutingEnabled(data) {
-		routing := data.EngineConfig.ModelRouting
+		routing := data.Engine.ModelRouting
 		config.Routing = awInfoModelRouting{
 			Enabled:   true,
 			Goal:      routing.Goal,
 			Mode:      routing.Mode,
-			Requested: routing.requested,
-			Provider:  modelRoutingNativeProvider(data.EngineConfig.ID, data),
+			Requested: routing.Requested,
+			Provider:  modelRoutingNativeProvider(data.Engine.ID, data),
 		}
-		if groups, err := resolveModelRoutingCandidateGroups(data, data.EngineConfig.ID); err == nil {
+		if groups, err := resolveModelRoutingCandidateGroups(data, data.Engine.ID); err == nil {
 			allowed := make([]string, 0, len(groups))
 			for _, group := range groups {
 				// Expression candidates resolve at runtime; omit the list rather than record a partial one.
@@ -76,7 +76,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (st
 			}
 		}
 		policyAllowed, policyBlocked := resolveModelPolicyForAWFConfig(data)
-		if candidates, err := modelRoutingAWFCandidatesWithCache(data, data.EngineConfig.ID, policyAllowed, policyBlocked, cache); err == nil &&
+		if candidates, err := modelRoutingAWFCandidatesWithCache(data, data.Engine.ID, policyAllowed, policyBlocked, cache); err == nil &&
 			!slices.ContainsFunc(candidates, containsExpression) {
 			config.Routing.CandidateModels = candidates
 		}
@@ -88,7 +88,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (st
 		if !slices.ContainsFunc(allowed, containsExpression) && !slices.ContainsFunc(blocked, containsExpression) {
 			config.Models = &awInfoModelPolicy{Allowed: append([]string{}, allowed...), Blocked: append([]string{}, blocked...)}
 		}
-		creditLimit := data.Slices.Budgets.MaxAICredits
+		creditLimit := data.Budgets.MaxAICredits
 		switch {
 		case creditLimit.Numeric > 0:
 			budget = strconv.FormatInt(creditLimit.Numeric, 10)
@@ -98,7 +98,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (st
 			applyDefaultMaxAICreditsEnvToMap(env, data)
 			budget = env[awfMaxAICreditsVarName]
 			config.MaxAICreditsSource = "default"
-			if data.DryRun && creditLimit.IsExpression() && creditLimit.Expression == budget {
+			if expr := data.Budgets.EffectiveCreditExpression(); expr != "" && expr == budget {
 				config.MaxAICreditsSource = "frontmatter"
 			}
 		}

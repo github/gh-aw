@@ -708,16 +708,16 @@ func TestGenerateUnifiedPromptCreationStep_CacheAndRepoMemory(t *testing.T) {
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{}),
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}, Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default", BranchName: "memory"},
-			},
-		}}},
 	}
+	data.Tools.Memory = memory.Config{Cache: &CacheMemoryConfig{
+		Caches: []CacheMemoryEntry{
+			{ID: "default"},
+		},
+	}, Repo: &RepoMemoryConfig{
+		Memories: []RepoMemoryEntry{
+			{ID: "default", BranchName: "memory"},
+		},
+	}}
 
 	builtinSections := compiler.collectPromptSections(data)
 	userPromptChunks := []string{"# User Task"}
@@ -816,12 +816,12 @@ func TestGenerateUnifiedPromptCreationStep_AllToolsCombined(t *testing.T) {
 		},
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
 		Permissions: NewPermissionsContentsRead(),
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{{ID: "default"}},
-		}, Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
-		}}},
 	}
+	data.Tools.Memory = memory.Config{Cache: &CacheMemoryConfig{
+		Caches: []CacheMemoryEntry{{ID: "default"}},
+	}, Repo: &RepoMemoryConfig{
+		Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
+	}}
 
 	builtinSections := compiler.collectPromptSections(data)
 	userPromptChunks := []string{"# User Task"}

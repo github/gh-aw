@@ -31,7 +31,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 			require.Equal(t, "pi", config.ID)
 			require.Equal(t, "openai/gpt-5", model)
 			require.Equal(t, &DurableConfig{RetentionDays: 7}, config.Durable)
-			require.NoError(t, config.durableError)
+			require.NoError(t, config.DurableError)
 		})
 	}
 	for _, source := range []string{
@@ -47,7 +47,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 		t.Run(source, func(t *testing.T) {
 			config, _, err := NewCompiler().extractEngineConfigFromJSON(source)
 			require.NoError(t, err)
-			require.Error(t, config.durableError)
+			require.Error(t, config.DurableError)
 		})
 	}
 }
@@ -86,13 +86,13 @@ func TestDurableEngineSchema(t *testing.T) {
 }
 
 func TestDurableArtifactEnvironment(t *testing.T) {
-	data := &WorkflowData{WorkflowID: "continuable", EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}}}
+	data := &WorkflowData{WorkflowID: "continuable", Engine: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}}}
 	env, err := durableExecutionEnv(data)
 	require.NoError(t, err)
 	require.Equal(t, "artifact", env["GH_AW_DURABLE_STORAGE"])
 	require.Equal(t, "/tmp/gh-aw/agent/durable/pi-durable-continuable.json", env["GH_AW_DURABLE_CHECKPOINT"])
-	require.Nil(t, data.Slices.Memory.Repo)
-	require.Nil(t, data.Slices.Memory.Cache)
+	require.Nil(t, data.EffectiveTools().Memory.Repo)
+	require.Nil(t, data.EffectiveTools().Memory.Cache)
 }
 
 func TestCompileDurableRejectsUnsupportedEngineOrDriver(t *testing.T) {
@@ -129,10 +129,10 @@ func TestDurableWorkflowConcurrency(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				WorkflowID:   "continuable",
-				Triggers:     TriggerSummary{YAML: "on:\n  issues:\n  workflow_dispatch:\n"},
-				EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
-				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: test.features}},
+				WorkflowID:     "continuable",
+				Triggers:       TriggerSummary{YAML: "on:\n  issues:\n  workflow_dispatch:\n"},
+				Engine:         &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: test.features},
 			}
 			concurrency := GenerateConcurrencyConfig(data, false)
 			require.Contains(t, concurrency, `group: "gh-aw-durable-continuable"`)
@@ -152,7 +152,7 @@ func TestDurableWorkflowID(t *testing.T) {
 		{name: "existing separators", workflowID: "workflow_test-1", want: "workflow_test-1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data := &WorkflowData{WorkflowID: test.workflowID, Name: test.workflowName}
+			data := &WorkflowData{WorkflowID: test.workflowID, DisplayName: test.workflowName}
 			require.Equal(t, test.want, durableWorkflowID(data))
 			require.Regexp(t, `^[a-zA-Z0-9_-]+$`, durableWorkflowID(data))
 			require.Equal(t, "pi-durable-"+test.want+".json", durableCheckpointName(NewMainEngineRun(data)))
@@ -197,8 +197,8 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(definition)
 	require.NoError(t, err)
 	data := &WorkflowData{
-		WorkflowID:   "custom",
-		EngineConfig: &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}},
+		WorkflowID: "custom",
+		Engine:     &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}},
 	}
 	plan, err := engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 	require.NoError(t, err)
@@ -221,8 +221,8 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		c.gitRoot = t.TempDir()
 		require.NoError(t, c.engineRegistry.Register(engine))
 		data := *data
-		data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "octo-org/custom-setup-node", ActionVersion: "v9"}}
-		c.attachSharedActionResolver(&data)
+		data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "octo-org/custom-setup-node", ActionVersion: "v9"}}
+		c.ensureSharedActionCacheAndResolver()
 
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
@@ -258,7 +258,7 @@ func TestBehaviorDefinedDurableSessionFilesWithoutLibrary(t *testing.T) {
 	}}
 	engine, err := NewBehaviorDefinedEngine(definition)
 	require.NoError(t, err)
-	data := &WorkflowData{WorkflowID: "custom", EngineConfig: &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}}}
+	data := &WorkflowData{WorkflowID: "custom", Engine: &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}}}
 	plan, err := engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 	require.NoError(t, err)
 	require.Empty(t, plan.InstallationSteps)
@@ -292,7 +292,7 @@ func TestBehaviorDefinedDurableRejectsCaptureModeChanges(t *testing.T) {
 			}}
 			engine, err := NewBehaviorDefinedEngine(definition)
 			require.NoError(t, err)
-			data := &WorkflowData{WorkflowID: "custom", EngineConfig: &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}}}
+			data := &WorkflowData{WorkflowID: "custom", Engine: &EngineConfig{ID: definition.ID, Durable: &DurableConfig{RetentionDays: 7}}}
 			_, err = engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 			require.ErrorContains(t, err, "protected-session-capture")
 		})

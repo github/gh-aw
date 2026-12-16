@@ -454,6 +454,12 @@ Run `DEBUG=workflow:* gh aw compile my-workflow --verbose` to trace job creation
 
 ## Performance
 
+For a directory, `gh aw compile` checks existing SBOM companions when required, then compiles files in memory with up to `GOMAXPROCS` workers by default. Set `--workers` to cap concurrency or `--workers 1` to process one file at a time. If you cancel while workers are running, the compiler discards their pending output.
+
+After all workers finish, the compiler checks action commit reachability and writes and validates locks in filename order. If an earlier lock changed, it recompiles workflows that tried to read another workflow or generated lock, even if the first attempt failed. For example, a dispatcher sees a newly added `workflow_dispatch` trigger on an earlier target in the same run. A write through a lock-file symlink replays all remaining workflows because they may read its destination by another name. JSON results remain ordered. Individual terminal warnings can appear out of order. Batch scanners and companion generators still run sequentially.
+
+Parallel compilation uses the initial action cache for implicit pins and advisory version lookups. A newly resolved explicit version or SHA mapping becomes available to other workflows for those lookups on the next run. If the advisory service fails partway through validation, the workflow that first reports the outage can vary.
+
 Simple workflows compile in ~100ms; workflows with imports in ~500ms; workflows that resolve action SHAs dynamically in ~2s. To keep compilation fast, commit `.github/aw/actions-lock.json` and minimize import depth. At runtime, safe output jobs without cross-dependencies run in parallel; enable `cache:` and `cache-memory:` for further speedups.
 
 ## Advanced Topics

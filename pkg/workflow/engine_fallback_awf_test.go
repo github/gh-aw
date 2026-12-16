@@ -13,8 +13,8 @@ func TestAWFNativeFallbackModels(t *testing.T) {
 	for _, id := range []string{"copilot", "claude", "codex", "gemini", "pi"} {
 		t.Run(id, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: id, FallbackModels: []string{"secondary", "last"}},
-				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+				Engine:  &EngineConfig{ID: id, FallbackModels: []string{"secondary", "last"}},
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			}
 			require.NoError(t, validateEngineFallbackModels(data))
 			require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(NewMainEngineRun(data)))
@@ -53,11 +53,12 @@ func TestAWFNativeFallbackGates(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot", FallbackModels: tc.models},
-				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tc.version}}, ModelPolicy: modelpolicy.Resolved{Aliases: tc.aliases}},
+				Engine:      &EngineConfig{ID: "copilot", FallbackModels: tc.models},
+				Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tc.version}},
+				ModelPolicy: modelpolicy.Resolved{Aliases: tc.aliases},
 			}
 			if tc.image != "" {
-				data.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{awfImageRoleAPIProxy: tc.image + "@sha256:" + strings.Repeat("a", 64)}}}
+				data.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{awfImageRoleAPIProxy: tc.image + "@sha256:" + strings.Repeat("a", 64)}}}
 			}
 			require.Error(t, validateEngineFallbackModels(data))
 			env := map[string]string{}
@@ -73,13 +74,13 @@ func TestAWFNativeFallbackGates(t *testing.T) {
 
 func TestAWFNativeFallbackProviderPrefixes(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "codex", FallbackModels: []string{"openai/secondary", "last"}},
-		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+		Engine:  &EngineConfig{ID: "codex", FallbackModels: []string{"openai/secondary", "last"}},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 	require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(NewMainEngineRun(data)))
-	data.EngineConfig.ID = "gemini"
-	data.EngineConfig.FallbackModels = []string{"google/secondary", "gemini/last"}
+	data.Engine.ID = "gemini"
+	data.Engine.FallbackModels = []string{"google/secondary", "gemini/last"}
 	require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(NewMainEngineRun(data)))
-	data.EngineConfig.FallbackModels = []string{"anthropic/last"}
+	data.Engine.FallbackModels = []string{"anthropic/last"}
 	require.Error(t, validateEngineFallbackModels(data))
 }

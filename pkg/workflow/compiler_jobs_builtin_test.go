@@ -22,10 +22,8 @@ func TestBuildPreActivationJobWithPermissionCheck(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
-			Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
-		},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
@@ -61,8 +59,8 @@ func TestBuildPreActivationJobWithStopTime(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		Slices:      FeatureSlices{RunGating: rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"}},
+		DisplayName: "Test Workflow",
+		Triggers:    TriggerSummary{RunGating: rungating.Resolved{StopAfter: "2024-12-31T23:59:59Z"}},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
@@ -83,7 +81,7 @@ func TestBuildActivationJob(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
@@ -108,8 +106,8 @@ func TestBuildActivationJobWithReaction(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		Slices: FeatureSlices{
+		DisplayName: "Test Workflow",
+		Triggers: TriggerSummary{
 			ActivationFeedback: activationfeedback.Config{
 				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
@@ -141,7 +139,7 @@ func TestBuildActivationJobLockFilename(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
+		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
@@ -168,10 +166,10 @@ func TestBuildMainJobWithActivation(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:         "Test Workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		RunsOn:       "runs-on: ubuntu-latest",
-		Permissions:  NewPermissionsContentsRead(),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Permissions: NewPermissionsContentsRead(),
 	}
 
 	job, err := compiler.buildMainJob(workflowData, true)
@@ -226,10 +224,10 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 			compiler.stepOrderTracker = NewStepOrderTracker()
 
 			workflowData := &WorkflowData{
-				Name:         "Test Workflow",
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				RunsOn:       "runs-on: ubuntu-latest",
-				Permissions:  NewPermissionsContentsRead(),
+				DisplayName: "Test Workflow",
+				Engine:      &EngineConfig{ID: "copilot"},
+				RunsOn:      "runs-on: ubuntu-latest",
+				Permissions: NewPermissionsContentsRead(),
 				Jobs: map[string]any{
 					tt.jobName: map[string]any{
 						"pre-steps": []any{

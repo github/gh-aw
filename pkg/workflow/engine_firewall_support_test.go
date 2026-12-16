@@ -307,7 +307,7 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 			compiler := NewCompiler(WithFailFast(false))
 			compiler.strictMode = tt.strictMode
 
-			err := compiler.validateCopilotWebToolsSupport(tt.engine, &WorkflowData{EngineConfig: tt.engineConfig, Tools: NewTools(tt.tools)})
+			err := compiler.validateCopilotWebToolsSupport(tt.engine, &WorkflowData{Engine: tt.engineConfig, Tools: NewTools(tt.tools)})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -317,7 +317,7 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, tt.wantWarnings, compiler.GetWarningCount())
+			assert.Equal(t, tt.wantWarnings, compiler.BatchReport().WarningCount)
 		})
 	}
 }
@@ -343,7 +343,7 @@ Test firewall-bound tool validation.
 		compiler := NewCompiler(WithFailFast(false))
 		_, err := compiler.ParseWorkflowString(workflow("copilot", false), "non-strict-tools.md")
 		require.ErrorContains(t, err, "tools.web-search")
-		assert.Equal(t, 0, compiler.GetWarningCount())
+		assert.Equal(t, 0, compiler.BatchReport().WarningCount)
 	})
 
 	t.Run("strict mode rejects Copilot web tools", func(t *testing.T) {
@@ -400,7 +400,7 @@ Test Copilot firewall-bound engine validation.
 		compiler := NewCompiler()
 		_, err := compiler.ParseWorkflowString(workflow(false), "non-strict-copilot.md")
 		require.NoError(t, err)
-		assert.Equal(t, 0, compiler.GetWarningCount())
+		assert.Equal(t, 0, compiler.BatchReport().WarningCount)
 	})
 
 	t.Run("strict mode accepts Copilot when web tools are disabled", func(t *testing.T) {
@@ -517,12 +517,12 @@ func TestGenerateFirewallLogParsingStepFixesFirewallPermissions(t *testing.T) {
 
 func TestGenerateFirewallLogParsingStepNetworkIsolationOmitsSudo(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		DisplayName: "test-workflow",
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID: "awf",
 			},
-		}},
+		},
 	}
 	step := generateFirewallLogParsingStep("test-workflow", workflowData)
 	stepContent := strings.Join(step, "\n")
@@ -535,13 +535,13 @@ func TestGenerateFirewallLogParsingStepNetworkIsolationOmitsSudo(t *testing.T) {
 
 func TestGenerateFirewallLogParsingStepWithPrivilegedRuntime(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		DisplayName: "test-workflow",
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID:      "awf",
 				Runtime: AgentRuntimeCloudHypervisor,
 			},
-		}},
+		},
 	}
 	step := generateFirewallLogParsingStep("test-workflow", workflowData)
 	stepContent := strings.Join(step, "\n")
@@ -560,13 +560,13 @@ func TestGenerateFirewallLogParsingStepLegacySecurityOmitsRootless(t *testing.T)
 	// log parsing script must use plain sudo (no --rootless), even though
 	// NetworkIsolation defaults to true.
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		DisplayName: "test-workflow",
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID:      "awf",
 				Runtime: AgentRuntimeDockerSudoIptables,
 			},
-		}},
+		},
 	}
 	step := generateFirewallLogParsingStep("test-workflow", workflowData)
 	stepContent := strings.Join(step, "\n")

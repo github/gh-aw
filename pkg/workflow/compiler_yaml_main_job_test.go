@@ -210,8 +210,8 @@ func TestGenerateImportCheckoutAndMergeStepsRejectsWindowsRunner(t *testing.T) {
 	compiler := NewCompiler()
 	var yaml strings.Builder
 	data := &WorkflowData{
-		RunsOn:            "runs-on: windows-latest",
-		RepositoryImports: []string{"github/example@main"},
+		RunsOn:   "runs-on: windows-latest",
+		Document: WorkflowDocument{RepositoryImports: []string{"github/example@main"}},
 	}
 
 	err := compiler.generateImportCheckoutAndMergeSteps(&yaml, data)
@@ -565,9 +565,9 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			name: "basic workflow with copilot engine",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:            "Test Workflow",
-					MarkdownContent: "Test prompt",
-					EngineConfig: &EngineConfig{
+					DisplayName: "Test Workflow",
+					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
 					Tools: &ToolsConfig{},
@@ -588,10 +588,10 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			name: "workflow with repository imports",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:              "Test Workflow",
-					MarkdownContent:   "Test prompt",
-					RepositoryImports: []string{"github/example@main"},
-					EngineConfig: &EngineConfig{
+					DisplayName: "Test Workflow",
+					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+					Document:    WorkflowDocument{RepositoryImports: []string{"github/example@main"}},
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
 					Tools: &ToolsConfig{},
@@ -610,12 +610,12 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			name: "workflow with custom steps",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:            "Test Workflow",
-					MarkdownContent: "Test prompt",
-					CustomSteps: `steps:
+					DisplayName: "Test Workflow",
+					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+					Steps: `steps:
   - name: Custom Build
     run: make build`,
-					EngineConfig: &EngineConfig{
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
 					Tools: &ToolsConfig{},
@@ -632,12 +632,12 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			name: "workflow with safe outputs",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:            "Test Workflow",
-					MarkdownContent: "Test prompt",
+					DisplayName: "Test Workflow",
+					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
 					SafeOutputs: &SafeOutputsConfig{
 						CreatePullRequests: &CreatePullRequestsConfig{},
 					},
-					EngineConfig: &EngineConfig{
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
 					Tools: &ToolsConfig{},
@@ -653,11 +653,13 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			name: "workflow with legacy agent import",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:            "Test Workflow",
-					MarkdownContent: "Test prompt",
-					AgentFile:       "test-agent.md",
-					AgentImportSpec: "github/example@main", // Parser only handles owner/repo format
-					EngineConfig: &EngineConfig{
+					// Parser only handles owner/repo format
+
+					DisplayName: "Test Workflow",
+					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+					AgentFile:   "test-agent.md",
+					Document:    WorkflowDocument{AgentImportSpec: "github/example@main"},
+					Engine: &EngineConfig{
 						ID: "copilot",
 					},
 					Tools: &ToolsConfig{},
@@ -712,9 +714,9 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 		Tools: NewTools(map[string]any{
@@ -747,12 +749,12 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Runner: runner.Config{Topology: runner.TopologyArcDind},
 		Tools:  NewTools(nil),
 	}
 
@@ -785,17 +787,15 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 `
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{
-			Runner:   runner.Config{Topology: runner.TopologyArcDind},
-			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
-		},
-		CustomSteps: customStepsWithCheckout,
-		Tools:       NewTools(nil),
+		Runner:   runner.Config{Topology: runner.TopologyArcDind},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
+		Steps:    customStepsWithCheckout,
+		Tools:    NewTools(nil),
 	}
 
 	var yaml strings.Builder
@@ -834,17 +834,15 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 `
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{
-			Runner:   runner.Config{Topology: runner.TopologyArcDind},
-			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {If: "hashFiles('package.json') != ''"}}},
-		},
-		CustomSteps: customStepsWithCheckout,
-		Tools:       NewTools(nil),
+		Runner:   runner.Config{Topology: runner.TopologyArcDind},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {If: "hashFiles('package.json') != ''"}}},
+		Steps:    customStepsWithCheckout,
+		Tools:    NewTools(nil),
 	}
 
 	var yaml strings.Builder
@@ -880,17 +878,15 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 `
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Run npm --version",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Run npm --version"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{
-			Runner:   runner.Config{Topology: runner.TopologyArcDind},
-			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
-		},
-		CustomSteps: customStepsWithCheckoutAndOwnedSetupNode,
-		Tools:       NewTools(nil),
+		Runner:   runner.Config{Topology: runner.TopologyArcDind},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
+		Steps:    customStepsWithCheckoutAndOwnedSetupNode,
+		Tools:    NewTools(nil),
 	}
 
 	var yaml strings.Builder
@@ -915,14 +911,14 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 `
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Run npm --version",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Run npm --version"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		CustomSteps: customStepsWithCheckout,
-		Tools:       NewTools(nil),
-		Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}}},
+		Steps:    customStepsWithCheckout,
+		Tools:    NewTools(nil),
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
 	}
 
 	var yaml strings.Builder
@@ -939,16 +935,14 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Run npm --version",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Run npm --version"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{
-			Runner:   runner.Config{Topology: runner.TopologyArcDind},
-			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
-		},
-		Tools: NewTools(nil),
+		Runner:   runner.Config{Topology: runner.TopologyArcDind},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
+		Tools:    NewTools(nil),
 	}
 
 	var yaml strings.Builder
@@ -978,17 +972,15 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 `
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{
-			Runner:   runner.Config{Topology: runner.TopologyArcDind},
-			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}, "python": {}}},
-		},
-		CustomSteps: customStepsWithCheckout,
-		Tools:       NewTools(nil),
+		Runner:   runner.Config{Topology: runner.TopologyArcDind},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}, "python": {}}},
+		Steps:    customStepsWithCheckout,
+		Tools:    NewTools(nil),
 	}
 
 	var yaml strings.Builder
@@ -1018,13 +1010,13 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Tools:  NewTools(nil),
-		Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"gh-aw": {}}}},
+		Tools:    NewTools(nil),
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"gh-aw": {}}},
 	}
 
 	var yaml strings.Builder
@@ -1044,9 +1036,9 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig: &EngineConfig{
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 		Tools: &ToolsConfig{
@@ -1079,6 +1071,36 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	require.NotEqual(t, -1, detection)
 	assert.Less(t, end, detection, "capture the agent's final quota before post-agent error handling")
 	assert.Contains(t, output[upload:], "/tmp/gh-aw/github_rate_limits.jsonl")
+}
+
+func TestAgentRuntimeStepSlots(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		samples bool
+		docker  bool
+	}{
+		{name: "nvx"},
+		{name: "samples still clean up", samples: true},
+		{name: "other runtime", docker: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := validNVXWorkflowData()
+			if tc.samples {
+				data.WorkflowPolicy.Features = map[string]any{"samples": true}
+			}
+			if tc.docker {
+				data.Sandbox.Agent.Runtime = AgentRuntimeDocker
+			}
+			var yaml strings.Builder
+			agent, err := NewCompiler().generateEngineInstallAndPreAgentSteps(&yaml, data, "", "", false)
+			require.NoError(t, err)
+			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Verify and stage trusted NVX artifacts"))
+			yaml.Reset()
+			agent.afterAgent.writeTo(&yaml)
+			assert.Equal(t, !tc.docker && !tc.samples, strings.Contains(yaml.String(), "Collect NVX guest outputs"))
+			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Remove staged NVX artifacts"))
+		})
+	}
 }
 
 func TestGenerateAgentRateLimitSnapshotStepTokenPrecedence(t *testing.T) {
@@ -1115,11 +1137,9 @@ func TestGenerateAgentRateLimitSnapshotStepTokenPrecedence(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			for _, phase := range []string{"start", "end"} {
-				var yaml strings.Builder
-				data := &WorkflowData{Tools: NewTools(tt.tools)}
-				NewCompiler().generateAgentRateLimitSnapshotStep(&yaml, data, phase)
-				output := yaml.String()
+			data := &WorkflowData{Tools: NewTools(tt.tools)}
+			steps := NewCompiler().buildAgentRateLimitSteps(data)
+			for phase, output := range map[string]string{"start": steps.before, "end": steps.after} {
 				if !tt.githubEnabled {
 					assert.Empty(t, output)
 					continue
@@ -1151,7 +1171,7 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			name: "checkout needed in dev mode (default)",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name: "Test",
+					DisplayName: "Test",
 				}
 			},
 			expectCheckout: true,
@@ -1160,7 +1180,7 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			name: "checkout required in release mode without agent file",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name: "Test",
+					DisplayName: "Test",
 				}
 			},
 			setupCompiler: func(c *Compiler) {
@@ -1172,8 +1192,8 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			name: "checkout required when agent file specified",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name:      "Test",
-					AgentFile: "custom-agent.md",
+					DisplayName: "Test",
+					AgentFile:   "custom-agent.md",
 				}
 			},
 			setupCompiler: func(c *Compiler) {
@@ -1185,8 +1205,8 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			name: "no checkout when custom steps contain checkout",
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
-					Name: "Test",
-					CustomSteps: `steps:
+					DisplayName: "Test",
+					Steps: `steps:
   - name: Checkout
     uses: actions/checkout@v4`,
 				}
@@ -1216,11 +1236,11 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	makeData := func(checkoutConfigs []*CheckoutConfig) *WorkflowData {
 		return &WorkflowData{
-			Name:            "Test Workflow",
-			MarkdownContent: "Test prompt",
-			EngineConfig:    &EngineConfig{ID: "copilot"},
-			Tools:           &ToolsConfig{},
-			Slices:          FeatureSlices{Checkout: checkout.Resolved{Entries: checkoutConfigs}},
+			DisplayName: "Test Workflow",
+			Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+			Engine:      &EngineConfig{ID: "copilot"},
+			Tools:       &ToolsConfig{},
+			Checkout:    checkout.Resolved{Entries: checkoutConfigs},
 		}
 	}
 
@@ -1302,25 +1322,26 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test prompt",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		Tools:           &ToolsConfig{},
-		CustomSteps: `steps:
+		DisplayName: "Test Workflow",
+		Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
+		Engine:      &EngineConfig{ID: "copilot"},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default", Key: "memory-test-${{ github.run_id }}"},
+				},
+			}, Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{
+						ID:         "default",
+						BranchName: "memory/default",
+					},
+				},
+			}},
+		},
+		Steps: `steps:
   - name: My Custom Step
     run: echo "hello"`,
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default", Key: "memory-test-${{ github.run_id }}"},
-			},
-		}, Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{
-					ID:         "default",
-					BranchName: "memory/default",
-				},
-			},
-		}}},
 	}
 
 	var buf strings.Builder

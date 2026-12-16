@@ -269,7 +269,7 @@ func TestCustomGradersRunAfterConclusionWithoutCredentials(t *testing.T) {
 	const source = "return helpers.createSessionLookups(session).stats.toolCallCount"
 	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nengine: copilot\nstrict: false\nenvironment: production\ngraders:\n  custom-count:\n    script: "+source+"\n---\nTest.\n"), 0o600))
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetEnvironmentOverride("debug")
+	compiler.environmentOverride = "debug"
 	require.NoError(t, compiler.compileWorkflow(file))
 	content, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
 	require.NoError(t, err)

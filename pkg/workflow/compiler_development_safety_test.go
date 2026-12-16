@@ -21,13 +21,19 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 	}{
 		{"pre-steps", WorkflowData{PreSteps: "- run: echo unsafe"}},
 		{"pre-agent-steps", WorkflowData{PreAgentSteps: "- run: echo unsafe"}},
-		{"on.steps", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}}}},
-		{"custom MCP servers", WorkflowData{Tools: &Tools{resolvedMCPServers: map[string]*MCPServerConfig{"external": {Command: "unsafe"}}}}},
+		{"on.steps", WorkflowData{
+			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}},
+		}},
+		{"custom MCP servers", WorkflowData{Tools: &Tools{ResolvedMCPServers: map[string]*MCPServerConfig{"external": {Command: "unsafe"}}}}},
 		{"custom MCP servers", WorkflowData{Tools: &Tools{Custom: map[string]MCPServerConfig{"external": {Command: "unsafe"}}}}},
-		{"mcp-scripts", WorkflowData{Slices: FeatureSlices{MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{"tool": {Run: "echo unsafe"}}}}}},
+		{"mcp-scripts", WorkflowData{MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{"tool": {Run: "echo unsafe"}}}}},
 		{"safe-outputs.scripts", WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"publish": {}}}}},
 		{"permissions.id-token", WorkflowData{Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite})}},
-		{"on.permissions.id-token", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Permissions: &activationhooks.Permissions{Scopes: map[string]string{"id-token": "write"}}}}}},
+		{"on.permissions.id-token", WorkflowData{
+			Triggers: TriggerSummary{
+				ActivationHooks: activationhooks.Config{Permissions: &activationhooks.Permissions{Scopes: map[string]string{"id-token": "write"}}},
+			},
+		}},
 		{"jobs.agent.pre-steps", WorkflowData{Jobs: map[string]any{"agent": map[string]any{"pre-steps": []any{map[string]any{"run": "echo unsafe"}}}}}},
 		{"jobs.activation.steps", WorkflowData{Jobs: map[string]any{"activation": map[string]any{"steps": []any{map[string]any{"run": "echo unsafe"}}}}}},
 		{"jobs.agent.permissions", WorkflowData{Jobs: map[string]any{"agent": map[string]any{"permissions": map[string]any{"id-token": "write"}}}}},
@@ -36,15 +42,14 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			c := NewCompiler()
 			require.NoError(t, c.validateDryRunEffects(&test.data), "normal compilation is unchanged")
-			c.SetDryRun(true)
+			c.dryRun = true
 			err := c.validateDryRunEffects(&test.data)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), test.name)
 			assert.NotContains(t, err.Error(), "echo unsafe")
 		})
 	}
-	c := NewCompiler()
-	c.SetDryRun(true)
+	c := NewFileCompiler(CompilerOptions{DryRun: true})
 	require.NoError(t, c.validateDryRunEffects(&WorkflowData{
 		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 		Jobs: map[string]any{
@@ -55,18 +60,17 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 
 func TestDryRunWorkflowStepPreparation(t *testing.T) {
 	data := &WorkflowData{
-		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"}, CustomSteps: "steps:\n  - run: echo setup\n",
+		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"}, Steps: "steps:\n  - run: echo setup\n",
 		PostSteps: "post-steps:\n  - run: echo cleanup\n",
 	}
-	c := NewCompiler()
-	c.SetDryRun(true)
+	c := NewFileCompiler(CompilerOptions{DryRun: true})
 	result, err := c.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
-	assert.Empty(t, result.CustomSteps)
+	assert.Empty(t, result.Steps)
 	assert.Empty(t, result.PostSteps)
-	assert.NotEmpty(t, data.CustomSteps)
+	assert.NotEmpty(t, data.Steps)
 	assert.NotEmpty(t, data.PostSteps)
-	c.SetDryRun(false)
+	c.dryRun = false
 	result, err = c.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
 	assert.Same(t, data, result)
@@ -111,9 +115,7 @@ Analyze the repository.
 			}
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
 
-			c := NewCompiler()
-			c.SetStrictMode(true)
-			c.SetDryRun(true)
+			c := NewFileCompiler(CompilerOptions{StrictMode: true, DryRun: true})
 			require.NoError(t, c.CompileWorkflow(path))
 
 			lock, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
@@ -131,7 +133,7 @@ Analyze the repository.
 			require.Contains(t, compiled.Jobs, "agent")
 			assert.NotEqual(t, "write", compiled.Jobs["agent"].Permissions["id-token"])
 
-			c.SetDryRun(false)
+			c.dryRun = false
 			require.NoError(t, c.CompileWorkflow(path))
 			lock, err = os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
 			require.NoError(t, err)
@@ -148,8 +150,7 @@ Analyze the repository.
 func TestDryRunCustomJobsAreInert(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(map[bool]string{false: "normal", true: "dry-run"}[enabled], func(t *testing.T) {
-			c := NewCompiler()
-			c.SetDryRun(enabled)
+			c := NewFileCompiler(CompilerOptions{DryRun: enabled})
 			for _, name := range []string{"cleanup", "publish_summary", "reusable", "agent"} {
 				job := &Job{
 					Name: name, If: "${{ always() }}", Permissions: NewPermissionsIssuesWrite(),
@@ -225,10 +226,7 @@ safe-outputs:
 Analyze the repository.
 `
 	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-	c := NewCompiler()
-	c.SetSkipValidation(true)
-	c.SetApprove(true)
-	c.SetDryRun(true)
+	c := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 	require.NoError(t, c.CompileWorkflow(path))
 	lock, err := os.ReadFile(filepath.Join(dir, "custom.lock.yml"))
 	require.NoError(t, err)
@@ -238,7 +236,7 @@ Analyze the repository.
 	assert.NotContains(t, string(lock), "issues: write")
 	assert.NotContains(t, string(lock), "./.github/workflows/worker.yml")
 	assert.Equal(t, 3, strings.Count(string(lock), "name: Custom job disabled in dry-run"))
-	c.SetDryRun(false)
+	c.dryRun = false
 	require.NoError(t, c.CompileWorkflow(path))
 	lock, err = os.ReadFile(filepath.Join(dir, "custom.lock.yml"))
 	require.NoError(t, err)
@@ -271,10 +269,7 @@ Analyze the repository.
 			}
 
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
-			c := NewCompiler()
-			c.SetSkipValidation(true)
-			c.SetApprove(true)
-			c.SetDryRun(true)
+			c := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 			err := c.CompileWorkflow(path)
 			require.ErrorContains(t, err, "--dry-run cannot safely execute")
 			if strings.HasPrefix(declaration, "mcp-scripts:") {
@@ -298,13 +293,10 @@ jobs:
 ---
 Analyze the repository.
 `), 0600))
-	c := NewCompiler()
-	c.SetSkipValidation(true)
-	c.SetApprove(true)
-	c.SetDryRun(true)
+	c := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
 	require.ErrorContains(t, c.CompileWorkflow(path), "jobs.upload_assets.uses")
 	require.NoFileExists(t, filepath.Join(dir, "workflow.lock.yml"))
-	c.SetDryRun(false)
+	c.dryRun = false
 	require.ErrorContains(t, c.CompileWorkflow(path), "jobs.upload_assets: this name is reserved")
 	require.NoFileExists(t, filepath.Join(dir, "workflow.lock.yml"))
 }

@@ -318,7 +318,7 @@ func TestEmitPlaywrightBrowserInstallWarning(t *testing.T) {
 				compiler.emitPlaywrightBrowserInstallWarning(&WorkflowData{
 					Tools:         NewTools(tt.tools),
 					PreSteps:      tt.preSteps,
-					CustomSteps:   tt.customSteps,
+					Steps:         tt.customSteps,
 					PreAgentSteps: tt.preAgentSteps,
 					PostSteps:     tt.postSteps,
 				}, "test.md")
@@ -326,10 +326,10 @@ func TestEmitPlaywrightBrowserInstallWarning(t *testing.T) {
 
 			if tt.wantWarning {
 				assert.Contains(t, output, "use `tools.playwright.browsers` instead")
-				assert.Equal(t, 1, compiler.GetWarningCount())
+				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 			} else {
 				assert.Empty(t, output)
-				assert.Zero(t, compiler.GetWarningCount())
+				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 		})
 	}
@@ -361,7 +361,7 @@ steps:
 	})
 
 	assert.Contains(t, output, "use `tools.playwright.browsers` instead")
-	assert.Equal(t, 1, compiler.GetWarningCount())
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "test-workflow.lock.yml"))
 	require.NoError(t, err)
 	assert.Contains(t, string(lockContent), `install_playwright_browsers.sh" chromium`)

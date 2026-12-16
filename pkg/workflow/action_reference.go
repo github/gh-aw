@@ -141,20 +141,20 @@ func (c *Compiler) resolveActionReference(localActionPath string, data *Workflow
 		return c.resolveSetupReference(data, hasActionTag, frontmatterActionTag)
 	}
 
-	if c.actionMode == ActionModeAction || hasActionTag {
+	if c.GetActionMode() == ActionModeAction || hasActionTag {
 		return c.convertToExternalActionsRef(localActionPath, data)
 	}
 
-	if c.actionMode == ActionModeRelease {
+	if c.GetActionMode() == ActionModeRelease {
 		return c.resolveReleaseActionReference(localActionPath, data)
 	}
-	if c.actionMode == ActionModeDev {
+	if c.GetActionMode() == ActionModeDev {
 		actionRefLog.Printf("Dev mode: using local action path: %s", localActionPath)
 		return localActionPath
 	}
 
 	// Default to dev mode for unknown modes
-	actionRefLog.Printf("WARNING: Unknown action mode %s, defaulting to dev mode", c.actionMode)
+	actionRefLog.Printf("WARNING: Unknown action mode %s, defaulting to dev mode", c.GetActionMode())
 	return localActionPath
 }
 
@@ -183,10 +183,10 @@ func (c *Compiler) resolveSetupReference(data *WorkflowData, hasActionTag bool, 
 		resolver = c.actionResolver
 	}
 	if c.actionTag != "" {
-		return resolveSetupActionRef(c.ctx, c.actionMode, c.version, c.actionTag, resolver, c.effectiveActionsRepo())
+		return resolveSetupActionRef(c.ctx, c.GetActionMode(), c.version, c.actionTag, resolver, c.effectiveActionsRepo())
 	}
 	if !hasActionTag {
-		return resolveSetupActionRef(c.ctx, c.actionMode, c.version, "", resolver, c.effectiveActionsRepo())
+		return resolveSetupActionRef(c.ctx, c.GetActionMode(), c.version, "", resolver, c.effectiveActionsRepo())
 	}
 	return resolveSetupActionRef(c.ctx, ActionModeAction, c.version, frontmatterActionTag, resolver, c.effectiveActionsRepo())
 }
@@ -293,7 +293,7 @@ func (c *Compiler) convertToExternalActionsRef(localPath string, data *WorkflowD
 	if data != nil {
 		pinnedRef, err := c.getGeneratedActionPinWithData(actionRepo, tag, data)
 		if err != nil {
-			if hasExactActionPinMapping(actionRepo, tag, data) {
+			if c.pinServices().hasExactActionPinMapping(actionRepo, tag, data) {
 				actionRefLog.Printf("Failed to resolve exact action pin mapping for %s@%s: %v", actionRepo, tag, err)
 				return ""
 			}
@@ -302,7 +302,7 @@ func (c *Compiler) convertToExternalActionsRef(localPath string, data *WorkflowD
 		} else if pinnedRef != "" {
 			actionRefLog.Printf("Action mode: resolved %s to SHA-pinned reference: %s", remoteRef, pinnedRef)
 			return pinnedRef
-		} else if hasExactActionPinMapping(actionRepo, tag, data) {
+		} else if c.pinServices().hasExactActionPinMapping(actionRepo, tag, data) {
 			return ""
 		}
 	}

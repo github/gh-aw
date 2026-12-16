@@ -19,23 +19,30 @@ import (
 func TestNoopCommentBodyOutputRequiresNoopStep(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
-		Slices:      FeatureSlices{WorkQueue: workQueueWorkerSlice()},
+		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 	}
-	if _, exists := buildConclusionJobOutputs(data)["noop_comment_body"]; exists {
+	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	require.NoError(t, err)
+	if _, exists := job.Outputs["noop_comment_body"]; exists {
 		t.Error("Work-queue participants have no noop step and must not export its categorized body")
 	}
 }
 
 func TestCompletionCommentFooterMetadata(t *testing.T) {
 	data := &WorkflowData{
-		Name:         "Test workflow",
-		WorkflowID:   "test-workflow",
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Model:        "gpt-5.6-luna",
-		SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}, ThreatDetection: &ThreatDetectionConfig{}},
-		Slices:       FeatureSlices{Evals: evals.Config{Questions: []evals.Question{{ID: "result", Question: "Done?"}}}},
+		DisplayName: "Test workflow",
+		WorkflowID:  "test-workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		Model:       "gpt-5.6-luna",
+		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}, ThreatDetection: &ThreatDetectionConfig{}},
+		Evals:       evals.Config{Questions: []evals.Question{{ID: "result", Question: "Done?"}}},
 	}
-	env := strings.Join(NewCompiler().buildConclusionScriptEnvVars(data, "agent", nil, ""), "")
+	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
+	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	require.NoError(t, err)
+	_, env, found := strings.Cut(strings.Join(job.Steps, ""), "        id: conclusion\n")
+	require.True(t, found)
+	env, _, _ = strings.Cut(env, "      - name:")
 	for _, expected := range []string{
 		`GH_AW_ENGINE_ID: "copilot"`,
 		`GH_AW_ENGINE_MODEL: "gpt-5.6-luna"`,
@@ -54,8 +61,8 @@ func TestCompletionCommentFooterMetadata(t *testing.T) {
 
 func TestCompletionCommentWithoutDetectionJob(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		Slices: FeatureSlices{
+		Engine: &EngineConfig{ID: "copilot"},
+		Triggers: TriggerSummary{
 			ActivationFeedback: activationfeedback.Config{
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 			},
@@ -90,7 +97,7 @@ func TestCompletionCommentPerToolStagedInputs(t *testing.T) {
 		MissingData:      compiler.parseMissingDataConfig(config),
 		MissingTool:      compiler.parseMissingToolConfig(config),
 	}}
-	env := strings.Join(compiler.buildConclusionScriptEnvVars(data, "agent", nil, ""), "")
+	env := strings.Join(compiler.buildConclusionSafeOutputPolicyEnvVars(data), "")
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_NOOP: "true"`)
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_REPORT_INCOMPLETE: ${{ inputs.preview }}`)
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_REPORT_MISSING_TOOL: "true"`)
@@ -109,8 +116,8 @@ func TestCompletionCommentPublicationInputs(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices: FeatureSlices{
+				Engine: &EngineConfig{ID: "copilot"},
+				Triggers: TriggerSummary{
 					ActivationFeedback: activationfeedback.Config{
 						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 					},
@@ -207,9 +214,9 @@ func TestCompletionCommentFooterMetadataUsesMainJobName(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: tt.engineConfig,
-				Model:        tt.model,
-				Slices: FeatureSlices{
+				Engine: tt.engineConfig,
+				Model:  tt.model,
+				Triggers: TriggerSummary{
 					ActivationFeedback: activationfeedback.Config{
 						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 					},

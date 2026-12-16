@@ -110,7 +110,7 @@ func TestBuildCopilotSettingsSetup_UsesHomeExpansion(t *testing.T) {
 // XDG_CONFIG_HOME (the Copilot CLI relies on it to locate ~/.copilot) even
 // when there are no MCP servers, but skip the MCP-specific export.
 func TestBuildCopilotMCPConfigExport_NoMCPServers(t *testing.T) {
-	got := buildCopilotMCPConfigExport(NewMainEngineRun(&WorkflowData{Name: "no-mcp"}))
+	got := buildCopilotMCPConfigExport(NewMainEngineRun(&WorkflowData{DisplayName: "no-mcp"}))
 
 	assert.Contains(t, got, `export XDG_CONFIG_HOME="$HOME"`,
 		"XDG_CONFIG_HOME must always be exported (Copilot CLI uses it to find ~/.copilot):\n%s", got)
@@ -130,21 +130,21 @@ func TestBuildCopilotMCPConfigExport_WithMCPServers(t *testing.T) {
 		{
 			name: "github tool triggers MCP",
 			wd: &WorkflowData{
-				Name:  "with-github",
-				Tools: NewTools(map[string]any{"github": map[string]any{}}),
+				DisplayName: "with-github",
+				Tools:       NewTools(map[string]any{"github": map[string]any{}}),
 			},
 		},
 		{
 			name: "safe-outputs triggers MCP",
 			wd: &WorkflowData{
-				Name:        "with-safe-outputs",
+				DisplayName: "with-safe-outputs",
 				SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
 			},
 		},
 		{
 			name: "custom MCP tool triggers MCP",
 			wd: &WorkflowData{
-				Name: "with-custom-mcp",
+				DisplayName: "with-custom-mcp",
 				Tools: NewTools(map[string]any{
 					"custom": map[string]any{
 						"type": "http",
@@ -177,8 +177,8 @@ func TestCopilotMCPRenderer_UsesHomeForConfigPath(t *testing.T) {
 	var yaml strings.Builder
 
 	wd := &WorkflowData{
-		Name:  "test",
-		Tools: NewTools(map[string]any{"github": map[string]any{}}),
+		DisplayName: "test",
+		Tools:       NewTools(map[string]any{"github": map[string]any{}}),
 	}
 
 	err := engine.RenderMCPConfig(&yaml, wd.Tools.ToMap(), []string{"github"}, wd)
@@ -216,38 +216,38 @@ func TestGetExecutionSteps_NoLiteralHomeRunner(t *testing.T) {
 		{
 			name: "no MCP, no safe outputs",
 			wd: &WorkflowData{
-				Name: "minimal",
+				DisplayName: "minimal",
 			},
 		},
 		{
 			name: "with MCP server (github)",
 			wd: &WorkflowData{
-				Name:  "with-mcp",
-				Tools: NewTools(map[string]any{"github": map[string]any{}}),
+				DisplayName: "with-mcp",
+				Tools:       NewTools(map[string]any{"github": map[string]any{}}),
 			},
 		},
 		{
 			name: "with safe-outputs",
 			wd: &WorkflowData{
-				Name:        "with-safe-outputs",
+				DisplayName: "with-safe-outputs",
 				SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
 			},
 		},
 		{
 			name: "with firewall (sandbox) mode",
 			wd: &WorkflowData{
-				Name: "with-firewall",
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				DisplayName: "with-firewall",
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 				Tools: NewTools(map[string]any{"github": map[string]any{}}),
 			},
 		},
 		{
 			name: "with custom engine.command (sudo chown path)",
 			wd: &WorkflowData{
-				Name: "with-custom-cmd",
-				EngineConfig: &EngineConfig{
+				DisplayName: "with-custom-cmd",
+				Engine: &EngineConfig{
 					Command: "echo hello",
 				},
 			},
@@ -295,8 +295,8 @@ var homeValuesUnderTest = []struct {
 // environment variables resolve to the correct $HOME-based paths.
 func TestBashIntegration_MCPConfigExport(t *testing.T) {
 	exportBlock := buildCopilotMCPConfigExport(NewMainEngineRun(&WorkflowData{
-		Name:  "with-mcp",
-		Tools: NewTools(map[string]any{"github": map[string]any{}}),
+		DisplayName: "with-mcp",
+		Tools:       NewTools(map[string]any{"github": map[string]any{}}),
 	}))
 
 	for _, hv := range homeValuesUnderTest {
@@ -320,7 +320,7 @@ func TestBashIntegration_MCPConfigExport(t *testing.T) {
 // has no MCP servers, GH_AW_MCP_CONFIG is unset (the export is skipped) while
 // XDG_CONFIG_HOME is still set.
 func TestBashIntegration_MCPConfigExport_NoMCP(t *testing.T) {
-	exportBlock := buildCopilotMCPConfigExport(NewMainEngineRun(&WorkflowData{Name: "no-mcp"}))
+	exportBlock := buildCopilotMCPConfigExport(NewMainEngineRun(&WorkflowData{DisplayName: "no-mcp"}))
 
 	script := exportBlock +
 		"echo \"XDG=$XDG_CONFIG_HOME\"\n" +
@@ -340,7 +340,7 @@ func TestBashIntegration_MCPConfigExport_NoMCP(t *testing.T) {
 func TestBashIntegration_RenderMCPConfig_MkdirPath(t *testing.T) {
 	engine := NewCopilotEngine()
 	var yaml strings.Builder
-	wd := &WorkflowData{Name: "t", Tools: NewTools(map[string]any{"github": map[string]any{}})}
+	wd := &WorkflowData{DisplayName: "t", Tools: NewTools(map[string]any{"github": map[string]any{}})}
 	require.NoError(t, engine.RenderMCPConfig(&yaml, wd.Tools.ToMap(), []string{"github"}, wd))
 
 	// Extract just the `mkdir -p "$HOME/.copilot"` command line so we don't
@@ -381,15 +381,16 @@ func TestArcDind_ProducerConsumerHomeParity(t *testing.T) {
 	arcDindMkdir := `mkdir -p "$HOME/.copilot"`
 
 	workflowData := &WorkflowData{
-		Name: "arc-dind-home-parity",
-		EngineConfig: &EngineConfig{
+		DisplayName: "arc-dind-home-parity",
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
+		Runner: runner.Config{Topology: runner.TopologyArcDind},
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 			},
-		}},
+		},
 		Tools: NewTools(map[string]any{"github": map[string]any{}}),
 	}
 

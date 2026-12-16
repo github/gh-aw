@@ -52,8 +52,8 @@ func TestModelEnvVarInjectionForAgentJob(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// A main agent without safe outputs must still use the agent model.
 			workflowData := &WorkflowData{
-				Name:         "test-workflow",
-				EngineConfig: &EngineConfig{ID: tt.engine},
+				DisplayName: "test-workflow",
+				Engine:      &EngineConfig{ID: tt.engine},
 				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
 				}),
@@ -130,8 +130,8 @@ func TestModelEnvVarInjectionForDetectionJob(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := testRun(runPhaseDetection, &WorkflowData{
-				Name:         "test-detection",
-				EngineConfig: &EngineConfig{ID: tt.engine},
+				DisplayName: "test-detection",
+				Engine:      &EngineConfig{ID: tt.engine},
 				Tools: NewTools(map[string]any{
 					"bash": []any{"cat", "grep"},
 				}),
@@ -186,8 +186,8 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 
 	t.Run("unset model uses GH_AW_MODEL_EVALS_CLAUDE fallback", func(t *testing.T) {
 		workflowData := testRun(runPhaseEvals, &WorkflowData{
-			Name:         "test-evals-claude",
-			EngineConfig: &EngineConfig{ID: "claude"},
+			DisplayName: "test-evals-claude",
+			Engine:      &EngineConfig{ID: "claude"},
 			Tools: NewTools(map[string]any{
 				"bash": []any{"echo"},
 			}),
@@ -214,9 +214,9 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 
 	t.Run("expression model uses evals fallback env", func(t *testing.T) {
 		workflowData := testRun(runPhaseEvals, &WorkflowData{
-			Name:         "test-evals-expression-claude",
-			EngineConfig: &EngineConfig{ID: "claude"},
-			Model:        "${{ inputs.model }}",
+			DisplayName: "test-evals-expression-claude",
+			Engine:      &EngineConfig{ID: "claude"},
+			Model:       "${{ inputs.model }}",
 			Tools: NewTools(map[string]any{
 				"bash": []any{"echo"},
 			}),
@@ -242,9 +242,9 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 // TestExplicitModelConfigOverridesEnvVar tests that explicit model configuration takes precedence
 func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:  "test-explicit-model",
-		Model: "gpt-4",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-explicit-model",
+		Model:       "gpt-4",
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 		Tools: NewTools(map[string]any{
@@ -296,9 +296,9 @@ func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 // via COPILOT_MODEL=auto without any transformation or fallback env var.
 func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:  "test-auto-model",
-		Model: "auto",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-auto-model",
+		Model:       "auto",
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 		Tools: NewTools(map[string]any{
@@ -346,24 +346,22 @@ func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 // must not expose "copilot/auto" as a reachable model in the large fallback chain.
 func TestAutoModelFallbackForNonCopilotEngine(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:  "test-auto-claude",
-		Model: "auto",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-auto-claude",
+		Model:       "auto",
+		Engine: &EngineConfig{
 			ID: "claude",
 		},
 		Tools: NewTools(map[string]any{
 			"bash": []any{"echo"},
 		}),
 		SafeOutputs: &SafeOutputsConfig{},
-		Slices: FeatureSlices{
-			ModelPolicy: modelpolicy.Resolved{
-				Aliases: MergeImportedModelAliases(nil, nil),
-			},
+		ModelPolicy: modelpolicy.Resolved{
+			Aliases: MergeImportedModelAliases(nil, nil),
 		},
 	}
 
 	// "auto" must include "large" as the non-Copilot fallback entry
-	autoResolution := workflowData.Slices.ModelPolicy.Aliases["auto"]
+	autoResolution := workflowData.ModelPolicy.Aliases["auto"]
 	if len(autoResolution) == 0 {
 		t.Fatal("auto alias must be present in Aliases")
 	}
@@ -378,7 +376,7 @@ func TestAutoModelFallbackForNonCopilotEngine(t *testing.T) {
 	}
 
 	// "large" must not contain copilot-specific entries — it is the provider-agnostic fallback
-	largeResolution := workflowData.Slices.ModelPolicy.Aliases["large"]
+	largeResolution := workflowData.ModelPolicy.Aliases["large"]
 	if len(largeResolution) == 0 {
 		t.Fatal("large alias must be present in Aliases")
 	}
@@ -416,13 +414,12 @@ func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := testRun(testRunPhase(tt.detection, false), &WorkflowData{
-				Name:         "test-workflow",
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				DisplayName: "test-workflow",
+				Engine:      &EngineConfig{ID: "copilot"},
 				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
 				}),
-
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			})
 
 			engine, err := GetGlobalEngineRegistry().GetEngine("copilot")
@@ -545,9 +542,9 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:  "test-expression-model",
-				Model: tt.model,
-				EngineConfig: &EngineConfig{
+				DisplayName: "test-expression-model",
+				Model:       tt.model,
+				Engine: &EngineConfig{
 					ID: tt.engine,
 				},
 				Tools: NewTools(map[string]any{
@@ -627,9 +624,9 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 	t.Setenv(compilerenv.DefaultDetectionModel, "")
 	workflowData := testRun(runPhaseDetection, &WorkflowData{
-		Name:  "test-detection-expression-model",
-		Model: "${{ inputs.model }}",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-detection-expression-model",
+		Model:       "${{ inputs.model }}",
+		Engine: &EngineConfig{
 			ID: "copilot",
 		},
 		Tools: NewTools(map[string]any{
@@ -703,8 +700,8 @@ func TestGetModelEnvVarName(t *testing.T) {
 // Regression test for: Codex lock compiler places --model flag before exec subcommand.
 func TestCodexModelFlagPositionAfterExec(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:         "test-codex-model-position",
-		EngineConfig: &EngineConfig{ID: "codex"},
+		DisplayName: "test-codex-model-position",
+		Engine:      &EngineConfig{ID: "codex"},
 		Tools: NewTools(map[string]any{
 			"bash": []any{"echo"},
 		}),

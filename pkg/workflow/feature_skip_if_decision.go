@@ -29,7 +29,7 @@ func (c *Compiler) resolveSkipIfDecision(
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.SkipIfDecision = resolved
+	workflowData.SkipIfDecision = resolved
 	return nil
 }
 

@@ -12,14 +12,14 @@ func TestNewPermissions(t *testing.T) {
 	if p == nil {
 		t.Fatal("NewPermissions() returned nil")
 	}
-	if p.shorthand != "" {
-		t.Errorf("expected empty shorthand, got %q", p.shorthand)
+	if p.Shorthand != "" {
+		t.Errorf("expected empty shorthand, got %q", p.Shorthand)
 	}
-	if p.permissions == nil {
+	if p.Permissions == nil {
 		t.Error("expected permissions map to be initialized")
 	}
-	if len(p.permissions) != 0 {
-		t.Errorf("expected empty permissions map, got %d entries", len(p.permissions))
+	if len(p.Permissions) != 0 {
+		t.Errorf("expected empty permissions map, got %d entries", len(p.Permissions))
 	}
 }
 
@@ -37,8 +37,8 @@ func TestNewPermissionsShorthand(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := tt.fn()
-			if p.shorthand != tt.shorthand {
-				t.Errorf("expected shorthand %q, got %q", tt.shorthand, p.shorthand)
+			if p.Shorthand != tt.shorthand {
+				t.Errorf("expected shorthand %q, got %q", tt.shorthand, p.Shorthand)
 			}
 		})
 	}
@@ -51,11 +51,11 @@ func TestNewPermissionsFromMap(t *testing.T) {
 	}
 
 	p := NewPermissionsFromMap(perms)
-	if p.shorthand != "" {
-		t.Errorf("expected empty shorthand, got %q", p.shorthand)
+	if p.Shorthand != "" {
+		t.Errorf("expected empty shorthand, got %q", p.Shorthand)
 	}
-	if len(p.permissions) != 2 {
-		t.Errorf("expected 2 permissions, got %d", len(p.permissions))
+	if len(p.Permissions) != 2 {
+		t.Errorf("expected 2 permissions, got %d", len(p.Permissions))
 	}
 
 	level, exists := p.Get(PermissionContents)
@@ -81,7 +81,7 @@ func TestPermissionsSet(t *testing.T) {
 	// Test setting on shorthand converts to map
 	p2 := NewPermissionsReadAll()
 	p2.Set(PermissionIssues, PermissionWrite)
-	if p2.shorthand != "" {
+	if p2.Shorthand != "" {
 		t.Error("expected shorthand to be cleared after Set")
 	}
 	level, exists = p2.Get(PermissionIssues)
@@ -182,22 +182,22 @@ func TestPermissionsScopeExpansion(t *testing.T) {
 		expand func(*Permissions, PermissionLevel)
 	}{
 		{"set shorthand", func(p *Permissions, level PermissionLevel) {
-			p.shorthand = shorthands[level]
+			p.Shorthand = shorthands[level]
 			p.Set(PermissionCopilotRequests, PermissionWrite)
 		}},
 		{"set all", func(p *Permissions, level PermissionLevel) {
-			p.hasAll, p.allLevel = true, level
+			p.HasAll, p.AllLevel = true, level
 			p.Set(PermissionCopilotRequests, PermissionWrite)
 		}},
 		{"merge receiver all", func(p *Permissions, level PermissionLevel) {
-			p.hasAll, p.allLevel = true, level
+			p.HasAll, p.AllLevel = true, level
 			p.Merge(NewPermissions())
 		}},
 		{"merge other all", func(p *Permissions, level PermissionLevel) {
-			p.Merge(&Permissions{hasAll: true, allLevel: level})
+			p.Merge(&Permissions{HasAll: true, AllLevel: level})
 		}},
 		{"merge other shorthand", func(p *Permissions, level PermissionLevel) {
-			p.Merge(&Permissions{shorthand: shorthands[level]})
+			p.Merge(&Permissions{Shorthand: shorthands[level]})
 		}},
 	}
 
@@ -210,8 +210,8 @@ func TestPermissionsScopeExpansion(t *testing.T) {
 				})
 				operation.expand(p, level)
 
-				if p.shorthand != "" || p.hasAll || p.allLevel != "" {
-					t.Errorf("expected explicit permissions, got shorthand=%q hasAll=%v allLevel=%q", p.shorthand, p.hasAll, p.allLevel)
+				if p.Shorthand != "" || p.HasAll || p.AllLevel != "" {
+					t.Errorf("expected explicit permissions, got shorthand=%q hasAll=%v allLevel=%q", p.Shorthand, p.HasAll, p.AllLevel)
 				}
 				for _, scope := range GetAllPermissionScopes() {
 					want, wantExists := level, true
@@ -687,14 +687,14 @@ func TestPermissionsMerge(t *testing.T) {
 			tt.base.Merge(tt.merge)
 
 			if tt.wantSH != "" {
-				if tt.base.shorthand != tt.wantSH {
-					t.Errorf("after merge, shorthand = %q, want %q", tt.base.shorthand, tt.wantSH)
+				if tt.base.Shorthand != tt.wantSH {
+					t.Errorf("after merge, shorthand = %q, want %q", tt.base.Shorthand, tt.wantSH)
 				}
 				return
 			}
 
-			if len(tt.want) != len(tt.base.permissions) {
-				t.Errorf("after merge, got %d permissions, want %d", len(tt.base.permissions), len(tt.want))
+			if len(tt.want) != len(tt.base.Permissions) {
+				t.Errorf("after merge, got %d permissions, want %d", len(tt.base.Permissions), len(tt.want))
 			}
 
 			for scope, wantLevel := range tt.want {
@@ -854,7 +854,7 @@ func TestFilterJobLevelPermissions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := NewPermissionsParser(tt.input).ToPermissions().forJob().RenderToYAML()
+			result := NewPermissionsParser(tt.input).ToPermissions().ForJob().RenderToYAML()
 			if tt.expectEmpty && result != "" {
 				t.Errorf("job permissions should return empty string, but got:\n%q", result)
 			}
@@ -936,8 +936,8 @@ func TestPermissions_HasContentsReadAccess(t *testing.T) {
 			name: "all: write grants contents read (write implies read)",
 			perms: func() *Permissions {
 				p := NewPermissions()
-				p.hasAll = true
-				p.allLevel = PermissionWrite
+				p.HasAll = true
+				p.AllLevel = PermissionWrite
 				return p
 			}(),
 			expected: true,
@@ -1002,8 +1002,8 @@ func TestPermissions_HasCopilotRequestsWrite(t *testing.T) {
 			name: "all write with explicit copilot requests none denies access",
 			perms: func() *Permissions {
 				p := NewPermissions()
-				p.hasAll = true
-				p.allLevel = PermissionWrite
+				p.HasAll = true
+				p.AllLevel = PermissionWrite
 				p.Set(PermissionCopilotRequests, PermissionNone)
 				return p
 			}(),
@@ -1030,7 +1030,7 @@ func TestPermissions_Clone(t *testing.T) {
 		clone.Set(PermissionIssues, PermissionWrite)
 
 		// Original must be unchanged
-		if _, exists := original.permissions[PermissionIssues]; exists {
+		if _, exists := original.Permissions[PermissionIssues]; exists {
 			t.Error("Clone.Set() mutated the original Permissions object")
 		}
 	})
@@ -1039,14 +1039,14 @@ func TestPermissions_Clone(t *testing.T) {
 		original := NewPermissionsReadAll()
 		clone := original.Clone()
 
-		if clone.shorthand != original.shorthand {
-			t.Errorf("Clone shorthand mismatch: got %q, want %q", clone.shorthand, original.shorthand)
+		if clone.Shorthand != original.Shorthand {
+			t.Errorf("Clone shorthand mismatch: got %q, want %q", clone.Shorthand, original.Shorthand)
 		}
 
 		// Mutating clone should not affect original
-		clone.shorthand = "none"
-		if original.shorthand != "read-all" {
-			t.Errorf("Clone mutation affected original shorthand: %q", original.shorthand)
+		clone.Shorthand = "none"
+		if original.Shorthand != "read-all" {
+			t.Errorf("Clone mutation affected original shorthand: %q", original.Shorthand)
 		}
 	})
 
@@ -1056,7 +1056,7 @@ func TestPermissions_Clone(t *testing.T) {
 		if clone == nil {
 			t.Fatal("Clone of nil should return non-nil empty Permissions")
 		}
-		if len(clone.permissions) != 0 || clone.shorthand != "" {
+		if len(clone.Permissions) != 0 || clone.Shorthand != "" {
 			t.Error("Clone of nil should return empty Permissions")
 		}
 	})
@@ -1064,8 +1064,8 @@ func TestPermissions_Clone(t *testing.T) {
 	t.Run("clone of all:read preserves hasAll flag", func(t *testing.T) {
 		original := NewPermissionsAllRead()
 		clone := original.Clone()
-		if !clone.hasAll || clone.allLevel != PermissionRead {
-			t.Errorf("Clone of all:read did not preserve hasAll/allLevel: hasAll=%v allLevel=%q", clone.hasAll, clone.allLevel)
+		if !clone.HasAll || clone.AllLevel != PermissionRead {
+			t.Errorf("Clone of all:read did not preserve hasAll/allLevel: hasAll=%v allLevel=%q", clone.HasAll, clone.AllLevel)
 		}
 	})
 }

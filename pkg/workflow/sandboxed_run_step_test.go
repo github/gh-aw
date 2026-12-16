@@ -82,7 +82,7 @@ func TestSandboxedRunStepOTLPSignalHeadersExcludedFromAgent(t *testing.T) {
 		{name: "not configured", env: "env:\n  KEEP: yes\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{Env: tt.env, EngineConfig: &EngineConfig{ID: "copilot"}}
+			data := &WorkflowData{Env: WorkflowEnv{YAML: tt.env}, Engine: &EngineConfig{ID: "copilot"}}
 			args := BuildAWFArgs(AWFCommandConfig{Run: NewMainEngineRun(data)})
 			for _, name := range []string{"OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS", "OTEL_EXPORTER_OTLP_LOGS_HEADERS"} {
 				assert.Equal(t, tt.want, slices.Contains(args, name), name)
@@ -193,7 +193,7 @@ func TestExpandSandboxedRunStepsMergesUserEnv(t *testing.T) {
 }
 
 func TestSandboxedRunStepOnlyIncludesExplicitStepEnv(t *testing.T) {
-	workflowData := &WorkflowData{Env: "env:\n  WORKFLOW_VALUE: plain\n  OVERRIDE: ${{ secrets.PRIVATE }}\n"}
+	workflowData := &WorkflowData{Env: WorkflowEnv{YAML: "env:\n  WORKFLOW_VALUE: plain\n  OVERRIDE: ${{ secrets.PRIVATE }}\n"}}
 	configMap := map[string]any{
 		"env": map[string]any{"JOB_VALUE": "plain", "NULL_BINDING": "${{ secrets.PRIVATE }}"},
 		"steps": []any{
@@ -245,7 +245,7 @@ func TestExpandSandboxedRunStepsRemovesHostWorkingDirectoryAndKeepsOtherSteps(t 
 
 func TestInjectSandboxedRunAWFInstallUsesGeneratedYAMLLines(t *testing.T) {
 	data := &WorkflowData{
-		CustomSteps: "steps:\n- run: echo hi\n",
+		Steps: "steps:\n- run: echo hi\n",
 	}
 	state := sandboxedStepExpansion{sections: map[string]bool{"steps": true}}
 
@@ -260,7 +260,7 @@ func TestInjectSandboxedRunAWFInstallUsesGeneratedYAMLLines(t *testing.T) {
 
 	var want, got map[string][]map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(installYAML, "\n")+"\n"), &want))
-	require.NoError(t, yaml.Unmarshal([]byte(data.CustomSteps), &got))
+	require.NoError(t, yaml.Unmarshal([]byte(data.Steps), &got))
 	require.Len(t, want["steps"], 1)
 	require.Len(t, got["steps"], 2)
 	assert.Equal(t, want["steps"][0], got["steps"][0])
@@ -287,7 +287,7 @@ func expandSandboxedRunStepWithFirewallVersion(t *testing.T, version string) (ma
 	t.Helper()
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
-	data := &WorkflowData{Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}}}}
+	data := &WorkflowData{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}}}
 	expanded, err := new(sandboxedStepExpansion).expandSandboxedRunSteps(steps, "steps", data, nil)
 	if err != nil {
 		return nil, err
@@ -323,7 +323,7 @@ func TestExpandSandboxedRunStepRequiresAWFHomeSupport(t *testing.T) {
 func TestExpandSandboxedRunStepRejectsArcDind(t *testing.T) {
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
-	data := &WorkflowData{Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}}}
+	data := &WorkflowData{Runner: runner.Config{Topology: runner.TopologyArcDind}}
 	_, err := new(sandboxedStepExpansion).expandSandboxedRunSteps(steps, "steps", data, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not supported on ARC/DinD runners")
@@ -332,7 +332,9 @@ func TestExpandSandboxedRunStepRejectsArcDind(t *testing.T) {
 func TestExpandSandboxedRunStepRejectsExpressionsInGeneratedEnv(t *testing.T) {
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
-	data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{"agent": "${{ vars.AGENT_IMAGE }}"}}}}}
+	data := &WorkflowData{
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{"agent": "${{ vars.AGENT_IMAGE }}"}}},
+	}
 	_, err := new(sandboxedStepExpansion).expandSandboxedRunSteps(steps, "steps", data, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must not contain GitHub Actions expressions")
@@ -421,10 +423,9 @@ post-steps:
 	workflowFile := filepath.Join(tmpDir, "sandboxed-run-steps.md")
 	require.NoError(t, os.WriteFile(workflowFile, []byte(workflowContent), 0644))
 
-	compiler := NewCompiler()
-	compiler.SetBatchMode(true)
+	compiler := NewFileCompiler(CompilerOptions{BatchMode: true})
 	require.NoError(t, compiler.CompileWorkflow(workflowFile))
-	assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: sandboxed run steps"])
+	assert.Equal(t, 1, compiler.BatchReport().FeatureUsage["Using experimental feature: sandboxed run steps"])
 	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "sandboxed-run-steps.lock.yml"))
 	require.NoError(t, err)
 	lockYAML := string(lockContent)
@@ -514,10 +515,9 @@ jobs:
 	workflowFile := filepath.Join(tmpDir, "sandboxed-run-steps-job.md")
 	require.NoError(t, os.WriteFile(workflowFile, []byte(workflowContent), 0644))
 
-	compiler := NewCompiler()
-	compiler.SetBatchMode(true)
+	compiler := NewFileCompiler(CompilerOptions{BatchMode: true})
 	require.NoError(t, compiler.CompileWorkflow(workflowFile))
-	assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: sandboxed run steps"])
+	assert.Equal(t, 1, compiler.BatchReport().FeatureUsage["Using experimental feature: sandboxed run steps"])
 	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "sandboxed-run-steps-job.lock.yml"))
 	require.NoError(t, err)
 

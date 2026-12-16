@@ -29,25 +29,25 @@ func TestResolveCommandsAdapterPopulatesSlice(t *testing.T) {
 		"workflow_dispatch": nil,
 	}
 	data := &WorkflowData{
-		Name:     "commands-test",
-		Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:\n"},
+		DisplayName: "commands-test",
+		Triggers:    TriggerSummary{YAML: "on:\n  workflow_dispatch:\n"},
 	}
 
 	c := NewCompiler()
 	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "/repo/.github/workflows/triage.md"))
 
 	assert.Empty(t, data.Triggers.YAML, "command triggers clear On for applyDefaults")
-	assert.Equal(t, []string{"review", "check"}, data.Slices.Commands.Slash.Names)
-	assert.Equal(t, []string{"issue_comment"}, data.Slices.Commands.Slash.Events)
-	assert.True(t, data.Slices.Commands.Slash.Centralized)
-	assert.Equal(t, "to review this PR", data.Slices.Commands.Slash.Placeholder)
-	assert.Equal(t, map[string]any{"workflow_dispatch": nil}, data.Slices.Commands.Slash.OtherEvents)
-	assert.Equal(t, []string{"triage"}, data.Slices.Commands.Label.Names)
-	assert.Equal(t, []string{"issues"}, data.Slices.Commands.Label.Events)
-	assert.True(t, data.Slices.Commands.Label.Decentralized)
-	assert.True(t, data.Slices.Commands.Label.RemoveLabel)
-	assert.Nil(t, data.Slices.Commands.Label.OtherEvents)
-	assert.Zero(t, c.GetWarningCount())
+	assert.Equal(t, []string{"review", "check"}, data.Triggers.Commands.Slash.Names)
+	assert.Equal(t, []string{"issue_comment"}, data.Triggers.Commands.Slash.Events)
+	assert.True(t, data.Triggers.Commands.Slash.Centralized)
+	assert.Equal(t, "to review this PR", data.Triggers.Commands.Slash.Placeholder)
+	assert.Equal(t, map[string]any{"workflow_dispatch": nil}, data.Triggers.Commands.Slash.OtherEvents)
+	assert.Equal(t, []string{"triage"}, data.Triggers.Commands.Label.Names)
+	assert.Equal(t, []string{"issues"}, data.Triggers.Commands.Label.Events)
+	assert.True(t, data.Triggers.Commands.Label.Decentralized)
+	assert.True(t, data.Triggers.Commands.Label.RemoveLabel)
+	assert.Nil(t, data.Triggers.Commands.Label.OtherEvents)
+	assert.Zero(t, c.BatchReport().WarningCount)
 }
 
 func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
@@ -57,9 +57,9 @@ func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
 	c := NewCompiler()
 	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "legacy.md"))
 
-	assert.Equal(t, []string{"legacy-cmd"}, data.Slices.Commands.Slash.Names)
-	assert.True(t, data.Slices.Commands.Slash.Deprecated)
-	assert.Equal(t, 1, c.GetWarningCount())
+	assert.Equal(t, []string{"legacy-cmd"}, data.Triggers.Commands.Slash.Names)
+	assert.True(t, data.Triggers.Commands.Slash.Deprecated)
+	assert.Equal(t, 1, c.BatchReport().WarningCount)
 
 	// Deprecation warning is still emitted before conflict validation rejects the workflow.
 	conflictOn := map[string]any{
@@ -73,7 +73,7 @@ func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
 		"conflict.md",
 	)
 	require.ErrorContains(t, err, "'command' and 'issues' triggers are mutually exclusive")
-	assert.Equal(t, 1, conflictCompiler.GetWarningCount())
+	assert.Equal(t, 1, conflictCompiler.BatchReport().WarningCount)
 }
 
 func TestResolveCommandsUnconfiguredLeavesZeroSlice(t *testing.T) {
@@ -83,8 +83,8 @@ func TestResolveCommandsUnconfiguredLeavesZeroSlice(t *testing.T) {
 	c := NewCompiler()
 	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "push.md"))
 
-	assert.False(t, data.Slices.Commands.HasAny())
-	assert.False(t, data.Slices.Commands.Label.RemoveLabel)
+	assert.False(t, data.Triggers.Commands.HasAny())
+	assert.False(t, data.Triggers.Commands.Label.RemoveLabel)
 }
 
 func TestApplyDefaultsReadsCommandsOnlyFromSlice(t *testing.T) {
@@ -93,15 +93,15 @@ func TestApplyDefaultsReadsCommandsOnlyFromSlice(t *testing.T) {
 	require.NoError(t, os.WriteFile(diskPath, []byte("---\non:\n  slash_command: from-disk\n---\n# Body\n"), 0o644))
 
 	// When Slices.Commands is empty, applyDefaults does not fall back to re-parsing raw frontmatter from disk.
-	unconfigured := &WorkflowData{Name: "No Slice Command"}
+	unconfigured := &WorkflowData{DisplayName: "No Slice Command"}
 	require.NoError(t, NewCompiler().applyDefaults(unconfigured, diskPath))
 	assert.Contains(t, unconfigured.Triggers.YAML, "schedule:")
 	assert.Empty(t, unconfigured.If)
 
 	// When Slices.Commands is populated, applyDefaults generates command triggers even without a file on disk.
 	fromSlice := &WorkflowData{
-		Name: "Slice Command",
-		Slices: FeatureSlices{
+		DisplayName: "Slice Command",
+		Triggers: TriggerSummary{
 			Commands: commands.Config{
 				Slash: commands.SlashConfig{Names: []string{"review"}, Events: []string{"issue_comment"}},
 			},

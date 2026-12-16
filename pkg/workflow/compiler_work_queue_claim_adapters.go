@@ -89,7 +89,7 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 	}
 	for rawName, config := range data.SafeOutputs.Jobs {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
-			if (config.Permissions["id-token"] == "none" || config.RawPermissions == "read-all") && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), config.Staged) {
+			if data.SafeOutputs.AuthorizationRequirements[name] != nil && (config.Permissions["id-token"] == "none" || config.RawPermissions == "read-all") && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), config.Staged) {
 				return nil, nil, fmt.Errorf("safe-output job %q authorization requires id-token: write", name)
 			}
 			return config, config.Staged, nil
@@ -99,21 +99,26 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 }
 
 func (c *Compiler) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, job *Job, implementation map[string]any) ([]string, error) {
-	if data.SafeOutputs.AuthorizationRequirements[name] == nil {
-		return nil, nil
+	if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
+		job.Env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
 	}
 	configuration, staged, err := workQueuePreparedAuthorizationConfig(data, name)
 	if err != nil {
+		if name == "raw_steps" && len(data.SafeOutputs.Steps) > 0 && data.SafeOutputs.AuthorizationRequirements[name] == nil {
+			return nil, nil
+		}
 		return nil, err
+	}
+	if staged != nil || data.SafeOutputs.AuthorizationRequirements[name] != nil {
+		job.Env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprintf("%q", fmt.Sprint(authorizationStagedValue(staged)))
+	}
+	if data.SafeOutputs.AuthorizationRequirements[name] == nil {
+		return nil, nil
 	}
 	implementation["configuration"] = configuration
 	if !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), staged) {
 		job.Permissions.Set(PermissionIdToken, PermissionWrite)
 	}
-	if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
-		job.Env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
-	}
-	job.Env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprintf("%q", fmt.Sprint(authorizationStagedValue(staged)))
 	return c.buildAuthorizationGateStep(data, name, "job", implementation, staged, authorizationGateOptions{
 		OutputPath: "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}",
 		Condition:  "steps.claim_adapter_context.outputs.active == 'true'",
@@ -139,7 +144,7 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 		job.Needs = append(job.Needs, string(constants.DetectionJobName))
 		job.If += " && (needs.detection.result == 'success' || needs.detection.result == 'skipped')"
 	}
-	for key := range parseEnvYAMLSection(data.Env) {
+	for key := range parseEnvYAMLSection(data.Env.YAML) {
 		if (!strings.HasPrefix(key, "GITHUB_") || key == "GITHUB_TOKEN") && key != "GH_AW_WORK_QUEUE_ENABLED" && key != "GH_AW_WORK_QUEUE_SNAPSHOT" {
 			job.Env[key] = `""`
 		}
@@ -150,7 +155,7 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 
 func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name string, configuration []byte) []string {
 	preparationData := *data
-	preparationData.Slices.Observability = preparationData.Slices.Observability.DryRun()
+	preparationData.Observability = preparationData.Observability.DryRun()
 	steps := c.buildSafeOutputsSetupSteps(&preparationData)
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
@@ -166,6 +171,11 @@ func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name s
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_TYPE: %q\n", name),
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_CONFIG: %q\n", string(configuration)),
 		"          GH_AW_CLAIM_ADAPTER_INDEX: \"0\"\n",
+	)
+	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
+	}
+	steps = append(steps,
 		"        with:\n",
 		"          script: |\n",
 		"            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n",

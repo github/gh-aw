@@ -53,7 +53,7 @@ func TestRewriteTmpGhAwPathsForArcDind(t *testing.T) {
 }
 
 func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}}}
+	data := &WorkflowData{Runner: runner.Config{Topology: runner.TopologyArcDind}}
 	compiler := &Compiler{}
 
 	var output strings.Builder
@@ -74,11 +74,11 @@ func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
 
 func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "copilot"},
-		SafeOutputs:  &SafeOutputsConfig{},
-		Slices:       FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Engine:      &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{},
+		Runner:      runner.Config{Topology: runner.TopologyArcDind},
 	}
-	steps, err := NewCompiler().buildAgentFailureStep(data, "agent", "", "", false)
+	steps, err := NewCompiler().buildAgentFailureStep(data, "agent", conclusionFailureInputs{})
 	require.NoError(t, err)
 	assert.NotContains(t, strings.Join(steps, ""), "GH_AW_TMP_DIR:")
 }
@@ -86,7 +86,8 @@ func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 func TestArcDindDetectionHarnessRetryTelemetryCollection(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}}},
+		Runner:  runner.Config{Topology: runner.TopologyArcDind},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}},
 	}
 	detectionData := newDetectionBase(data, "", actionPinServices{})
 	assert.False(t, isFirewallEnabled(data))

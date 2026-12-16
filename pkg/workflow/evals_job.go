@@ -17,7 +17,7 @@ func evalsBranchName(workflowID string) string {
 }
 
 func (c *Compiler) hasEvalsJob(data *WorkflowData) bool {
-	return data.Slices.Evals.HasEvals() || adaptiveRoutingActive(data)
+	return data.Evals.HasEvals() || c.adaptiveRoutingActive(data)
 }
 
 func evalsAgentSucceeded() ConditionNode {
@@ -42,7 +42,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	// Add the standalone Decisions invocation and result publication steps.
 	steps = append(steps, c.buildEvalsJobSteps(data, decisionsData)...)
 
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 
@@ -56,10 +56,10 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	evalsJobLog.Printf("Evals job dependencies resolved: needs=%v", needs)
 
 	agentResult := evalsAgentSucceeded()
-	if adaptiveRoutingActive(data) {
+	if c.adaptiveRoutingActive(data) {
 		agentFailed := ConditionNode(BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
 		if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
-			if data.Slices.Evals.HasEvals() {
+			if data.Evals.HasEvals() {
 				agentResult = BuildOr(agentResult, BuildAnd(agentFailed, prCond))
 			} else {
 				agentResult = BuildAnd(BuildOr(agentResult, agentFailed), prCond)
@@ -72,7 +72,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 
 	// Determine runs-on: use evals override if set, otherwise ubuntu-latest.
 	runsOn := "runs-on: ubuntu-latest"
-	if rendered := renderRunsOnSnippet(data.Slices.Evals.RunsOn); rendered != "" {
+	if rendered := renderRunsOnSnippet(data.Evals.RunsOn); rendered != "" {
 		runsOn = normalizeRunsOnSnippet(rendered)
 	}
 
@@ -93,7 +93,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 		},
 		Steps: steps,
 	}
-	if !data.Slices.Evals.HasEvals() {
+	if !data.Evals.HasEvals() {
 		// Two Decisions requests time out after two minutes each. Bound the new
 		// judge-only job without changing existing workflow evals timeouts.
 		job.TimeoutMinutes = 10
@@ -107,7 +107,7 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 
 	// Add setup action steps for the shared runtime scripts.
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first.
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		// Reuse the activation job trace ID so all jobs share one OTLP trace.
@@ -139,7 +139,7 @@ func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData, input DecisionsI
 // buildPushEvalsStateJob creates a job that downloads the evals artifact and commits it to a
 // git branch ("evals/{sanitizedID}") so eval results can be read even when artifacts are absent.
 func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
-	if !data.Slices.Evals.HasEvals() {
+	if !data.Evals.HasEvals() {
 		return nil, nil
 	}
 
@@ -148,7 +148,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	var steps []string
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		parentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
@@ -178,7 +178,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 
 	steps = append(steps, c.buildPushEvalsStateScript(data)...)
 
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
 
@@ -189,7 +189,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	notCancelled := &NotNode{Child: BuildFunctionCall("cancelled")}
 	jobCondition := BuildAnd(BuildAnd(BuildFunctionCall("always"), notCancelled), evalsFinished)
 	needs := []string{string(constants.EvalsJobName), string(constants.ActivationJobName)}
-	if adaptiveRoutingActive(data) {
+	if c.adaptiveRoutingActive(data) {
 		jobCondition = BuildAnd(jobCondition, evalsAgentSucceeded())
 		needs = append(needs, string(constants.AgentJobName))
 	}

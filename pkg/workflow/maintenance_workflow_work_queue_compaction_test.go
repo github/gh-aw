@@ -13,7 +13,7 @@ import (
 )
 
 func TestMaintenanceWorkQueueCompactionUsesSingleJob(t *testing.T) {
-	opts := buildMaintenanceWorkflowYAMLOptions{runsOnValue: "ubuntu-latest", workQueuePolicy: `{"version":5,"pools":{}}`}
+	opts := buildMaintenanceWorkflowYAMLOptions{runsOnValue: "ubuntu-latest", workQueuePolicy: `{"version":6,"pools":{}}`}
 	jobs := buildMaintenanceWorkQueueCompactionJobs(opts, "./actions/setup")
 	assert.Contains(t, jobs, "  work_queue_compaction:")
 	assert.Contains(t, jobs, "name: Reconcile and checkpoint work queue")
@@ -25,7 +25,7 @@ func TestMaintenanceWorkQueueCompactionUsesSingleJob(t *testing.T) {
 	assert.Contains(t, jobs, "await maintenance({ projectIssues: true });")
 	assert.Contains(t, jobs, "GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}")
 	assert.Contains(t, jobs, `GH_AW_WORKFLOW_ID: "agentics-maintenance"`)
-	assert.Contains(t, jobs, `GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pools\":{}}"`)
+	assert.Contains(t, jobs, `GH_AW_WORK_QUEUE_POLICY: "{\"version\":6,\"pools\":{}}"`)
 	assert.Equal(t, 1, strings.Count(jobs, "script: |"))
 	assert.Less(t, strings.Index(jobs, "GH_AW_WORK_QUEUE_POLICY"), strings.Index(jobs, "script: |"))
 	assert.NotContains(t, jobs, "work_queue_compaction_plan")
@@ -42,7 +42,7 @@ func TestMaintenanceWorkQueueCompactionUsesSingleJob(t *testing.T) {
 func TestMaintenanceGeneratedForWorkQueueOnly(t *testing.T) {
 	directory := t.TempDir()
 	err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-		WorkflowDataList: []*WorkflowData{{Name: "queue", WorkflowID: "queue", Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}}},
+		WorkflowDataList: []*WorkflowData{{DisplayName: "queue", WorkflowID: "queue", Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}}},
 		WorkflowDir:      directory,
 		Version:          "v1.0.0",
 		ActionMode:       ActionModeDev,

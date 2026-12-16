@@ -52,7 +52,7 @@ func isCopilotEditToolEnabled(tools map[string]any, workflowData *EngineRun) boo
 		// ExplicitlyDisabledTools is captured before default-tool resolution can
 		// remove edit:false. Keep this guard before drive-memory so an author
 		// can explicitly refuse write/edit tools even when drive-memory is used.
-		if _, explicitlyDisabled := workflowData.effectiveTools().explicitlyDisabledTools["edit"]; explicitlyDisabled {
+		if _, explicitlyDisabled := workflowData.effectiveTools().ExplicitlyDisabledTools["edit"]; explicitlyDisabled {
 			return false
 		}
 	}
@@ -72,10 +72,10 @@ func isCopilotEditToolEnabled(tools map[string]any, workflowData *EngineRun) boo
 }
 
 func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
-	if !isCopilotSDKMode(workflowData) || len(workflowData.EngineConfig.Args) == 0 {
+	if !isCopilotSDKMode(workflowData) || len(workflowData.Engine.Args) == 0 {
 		return nil
 	}
-	for _, arg := range workflowData.EngineConfig.Args {
+	for _, arg := range workflowData.Engine.Args {
 		flag, _, _ := strings.Cut(arg, "=")
 		switch flag {
 		case "--allow-tool", "--allow-all-tools", "--deny-tool", "--available-tools", "--excluded-tools", "--allow-all", "--yolo":
@@ -88,7 +88,7 @@ func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
 // validateCopilotSDKModelCatalog rejects engine.copilot-sdk with engine.model-catalog: false:
 // SDK startup resolves its provider and model from the live catalogue.
 func validateCopilotSDKModelCatalog(workflowData *WorkflowData) error {
-	if !isCopilotSDKMode(workflowData) || !workflowData.EngineConfig.ModelCatalogDisabled {
+	if !isCopilotSDKMode(workflowData) || !workflowData.Engine.ModelCatalogDisabled {
 		return nil
 	}
 	return NewValidationError("engine.copilot-sdk", "true", "Copilot SDK mode resolves its provider and model from the live model catalogue, which engine.model-catalog: false disables",
@@ -126,7 +126,7 @@ func hasCopilotSDKMCPTools(workflowData *EngineRun, tools map[string]any) bool {
 			// ExplicitlyDisabledTools is captured before default-tool resolution, which can
 			// re-add a "github" entry (e.g. for steering issue comments) even when the author
 			// explicitly set github: false. Honor the author's explicit refusal here.
-			if _, explicitlyDisabled := workflowData.effectiveTools().explicitlyDisabledTools["github"]; explicitlyDisabled {
+			if _, explicitlyDisabled := workflowData.effectiveTools().ExplicitlyDisabledTools["github"]; explicitlyDisabled {
 				continue
 			}
 			return true
@@ -174,12 +174,12 @@ func buildCopilotSDKToolConfig(workflowData *EngineRun, toolArgs []string) copil
 	if dynamicWorkflows {
 		sdkToolArgs = append(sdkToolArgs, "--allow-tool", "workflow")
 	}
-	tools := workflowData.engineVisibleTools()
+	tools := workflowData.EngineVisibleTools()
 	config := copilotSDKToolConfig{
 		Version:      copilotSDKToolConfigVersion,
 		MaxToolCalls: maxToolCalls,
 		Capabilities: copilotSDKToolCapabilities{
-			Bash:             !workflowData.effectiveTools().bashDisabled && isCopilotBashToolEnabled(tools),
+			Bash:             !workflowData.effectiveTools().BashDisabled && isCopilotBashToolEnabled(tools),
 			Edit:             isCopilotEditToolEnabled(tools, workflowData),
 			WebSearch:        false,
 			DynamicWorkflows: dynamicWorkflows,
@@ -190,10 +190,10 @@ func buildCopilotSDKToolConfig(workflowData *EngineRun, toolArgs []string) copil
 			AllowedTools: extractCopilotAllowedTools(sdkToolArgs),
 		},
 	}
-	for name := range workflowData.effectiveTools().explicitlyDisabledTools {
+	for name := range workflowData.effectiveTools().ExplicitlyDisabledTools {
 		config.ExplicitlyDisabledTools = append(config.ExplicitlyDisabledTools, name)
 	}
-	if _, explicitlyDisabled := workflowData.effectiveTools().explicitlyDisabledTools["bash"]; workflowData.effectiveTools().bashDisabled && !explicitlyDisabled {
+	if _, explicitlyDisabled := workflowData.effectiveTools().ExplicitlyDisabledTools["bash"]; workflowData.effectiveTools().BashDisabled && !explicitlyDisabled {
 		config.ExplicitlyDisabledTools = append(config.ExplicitlyDisabledTools, "bash")
 	}
 	slices.Sort(config.ExplicitlyDisabledTools)

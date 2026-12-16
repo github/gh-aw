@@ -42,7 +42,7 @@ func TestCheckoutWorkflowsUseBashCapableEngine(t *testing.T) {
 
 			engine, err := GetGlobalEngineRegistry().GetEngine(engineID)
 			require.NoError(t, err)
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: engineID, LLMProvider: LLMProviderGitHub}}
+			data := &WorkflowData{Engine: &EngineConfig{ID: engineID, LLMProvider: LLMProviderGitHub}}
 			data.Tools = NewTools(toolsMap)
 			require.True(t, promptShellAvailable(data, "cat", "", engine.GetCapabilities()),
 				"checkout workflow requires shell access")

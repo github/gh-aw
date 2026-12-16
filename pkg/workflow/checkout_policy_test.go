@@ -30,7 +30,7 @@ func TestRuntimeCheckoutAllowedRepoPolicyProvenance(t *testing.T) {
 				})
 				require.NoError(t, err)
 				assert.Contains(t, cfg.AllowedRepos, value)
-				data.Slices.Checkout.Entries = []*CheckoutConfig{cfg}
+				data.Checkout.Entries = []*CheckoutConfig{cfg}
 				_, err = NewCompiler().CompileToYAML(data, file)
 				require.NoError(t, err)
 			}
@@ -53,10 +53,12 @@ func TestRuntimeCheckoutAllowedRepoPolicyProvenance(t *testing.T) {
 				})
 				require.ErrorContains(t, err, "direct repository or organization variable reference")
 			}
-			_, err := NewCompiler().CompileToYAML(&WorkflowData{Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{
-				Repository: "${{ inputs.repos }}", Path: "targets", PathExplicit: true,
-				Multi: true, AllowedRepos: []string{"org/*", value},
-			}}}}}, filepath.Join(t.TempDir(), "worker.md"))
+			_, err := NewCompiler().CompileToYAML(&WorkflowData{
+				Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{
+					Repository: "${{ inputs.repos }}", Path: "targets", PathExplicit: true,
+					Multi: true, AllowedRepos: []string{"org/*", value},
+				}}},
+			}, filepath.Join(t.TempDir(), "worker.md"))
 			require.ErrorContains(t, err, "direct repository or organization variable reference")
 		})
 	}

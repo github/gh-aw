@@ -28,7 +28,7 @@ func TestRepoMemoryStepsGeneration(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}},
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}},
 	}
 
 	var builder strings.Builder
@@ -99,7 +99,7 @@ func TestGenerateRepoMemoryArtifactUpload(t *testing.T) {
 				Memories: []RepoMemoryEntry{tt.memory},
 			}
 			data := &WorkflowData{
-				Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}},
+				Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}},
 			}
 
 			var builder strings.Builder
@@ -161,7 +161,7 @@ func TestRepoMemoryFilterStepGatesUpload(t *testing.T) {
 			},
 		},
 	}
-	data := &WorkflowData{Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}}}
+	data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 
 	var builder strings.Builder
 	generateRepoMemoryArtifactUpload(&builder, data, getActionPin)
@@ -229,7 +229,7 @@ func TestRepoMemoryNoFilterStepWhenNoFilterConfigured(t *testing.T) {
 			},
 		},
 	}
-	data := &WorkflowData{Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}}}
+	data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 
 	var builder strings.Builder
 	generateRepoMemoryArtifactUpload(&builder, data, getActionPin)
@@ -282,7 +282,7 @@ func TestRepoMemoryWikiStepsGeneration(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}},
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}},
 	}
 
 	var builder strings.Builder
@@ -309,7 +309,7 @@ func TestRepoMemoryWikiStepsWithTargetRepo(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}},
+		Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}},
 	}
 
 	var builder strings.Builder
@@ -390,10 +390,10 @@ Maintain the repository memory.
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 	compiler := NewCompiler(WithLint(true))
 	compiler.gitRoot = dir
-	compiler.SetReadOnly(true)
-	compiler.SetSkipValidation(true)
+	compiler.readOnly = true
+	compiler.skipValidation = true
 	require.NoError(t, compiler.CompileWorkflow(path))
-	require.Zero(t, compiler.GetWarningCount())
+	require.Zero(t, compiler.BatchReport().WarningCount)
 	lock, err := os.ReadFile(filepath.Join(dir, "repo-memory.lock.yml"))
 	require.NoError(t, err)
 	assert.NotContains(t, string(lock), "GH_AW_WIKI_NOTE: ${{ '' }}")
@@ -438,7 +438,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	assert.Empty(t, config.Memories[1].Validation.Script)
 	require.Len(t, config.Memories[1].Validation.JSONSchemas, 1)
 
-	data := &WorkflowData{Slices: FeatureSlices{Memory: featurememory.Config{Repo: config}}}
+	data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 	var restore strings.Builder
 	NewCompiler().generateRepoMemorySteps(&restore, data, "agent")
 	assert.NotContains(t, restore.String(), "Validate repo-memory baseline (default)")

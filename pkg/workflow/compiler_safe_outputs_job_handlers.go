@@ -50,11 +50,11 @@ func hasHandlerManagerTypes(data *WorkflowData) bool {
 		isRoutedRequestContinuation(data.SafeOutputs) || // Process Safe Outputs is the only route consumer
 		len(data.SafeOutputs.Scripts) > 0 || // Custom scripts run in the handler loop
 		len(data.SafeOutputs.Actions) > 0 || // Custom actions need handler to export their payloads
-		(data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled())
+		(data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled())
 }
 
 func (c *Compiler) appendLedgerTransactionsArtifactUpload(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) {
-	if data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled() {
+	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return
 	}
 	state.steps = append(state.steps,
@@ -188,7 +188,7 @@ func addHandlerManagerOutputs(data *WorkflowData, outputs map[string]string) {
 // addConditionalHandlerManagerOutputs exposes trusted queue-control and handler-manager
 // outputs only when the corresponding queue role or safe-output type is configured.
 func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]string) {
-	if isWorkQueueParticipant(data) && data.Slices.WorkQueue.HasPolicy() {
+	if isWorkQueueParticipant(data) && data.EffectiveTools().WorkQueue.HasPolicy() {
 		outputs["work_queue_requests"] = "${{ steps.work_queue_controls.outputs.work_queue_requests }}"
 	}
 	if workQueueRequiresAssignment(data) {

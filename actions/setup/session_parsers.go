@@ -49,7 +49,7 @@ import (
 //go:embed js/diagnostic_sanitization.cjs js/sanitize_content.cjs js/missing_info_formatter.cjs
 //go:embed js/ephemerals.cjs js/project_timezone.cjs
 //go:embed js/add_mask_redaction.cjs js/json_string_scanner.cjs js/mask_value_matcher.cjs js/object_pack_constants.cjs js/redact_secrets.cjs js/object_pack_transport.cjs js/git_helpers.cjs js/git_patch_utils.cjs js/object_pack_fetch.cjs js/object_pack_limits.cjs js/workflow_file_exclusions.cjs js/safe_output_redaction.cjs js/safe_outputs_tools.json js/safe_outputs_config_redact.cjs js/safe_output_manifest.cjs js/safe_output_execution.cjs js/safe_outputs_status.cjs
-//go:embed js/staged_blob_reader.cjs
+//go:embed js/staged_blob_reader.cjs js/commit_sha_helpers.cjs
 //go:embed js/otlp_header_helpers.cjs js/otlp.cjs js/work_queue_telemetry.cjs
 //go:embed js/work_queue_claim_scope.cjs js/work_queue_codec.cjs js/lock_file_headers.cjs js/work_queue_resource_scope.cjs js/wire_shapes.cjs js/wire_shapes.schema.json
 //go:embed js/work_queue_host.cjs
@@ -62,7 +62,7 @@ import (
 //go:embed js/messages_core.cjs
 //go:embed js/work_queue.cjs js/work_queue_cli.cjs
 //go:embed js/work_queue_mcp_server.cjs js/work_queue_replay.cjs js/work_queue_intents.cjs
-//go:embed js/work_queue_binding.cjs js/work_queue_policy.cjs js/work_queue_store.cjs js/work_queue_convert_v3.cjs
+//go:embed js/work_queue_binding.cjs js/work_queue_policy.cjs js/work_queue_store.cjs js/work_queue_convert_v3.cjs js/work_queue_convert_v5.cjs
 //go:embed js/work_queue_git_transport.cjs js/work_queue_git_objects.cjs js/git_auth_env.cjs
 //go:embed js/work_queue_policy_config.cjs
 //go:embed js/work_queue_summary_renderer.cjs

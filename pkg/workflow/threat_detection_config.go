@@ -6,67 +6,10 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// ThreatDetectionConfig holds configuration for threat detection in agent output
-type ThreatDetectionConfig struct {
-	NpmLockfilePackages []string      `yaml:"npm-lockfile-packages,omitempty"`
-	Prompt              string        `yaml:"prompt,omitempty"`            // Additional custom prompt instructions to append
-	Steps               []any         `yaml:"steps,omitempty"`             // Array of extra job steps to run before engine execution
-	PostSteps           []any         `yaml:"post-steps,omitempty"`        // Array of extra job steps to run after engine execution
-	EngineTimeout       *string       `yaml:"engine-timeout,omitempty"`    // Per-attempt wall-clock timeout passed to threat-detect (--engine-timeout)
-	MaxTurns            *int          `yaml:"max-turns,omitempty"`         // Detector-only max turns override passed to threat-detect (--max-turns)
-	Retries             *int          `yaml:"retries,omitempty"`           // Detector-only retries override passed to threat-detect (--retries)
-	MaxAICredits        int64         `yaml:"max-ai-credits,omitempty"`    // Maximum AI credits budget for threat-detection engine execution
-	Model               string        `yaml:"model,omitempty"`             // Model override for threat detection engine execution
-	CACert              string        `yaml:"ca-cert,omitempty"`           // Host CA certificate path override (inherits the agent path for matching engines)
-	DisableCACert       bool          `yaml:"-"`                           // Explicitly disable inheriting sandbox.agent.ca-cert
-	EngineConfig        *EngineConfig `yaml:"engine-config,omitempty"`     // Extended engine configuration for threat detection
-	EngineDisabled      bool          `yaml:"-"`                           // Internal flag: true when engine is explicitly set to false
-	RunsOn              string        `yaml:"runs-on,omitempty"`           // Runner override for the detection job
-	Environment         string        `yaml:"environment,omitempty"`       // GitHub Actions environment override for the detection job (defaults to top-level environment when OIDC is used)
-	ContinueOnError     *bool         `yaml:"continue-on-error,omitempty"` // When true (default), detection failures produce warnings instead of blocking safe outputs
-	ReportAsIssue       *bool         `yaml:"report-as-issue,omitempty"`   // When true (default), detection warnings/failures create/update the "[aw] Detection Runs" tracking issue
-	EnabledExpr         *string       `yaml:"-"`                           // Expression form of the enabled flag, e.g. "${{ inputs.enable-threat-detection }}"
-	ContinueOnErrorExpr *string       `yaml:"-"`                           // Expression form of continue-on-error, e.g. "${{ inputs.coe }}"
-
-	// Authored override keys distinguish omitted settings from explicit false/empty values.
-	engineFields map[string]any
-}
-
-// IsContinueOnError reports whether detection failures should produce warnings instead of errors.
-// Defaults to true (continue) when not explicitly set.
-// Note: when ContinueOnErrorExpr is set, the value is determined at runtime; this method returns
-// true as a safe compile-time default (matches the default behaviour).
-func (td *ThreatDetectionConfig) IsContinueOnError() bool {
-	return td.ContinueOnError == nil || *td.ContinueOnError
-}
-
-// IsReportAsIssueEnabled reports whether detection warnings/failures should create
-// or update the "[aw] Detection Runs" tracking issue. Defaults to true (enabled)
-// when not explicitly set, preserving existing behaviour.
-func (td *ThreatDetectionConfig) IsReportAsIssueEnabled() bool {
-	return td == nil || td.ReportAsIssue == nil || *td.ReportAsIssue
-}
-
-// HasRunnableDetection reports whether this config will produce a detection job
-// that actually executes. Returns false when the engine is disabled and no
-// custom steps are configured, since the job would have nothing to run.
-// When EnabledExpr is set, detection is conditionally enabled at runtime so we always
-// compile the detection job.
-func (td *ThreatDetectionConfig) HasRunnableDetection() bool {
-	if td.EnabledExpr != nil {
-		return true
-	}
-	return !td.EngineDisabled || len(td.Steps) > 0 || len(td.PostSteps) > 0
-}
-
-// IsConditional reports whether detection is expression-controlled (enabled/disabled at runtime).
-// When true the detection job is always compiled but its if: condition includes the caller
-// expression so GitHub Actions evaluates it at runtime.
-func (td *ThreatDetectionConfig) IsConditional() bool {
-	return td.EnabledExpr != nil
-}
+type ThreatDetectionConfig = model.ThreatDetectionConfig
 
 // parseThreatDetectionConfig handles threat-detection configuration
 func (c *Compiler) parseThreatDetectionConfig(outputMap map[string]any) *ThreatDetectionConfig {
@@ -274,9 +217,9 @@ func (c *Compiler) parseThreatDetectionEngineField(configMap map[string]any, thr
 		// Handle string format
 		threatConfig.EngineConfig = &EngineConfig{ID: engineStr}
 	} else if engineObj, ok := engine.(map[string]any); ok {
-		threatConfig.engineFields = engineObj
+		threatConfig.EngineFields = engineObj
 		if piConfig, ok := engineObj["pi"].(map[string]any); ok {
-			threatConfig.engineFields = piConfig
+			threatConfig.EngineFields = piConfig
 		}
 		threatLog.Print("Parsing threat detection engine configuration")
 		// Handle object format - use extractEngineConfig logic

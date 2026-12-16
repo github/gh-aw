@@ -68,8 +68,7 @@ func TestCompilerRuntimeImportBindsNestedEnv(t *testing.T) {
 			path := filepath.Join(workflowsDir, "test.md")
 			source := "---\non: workflow_dispatch\nengine: copilot\nenv:\n  MY_VAR: author-value\n---\nMain: ${{ env.MY_VAR }}\n{{#runtime-import outer.md}}\n"
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			require.NoError(t, compiler.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(workflowsDir, "test.lock.yml"))
 			require.NoError(t, err)
@@ -92,8 +91,7 @@ func TestCompilerMainPromptPreservesEnvBindings(t *testing.T) {
 			source := "---\non: workflow_dispatch\nengine: copilot\nenv:\n  MY_VAR: author-value\n" + frontmatter + "---\n" + markdown
 			path := filepath.Join(dir, "test.md")
 			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-			compiler := NewCompiler()
-			compiler.SetQuiet(true)
+			compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 			compiler.inlinePrompt = mode == "inline"
 			require.NoError(t, compiler.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(dir, "test.lock.yml"))
@@ -155,7 +153,7 @@ func TestRuntimeImportAnalysisBindsAuthorEnv(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "fragment.md"), []byte("Value: ${{ env.MY_VAR || 'fallback' }}"), 0o600))
 	compiler := NewCompiler()
 	compiler.markdownPath = filepath.Join(workflowsDir, "test.md")
-	data := &WorkflowData{MarkdownContent: "{{#runtime-import fragment.md}}"}
+	data := &WorkflowData{Prompt: PromptConfig{MarkdownContent: "{{#runtime-import fragment.md}}"}}
 	assert.Contains(t, compiler.collectRuntimeImportMarkdownForCompilerAnalysis(data), "env.MY_VAR")
 	mappings, err := compiler.enrichExpressionMappings(data, nil, nil)
 	require.NoError(t, err)

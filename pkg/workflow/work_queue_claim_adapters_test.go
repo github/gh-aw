@@ -2,6 +2,8 @@ package workflow
 
 import (
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -35,6 +37,36 @@ func TestWorkQueueClaimAdapterParsingRejectsMalformedDeclarations(t *testing.T) 
 			require.ErrorContains(t, validateWorkQueueConfiguration(&WorkflowData{SafeOutputs: config}), "safe-outputs.claim-adapters")
 		})
 	}
+}
+
+func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
+	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: &SafeOutputsConfig{}}
+	data.Tools.WorkQueue.PolicyResolved = true
+	compiler := NewCompiler()
+	compiler.compileState.features.queue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
+	steps := compiler.buildWorkQueuePreparedAdapterSetup(data, "custom", []byte("{}"))
+	var compiled struct {
+		Steps []struct {
+			ID  string
+			Env map[string]string
+		}
+	}
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(steps, "")), &compiled))
+	for _, step := range compiled.Steps {
+		if step.ID != "claim_adapter_context" {
+			continue
+		}
+		count, err := strconv.Atoi(step.Env["GH_AW_WORK_QUEUE_POLICY_PARTS"])
+		require.NoError(t, err)
+		require.Greater(t, count, 1)
+		var policy strings.Builder
+		for i := range count {
+			policy.WriteString(step.Env[fmt.Sprintf("GH_AW_WORK_QUEUE_POLICY_%d", i)])
+		}
+		require.Equal(t, compiler.compileState.features.queue.PolicyJSON, policy.String())
+		return
+	}
+	t.Fatal("claim_adapter_context step missing")
 }
 
 func TestWorkQueueClaimAdapterParsingPreservesTypedFields(t *testing.T) {
@@ -82,8 +114,11 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 		FieldMap: map[string]string{"body": "content", "item_number": "number"},
 	}
 	data := &WorkflowData{
-		Name: "Claim adapter", Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()},
-		Env: "env:\n  PRIVATE_TOKEN: ${{ secrets.WRITE_TOKEN }}\n  GITHUB_TOKEN: ${{ secrets.WRITE_TOKEN }}\n",
+		DisplayName: "Claim adapter",
+		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+		Env: WorkflowEnv{
+			YAML: "env:\n  PRIVATE_TOKEN: ${{ secrets.WRITE_TOKEN }}\n  GITHUB_TOKEN: ${{ secrets.WRITE_TOKEN }}\n",
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			ClaimAdapters: map[string]*WorkQueueClaimAdapter{"custom": adapter},
 			Jobs: map[string]*SafeJobConfig{"custom": {Steps: []any{map[string]any{
@@ -92,7 +127,9 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 		},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
+	data.Tools.WorkQueue.PolicyResolved = true
 	compiler := NewCompiler()
+	compiler.compileState.features.queue.PolicyJSON = `{"version":5}`
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"work_queue_prepare_custom_0"}, names)
@@ -136,13 +173,90 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 				preparationEnv = step.Env
 			}
 		}
+		require.Equal(t, compiler.compileState.features.queue.PolicyJSON, preparationEnv["GH_AW_WORK_QUEUE_POLICY"])
 		require.Equal(t, "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}", preparationEnv["GH_AW_AGENT_OUTPUT"], "Claim adapter preparer must load the downloaded assignment-level agent output")
 	}
+	staged := TemplatableBool("true")
+	data.SafeOutputs.Jobs["custom"].Staged = &staged
+	configuration, err := json.Marshal(adapter)
+	require.NoError(t, err)
+	stagedJob, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
+	require.NoError(t, err)
+	require.Equal(t, `"true"`, stagedJob.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
+	data.SafeOutputs.Jobs["custom"].Staged = nil
+
+	compiler.compileState.features.queue.PolicyJSON = `{"workers":["` + strings.Repeat("x", 7000) + `","` + strings.Repeat("y", 7000) + `","` + strings.Repeat("z", 7000) + `"]}`
+	require.Greater(t, len(compiler.compileState.features.queue.PolicyJSON), workQueuePolicyChunkBytes)
+	largePolicyJob, err := compiler.buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
+	require.NoError(t, err)
+	var largePolicyCompiled struct {
+		Steps []struct {
+			ID  string
+			Env map[string]string
+		}
+	}
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(largePolicyJob.Steps, "")), &largePolicyCompiled))
+	var largePolicyEnv map[string]string
+	for _, step := range largePolicyCompiled.Steps {
+		if step.ID == "claim_adapter_context" {
+			largePolicyEnv = step.Env
+		}
+	}
+	require.Equal(t, "2", largePolicyEnv["GH_AW_WORK_QUEUE_POLICY_PARTS"])
+	require.Equal(t, compiler.compileState.features.queue.PolicyJSON, largePolicyEnv["GH_AW_WORK_QUEUE_POLICY_0"]+largePolicyEnv["GH_AW_WORK_QUEUE_POLICY_1"])
+	require.NotContains(t, largePolicyEnv, "GH_AW_WORK_QUEUE_POLICY")
+
 	data.SafeOutputs.Jobs["custom"].Permissions = map[string]string{"contents": "write"}
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "cannot obtain")
 	data.SafeOutputs.Jobs["custom"].Permissions = nil
 	data.SafeOutputs.Jobs["custom"].Env = map[string]string{"TOKEN": "${{ secrets.WRITE_TOKEN }}"}
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "cannot expose write credentials")
+}
+
+func TestWorkQueuePreparedAdapterStagingWithoutAuthorization(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		global      *TemplatableBool
+		local       *TemplatableBool
+		rawSteps    bool
+		wantGlobal  string
+		wantAdapter string
+	}{
+		{name: "live"},
+		{name: "per-job", local: templatableBoolPtr("true"), wantAdapter: `"true"`},
+		{name: "global", global: templatableBoolPtr("true"), wantGlobal: `"true"`},
+		{name: "per-job expression", local: templatableBoolPtr("${{ inputs.staged }}"), wantAdapter: `"${{ format('{0}', inputs.staged) == 'true' }}"`},
+		{name: "global raw steps", global: templatableBoolPtr("true"), rawSteps: true, wantGlobal: `"true"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			name := "custom"
+			steps := []any{map[string]any{"run": "echo prepare"}}
+			outputs := &SafeOutputsConfig{Staged: tt.global}
+			if tt.rawSteps {
+				name = "raw_steps"
+				outputs.Steps = steps
+			} else {
+				outputs.Jobs = map[string]*SafeJobConfig{name: {Staged: tt.local, Steps: steps, RawPermissions: "read-all"}}
+			}
+			outputs.ClaimAdapters = map[string]*WorkQueueClaimAdapter{
+				name: {Mode: "prepared", EffectType: "update_issue", TargetRepo: "owner/repo", FieldMap: map[string]string{"body": "content", "item_number": "number"}},
+			}
+			data := &WorkflowData{
+				DisplayName: "Staged Claim adapter",
+				Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+				SafeOutputs: outputs,
+			}
+			compiler := NewCompiler()
+			names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
+			require.NoError(t, err)
+			require.Len(t, names, 1)
+			job := compiler.jobManager.jobs[names[0]]
+			require.Equal(t, tt.wantGlobal, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
+			require.Equal(t, tt.wantAdapter, job.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
+			require.NotContains(t, job.Permissions.RenderToYAML(), "id-token")
+			require.NotContains(t, strings.Join(job.Steps, ""), "authorize_"+name)
+		})
+	}
 }
 
 func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *testing.T) {
@@ -157,7 +271,7 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 		},
 	}
 	data := &WorkflowData{
-		Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()},
+		Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 		SafeOutputs: &SafeOutputsConfig{
 			ClaimAdapters: map[string]*WorkQueueClaimAdapter{"custom": adapter},
 			Jobs:          map[string]*SafeJobConfig{"custom": {Steps: []any{map[string]any{"run": "node prepare.cjs"}}}},
@@ -195,7 +309,7 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 			},
 		}},
 	}})
-	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
+	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.Equal(t, strings.Repeat("a", 40), config.ClaimAdapters["code"].GitTree.BaseRevision)
 	adapterOnly := &SafeOutputsConfig{ClaimAdapters: config.ClaimAdapters}
@@ -225,10 +339,10 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 	require.Equal(t, PermissionWrite, level)
 	level, _ = permissions.Get(PermissionPullRequests)
 	require.NotEqual(t, PermissionWrite, level)
-	data.Slices.WorkQueue = workQueueObserverSlice()
-	data.Slices.WorkQueue.Config.Enabled = false
+	data.Tools.WorkQueue = workQueueObserverSlice()
+	data.Tools.WorkQueue.Config.Enabled = false
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "require a declared work-queue worker")
-	data.Slices.WorkQueue = workQueueObserverSlice()
+	data.Tools.WorkQueue = workQueueObserverSlice()
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "unassigned dispatchers")
 }
 
@@ -248,7 +362,7 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 			},
 		}},
 	}})
-	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
+	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	adapter := config.ClaimAdapters["discussion"]
 	require.Equal(t, "createDiscussion", adapter.GraphQL.Mutation)
@@ -292,7 +406,7 @@ func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
 			"field-map": map[string]any{"body": "content"}, "expected": map[string]any{"item_number": 42},
 		}},
 	}})
-	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
+	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	var runtime []string
 	compiler.addHandlerManagerConfigEnvVar(&runtime, data)
@@ -321,7 +435,7 @@ func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing
 			"field-map": map[string]any{"body": "content"}, "expected": map[string]any{"item_number": 42},
 		}},
 	}})
-	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
+	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
 	require.NoError(t, err)

@@ -43,7 +43,7 @@ func piToolPolicyJSON(data *EngineRun) string {
 				policy[name] = value
 			}
 		}
-		if data.effectiveTools().bashDisabled {
+		if data.effectiveTools().BashDisabled {
 			policy["bash"] = false
 		}
 	}
@@ -55,15 +55,15 @@ func piToolPolicyJSON(data *EngineRun) string {
 }
 
 func (c *Compiler) validatePiEngineConfig(data *WorkflowData) error {
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.ID != string(constants.PiEngine) {
+	if data == nil || data.Engine == nil || data.Engine.ID != string(constants.PiEngine) {
 		return nil
 	}
-	config := data.EngineConfig
+	config := data.Engine
 	if isModelRoutingEnabled(data) && config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" {
 		return errors.New("engine.model-routing requires the built-in Pi CLI, SDK, or RPC driver")
 	}
 	if config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" &&
-		(data.effectiveTools().bashDisabled || data.effectiveTools().Bash.restricted() || data.Tools.isDisabled("edit")) {
+		(data.EffectiveTools().BashDisabled || data.EffectiveTools().Bash.Restricted() || data.Tools.IsDisabled("edit")) {
 		return errors.New("engine 'pi' tool restrictions require the built-in CLI, SDK, or RPC driver; custom drivers must implement their own tool policy")
 	}
 	if config.Driver == "pi_agent_core_driver.cjs" && len(config.Args) > 0 {

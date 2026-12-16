@@ -169,11 +169,11 @@ func (c *Compiler) appendFinalSafeOutputSteps(data *WorkflowData, steps []string
 	} else {
 		steps = append(steps, c.buildTokenBrokerInvalidationStep(data)...)
 	}
-	if c.actionMode.IsDev() && usesPatchesAndCheckouts(data.SafeOutputs) {
+	if c.GetActionMode().IsDev() && usesPatchesAndCheckouts(data.SafeOutputs) {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 		consolidatedSafeOutputsJobLog.Print("Added restore actions folder step to safe_outputs job (dev mode with checkout)")
 	}
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 	return steps

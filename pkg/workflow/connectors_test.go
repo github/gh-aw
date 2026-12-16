@@ -40,7 +40,7 @@ resources:
 	require.NoError(t, os.WriteFile(filepath.Join(root, "connection.yaml"), []byte(connection), 0600))
 	c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	c.gitRoot = root
-	c.SetActionMode(ActionModeDev)
+	c.actionMode = ActionModeDev
 	c.version = "v0.0.0-1-gabcdef0"
 	return c, root
 }
@@ -98,7 +98,7 @@ func TestConnectorIndependentFrontmatter(t *testing.T) {
 				require.NotNil(t, data.SafeOutputs)
 				assert.Contains(t, data.SafeOutputs.Scripts, "tracker-add-comment")
 				script := data.SafeOutputs.Scripts["tracker-add-comment"]
-				generated, err := generateSafeOutputsConfig(data)
+				generated, err := generateSafeOutputsConfig(data, nil)
 				require.NoError(t, err)
 				var handlerConfig map[string]any
 				require.NoError(t, json.Unmarshal([]byte(generated), &handlerConfig))
@@ -164,7 +164,7 @@ func TestConnectorDryRunRejectsLiveParsedHandlers(t *testing.T) {
 	c, root := connectorCompiler(t)
 	data, err := c.ParseWorkflowString(connectorWorkflow("    safe-outputs: [add-comment]\n"), filepath.Join(root, "proof.md"))
 	require.NoError(t, err)
-	c.SetDryRun(true)
+	c.dryRun = true
 	_, err = c.CompileToYAML(data, filepath.Join(root, "proof.md"))
 	require.ErrorContains(t, err, "safe-outputs.scripts")
 }
@@ -377,7 +377,7 @@ func TestConnectorFileAndStringCompilationAgree(t *testing.T) {
 	fromString, err := c.ParseWorkflowString(content, path)
 	require.NoError(t, err)
 	assert.Equal(t, fromFile.Connectors.Resolved["tracker"].Plan.Digest, fromString.Connectors.Resolved["tracker"].Plan.Digest)
-	require.NotNil(t, fromFile.SourceDocument)
+	require.NotNil(t, fromFile.Document.Source)
 }
 
 func TestConnectorPreSchemaBoundaryResolvesConnectorsAndPreservesSourceDocument(t *testing.T) {
@@ -406,8 +406,8 @@ func TestConnectorPreSchemaBoundaryResolvesConnectorsAndPreservesSourceDocument(
 			require.Contains(t, data.Connectors.Resolved, "tracker")
 			require.NotNil(t, data.Connectors.Resolved["tracker"].Agent)
 			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
-			require.NotNil(t, data.SourceDocument)
-			assert.Equal(t, authored.Frontmatter, data.SourceDocument.Frontmatter, "SourceDocument must remain immutable across pre-schema connector preprocessing")
+			require.NotNil(t, data.Document.Source)
+			assert.Equal(t, authored.Frontmatter, data.Document.Source.Frontmatter(), "SourceDocument must remain immutable across pre-schema connector preprocessing")
 		})
 	}
 }

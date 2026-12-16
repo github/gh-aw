@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 )
 
 // PrepareWorkerBatch loads the batch snapshot once, before any clones are made.
@@ -29,6 +28,8 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	w := *c
 	w.worker = &deferredWorkflowOutput{}
+	w.writer = w.worker
+	w.SetContext(c.ctx)
 	w.resetForParse("")
 	w.workflowIdentifier = ""
 	w.fileTracker = nil // Only the parent runs post-processing generators.
@@ -37,26 +38,38 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w.priorManifests = maps.Clone(c.priorManifests)
 	w.importCache = nil
 	cache := w.getSharedImportCache()
+	cache.SetLocalIncludeObserver(w.workflowReads.recordRuntimeImport)
 	if w.verifyAuthorization {
 		cache.SetLocalOnlyRoot(w.gitRoot)
 	}
 
-	w.ResetWarningCount()
-	w.diagnostics = nil
-	w.scheduleWarnings = nil
-	w.safeUpdateWarnings = nil
-	w.copilotTipNeeded = false
-	w.defaultRoutingCount = 0
-	w.featureUsage = make(map[string]int)
+	w.batchState = newBatchState()
 	w.actionPinWarnings = make(map[string]bool)
-	w.engineReleaseWarnings = nil
-	w.tipsShown = make(map[string]bool)
 	return &w
 }
 
 type deferredWorkflowOutput struct {
 	lockFile, yaml string
-	replay         []func(*Compiler)
+	replay         []func(*Compiler) error
+	actionUsage    actionUsage
+}
+
+func (out *deferredWorkflowOutput) enqueue(effect func(*Compiler)) {
+	out.replay = append(out.replay, func(parent *Compiler) error {
+		effect(parent)
+		return nil
+	})
+}
+
+// Write copies one formatted diagnostic before the formatter reuses its buffer.
+func (out *deferredWorkflowOutput) Write(p []byte) (int, error) {
+	text := string(p)
+	out.enqueue(func(parent *Compiler) {
+		if _, err := fmt.Fprint(parent.destination(), text); err != nil {
+			workflowLog.Printf("Failed to replay compiler diagnostic: %v", err)
+		}
+	})
+	return len(p), nil
 }
 
 func (out *deferredWorkflowOutput) writeLock(lockFile, yaml string) (string, error) {
@@ -66,18 +79,18 @@ func (out *deferredWorkflowOutput) writeLock(lockFile, yaml string) (string, err
 
 func (out *deferredWorkflowOutput) writeInvalid(lockFile, yaml, message string) {
 	// A suppressed diagnostic can be followed by a successful lock write.
-	out.replay = append(out.replay, func(parent *Compiler) {
+	out.enqueue(func(parent *Compiler) {
 		parent.workflowOutput().writeInvalid(lockFile, yaml, message)
 	})
 }
 
 // Queue only the values needed for replay, never the worker or its job graph.
 func (out *deferredWorkflowOutput) emitPinWarning(key, message string) {
-	out.replay = append(out.replay, func(parent *Compiler) {
+	out.enqueue(func(parent *Compiler) {
 		warnings := parent.GetSharedActionPinWarnings()
 		if !warnings[key] {
 			warnings[key] = true
-			fmt.Fprintln(os.Stderr, message)
+			parent.emitDiagnostic(message)
 		}
 	})
 }
@@ -86,7 +99,7 @@ func (out *deferredWorkflowOutput) emitPinWarning(key, message string) {
 // diagnostic and count are decided together on the parent.
 func (c *Compiler) recordDiagnostic(d CompilerDiagnostic) {
 	if c.worker != nil {
-		c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+		c.worker.enqueue(func(parent *Compiler) {
 			parent.recordDiagnostic(d)
 		})
 		return
@@ -101,9 +114,8 @@ type WorkerOutcome struct {
 	output                                                  *deferredWorkflowOutput
 	markdownPath                                            string
 	warningCount, experimentalWarnings, lowSeverityWarnings int
-	scheduleWarnings, safeUpdateWarnings                    []string
+	scheduleWarnings                                        []string
 	copilotTipNeeded                                        bool
-	defaultRoutingCount                                     int
 	featureUsage                                            map[string]int
 }
 
@@ -118,9 +130,7 @@ func (c *Compiler) WorkerOutcome() WorkerOutcome {
 		experimentalWarnings: c.experimentalWarnings,
 		lowSeverityWarnings:  c.lowSeverityWarnings,
 		scheduleWarnings:     c.scheduleWarnings,
-		safeUpdateWarnings:   c.safeUpdateWarnings,
 		copilotTipNeeded:     c.copilotTipNeeded,
-		defaultRoutingCount:  c.defaultRoutingCount,
 		featureUsage:         c.featureUsage,
 	}
 }
@@ -136,14 +146,15 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	c.experimentalWarnings += result.experimentalWarnings
 	c.lowSeverityWarnings += result.lowSeverityWarnings
 	c.scheduleWarnings = append(c.scheduleWarnings, result.scheduleWarnings...)
-	c.safeUpdateWarnings = append(c.safeUpdateWarnings, result.safeUpdateWarnings...)
 	c.copilotTipNeeded = c.copilotTipNeeded || result.copilotTipNeeded
-	c.defaultRoutingCount += result.defaultRoutingCount
 	for feature, count := range result.featureUsage {
 		c.featureUsage[feature] += count
 	}
+	c.actionResolver.mergeActionUsage(&out.actionUsage)
 	for _, replay := range out.replay {
-		replay(c)
+		if err := replay(c); err != nil {
+			return false, err
+		}
 	}
 	if out.lockFile == "" {
 		return false, nil

@@ -8,6 +8,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +42,89 @@ func TestParseJobsEvidenceRequiresAffirmativeEmptyArray(t *testing.T) {
 	assert.Empty(t, jobs)
 }
 
+func TestLogsEvidenceUsesDownloadRepository(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GH_REPO", "unrelated/checkout")
+	calls := filepath.Join(t.TempDir(), "evidence")
+	t.Setenv("GH_AW_TEST_CALLS", calls)
+	prependFakeGH(t, `
+case "$*" in
+  */jobs*|*/pulls*) echo "$*" >> "$GH_AW_TEST_CALLS" ;;
+  */actions/runs/*) echo '{}'; exit 0 ;;
+  *) exit 1 ;;
+esac
+case "$*" in
+  */runs/42/*) echo '[{"jobs":[{"id":1,"run_attempt":2,"name":"setup","conclusion":"success"}]},{"jobs":[{"id":2,"run_attempt":2,"name":"agent","conclusion":"failure"}]}]' ;;
+  */runs/43/*) echo '[{"total_count":0,"jobs":[]}]' ;;
+  */pulls*) echo '[[{"number":7,"state":"closed","head":{"ref":"feature"},"closed_at":"2026-10-18T20:05:00Z"}]]' ;;
+  *) exit 1 ;;
+esac
+`)
+	download := func(repo string, runs ...WorkflowRun) []DownloadResult {
+		t.Helper()
+		dir := t.TempDir()
+		for _, run := range runs {
+			runDir := filepath.Join(dir, "run-"+strconv.FormatInt(run.DatabaseID, 10))
+			require.NoError(t, markArtifactDownloaded(runDir, string(ArtifactSetAll)))
+		}
+		results := downloadRunArtifactsConcurrent(t.Context(), runs, runArtifactsConcurrentOptions{outputDir: dir, repoOverride: repo})
+		require.Len(t, results, len(runs))
+		for _, result := range results {
+			require.NoError(t, result.Error)
+			require.False(t, result.Skipped)
+		}
+		return results
+	}
+
+	run := lifecycleTestRun()
+	run.WorkflowPath = ".github/workflows/reviewer.lock.yml"
+	run.Attempt = 2
+	run.URL = "https://github.com/other/source/actions/runs/42"
+	result := download("ghe.example.com/team/project", run)[0]
+	summary, ok := loadRunSummary(result.LogsPath, false)
+	require.True(t, ok)
+	require.Len(t, summary.JobDetails, 2)
+	assert.Equal(t, "agent", summary.JobDetails[1].Name)
+	assert.Equal(t, 2, summary.JobDetails[1].RunAttempt)
+	processed := buildProcessedRun(t.Context(), result, false, false)
+	assert.Equal(t, 1, processed.Run.ErrorCount)
+	assert.Equal(t, summary.JobDetails, processed.JobDetails)
+	report := buildLogsData([]ProcessedRun{processed}, "", nil)
+	require.Len(t, report.Runs, 1)
+	require.NotNil(t, report.Runs[0].JobCount)
+	assert.Equal(t, 2, *report.Runs[0].JobCount)
+
+	run.DatabaseID = 43
+	run.URL = "https://ghe.example.com/team/first/actions/runs/43"
+	explicit := download("team/second", run)[0]
+	unknown := run
+	unknown.DatabaseID = 44
+	unknown.URL = "https://github.com/team/third/actions/runs/44"
+	batch := download("", run, unknown)
+	for _, result := range []DownloadResult{explicit, batch[0]} {
+		pr := buildProcessedRun(t.Context(), result, false, false)
+		require.NotNil(t, pr.Run.ObsoletePR)
+		assert.Equal(t, 7, pr.Run.ObsoletePR.Number)
+		assert.Equal(t, 2, pr.Run.ObsoletePR.RunAttempt)
+	}
+	failed := buildProcessedRun(t.Context(), batch[1], false, false)
+	assert.Nil(t, failed.JobDetails)
+	assert.Nil(t, failed.Run.ObsoletePR)
+
+	const jobs = "/attempts/2/jobs?per_page=100 --paginate --slurp"
+	const pulls = "/commits/abc123/pulls?per_page=100 --paginate --slurp"
+	requests := strings.Split(strings.TrimSpace(readFileString(t, calls)), "\n")
+	slices.Sort(requests)
+	assert.Equal(t, []string{
+		"api repos/team/first/actions/runs/43" + jobs + " --hostname ghe.example.com",
+		"api repos/team/first" + pulls + " --hostname ghe.example.com",
+		"api repos/team/project/actions/runs/42" + jobs + " --hostname ghe.example.com",
+		"api repos/team/second/actions/runs/43" + jobs,
+		"api repos/team/second" + pulls,
+		"api repos/team/third/actions/runs/44" + jobs + " --hostname github.com",
+	}, slices.Compact(requests))
+}
+
 func TestFetchObsoletePREvidence(t *testing.T) {
 	run := lifecycleTestRun()
 	for _, tc := range []struct {
@@ -65,7 +151,7 @@ func TestFetchObsoletePREvidence(t *testing.T) {
 			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 			current := run
 			current.Conclusion = tc.conclusion
-			proof, err := fetchObsoletePREvidence(context.Background(), current)
+			proof, err := fetchObsoletePREvidence(context.Background(), current, "")
 			require.NoError(t, err)
 			if tc.want {
 				require.NotNil(t, proof)
@@ -80,7 +166,7 @@ func TestFetchObsoletePREvidence(t *testing.T) {
 		bin := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\necho forbidden >&2\nexit 1\n"), 0o755))
 		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-		proof, err := fetchObsoletePREvidence(context.Background(), run)
+		proof, err := fetchObsoletePREvidence(context.Background(), run, "")
 		require.Error(t, err)
 		assert.Nil(t, proof)
 	})
@@ -115,7 +201,7 @@ func TestFetchObsoletePREvidenceBranchAssociation(t *testing.T) {
 			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 			run := lifecycleTestRun()
 			run.HeadBranch = tc.branch
-			proof, err := fetchObsoletePREvidence(context.Background(), run)
+			proof, err := fetchObsoletePREvidence(context.Background(), run, "")
 			require.NoError(t, err)
 			if tc.want {
 				require.NotNil(t, proof)
@@ -136,13 +222,13 @@ func TestBuildProcessedRunUsesAttemptEvidenceForLifecycle(t *testing.T) {
 	run := lifecycleTestRun()
 	run.Attempt = 2
 	lifecycleCalls := 0
-	fetchPRLifecycleForProcessedRun = func(_ context.Context, current WorkflowRun) (*ObsoletePREvidence, error) {
+	fetchPRLifecycleForProcessedRun = func(_ context.Context, current WorkflowRun, _ string) (*ObsoletePREvidence, error) {
 		lifecycleCalls++
 		assert.Equal(t, 2, current.Attempt)
 		return &ObsoletePREvidence{Number: 7, ClosedAt: run.UpdatedAt.Add(-time.Second), RunAttempt: current.Attempt}, nil
 	}
-	fetchJobDetailsForProcessedRun = func(_ context.Context, _ int64, _ string, _ bool, attempts ...int) ([]JobInfoWithDuration, int, error) {
-		assert.Equal(t, []int{2}, attempts)
+	fetchJobDetailsForProcessedRun = func(_ context.Context, target jobDetailsTarget, _ string, _ bool) ([]JobInfoWithDuration, int, error) {
+		assert.Equal(t, 2, target.attempt)
 		return []JobInfoWithDuration{}, 0, nil
 	}
 	result := DownloadResult{RunAnalysis: RunAnalysis{Run: run}}
@@ -151,7 +237,7 @@ func TestBuildProcessedRunUsesAttemptEvidenceForLifecycle(t *testing.T) {
 	assert.Zero(t, processed.Run.ActionMinutes)
 	assert.Equal(t, 1, lifecycleCalls)
 
-	fetchJobDetailsForProcessedRun = func(context.Context, int64, string, bool, ...int) ([]JobInfoWithDuration, int, error) {
+	fetchJobDetailsForProcessedRun = func(context.Context, jobDetailsTarget, string, bool) ([]JobInfoWithDuration, int, error) {
 		return nil, 0, errors.New("403 forbidden")
 	}
 	result.JobDetails = []JobInfoWithDuration{}

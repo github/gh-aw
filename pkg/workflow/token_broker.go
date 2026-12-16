@@ -24,7 +24,7 @@ func (c *Compiler) resolveTokenBroker(frontmatter map[string]any, workflowData *
 	if err != nil {
 		return err
 	}
-	workflowData.Slices.TokenBroker = tokenbroker.Resolve(
+	workflowData.TokenBroker = tokenbroker.Resolve(
 		cfg,
 		usesTokenBrokerGitHubTool(workflowData),
 		usesTokenBrokerSafeOutputs(workflowData),
@@ -74,7 +74,7 @@ func tokenBrokerRequestEnabled(input engineInput) bool {
 }
 
 func usesTokenBrokerTasks(data *WorkflowData) bool {
-	if data == nil || !data.Slices.TokenBroker.CopilotTask || data.SafeOutputs == nil {
+	if data == nil || !data.TokenBroker.CopilotTask || data.SafeOutputs == nil {
 		return false
 	}
 	outputs := data.SafeOutputs

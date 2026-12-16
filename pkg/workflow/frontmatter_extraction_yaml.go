@@ -132,18 +132,16 @@ func extractPermissions(frontmatter map[string]any) *Permissions {
 	if scopes, ok := value.(map[string]any); ok {
 		if scopes["all"] == "read" {
 			// Resolve the same individual scopes that a job would receive.
-			return perms.forJob()
+			return perms.ForJob()
 		}
-		perms.scopeErr = validatePermissionScopeNames(scopes)
+		perms.ScopeErr = validatePermissionScopeNames(scopes)
 	}
 	return perms
 }
 
-// extractIfCondition extracts the if condition from frontmatter, returning just the expression
-// without the "if: " prefix. Also merges any condition derived from on.deployment_status.state
-// and on.workflow_run.conclusion.
-func (c *Compiler) extractIfCondition(frontmatter map[string]any) (string, error) {
-	var ifExpr string
+// Keep the workflow_run filter separate as well: pre-activation cannot
+// evaluate the merged expression when it depends on that job's own outputs.
+func (c *Compiler) extractIfCondition(frontmatter map[string]any) (ifExpr, conclusionCondition string, err error) {
 	if value, exists := frontmatter["if"]; exists {
 		if strValue, ok := value.(string); ok {
 			// Strip "if: " prefix and ${{ }} wrapper to get a bare expression for safe merging
@@ -155,7 +153,7 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (string, error
 	// Merge any condition generated from on.deployment_status.state
 	stateCondition, err := extractDeploymentStatusStateCondition(frontmatter)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if stateCondition != "" {
 		frontmatterLog.Printf("Merging deployment_status state condition: %s", stateCondition)
@@ -167,9 +165,9 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (string, error
 	}
 
 	// Merge any condition generated from on.workflow_run.conclusion
-	conclusionCondition, err := extractWorkflowRunConclusionCondition(frontmatter)
+	conclusionCondition, err = extractWorkflowRunConclusionCondition(frontmatter)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if conclusionCondition != "" {
 		frontmatterLog.Printf("Merging workflow_run conclusion condition: %s", conclusionCondition)
@@ -180,7 +178,7 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (string, error
 		}
 	}
 
-	return ifExpr, nil
+	return ifExpr, conclusionCondition, nil
 }
 
 // extractExpressionFromIfString extracts the expression part from a string that might

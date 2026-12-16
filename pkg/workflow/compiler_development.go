@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -9,7 +10,7 @@ import (
 var compilerDevelopmentLog = logger.New("workflow:compiler_development")
 
 func (c *Compiler) disableDryRunPushJobs() {
-	if !c.dryRun {
+	if !c.dryRunEffects().DisablePushJobs {
 		return
 	}
 	for name, job := range c.jobManager.GetAllJobs() {
@@ -23,48 +24,55 @@ func (c *Compiler) disableDryRunPushJobs() {
 }
 
 func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
-	if !c.dryRun {
+	if !c.activePolicy(data).DryRun {
 		return data
 	}
-	result := *c.dryRunConclusionData(data)
-	before := result
-	defer logDryRunWorkflowChanges(&before, &result)
-	result.Slices.TriggerAccess = result.Slices.TriggerAccess.DryRun()
-	result.Slices.Commands = result.Slices.Commands.DryRun()
-	result.Slices.ActivationChecks = result.Slices.ActivationChecks.DryRun()
-	result.Slices.ModelPolicy = result.Slices.ModelPolicy.DryRun()
-	tools := *data.effectiveTools()
+	result := c.applyDryRunSemanticNarrowing(data)
+	logDryRunWorkflowChanges(data, result)
+	return result
+}
+
+// applyDryRunSemanticNarrowing applies all feature-slice dry-run narrowings and
+// value-copy restrictions in one pure pass without mutating data.
+func (c *Compiler) applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowData {
+	result := *data
+	result.Triggers.TriggerAccess = data.Triggers.TriggerAccess.DryRun()
+	result.Triggers.Commands = data.Triggers.Commands.DryRun()
+	result.Triggers.ActivationChecks = data.Triggers.ActivationChecks.DryRun()
+	result.ModelPolicy.AdaptiveSetting.Enabled = false
+	tools := *data.EffectiveTools()
+	tools.Memory = tools.Memory.DryRun()
+	result.Tools = &tools
+	result.Experiments = data.Experiments.DryRun()
+	applyDryRunWorkQueue(&result)
+	result.Observability = c.compileState.features.telemetry
+	if !c.compileState.active {
+		result.Observability = data.Observability.DryRun()
+	}
+	result.Triggers.ActivationFeedback = data.Triggers.ActivationFeedback.DryRun()
+	result.Triggers.RunGating = data.Triggers.RunGating.DryRun()
+	applyDryRunDailyAICredits(&result, data)
+	applyDryRunBudgets(&result, data)
 	if tools.GitHub != nil {
 		github := *tools.GitHub
 		github.ReadOnly = true
 		tools.GitHub = &github
 	}
-	result.Tools = &tools
-	result.Slices.Memory = result.Slices.Memory.DryRun()
-	return &result
-}
-
-func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
-	if !c.dryRun {
-		return data
+	if data.SafeOutputs != nil {
+		outputs := *data.SafeOutputs
+		staged := TemplatableBool("true")
+		outputs.Staged = &staged
+		outputs.AuthorizationCoverage = maps.Clone(outputs.AuthorizationCoverage)
+		for name, coverage := range outputs.AuthorizationCoverage {
+			switch coverage {
+			case "", "unconfigured", "builtin-exempt", "staged":
+			default:
+				outputs.AuthorizationCoverage[name] = "staged"
+			}
+		}
+		disableConclusionIssueReporting(&outputs)
+		result.SafeOutputs = &outputs
 	}
-	result := *data
-	defer logDryRunWorkflowChanges(data, &result)
-	result.DryRun = true
-	applyDryRunWorkQueue(&result)
-	result.Slices.Observability = result.Slices.Observability.DryRun()
-	result.Slices.ActivationFeedback = result.Slices.ActivationFeedback.DryRun()
-	result.Slices.RunGating = result.Slices.RunGating.DryRun()
-	applyDryRunDailyAICredits(&result, data)
-	applyDryRunBudgets(&result, data)
-	if data.SafeOutputs == nil {
-		return &result
-	}
-	outputs := *data.SafeOutputs
-	staged := TemplatableBool("true")
-	outputs.Staged = &staged
-	disableConclusionIssueReporting(&outputs)
-	result.SafeOutputs = &outputs
 	return &result
 }
 

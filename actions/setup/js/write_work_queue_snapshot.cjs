@@ -84,7 +84,7 @@ async function main(options = {}) {
     coreApi.info(`Work queue activation: ${runtime.role} snapshot at ${latest.sha ?? "an empty queue"}`);
   }
   const snapshot = {
-    version: 5,
+    version: 6,
     sha: latest.sha,
     transactionLog: latest.transactions.length ? serializeTransactionLog(latest.transactions) : "",
     origin: actorFromContext(context, runtime.role),

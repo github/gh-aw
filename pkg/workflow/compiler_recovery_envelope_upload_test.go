@@ -16,10 +16,12 @@ import (
 
 func TestRecoveryEnvelopeValidationFollowsAllSecretMasks(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Slices: FeatureSlices{SecretMasking: secretmasking.Config{Steps: []map[string]any{
-		{"id": "custom_mask", "run": "echo masking"},
-		{"run": "echo second mask"},
-	}}}}
+	data := &WorkflowData{
+		SecretMasking: secretmasking.Config{Steps: []map[string]any{
+			{"id": "custom_mask", "run": "echo masking"},
+			{"run": "echo second mask"},
+		}},
+	}
 	var output strings.Builder
 	compiler.generateTrackedSecretRedactionStep(&output, "", data, false)
 	content := output.String()
@@ -62,9 +64,11 @@ func TestFinalRecoveryEnvelopeValidationGatesBothAgentUploads(t *testing.T) {
 func TestRecoveryEnvelopeValidationGatesMemoryUploads(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}}, Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
-			{ID: "notes"},
-		}}, Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}}, Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
+				{ID: "notes"},
+			}}, Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}},
+		},
 	}
 
 	pin := func(action string) string { return action + "@test-pin" }
@@ -105,7 +109,9 @@ func TestRecoveryEnvelopeValidationGatesMemoryUploads(t *testing.T) {
 
 func TestRecoveryEnvelopeValidationDoesNotApproveConfiguredDriveAliases(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes", RestoreOnly: true}}}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes", RestoreOnly: true}}}},
+		},
 	}
 	var output strings.Builder
 	generateRecoveryEnvelopeValidationStep(&output, "test_guard", data, func(name string) string { return name + "@pin" })

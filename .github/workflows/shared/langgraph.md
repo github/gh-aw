@@ -406,7 +406,12 @@ engine:
         if (!process.env.GH_AW_PROMPT || !process.env.GITHUB_WORKSPACE) {
           throw new Error("GH_AW_PROMPT and GITHUB_WORKSPACE are required");
         }
-        const reflected = await fetchAWFReflect({ logger: log });
+        const cwd = resolve(process.env.GITHUB_WORKSPACE, process.env.GH_AW_ENGINE_CWD || ".");
+        const detection = process.env.GH_AW_PHASE === "detection";
+        const reflected = await fetchAWFReflect({
+          logger: log,
+          ...(detection ? { outputPath: resolve(cwd, "awf-reflect.json") } : {}),
+        });
         if (!reflected.ok || !reflected.reflectData) {
           throw new Error(`Unable to discover the LangGraph LLM endpoint: ${reflected.reason || "empty /reflect response"}`);
         }
@@ -447,7 +452,8 @@ engine:
         Object.assign(env, {
           LANGSMITH_TRACING: "false",
           LANGCHAIN_TRACING_V2: "false",
-          GH_AW_ENGINE_CWD: resolve(process.env.GITHUB_WORKSPACE, process.env.GH_AW_ENGINE_CWD || "."),
+          GH_AW_ENGINE_CWD: cwd,
+          ...(detection ? { GH_AW_LANGGRAPH_TRAJECTORY: resolve(cwd, "langgraph.traj.json") } : {}),
           GH_AW_LANGGRAPH_CLIENT: provider === "anthropic" ? "anthropic" : "openai",
           GH_AW_LANGGRAPH_MODEL: selected.slice(separator + 1),
           GH_AW_LANGGRAPH_API_BASE: base,
@@ -528,6 +534,11 @@ validation succeed. The declared parser normalizes native messages, tool calls
 and results, per-response token usage, and the observed exit status into the
 unified agent session. The parser reads the private trajectory for redacted
 canonical session capture; the trajectory is never printed to public stdout.
+During bundled threat detection, the harness writes its trajectory and AWF
+reflection snapshot into the detector's private working directory instead.
+These temporary diagnostics are removed with that directory after the attempt;
+the main agent's evidence stays read-only and the verdict is submitted through
+`threat_detection_result`.
 Collection prefers an existing canonical session, then the native file, without
 duplicating historical stdout snapshots. Unknown message
 types and invalid tool calls remain explicit LangGraph observations. Missing

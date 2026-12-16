@@ -749,10 +749,10 @@ func TestConnectorAzureWriterRejectsNativeInferenceIdentity(t *testing.T) {
 	selection := "safe-outputs:\n  environment: publish\n  tracker-add-comment:\n"
 	data, err := c.ParseWorkflowString(awConnectorHeader+connectorAzureSource(t)+selection+"---\nReview.\n", root+"/proof.md")
 	require.NoError(t, err)
-	data.EngineConfig.Auth = &EngineAuthConfig{
+	data.Engine.Auth = &EngineAuthConfig{
 		Type: "github-oidc", Provider: "azure", AzureClientID: "${{ vars.writer_ID }}",
 	}
 	require.ErrorContains(t, c.validateConnectorAzureBoundary(data), "separate client")
-	data.EngineConfig.Auth.AzureClientID = "${{ vars.other_ID }}"
+	data.Engine.Auth.AzureClientID = "${{ vars.other_ID }}"
 	require.NoError(t, c.validateConnectorAzureBoundary(data))
 }

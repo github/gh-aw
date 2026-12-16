@@ -120,7 +120,7 @@ func safeOutputsGlobalAppTokenMinted(safeOutputs *SafeOutputsConfig) bool {
 // global GitHub App requires minting an installation token. An explicitly empty permission
 // set means no enabled handler consumes the global app, so no token is minted.
 func globalAppTokenNeededForPermissions(appPermissions *Permissions) bool {
-	return appPermissions == nil || len(appPermissions.permissions) > 0
+	return appPermissions == nil || len(appPermissions.Permissions) > 0
 }
 
 func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePerHandlerApps bool) *Permissions { //nolint:largefunc // Permission aggregation is clearer as one sequential pass.
@@ -190,7 +190,7 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 	// Route grants depend on the target and credential source, not a handler App.
 	permissions.Merge(computeDispatchRepositoryPermissions(safeOutputs, excludePerHandlerApps))
 	permissions.Merge(computeRequestContinuationRoutePermissions(safeOutputs, excludePerHandlerApps))
-	if safeOutputs.workQueueApprovalReads {
+	if safeOutputs.WorkQueueApprovalReads {
 		// Dispatchers read approval Issues through the own-repository dependency client.
 		if level, exists := permissions.Get(PermissionIssues); !exists || level == PermissionNone {
 			permissions.Set(PermissionIssues, PermissionRead)
@@ -229,12 +229,12 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 	// return explicit empty permissions so the compiled safe_outputs job renders
 	// "permissions: {}" rather than omitting the block and inheriting workflow-level permissions.
 	// This makes the security posture self-documenting in the generated YAML.
-	if len(permissions.permissions) == 0 {
+	if len(permissions.Permissions) == 0 {
 		safeOutputsPermissionsLog.Print("All handlers staged; returning explicit empty permissions (permissions: {})")
 		return NewPermissionsEmpty()
 	}
 
-	safeOutputsPermissionsLog.Printf("Computed permissions with %d scopes", len(permissions.permissions))
+	safeOutputsPermissionsLog.Printf("Computed permissions with %d scopes", len(permissions.Permissions))
 	return permissions
 }
 

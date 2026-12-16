@@ -15,17 +15,17 @@ import (
 const brokerReportSystemPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 func usesExperimentsBroker(data *WorkflowData) bool {
-	return data != nil && len(data.Slices.Experiments.Experiments) > 0 && data.Slices.Experiments.EffectiveStorage() == experiments.StorageBroker && !data.DryRun
+	return data != nil && len(data.Experiments.Experiments) > 0 && data.Experiments.EffectiveStorage() == experiments.StorageBroker && !data.Experiments.DryRunSuppressed
 }
 
 func experimentBrokerEnv(data *WorkflowData, invocationID string) []string {
-	spec := buildExperimentSpecJSON(data.Slices.Experiments.Experiments)
+	spec := buildExperimentSpecJSON(data.Experiments.Experiments)
 	if invocationID == "" {
 		invocationID = "default"
 	}
 	brokerURL := "${{ secrets.GH_AW_EXPERIMENTS_BROKER_URL }}"
-	if data.Slices.Experiments.BrokerURL != "" {
-		brokerURL = "'" + strings.ReplaceAll(data.Slices.Experiments.BrokerURL, "'", "''") + "'"
+	if data.Experiments.BrokerURL != "" {
+		brokerURL = "'" + strings.ReplaceAll(data.Experiments.BrokerURL, "'", "''") + "'"
 	}
 	return []string{
 		"        env:\n",
@@ -103,7 +103,7 @@ func (c *Compiler) buildReportExperimentsSteps(data *WorkflowData) []string {
 	steps := c.generateCheckoutActionsFolder(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	// Keep authored authentication, setup steps, and OTLP configuration out of this job.
-	steps = append(steps, c.generateSetupStepForJob(string(constants.ReportExperimentsJobName), &WorkflowData{Name: data.Name}, setupRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateSetupStepForJob(string(constants.ReportExperimentsJobName), &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps, initializeBrokerExperimentStateStep(),
 		"      - name: Initialize experiment usage files\n",
 		"        run: rm -f /tmp/gh-aw/usage/activity/experiment-results.json /tmp/gh-aw/usage/aw_info.json\n",
@@ -181,7 +181,7 @@ func brokerReportJobEnv(data *WorkflowData) (map[string]string, error) {
 	var workflow struct {
 		Env map[string]any `yaml:"env"`
 	}
-	if err := yaml.Unmarshal([]byte(data.Env), &workflow); err != nil {
+	if err := yaml.Unmarshal([]byte(data.Env.YAML), &workflow); err != nil {
 		return nil, fmt.Errorf("cannot isolate experiment reporting environment: %w", err)
 	}
 	if len(workflow.Env) == 0 {

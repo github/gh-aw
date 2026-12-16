@@ -221,7 +221,7 @@ func TestDispatchMappingSkipsSourceWithoutClaimInput(t *testing.T) {
 	require.NoError(t, os.WriteFile(target+".md", []byte("---\nimports: [owner/repo/defaults.md@0123456789abcdef0123456789abcdef01234567]\non: workflow_dispatch\n---\n"), 0o600))
 	require.NoError(t, os.WriteFile(target+".lock.yml", []byte("on:\n  workflow_dispatch:\n    inputs:\n      aw_context: {type: string}\n"), 0o600))
 	data := &WorkflowData{
-		Slices:      FeatureSlices{WorkQueue: workQueueObserverSlice()},
+		Tools:       &ToolsConfig{WorkQueue: workQueueObserverSlice()},
 		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
 	}
 	c := NewAuthorizationVerificationCompiler(root)
@@ -236,9 +236,8 @@ func TestEarlyFrontmatterUsesCompilerImportPolicy(t *testing.T) {
 	path := filepath.Join(root, "workflow.md")
 	source := "---\nimports: [owner/repo/defaults.md@" + sha + "]\non: *trigger\n---\nPrompt.\n"
 	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
-	c := NewCompiler()
+	c := NewFileCompiler(CompilerOptions{ReadOnly: true})
 	c.gitRoot = root
-	c.SetReadOnly(true)
 	_, err := c.parseStringFrontmatter(source, path)
 	require.ErrorContains(t, err, "is not cached")
 	_, _, _, _, _, err = c.readAndParseFrontmatter(path)
@@ -248,10 +247,8 @@ func TestEarlyFrontmatterUsesCompilerImportPolicy(t *testing.T) {
 	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
 	_, _, _, _, _, err = verification.readAndParseFrontmatter(path)
 	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
-	c.SetReadOnly(false)
-	_, err = c.getSharedImportCache().Set("owner", "repo", "defaults.md", sha, []byte("---\nconstants:\n  trigger: &trigger push\n---\n"))
+	_, err = parser.NewImportCache(root).Set("owner", "repo", "defaults.md", sha, []byte("---\nconstants:\n  trigger: &trigger push\n---\n"))
 	require.NoError(t, err)
-	c.SetReadOnly(true)
 	_, _, _, _, result, err := c.readAndParseFrontmatter(path)
 	require.NoError(t, err)
 	require.Equal(t, "push", result.Frontmatter["on"])

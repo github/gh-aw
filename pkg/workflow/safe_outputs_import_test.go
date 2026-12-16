@@ -2408,9 +2408,11 @@ func TestSafeOutputsImportPreservesDisabledDiagnostics(t *testing.T) {
 		require.NoError(t, err)
 		data := &WorkflowData{
 			SafeOutputs: safeOutputs,
-			Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
-				ID: "events", Ledger: &RepoMemoryLedgerConfig{},
-			}}}}},
+			Tools: &ToolsConfig{
+				Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+					ID: "events", Ledger: &RepoMemoryLedgerConfig{},
+				}}}},
+			},
 		}
 
 		applyDefaultCreateIssue(data)
@@ -2931,5 +2933,5 @@ safe-outputs:
 	require.NotNil(t, workflowData.SafeOutputs.ReportIncomplete)
 	require.NotNil(t, workflowData.SafeOutputs.ReportIncomplete.CreateIssue)
 	assert.Equal(t, "false", *workflowData.SafeOutputs.ReportIncomplete.CreateIssue, "ReportIncomplete.CreateIssue should be recomputed to false after merging the imported Linear-only handler")
-	assert.Empty(t, computePermissionsForSafeOutputs(workflowData.SafeOutputs, false).permissions, "Linear-only merged configuration should not request GitHub write permissions")
+	assert.Empty(t, computePermissionsForSafeOutputs(workflowData.SafeOutputs, false).Permissions, "Linear-only merged configuration should not request GitHub write permissions")
 }

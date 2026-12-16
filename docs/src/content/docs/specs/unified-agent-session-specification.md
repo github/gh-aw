@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.20.4"
+version: "2.21.0"
 status: Draft
-publication_date: "2026-12-14"
+publication_date: "2026-12-15"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.20.4<br>
+**Version**: 2.21.0<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-14<br>
+**Publication Date**: 2026-12-15<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.20.4 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.21.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -530,7 +530,7 @@ For `detection.result`, the sanitized conclusion result at
 `usage/detection/detection_result.json` MUST take precedence over the raw
 `threat-detection/detection_result.json` verdict. The conclusion result combines
 trusted job outputs with verdict flags extracted from structured results or
-inline detector logs. These files MUST NOT produce duplicate detection results.
+custom-only scanner logs or historical inline detector logs. These files MUST NOT produce duplicate detection results.
 The raw structured verdict MAY be used when the conclusion result is absent.
 Provenance MUST identify the selected file; detection-log timestamps MUST NOT be
 invented for an extracted verdict.
@@ -1172,8 +1172,8 @@ imply that an engine selected the wrong skill.
 
 `firewall.token_usage` and its `usage.report` alias expose the following
 source-dependent fields: `provider`, `model`, `purpose` (for example `agent`,
-`subagent`, or `routing_classification`), `agentName`, `callerSource`, `path`,
-`xInitiator`, `requestId`,
+`subagent`, `routing_classification`, `evals`, or `routing_judge`), `agentName`,
+`callerSource`, `path`, `xInitiator`, `requestId`,
 `status`, `durationMs`, `aic`, `totalAic`, `premiumRequests`, `steering`,
 `steeringDelivery`, and `usage`. `firewall.token_usage` additionally exposes
 `modelFallback`, an identifier-only projection of AWF's per-request
@@ -3239,6 +3239,11 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.21.0 - Draft (2026-12-15)
+
+- **Added**: Documented `evals` and `routing_judge` as usage purposes, preserving purpose on `usage.report` events, including compact unified sessions, while keeping untagged historical records separate and unattributed.
+- **Retained**: Serialization-format version 1.
 
 ### Version 2.20.4 - Draft (2026-12-14)
 

@@ -56,8 +56,20 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			if tc.before != "" {
 				job.insertLegacySteps(0, []string{tc.before})
 			}
+			if tc.windows {
+				require.NoError(t, job.lowerStepSlot(jobStepSlot{
+					name: "before-checkout", steps: []actions.Step{actions.RunStep{Run: "echo prepare"}},
+				}, nil))
+			}
 			job.Steps = append(job.Steps, tc.after)
 			source := renderCheckoutLintTestJob(t, compiler, job)
+			if tc.windows {
+				doc := yamlFinalization{compiler: compiler, data: data, content: source}
+				var err error
+				source, _, _, err = doc.finalize("checkout.md", func(string) error { return nil })
+				require.NoError(t, err)
+				require.Contains(t, source, "echo prepare")
+			}
 			graph, err := actions.Parse([]byte(source))
 			require.NoError(t, err)
 			exempt, err := compiler.artipackedCheckoutLintPaths(graph)
@@ -87,12 +99,12 @@ func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
-		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{Path: "./control"},
 			{Repository: "example/one", Path: "./one", GitHubToken: "${{ secrets.ONE_TOKEN }}"},
 			{Repository: "example/two", Path: "./two", GitHubToken: "${{ secrets.TWO_TOKEN }}", CleanGitCredentials: true},
 			{Repository: "example/docs", Path: "./wiki", Wiki: true},
-		}}},
+		}},
 	}
 	job := &Job{Name: "safe_outputs", RunsOn: compiler.formatFrameworkJobRunsOn(data)}
 	compiler.appendSharedPRCheckoutSteps(job, data)

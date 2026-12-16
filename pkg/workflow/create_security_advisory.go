@@ -1,9 +1,8 @@
 package workflow
 
-// CreateSecurityAdvisoryConfig enables draft advisories in the workflow repository.
-type CreateSecurityAdvisoryConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-}
+import "github.com/github/gh-aw/pkg/workflow/model"
+
+type CreateSecurityAdvisoryConfig = model.CreateSecurityAdvisoryConfig
 
 func (c *Compiler) parseCreateSecurityAdvisoryConfig(outputMap map[string]any) *CreateSecurityAdvisoryConfig {
 	value, exists := outputMap["create-security-advisory"]

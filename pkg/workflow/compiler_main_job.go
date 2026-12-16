@@ -19,7 +19,7 @@ func isBuiltinJobName(jobName string) bool {
 // This job depends on the activation job if it exists, and handles the main workflow logic.
 // The bulk of the construction is delegated to focused helpers in compiler_main_job_helpers.go.
 func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (*Job, error) {
-	workflowLog.Printf("Building main job for workflow: %s", data.Name)
+	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
 	if data.Cache != "" {
 		caches, err := parseCacheStepConfigs(data.Cache)
@@ -31,8 +31,8 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 	var steps []string
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
-		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.actionMode.IsScript())
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
+		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.GetActionMode().IsScript())
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		agentTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		agentParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
@@ -55,6 +55,7 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 	if err := c.generateMainJobSteps(&stepBuilder, data, &checkoutStarts); err != nil {
 		return nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
+	data = c.withInstalledEngineVersion(data)
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].fragment = len(steps)
@@ -76,13 +77,13 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
 	}
 
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
 	cacheMode := ""
-	if !data.GHES && (data.DryRun || (IsDetectionJobEnabled(data.SafeOutputs) && !hasDependencyCaches)) {
+	if !c.ghesArtifactCompat && (c.dryRunEffects().ReadOnlyCacheMode || (IsDetectionJobEnabled(data.SafeOutputs) && !hasDependencyCaches)) {
 		// Restore-only actions alone do not restrict the job's scoped cache token.
 		// Dependency caches use the runner's trigger-scoped default instead:
 		// trusted events can save, while low-trust events retain read-only access.
@@ -106,6 +107,6 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 		checkoutStepStarts:       checkoutStarts,
 		Needs:                    depends,
 		Outputs:                  outputs,
-		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data),
+		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data)),
 	}, nil
 }

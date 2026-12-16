@@ -123,38 +123,37 @@ type ResolveOptions struct {
 // Resolved holds resolved work-queue state stored on WorkflowData.
 // Its zero value means tools.work-queue is not configured.
 type Resolved struct {
-	Config               Config
-	ParseFacts           ParseFacts
-	PolicyResolved       bool
-	PolicyJSON           string
-	Backoff              *Backoff
-	RepoIssuesConfigured bool
-	DryRunSuppressed     bool
-	decodeErr            error
-	invalidDeclaration   bool
+	Config         Config
+	ParseFacts     ParseFacts
+	PolicyResolved bool
+	Backoff        *Backoff
+	invalidValue   any
 }
 
-// Capture decodes queue settings while retaining any error for policy preparation.
-// This lets callers collect unrelated workflow metadata even if the queue is invalid.
+// Capture preserves only the offending source value when decoding fails.
+// Parse-only callers still get metadata; validation replays that declaration
+// at the policy boundary, even after other workflows have been parsed.
 func Capture(tools map[string]any, facts ParseFacts) Resolved {
 	cfg, err := DecodeFromTools(tools)
 	r := FromConfig(cfg, facts)
-	r.decodeErr = err
 	if err != nil {
-		r.invalidDeclaration, _ = InspectToolsDeclaration(tools)
+		r.invalidValue = tools[ToolName]
 	}
 	return r
 }
 
-// DecodeError reports a queue configuration error retained by Capture.
 func (r Resolved) DecodeError() error {
-	return r.decodeErr
+	if r.invalidValue == nil {
+		return nil
+	}
+	_, err := Decode(r.invalidValue)
+	return err
 }
 
 // RequiresMaintenance keeps queue reconciliation for a declared queue even
 // when its settings cannot be prepared.
 func (r Resolved) RequiresMaintenance() bool {
-	return !r.DryRunSuppressed && (r.Config.Enabled || r.invalidDeclaration)
+	return r.Config.Enabled || r.invalidValue != nil && r.invalidValue != false
 }
 
 // FromConfig builds an initial unresolved Resolved value from decoded config
@@ -168,7 +167,7 @@ func FromConfig(cfg Config, facts ParseFacts) Resolved {
 
 // Enabled reports whether tools.work-queue is active and not suppressed by dry-run.
 func (r Resolved) Enabled() bool {
-	return r.Config.Enabled && !r.DryRunSuppressed
+	return r.Config.Enabled
 }
 
 // IsWorker reports whether this workflow is an active declared work-queue worker.
@@ -220,7 +219,7 @@ func (r Resolved) EffectiveIssues() *IssuesConfig {
 // HasPolicy reports whether work-queue policy validation has completed and is
 // active (not suppressed by dry-run).
 func (r Resolved) HasPolicy() bool {
-	return r.PolicyResolved && !r.DryRunSuppressed
+	return r.PolicyResolved
 }
 
 // HasBackoff reports whether a compiled producer backoff ladder is active.
@@ -228,36 +227,31 @@ func (r Resolved) HasBackoff() bool {
 	return r.Enabled() && r.Backoff != nil
 }
 
-// ApplyRepoIssues applies repository-level aw.json work_queue.issues onto a
-// copy of r, rejecting conflicts with workflow-level tools.work-queue.issues.
-func (r Resolved) ApplyRepoIssues(raw any, repoConfigName string) (Resolved, error) {
-	if !r.Enabled() || r.RepoIssuesConfigured {
-		return r, nil
-	}
-	if r.Config.WorkflowIssuesDeclared {
-		return Resolved{}, fmt.Errorf("tools.work-queue.issues conflicts with %s work_queue.issues; configure Issues and labels only in aw.json", repoConfigName)
-	}
-	issues, err := DecodeIssues(raw)
-	if err != nil {
-		return Resolved{}, err
-	}
-	r.Config.Issues = issues
-	r.RepoIssuesConfigured = true
-	return r, nil
+// Bound is the repository policy for one workflow. Observers can mirror
+// Issues even when they have no worker policy to publish.
+type Bound struct {
+	Issues        *IssuesConfig
+	PolicyJSON    string
+	ApprovalReads bool
 }
 
-// DryRun returns a copy of r with work-queue execution, compiled policy, and
-// producer backoff suppressed while keeping the original value unchanged.
-func (r Resolved) DryRun() Resolved {
-	if !r.Enabled() && !r.PolicyResolved && r.PolicyJSON == "" && r.Backoff == nil {
-		return r
+// Bind applies only an explicitly configured repository issues section.
+func Bind(r Resolved, issues any, repoConfigName string) (Bound, error) {
+	if !r.Enabled() || issues == nil {
+		return Bound{Issues: r.EffectiveIssues()}, nil
 	}
-	r.DryRunSuppressed = true
-	r.PolicyResolved = false
-	r.PolicyJSON = ""
-	r.Backoff = nil
-	return r
+	if r.Config.WorkflowIssuesDeclared {
+		return Bound{}, fmt.Errorf("tools.work-queue.issues conflicts with %s work_queue.issues; configure Issues and labels only in aw.json", repoConfigName)
+	}
+	cfg, err := DecodeIssues(issues)
+	if err != nil {
+		return Bound{}, err
+	}
+	return Bound{Issues: cfg}, nil
 }
+
+// DryRun removes the queue from the render copy after declaration validation.
+func (Resolved) DryRun() Resolved { return Resolved{} }
 
 // InspectToolsDeclaration reports whether a raw (possibly unmerged) tools map
 // enables work-queue and whether it declares worker: true without enforcing

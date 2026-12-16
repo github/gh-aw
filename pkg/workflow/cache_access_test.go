@@ -191,7 +191,7 @@ func TestBuildMainJobRejectsMalformedDependencyCache(t *testing.T) {
 
 func TestCachePublisherRequiresDetectionAcceptance(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
+		Tools: &ToolsConfig{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
 	}
 	compiler := NewCompiler()
 	job, err := compiler.buildUpdateCacheMemoryJob(data, true)
@@ -310,9 +310,9 @@ Test cache access separation.
 	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
 	compiler := NewCompiler()
 	compiler.gitRoot = dir
-	compiler.SetSkipValidation(true)
-	compiler.SetGHESCompat(ghes)
-	compiler.SetDryRun(dryRun)
+	compiler.skipValidation = true
+	compiler.ghesCompatFromCLI = ghes
+	compiler.dryRun = dryRun
 	require.NoError(t, compiler.CompileWorkflow(path))
 	content, err := os.ReadFile(filepath.Join(dir, "cache.lock.yml"))
 	require.NoError(t, err)

@@ -1,6 +1,9 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 // CreateParseOptions defines common preprocessing options for create-entity parsers.
 //
@@ -13,15 +16,7 @@ type CreateParseOptions struct {
 	HandleExpires bool
 }
 
-// CloseOlderConfig holds shared close-older settings across create entity handlers.
-type CloseOlderConfig struct {
-	// Enabled is intentionally not a YAML field (yaml:"-"): it must not be settable
-	// directly from workflow frontmatter. It is populated after unmarshaling via
-	// closeOlderEnabledFromConfigData, keeping each entity's canonical key
-	// (e.g. close-older-issues) as the sole public YAML surface.
-	Enabled *string `yaml:"-"`
-	Key     string  `yaml:"close-older-key,omitempty"` // Optional explicit deduplication key for close-older matching. When set, uses gh-aw-close-key marker instead of workflow-id markers.
-}
+type CloseOlderConfig = model.CloseOlderConfig
 
 // closeOlderEnabledFromConfigData reads the close-older enabled value from sourceKey in
 // configData (normalized to a string form by preprocessBoolFieldAsString, which callers

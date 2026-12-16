@@ -81,7 +81,7 @@ func (e *GeminiEngine) GetRequiredSecretNames(workflowData *EngineRun) []string 
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools())
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.MCPConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
@@ -107,7 +107,7 @@ func (e *GeminiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 		SecretNames: []string{"GEMINI_API_KEY"},
 		EngineName:  "Gemini CLI",
 		DocsURL:     "https://geminicli.com/docs/get-started/authentication/",
-		Skip:        func(w *WorkflowData) bool { return isGeminiVertexWIF(w.engineSettings()) },
+		Skip:        func(w *WorkflowData) bool { return isGeminiVertexWIF(workflowEngineSettings(w)) },
 	})
 }
 
@@ -273,7 +273,7 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 		if !ok {
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
 				&workflowData.Slices.Network,
-				workflowData.engineVisibleTools(),
+				workflowData.EngineVisibleTools(),
 				workflowData.Slices.Runtimes.Merged,
 			)
 		}
@@ -352,11 +352,7 @@ touch %s
 	// and "evals" for the eval harness execution.
 	// Include the compiler version so agents can identify which gh-aw version generated the workflow
 	env["GH_AW_PHASE"] = workflowRunPhase(workflowData)
-	if IsRelease() {
-		env["GH_AW_VERSION"] = GetVersion()
-	} else {
-		env["GH_AW_VERSION"] = "dev"
-	}
+	env["GH_AW_VERSION"] = workflowData.emittedVersion()
 
 	// Add MCP config env var if needed (points to .gemini/settings.json for Gemini)
 	if HasMCPServers(workflowData) {

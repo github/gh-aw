@@ -737,7 +737,7 @@ describe("AWF POST /select-model tier selector core", () => {
         ["shadowed models.auto", { engine: "aider", configuredModel: "copilot/auto", provider: "github", aliasMap: { auto: ["copilot/claude-haiku-5.5"] }, reflectData, env }],
         ["older AWF without model_selector", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData: { endpoints: [] }, env }],
         ["disabled model catalog", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData, env: { ...env, GH_AW_MODEL_CATALOG: "false" } }],
-        ["detection phase", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData, env: { ...env, GH_AW_PHASE: "detection" } }],
+        ["evals phase", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData, env: { ...env, GH_AW_PHASE: "evals" } }],
       ]) {
         const skipped = await selectDeclarativeModelFromAWF({ ...opts, fetchImpl: unusedFetch });
         expect(skipped, label).toEqual({ status: "skipped" });

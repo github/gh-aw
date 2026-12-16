@@ -23,11 +23,14 @@ import (
 // EngineRun describes one engine invocation. Detection must construct its own
 // run rather than inheriting the main agent's tools, mounts or retry policy.
 type EngineRun struct {
+	diagnosticSink
 	phase                          string
+	compiledVersion                string
 	Name                           string
 	WorkflowID                     string
 	EngineConfig                   *EngineConfig
 	engineDefinition               *EngineDefinition
+	engineRegistry                 *EngineRegistry
 	Model                          string
 	PromptPath                     string
 	Slices                         engineRunSlices
@@ -91,55 +94,89 @@ type engineRunSlices struct {
 // Shared policy checks run during workflow validation as well as rendering.
 // Renderers take only the concrete run, never the source workflow.
 type engineInput interface {
-	engineSettings() *EngineRun
-	engineVisibleTools() map[string]any
+	EngineVisibleTools() map[string]any
 }
 
 func engineSettings(input engineInput) *EngineRun {
-	if input == nil {
+	switch data := input.(type) {
+	case *WorkflowData:
+		return workflowEngineSettings(data)
+	case *EngineRun:
+		return data
+	case nil:
+		return nil
+	default:
+		workflowLog.Printf("Cannot project engine settings from unsupported input %T", input)
 		return nil
 	}
-	return input.engineSettings()
 }
 
-func (run *EngineRun) engineSettings() *EngineRun { return run }
-
-func (run *EngineRun) engineVisibleTools() map[string]any {
-	return run.effectiveTools().engineVisibleTools(run.Slices.WorkQueue.Enabled())
+func (run *EngineRun) resolvedRuntime() CodingAgentEngine {
+	if run == nil {
+		return nil
+	}
+	id := ResolveEngineID(run)
+	if run.engineDefinition != nil && run.engineDefinition.RuntimeID != "" {
+		id = run.engineDefinition.RuntimeID
+	}
+	if run.engineRegistry == nil {
+		return builtinEngine(id)
+	}
+	if id == "" {
+		return nil
+	}
+	engine, err := run.engineRegistry.GetEngine(id)
+	if err != nil {
+		engine, _ = run.engineRegistry.GetEngineByPrefix(id)
+	}
+	return engine
 }
 
-func (data *WorkflowData) engineSettings() *EngineRun {
+func (run *EngineRun) emittedVersion() string {
+	if run != nil && run.compiledVersion != "" {
+		return run.compiledVersion
+	}
+	return defaultCompilerBuild().emittedVersion()
+}
+
+func (run *EngineRun) EngineVisibleTools() map[string]any {
+	return run.effectiveTools().EngineVisibleTools(run.Slices.WorkQueue.Enabled())
+}
+
+func workflowEngineSettings(data *WorkflowData) *EngineRun {
 	if data == nil {
 		return nil
 	}
-	s := &data.Slices
+	tools := data.EffectiveTools()
 	run := &EngineRun{
-		phase: runPhaseAgent, Name: data.Name, WorkflowID: data.WorkflowID,
-		EngineConfig: data.EngineConfig, engineDefinition: data.engineDefinition, Model: data.Model,
-		PromptPath: constants.AwPromptsFile, Env: data.Env,
-		Tools: data.Tools, webFetchFallback: data.webFetchFallback,
-		ToolsTimeout: data.ToolsTimeout, ToolsStartupTimeout: data.ToolsStartupTimeout,
+		phase: runPhaseAgent, Name: data.DisplayName, WorkflowID: data.WorkflowID,
+		engineDefinition: data.SelectedEngine(), Model: data.Model,
+		PromptPath: constants.AwPromptsFile, Env: data.Env.YAML,
+		Tools: data.Tools, webFetchFallback: data.WebFetchFallback,
+		ToolsTimeout: tools.ResolvedTimeout, ToolsStartupTimeout: tools.ResolvedStartupTimeout,
 		SubAgents: data.SubAgents, Connectors: data.Connectors,
 		safeOutputsEnabled: HasSafeOutputsEnabled(data.SafeOutputs),
 		brokerTasks:        usesTokenBrokerTasks(data), brokerSafeOutputs: usesTokenBrokerSafeOutputs(data),
 		copilotRequestsWrite:       data.Permissions.HasCopilotRequestsWrite(),
-		workflowCallNetworkAllowed: s.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
+		workflowCallNetworkAllowed: data.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
 		TimeoutMinutes:             data.TimeoutMinutes, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
-		ValidateAWFConfig: data.ValidateAWFConfig, ActionPinMappings: data.ActionPinMappings, ContainerPinMappings: data.ContainerPinMappings,
-		StrictMode: data.StrictMode, AllowActionRefs: data.AllowActionRefs, GHES: data.GHES,
-		ActionPinPrefixes: data.ActionPinPrefixes, ActionPinSourceVersions: data.ActionPinSourceVersions,
-		SkipQuestions: s.SkipIfDecision.Questions, admissionOutputs: admissionBudgetOutputsEnabled(data),
-		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.UseSamples,
+		ActionPinSourceVersions: data.Document.ActionPinSourceVersions,
+		SkipQuestions:           data.SkipIfDecision.Questions, admissionOutputs: data.Triggers.RunGating.Admission,
+		features: data.WorkflowPolicy.Features, skipTimeoutHeadroom: data.WorkflowPolicy.SamplesEnabled(),
 		Slices: engineRunSlices{
-			ModelPolicy: s.ModelPolicy, Network: s.Network, Sandbox: s.Sandbox, Budgets: s.Budgets,
-			Enclaves: s.Enclaves, ExcludedEnv: s.ExcludedEnv, Experiments: s.Experiments,
-			MCPScripts: s.MCPScripts, Memory: s.Memory, Plugins: s.Plugins, Runner: s.Runner,
-			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkQueue: s.WorkQueue,
+			ModelPolicy: data.ModelPolicy, Network: data.Network, Sandbox: data.Sandbox, Budgets: data.Budgets,
+			Enclaves: data.Enclaves, ExcludedEnv: data.ExcludedEnv, Experiments: data.Experiments,
+			MCPScripts: data.MCPScripts, Memory: tools.Memory, Plugins: data.Plugins, Runner: data.Runner,
+			Runtimes: data.Runtimes, TokenBroker: data.TokenBroker, WorkQueue: tools.WorkQueue,
 		},
 	}
-	run.Slices.ModelPolicy.AdaptiveRouting = adaptiveRoutingActive(data)
-	if data.DryRun && s.Budgets.MaxAICredits.IsExpression() {
-		run.creditExpression = s.Budgets.MaxAICredits.Expression
+	if data.Engine != nil {
+		cfg := *data.Engine
+		run.EngineConfig = &cfg
+	}
+	run.Slices.ModelPolicy.AdaptiveSetting.Enabled = adaptiveRoutingActive(data)
+	if expr := data.Budgets.EffectiveCreditExpression(); expr != "" {
+		run.creditExpression = expr
 	}
 	return run
 }
@@ -150,30 +187,35 @@ func NewMainEngineRun(data *WorkflowData) *EngineRun {
 }
 
 func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
-	run := data.engineSettings()
+	run := pins.settings(data)
 	if run == nil {
 		return nil
 	}
+	run.diagnosticSink = pins.diagnosticSink
 	run.agentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
+	run.compiledVersion = pins.compiledVersion
 	if pins.allowedDomains != nil {
 		if domains, ok := pins.allowedDomains(data); ok {
 			run.allowedDomains = &domains
 		}
 	}
-	run.Slices.Network = data.Slices.Network.Clone()
-	run.Slices.Sandbox = data.Slices.Sandbox.Clone()
+	useSamples := effectiveSamplesFlag(data, pins.useSamples)
+	run.skipTimeoutHeadroom = useSamples
+	run.Slices.ModelPolicy.AdaptiveSetting.Enabled = !useSamples && adaptiveRoutingActive(data)
+	run.Slices.Network = data.Network.Clone()
+	run.Slices.Sandbox = data.Sandbox.Clone()
 	run.SkipQuestions = slices.Clone(run.SkipQuestions)
 	run.otlpEnabled = isOTLPEnabled(data)
-	run.promptIsolation = systemPromptIsolation(data)
+	run.promptIsolation = systemPromptIsolation(data, useSamples)
 	if data.SafeOutputs != nil {
 		run.safeOutputsConfigured = true
 		run.stageSafeOutputArtifacts = usesSafeOutputsArtifactStaging(data.SafeOutputs)
 		run.safeOutputEnv = map[string]string{}
-		applySafeOutputEnvToMap(run.safeOutputEnv, data)
+		applySafeOutputEnvToMap(run.safeOutputEnv, data, pins.safeOutputsInputEnvVars, pins.trial)
 	}
 
-	if data.EngineConfig != nil {
-		cfg := *data.EngineConfig
+	if data.Engine != nil {
+		cfg := *data.Engine
 		cfg.Env = maps.Clone(cfg.Env)
 		run.EngineConfig = &cfg
 	}
@@ -194,26 +236,18 @@ func (run *EngineRun) effectiveTools() *Tools {
 	return &Tools{}
 }
 
-type detectionPath int
-
-const (
-	inlineDetection detectionPath = iota
-	bundledDetection
-)
-
 // newDetectionEngineRun selects execution policy independently of the main
 // agent. In particular, neither its tool grants nor its MCP servers are inputs.
-func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, path detectionPath) *EngineRun {
+func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine) *EngineRun {
 	id := engine.GetID()
-	run := newDetectorSetup(data, id, path, c.pinServices())
-	if path == bundledDetection {
-		hasDetectorEnv := run.EngineConfig.Env != nil
-		configureBundledDetector(data, run)
-		// Gemini's detector-only execution allowlist includes both installation bindings.
-		if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(data)) == 0 {
-			run.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
-		}
+	run := newDetectorSetup(data, id, c.pinServices())
+	hasDetectorEnv := run.EngineConfig.Env != nil
+	configureBundledDetector(data, run)
+	// Gemini's detector-only execution allowlist includes both installation bindings.
+	if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(data)) == 0 {
+		run.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
 	}
+
 	run.Model = resolveThreatDetectionModel(data, id, engine)
 	originalID := ResolveEngineID(data)
 	if so := data.SafeOutputs; so != nil && so.ThreatDetection != nil {
@@ -221,20 +255,16 @@ func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentE
 			originalID = override.ID
 		}
 	}
-	if originalID == "pi" && (path == inlineDetection || id != "pi") {
+	if originalID == "pi" && id != "pi" {
 		run.Model = extractPiModelID(run.Model)
 	}
 
 	run.Slices.Network.ExplicitlyDefined = true
-	run.Slices.Network.Blocked = slices.Clone(data.Slices.Network.Blocked)
-	run.PromptPath = constants.AwPromptsFile
-	if path == inlineDetection {
-		return run
-	}
+	run.Slices.Network.Blocked = slices.Clone(data.Network.Blocked)
 
 	c.resolveDetectorVersion(data, run.EngineConfig)
 	run.PromptPath = constants.ThreatDetectionInputDir
-	run.Slices.ModelPolicy.DefaultPricing = data.Slices.ModelPolicy.DefaultPricing
+	run.Slices.ModelPolicy.DefaultPricing = data.ModelPolicy.DefaultPricing
 	run.codexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, id)
 	run.hostPublishesDetectorCandidate = detectorUsesHostPublication(id) || run.codexDetectorAWFSandbox
 	if !run.hostPublishesDetectorCandidate {
@@ -263,25 +293,27 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	}
 	delete(agent.Images, awfImageRoleRouter)
 	run := &EngineRun{
+		diagnosticSink:       pins.diagnosticSink,
 		phase:                runPhaseDetection,
+		compiledVersion:      pins.compiledVersion,
 		EngineConfig:         &EngineConfig{ID: id},
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
-		ContainerPinMappings: maps.Clone(data.ContainerPinMappings), admissionOutputs: admissionBudgetOutputsEnabled(data),
+		ContainerPinMappings: maps.Clone(pins.containers), admissionOutputs: data.Triggers.RunGating.Admission,
 		Slices: engineRunSlices{
 			Sandbox:     SandboxConfig{Agent: agent},
 			Network:     NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),
-			TokenBroker: data.Slices.TokenBroker, Runner: data.Slices.Runner,
+			TokenBroker: data.TokenBroker, Runner: data.Runner,
 		},
-		features: data.Slices.WorkflowPolicy.Features,
+		features: data.WorkflowPolicy.Features,
 	}
 	if fw := run.Slices.Network.Firewall; fw != nil {
 		agent.Version = fw.Version
 	}
-	run.Slices.ModelPolicy.Costs = data.Slices.ModelPolicy.Costs
+	run.Slices.ModelPolicy.Costs = data.ModelPolicy.Costs
 	if sameThreatDetectionEngine(data, id) {
 		agent.Targets = cloneAgentAPITargets(data)
-		run.Slices.ModelPolicy.Aliases = modelpolicy.MergeAliases(nil, data.Slices.ModelPolicy.Aliases, nil)
+		run.Slices.ModelPolicy.Aliases = modelpolicy.MergeAliases(nil, data.ModelPolicy.Aliases, nil)
 		if usesConnectorInference(data) {
 			disabled := "false"
 			agent.ModelFallback = &disabled
@@ -298,14 +330,9 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	return run
 }
 
-func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins actionPinServices) *EngineRun {
+func newDetectorSetup(data *WorkflowData, id string, pins actionPinServices) *EngineRun {
 	run := newDetectionBase(data, id, pins)
-	var config *EngineConfig
-	if path == bundledDetection {
-		config = bundledDetectorConfig(data, id)
-	} else {
-		config = resolveExternalDetectorEngineConfig(data, id)
-	}
+	config := bundledDetectorConfig(data, id)
 	run.EngineConfig = config
 	config.Env = mergeThreatDetectionEngineEnv(data, id, config.Env)
 	if config.HarnessMaxRetries == "" {
@@ -313,21 +340,12 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	}
 	run.Slices.Budgets = buildDetectionBudgets(data)
 	run.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"*"}}}
-	if path == inlineDetection {
-		retries := config.HarnessMaxRetries
-		resetDetectionEngineTaskSettings(config)
-		config.HarnessMaxRetries = retries
-		if config.APITarget == "" && data.EngineConfig != nil && ResolveEngineID(data) == id {
-			config.APITarget = data.EngineConfig.APITarget
-		}
-		return run
-	}
 
 	if id == "gemini" {
-		run.Tools.Edit = &EditToolConfig{object: true}
+		run.Tools.Edit = &EditToolConfig{Object: true}
 	}
-	if config.deprecatedMaxTurns != "" {
-		run.Slices.Budgets.MaxTurns = config.deprecatedMaxTurns
+	if config.DeprecatedMaxTurns != "" {
+		run.Slices.Budgets.MaxTurns = config.DeprecatedMaxTurns
 	}
 	applyDetectorProxyLimit(data, &run.Slices.Budgets, id)
 	return run

@@ -65,7 +65,7 @@ func rewriteLocalhostToDockerHost(rawURL string) string {
 // running on the host. Rewriting is enabled whenever the agent sandbox is active
 // (i.e. sandbox.agent is not explicitly disabled).
 func shouldRewriteLocalhostToDocker(workflowData *WorkflowData) bool {
-	result := workflowData != nil && !workflowData.Slices.Sandbox.AgentDisabled()
+	result := workflowData != nil && !workflowData.Sandbox.AgentDisabled()
 	mcpRenderingLog.Printf("shouldRewriteLocalhostToDocker: %v (agent sandbox active)", result)
 	return result
 }
@@ -137,10 +137,11 @@ func renderStandardJSONMCPConfig(
 	// convert_gateway_config_*.cjs script via GH_AW_MCP_CLI_SERVERS.
 
 	return RenderJSONMCPConfig(yaml, tools, mcpTools, workflowData, JSONMCPConfigOptions{
-		ConfigPath:    configPath,
-		GatewayConfig: buildMCPGatewayConfig(workflowData),
-		Renderers:     buildStandardJSONMCPRenderers(workflowData, createRenderer, renderCustom),
-		FilterTool:    filterTool,
+		diagnosticSink: opts.actionPins.diagnosticSink,
+		ConfigPath:     configPath,
+		GatewayConfig:  buildMCPGatewayConfig(workflowData),
+		Renderers:      buildStandardJSONMCPRenderers(workflowData, createRenderer, renderCustom),
+		FilterTool:     filterTool,
 	})
 }
 
@@ -152,7 +153,7 @@ func buildMCPRendererFactory(workflowData *WorkflowData, format string, includeC
 	return func(isLast bool) *MCPConfigRendererUnified {
 		allowWrites := false
 		if workflowData != nil {
-			config := workflowData.effectiveTools().AgenticWorkflows
+			config := workflowData.EffectiveTools().AgenticWorkflows
 			allowWrites = config != nil && config.AllowWriteTools
 		}
 		return NewMCPConfigRenderer(MCPRendererOptions{
@@ -161,9 +162,9 @@ func buildMCPRendererFactory(workflowData *WorkflowData, format string, includeC
 			InlineArgs:                 inlineArgs,
 			Format:                     format,
 			IsLast:                     isLast,
-			ActionMode:                 GetActionModeFromWorkflowData(workflowData),
+			ActionMode:                 pins.actionMode,
 			WriteSinkGuardPolicies:     deriveWriteSinkGuardPolicyFromWorkflow(workflowData),
-			ContainerPinMappings:       workflowData.getContainerPinMappings(),
+			ContainerPinMappings:       pins.containers,
 			actionPins:                 pins,
 		})
 	}

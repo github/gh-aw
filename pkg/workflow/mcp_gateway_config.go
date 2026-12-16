@@ -81,26 +81,26 @@ func primaryGitHubMCPEnabled(workflowData *WorkflowData) bool {
 	if workflowData == nil {
 		return false
 	}
-	return workflowData.effectiveTools().GitHub != nil && !isGitHubCLIModeEnabled(workflowData)
+	return workflowData.EffectiveTools().GitHub != nil && !isGitHubCLIModeEnabled(workflowData)
 }
 
 func githubBackendIsDynamicDelegationOnly(workflowData *WorkflowData) bool {
 	return enclaveDynamicRepositoryPolicyEnabled(workflowData) && !primaryGitHubMCPEnabled(workflowData)
 }
 
-// ensureDefaultMCPGatewayConfig ensures MCP gateway has default configuration if not provided
-// The MCP gateway is mandatory and defaults to github/gh-aw-mcpg
-func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
+// resolvedMCPGatewaySandbox returns workflowData's sandbox configuration with
+// mandatory MCP gateway defaults filled in, without mutating workflowData.
+func resolvedMCPGatewaySandbox(workflowData *WorkflowData) SandboxConfig {
 	if workflowData == nil {
-		return
+		return SandboxConfig{}
 	}
 
-	if workflowData.Slices.Sandbox.MCP == nil {
+	if workflowData.Sandbox.MCP == nil {
 		mcpGatewayConfigLog.Print("No MCP gateway configuration found, setting default configuration")
-	} else if len(workflowData.Slices.Sandbox.MCP.Mounts) == 0 {
+	} else if len(workflowData.Sandbox.MCP.Mounts) == 0 {
 		mcpGatewayConfigLog.Print("Setting default gateway mounts")
 	}
-	if workflowData.Slices.Sandbox.MCP == nil || workflowData.Slices.Sandbox.MCP.PayloadDir == "" {
+	if workflowData.Sandbox.MCP == nil || workflowData.Sandbox.MCP.PayloadDir == "" {
 		mcpGatewayConfigLog.Print("Setting default gateway payloadDir")
 	}
 
@@ -113,7 +113,16 @@ func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
 		// The gateway uses its configured mounts to build the host-path allowlist.
 		extraMounts = append(extraMounts, arcDindSafeOutputsExchangeDir+":"+arcDindSafeOutputsExchangeDir+":rw")
 	}
-	workflowData.Slices.Sandbox = sandboxWithGatewayDefaults(workflowData.engineSettings(), extraMounts...)
+	return sandboxWithGatewayDefaults(workflowEngineSettings(workflowData), extraMounts...)
+}
+
+// ensureDefaultMCPGatewayConfig ensures MCP gateway has default configuration if not provided
+// The MCP gateway is mandatory and defaults to github/gh-aw-mcpg
+func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
+	if workflowData == nil {
+		return
+	}
+	workflowData.Sandbox = resolvedMCPGatewaySandbox(workflowData)
 }
 
 func sandboxWithGatewayDefaults(workflowData *EngineRun, extraMounts ...string) SandboxConfig {
@@ -148,9 +157,9 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 	}
 	mcpGatewayConfigLog.Print("Building MCP gateway configuration")
 
-	// Ensure default configuration is set
-	ensureDefaultMCPGatewayConfig(workflowData)
-	return gatewayRuntimeConfig(workflowData.engineSettings(), workflowData)
+	run := workflowEngineSettings(workflowData)
+	run.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
+	return gatewayRuntimeConfig(run, workflowData)
 }
 
 func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewayRuntimeConfig {
@@ -244,7 +253,7 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 		OTLPHeaders:  primaryOTLP.Headers,
 	}
 	if enclaveGitHubDelegationEnabled(workflowData) {
-		manifestServers := workflowData.manifestInventory()
+		manifestServers := manifestInventory(workflowData)
 		primaryServers := make([]string, 0, len(manifestServers))
 		for _, server := range manifestServers {
 			primaryServers = append(primaryServers, server.Name)
@@ -273,7 +282,7 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 			config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"] = enclaveGitHubMCPAgentPolicy(workflowData)
 		}
 		if primaryGitHubEnabled {
-			tools, _ := collectGitHubMCPManifestTools(workflowData.effectiveTools().GitHub.toMap())
+			tools, _ := collectGitHubMCPManifestTools(workflowData.EffectiveTools().GitHub.ToMap())
 			config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"] = MCPGatewayAgentPolicy{
 				Servers: primaryServers,
 				Tools:   map[string][]string{"github": tools},
@@ -304,7 +313,7 @@ func isAgentSandboxDisabled(workflowData *WorkflowData) bool {
 		return false
 	}
 	// Check if agent sandbox was explicitly disabled via sandbox.agent: false
-	disabled := workflowData.Slices.Sandbox.AgentDisabled()
+	disabled := workflowData.Sandbox.AgentDisabled()
 	if disabled {
 		mcpGatewayConfigLog.Print("Agent sandbox (firewall) is explicitly disabled via sandbox.agent: false")
 	}

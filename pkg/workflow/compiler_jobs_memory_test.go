@@ -23,27 +23,28 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 
 	// Create workflow data with repo-memory config
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		RunsOn:          "runs-on: ubuntu-latest",
-		Permissions:     NewPermissionsContentsRead(),
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Permissions: NewPermissionsContentsRead(),
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				TitlePrefix: "[bot] ",
 			},
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{
-					ID:         "test-memory",
-					BranchName: "memory-branch",
-					FileGlob:   []string{"data/**"},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{
+					{
+						ID:         "test-memory",
+						BranchName: "memory-branch",
+						FileGlob:   []string{"data/**"},
+					},
 				},
-			},
-		}}},
+			}},
+		},
 	}
 
 	// Build activation and agent jobs first
@@ -99,17 +100,18 @@ func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = NewJobManager()
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			UploadAssets: &UploadAssetsConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{{ID: "test-memory", BranchName: "memory-branch"}},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Repo: &RepoMemoryConfig{
+				Memories: []RepoMemoryEntry{{ID: "test-memory", BranchName: "memory-branch"}},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -141,26 +143,27 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 
 	// Create workflow data with cache-memory config
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		RunsOn:          "runs-on: ubuntu-latest",
-		Permissions:     NewPermissionsContentsRead(),
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Permissions: NewPermissionsContentsRead(),
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				TitlePrefix: "[bot] ",
 			},
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{
-					ID:  "test-cache",
-					Key: "test-key",
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{
+						ID:  "test-cache",
+						Key: "test-key",
+					},
 				},
-			},
-		}}},
+			}},
+		},
 	}
 
 	// Build activation and agent jobs first
@@ -214,20 +217,21 @@ func TestUpdateCacheMemoryJobHasWorkflowIDEnv(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		WorkflowID:      "daily-repo-status",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		WorkflowID:  "daily-repo-status",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -268,19 +272,20 @@ func TestUpdateCacheMemoryJobConditionRequiresAgentSuccess(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -317,19 +322,20 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -359,23 +365,24 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 
 func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default"},
+				},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -410,19 +417,20 @@ func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		EngineConfig:    &EngineConfig{ID: "copilot"},
-		RunsOn:          "runs-on: ubuntu-latest",
-		FrontmatterHash: strings.Repeat("a", 64),
-		BodyHash:        strings.Repeat("b", 64),
+		DisplayName: "Test Workflow",
+		Engine:      &EngineConfig{ID: "copilot"},
+		RunsOn:      "runs-on: ubuntu-latest",
+		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
-		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default", RestoreOnly: true},
-			},
-		}}},
+		Tools: &ToolsConfig{
+			Memory: memory.Config{Cache: &CacheMemoryConfig{
+				Caches: []CacheMemoryEntry{
+					{ID: "default", RestoreOnly: true},
+				},
+			}},
+		},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()

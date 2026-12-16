@@ -51,7 +51,7 @@ func (c *Compiler) resolveObservability(
 		return err
 	}
 
-	workflowData.Slices.Observability = resolved
+	workflowData.Observability = resolved
 	return nil
 }
 
@@ -79,7 +79,7 @@ func resolvedObservability(data *WorkflowData) observability.Resolved {
 	if data == nil {
 		return observability.Resolved{}
 	}
-	return data.Slices.Observability
+	return data.Observability
 }
 
 func hasOTLPGitHubOIDCAuth(data *WorkflowData) bool {
@@ -223,24 +223,24 @@ func (c *Compiler) generateOTLPOIDCMintStepForJob(jobName string, data *Workflow
 // OTEL_EXPORTER_OTLP_ENDPOINT env var into workflowData.Env, which is the authoritative
 // result of OTLP detection after all frontmatter (main + imports) has been processed.
 func isOTLPEnabled(data *WorkflowData) bool {
-	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
+	if data == nil || data.Observability.IsSuppressed() {
 		return false
 	}
-	return strings.Contains(data.Env, "OTEL_EXPORTER_OTLP_ENDPOINT") || strings.Contains(data.Env, "GH_AW_OTLP_ENDPOINTS")
+	return strings.Contains(data.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT") || strings.Contains(data.Env.YAML, "GH_AW_OTLP_ENDPOINTS")
 }
 
 func isOTLPLocalTelemetryEnabled(data *WorkflowData) bool {
-	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
+	if data == nil || data.Observability.IsSuppressed() {
 		return false
 	}
 	return isOTLPEnabled(data) || resolvedObservability(data).IsDisabled()
 }
 
 func observabilityPrimaryEndpoint(data *WorkflowData) observability.ResolvedEndpoint {
-	if !isOTLPEnabled(data) || !workflowEnvHasKey(data.Env, "OTEL_EXPORTER_OTLP_ENDPOINT") {
+	if !isOTLPEnabled(data) || !workflowEnvHasKey(data.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT") {
 		return observability.ResolvedEndpoint{}
 	}
-	return data.Slices.Observability.PrimaryEndpoint()
+	return data.Observability.PrimaryEndpoint()
 }
 
 // isOTLPDefaultCredentialsCheckNeeded returns true when the OTLP endpoint comes
@@ -249,7 +249,7 @@ func observabilityPrimaryEndpoint(data *WorkflowData) observability.ResolvedEndp
 // that case a runtime check validates that credentials accompany a configured
 // endpoint.
 func isOTLPDefaultCredentialsCheckNeeded(data *WorkflowData) bool {
-	return isOTLPEnabled(data) && data.Slices.Observability.NeedsDefaultCredentialsCheck()
+	return isOTLPEnabled(data) && data.Observability.NeedsDefaultCredentialsCheck()
 }
 
 // generateOTLPDefaultCredentialsCheckStep returns a GitHub Actions step that runs
@@ -268,11 +268,11 @@ func generateOTLPDefaultCredentialsCheckStep() string {
 // This indicates that header masking is needed so that authentication tokens in
 // the header value do not leak into GitHub Actions runner logs.
 func isOTLPHeadersPresent(data *WorkflowData) bool {
-	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
+	if data == nil || data.Observability.IsSuppressed() {
 		return false
 	}
-	return strings.Contains(data.Env, "OTEL_EXPORTER_OTLP_HEADERS") ||
-		strings.Contains(data.Env, "GH_AW_OTLP_ALL_HEADERS")
+	return strings.Contains(data.Env.YAML, "OTEL_EXPORTER_OTLP_HEADERS") ||
+		strings.Contains(data.Env.YAML, "GH_AW_OTLP_ALL_HEADERS")
 }
 
 // generateOTLPHeadersMaskStep returns a GitHub Actions step that runs
@@ -304,10 +304,10 @@ func generateOTLPHeadersMaskStep() string {
 // value masking is needed so that user-supplied values do not leak into
 // GitHub Actions runner logs.
 func isOTLPAttributesPresent(data *WorkflowData) bool {
-	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
+	if data == nil || data.Observability.IsSuppressed() {
 		return false
 	}
-	return strings.Contains(data.Env, "GH_AW_OTLP_ATTRIBUTES")
+	return strings.Contains(data.Env.YAML, "GH_AW_OTLP_ATTRIBUTES")
 }
 
 // generateOTLPAttributesMaskStep returns a GitHub Actions step that runs
@@ -457,29 +457,29 @@ func (c *Compiler) injectOTLPConfig(workflowData *WorkflowData) {
 
 	if otlpEnvLines == "" {
 		otlpLog.Printf("No OTLP env vars injected: all keys already defined by user")
-	} else if workflowData.Env == "" {
-		workflowData.Env = "env:\n" + otlpEnvLines
+	} else if workflowData.Env.YAML == "" {
+		workflowData.Env.YAML = "env:\n" + otlpEnvLines
 	} else {
-		workflowData.Env = workflowData.Env + "\n" + otlpEnvLines
+		workflowData.Env.YAML = workflowData.Env.YAML + "\n" + otlpEnvLines
 	}
 	otlpLog.Printf("Injected OTEL env vars into workflow env block")
 }
 
 func injectLocalOTLPMetricsDefault(workflowData *WorkflowData) {
-	existingEnv := workflowData.Env
+	existingEnv := workflowData.Env.YAML
 	if workflowEnvHasKey(existingEnv, compilerenv.OTLPMetrics) {
 		return
 	}
 	metricsLine := fmt.Sprintf("  %s: ${{ vars.%s || 'true' }}", compilerenv.OTLPMetrics, compilerenv.OTLPMetrics)
-	if workflowData.Env == "" {
-		workflowData.Env = "env:\n" + metricsLine
+	if workflowData.Env.YAML == "" {
+		workflowData.Env.YAML = "env:\n" + metricsLine
 	} else {
-		workflowData.Env += "\n" + metricsLine
+		workflowData.Env.YAML += "\n" + metricsLine
 	}
 }
 
 func buildOTLPConfigEnvLines(workflowData *WorkflowData, resolved observability.Resolved, endpoint, serviceName string) string {
-	existingEnv := workflowData.Env
+	existingEnv := workflowData.Env.YAML
 	var envKeyLines []string
 	addEnvLine := func(key, line string) {
 		if workflowEnvHasKey(existingEnv, key) {
@@ -510,7 +510,7 @@ func otelServiceName(workflowData *WorkflowData) string {
 	// unavailable (for workflow_call-only contexts).
 	workflowIDOrName := strings.TrimSpace(workflowData.WorkflowID)
 	if workflowIDOrName == "" {
-		workflowIDOrName = workflowData.Name
+		workflowIDOrName = workflowData.DisplayName
 	}
 
 	// SanitizeWorkflowName lowercases the workflow identifier and converts
@@ -542,7 +542,7 @@ func formatOTELResourceAttribute(key, value string) string {
 func otelResourceAttributes(workflowData *WorkflowData) string {
 	workflowNameAttrValue := "unknown"
 	if workflowData != nil {
-		if workflowName := strings.TrimSpace(workflowData.Name); workflowName != "" {
+		if workflowName := strings.TrimSpace(workflowData.DisplayName); workflowName != "" {
 			workflowNameAttrValue = workflowName
 		}
 	}

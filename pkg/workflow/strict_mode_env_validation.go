@@ -8,7 +8,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -104,14 +103,13 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 		authoredConfig := *mainEngine.config
 		authoredConfig.ID = mainEngine.setting
 		data := &WorkflowData{
-			EngineConfig: &authoredConfig,
-			Model:        mainEngine.model,
-			Slices: FeatureSlices{
-				ModelPolicy: modelpolicy.Resolved{Aliases: models},
-			},
+			Engine:            &authoredConfig,
+			Model:             mainEngine.model,
+			EngineDefinitions: EngineDefinitions{ByID: c.engineCatalog.definitions},
+			ModelPolicy:       modelpolicy.Resolved{Aliases: models},
 		}
 		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.setting)
-		for _, name := range fallbackProviderSecretNames(data) {
+		for _, name := range fallbackProviderSecretNames(c.pinServices().settings(data)) {
 			if allowedEnvVarKeys == nil {
 				allowedEnvVarKeys = make(map[string]struct{})
 			}
@@ -122,11 +120,11 @@ func (c *Compiler) validateEngineEnvSecrets(mainEngine decodedMainEngine, models
 }
 
 func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
-	return c.withStrictMode(ctx.workflowData.Slices.WorkflowPolicy.Strict(), func() error {
-		cfg := ctx.workflowData.EngineConfig
+	return c.withStrictMode(c.workflowStrict(ctx.workflowData), func() error {
+		cfg := ctx.workflowData.Engine
 		if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
 			// Top-level env was already checked before imports were merged.
-			if err := c.validateEngineEnvSecrets(ctx.engineSetup.mainEngine, ctx.workflowData.Slices.ModelPolicy.Aliases); err != nil {
+			if err := c.validateEngineEnvSecrets(ctx.engineSetup.mainEngine, ctx.workflowData.ModelPolicy.Aliases); err != nil {
 				return err
 			}
 		}
@@ -135,7 +133,7 @@ func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) e
 			if err != nil {
 				return fmt.Errorf("invalid expression in 'engine.env' section: %w", err)
 			}
-			if c.strictMode && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
+			if c.effectiveStrictMode() && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
 				return fmt.Errorf("strict mode: secret configuration in 'engine.env' requires AWF %s or newer to keep secrets out of the agent container. Set sandbox.agent.version to %s or newer", constants.AWFExcludeEnvMinVersion, constants.AWFExcludeEnvMinVersion)
 			}
 		}
@@ -151,7 +149,7 @@ func (c *Compiler) getEngineBaseEnvVarKeys(engineID string) map[string]struct {
 	if engineID == "" {
 		return nil
 	}
-	engine, err := c.engineRegistry.GetEngine(engineID)
+	engine, err := c.engineRegistry.GetEngine(c.engineRuntimeID(engineID))
 	if err != nil {
 		strictModeValidationLog.Printf("Could not look up engine '%s' for env-key allowlist: %v", engineID, err)
 		return nil
@@ -229,7 +227,7 @@ func (c *Compiler) validateEnvSecretsMap(envStrings map[string]string, sectionNa
 	strictModeValidationLog.Printf("Found %d credential expression(s) in %s section: %v", len(secretRefs), sectionName, secretRefs)
 
 	// In strict mode, this is an error
-	if c.strictMode {
+	if c.effectiveStrictMode() {
 		if sectionName == "engine.env" {
 			// engine.env secrets are excluded from the agent sandbox via awf --exclude-env
 			// (requires AWF v0.25.3+), so they are not leaked, but strict mode still requires
@@ -253,6 +251,6 @@ func (c *Compiler) warnEnvSecrets(sectionName string, secretRefs []string) {
 	} else {
 		warningMsg = fmt.Sprintf("secrets detected in '%s' section will be leaked to the agent container. Found: %s. Consider using engine-specific secret configuration instead.", sectionName, strings.Join(secretRefs, ", "))
 	}
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
+	c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 	c.IncrementWarningCount()
 }

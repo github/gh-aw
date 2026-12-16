@@ -80,7 +80,7 @@ steps:
 
 	// Compile workflow
 	compiler := NewCompiler()
-	compiler.SetActionMode(ActionModeDev) // Use dev mode with local action paths
+	compiler.actionMode = ActionModeDev // Use dev mode with local action paths
 	if err := compiler.CompileWorkflow(workflowPath); err != nil {
 		t.Fatalf("Failed to compile workflow: %v", err)
 	}
@@ -403,7 +403,7 @@ Run node --version to check the Node.js version.
 
 	// Compile workflow
 	compiler := NewCompiler()
-	compiler.SetActionMode(ActionModeDev) // Use dev mode with local action paths
+	compiler.actionMode = ActionModeDev // Use dev mode with local action paths
 	if err := compiler.CompileWorkflow(workflowPath); err != nil {
 		t.Fatalf("Failed to compile workflow: %v", err)
 	}
@@ -538,8 +538,7 @@ steps:
 		t.Fatalf("Failed to write workflow file: %v", err)
 	}
 
-	compiler := NewCompiler()
-	compiler.SetActionMode(ActionModeDev)
+	compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev})
 	if err := compiler.CompileWorkflow(workflowPath); err != nil {
 		t.Fatalf("Failed to compile workflow: %v", err)
 	}

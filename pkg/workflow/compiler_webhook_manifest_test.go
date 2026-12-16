@@ -136,7 +136,7 @@ func TestWebhookManifestSerializationFailure(t *testing.T) {
 
 func TestWorkQueueMetadataManifestCompilation(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{WorkQueue: workQueueWorkerPolicySlice("")},
+		Tools: &ToolsConfig{WorkQueue: workQueueWorkerPolicySlice()},
 	}
 
 	var header strings.Builder

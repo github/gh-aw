@@ -711,7 +711,7 @@ func fetchGitHubActionAdvisories(ctx context.Context, repo string) ([]GitHubActi
 	defer cancel()
 	cmd := ExecGHContext(callCtx, "api", "--paginate", "--slurp", "-X", "GET", "/advisories",
 		"-f", "ecosystem=actions", "-f", "affects="+repo, "-f", "per_page=100")
-	ForceGitHubComGHEnv(cmd)
+	forceGitHubComGHEnv(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError

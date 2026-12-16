@@ -77,9 +77,9 @@ func TestHTTPMCPDomainsOnlyAllowedForSanitization(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
-				Slices:       FeatureSlices{Network: NetworkPermissions{ExplicitlyDefined: true}},
-				Tools:        NewTools(map[string]any{"github": tt.tool}),
+				Engine:  &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{ExplicitlyDefined: true},
+				Tools:   NewTools(map[string]any{"github": tt.tool}),
 			}
 			for range 2 {
 				domains, err := compiler.computeAllowedDomainsForSanitization(data)
@@ -263,7 +263,7 @@ func TestExtractPlaywrightDomains(t *testing.T) {
 			sort.Strings(result)
 			sort.Strings(tt.expected)
 
-			assert.Equal(t, tt.expected, result, "Extracted Playwright domains should match expected")
+			assert.Equal(t, firewallDomains(tt.expected), result, "Extracted Playwright domains should match expected")
 		})
 	}
 }

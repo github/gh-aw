@@ -3,16 +3,11 @@ package workflow
 import (
 	"fmt"
 	"maps"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// CreateIssueArtifactConfig configures attaching a new artifact to an existing issue.
-type CreateIssueArtifactConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	MaxSize                int      `yaml:"max-size,omitempty"`
-	AllowedTypes           []string `yaml:"allowed-types,omitempty"`
-	artifactSizeParseError error
-}
+type CreateIssueArtifactConfig = model.CreateIssueArtifactConfig
 
 func (c *Compiler) parseCreateIssueArtifactConfig(outputMap map[string]any) *CreateIssueArtifactConfig {
 	value, exists := outputMap["create-issue-artifact"]
@@ -27,7 +22,7 @@ func (c *Compiler) parseCreateIssueArtifactConfig(outputMap map[string]any) *Cre
 	if size, ok := configMap["max-size"].(string); ok {
 		bytes, err := parseIssueArtifactSize(size)
 		if err != nil {
-			cfg.artifactSizeParseError = fmt.Errorf("safe-outputs.create-issue-artifact.max-size: %w", err)
+			cfg.ArtifactSizeParseError = fmt.Errorf("safe-outputs.create-issue-artifact.max-size: %w", err)
 		} else {
 			cfg.MaxSize = bytes
 		}

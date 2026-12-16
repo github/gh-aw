@@ -25,7 +25,7 @@ const POOLS = {
 };
 
 function policy(approved = workers, pools = POOLS) {
-  return { version: 5, pending_limit: 4096, issues: false, effect_scope: "github/gh-aw", workers: approved, pools };
+  return { version: 6, pending_limit: 4096, issues: false, effect_scope: "github/gh-aw", workers: approved, pools };
 }
 
 const checkpointId = JSON.parse(v3).id;
@@ -57,14 +57,14 @@ const finished = (work_id, result = true) => [
 /** Collects conversion warnings other than the aggregate dropped-fairness_key notice. */
 const unkeyed = warnings => message => message.includes("dropped their fairness_key") || warnings.push(message);
 
-describe("v3 to v5 conversion", () => {
-  it("carries exactly the available v3 Work as v5 migrate commits", () => {
+describe("v3 to v6 conversion", () => {
+  it("carries exactly the available v3 Work as v6 migrate commits", () => {
     const warnings = [];
     const { commits, state } = convertV3Contents(v3, administrator, policy(), message => warnings.push(message), 1);
     const keyed = available.filter(work => work.fairness_key).length;
     expect(keyed).toBeGreaterThan(0);
-    expect(warnings).toEqual([`${keyed} carried v3 Work item(s) dropped their fairness_key: v5 schedules each pool by priority, then FIFO`]);
-    expect(commits.every(commit => commit.version === 5 && commit.request.kind === "migrate" && commit.actor.role === "administrator")).toBe(true);
+    expect(warnings).toEqual([`${keyed} carried v3 Work item(s) dropped their fairness_key: v6 schedules each pool by priority, then FIFO`]);
+    expect(commits.every(commit => commit.version === 6 && commit.request.kind === "migrate" && commit.actor.role === "administrator")).toBe(true);
     expect(commits[0].previous).toBeNull();
     expect(available).toHaveLength(72);
     expect([...state.works.keys()].sort()).toEqual(available.map(work => work.work_id).sort());
@@ -133,7 +133,8 @@ describe("v3 to v5 conversion", () => {
     // Conversion reads no time: Work whose v3 deadline passed is carried, without the deadline.
     expect([...state.works.keys()]).toEqual([pending.work_id, retried.work_id, expired.work_id]);
     expect(state.works.get(pending.work_id)).toMatchObject({ state: "available", priority: 1 });
-    expect(warnings).toEqual([`v3 Work ${expired.work_id} carried without its deadline: v5 Work does not expire`]);
+    expect(warnings).toEqual([`v3 Work ${expired.work_id}: its v3 deadline is replaced by the 3-day conversion deadline`]);
+    expect(state.works.get(expired.work_id).deadline).toBe(4320);
 
     const fake = h.fakeQueueGitHub(contents, { repository: "github/gh-aw" });
     expect(await convertV3Ledger(options(fake))).toMatchObject({ converted: true, carried: 3 });
@@ -198,7 +199,7 @@ describe("v3 to v5 conversion", () => {
     expect(state.works.has(unrelated.work_id)).toBe(true);
     for (const work of [...predecessors, ...dependents, successor]) expect(state.works.has(work.work_id)).toBe(false);
     expect(warnings).toEqual([
-      `v3 Work ${predecessors[3].work_id} skipped: it is still claimed by a v3 run that cannot finish into the v5 log`,
+      `v3 Work ${predecessors[3].work_id} skipped: it is still claimed by a v3 run that cannot finish into the v6 log`,
       `v3 Work ${dependents[0].work_id} skipped: predecessor ${predecessors[0].work_id} completed in v3 without a verified Result`,
       `v3 Work ${dependents[1].work_id} skipped: predecessor ${predecessors[1].work_id} failed delivery in v3`,
       `v3 Work ${dependents[2].work_id} skipped: predecessor ${predecessors[2].work_id} was cancelled in v3`,

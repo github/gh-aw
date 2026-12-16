@@ -24,7 +24,7 @@ func TestSecurityAdvisoryMCPSubmissionPreservesBoundedContent(t *testing.T) {
 	config, err := generateSafeOutputsConfig(&WorkflowData{SafeOutputs: &SafeOutputsConfig{
 		CreateSecurityAdvisory:     &CreateSecurityAdvisoryConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("3"), GitHubToken: "${{ secrets.ADVISORY_TOKEN }}"}},
 		AddSecurityAdvisoryComment: &AddSecurityAdvisoryCommentConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("3"), GitHubToken: "${{ secrets.ADVISORY_TOKEN }}"}},
-	}})
+	}}, nil)
 	require.NoError(t, err)
 	require.NotContains(t, config, "secrets.")
 	dir := t.TempDir()

@@ -94,7 +94,7 @@ func resolvePiBackend(input engineInput) UniversalLLMBackend {
 	}
 	model := workflowData.Model
 	if routing := workflowData.EngineConfig.ModelRouting; model == "" && routing != nil {
-		model = routing.sizeAlias
+		model = routing.SizeAlias
 	}
 	if model == "" && len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 {
 		model = workflowData.Slices.ModelPolicy.Aliases[""][0]
@@ -410,8 +410,8 @@ func (e *PiEngine) buildPiArgs(workflowData *EngineRun) []string {
 		piArgs = append(piArgs, "--no-session")
 	}
 	piArgs = append(piArgs, "--no-approve")
-	tools := workflowData.engineVisibleTools()
-	if workflowData.effectiveTools().bashDisabled || hasBashFullyDisabled(tools) {
+	tools := workflowData.EngineVisibleTools()
+	if workflowData.effectiveTools().BashDisabled || hasBashFullyDisabled(tools) {
 		piArgs = append(piArgs, "--exclude-tools", "bash")
 	}
 	if tools["edit"] == false {
@@ -674,7 +674,7 @@ func (e *PiEngine) piAllowedDomains(workflowData *EngineRun, modelConfigured boo
 		if modelConfigured {
 			model = workflowData.Model
 		}
-		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, &workflowData.Slices.Network, workflowData.EngineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)
@@ -706,11 +706,7 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *EngineRun, profile universa
 		piLog.Printf("Pi: setting PI_CODING_AGENT_DIR for models.json gateway config")
 	}
 	env["GH_AW_PHASE"] = workflowRunPhase(workflowData)
-	if IsRelease() {
-		env["GH_AW_VERSION"] = GetVersion()
-	} else {
-		env["GH_AW_VERSION"] = "dev"
-	}
+	env["GH_AW_VERSION"] = workflowData.emittedVersion()
 	if firewallEnabled {
 		maps.Copy(env, getGitIdentityEnvVars())
 		env["AWF_REFLECT_ENABLED"] = "1"

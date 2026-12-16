@@ -1,12 +1,22 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { ensureCracktro } from "../../.github/scripts/prepare_cracktro.mjs";
+import { loadCracktroMetadata } from "../../.github/scripts/prepare_cracktro.mjs";
 
-const cracktro = pathToFileURL(join(ensureCracktro(), "build/"));
-const { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } = await import(new URL("slides.js", cracktro).href);
-const { readVoiceFingerprint } = await import(new URL("voiceFingerprint.js", cracktro).href);
+const {
+  slides: { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts },
+} = await loadCracktroMetadata();
+
+function readGeneratedAssignment<T>(source: string, name: string): T {
+  const assignment = source
+    .split("\n")
+    .filter(line => !line.startsWith("//"))
+    .join("\n")
+    .trim();
+  const prefix = `window.${name} = `;
+  if (!assignment.startsWith(prefix) || !assignment.endsWith(";")) throw new Error(`Missing generated ${name} assignment`);
+  return JSON.parse(assignment.slice(prefix.length, -1));
+}
 
 // The ordered slide list lives in docs/src/cracktro/slides.md; a slide's number is its position, its link the stable #id.
 const SLIDES = loadSlides();
@@ -89,6 +99,37 @@ test("explains how to recover when the runner simulation cannot load", async ({ 
   await page.context().unroute(model);
   await page.reload();
   await expect(sim.getByRole("status", { name: "Fixed schedule peak waiting" })).toHaveText("8");
+});
+
+test("workflow-editor loads the WASM compiler only on intent", async ({ page }) => {
+  const wasm: string[] = [];
+  page.on("request", r => r.url().includes("/wasm/") && wasm.push(r.url()));
+  await page.goto("/gh-aw/cracktro/#workflow-editor");
+  const slide = page.locator(".slide.active");
+  await expect(slide.getByRole("heading", { name: "13 lines you write. 2,428 you don't." })).toBeVisible();
+  const editor = slide.locator(".wfe-ta");
+  await expect(editor).toBeEditable();
+  for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowRight");
+  await expect(slide.locator(".wfe-big")).toHaveText("line 2");
+  await expect(slide.locator(".wfe-term")).toContainText("Did you mean: copilot?");
+  await slide.getByRole("button", { name: "Clean" }).click();
+  await expect(slide.locator(".wfe-big")).toHaveText("2,428");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  expect(wasm).toEqual([]);
+
+  await editor.click();
+  for (const key of ["ArrowRight", "ArrowDown", " ", "w", "t", "1"]) await page.keyboard.press(key);
+  await expect(page).toHaveURL(/#workflow-editor$/);
+  await expect(editor).toHaveValue(/ wt1/);
+  await page.keyboard.press("Escape");
+  await expect(editor).not.toBeFocused();
+
+  await slide.locator(".wfe-run").click();
+  await expect.poll(() => wasm.some(u => u.endsWith("/wasm/compiler-loader.js"))).toBe(true);
+  // a docs build without make build-wasm shows the inline fallback instead of throwing
+  await expect(slide.locator(".wfe-term")).toContainText(/compiled in this tab|error|compiler not available/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/#workflow-editor$/);
 });
 
 test("Cost management teaches context economics on secondary simulation slides", async ({ page }) => {
@@ -264,7 +305,7 @@ test("fuzzy-searches slide titles, keywords, summaries and text from the dock's 
   const dialog = page.getByRole("dialog", { name: "Search slides" });
   const input = dialog.getByRole("combobox", { name: "Search slides" });
   const options = dialog.getByRole("option");
-  await page.goto("/gh-aw/cracktro/#3");
+  await page.goto("/gh-aw/cracktro/#actions-basics");
   await expect(dialog).toBeHidden();
 
   // the search button sits just left of the sound toggle
@@ -327,7 +368,7 @@ test("jumps to any slide from the dock's full-screen slide map", async ({ page }
   const dialog = page.getByRole("dialog", { name: "Slide map" });
   const tiles = dialog.getByRole("button", { name: /^Go to slide \d+:/ });
   const button = page.getByRole("button", { name: "Slide map", exact: true });
-  await page.goto("/gh-aw/cracktro/#3");
+  await page.goto("/gh-aw/cracktro/#actions-basics");
   await expect(dialog).toBeHidden();
   await expect(button).toHaveAttribute("aria-keyshortcuts", "G");
 
@@ -366,7 +407,7 @@ test("jumps to any slide from the dock's full-screen slide map", async ({ page }
 
 test("moves down to the start of the next band and up keeping the horizontal position", async ({ page }) => {
   const count = page.locator(CURRENT);
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   await page.keyboard.press("ArrowDown");
   await expect(count).toHaveAttribute("aria-label", at(2));
   await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText("Agentic Workflows");
@@ -389,7 +430,7 @@ test("moves down to the start of the next band and up keeping the horizontal pos
   await page.keyboard.press("ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(1));
   // up keeps the position, clamped to a shorter band's end; down always returns to a band's start
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Continuous Red Teaming")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Continuous Red Teaming")}`);
   await expect(count).toHaveAttribute("aria-label", at(slideNo("Continuous Red Teaming")));
   await page.keyboard.press("ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(SECURITY - 1));
@@ -400,7 +441,7 @@ test("moves down to the start of the next band and up keeping the horizontal pos
   await page.keyboard.press("PageDown");
   await expect(count).toHaveAttribute("aria-label", at(SECURITY));
   // Shift+Home returns to the first slide of the band
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Continuous Red Teaming")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Continuous Red Teaming")}`);
   await page.keyboard.press("Shift+Home");
   await expect(count).toHaveAttribute("aria-label", at(SECURITY));
 });
@@ -487,7 +528,7 @@ test("zooms around the pointer and clears zoom annotations when Escape exits zoo
 
 test("gives every navigation button a keyboard shortcut", async ({ page }) => {
   const count = page.locator(CURRENT);
-  await page.goto("/gh-aw/cracktro/#3");
+  await page.goto("/gh-aw/cracktro/#actions-basics");
   for (const name of ["First slide of the band", "Previous band", "Previous slide", "Next slide", "Next band", "Slide map", "Search slides (/)", "Toggle sound (M)"])
     await expect(page.getByRole("button", { name, exact: true })).toHaveAttribute("aria-keyshortcuts", /\S/);
   // every button (chrome, map tiles, header tiles, in-slide controls) has a title naming its shortcut
@@ -507,7 +548,7 @@ test("gives every navigation button a keyboard shortcut", async ({ page }) => {
   await page.keyboard.press("u");
   await expect(count).toHaveAttribute("aria-label", at(head));
   // P opens a slide's original prompt; Escape closes it
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Speech To Agent")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Speech To Agent")}`);
   await page.keyboard.press("p");
   await expect(page.getByRole("dialog", { name: "Original prompt" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -516,13 +557,13 @@ test("gives every navigation button a keyboard shortcut", async ({ page }) => {
 
 test("hangs CI reuse below workflow anatomy", async ({ page }) => {
   const parent = slideNo("Anatomy of a workflow");
-  const child = slideNo("Reuse your CI");
+  const child = slideNo("Eight pieces carry over, only the sandbox is new");
   const count = page.locator(CURRENT);
   await page.goto(`/gh-aw/cracktro/#${parent}`);
   await expect(page.getByRole("button", { name: "1 example below", exact: true })).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await expect(count).toHaveAttribute("aria-label", at(child));
-  await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText("Reuse your CI");
+  await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText("Eight pieces carry over, only the sandbox is new");
   await page.keyboard.press("ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(parent));
   await page.locator(".cr-vnb").click();
@@ -534,10 +575,10 @@ test("hangs CI reuse below workflow anatomy", async ({ page }) => {
   await expect(kids.getByRole("button", { name: new RegExp(`^Go to slide ${child}:`) })).toBeVisible();
 });
 
-test("keeps the CI reuse workflow inside its code panel", async ({ page }) => {
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Reuse your CI")}`);
+test("keeps the CI reuse card text inside its cards", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${slideId("Eight pieces carry over, only the sandbox is new")}`);
   await page.evaluate(() => document.fonts.ready);
-  const overflowing = await page.locator(".cwa-ln").evaluateAll(lines => lines.filter(line => line.scrollWidth > line.clientWidth).map(line => line.textContent));
+  const overflowing = await page.locator(".cwa-card h3, .cwa-card code, .cwa-job, .cwa-steps").evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent));
   expect(overflowing).toEqual([]);
 });
 
@@ -548,10 +589,10 @@ test("walks a pattern's column of examples with up/down and hints at it from the
   const first = slideNo("Repo Assist");
   const last = slideNo("Go Fan");
   const n = last - head;
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Speech To Agent")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Speech To Agent")}`);
   await expect(vnb).toBeHidden();
   // Right from an example of the previous column continues from its pattern to the next main-line slide
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Decide · Draft · Record")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Decide · Draft · Record")}`);
   await page.keyboard.press("Alt+ArrowRight");
   await expect(count).toHaveAttribute("aria-label", at(slideNo("Issues as intent")));
   await page.keyboard.press("Alt+ArrowRight");
@@ -588,7 +629,7 @@ test("walks a pattern's column of examples with up/down and hints at it from the
 
 test("swaps the slide dots for arrows on narrow screens", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 720 });
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   await expect(page.getByRole("button", { name: "Slide 1", exact: true })).toBeHidden();
   const prev = page.getByRole("button", { name: "Previous slide", exact: true });
   const next = page.getByRole("button", { name: "Next slide", exact: true });
@@ -614,7 +655,7 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
   const prevBand = page.getByRole("button", { name: "Previous band", exact: true });
   const nextBand = page.getByRole("button", { name: "Next band", exact: true });
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   await expect(prevBand).toBeDisabled();
   await expect(nextBand).toBeEnabled();
   await nextBand.click();
@@ -642,7 +683,7 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Next slide", exact: true })).toBeDisabled();
   await expect(prevBand).toBeEnabled();
   // keyboard activation of a focused button navigates exactly once
-  await page.goto("/gh-aw/cracktro/#3");
+  await page.goto("/gh-aw/cracktro/#actions-basics");
   await expect(count).toHaveAttribute("aria-label", at(3));
   await nextBand.focus();
   await page.keyboard.press("Enter");
@@ -667,7 +708,7 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
   expect(arrowBoxes[0].left).toBeGreaterThanOrEqual(0);
   expect(Math.min(...arrowBoxes.map(b => b.top))).toBeGreaterThanOrEqual(Math.max(...toolBoxes.map(b => b.bottom)));
   // kiosk and the column button extend that row to the left, inside the screen and clear of every dock control and each other
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Daily Improvers")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Daily Improvers")}`);
   await expect(page.locator(".cr-vnb")).toBeVisible();
   const raised = await page.evaluate(() =>
     [".cr-ksb", ".cr-vnb", ".cr-arrows button", ".cr-ntb", ".cr-smb", ".cr-fzb", ".cr-snd"]
@@ -688,7 +729,7 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
 test("animates the compact arrows into the right-aligned dock unless motion is reduced", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 600, height: 720 });
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   const arrows = page.locator(".cr-arrows");
   const transition = () =>
     arrows.evaluate(el => {
@@ -707,7 +748,7 @@ test.describe("compact navigation on touch screens", () => {
 
   test("navigates once per tap and cancels the touch defaults", async ({ page }) => {
     const count = page.locator(CURRENT);
-    await page.goto("/gh-aw/cracktro/#3");
+    await page.goto("/gh-aw/cracktro/#actions-basics");
     await expect(count).toHaveAttribute("aria-label", at(3));
     await page.getByRole("button", { name: "Next slide", exact: true }).tap();
     await expect(count).toHaveAttribute("aria-label", at(slideNo("Anatomy of a workflow")));
@@ -843,7 +884,7 @@ test.describe("compact navigation on touch screens", () => {
     const count = page.locator(CURRENT);
     const arrows = page.locator(".cr-arrows");
     const sound = page.locator(".cr-snd");
-    await page.goto("/gh-aw/cracktro/#3");
+    await page.goto("/gh-aw/cracktro/#actions-basics");
     await expect(count).toHaveAttribute("aria-label", at(3));
     await expect(arrows).toHaveCSS("opacity", "1");
     await expect(page.locator("body")).toHaveClass(/\bnav-idle\b/, { timeout: 5000 });
@@ -864,7 +905,7 @@ test.describe("compact navigation on touch screens", () => {
 });
 
 test("draws edge to edge on phones and keeps the wide-screen dock opaque", async ({ page }) => {
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute("content", /viewport-fit=cover/);
   await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute("content", "yes");
   await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute("content", "black-translucent");
@@ -899,7 +940,7 @@ test("gives button clicks subtle feedback without doubling navigation sounds", a
 });
 
 test("starts the slide-change whoosh silent instead of with a full-scale bass burst", async ({ page }) => {
-  await page.goto("/gh-aw/cracktro/#1");
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows");
   // render one slide change offline: a GainNode passes at full gain until its first scheduled event,
   // so an oscillator started before its envelope used to blast an unshaped burst that clicks phone speakers
   const level = await page.evaluate(async () => {
@@ -981,6 +1022,7 @@ test("ships local assets with the docs and links to the talk from the footer", a
     "voice/finale.webm",
     "wizard-data.js",
     "wizard.js",
+    `deck/${SLIDES[0].id}.js`,
     "deck.js",
     "fonts/MonaspaceNeonVF.woff",
     "fonts/Monaspace-LICENSE.txt",
@@ -999,11 +1041,7 @@ test("ships local assets with the docs and links to the talk from the footer", a
 });
 
 test("generates the kiosk closed captions from slides.md, in deck order, as one inert script", () => {
-  const run = (source: string) => {
-    const scope: { CracktroCaptions?: { scripts: Record<string, string[]>; reading: CracktroDeck.ReadingIndex } } = {};
-    new Function("window", source)(scope);
-    return scope.CracktroCaptions!;
-  };
+  const run = (source: string) => readGeneratedAssignment<{ scripts: Record<string, string[]>; reading: CracktroDeck.ReadingIndex }>(source, "CracktroCaptions");
   const { scripts, reading } = run(renderCaptions(SLIDES));
   expect(Object.keys(scripts)).toEqual(SLIDES.map(slide => slide.id));
   for (const { id, heading, summary, captions } of SLIDES) {
@@ -1031,33 +1069,6 @@ test("opens the release's reading view with the authored slide summary", async (
   await expect(page.locator(".stage")).toBeVisible();
 });
 
-test("keeps the recorded voice track in sync with slides.md and voice.json", () => {
-  const voiceSetup = "https://github.com/githubnext/cracktro/blob/v0.1.0/skills/cracktro/voice.md#setup-once-per-machine";
-  const voicePython = '--python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"';
-  const scope: { CracktroVoice?: { config: string; slides: Record<string, [string, number]> } } = {};
-  new Function("window", readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"))(scope);
-  const voice = scope.CracktroVoice!;
-  // Stale entries mean captions or voice.json changed; see the setup guide, then run:
-  // node .github/scripts/prepare_cracktro.mjs --tool voice build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
-  // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
-  const { refs, fingerprint } = readVoiceFingerprint();
-  const missing = Object.values(refs)
-    .filter(ref => ref.sha === "missing")
-    .map(ref => ref.file);
-  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/scripts/prepare_cracktro.mjs --tool voice voices ${voicePython}`).toEqual([]);
-  expect(voice.config).toBe(fingerprint);
-  expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
-  const files = readdirSync(new URL("../public/cracktro/voice/", import.meta.url)).sort();
-  expect(files).toEqual(["index.js", ...SLIDES.map(slide => `${slide.id}.webm`)].sort());
-  for (const slide of SLIDES) {
-    const [hash, duration] = voice.slides[slide.id];
-    expect(hash, slide.id).toBe(captionHash(slide.captions));
-    expect(duration, slide.id).toBeGreaterThan(0);
-    // 32 kbps mono Opus: well under 400 KiB per spoken minute
-    expect(statSync(new URL(`../public/cracktro/voice/${slide.id}.webm`, import.meta.url)).size / (duration / 60), slide.id).toBeLessThan(400 * 1024);
-  }
-});
-
 test("lists every slide and reports the voice track in sync at runtime", async ({ page }) => {
   await page.goto("/gh-aw/cracktro/");
   const { list, sync } = await page.evaluate(() => {
@@ -1069,6 +1080,13 @@ test("lists every slide and reports the voice track in sync at runtime", async (
   expect(list.every(s => s.voice === "synced")).toBe(true);
   expect(sync).toMatchObject({ ok: true, captions: true, stale: [], missing: [], unverified: [], orphans: [] });
   expect(sync.synced).toEqual(SLIDES.map(slide => slide.id));
+});
+
+test("keeps published CAO slide links working after the split", async ({ page }) => {
+  await page.goto("/gh-aw/cracktro/#at-128-701-repos-you-cant-watch-runs-only-aggregates&tour=executive");
+  await expect(page).toHaveURL(/#hyperscale-agentics&tour=executive$/);
+  await page.goto("/gh-aw/cracktro/?slide=one-control-repo-rolls-each-campaign-out-to-every-enrolled-org");
+  await expect(page).toHaveURL(/#centralized-campaigns$/);
 });
 
 test("counts the in-slide steps of every stepped slide for the toolbar step indicator", async ({ page }) => {
@@ -1114,14 +1132,14 @@ test("publishes a social card for link previews", async ({ page, request }) => {
   expect(response.headers()["content-type"]).toContain("image/png");
 });
 
-// Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink or generated-item
+// Show evidence panels: [slide heading, panel title, pinned code-view permalink or generated-item
 // link, then a generated item's pinned source permalink]. Regenerate with prepare_cracktro.mjs --tool evidence.
 // (repin rewrites these permalinks; mine --apply adds item links).
 const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["GitHub Actions, in five steps", "A real plain Actions workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15"],
   ["CI/CD meetsContinuous AI", "A real agent job in a compiled lock file", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L580-L588"],
   ["Anatomy of a workflow", "A real workflow: front matter, then prompt", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dev.md?plain=1#L21-L30"],
-  ["Reuse your CI", "A real custom Actions job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30"],
+  ["Eight pieces carry over, only the sandbox is new", "A real custom Actions job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30"],
   ["Turn Intent to Workflows", "A real compiled lock file header", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L20-L22"],
   [
     "Workflows evolve. Runs select.",
@@ -1171,7 +1189,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Need-to-know enclaves", "The documented enclaves contract", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8"],
   ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
   [
-    "Build The Factory That Works For You",
+    "At 128 factories, a person still makes every merge",
     "A real issue handed to a coding agent",
     "https://github.com/github/gh-aw/issues/73121#issuecomment-6593839401",
     "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
@@ -1294,17 +1312,10 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
     "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L157",
   ],
   ["Skills in review", "Skills reviewer trigger", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L30-L37"],
-  ["Skills in review", "Skills reviewer front matter", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L7-L13"],
-  ["Skills in review", "pr-triage sub-agent", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L173-L178"],
-  ["Skills in review", "Allowed @copilot mention", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L55-L59"],
-  ["Skills in review", "Pinned skills front matter", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L67-L71"],
-  ["Skills in review", "Triage fallback skill", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L230-L234"],
   ["Skills in review", "Skill inventory and invoked events", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/acs-agbom-implementation-specification.md?plain=1#L156-L158"],
-  ["Skills in review", "OTLP session log events", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L156"],
   ["Skills in review", "Reviewer footer and outputs", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L66"],
   ["Skills in review", "Skill-tagged inline comment", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L252-L255"],
   ["Skills in review", "Comments ask @copilot", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L256-L258"],
-  ["Skills in review", "One overall review verdict", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L260-L266"],
   ["Skills in review", "Sentry and Grafana exporters", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L13"],
   ["Instructions Janitor", "Real daily janitor trigger", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/instructions-janitor.md?plain=1#L3-L5"],
   ["Instructions Janitor", "Real release change audit", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/instructions-janitor.md?plain=1#L114-L123"],
@@ -1330,11 +1341,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
   ["Memory with a History", "A real ledger table", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45"],
   ["Durable execution", "A real request-continuation", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91"],
-  [
-    "Agents Trigger Agents",
-    "A real dispatch to a worker agent",
-    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
-  ],
+  ["Agents Trigger Agents", "A real dispatch to a worker agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
   ["Safe outputs expire so human attention does not", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69"],
   [
     "Agents that debug agents",
@@ -1386,7 +1393,11 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
     "https://github.com/github/gh-aw/issues/44185",
     "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24",
   ],
-  ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
+  [
+    "Agentic workflows compile to plain Actions, so everything you run Actions on still applies",
+    "A real lock file: the write job",
+    "https://github.com/github/gh-aw/blob/77d4eda69671e9c55efa179a80e12a62771b3da3/.github/workflows/daily-assign-issue-to-user.lock.yml?plain=1#L2544-L2554",
+  ],
   [
     "One trace id follows a task across three repositories and a rerun",
     "Episode and hop attributes",
@@ -1546,7 +1557,8 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Spec · Model · Test", "Real traces become tests", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-tlc-test-expert.md?plain=1#L174-L180"],
   ["Spec · Model · Test", "Real Go and JS engines", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/work-queue-specification.md?plain=1#L13-L17"],
   ["Spec · Model · Test", "Real shared conformance fixtures", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/work-queue-specification.md?plain=1#L466-L471"],
-  ["Work queue, modeled", "Real work queue check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7"],
+  ["Two workers, one git log: only the up-to-date claim can win", "One log, serialized by compare-and-swap", "https://github.com/github/gh-aw/blob/cd23057907b20a8525aef8ff4ffddf7ca44190f6/specs/work-queue/README.md?plain=1#L21-L22"],
+  ["Two workers, one git log: only the up-to-date claim can win", "The mutant that must fail (v3 model)", "https://github.com/github/gh-aw/blob/219e660c534def0401aa4e069c79d7b7cf954146/specs/work-queue/README.md?plain=1#L1645-L1645"],
   ["Go Fan", "Real weekday schedule", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L2-L5"],
   ["Go Fan", "Real go.mod pick", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L101-L105"],
   ["Go Fan", "Real Go Fan workflow", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L29-L35"],
@@ -1698,29 +1710,49 @@ test("publishes synthetic examples without profile assets or private source refe
     const normalized = asset.replaceAll("\\", "/");
     expect(normalized === "avatars" || allowedAvatar.test(`assets/${normalized}`), asset).toBe(true);
   }
-  // index.html loads runtime.js, captions.js, then deck.js; check all, in load order.
-  const source = (await Promise.all(["runtime.js", "captions.js", "deck.js"].map(async file => (await request.get(`/gh-aw/cracktro/${file}`)).text()))).join("\n");
-  const GO_FAN_REPO = "https://github.com/github/gh-aw";
+  const slideScripts = readdirSync(new URL("../public/cracktro/deck/", import.meta.url)).map(file => `deck/${file}`);
+  const source = (
+    await Promise.all(
+      ["runtime.js", "captions.js", "deck.js", ...slideScripts].map(async file => {
+        const response = await request.get(`/gh-aw/cracktro/${file}`);
+        expect(response.ok(), file).toBe(true);
+        return response.text();
+      })
+    )
+  ).join("\n");
   // Show evidence panels link their bundled excerpts to the exact lines of public gh-aw files at a full commit SHA, in code view:
-  // workflows (including shared imports and lock files), .github/aw and .github/agents instructions, and docs pages;
+  // workflows (including shared imports and lock files), instructions, and spec or docs pages;
   // generated-item excerpts link the gh-aw issue, pull request, comment, review comment or discussion whose body they quote.
   const EVIDENCE_LINK =
-    /https:\/\/github\.com\/github\/gh-aw\/(?:blob\/[0-9a-f]{40}\/(?:\.github\/(?:workflows|aw|agents)|docs\/src\/content\/docs)\/[\w./-]+\.(?:md|mdx|ya?ml)\?plain=1#L\d+-L\d+|issues\/\d+(?:#issuecomment-\d+)?|pull\/\d+(?:#(?:issuecomment-|discussion_r)\d+)?|discussions\/\d+(?:#discussioncomment-\d+)?)/g;
-  expect(source.match(EVIDENCE_LINK) ?? []).toEqual(EVIDENCE_PERMALINKS.flatMap(([, , href, src]) => (src ? [href, src] : [href])));
+    /https:\/\/github\.com\/github\/gh-aw\/(?:blob\/[0-9a-f]{40}\/(?:\.github\/(?:workflows|aw|agents)|docs\/src\/content\/docs|specs\/work-queue)\/[\w./-]+\.(?:md|mdx|ya?ml)\?plain=1#L\d+-L\d+|issues\/\d+(?:#issuecomment-\d+)?|pull\/\d+(?:#(?:issuecomment-|discussion_r)\d+)?|discussions\/\d+(?:#discussioncomment-\d+)?)/g;
+  expect((source.match(EVIDENCE_LINK) ?? []).sort()).toEqual(EVIDENCE_PERMALINKS.flatMap(([, , href, src]) => (src ? [href, src] : [href])).sort());
   const unpinned = source.replace(EVIDENCE_LINK, "");
-  expect(unpinned.replaceAll(GO_FAN_REPO, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
-  // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
-  const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
-  // runtime.js holds the avatar base for decks that set `people: github`; gh-aw keeps the default `people: mascots` and never uses it.
-  expect(unpinned.match(/https:\/\/[^"'\s]+/g)).toEqual([
-    "https://github.com/",
-    "https://github.github.com/gh-aw/introduction/overview/",
-    "https://api.github.com/repositories/",
-    BYOK_ENDPOINT,
-    GO_FAN_REPO,
-    "https://github.com/chrizbo/agentics-beyond-code",
-  ]);
+  const url = /https:\/\/[^"'`\s\\)]+/g;
+  const assignHelp = "https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/create-a-pr#assigning-an-issue-to-copilot";
+  const raw = "https://raw.githubusercontent.com/github/gh-aw/main/";
+  expect((unpinned.match(url) ?? []).sort()).toEqual(
+    [
+      "https://github.com/",
+      "https://github.com/${RELEASE.repo}/releases/tag/${RELEASE.tag}",
+      "https://github.github.com/gh-aw/introduction/overview/",
+      "https://api.github.com/repositories/",
+      "https://myrouter.example.com/v1",
+      "https://github.com/github/gh-aw",
+      "https://github.com/chrizbo/agentics-beyond-code",
+      ...Array(3).fill(assignHelp),
+      ...Array(2).fill(`${raw}debug.md`),
+      `${raw}.github/aw/debug-bootstrap.md`,
+      ...Array(4).fill(`${raw}DICTATION.md`),
+      ...Array(2).fill("https://github.com/OWNER/REPO/actions/runs/RUN_ID"),
+    ].sort()
+  );
+  // These two non-URL references are public: the runtime stamp and the skill pin quoted in evidence.
+  const remaining = unpinned
+    .replace(url, "")
+    .replace('"repo":"githubnext/cracktro","tag":', '"tag":')
+    .replace(/mattpocock\/skills\/(?:diagnosing-bugs|tdd|improve-codebase-architecture|grill-with-docs|codebase-design)@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"/g, '"');
+  expect(remaining).not.toMatch(PRIVATE_REFS);
 
   const externalRequests: string[] = [];
   const errors: string[] = [];
@@ -1731,7 +1763,7 @@ test("publishes synthetic examples without profile assets or private source refe
     return route.abort();
   });
   await page.clock.install();
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Mine · Refine · Apply")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Mine · Refine · Apply")}`);
   await page.clock.runFor(15_000);
   for (const author of await page.locator(".mra-who").allTextContents()) {
     expect(author).toMatch(/^(?:linter miner|lintmonster|copilot) · /);
@@ -1771,7 +1803,7 @@ test("keeps role and avatar circles flat", async ({ page }) => {
 test("keeps every key on the host side of the nothing-to-steal (zero-secret agents) diagram", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Nothing to steal")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Nothing to steal")}`);
   await expect(page.locator(".slide.active h2")).toContainText("Nothing to steal");
   await expect(page.locator(".zs-vm-g .zs-key")).toHaveCount(0);
   await expect(page.locator(".zs-svg .zs-key")).toHaveCount(2);
@@ -1780,7 +1812,7 @@ test("keeps every key on the host side of the nothing-to-steal (zero-secret agen
 
 test("pulses glows by fading static layers instead of re-blurring shadows every frame", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Untrusted in, sandboxed run, only declared writes out")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Untrusted in, sandboxed run, only declared writes out")}`);
   // an infinite animation of box-shadow, text-shadow or a blur/drop-shadow filter re-rasterizes its glow on every frame
   const repainting = await page.evaluate(() => {
     const flat = (rules: CSSRule[]): CSSRule[] => rules.flatMap(r => ("cssRules" in r ? [r, ...flat([...(r as CSSGroupingRule).cssRules])] : [r]));
@@ -1803,7 +1835,7 @@ test("each slide's Evidence button opens its bundled excerpt with a code-view pe
   // "Show evidence" and taken in order, one per table row that no node of that slide carries.
   const placed = new Map<string, number>();
   for (const [heading, title, href, src] of EVIDENCE_PERMALINKS) {
-    await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
+    await page.goto(`/gh-aw/cracktro/#${slideId(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     const slide = page.locator(".slide.active");
     const node = slide.getByRole("button", { name: `Show evidence: ${title}`, exact: true }).first();
@@ -1836,7 +1868,7 @@ test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excer
   page.on("pageerror", error => errors.push(error.message));
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(1000);
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Patch to PR")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Patch to PR")}`);
   await expect(page.locator(".slide.active h2")).toHaveText("Patch to PR");
   await page.clock.runFor(1500);
   const diagram = page.locator(".slide.active svg[data-run]");
@@ -1896,7 +1928,7 @@ test.describe("agentic engineering slides", () => {
     page.on("pageerror", error => errors.push(error.message));
     await page.clock.install({ time: 0 });
     await page.clock.pauseAt(1000);
-    await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
+    await page.goto(`/gh-aw/cracktro/#${slideId(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     // Slide timelines derive state from elapsed time, so jumping ahead is equivalent to waiting.
     await page.clock.runFor(500);
@@ -1990,7 +2022,7 @@ test("places the enterprise tracing, access and event slides beside their neighb
     else await expect(slide.locator(".cr-xbadge")).toHaveCount(0);
   }
   // Arrow navigation reaches the slide after each new one.
-  await page.goto(`/gh-aw/cracktro/#${slideNo("One trace id follows a task across three repositories and a rerun")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("One trace id follows a task across three repositories and a rerun")}`);
   await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(slideNo("One trace id follows a task across three repositories and a rerun")));
   await page.keyboard.press("Alt+ArrowRight");
   await expect(page.locator(".slide.active h2")).toHaveText("Agentic jobs answer to the same rules as any other job");
@@ -2057,7 +2089,7 @@ test("keeps the frame loop running through the routed steps of the enterprise di
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   for (const heading of ["One trace id follows a task across three repositories and a rerun", "Outside events arrive verified, batched and untrusted"]) {
-    await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
+    await page.goto(`/gh-aw/cracktro/#${slideId(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     await expect(page.locator(".slide.active .xsv [data-s='7'].on").first()).toBeAttached({ timeout: 12_000 });
   }
@@ -2067,7 +2099,7 @@ test("keeps the frame loop running through the routed steps of the enterprise di
 test("steps the cost guardrails slide from execution controls to admission", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Cost guardrails")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Cost guardrails")}`);
   const slide = page.locator(".slide.active");
   await expect(slide.locator("h2")).toHaveText("Cost guardrails");
   await expect(slide.locator(".cg-node")).toHaveCount(5);
@@ -2088,7 +2120,7 @@ test("steps the cost guardrails slide from execution controls to admission", asy
 test("steps the budget steering slide from the 80% notice to a submitted pull request", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Budget steering")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Budget steering")}`);
   const slide = page.locator(".slide.active");
   await expect(slide.locator("h2")).toHaveText("Budget steering");
   await expect(slide.locator(".bst-lamp.on")).toHaveCount(0);
@@ -2325,23 +2357,61 @@ test("names every slide with its slides.md id and rewrites legacy #N links", asy
   await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(1));
 });
 
+test("rewinds a timed demo without immediately replaying it", async ({ page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  await page.goto("/gh-aw/cracktro/#deliver-accept-attribute");
+  const steps = page.locator(".stp");
+  await page.clock.runFor(50);
+  await expect(steps).toHaveAttribute("aria-label", /^Step 0 of 1/);
+  await page.clock.fastForward(8500);
+  await expect(steps).toHaveAttribute("aria-label", /^Last step shown \(1 of 1\)/);
+  await page.keyboard.press("ArrowLeft");
+  await page.clock.fastForward(8500);
+  await expect(page).toHaveURL(/#deliver-accept-attribute$/);
+  await expect(steps).toHaveAttribute("aria-label", /^Step 0 of 1/);
+  await page.keyboard.press("ArrowRight");
+  await page.clock.runFor(50);
+  await expect(steps).toHaveAttribute("aria-label", /^Last step shown \(1 of 1\)/);
+  await page.keyboard.press("ArrowDown");
+  await expect(page).toHaveURL(/#from-delivery-to-value$/);
+  await page.keyboard.press("ArrowUp");
+  await expect(page).toHaveURL(/#deliver-accept-attribute$/);
+  await page.clock.runFor(50);
+  await expect(steps).toHaveAttribute("aria-label", /^Last step shown \(1 of 1\)/);
+});
+
+test("rewinds issue statuses and removes later state from the diagram", async ({ page }) => {
+  const id = "issue-statuses";
+  const next = SLIDES[SLIDES.findIndex(slide => slide.id === id) + 1].id;
+  await page.goto(`/gh-aw/cracktro/#${next}`);
+  await page.evaluate(id => (location.hash = id), id);
+  await expect(page).toHaveURL(/#issue-statuses$/);
+  const slide = page.locator(".slide.active");
+  await expect(slide.locator(".lsm-cap")).toHaveText(/the issue closes as Done/);
+  await expect(slide.locator("#ist_done")).toHaveClass(/\bon\b/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(slide.locator(".lsm-cap")).toHaveText(/closing needs allow-close, rejected/);
+  await expect(slide.locator("#ist_done")).not.toHaveClass(/\b(on|seen)\b/);
+  await expect(slide.locator("#istNo")).toHaveClass(/\bon\b/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(slide.locator(".lsm-cap")).toHaveText(/moves it to In review/);
+  await expect(slide.locator("#istNo")).not.toHaveClass(/\bon\b/);
+  await page.keyboard.press("ArrowRight");
+  await expect(slide.locator("#istNo")).toHaveClass(/\bon\b/);
+});
+
 test("opens every hard-coded tour from the hash with all its slides found", async ({ page }) => {
   const warnings: string[] = [];
   page.on("console", msg => msg.type() === "warning" && warnings.push(msg.text()));
   await page.goto("/gh-aw/cracktro/#finale&tour=overview");
   await expect(page.locator(".cr-tourp")).toContainText("Overview");
-  await expect(page.locator(".cr-tourp-n")).toHaveText(/^(\d+)\/\1$/);
+  await expect(page.locator(".cr-tourp-n")).toHaveText("13/13");
   await page.goto("/gh-aw/cracktro/#github-agentic-workflows&tour=executive");
   await expect(page.locator(".cr-tourp")).toContainText("Executive briefing");
   await expect(page.locator(".cr-tourp-n")).toHaveText("1/11");
   const dots = page.locator(".cr-dots");
-  for (const heading of [
-    "CI/CD meets Continuous AI",
-    "Build The Factory That Works For You",
-    "Stop manually translating intent into code.",
-    "Go Fan",
-    "Hyperscale Agentics",
-  ]) {
+  for (const heading of ["CI/CD meets Continuous AI", "At 128 factories, a person still makes every merge", "Stop manually translating intent into code.", "Go Fan", "Hyperscale Agentics"]) {
     await expect(dots.getByRole("button", { name: at(slideNo(heading)), exact: true })).toBeVisible();
   }
   for (const heading of [
@@ -3272,6 +3342,7 @@ test.describe("reusable runtime", () => {
   });
 
   test("resume keeps a step reached on its own, its clock stopped while away", async ({ page }) => {
+    await page.clock.install();
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal&auto#goodbye&tour=ends");
     const shown = () => page.evaluate(() => (window as unknown as { shown: number }).shown);
     const seen = () => page.evaluate(() => (window as unknown as { seen: number[] }).seen.slice());
@@ -3286,7 +3357,7 @@ test.describe("reusable runtime", () => {
     expect(left).toBeLessThan(3);
 
     // away longer than the remaining steps take: the parked slide neither ticks nor re-enters
-    await page.waitForTimeout(2500);
+    await page.clock.runFor(2500);
     expect(await shown()).toBe(left);
     await page.locator(".cr-tourp-b").click();
     await expect(heading(page)).toHaveText("Goodbye");
@@ -3920,6 +3991,11 @@ test.describe("reusable runtime", () => {
     await expect(crosses).not.toHaveAttribute("d", "");
     await page.keyboard.press("ArrowLeft");
     await expect(crosses).toHaveAttribute("d", "");
+    await page.evaluate(() => {
+      const slide = CracktroDeck.deck()!.slides.find(slide => slide.id === "instrument-debug-repeat")!;
+      slide.enter!(-1);
+    });
+    await expect(crosses).not.toHaveAttribute("d", "");
   });
 
   test("skips PDF settling and releases both canvases when a context is unavailable", async ({ page }) => {

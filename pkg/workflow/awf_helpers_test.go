@@ -25,7 +25,7 @@ func TestExtractAPITargetHost(t *testing.T) {
 		{
 			name: "extracts hostname from HTTPS URL with path",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"OPENAI_BASE_URL": "https://llm-router.internal.example.com/v1",
 					},
@@ -37,7 +37,7 @@ func TestExtractAPITargetHost(t *testing.T) {
 		{
 			name: "extracts hostname from HTTP URL with port and path",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"ANTHROPIC_BASE_URL": "http://localhost:8080/v1",
 					},
@@ -49,7 +49,7 @@ func TestExtractAPITargetHost(t *testing.T) {
 		{
 			name: "handles hostname without protocol or path",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"OPENAI_BASE_URL": "api.openai.com",
 					},
@@ -61,7 +61,7 @@ func TestExtractAPITargetHost(t *testing.T) {
 		{
 			name: "handles hostname with port but no protocol",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"OPENAI_BASE_URL": "localhost:8000",
 					},
@@ -73,7 +73,7 @@ func TestExtractAPITargetHost(t *testing.T) {
 		{
 			name: "returns empty string when env var not set",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"OTHER_VAR": "value",
 					},
@@ -85,7 +85,7 @@ func TestExtractAPITargetHost(t *testing.T) {
 		{
 			name: "returns empty string when engine config is nil",
 			workflowData: &WorkflowData{
-				EngineConfig: nil,
+				Engine: nil,
 			},
 			envVar:   "OPENAI_BASE_URL",
 			expected: "",
@@ -99,7 +99,7 @@ func TestExtractAPITargetHost(t *testing.T) {
 		{
 			name: "returns empty string for empty URL",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"OPENAI_BASE_URL": "",
 					},
@@ -111,7 +111,7 @@ func TestExtractAPITargetHost(t *testing.T) {
 		{
 			name: "extracts Azure OpenAI endpoint hostname",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"OPENAI_BASE_URL": "https://my-resource.openai.azure.com/openai/deployments/gpt-4",
 					},
@@ -138,19 +138,19 @@ func TestExtractAPITargetHost(t *testing.T) {
 func TestAWFCustomAPITargetFlags(t *testing.T) {
 	t.Run("includes openai target in config JSON when OPENAI_BASE_URL is configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "codex",
 				Env: map[string]string{
 					"OPENAI_BASE_URL": "https://llm-router.internal.example.com/v1",
 					"OPENAI_API_KEY":  "${{ secrets.LLM_ROUTER_KEY }}",
 				},
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -173,19 +173,19 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 
 	t.Run("includes anthropic target in config JSON when ANTHROPIC_BASE_URL is configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "claude",
 				Env: map[string]string{
 					"ANTHROPIC_BASE_URL": "https://claude-proxy.internal.company.com",
 					"ANTHROPIC_API_KEY":  "${{ secrets.CLAUDE_PROXY_KEY }}",
 				},
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -206,16 +206,16 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 
 	t.Run("does not include api targets in config JSON when using default URLs", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "codex",
 				// No custom OPENAI_BASE_URL
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -237,19 +237,19 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 
 	t.Run("includes both api targets in config JSON when both are configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "custom",
 				Env: map[string]string{
 					"OPENAI_BASE_URL":    "https://openai-proxy.company.com/v1",
 					"ANTHROPIC_BASE_URL": "https://anthropic-proxy.company.com",
 				},
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -276,13 +276,13 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 func TestExtractAPITargetAuthHeader(t *testing.T) {
 	makeWorkflowData := func(provider, authHeader string) *WorkflowData {
 		return &WorkflowData{
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Targets: map[string]*AgentAPIProxyTargetConfig{
 						provider: {AuthHeader: authHeader},
 					},
 				},
-			}},
+			},
 		}
 	}
 
@@ -297,17 +297,17 @@ func TestExtractAPITargetAuthHeader(t *testing.T) {
 	})
 
 	t.Run("returns empty string when sandbox config is absent", func(t *testing.T) {
-		wd := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}
+		wd := &WorkflowData{Engine: &EngineConfig{ID: "codex"}}
 		assert.Empty(t, extractAPITargetAuthHeader(NewMainEngineRun(wd), "openai"))
 	})
 
 	t.Run("returns empty string when provider is absent", func(t *testing.T) {
 		wd := &WorkflowData{
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Targets: map[string]*AgentAPIProxyTargetConfig{},
 				},
-			}},
+			},
 		}
 		assert.Empty(t, extractAPITargetAuthHeader(NewMainEngineRun(wd), "openai"))
 	})
@@ -318,9 +318,9 @@ func TestExtractAPITargetAuthHeader(t *testing.T) {
 
 	t.Run("returns empty string when targets is nil", func(t *testing.T) {
 		wd := &WorkflowData{
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
+			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{},
-			}},
+			},
 		}
 		assert.Empty(t, extractAPITargetAuthHeader(NewMainEngineRun(wd), "openai"))
 	})
@@ -350,7 +350,7 @@ func TestExtractAPIBasePath(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					Env: map[string]string{
 						"OPENAI_BASE_URL": tt.url,
 					},
@@ -367,14 +367,14 @@ func TestExtractAPIBasePath(t *testing.T) {
 	})
 
 	t.Run("returns empty string when engine config is nil", func(t *testing.T) {
-		workflowData := &WorkflowData{EngineConfig: nil}
+		workflowData := &WorkflowData{Engine: nil}
 		result := extractAPIBasePath(NewMainEngineRun(workflowData), "OPENAI_BASE_URL")
 		assert.Empty(t, result, "Should return empty string when engine config is nil")
 	})
 
 	t.Run("returns empty string when env var not set", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				Env: map[string]string{"OTHER_VAR": "value"},
 			},
 		}
@@ -391,17 +391,17 @@ func TestExtractAPIBasePath(t *testing.T) {
 func TestAWFBasePathFlags(t *testing.T) {
 	t.Run("includes openai-api-base-path when OPENAI_BASE_URL has path component", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "codex",
 				Env: map[string]string{
 					"OPENAI_BASE_URL": "https://stone-dataplatform.cloud.databricks.com/serving-endpoints",
 					"OPENAI_API_KEY":  "${{ secrets.DATABRICKS_KEY }}",
 				},
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -426,17 +426,17 @@ func TestAWFBasePathFlags(t *testing.T) {
 
 	t.Run("includes anthropic-api-base-path when ANTHROPIC_BASE_URL has path component", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "claude",
 				Env: map[string]string{
 					"ANTHROPIC_BASE_URL": "https://proxy.company.com/anthropic/v1",
 					"ANTHROPIC_API_KEY":  "${{ secrets.ANTHROPIC_KEY }}",
 				},
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -461,17 +461,17 @@ func TestAWFBasePathFlags(t *testing.T) {
 
 	t.Run("does not include base-path flags when URLs have no path", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "codex",
 				Env: map[string]string{
 					"OPENAI_BASE_URL":    "https://openai-proxy.company.com",
 					"ANTHROPIC_BASE_URL": "https://anthropic-proxy.company.com",
 				},
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -494,19 +494,19 @@ func TestAWFBasePathFlags(t *testing.T) {
 func TestEngineExecutionWithCustomAPITarget(t *testing.T) {
 	t.Run("Codex engine includes openai target in config JSON when OPENAI_BASE_URL is configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "codex",
 				Env: map[string]string{
 					"OPENAI_BASE_URL": "https://llm-router.internal.example.com/v1",
 					"OPENAI_API_KEY":  "${{ secrets.LLM_ROUTER_KEY }}",
 				},
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewCodexEngine()
@@ -524,19 +524,19 @@ func TestEngineExecutionWithCustomAPITarget(t *testing.T) {
 
 	t.Run("Claude engine includes anthropic target in config JSON when ANTHROPIC_BASE_URL is configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "claude",
 				Env: map[string]string{
 					"ANTHROPIC_BASE_URL": "https://claude-proxy.internal.company.com",
 					"ANTHROPIC_API_KEY":  "${{ secrets.CLAUDE_PROXY_KEY }}",
 				},
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		engine := NewClaudeEngine()
@@ -565,7 +565,7 @@ func TestGetCopilotAPITarget(t *testing.T) {
 		{
 			name: "engine.api-target takes precedence over GITHUB_COPILOT_BASE_URL",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "api.acme.ghe.com",
 					Env: map[string]string{
@@ -578,7 +578,7 @@ func TestGetCopilotAPITarget(t *testing.T) {
 		{
 			name: "GITHUB_COPILOT_BASE_URL used as fallback when api-target not set",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						"GITHUB_COPILOT_BASE_URL": "https://copilot-api.contoso-aw.ghe.com",
@@ -590,7 +590,7 @@ func TestGetCopilotAPITarget(t *testing.T) {
 		{
 			name: "GITHUB_COPILOT_BASE_URL with path extracts hostname only",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						"GITHUB_COPILOT_BASE_URL": "https://copilot-proxy.corp.example.com/v1",
@@ -602,7 +602,7 @@ func TestGetCopilotAPITarget(t *testing.T) {
 		{
 			name: "literal COPILOT_PROVIDER_BASE_URL used as final fallback when other target sources are unset",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						constants.CopilotProviderBaseURL: "http://host.docker.internal:11434/v1",
@@ -614,7 +614,7 @@ func TestGetCopilotAPITarget(t *testing.T) {
 		{
 			name: "empty when neither api-target nor supported copilot base url env vars are set",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 				},
 			},
@@ -623,7 +623,7 @@ func TestGetCopilotAPITarget(t *testing.T) {
 		{
 			name: "empty when COPILOT_PROVIDER_BASE_URL is a GitHub expression",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						constants.CopilotProviderBaseURL: "${{ secrets.PROVIDER_BASE_URL }}",
@@ -656,14 +656,14 @@ func TestIsCopilotBYOKMode(t *testing.T) {
 	}{
 		{
 			name:           "false when no BYOK signals with sandbox enabled",
-			workflowData:   &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}},
+			workflowData:   &WorkflowData{Engine: &EngineConfig{ID: "copilot"}},
 			sandboxEnabled: true,
 			expected:       false,
 		},
 		{
 			name: "true via COPILOT_PROVIDER_BASE_URL when non-empty even with sandbox disabled",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						constants.CopilotProviderBaseURL: "https://api.openai.com/v1",
@@ -676,7 +676,7 @@ func TestIsCopilotBYOKMode(t *testing.T) {
 		{
 			name: "false when COPILOT_PROVIDER_BASE_URL is empty",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						constants.CopilotProviderBaseURL: "",
@@ -689,7 +689,7 @@ func TestIsCopilotBYOKMode(t *testing.T) {
 		{
 			name: "true for non-github provider when sandbox enabled",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:          "copilot",
 					LLMProvider: LLMProviderAnthropic,
 				},
@@ -700,7 +700,7 @@ func TestIsCopilotBYOKMode(t *testing.T) {
 		{
 			name: "false for non-github provider when sandbox disabled",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:          "copilot",
 					LLMProvider: LLMProviderAnthropic,
 				},
@@ -726,14 +726,14 @@ func TestIsCopilotCustomConfig(t *testing.T) {
 		{
 			name: "not customized when no custom provider or target is set",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 			expected: false,
 		},
 		{
 			name: "customized when COPILOT_PROVIDER_BASE_URL is set",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						constants.CopilotProviderBaseURL: "https://api.openai.com/v1",
@@ -745,7 +745,7 @@ func TestIsCopilotCustomConfig(t *testing.T) {
 		{
 			name: "not customized when COPILOT_PROVIDER_BASE_URL is empty",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						constants.CopilotProviderBaseURL: "",
@@ -757,20 +757,20 @@ func TestIsCopilotCustomConfig(t *testing.T) {
 		{
 			name: "customized when model-provider gateway is enabled with firewall",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:          "copilot",
 					LLMProvider: LLMProviderAnthropic,
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				},
 			},
 			expected: true,
 		},
 		{
 			name: "not customized when model-provider is non-github but firewall is disabled",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:          "copilot",
 					LLMProvider: LLMProviderAnthropic,
 				},
@@ -780,7 +780,7 @@ func TestIsCopilotCustomConfig(t *testing.T) {
 		{
 			name: "customized when engine.api-target is set",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "api.acme.ghe.com",
 				},
@@ -790,7 +790,7 @@ func TestIsCopilotCustomConfig(t *testing.T) {
 		{
 			name: "customized when GITHUB_COPILOT_BASE_URL is set",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						"GITHUB_COPILOT_BASE_URL": "https://copilot-api.contoso-aw.ghe.com",
@@ -915,7 +915,7 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        "copilot",
 					APITarget: tt.apiTarget,
 					Env: map[string]string{
@@ -923,9 +923,9 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 						"GITHUB_COPILOT_BASE_URL":        tt.githubURL,
 					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
-				}},
+				},
 			}
 			config := AWFCommandConfig{
 				EngineName:     "copilot",
@@ -976,7 +976,7 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 		{
 			name: "includes BYOK provider host and api-target when both are configured",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "api.acme.ghe.com",
 					Env: map[string]string{
@@ -989,7 +989,7 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 		{
 			name: "includes only BYOK provider host when no copilot api target is configured",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						constants.CopilotProviderBaseURL: "http://localhost:11434/v1",
@@ -1001,7 +1001,7 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 		{
 			name: "deduplicates targets with different ports after domain normalization",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "http://host.docker.internal:8080",
 					Env: map[string]string{
@@ -1014,7 +1014,7 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 		{
 			name: "strips userinfo and ports from provider and api targets",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "user" + ":pw@" + "api.example.com:8080",
 					Env: map[string]string{
@@ -1027,7 +1027,7 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 		{
 			name: "skips malformed targets while preserving valid targets",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "api.example.com:invalid",
 					Env: map[string]string{
@@ -1040,7 +1040,7 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 		{
 			name: "skips malformed provider authority",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "api.example.com",
 					Env: map[string]string{
@@ -1053,7 +1053,7 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 		{
 			name: "normalizes bracketed IPv6 provider host",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						constants.CopilotProviderBaseURL: "http://[::1]:11434/v1",
@@ -1065,7 +1065,7 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 		{
 			name: "deduplicates identical provider and api targets",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "llm.corp.example.com",
 					Env: map[string]string{
@@ -1078,7 +1078,7 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 		{
 			name: "skips provider host extraction when BYOK base URL is a GitHub expression",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "copilot",
 					Env: map[string]string{
 						constants.CopilotProviderBaseURL: "${{ secrets.PROVIDER_BASE_URL }}",
@@ -1102,18 +1102,18 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 
 func TestCopilotEngineIncludesCopilotAPITargetFromEnvVar(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
 				"GITHUB_COPILOT_BASE_URL": "https://copilot-api.contoso-aw.ghe.com",
 			},
 		},
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 			},
-		}},
+		},
 	}
 
 	engine := NewCopilotEngine()
@@ -1141,7 +1141,7 @@ func TestGetGeminiAPITarget(t *testing.T) {
 		{
 			name: "returns default target for gemini engine with no custom URL",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "gemini",
 				},
 			},
@@ -1151,7 +1151,7 @@ func TestGetGeminiAPITarget(t *testing.T) {
 		{
 			name: "custom GEMINI_API_BASE_URL takes precedence over default",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "gemini",
 					Env: map[string]string{
 						"GEMINI_API_BASE_URL": "https://gemini-proxy.internal.company.com/v1",
@@ -1164,7 +1164,7 @@ func TestGetGeminiAPITarget(t *testing.T) {
 		{
 			name: "returns empty for non-gemini engine without custom URL",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "claude",
 				},
 			},
@@ -1180,7 +1180,7 @@ func TestGetGeminiAPITarget(t *testing.T) {
 		{
 			name: "returns custom target for non-gemini engine with GEMINI_API_BASE_URL",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID: "custom",
 					Env: map[string]string{
 						"GEMINI_API_BASE_URL": "https://custom-proxy.example.com",
@@ -1206,15 +1206,15 @@ func TestGetGeminiAPITarget(t *testing.T) {
 func TestAWFGeminiAPITargetFlags(t *testing.T) {
 	t.Run("includes default gemini target in config JSON for gemini engine", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "gemini",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -1236,19 +1236,19 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 
 	t.Run("includes custom gemini target in config JSON when GEMINI_API_BASE_URL is configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "gemini",
 				Env: map[string]string{
 					"GEMINI_API_BASE_URL": "https://gemini-proxy.internal.company.com/v1",
 					"GEMINI_API_KEY":      "${{ secrets.GEMINI_PROXY_KEY }}",
 				},
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -1269,15 +1269,15 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 
 	t.Run("does not include gemini target for non-gemini engine without custom URL", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "claude",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -1297,19 +1297,19 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 
 	t.Run("includes gemini-api-base-path when custom URL has path component", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				ID: "gemini",
 				Env: map[string]string{
 					"GEMINI_API_BASE_URL": "https://gemini-proxy.company.com/serving-endpoints",
 					"GEMINI_API_KEY":      "${{ secrets.GEMINI_PROXY_KEY }}",
 				},
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		config := AWFCommandConfig{
@@ -1332,15 +1332,15 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 
 func TestGeminiEngineIncludesGeminiAPITarget(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID: "gemini",
 		},
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 			},
-		}},
+		},
 	}
 
 	engine := NewGeminiEngine()
@@ -1385,21 +1385,21 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 			for _, cache := range []string{"cold", "workflow", "compiler"} {
 				t.Run(cache, func(t *testing.T) {
 					data := &WorkflowData{
-						Name:            "test-workflow",
-						FrontmatterHash: tt.name,
-						EngineConfig: &EngineConfig{
+						DisplayName: "test-workflow",
+						Document:    WorkflowDocument{FrontmatterHash: tt.name},
+						Engine: &EngineConfig{
 							ID:        "gemini",
 							APITarget: tt.apiTarget,
 							Env:       map[string]string{},
 						},
-						Slices: FeatureSlices{Network: NetworkPermissions{
+						Network: NetworkPermissions{
 							Allowed:           tt.allowed,
 							ExplicitlyDefined: true,
 							Firewall:          &FirewallConfig{Enabled: true},
-						}},
+						},
 					}
 					if tt.customURL != "" {
-						data.EngineConfig.Env["GEMINI_API_BASE_URL"] = tt.customURL
+						data.Engine.Env["GEMINI_API_BASE_URL"] = tt.customURL
 					}
 					if cache != "cold" {
 						sanitizerDomains, err := compiler.computeAllowedDomainsForSanitization(data)
@@ -1467,15 +1467,15 @@ func TestAgyCustomGeminiTargetIsAllowedWithoutDefaultUpstream(t *testing.T) {
 	const customTarget = "gemini-proxy.example.com"
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{
+		Engine: &EngineConfig{
 			ID: "agy",
 			Env: map[string]string{
 				"GOOGLE_GEMINI_BASE_URL": "https://" + customTarget + "/api",
 			},
 		},
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		}},
+		},
 	}
 
 	sanitizationDomains, err := compiler.computeAllowedDomainsForSanitization(data)

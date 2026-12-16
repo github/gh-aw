@@ -18,7 +18,7 @@ var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
 // (one per allowed worker workflow) that run after safe_outputs.
 func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPath string) error {
 	if data.SafeOutputs == nil {
-		if len(data.Slices.Graders.CustomGraderIDs()) > 0 {
+		if len(data.Graders.CustomGraderIDs()) > 0 {
 			return errors.New("custom graders require a conclusion job publishing the unified session")
 		}
 		compilerSafeOutputJobsLog.Print("No safe outputs configured, skipping safe outputs jobs")
@@ -321,7 +321,7 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 		Uses: workflowPath,
 		With: inputs,
 	}
-	if c.dryRun {
+	if c.dryRunEffects().DisableCustomJobs {
 		callJob.Needs = []string{"safe_outputs"}
 		// Preserve dependency/output metadata before stripping the call. An inert
 		// job invokes no worker, so importing its secrets or permissions is unsafe
@@ -449,7 +449,7 @@ func (c *Compiler) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, 
 		}
 	}
 
-	if effectivePerms.hasJobPermissions() && !effectivePerms.isExplicitEmpty() {
+	if effectivePerms.HasJobPermissions() && !effectivePerms.IsExplicitEmpty() {
 		callJob.PermissionsComment = buildCallWorkflowPermissionsComment(workflowName, importedPerms)
 		callJob.Permissions = effectivePerms
 	}

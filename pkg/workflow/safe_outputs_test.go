@@ -684,7 +684,7 @@ func TestGenerateSafeOutputsConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := generateSafeOutputsConfig(tt.workflowData)
+			result, err := generateSafeOutputsConfig(tt.workflowData, nil)
 			require.NoError(t, err, "generateSafeOutputsConfig should not return an error")
 
 			if tt.expectEmpty {
@@ -826,7 +826,7 @@ func TestBuildGitHubScriptStepWithoutDownload(t *testing.T) {
 		{
 			name: "basic script step without download",
 			workflowData: &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			},
 			config: GitHubScriptStepConfig{
 				StepName:    "Test Step",
@@ -852,7 +852,7 @@ func TestBuildGitHubScriptStepWithoutDownload(t *testing.T) {
 		{
 			name: "script step without download with custom env vars",
 			workflowData: &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 			},
 			config: GitHubScriptStepConfig{
 				StepName:    "Custom Step",
@@ -913,7 +913,7 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 		{
 			name: "basic workflow data",
 			workflowData: &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{},
 			},
 			targetRepoSlug: "",
@@ -924,7 +924,7 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 		{
 			name: "with source and tracker ID",
 			workflowData: &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				Source:      "owner/repo/workflow.md@main",
 				TrackerID:   "issue-123",
 				SafeOutputs: &SafeOutputsConfig{},
@@ -939,7 +939,7 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 		{
 			name: "with staged flag",
 			workflowData: &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					Staged: templatableBoolPtr("true"),
 				},
@@ -952,7 +952,7 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 		{
 			name: "with target repo slug",
 			workflowData: &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{},
 			},
 			targetRepoSlug: "owner/target-repo",
@@ -963,7 +963,7 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 		{
 			name: "with messages config",
 			workflowData: &WorkflowData{
-				Name: "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{
 					Messages: &SafeOutputMessagesConfig{
 						Footer: "Powered by AI",
@@ -978,10 +978,10 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 		{
 			name: "with engine config",
 			workflowData: &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{},
 				Model:       "gpt-4",
-				EngineConfig: &EngineConfig{
+				Engine: &EngineConfig{
 					ID:      "copilot",
 					Version: "1.0.0",
 				},
@@ -996,13 +996,15 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 		{
 			name: "with repo-memory",
 			workflowData: &WorkflowData{
-				Name:        "Test Workflow",
+				DisplayName: "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{},
-				Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
-					Memories: []RepoMemoryEntry{{
-						ID: "notes",
+				Tools: &ToolsConfig{
+					Memory: memory.Config{Repo: &RepoMemoryConfig{
+						Memories: []RepoMemoryEntry{{
+							ID: "notes",
+						}},
 					}},
-				}}},
+				},
 			},
 			targetRepoSlug: "",
 			expectedInVars: []string{},
@@ -1013,8 +1015,8 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			if tt.trialMode {
-				compiler.SetTrialMode(true)
-				compiler.SetTrialLogicalRepoSlug(tt.trialRepoSlug)
+				compiler.trialMode = true
+				compiler.trialLogicalRepoSlug = tt.trialRepoSlug
 			}
 
 			result := compiler.buildStandardSafeOutputEnvVars(tt.workflowData, tt.targetRepoSlug)

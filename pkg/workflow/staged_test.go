@@ -82,8 +82,7 @@ func TestStagedFlagFalse(t *testing.T) {
 }
 
 func TestStagedFlagForcedByCompiler(t *testing.T) {
-	c := NewCompiler()
-	c.SetForceStaged(true)
+	c := NewFileCompiler(CompilerOptions{ForceStaged: true})
 
 	config := c.extractSafeOutputsConfig(map[string]any{
 		"safe-outputs": map[string]any{
@@ -100,8 +99,7 @@ func TestStagedFlagForcedByCompiler(t *testing.T) {
 }
 
 func TestStagedFlagForcedByCompilerWhenUnset(t *testing.T) {
-	c := NewCompiler()
-	c.SetForceStaged(true)
+	c := NewFileCompiler(CompilerOptions{ForceStaged: true})
 
 	config := c.extractSafeOutputsConfig(map[string]any{
 		"safe-outputs": map[string]any{
@@ -121,7 +119,7 @@ func TestClaudeEngineWithStagedFlag(t *testing.T) {
 
 	// Test with staged flag true
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")}},
 			Staged:       templatableBoolPtr("true"),
@@ -159,7 +157,7 @@ func TestCodexEngineWithStagedFlag(t *testing.T) {
 
 	// Test with staged flag true
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")}},
 			Staged:       templatableBoolPtr("true"),

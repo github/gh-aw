@@ -14,8 +14,8 @@ func TestPiMCPToolCapabilityIndependentOfCLIProxy(t *testing.T) {
 	for _, engineID := range []string{"pi", "PI"} {
 		for _, cliProxy := range []bool{false, true} {
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: engineID},
-				Tools:        NewTools(map[string]any{"cli-proxy": cliProxy}),
+				Engine: &EngineConfig{ID: engineID},
+				Tools:  NewTools(map[string]any{"cli-proxy": cliProxy}),
 			}
 			assert.True(t, engineSupportsMCPToolCalls(compiler.engineCatalog, data),
 				"Pi supports MCP regardless of the selected tool transport")
@@ -42,9 +42,9 @@ func TestSafeOutputsPromptFollowsConfiguredTransport(t *testing.T) {
 					tools["cli-proxy"] = false
 				}
 				data := &WorkflowData{
-					EngineConfig: &EngineConfig{ID: engineID},
-					Tools:        NewTools(tools),
-					SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
+					Engine:      &EngineConfig{ID: engineID},
+					Tools:       NewTools(tools),
+					SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 				}
 				sections := NewCompiler().collectPromptSections(data)
 				var transportFiles []string

@@ -2052,7 +2052,7 @@ create-pull-request:
   reviewers: [user1, copilot]    # Auto-request reviewers
   labels: [automated]            # Auto-apply labels
   preserve-branch-name: false    # Keep agent branch name verbatim (no random salt suffix)
-  recreate-ref: false            # When preserve-branch-name and remote branch exists, force-delete and recreate the remote ref
+  recreate-ref: false            # When preserve-branch-name and remote branch exists, replace the remote ref in place
 ```
 
 **Asset Upload Extensions**:
@@ -3281,7 +3281,8 @@ safe-outputs:
    |---|---|---|
    | `false` (default) | n/a | Append random hex suffix to local branch name and continue |
    | `true` | `false` (default) | Surface `push_failed`; caller falls back (e.g. opens an issue when `fallback-as-issue: true`) |
-   | `true` | `true` | Force-delete the existing remote ref via `DELETE /repos/{owner}/{repo}/git/refs/heads/{branch}` and let the subsequent push recreate it from the agent's local HEAD (force-push semantics). Concurrent-deletion 422 responses with "Reference does not exist" are treated as success. |
+   | `true` | `true` | Replace the remote ref without deleting it, only if it still points to the observed commit. Signed commits are replayed on a temporary branch before an atomic ref update; unsigned pushes use an explicit Git lease. Validation or push refusal leaves the existing ref unchanged. |
+   Before replacement, the handler checks for open pull requests using the head repository and branch. It refuses replacement if another base uses the branch, the matching pull request does not satisfy the configured draft policy, or review safeguards cannot be verified. When independent review is required, existing auto-merge or retained approvals prevent replacement. Protected-file issue fallback uses the artifact instead of replacing an existing branch. After a successful replacement, reuse updates the pull request title and body. Policy checks and ref publication are not atomic; concurrent pull request changes can occur between them.
 8. **Distinct Upstream and Head Repositories**: `target-repo` identifies the upstream repository that receives the pull request and owns the base branch. `head-repo`, when configured, identifies the repository that receives the pushed branch. When `head-repo` is omitted, the head repository defaults to `target-repo`.
 9. **Owner-Qualified Head Reference**: When `head-repo` differs from `target-repo`, the created pull request MUST use an owner-qualified head reference identifying the head repository owner and pushed branch. Unqualified same-name branch references MUST NOT be used in fork-backed mode.
 10. **Ephemeral Fork Branch Model**: When `head-repo` differs from `target-repo`, implementations SHOULD create or refresh an ephemeral branch in `head-repo` from the resolved upstream base SHA, apply the agent changes, and open the pull request back to the upstream base. Implementations MAY support explicit synchronization of that ephemeral branch with a newer upstream base, but implicit reuse of arbitrary pre-existing fork branches MUST NOT occur.
@@ -3314,7 +3315,7 @@ safe-outputs:
 - `head-github-app`: Optional GitHub App configuration to mint an ephemeral credential for `head-repo` branch writes at runtime. When `head-github-app` is configured, the minted token takes precedence over `head-github-token`. The app installation MUST have `contents: write` on `head-repo`
 - `allow-full-history-fetch`: Literal boolean, default `false`, independently scoped to this handler. Permits potentially unbounded bundle prerequisite recovery; does not enable downloads for optional validation baselines.
 - `preserve-branch-name`: When `true`, use the agent-supplied branch name verbatim without appending a random salt suffix (default: `false`)
-- `recreate-ref`: When `true` (and `preserve-branch-name: true`), allows the handler to force-delete an existing remote branch ref and recreate it from the agent's local HEAD on collision. When `false` (default), an existing remote branch under `preserve-branch-name: true` causes a fallback rather than overwriting the remote ref. Has no effect when `preserve-branch-name: false`. (default: `false`)
+- `recreate-ref`: When `true` (and `preserve-branch-name: true`), allows the handler to replace a colliding remote branch in place, except the repository's default branch. When `false` (default), an existing remote branch under `preserve-branch-name: true` causes a fallback rather than overwriting the remote ref. Has no effect when `preserve-branch-name: false`. (default: `false`)
 
 ##### Signed Commit Delivery Requirements
 
@@ -3334,7 +3335,7 @@ These requirements apply to `create_pull_request` and `push_to_pull_request_bran
 
 **PTI-001 — Trusted capture**: Producer and consumer MUST derive canonical transport paths from the same validated branch and fully qualified, authorized target repository slug, not raw agent-supplied repository/path values or the head repository of a fork-backed delivery. Bare names and surrounding whitespace MUST be normalized by repository authorization before path resolution. Producers MUST qualify filenames even for the implicit workflow repository. Consumers MAY accept a unique legacy unqualified namespace, but MUST reject multiple matching namespaces before capture or side effects, including duplicate patches/bundles and a patch in one namespace paired with a bundle in another. They MUST NOT search another default repository after resolving an explicit target. For each resolved patch or bundle, the handler MUST capture raw bytes, a cryptographic digest, and descriptor-verified device/inode identity. Opens MUST reject symlinks and nonregular files without blocking on FIFOs. Missing or unreadable resolved artifacts MUST fail closed, including in allow-empty mode.
 
-**PTI-002 — Stable consumption**: Git operations that consume a captured path MUST receive a private, read-only snapshot outside the checkout, not the agent-writable original. A bundle's verification, head discovery, imports, and recovery retries MUST use the same snapshot unless a trusted transformation explicitly replaces it. Capture and snapshots MUST preserve raw bytes, including non-UTF-8 data.
+**PTI-002 — Stable consumption**: Git operations that consume a captured path MUST receive a private, read-only snapshot outside the checkout, not the agent-writable original. A bundle's verification, head discovery, imports, and recovery retries MUST use the same snapshot unless a trusted transformation explicitly replaces it. Capture and snapshots MUST preserve raw bytes, including non-UTF-8 data. A compact incremental bundle preview MUST NOT be consumed as a substitute for the captured bundle or as input to `git am`.
 
 **PTI-003 — Integrity boundaries and cost**: Full content-digest and identity checks of originals and existing snapshots MUST run at transport reads/application, immediately before publication attempts, and at handler completion. Publication includes remote ref creation/deletion, signed mutations, direct pushes, PR creation, and issue fallbacks; each retried attempt MUST recheck. Successful PR and fallback-issue creation MUST also recheck after the awaited API request and before returning its response to callers that can enable auto-merge, close older PRs, or assign a coding agent. Unrelated local commands MAY use lightweight identity/type/size checks, but these MUST NOT replace byte checks at trust boundaries. Implementations MUST cache snapshot digests and MUST NOT reread or hash full artifacts around every unrelated command.
 
@@ -4802,9 +4803,12 @@ or review bodies to returned or persisted decision evidence.
 3. **Target Resolution**: The target pull request is resolved from `target`, with `pull_request_number` and `repo` honored only where the target configuration permits.
 4. **Filter Evaluation**: When `required-author`, `title-prefix`, or `required-labels` is configured, the handler MUST fetch the live target pull request and require every configured filter before any push. `required-author` comparisons MUST be case-insensitive against the live GitHub author login. An `app/<slug>` value MUST match a GitHub API user whose type is `Bot` and whose login is `<slug>[bot]`. If the author is absent or any filter does not match, the handler MUST return failure and MUST NOT push.
 5. **Append-Only Push**: Local commits are applied on top of the existing pull request head. Force-push and history rewriting MUST be rejected.
-6. **Size Limit**: A patch or bundle larger than `max-patch-size` (default 4096 KB) MUST fail the item.
-7. **No Changes**: When there is nothing to push, the outcome follows `if-no-changes` (`warn` by default, `error`, or `ignore`).
-8. **Staged Mode**: In staged mode the handler previews the push and performs no mutation.
+6. **Incremental Transport**: When incremental bundle transport is selected, no file exclusions are configured, and the incremental range contains a merge, the producer MUST emit the versioned preview marker `GH-AW incremental bundle preview v1` followed by a compact preview. Linear ranges MUST retain ordinary `format-patch` previews without the compact marker. For merge-containing ranges, the preview and bundle MAY omit commits reachable from the same independently verified pre-run base commit pinned outside the agent workspace, provided it is locally available. Otherwise, both MUST retain the full history for inspection. The preview is advisory and MUST NOT be treated as the bundle payload or as an independently sufficient authorization or integrity decision. For both preview formats, the privileged processor MUST validate the actual bundle independently against its trusted references and policy checks.
+7. **Merge Patch Format**: When `patch-format: am` is selected and the incremental range contains a merge, the producer MUST create one patch whose parent is the previous pull request head and whose tree is the resolved tip tree. The resulting patch MUST preserve the net upstream and agent file changes represented by that tree and MUST remain applicable through `git am`. A merge preview MUST NOT be used as `git am` input; application MUST require the corresponding bundle or a valid mail-format patch.
+8. **Diagnostics and Size Failure**: An `ENOBUFS` failure during incremental patch generation MUST produce the distinct `patch_too_large` diagnostic. It MUST NOT be reported as `no_changes` or `no_new_commits`. Empty-change diagnostics remain reserved for the corresponding no-change conditions.
+9. **Size Limit**: A patch or bundle larger than `max-patch-size` (default 4096 KB) MUST fail the item.
+10. **No Changes**: When there is nothing to push, the outcome follows `if-no-changes` (`warn` by default, `error`, or `ignore`).
+11. **Staged Mode**: In staged mode the handler previews the push and performs no mutation.
 
 **Security Requirements**:
 
@@ -4814,6 +4818,9 @@ or review bodies to returned or persisted decision evidence.
 - A pull request title that does not start with the configured `title-prefix` MUST be rejected.
 - Cross-repository pushes MUST be restricted to repositories permitted by the configured target-repo settings.
 - Protected-file and signed-commit policies defined elsewhere in this specification apply to pushed changes.
+- A compact incremental bundle preview MUST be rejected when the corresponding bundle is absent; the processor MUST NOT attempt to apply the preview with `git am`.
+- Bundle transport validation MUST remain independent of preview generation and MUST continue to enforce protected-file, signed-commit, size, and transport-integrity policies.
+- Signed bundle pushes linearize merge-containing history against the original pull request head. Post-apply content-size validation therefore includes upstream files absent from that head. The compiler emits `max-patch-size` as 4096 KB by default or the configured override. Independent signed-payload validation counts the full decoded contents of every synthesized addition, including upstream files, against that limit. A compact preview can omit upstream history, but neither it nor a verified base exempts bytes required for signed publication; an oversized upstream-only addition can prevent publication even when the resolution is small.
 
 **Required Permissions**:
 
@@ -4859,6 +4866,9 @@ or review bodies to returned or persisted decision evidence.
 - Validates changes don't exceed size limits before pushing
 - The handler MUST ignore agent-supplied `diff_size` values and validate patch size from the generated patch artifact.
 - For patch transport, the generated patch SHOULD embed `X-GH-AW-Base-Commit` metadata derived by the trusted patch-generation step. The privileged processor MUST derive patch re-anchoring metadata from the generated patch and MUST NOT trust agent-supplied base-commit metadata.
+- The incremental bundle preview marker is versioned as `GH-AW incremental bundle preview v1`. Its contents are a compact, non-authoritative preview only; the privileged processor MUST require and validate the actual bundle before applying the operation.
+- For `patch-format: am`, merge ranges are represented by one patch from the old pull request head to the resolved tip tree. The merge preview format is not an `am` input.
+- Incremental `ENOBUFS` failures are reported with `patch_too_large`; they MUST remain distinguishable from empty-change outcomes.
 - Base-branch resolution MUST NOT depend on interactive credential prompts; git operations issued by the handler MUST run with `GIT_TERMINAL_PROMPT=0` and an enforced timeout so credential-less environments fail fast rather than hanging
 - When `safe-outputs.push-to-pull-request-branch.target` is `"*"`, requests MUST include `pull_request_number`.
 - The handler MUST refuse pushes unless the resolved pull request head repository exactly matches the configured `head-repo` (or `target-repo` when `head-repo` is omitted)
@@ -8924,6 +8934,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 
 **Version 1.41.0** (2026-12-15):
 
+- **Changed**: `create-pull-request` replaces reusable refs in place with a guarded update instead of deleting them; signed replacements stage commits before promotion and unsigned replacements use a lease.
+- **Added**: Versioned compact previews for incremental bundle ranges containing a merge when no file exclusions are configured, including omission of commits reachable from an independently verified pre-run base commit. Linear ranges retain ordinary `format-patch` previews; both formats require independent privileged-job bundle validation.
+- **Specified**: Merge handling for `patch-format: am` as one patch from the previous pull request head to the resolved tip tree; merge previews are not valid `git am` input.
+- **Clarified**: Incremental `ENOBUFS` failures use the distinct `patch_too_large` diagnostic rather than an empty-change diagnostic.
 - **Specified**: Both built-in container backends use the resolved Docker socket for rootless detection, retain a warning and runner-UID/GID fallback on detection failure, and drop all capabilities with `no-new-privileges` under rootless Docker. Rootful security options remain unchanged for compatibility.
 
 **Version 1.40.0** (2026-12-09):
@@ -9393,7 +9407,7 @@ This section maps normative specification requirements (§3–§11) to implement
 | §7 Safe Output Type Definitions | Handler implementations for each type | `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/safe_outputs_tools.json` |
 | §7.0.3 Declared Field Payload Construction | Normalized payload construction, undeclared field stripping, `x-strip-on-error` advisory field handling | `actions/setup/js/collect_ndjson_output.cjs`, `actions/setup/js/safe_output_type_validator.cjs`, `pkg/workflow/safe_outputs_validation_config.go` |
 | §7.1 Core Issue Operations | `create_issue`, `add_comment`, `hide_comment`, `close_issue` | `actions/setup/js/add_comment.cjs`, `actions/setup/js/safe_outputs_handlers.cjs` |
-| §7.3 `push_to_pull_request_branch` and `upload_asset` | Trusted patch metadata derivation and upload asset staged-file metadata derivation | `actions/setup/js/generate_git_patch.cjs`, `actions/setup/js/push_to_pull_request_branch.cjs`, `actions/setup/js/upload_assets.cjs` |
+| §7.3 `push_to_pull_request_branch` and `upload_asset` | Append-only patch/bundle transport, versioned incremental bundle previews, merge-to-tree `git am` patches, size diagnostics, trusted patch metadata derivation, and upload asset staged-file metadata derivation | `actions/setup/js/generate_git_patch.cjs`, `actions/setup/js/git_patch_utils.cjs`, `actions/setup/js/push_to_pull_request_branch.cjs`, `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/upload_assets.cjs` |
 | §8 Protocol Exchange Patterns | stdio container transport, tool invocation, MCP server constraint enforcement | `actions/setup/js/safe_outputs_mcp_server.cjs`, `actions/setup/js/safe_outputs_mcp_server_http.cjs` |
 | §8.3 MCE1 Early Validation | Invocation-time validation wiring through MCP server startup | `actions/setup/js/safe_outputs_mcp_server.cjs` (`startSafeOutputsServer` → `createHandlers()`), `actions/setup/js/safe_outputs_handlers.cjs` (`addCommentHandler`, `createIssueHandler`, `updatePullRequestHandler`) |
 | §8.3 MCE2 Tool Description Disclosure | Tool descriptions/schemas exposed during MCP tool registration | `actions/setup/js/safe_outputs_mcp_server.cjs` (`registerPredefinedTools` call), `actions/setup/js/safe_outputs_tools_loader.cjs` (`registerPredefinedTools`) |

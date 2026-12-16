@@ -22,12 +22,7 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			"hello": {Name: "hello", Script: "return 'ok';"},
 		},
 	}
-	mcpScriptsSlices := FeatureSlices{MCPScripts: mcpScripts}
-	enclaveSlices := FeatureSlices{Enclaves: enclaves.Config{Entries: []*EnclaveConfig{{Script: &ScriptEnclaveConfig{}}}}}
-	enclaveAndMCPScriptsSlices := FeatureSlices{
-		Enclaves:   enclaveSlices.Enclaves,
-		MCPScripts: mcpScripts,
-	}
+	enclaveConfig := enclaves.Config{Entries: []*EnclaveConfig{{Script: &ScriptEnclaveConfig{}}}}
 	customTools := map[string]any{
 		"custom": map[string]any{"type": "http", "url": "http://localhost:8080"},
 	}
@@ -44,69 +39,80 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 		{name: "empty workflow", data: &WorkflowData{}},
 		{
 			name: "agy no infrastructure",
-			data: &WorkflowData{EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: &Tools{CLIProxy: false}},
+			data: &WorkflowData{Engine: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: &Tools{CLIProxy: false}},
 		},
 		{
 			name: "agy empty infrastructure",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: &Tools{CLIProxy: false},
+				Engine: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: &Tools{CLIProxy: false},
 				SafeOutputs: &SafeOutputsConfig{},
 			},
 		},
 		{
 			name: "agy safeoutputs only",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: &Tools{CLIProxy: false},
+				Engine: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: &Tools{CLIProxy: false},
 				SafeOutputs: safeOutputs,
 			},
 		},
 		{
 			name: "agy mcpscripts only",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: &Tools{CLIProxy: false},
-				Slices: mcpScriptsSlices,
+				Engine:     &EngineConfig{ID: string(constants.AgyEngine)},
+				Tools:      &Tools{CLIProxy: false},
+				MCPScripts: mcpScripts,
 			},
 		},
 		{
 			name: "agy both infrastructure servers",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: &Tools{CLIProxy: false},
-				SafeOutputs: safeOutputs, Slices: mcpScriptsSlices,
+				Engine:      &EngineConfig{ID: string(constants.AgyEngine)},
+				Tools:       &Tools{CLIProxy: false},
+				SafeOutputs: safeOutputs,
+				MCPScripts:  mcpScripts,
 			},
 		},
 		{
 			name: "agy nil parsed tools keeps native infrastructure",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)},
-				SafeOutputs:  safeOutputs, Slices: mcpScriptsSlices,
+				Engine:      &EngineConfig{ID: string(constants.AgyEngine)},
+				SafeOutputs: safeOutputs,
+				MCPScripts:  mcpScripts,
 			},
 		},
 		{
 			name: "agy preserves enclave and custom without infrastructure",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: NewTools(customTools),
-				Slices: enclaveSlices,
+				Engine:   &EngineConfig{ID: string(constants.AgyEngine)},
+				Tools:    NewTools(customTools),
+				Enclaves: enclaveConfig,
 			},
 		},
 		{
 			name: "agy preserves enclave and custom with infrastructure",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: NewTools(customTools),
-				Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
+				Engine:      &EngineConfig{ID: string(constants.AgyEngine)},
+				Tools:       NewTools(customTools),
+				Enclaves:    enclaveConfig,
+				MCPScripts:  mcpScripts,
+				SafeOutputs: safeOutputs,
 			},
 		},
 		{
 			name: "agy explicit cli proxy excludes all mounted servers",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, Tools: proxied,
-				Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
+				Engine:      &EngineConfig{ID: string(constants.AgyEngine)},
+				Tools:       proxied,
+				Enclaves:    enclaveConfig,
+				MCPScripts:  mcpScripts,
+				SafeOutputs: safeOutputs,
 			},
 			expected: []string{enclaveMCPServerName, "custom", constants.MCPScriptsMCPServerID.String(), constants.SafeOutputsMCPServerID.String()},
 		},
 		{
 			name: "LSP MCP is included in explicit CLI proxy selection",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
+				Engine: &EngineConfig{ID: string(constants.CopilotEngine)},
 				Tools: &Tools{CLIProxy: true, LSP: lsp.Resolved{MCPExtensions: map[string]string{
 					".ts": "typescript",
 				}}},
@@ -116,40 +122,53 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 		{
 			name: "other engine without cli proxy keeps infrastructure",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.ClaudeEngine)}, Tools: &Tools{CLIProxy: false},
-				Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
+				Engine:      &EngineConfig{ID: string(constants.ClaudeEngine)},
+				Tools:       &Tools{CLIProxy: false},
+				Enclaves:    enclaveConfig,
+				MCPScripts:  mcpScripts,
+				SafeOutputs: safeOutputs,
 			},
 		},
 		{
 			name: "other engine explicit cli proxy excludes all mounted servers",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.ClaudeEngine)}, Tools: proxied,
-				Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
+				Engine:      &EngineConfig{ID: string(constants.ClaudeEngine)},
+				Tools:       proxied,
+				Enclaves:    enclaveConfig,
+				MCPScripts:  mcpScripts,
+				SafeOutputs: safeOutputs,
 			},
 			expected: []string{enclaveMCPServerName, "custom", constants.MCPScriptsMCPServerID.String(), constants.SafeOutputsMCPServerID.String()},
 		},
 		{
 			name: "nil engine keeps infrastructure without cli proxy",
-			data: &WorkflowData{Tools: &Tools{CLIProxy: false}, SafeOutputs: safeOutputs, Slices: mcpScriptsSlices},
+			data: &WorkflowData{Tools: &Tools{CLIProxy: false}, SafeOutputs: safeOutputs, MCPScripts: mcpScripts},
 		},
 		{
 			name: "engine ID alone does not exclude infrastructure",
-			data: &WorkflowData{EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, SafeOutputs: safeOutputs, Slices: mcpScriptsSlices},
+			data: &WorkflowData{
+				Engine:      &EngineConfig{ID: string(constants.AgyEngine)},
+				SafeOutputs: safeOutputs,
+				MCPScripts:  mcpScripts,
+			},
 		},
 		{
 			name: "arbitrary engine keeps native infrastructure",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "custom-capability-engine"}, Tools: NewTools(customTools),
-				Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
+				Engine:      &EngineConfig{ID: "custom-capability-engine"},
+				Tools:       NewTools(customTools),
+				Enclaves:    enclaveConfig,
+				MCPScripts:  mcpScripts,
+				SafeOutputs: safeOutputs,
 			},
 		},
 		{
 			name: "native infrastructure works without engine config",
-			data: &WorkflowData{SafeOutputs: safeOutputs, Slices: mcpScriptsSlices},
+			data: &WorkflowData{SafeOutputs: safeOutputs, MCPScripts: mcpScripts},
 		},
 		{
 			name:     "nil engine explicit cli proxy excludes infrastructure",
-			data:     &WorkflowData{Tools: &Tools{CLIProxy: true}, SafeOutputs: safeOutputs, Slices: mcpScriptsSlices},
+			data:     &WorkflowData{Tools: &Tools{CLIProxy: true}, SafeOutputs: safeOutputs, MCPScripts: mcpScripts},
 			expected: infra,
 		},
 	}
@@ -163,7 +182,7 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 
 func TestLSPMCPAddsRestrictedBashGrant(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
+		Engine: &EngineConfig{ID: string(constants.CopilotEngine)},
 		Tools: NewTools(map[string]any{
 			"bash":      []any{"echo"},
 			"cli-proxy": true,
@@ -396,11 +415,9 @@ func TestBuildMCPCLIPromptSection_PromptFileUsesNonHeadingLabels(t *testing.T) {
 
 func TestBuildMCPCLIPromptSection_UsesBaseTemplateWithoutSafeOutputs(t *testing.T) {
 	data := &WorkflowData{
-		Slices: FeatureSlices{
-			MCPScripts: MCPScriptsConfig{
-				Tools: map[string]*MCPScriptToolConfig{
-					"hello": {Name: "hello", Script: "return 'ok';"},
-				},
+		MCPScripts: MCPScriptsConfig{
+			Tools: map[string]*MCPScriptToolConfig{
+				"hello": {Name: "hello", Script: "return 'ok';"},
 			},
 		},
 	}
@@ -412,9 +429,9 @@ func TestBuildMCPCLIPromptSection_UsesBaseTemplateWithoutSafeOutputs(t *testing.
 
 func TestBuildMCPCLIPromptSection_StaticEnclaveBudgetGuidance(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
-	data.EngineConfig = &EngineConfig{ID: string(constants.CopilotEngine)}
+	data.Engine = &EngineConfig{ID: string(constants.CopilotEngine)}
 	data.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
-	data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "octo-org/private-service", Sensitivity: "confidential"}}
+	data.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "octo-org/private-service", Sensitivity: "confidential"}}
 
 	section := buildMCPCLIPromptSection(data)
 	require.NotNil(t, section)
@@ -429,9 +446,9 @@ func TestBuildMCPCLIPromptSection_StaticEnclaveBudgetGuidance(t *testing.T) {
 
 func TestBuildMCPCLIPromptSection_SealedRepoGuidance(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
-	data.EngineConfig = &EngineConfig{ID: string(constants.CopilotEngine)}
+	data.Engine = &EngineConfig{ID: string(constants.CopilotEngine)}
 	data.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
-	data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "octo-org/sealed-service", Sensitivity: "sealed"}}
+	data.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "octo-org/sealed-service", Sensitivity: "sealed"}}
 
 	section := buildMCPCLIPromptSection(data)
 	require.NotNil(t, section)
@@ -444,7 +461,7 @@ func TestBuildMCPCLIPromptSection_SealedRepoGuidance(t *testing.T) {
 func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *testing.T) {
 	t.Run("copilot adds github and custom MCP servers when CLI mounts are active", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
+			Engine: &EngineConfig{ID: string(constants.CopilotEngine)},
 			Tools: NewTools(map[string]any{
 				"github": true,
 				"azure-devops": map[string]any{
@@ -474,8 +491,8 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 			"azure-devops": map[string]any{"command": "azure-devops-mcp"},
 		}
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
-			Tools:        NewTools(tools),
+			Engine: &EngineConfig{ID: string(constants.CopilotEngine)},
+			Tools:  NewTools(tools),
 			// No SafeOutputs, no MCPScripts → servers is empty before the Copilot block
 		}
 
@@ -491,8 +508,8 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 		// Boundary condition: no safeoutputs, no mcpscripts, no cli-proxy.
 		// The Copilot augmentation block must not activate and github must not appear.
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
-			Tools:        NewTools(map[string]any{"github": true}),
+			Engine: &EngineConfig{ID: string(constants.CopilotEngine)},
+			Tools:  NewTools(map[string]any{"github": true}),
 			// SafeOutputs intentionally nil, CLIProxy false
 		}
 
@@ -502,8 +519,8 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 
 	t.Run("non-copilot keeps existing behavior", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig: &EngineConfig{ID: string(constants.ClaudeEngine)},
-			Tools:        NewTools(map[string]any{"github": true}),
+			Engine: &EngineConfig{ID: string(constants.ClaudeEngine)},
+			Tools:  NewTools(map[string]any{"github": true}),
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{},
 			},
@@ -516,7 +533,7 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 
 func TestBuildMCPCLIPromptSection_OmittedWhenBashDisabled(t *testing.T) {
 	data := &WorkflowData{
-		Tools: &Tools{bashDisabled: true},
+		Tools: &Tools{BashDisabled: true},
 		SafeOutputs: &SafeOutputsConfig{
 			AddLabels: &AddLabelsConfig{},
 		},
@@ -546,13 +563,13 @@ func TestMCPCLIMountEngineCapabilities(t *testing.T) {
 				"custom":    map[string]any{"command": "custom-server"},
 			}
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "custom-read-engine"},
-				engineDefinition: &EngineDefinition{
+				Engine: &EngineConfig{ID: "custom-read-engine"},
+				EngineDefinitions: EngineDefinitions{ByID: map[string]*EngineDefinition{"custom-read-engine": {
 					ID: "custom-read-engine",
 					Behaviors: &EngineBehaviorDefinition{
 						Capabilities: tc.capabilities,
 					},
-				},
+				}}},
 				Tools:       NewTools(tools),
 				SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 			}
@@ -579,9 +596,9 @@ func TestCodexGitHubCLIReadTransport(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tools := map[string]any{"github": tc.github, "cli-proxy": tc.cliProxy}
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.CodexEngine)},
-				Tools:        NewTools(tools),
-				SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
+				Engine:      &EngineConfig{ID: string(constants.CodexEngine)},
+				Tools:       NewTools(tools),
+				SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 			}
 			githubPolicy := data.Tools.ToMap()["github"]
 			servers := getMCPCLIServerNames(data)
@@ -651,12 +668,12 @@ func TestWorkQueueCLIMountSelection(t *testing.T) {
 				"bash":       []any{"echo"},
 			}
 			data := &WorkflowData{
-				Tools:        NewTools(tools),
-				EngineConfig: &EngineConfig{ID: tc.engine},
-				SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
+				Tools:       NewTools(tools),
+				Engine:      &EngineConfig{ID: tc.engine},
+				SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 			}
 			if tc.enabled != false {
-				data.Slices.WorkQueue = mustDecodeWorkQueueTest(t, tc.enabled)
+				data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, tc.enabled)
 			}
 			require.Equal(t, tc.expected, getMCPCLIServerNames(data))
 

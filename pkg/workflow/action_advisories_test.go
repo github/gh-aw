@@ -271,7 +271,7 @@ jobs:
 	t.Run("advisory match fails compilation", func(t *testing.T) {
 		calls := 0
 		compiler := NewCompiler(WithLint(true))
-		compiler.SetActionAdvisoryChecker(NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &calls)))
+		compiler.actionAdvisories = NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &calls))
 		err := compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
 		require.ErrorContains(t, err, "[known-vulnerable-actions]")
 		require.ErrorContains(t, err, "GHSA-mrrh-fwg8-r2c3 (high severity")
@@ -279,9 +279,9 @@ jobs:
 	})
 	t.Run("lookup failure only warns", func(t *testing.T) {
 		compiler := NewCompiler(WithLint(true))
-		compiler.SetActionAdvisoryChecker(NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
+		compiler.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
 			return nil, errors.New("offline")
-		}))
+		})
 		output := testutil.CaptureStderr(t, func() {
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
 		})
@@ -489,9 +489,9 @@ jobs:
 `
 	lint := func(advisories ...GitHubActionAdvisory) error {
 		compiler := NewCompiler(WithLint(true))
-		compiler.SetActionAdvisoryChecker(NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
+		compiler.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
 			return advisories, nil
-		}))
+		})
 		return compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
 	}
 

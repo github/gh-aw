@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/types"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var mcpCustomLog = logger.New("workflow:mcp-config-custom")
@@ -30,7 +31,7 @@ func renderCustomMCPConfigWrapperWithContext(yaml *strings.Builder, toolName str
 		Format:                   "json",
 		RewriteLocalhostToDocker: rewriteLocalhost,
 		GuardPolicies:            deriveWriteSinkGuardPolicyFromWorkflow(workflowData),
-		ContainerPinMappings:     workflowData.getContainerPinMappings(),
+		ContainerPinMappings:     pins.containers,
 		actionPins:               pins,
 	}
 
@@ -510,27 +511,4 @@ func getMCPConfig(toolConfig map[string]any, toolName string) (*parser.RegistryM
 	return result, nil
 }
 
-// hasMCPConfig checks if a tool configuration has MCP configuration
-func hasMCPConfig(toolConfig map[string]any) (bool, string) {
-	// Check for direct type field
-	if mcpType, hasType := toolConfig["type"]; hasType {
-		if typeStr, ok := mcpType.(string); ok && parser.IsMCPType(typeStr) {
-			// Normalize "local" to "stdio" for consistency
-			if typeStr == "local" {
-				return true, "stdio"
-			}
-			return true, typeStr
-		}
-	}
-
-	// Infer type from presence of fields (same logic as getMCPConfig)
-	if _, hasURL := toolConfig["url"]; hasURL {
-		return true, "http"
-	} else if _, hasCommand := toolConfig["command"]; hasCommand {
-		return true, "stdio"
-	} else if _, hasContainer := toolConfig["container"]; hasContainer {
-		return true, "stdio"
-	}
-
-	return false, ""
-}
+func hasMCPConfig(toolConfig map[string]any) (bool, string) { return model.HasMCPConfig(toolConfig) }

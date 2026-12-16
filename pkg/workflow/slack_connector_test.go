@@ -33,7 +33,7 @@ func slackConnectorCompiler(t *testing.T) (*Compiler, string) {
 	}
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.gitRoot = root
-	compiler.SetActionMode(ActionModeDev)
+	compiler.actionMode = ActionModeDev
 	compiler.version = "v0.0.0-1-g683ddf9617"
 	compiler.forceStaged = true
 	return compiler, root

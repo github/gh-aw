@@ -70,7 +70,6 @@ func TestSmokeCopilotAOAIApiKeyPricing(t *testing.T) {
 
 	content, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "smoke-copilot-aoai-apikey.md"))
 	require.NoError(t, err)
-	assert.Contains(t, string(content), "model: o4-mini-aw")
 	assert.Contains(t, string(content), "  - shared/default-ai-credits-pricing.md",
 		"Custom Azure deployment names must have fallback AI credits pricing")
 

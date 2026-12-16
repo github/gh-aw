@@ -2,19 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var callWorkflowLog = logger.New("workflow:call_workflow")
 
-// CallWorkflowConfig holds configuration for calling workflows via workflow_call chaining.
-// Unlike dispatch-workflow (which uses the GitHub Actions API at runtime), call-workflow
-// generates static conditional `uses:` jobs at compile time. The agent selects which
-// worker to activate at runtime; the compiler validates and wires up all fan-out jobs.
-type CallWorkflowConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	Workflows            []string          `yaml:"workflows,omitempty"`      // List of workflow names (without .md extension) to allow calling
-	WorkflowFiles        map[string]string `yaml:"workflow_files,omitempty"` // Map of workflow name to file path (relative, e.g. ./.github/workflows/x.lock.yml) - populated at compile time
-}
+type CallWorkflowConfig = model.CallWorkflowConfig
 
 // parseCallWorkflowConfig handles call-workflow configuration
 func (c *Compiler) parseCallWorkflowConfig(outputMap map[string]any) *CallWorkflowConfig {

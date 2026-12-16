@@ -154,7 +154,7 @@ func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *E
 	if hasGitHubTool(tools) {
 		addSecret("GITHUB_MCP_SERVER_TOKEN")
 	}
-	for varName := range collectHTTPMCPHeaderSecrets(tools.mcpConnectionTools()) {
+	for varName := range collectHTTPMCPHeaderSecrets(tools.MCPConnectionTools()) {
 		addSecret(varName)
 	}
 	return secrets
@@ -326,8 +326,8 @@ func (e *BehaviorDefinedEngine) getPluginInstallationSteps(workflowData *Workflo
 	if commandName == "" && behavior.Execution != nil {
 		commandName = behavior.Execution.CommandName
 	}
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		commandName = workflowData.EngineConfig.Command
+	if workflowData != nil && workflowData.Engine != nil && workflowData.Engine.Command != "" {
+		commandName = workflowData.Engine.Command
 	}
 
 	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{

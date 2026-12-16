@@ -18,16 +18,16 @@ func TestResolveActivationFeedbackAdapter(t *testing.T) {
 		assert.Equal(t, activationfeedback.Config{
 			Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 			StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
-		}, data.Slices.ActivationFeedback)
+		}, data.Triggers.ActivationFeedback)
 	})
 
 	t.Run("explicit none disables command trigger reaction default while keeping status-comment", func(t *testing.T) {
 		data := &WorkflowData{}
 		on := map[string]any{"slash_command": "review", "reaction": "none"}
 		require.NoError(t, NewCompiler().resolveActivationFeedback(data, on, true))
-		assert.Equal(t, activationfeedback.ReactionConfig{Type: activationfeedback.ReactionNone}, data.Slices.ActivationFeedback.Reaction)
-		assert.False(t, data.Slices.ActivationFeedback.Reaction.Active())
-		assert.True(t, data.Slices.ActivationFeedback.StatusComment.Started())
+		assert.Equal(t, activationfeedback.ReactionConfig{Type: activationfeedback.ReactionNone}, data.Triggers.ActivationFeedback.Reaction)
+		assert.False(t, data.Triggers.ActivationFeedback.Reaction.Active())
+		assert.True(t, data.Triggers.ActivationFeedback.StatusComment.Started())
 	})
 
 	t.Run("object form populates targets and cleanup", func(t *testing.T) {
@@ -44,10 +44,10 @@ func TestResolveActivationFeedbackAdapter(t *testing.T) {
 			Type:                 activationfeedback.ReactionHeart,
 			RemoveOnComplete:     true,
 			PullRequestsDisabled: true,
-		}, data.Slices.ActivationFeedback.Reaction)
-		assert.True(t, data.Slices.ActivationFeedback.Reaction.IncludesIssues())
-		assert.False(t, data.Slices.ActivationFeedback.Reaction.IncludesPullRequests())
-		assert.True(t, data.Slices.ActivationFeedback.Reaction.IncludesDiscussions())
+		}, data.Triggers.ActivationFeedback.Reaction)
+		assert.True(t, data.Triggers.ActivationFeedback.Reaction.IncludesIssues())
+		assert.False(t, data.Triggers.ActivationFeedback.Reaction.IncludesPullRequests())
+		assert.True(t, data.Triggers.ActivationFeedback.Reaction.IncludesDiscussions())
 		assert.True(t, reactionCleanupEnabled(data))
 	})
 
@@ -62,6 +62,6 @@ func TestResolveActivationFeedbackAdapter(t *testing.T) {
 	t.Run("scalar on section leaves activation feedback unconfigured", func(t *testing.T) {
 		data := &WorkflowData{}
 		require.NoError(t, NewCompiler().resolveActivationFeedback(data, nil, false))
-		assert.Equal(t, activationfeedback.Config{}, data.Slices.ActivationFeedback)
+		assert.Equal(t, activationfeedback.Config{}, data.Triggers.ActivationFeedback)
 	})
 }

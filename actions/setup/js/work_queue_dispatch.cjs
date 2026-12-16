@@ -212,7 +212,8 @@ function awContextInput(context, core) {
   try {
     const { otel_trace_id, otel_parent_span_id } = buildAwContext(context);
     return { aw_context: JSON.stringify({ otel_trace_id, otel_parent_span_id }) };
-  } catch {
+  } catch (error) {
+    log.failure("launch.aw_context.failed", error, true);
     core?.warning?.("Work queue worker launched without trace context: context creation failed.");
     return {};
   }
@@ -241,7 +242,7 @@ async function launchDispatch(options, policy, dispatch, allowed) {
     const destination = { owner: options.context.repo.owner, repo: options.context.repo.repo, workflow: dispatch.workflow };
     const contextWorkflows = Array.isArray(options.config?.aw_context_workflows) ? options.config.aw_context_workflows : [];
     const supportsContext = contextWorkflows.some(name => `.github/workflows/${name}${options.config?.workflow_files?.[name]}` === dispatch.workflow);
-    const inputs = { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }), ...(supportsContext ? awContextInput(options.context, options.core) : {}) };
+    const inputs = { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: dispatchId }), ...(supportsContext ? awContextInput(options.context, options.core) : {}) };
     try {
       const response = await postQueueDispatch(client, { ...destination, ref: options.config?.["target-ref"] || process.env.GITHUB_REF || options.context.ref }, inputs);
       launch = await launchedRunEvidence(client, destination, response);
@@ -358,6 +359,13 @@ async function processParsedWorkQueueIntents(options, intents, errors) {
   if (runtime.role === "dispatcher" && !intents.length && !errors.length) return { receipts: [blockedReceipt("work_queue_dispatcher_intents_missing")], remaining };
   const invalidPlan = validatePreparedPlanIntentBatch(intents, errors);
   if (invalidPlan) return { receipts: [blockedReceipt(invalidPlan)], remaining };
+  const idle = intents.find(intent => intent.kind === "idle");
+  if (idle) {
+    if (runtime.role !== "dispatcher" || intents.length !== 1 || errors.length || idle.claim_handle !== undefined || canonical(idle.parameters) !== "{}") {
+      return { receipts: [blockedReceipt("work_queue_intent_invalid", idle.intent_id)], remaining };
+    }
+    return { receipts: [], remaining };
+  }
   const receipts = errors.map(error => blockedReceipt(error.reason, error.intent_id));
   let committed = false;
   for (const intent of intents) {

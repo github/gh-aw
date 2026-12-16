@@ -37,6 +37,7 @@ func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, wor
 		yaml.WriteString(" }\n")
 		yaml.WriteString("          entrypoint = \"node\"\n")
 		yaml.WriteString("          entrypointArgs = [\"" + workQueueMCPServerEntrypoint + "\"]\n")
+		renderGuardPoliciesToml(yaml, deriveWriteSinkGuardPolicyFromWorkflow(workflowData), serverName)
 		return
 	}
 
@@ -56,7 +57,13 @@ func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, wor
 	fmt.Fprintf(yaml, "                  \"GH_AW_WORK_QUEUE_ROLE\": %q\n", role) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("                },\n")
 	yaml.WriteString("                \"entrypoint\": \"node\",\n")
-	yaml.WriteString("                \"entrypointArgs\": [\"" + workQueueMCPServerEntrypoint + "\"]\n")
+	yaml.WriteString("                \"entrypointArgs\": [\"" + workQueueMCPServerEntrypoint + "\"]")
+	if guardPolicies := deriveWriteSinkGuardPolicyFromWorkflow(workflowData); len(guardPolicies) > 0 {
+		yaml.WriteString(",\n")
+		renderGuardPoliciesJSON(yaml, guardPolicies, "                ")
+	} else {
+		yaml.WriteString("\n")
+	}
 	if r.options.IsLast {
 		yaml.WriteString("              }\n")
 	} else {
@@ -117,7 +124,7 @@ func (r *MCPConfigRendererUnified) RenderLedgerMCP(yaml *strings.Builder, workfl
 }
 
 func ledgerMCPConfiguredEnvNames(workflowData *WorkflowData) []string {
-	memory := workflowData.Slices.Memory.Repo.LedgerEntry()
+	memory := workflowData.EffectiveTools().Memory.Repo.LedgerEntry()
 	if memory == nil {
 		return nil
 	}
@@ -189,9 +196,7 @@ func (r *MCPConfigRendererUnified) renderSafeOutputsTOML(yaml *strings.Builder, 
 		"GITHUB_TOKEN", "GITHUB_WORKSPACE", "RUNNER_TEMP",
 	}
 	safeOutputsEnvVars = append(safeOutputsEnvVars, objectPackLimitEnvNames...)
-	if workflowData != nil {
-		safeOutputsEnvVars = append(safeOutputsEnvVars, sliceutil.SortedKeys(workflowData.SafeOutputsInputEnvVars)...)
-	}
+	safeOutputsEnvVars = append(safeOutputsEnvVars, sliceutil.SortedKeys(r.options.actionPins.safeOutputsInputEnvVars)...)
 	quoted := make([]string, 0, len(safeOutputsEnvVars))
 	for _, v := range safeOutputsEnvVars {
 		quoted = append(quoted, "\""+v+"\"")
@@ -235,7 +240,7 @@ func (r *MCPConfigRendererUnified) renderMCPScriptsTOML(yaml *strings.Builder, m
 
 	// Determine host based on whether agent is disabled
 	host := "host.docker.internal"
-	if workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled() {
+	if workflowData != nil && workflowData.Sandbox.AgentDisabled() {
 		// When agent is disabled (no firewall), use localhost instead of host.docker.internal
 		host = "localhost"
 		mcpRendererLog.Print("Using localhost for mcp-scripts (agent disabled)")
@@ -405,14 +410,12 @@ func renderSafeOutputsMCPConfigWithOptions(yaml *strings.Builder, isLast bool, i
 
 	// Append GH_AW_INPUT_* vars referenced by the safe-outputs config so the nested
 	// container can resolve ${GH_AW_INPUT_…} shell-style placeholders at runtime.
-	if workflowData != nil {
-		for _, name := range sliceutil.SortedKeys(workflowData.SafeOutputsInputEnvVars) {
-			envVars = append(envVars, struct {
-				name      string
-				value     string
-				isLiteral bool
-			}{name, name, false})
-		}
+	for _, name := range sliceutil.SortedKeys(pins.safeOutputsInputEnvVars) {
+		envVars = append(envVars, struct {
+			name      string
+			value     string
+			isLiteral bool
+		}{name, name, false})
 	}
 
 	for i, envVar := range envVars {

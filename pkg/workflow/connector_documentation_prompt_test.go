@@ -11,7 +11,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -99,20 +98,22 @@ Visible approved instruction.
 					result, err := parser.ProcessImportsFromFrontmatterWithSource(
 						map[string]any{"imports": []any{entry}}, workflows, cache, "", "")
 					require.NoError(t, err)
-					require.NoError(t, scanImportedMarkdownFiles(result.ImportedFiles, workflows, cache))
+					require.NoError(t, scanImportedMarkdownFiles(diagnosticSink{}, result.ImportedFiles, workflows, cache))
 					require.NotContains(t, result.MergedMarkdown, "HIDDEN_DOCUMENTATION_PAYLOAD")
 					require.NotContains(t, result.MergedMarkdown, "ESCAPED_")
 					compiler := NewCompiler()
 					compiler.markdownPath = filepath.Join(workflows, "main.md")
 					data := &WorkflowData{
-						PromptImports:    result.PromptImports,
-						ImportedMarkdown: result.MergedMarkdown,
-						ImportPaths:      result.ImportPaths,
-						ImportInputs:     result.ImportInputs,
-						Slices:           FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: mode.inline}},
+						Prompt: PromptConfig{
+							InlinedImports:   mode.inline,
+							PromptImports:    result.PromptImports,
+							ImportedMarkdown: result.MergedMarkdown,
+							ImportPaths:      result.ImportPaths,
+						},
+						Document: WorkflowDocument{ImportInputs: result.ImportInputs},
 					}
 					if mode.legacy {
-						data.PromptImports = nil
+						data.Prompt.PromptImports = nil
 					}
 					chunks, mappings, err := compiler.processPromptImportEntries(data)
 					require.NoError(t, err)

@@ -436,7 +436,7 @@ func TestSecretRedactionPreparesFilesOnlyForCustomMasking(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var builder strings.Builder
 			compiler := NewCompiler()
-			compiler.generateSecretRedactionStep(&builder, "", &WorkflowData{Slices: FeatureSlices{SecretMasking: tt.masking}}, false)
+			compiler.generateSecretRedactionStep(&builder, "", &WorkflowData{SecretMasking: tt.masking}, false)
 			steps := parseGeneratedSteps(t, builder.String())
 			with := steps[0]["with"].(map[string]any)
 			script := with["script"].(string)

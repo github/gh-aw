@@ -16,7 +16,7 @@ func TestRenderMCPInspectionTree(t *testing.T) {
 	t.Parallel()
 	workflowData := &workflow.WorkflowData{
 		WorkflowID: "audit-workflows",
-		EngineConfig: &workflow.EngineConfig{
+		Engine: &workflow.EngineConfig{
 			ID: "copilot",
 		},
 	}
@@ -43,7 +43,7 @@ func TestRenderMCPInspectionTree_SortsServersDeterministically(t *testing.T) {
 	t.Parallel()
 	workflowData := &workflow.WorkflowData{
 		WorkflowID: "audit-workflows",
-		EngineConfig: &workflow.EngineConfig{
+		Engine: &workflow.EngineConfig{
 			ID: "copilot",
 		},
 	}

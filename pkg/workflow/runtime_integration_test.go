@@ -52,8 +52,8 @@ Test workflow with runtime overrides.
 		t.Fatalf("Failed to parse workflow: %v", err)
 	}
 
-	assert.Equal(t, "22", workflowData.Slices.Runtimes.Merged["node"].Version)
-	assert.Equal(t, "3.12", workflowData.Slices.Runtimes.Merged["python"].Version)
+	assert.Equal(t, "22", workflowData.Runtimes.Merged["node"].Version)
+	assert.Equal(t, "3.12", workflowData.Runtimes.Merged["python"].Version)
 }
 
 func TestCompileWorkflowWithRuntimesFromImports(t *testing.T) {
@@ -119,9 +119,9 @@ Test workflow with imported runtimes.
 		t.Fatalf("Failed to parse workflow: %v", err)
 	}
 
-	assert.Equal(t, "22", workflowData.Slices.Runtimes.Merged["node"].Version)
-	assert.Equal(t, "3.2", workflowData.Slices.Runtimes.Merged["ruby"].Version)
-	assert.Equal(t, "1.22", workflowData.Slices.Runtimes.Merged["go"].Version)
+	assert.Equal(t, "22", workflowData.Runtimes.Merged["node"].Version)
+	assert.Equal(t, "3.2", workflowData.Runtimes.Merged["ruby"].Version)
+	assert.Equal(t, "1.22", workflowData.Runtimes.Merged["go"].Version)
 }
 
 func TestCompileWorkflowWithRuntimesAppliedToSteps(t *testing.T) {

@@ -73,7 +73,7 @@ func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreate
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
 
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		ctx.steps = append(ctx.steps, c.generateScriptModeCleanupStep(data))
 	}
 
@@ -310,7 +310,7 @@ func (c *Compiler) generatePromptInActivationJob(steps *[]string, data *Workflow
 	}
 	if systemPromptMode(data) != "" {
 		outputs["system_prompt_mode"] = "${{ steps.create-system-prompt.outputs.mode }}"
-		if lazySystemPromptSupported(data) {
+		if lazySystemPromptSupported(data, c.effectiveUseSamples(data)) {
 			outputs["system_prompt_manifest_sha256"] = "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"
 		}
 	}
@@ -393,8 +393,8 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 		cm.SetCrossRepoTargetRepo("${{ steps.resolve-host-repo.outputs.target_repo }}")
 		cm.SetCrossRepoTargetRef("${{ steps.resolve-host-repo.outputs.target_checkout_ref }}")
 		checkoutRef := cm.GetCrossRepoTargetRef()
-		if data.EngineConfig != nil && data.EngineConfig.CopilotSDK {
-			if !data.Slices.ActivationChecks.UsesCurrentActivationContext() {
+		if data.Engine != nil && data.Engine.CopilotSDK {
+			if !data.Triggers.ActivationChecks.UsesCurrentActivationContext() {
 				checkoutRef = fmt.Sprintf("${{ (steps.resolve-host-repo.outputs.target_repo == github.repository && %s) || steps.resolve-host-repo.outputs.target_checkout_ref }}", pullRequestBaseSHAExpression)
 			}
 		} else if prCheckoutRef := activationCheckoutRef(data, "steps.resolve-host-repo.outputs.target_checkout_ref"); prCheckoutRef != "" {
@@ -414,7 +414,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 		// checkout is only attempted for same-repo invocations where GITHUB_TOKEN works.
 		// For cross-repo scenarios, users can enable the checkout by configuring
 		// activation-github-token or activation-github-app in the workflow frontmatter.
-		if data.Slices.ActivationCredentials.MayUseGitHubToken() {
+		if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN — restricting cross-repo checkout to same-repo invocations")
 			checkoutSteps = addSameRepoIfConditionToSteps(checkoutSteps)
 		}
@@ -426,7 +426,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 }
 
 func needsActivationHostRepoCheckout(data *WorkflowData) bool {
-	return data != nil && hasWorkflowCallTrigger(data.Triggers.YAML) && (!data.Slices.WorkflowPolicy.InlinedImports || (data.EngineConfig != nil && data.EngineConfig.CopilotSDK))
+	return data != nil && hasWorkflowCallTrigger(data.Triggers.YAML) && (!data.Prompt.InlinedImports || (data.Engine != nil && data.Engine.CopilotSDK))
 }
 
 // activationCheckoutDisabledByActionTag reports whether action-tag supplies setup
@@ -439,7 +439,7 @@ func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
 // paths beyond the default .github and .agents directories.
 func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []string {
 	var extraPaths []string
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		compilerActivationJobLog.Print("Dev mode: adding actions/setup to sparse-checkout to preserve local action post step")
 		extraPaths = append(extraPaths, "actions/setup")
 	}
@@ -468,7 +468,7 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 			repoRoot = cwd
 		}
 	}
-	return resolveSymlinkExtraPaths(repoRoot, extraPaths)
+	return resolveSymlinkExtraPathsWithReads(&c.workflowReads, repoRoot, extraPaths)
 }
 
 // activationCheckoutRef returns the ref expression for activation checkout.
@@ -476,7 +476,7 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 // includes a pull request, or when on.activation-context: current opts out of the base
 // SHA pin. fallbackExpression must be a raw GitHub Actions expression without a ${{ }} wrapper.
 func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string {
-	if data == nil || data.Slices.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
+	if data == nil || data.Triggers.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return ""
 	}
 	return fmt.Sprintf("${{ %s || %s }}", pullRequestBaseSHAExpression, fallbackExpression)
@@ -485,14 +485,14 @@ func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string
 // warnActivationContextCurrentPullRequest warns once per compile when on.activation-context: current
 // disables the pull request base SHA activation pin, so PR authors can change the agent's instructions.
 func (c *Compiler) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
-	if data == nil || !data.Slices.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
+	if data == nil || !data.Triggers.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return
 	}
 	compilerActivationJobLog.Print("on.activation-context: current disables the pull request base SHA activation pin")
 	msg := "on.activation-context: current loads the activation prompt, runtime imports, skills, and agent configuration " +
 		"from the pull request commit instead of the base SHA, so pull request authors can change the agent's instructions. " +
 		"Use the default activation-context: base unless every author who can trigger this workflow is trusted."
-	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", msg))
+	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", msg))
 	c.IncrementWarningCount()
 }
 
@@ -521,11 +521,11 @@ func onSectionHasAnyTrigger(onSection string, triggers ...string) bool {
 }
 
 func localSkillSparseCheckoutTopLevelDirs(data *WorkflowData) []string {
-	if data == nil || !data.Slices.Skills.Enabled() {
+	if data == nil || !data.Skills.Enabled() {
 		return nil
 	}
 
-	refs := data.Slices.Skills.References
+	refs := data.Skills.References
 	seen := map[string]struct{}{}
 	result := make([]string, 0, len(refs))
 	for _, ref := range refs {
@@ -633,11 +633,16 @@ func injectIfConditionAfterName(step, condition string) string {
 // resolveSymlinkExtraPaths includes repository-confined symlink targets found in
 // the sparse checkout paths. The compile-time tree may differ from the runtime ref.
 func resolveSymlinkExtraPaths(repoRoot string, extraPaths []string) []string {
+	return resolveSymlinkExtraPathsWithReads(nil, repoRoot, extraPaths)
+}
+
+func resolveSymlinkExtraPathsWithReads(reads *workflowReadRecorder, repoRoot string, extraPaths []string) []string {
 	if repoRoot == "" {
 		return extraPaths
 	}
 	scan := activationSymlinkScan{
 		repoRoot: repoRoot,
+		reads:    reads,
 		extra:    extraPaths,
 		existing: make(map[string]struct{}, len(extraPaths)),
 		visited:  make(map[string]struct{}),
@@ -660,6 +665,7 @@ func resolveSymlinkExtraPaths(repoRoot string, extraPaths []string) []string {
 
 type activationSymlinkScan struct {
 	repoRoot      string
+	reads         *workflowReadRecorder
 	extra         []string
 	pending       []string
 	existing      map[string]struct{}
@@ -748,8 +754,15 @@ func (s *activationSymlinkScan) addTarget(p string) {
 		target = filepath.Join(filepath.Dir(p), target)
 	}
 	target = filepath.Clean(target)
+	if !s.insideRoot(target) {
+		return
+	}
+	if s.reads != nil {
+		s.reads.recordRuntimeImport(p)
+		s.reads.recordRuntimeImport(target)
+	}
 	resolved, err := filepath.EvalSymlinks(target)
-	if !s.insideRoot(target) || (err == nil && !s.insideRoot(resolved)) {
+	if err == nil && !s.insideRoot(resolved) {
 		return
 	}
 	if err == nil {

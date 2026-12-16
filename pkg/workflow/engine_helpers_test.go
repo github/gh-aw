@@ -29,7 +29,7 @@ func TestResolveEngineID(t *testing.T) {
 		{
 			name: "engine config id",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "copilot"},
+				Engine: &EngineConfig{ID: "copilot"},
 			},
 			want: "copilot",
 		},
@@ -52,7 +52,7 @@ func TestApplyEngineHarnessRetryEnv(t *testing.T) {
 	t.Run("injects harness policy env vars including watchdog timeout", func(t *testing.T) {
 		env := map[string]string{}
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				HarnessMaxRetries:        "6",
 				HarnessInitialDelayMs:    "10000",
 				HarnessBackoffMultiplier: "2",
@@ -73,7 +73,7 @@ func TestApplyEngineHarnessRetryEnv(t *testing.T) {
 	t.Run("engine.env override still wins after harness policy env injection", func(t *testing.T) {
 		env := map[string]string{}
 		workflowData := &WorkflowData{
-			EngineConfig: &EngineConfig{
+			Engine: &EngineConfig{
 				HarnessWatchdogTimeoutMs: "120000",
 				Env: map[string]string{
 					"GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS": "90000",
@@ -260,9 +260,9 @@ exec "$@"
 `), 0o755))
 
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
+		Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables},
-		}},
+		},
 	}
 	awfCommand := strings.Replace(GetAWFCommandPrefix(NewMainEngineRun(workflowData)), "/usr/local/bin/awf", fakeAWF, 1)
 	hostPath := strings.Join([]string{selectedRubyBin, commandBin, "/usr/bin", "/bin"}, ":")
@@ -731,14 +731,14 @@ func TestApplyEngineVersionEnv(t *testing.T) {
 		{
 			name: "empty version",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "goose"},
+				Engine: &EngineConfig{ID: "goose"},
 			},
 			wantSet: false,
 		},
 		{
 			name: "explicit version string",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "goose", Version: "1.0.0"},
+				Engine: &EngineConfig{ID: "goose", Version: "1.0.0"},
 			},
 			wantVersion: "1.0.0",
 			wantSet:     true,
@@ -746,7 +746,7 @@ func TestApplyEngineVersionEnv(t *testing.T) {
 		{
 			name: "expression version",
 			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "goose", Version: "${{ inputs.engine-version }}"},
+				Engine: &EngineConfig{ID: "goose", Version: "${{ inputs.engine-version }}"},
 			},
 			wantVersion: "${{ inputs.engine-version }}",
 			wantSet:     true,

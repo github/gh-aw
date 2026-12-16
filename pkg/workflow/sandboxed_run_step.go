@@ -68,7 +68,7 @@ func hasSandboxedRunSteps(workflowData *WorkflowData) bool {
 }
 
 func hasSandboxedAgentRunSteps(workflowData *WorkflowData) bool {
-	return workflowData != nil && workflowData.sandboxedAgentStepCount > 0
+	return workflowData != nil && workflowData.SandboxedAgentStepCount > 0
 }
 
 type sandboxedStepExpansion struct {
@@ -692,7 +692,7 @@ func sandboxedRunStepSectionYAML(workflowData *WorkflowData, section string) *st
 	case "pre-steps":
 		return &workflowData.PreSteps
 	case "steps":
-		return &workflowData.CustomSteps
+		return &workflowData.Steps
 	case "pre-agent-steps":
 		return &workflowData.PreAgentSteps
 	default:

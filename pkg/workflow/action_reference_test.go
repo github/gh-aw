@@ -95,9 +95,9 @@ func TestConvertToRemoteActionRef(t *testing.T) {
 			if !tt.nilData {
 				data = &WorkflowData{}
 				if tt.actionTag != "" {
-					data.Slices.WorkflowPolicy.Features = map[string]any{"action-tag": tt.actionTag}
+					data.WorkflowPolicy.Features = map[string]any{"action-tag": tt.actionTag}
 				} else if tt.setEmptyTag {
-					data.Slices.WorkflowPolicy.Features = map[string]any{"action-tag": ""}
+					data.WorkflowPolicy.Features = map[string]any{"action-tag": ""}
 				}
 			}
 
@@ -179,11 +179,11 @@ func TestResolveActionReference(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion(tt.version))
-			compiler.SetActionMode(tt.actionMode)
+			compiler.actionMode = tt.actionMode
 
 			data := &WorkflowData{}
 			if tt.actionTag != "" {
-				data.Slices.WorkflowPolicy.Features = map[string]any{"action-tag": tt.actionTag}
+				data.WorkflowPolicy.Features = map[string]any{"action-tag": tt.actionTag}
 			}
 			ref := compiler.resolveActionReference(tt.localPath, data)
 
@@ -247,14 +247,14 @@ func TestCompilerActionTag(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion(tt.version))
-			compiler.SetActionMode(ActionModeRelease)
+			compiler.actionMode = ActionModeRelease
 			if tt.compilerActionTag != "" {
-				compiler.SetActionTag(tt.compilerActionTag)
+				compiler.actionTag = tt.compilerActionTag
 			}
 
 			data := &WorkflowData{}
 			if tt.frontmatterTag != "" {
-				data.Slices.WorkflowPolicy.Features = map[string]any{"action-tag": tt.frontmatterTag}
+				data.WorkflowPolicy.Features = map[string]any{"action-tag": tt.frontmatterTag}
 			}
 
 			var ref string

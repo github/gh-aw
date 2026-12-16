@@ -62,7 +62,7 @@ func getWorkspaceCommandPrefixFor(config *EngineConfig) string {
 //     (BYOK mode — the external provider handles authentication, so COPILOT_GITHUB_TOKEN
 //     is not required for model routing).
 func (e *CopilotEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	provider := e.ResolveLLMProvider(workflowData.engineSettings())
+	provider := e.ResolveLLMProvider(workflowEngineSettings(workflowData))
 	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
 		SecretNames: llmProviderSecretNames(provider),
 		EngineName:  "GitHub Copilot CLI",
@@ -91,7 +91,7 @@ func (e *CopilotEngine) GetSecretValidationStep(workflowData *WorkflowData) GitH
 // When the workflow uses a non-GitHub provider (engine.model-provider: openai or anthropic),
 // the copilot-requests: write permission does not apply and an empty string is returned instead.
 func (e *CopilotEngine) GetSecretFailureMessage(workflowData *WorkflowData) string {
-	if e.ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderGitHub {
+	if e.ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderGitHub {
 		return ""
 	}
 	return "**Alternative**: If your organization has a Copilot subscription, you can avoid the need for a personal access token by adding a top-level `permissions` block to your workflow file. " +
@@ -202,7 +202,7 @@ func selectCopilotSDKInstallSpec(config *EngineConfig) copilotSDKInstallSpec {
 	}
 	spec := selectDefaultCopilotSDKInstallSpec(config)
 	if pin := config.CopilotSDKPin; pin != nil && spec.npm != nil {
-		if !pin.valid() {
+		if !pin.Valid() {
 			return copilotSDKInstallSpec{
 				stepName: spec.stepName,
 				command:  `echo "::error::Invalid engine.copilot-sdk version or sha256" >&2; exit 1`,

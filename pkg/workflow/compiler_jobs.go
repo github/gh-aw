@@ -33,7 +33,7 @@ func (c *Compiler) isActivationJobNeeded() bool {
 // ensureDriveMemoryJobPermissions grants the preview drive and OIDC permissions only
 // to jobs containing compiler-generated drive-memory steps.
 func (c *Compiler) ensureDriveMemoryJobPermissions(data *WorkflowData) {
-	if data == nil || data.Slices.Memory.Drive == nil || len(data.Slices.Memory.Drive.Drives) == 0 {
+	if data == nil || data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
 	for _, job := range c.jobManager.GetAllJobs() {
@@ -188,7 +188,7 @@ func (c *Compiler) getCustomJobsReferencedInPromptWithNoActivationDep(data *Work
 		return nil
 	}
 
-	promptContent := data.MarkdownContent
+	promptContent := data.Prompt.MarkdownContent
 	if runtimeImportMarkdown := c.collectRuntimeImportMarkdownForCompilerAnalysis(data); runtimeImportMarkdown != "" {
 		promptContent += "\n" + runtimeImportMarkdown
 	}
@@ -223,7 +223,7 @@ func (c *Compiler) getCustomJobsReferencedInPromptWithNoActivationDep(data *Work
 // (pre_activation dependency, picked up by getCustomJobsDependingOnPreActivation) or explicitly
 // depend on activation/agent and therefore cannot be activation prerequisites.
 func (c *Compiler) getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data *WorkflowData) []string {
-	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.Env) == 0 || data.Jobs == nil {
+	if data == nil || data.Engine == nil || len(data.Engine.Env) == 0 || data.Jobs == nil {
 		return nil
 	}
 
@@ -261,7 +261,7 @@ func (c *Compiler) getEngineEnvReferencedCustomJobsWithNoExplicitNeeds(data *Wor
 // rendered in activation steps: required secret validation env vars and COPILOT_GITHUB_TOKEN
 // (used by OAuth token checks).
 func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []string {
-	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.Env) == 0 {
+	if data == nil || data.Engine == nil || len(data.Engine.Env) == 0 {
 		return nil
 	}
 
@@ -270,7 +270,7 @@ func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []st
 	}
 	engineID := strings.ToLower(resolveActivationEngineID(data))
 	if engine, err := c.engineRegistry.GetEngine(engineID); err == nil {
-		for _, secretName := range engine.GetRequiredSecretNames(data.engineSettings()) {
+		for _, secretName := range engine.GetRequiredSecretNames(workflowEngineSettings(data)) {
 			envKeys[secretName] = struct{}{}
 		}
 	}
@@ -283,7 +283,7 @@ func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []st
 
 	values := make([]string, 0, len(keyList))
 	for _, key := range keyList {
-		if value, ok := data.EngineConfig.Env[key]; ok {
+		if value, ok := data.Engine.Env[key]; ok {
 			values = append(values, value)
 		}
 	}
@@ -313,6 +313,7 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 	if err != nil {
 		return err
 	}
+	data = c.withInstalledEngineVersion(data)
 	if err := c.addWorkQueueScheduleJob(data); err != nil {
 		return err
 	}
@@ -453,7 +454,7 @@ func (c *Compiler) finalizeBuiltJobs(data *WorkflowData) error {
 }
 
 func (c *Compiler) ensureDurableArtifactJobPermissions(data *WorkflowData) {
-	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
+	if data.Engine == nil || data.Engine.Durable == nil {
 		return
 	}
 	for _, job := range c.jobManager.GetAllJobs() {
@@ -504,13 +505,13 @@ func jobStepsMintOTLPOIDCToken(job *Job) bool {
 func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, lockFilename string) (preActivationJobCreated bool, activationJobCreated bool, err error) {
 	// Determine if permission checks or stop-time checks are needed
 	needsPermissionCheck := c.needsRoleCheck(data)
-	hasStopTime := data.Slices.RunGating.HasStopTime()
+	hasStopTime := data.Triggers.RunGating.HasStopTime()
 	hasSkipConditions := skipConditionsRequirePreActivationJob(data)
-	hasCommandTrigger := data.Slices.Commands.Slash.Enabled()
-	hasRateLimit := data.Slices.TriggerAccess.RateLimit != nil
-	hasCooldown := data.Slices.RunGating.HasCooldown()
-	hasOnSteps := len(data.Slices.ActivationHooks.Steps) > 0
-	hasOnNeeds := len(data.Slices.ActivationHooks.Needs) > 0
+	hasCommandTrigger := data.Triggers.Commands.Slash.Enabled()
+	hasRateLimit := data.Triggers.TriggerAccess.RateLimit != nil
+	hasCooldown := data.Triggers.RunGating.HasCooldown()
+	hasOnSteps := len(data.Triggers.ActivationHooks.Steps) > 0
+	hasOnNeeds := len(data.Triggers.ActivationHooks.Needs) > 0
 	hasLabelNames := len(data.Triggers.LabelNames) > 0
 	compilerJobsLog.Printf("Job configuration: needsPermissionCheck=%v, hasStopTime=%v, hasSkipConditions=%v, hasCommand=%v, hasRateLimit=%v, hasCooldown=%v, hasOnSteps=%v, hasOnNeeds=%v, hasLabelNames=%v", needsPermissionCheck, hasStopTime, hasSkipConditions, hasCommandTrigger, hasRateLimit, hasCooldown, hasOnSteps, hasOnNeeds, hasLabelNames)
 
@@ -527,7 +528,7 @@ func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, lockF
 
 	// Determine if we need to add workflow_run repository safety check
 	var workflowRunRepoSafety string
-	if data.Triggers.workflowRun {
+	if data.Triggers.WorkflowRun {
 		workflowRunRepoSafety = c.buildWorkflowRunRepoSafetyCondition()
 		compilerJobsLog.Print("Adding workflow_run repository safety check")
 	}
@@ -622,7 +623,7 @@ func (c *Compiler) buildMemoryManagementJobs(data *WorkflowData) error {
 }
 
 func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled() {
+	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return "", nil
 	}
 	job, err := c.buildPushLedgerChangesJob(data, threatDetectionEnabled)
@@ -638,7 +639,7 @@ func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDe
 // buildPushRepoMemoryJobWrapper builds the push_repo_memory job if repo-memory is configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.Slices.Memory.Repo == nil || len(data.Slices.Memory.Repo.Memories) == 0 {
+	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return "", nil
 	}
 
@@ -667,7 +668,7 @@ func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetec
 // buildUpdateCacheMemoryJobWrapper builds the update_cache_memory job if cache-memory is configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.Slices.Memory.Cache == nil || len(data.Slices.Memory.Cache.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return "", nil
 	}
 
@@ -694,7 +695,7 @@ func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDe
 }
 
 func (c *Compiler) buildUpdateDriveMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.Slices.Memory.Drive == nil || len(data.Slices.Memory.Drive.Drives) == 0 || !threatDetectionEnabled {
+	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 || !threatDetectionEnabled {
 		return "", nil
 	}
 	job, err := c.buildUpdateDriveMemoryJob(data, threatDetectionEnabled)
@@ -732,7 +733,7 @@ func (c *Compiler) buildPushExperimentsStateJobWrapper(data *WorkflowData) (stri
 // buildPushEvalsStateJobWrapper builds the push_evals_state job when evals are configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildPushEvalsStateJobWrapper(data *WorkflowData) (string, error) {
-	if !data.Slices.Evals.HasEvals() {
+	if !data.Evals.HasEvals() {
 		return "", nil
 	}
 
@@ -861,7 +862,7 @@ func (c *Compiler) extractJobsFromFrontmatter(frontmatter map[string]any) map[st
 // Otherwise, checkout is always added to ensure the agent has access to the repository.
 func (c *Compiler) shouldAddCheckoutStep(data *WorkflowData) bool {
 	// If checkout was explicitly disabled via checkout: false, skip it
-	if data.Slices.Checkout.Disabled {
+	if data.Checkout.Disabled {
 		workflowLog.Print("Skipping checkout step: checkout disabled via checkout: false")
 		return false
 	}
@@ -869,13 +870,13 @@ func (c *Compiler) shouldAddCheckoutStep(data *WorkflowData) bool {
 	// If permissions.contents: none is set, skip only the default (workflow-repository)
 	// checkout step; other configured checkouts (e.g. a target-only sidecar checkout)
 	// are still generated separately.
-	if data.Slices.Checkout.SkipDefault {
+	if data.Checkout.SkipDefault {
 		workflowLog.Print("Skipping default checkout step: permissions.contents is none (target-only checkout)")
 		return false
 	}
 
 	// If custom steps already contain checkout, don't add another one
-	if data.CustomSteps != "" && ContainsCheckout(data.CustomSteps) {
+	if data.Steps != "" && ContainsCheckout(data.Steps) {
 		workflowLog.Print("Skipping checkout step: custom steps already contain checkout")
 		return false
 	}

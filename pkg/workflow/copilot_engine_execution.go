@@ -312,7 +312,7 @@ func (e *CopilotEngine) buildCopilotFeatureArgs(workflowData *EngineRun, copilot
 	}
 	// Add --allow-all-paths when edit tool is enabled to allow write on all paths
 	// See: https://github.com/github/copilot-cli/issues/67#issuecomment-3411256174
-	if isCopilotEditToolEnabled(workflowData.engineVisibleTools(), workflowData) {
+	if isCopilotEditToolEnabled(workflowData.EngineVisibleTools(), workflowData) {
 		copilotArgs = append(copilotArgs, "--allow-all-paths")
 	}
 	// Add --no-custom-instructions when bare mode is enabled to suppress automatic
@@ -500,11 +500,11 @@ func (e *CopilotEngine) buildCopilotFirewallCommand(workflowData *EngineRun, cop
 func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *EngineRun, pins actionPinServices) string {
 	// For detection runs use the minimal detection domain list; normal agent runs use the full domain set.
 	if workflowRunPhase(workflowData) == runPhaseDetection {
-		return threatDetectionAllowedDomains(string(constants.CopilotEngine), workflowData)
+		return threatDetectionAllowedDomains(string(constants.CopilotEngine))
 	}
 	allowedDomains, ok := workflowData.cachedAllowedDomains()
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.EngineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	for _, copilotTarget := range GetCopilotAllowlistTargets(workflowData) {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, copilotTarget)
@@ -513,7 +513,7 @@ func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *EngineRun, pins
 }
 
 func (e *CopilotEngine) buildCopilotAWFPathSetup(workflowData *EngineRun, customCommandScriptSetup string) string {
-	stepSummaryPath := copilotStepSummaryPath(workflowData)
+	stepSummaryPath := AgentStepSummaryPath
 	pathSetup := "touch " + stepSummaryPath + "\n" +
 		"GH_AW_NODE_BIN=$(command -v node 2>/dev/null || true)\n" +
 		"export GH_AW_NODE_BIN\n" +
@@ -534,14 +534,6 @@ func (e *CopilotEngine) buildCopilotAWFPathSetup(workflowData *EngineRun, custom
 	return homeExport + buildCopilotSettingsCleanupAndExitCodeTrap() + buildCopilotSettingsSetup(buildCopilotSettingsContent(workflowData), customCommandScriptSetup != "") + buildCopilotMCPConfigExport(workflowData) + pathSetup
 }
 
-func copilotStepSummaryPath(workflowData *EngineRun) string {
-	if workflowData != nil && workflowRunPhase(workflowData) == runPhaseDetection &&
-		!isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData) {
-		return constants.ThreatDetectionStepSummaryPath
-	}
-	return AgentStepSummaryPath
-}
-
 func (e *CopilotEngine) buildCopilotDirectCommand(workflowData *EngineRun, copilotCommand, customCommandScriptSetup, mkdirCommands, logFile string) string {
 	// Run copilot command without AWF wrapper.
 	// Prepend a touch command to create the agent step summary file before copilot runs.
@@ -555,7 +547,7 @@ func (e *CopilotEngine) buildCopilotDirectCommand(workflowData *EngineRun, copil
 printf '%%s' "$(date +%%s%%3N)" > %s
 touch %s
 (umask 177 && touch %s)
-%s%s 2>&1 | tee %s`, AgentCLIStartMsPath, copilotStepSummaryPath(workflowData), logFile, preCommandSetup, copilotCommand, logFile)
+%s%s 2>&1 | tee %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, preCommandSetup, copilotCommand, logFile)
 }
 
 type copilotStepEnvFlags struct {
@@ -586,7 +578,7 @@ func (e *CopilotEngine) buildCopilotStepEnv(
 
 func (e *CopilotEngine) buildCopilotBaseStepEnv(input engineInput, llmProvider LLMProvider, timeoutValue string, isBYOKMode, useCopilotRequests bool) map[string]string {
 	workflowData := engineSettings(input)
-	env := map[string]string{"COPILOT_AGENT_RUNNER_TYPE": "STANDALONE", "GITHUB_STEP_SUMMARY": copilotStepSummaryPath(workflowData), "GITHUB_HEAD_REF": "${{ github.head_ref }}", "GITHUB_REF_NAME": "${{ github.ref_name }}", "GITHUB_WORKSPACE": "${{ github.workspace }}", "RUNNER_TEMP": "${{ runner.temp }}", "GH_AW_TIMEOUT_MINUTES": timeoutValue, "GITHUB_SERVER_URL": "${{ github.server_url }}", "GITHUB_API_URL": "${{ github.api_url }}", "GH_AW_LLM_PROVIDER": string(llmProvider)}
+	env := map[string]string{"COPILOT_AGENT_RUNNER_TYPE": "STANDALONE", "GITHUB_STEP_SUMMARY": AgentStepSummaryPath, "GITHUB_HEAD_REF": "${{ github.head_ref }}", "GITHUB_REF_NAME": "${{ github.ref_name }}", "GITHUB_WORKSPACE": "${{ github.workspace }}", "RUNNER_TEMP": "${{ runner.temp }}", "GH_AW_TIMEOUT_MINUTES": timeoutValue, "GITHUB_SERVER_URL": "${{ github.server_url }}", "GITHUB_API_URL": "${{ github.api_url }}", "GH_AW_LLM_PROVIDER": string(llmProvider)}
 	// Auto-configure Copilot BYOK routing when engine.model-provider selects a non-GitHub provider.
 	// Explicit engine.env values still win later via maps.Copy.
 	if llmProvider != LLMProviderGitHub && isFirewallEnabled(workflowData) {
@@ -639,11 +631,7 @@ func (e *CopilotEngine) addCopilotWorkflowStepEnv(env map[string]string, workflo
 	// Tag the step as a GitHub AW agentic execution for discoverability by agents
 	env["GITHUB_AW"] = "true"
 	env["GH_AW_PHASE"] = workflowRunPhase(workflowData)
-	if IsRelease() {
-		env["GH_AW_VERSION"] = GetVersion()
-	} else {
-		env["GH_AW_VERSION"] = "dev"
-	}
+	env["GH_AW_VERSION"] = workflowData.emittedVersion()
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 	maps.Copy(env, workflowData.safeOutputEnv)
@@ -717,7 +705,7 @@ func (e *CopilotEngine) addCopilotFinalStepEnv(env map[string]string, workflowDa
 	env[constants.CopilotCLIIntegrationIDEnvVar] = constants.CopilotCLIIntegrationIDValue
 	env["GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS"] = strconv.FormatBool(dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
 	// Add HTTP MCP header secrets to env for passthrough
-	for varName, secretExpr := range collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools()) {
+	for varName, secretExpr := range collectHTTPMCPHeaderSecrets(workflowData.Tools.MCPConnectionTools()) {
 		if _, exists := env[varName]; !exists {
 			env[varName] = secretExpr
 		}

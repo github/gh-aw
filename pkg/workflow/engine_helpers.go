@@ -221,7 +221,7 @@ func applyEngineAndAgentEnv(env map[string]string, input engineInput, log *logge
 		}
 	}
 	applySkipIfDecisionEnv(env, workflowData)
-	if workflowData != nil && workflowData.Slices.ModelPolicy.AdaptiveRouting {
+	if workflowData != nil && workflowData.Slices.ModelPolicy.AdaptiveSetting.Enabled {
 		// Remove any case-insensitive collision (e.g. gh_aw_routing_summary_file from engine.env)
 		// before binding the canonical trusted prepare output so actionlint never sees duplicates.
 		for k := range env {
@@ -328,8 +328,8 @@ func BuildEngineSecretValidationStep(workflowData *WorkflowData, config EngineSe
 // Returns:
 //   - GitHubActionStep: The validation step, or an empty step if a custom command is set
 func BuildDefaultSecretValidationStep(workflowData *WorkflowData, secrets []string, name, docsURL string) GitHubActionStep {
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		engineHelpersLog.Printf("Skipping secret validation step: custom command specified (%s)", workflowData.EngineConfig.Command)
+	if workflowData != nil && workflowData.Engine != nil && workflowData.Engine.Command != "" {
+		engineHelpersLog.Printf("Skipping secret validation step: custom command specified (%s)", workflowData.Engine.Command)
 		return GitHubActionStep{}
 	}
 	if workflowData != nil && strings.TrimSpace(workflowData.Environment) != "" {

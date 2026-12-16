@@ -87,7 +87,7 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 				delete(handlerConfig, "_protected_files_exclude")
 
 				excludeNames, excludePaths := splitProtectedFilesExcludes(excludeFiles)
-				excludePaths = append(excludePaths, data.RepoProtectedFilesExclude...)
+				excludePaths = append(excludePaths, c.protectedFileExclusions()...)
 				handlerConfig["protected_files"] = sliceutil.Exclude(fullManifestFiles, excludeNames...)
 				if len(excludePaths) > 0 {
 					handlerConfig["protected_files_path_exclude"] = excludePaths
@@ -108,13 +108,13 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 			config[handlerName] = handlerConfig
 		}
 	}
-	if handlerConfig := buildCommentMemoryHandlerConfig(data.Slices.Memory.Comment, safeOutputs.Footer, safeOutputs.BodyFooter); handlerConfig != nil {
+	if handlerConfig := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, safeOutputs.Footer, safeOutputs.BodyFooter); handlerConfig != nil {
 		config[commentMemoryHandlerKey] = handlerConfig
 	}
-	if handlerConfig := buildLedgerMutationHandlerConfig(data.Slices.Memory.Repo); handlerConfig != nil {
+	if handlerConfig := buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo); handlerConfig != nil {
 		config[ledgerMutationHandlerKey] = handlerConfig
 	}
-	addStandaloneLedgerConfigs(config, data.Slices.Memory.Ledger)
+	addStandaloneLedgerConfigs(config, data.EffectiveTools().Memory.Ledger)
 	addConnectorThreatWarningPolicies(config, safeOutputs.Scripts)
 	addSafeOutputAuthorizationRuntimeConfig(config, safeOutputs)
 
@@ -200,12 +200,12 @@ func safeOutputsWithDispatchTargetRef(cfg *SafeOutputsConfig, targetRef string) 
 // by type-asserting the active engine to AgentFileProvider.  Returns empty slices when
 // the engine is not set or does not implement the interface.
 func (c *Compiler) getEngineAgentFileInfo(data *WorkflowData) (manifestFiles []string, pathPrefixes []string) {
-	if data == nil || data.EngineConfig == nil {
+	if data == nil || data.Engine == nil {
 		return nil, nil
 	}
-	engine, err := c.engineRegistry.GetEngine(data.EngineConfig.ID)
+	engine, err := c.getAgenticEngine(data.Engine.ID)
 	if err != nil {
-		safeOutputsConfigLog.Printf("Engine lookup failed for %q: %v — skipping agent manifest file injection", data.EngineConfig.ID, err)
+		safeOutputsConfigLog.Printf("Engine lookup failed for %q: %v — skipping agent manifest file injection", data.Engine.ID, err)
 		return nil, nil
 	}
 	if engine == nil {
@@ -216,6 +216,6 @@ func (c *Compiler) getEngineAgentFileInfo(data *WorkflowData) (manifestFiles []s
 		return nil, nil
 	}
 	safeOutputsConfigLog.Printf("Engine %s provides AgentFileProvider: files=%v, prefixes=%v",
-		data.EngineConfig.ID, provider.GetAgentManifestFiles(), provider.GetAgentManifestPathPrefixes())
+		data.Engine.ID, provider.GetAgentManifestFiles(), provider.GetAgentManifestPathPrefixes())
 	return provider.GetAgentManifestFiles(), provider.GetAgentManifestPathPrefixes()
 }

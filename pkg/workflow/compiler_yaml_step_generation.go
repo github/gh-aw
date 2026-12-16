@@ -25,7 +25,7 @@ func (c *Compiler) generateCheckoutActionsFolder(data *WorkflowData) []string {
 }
 
 func (c *Compiler) checkoutActionsFolder(actionTagStr string) []string {
-	compilerYamlStepGenerationLog.Printf("Generating checkout actions folder step: actionMode=%s, version=%s", c.actionMode, c.version)
+	compilerYamlStepGenerationLog.Printf("Generating checkout actions folder step: actionMode=%s, version=%s", c.GetActionMode(), c.version)
 	// Check if action-tag is specified - if so, we're using remote actions
 	if actionTagStr != "" {
 		// action-tag is set, use remote actions - no checkout needed
@@ -40,7 +40,7 @@ func (c *Compiler) checkoutActionsFolder(actionTagStr string) []string {
 	ref := versionToGitRef(c.version)
 
 	// Script mode: check out the actions folder to an invocation-private path outside /tmp/gh-aw.
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		return generateScriptModeActionsCheckout(ref)
 	}
 
@@ -48,7 +48,7 @@ func (c *Compiler) checkoutActionsFolder(actionTagStr string) []string {
 	// callers (e.g. event-driven relays) can find the actions/ directory.
 	// Without repository: the runner defaults to the caller's repo, which has
 	// no actions/ directory, causing Setup Scripts to fail immediately.
-	if c.actionMode.IsDev() {
+	if c.GetActionMode().IsDev() {
 		lines := []string{
 			"      - name: Checkout actions folder\n",
 			fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
@@ -160,7 +160,7 @@ type setupStep struct {
 
 func (c *Compiler) renderSetupStep(setup setupStep) []string {
 	// Script mode: run the setup.sh script directly
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		lines := []string{
 			"      - name: Setup Node.js for gh-aw setup\n",
 			"        if: runner.environment == 'self-hosted'\n",
@@ -231,7 +231,7 @@ func (c *Compiler) setupJobEnv(data *WorkflowData) []string {
 	if data == nil {
 		return nil
 	}
-	setupLines := setupWorkflowEnv(data.Name, data.WorkflowID)
+	setupLines := setupWorkflowEnv(data.DisplayName, data.WorkflowID)
 	if v := getVersionForSetup(data, c.engineRegistry); v != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_VERSION: %q\n", v))
 	}
@@ -250,7 +250,7 @@ func (c *Compiler) setupJobEnv(data *WorkflowData) []string {
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint))
 	}
-	if data.Triggers.acceptsAwContext() {
+	if data.Triggers.AcceptsAwContext() {
 		setupLines = append(setupLines, "          GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}\n")
 	}
 	return setupLines
@@ -289,7 +289,7 @@ func (c *Compiler) generateSetRuntimePathsStep() []string {
 // Unlike the action-mode post step, this separate step does not inherit the setup step env,
 // so engine and GenAI provider attribution must be passed explicitly for jobs without aw_info.json.
 //
-// Only call this in script mode (c.actionMode.IsScript()).
+// Only call this in script mode (c.GetActionMode().IsScript()).
 func (c *Compiler) generateScriptModeCleanupStep(data *WorkflowData) string {
 	compilerYamlStepGenerationLog.Print("Generating script-mode cleanup step")
 	var step strings.Builder

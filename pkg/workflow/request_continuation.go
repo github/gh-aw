@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var requestContinuationLog = logger.New("workflow:request_continuation")
@@ -36,18 +37,19 @@ const (
 
 var requestContinuationWorkflowIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 
-// RequestContinuationConfig records a follow-up request. With Route set, Process Safe
-// Outputs hands an accepted request to a trusted queue, issue-gated queue or
-// workflow_dispatch successor; without it the request is metadata only.
-type RequestContinuationConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	Route                string `yaml:"route,omitempty"`     // workqueue, issue or dispatch
-	Workflow             string `yaml:"workflow,omitempty"`  // dispatch target workflow ID
-	MaxDepth             int    `yaml:"max-depth,omitempty"` // automatic hop budget (workqueue/dispatch)
+type RequestContinuationConfig = model.RequestContinuationConfig
 
-	parseError   error  // malformed authoring input, reported during validation
-	workflowFile string // resolved dispatch target file (e.g. summarize.lock.yml)
-	awContext    bool   // dispatch target accepts the compiler-managed aw_context input
+func continuationConclusion(config *RequestContinuationConfig) conclusionReport {
+	if config == nil {
+		return conclusionReport{}
+	}
+	return conclusionReport{step: &GitHubScriptStepConfig{
+		StepName:      "Record continuation request",
+		StepID:        "request_continuation",
+		CustomEnvVars: buildTemplatableIntEnvVar("GH_AW_REQUEST_CONTINUATION_MAX", config.Max),
+		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/record_request_continuation.cjs'); await main();",
+		ScriptFile:    "record_request_continuation.cjs",
+	}}
 }
 
 func (c *Compiler) parseRequestContinuationConfig(outputMap map[string]any) *RequestContinuationConfig {
@@ -62,7 +64,7 @@ func (c *Compiler) parseRequestContinuationConfig(outputMap map[string]any) *Req
 		return config
 	}
 	c.parseBaseSafeOutputConfig(fields, &config.BaseSafeOutputConfig, 1)
-	config.parseError = parseRequestContinuationRouteFields(fields, config)
+	config.ParseError = parseRequestContinuationRouteFields(fields, config)
 	return config
 }
 
@@ -213,8 +215,8 @@ func (c *Compiler) validateRequestContinuationRoute(data *WorkflowData, markdown
 		return nil
 	}
 	config := data.SafeOutputs.RequestContinuation
-	if config.parseError != nil {
-		return config.parseError
+	if config.ParseError != nil {
+		return config.ParseError
 	}
 	switch config.Route {
 	case "":
@@ -234,8 +236,8 @@ func (c *Compiler) validateRequestContinuationRoute(data *WorkflowData, markdown
 		if err != nil {
 			return err
 		}
-		config.workflowFile = file
-		config.awContext = awContext
+		config.WorkflowFile = file
+		config.AWContext = awContext
 	default:
 		return fmt.Errorf("safe-outputs.request-continuation.route: unsupported route %q", config.Route)
 	}
@@ -432,8 +434,8 @@ func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, erro
 	if config == nil || config.RequestContinuation == nil {
 		return "", nil
 	}
-	if config.RequestContinuation.parseError != nil {
-		return "", config.RequestContinuation.parseError
+	if config.RequestContinuation.ParseError != nil {
+		return "", config.RequestContinuation.ParseError
 	}
 	return config.RequestContinuation.Route, nil
 }

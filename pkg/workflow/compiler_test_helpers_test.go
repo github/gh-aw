@@ -7,6 +7,21 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// Generation-only fixtures can omit host validation, unlike production callers.
+func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
+	if !c.compileState.active {
+		defer c.finishRun(c.engineCatalog)
+		if err := c.resetForCompile(data, markdownPath); err != nil {
+			return "", nil, nil, err
+		}
+	}
+	doc, err := c.prepareWorkflowYAML(data, markdownPath)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return doc.finalize(markdownPath, func(string) error { return nil })
+}
+
 func containsInNonCommentLines(content, search string) bool {
 	lines := strings.SplitSeq(content, "\n")
 	for line := range lines {

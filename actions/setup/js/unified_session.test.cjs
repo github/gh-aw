@@ -2716,8 +2716,8 @@ describe("Unified conclusion session", () => {
       { usage: { provider: "openai", model: "gpt-4o-mini", ai_credits: 0, input_tokens: 100 } },
     ]);
     write("evals/evals_token_usage.jsonl", [
-      { provider: "openai", model: "gpt-4o-mini", ai_credits_this_response: 0.25, input_tokens: 100 },
-      { provider: "openai", model: "gpt-4o-mini", input_tokens: 100, output_tokens: 0 },
+      { provider: "openai", model: "gpt-4o-mini", purpose: "evals", ai_credits_this_response: 0.25, input_tokens: 100 },
+      { provider: "openai", model: "gpt-4o-mini", purpose: "routing_judge", input_tokens: 100, output_tokens: 0 },
     ]);
     const { events } = collectUnifiedSession({ rootDir: root });
     const detection = events.filter(event => event.type === "usage.report" && event.provenance.phase === "detection");
@@ -2729,9 +2729,14 @@ describe("Unified conclusion session", () => {
     expect(detection[2].data).not.toHaveProperty("aic");
     expect(detection[3].data).toMatchObject({ provider: "openai", model: "gpt-4o-mini", totalAic: 0, usage: { inputTokens: 100 } });
     expect(detection[3].data).not.toHaveProperty("aic");
-    expect(evals[0].data).toMatchObject({ aic: 0.25 });
+    expect(evals[0].data).toMatchObject({ purpose: "evals", aic: 0.25 });
+    expect(evals[1].data).toMatchObject({ purpose: "routing_judge", usage: { outputTokens: 0 } });
     expect(evals[1].data.aic).toBeGreaterThan(0);
-    expect(evals[1].data.usage.outputTokens).toBe(0);
+    const compacted = compactUnifiedSession(events)
+      .session.trim()
+      .split("\n")
+      .map(line => JSON.parse(line));
+    expect(compacted.filter(event => event.type === "usage.report" && ["evals", "routing_judge"].includes(event.data.purpose)).map(event => event.data.purpose)).toEqual(["evals", "routing_judge"]);
     for (const event of [...detection, ...evals]) {
       expect(Object.keys(event.data).every(key => !key.includes("_"))).toBe(true);
       expect(Object.keys(event.data.usage ?? {}).every(key => !key.includes("_"))).toBe(true);

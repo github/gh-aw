@@ -23,7 +23,9 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 			consolidatedSafeOutputsJobLog.Print("No safe outputs configured, skipping consolidated job")
 			return nil, nil, nil
 		}
-		data.SafeOutputs = &SafeOutputsConfig{}
+		copied := *data
+		copied.SafeOutputs = &SafeOutputsConfig{}
+		data = &copied
 	}
 
 	consolidatedSafeOutputsJobLog.Print("Building consolidated safe outputs job with file mode")
@@ -77,7 +79,7 @@ func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	// Ledger compaction dispatches the Agentic Maintenance workflow.
-	if buildLedgerRequestCompactionHandlerConfig(data.Slices.Memory.Ledger) != nil {
+	if buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil {
 		permissions.Set(PermissionActions, PermissionWrite)
 	}
 	if isWorkQueueParticipant(data) {
@@ -147,7 +149,7 @@ func (c *Compiler) buildSafeOutputsSetupSteps(data *WorkflowData) []string {
 
 	// Add setup action to copy JavaScript files
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.actionMode.IsScript() {
+	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 
@@ -262,7 +264,7 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 	job := opts.job
 	outputs := opts.outputs
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
-		if checkoutError := dynamicCheckoutFailureOutput(data.Slices.Checkout.Entries); checkoutError != "" {
+		if checkoutError := dynamicCheckoutFailureOutput(data.Checkout.Entries); checkoutError != "" {
 			outputs["checkout_error"] = checkoutError
 		}
 	}

@@ -115,11 +115,13 @@ func TestSBOMEffectiveMetadataAndSecrets(t *testing.T) {
 		User: url.UserPassword("example-user", "example-password"), RawQuery: "token=DO-NOT-EXPORT",
 	}).String()
 	data := &WorkflowData{
-		ImportedFiles:     []string{"direct.md", "transitive.md", "@builtin:engines/copilot.md"},
-		IncludedFiles:     []string{"included.md"},
-		RepositoryImports: []string{"org/repository@abc"},
-		AgentImportSpec:   "org/repository/agent.md@abc",
-		Tools: &Tools{resolvedMCPServers: map[string]*MCPServerConfig{
+		Document: WorkflowDocument{
+			ImportedFiles:     []string{"direct.md", "transitive.md", "@builtin:engines/copilot.md"},
+			IncludedFiles:     []string{"included.md"},
+			RepositoryImports: []string{"org/repository@abc"},
+			AgentImportSpec:   "org/repository/agent.md@abc",
+		},
+		Tools: &Tools{ResolvedMCPServers: map[string]*MCPServerConfig{
 			"remote": {
 				URL:     endpoint,
 				Headers: map[string]string{"Authorization": "DO-NOT-EXPORT"},
@@ -226,7 +228,7 @@ func TestSBOMContainerReferencesDoNotExposeCredentials(t *testing.T) {
 	require.Equal(t, "registry.example:5000/img:1", valid.Name)
 	require.Equal(t, "declared", valid.State)
 	require.Equal(t, digest, valid.Hashes["SHA-256"])
-	data := &WorkflowData{Tools: &Tools{resolvedMCPServers: map[string]*MCPServerConfig{
+	data := &WorkflowData{Tools: &Tools{ResolvedMCPServers: map[string]*MCPServerConfig{
 		"private": {Container: "user:secret@registry.example/img:1"},
 	}}}
 	lock, err := WithSBOMMetadata([]byte("name: test\njobs: {}\n"), data, nil)
@@ -286,7 +288,7 @@ jobs:
 
 func TestSBOMMetadataPreservesCanonicalHeaders(t *testing.T) {
 	lock := []byte("# gh-aw-metadata: {\"schema_version\":\"v4\"}\n# gh-aw-manifest: {\"version\":1}\n# other comment\nname: test\njobs: {}\n")
-	data := &WorkflowData{ImportedFiles: []string{"import.md"}}
+	data := &WorkflowData{Document: WorkflowDocument{ImportedFiles: []string{"import.md"}}}
 	withMetadata, err := WithSBOMMetadata(lock, data, nil)
 	require.NoError(t, err)
 	lines := strings.Split(string(withMetadata), "\n")

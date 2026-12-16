@@ -20,7 +20,7 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "default isolated Docker runtime",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
 			},
 			provider:    LLMProviderGitHub,
 			expectedURL: "http://" + constants.AWFAPIProxyHostname + ":" + strconv.Itoa(constants.CopilotLLMGatewayPort),
@@ -28,7 +28,7 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "host-access runtime",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeDockerSudoIptables}}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeDockerSudoIptables}},
 			},
 			provider:    LLMProviderAnthropic,
 			expectedURL: "http://host.docker.internal:" + strconv.Itoa(constants.ClaudeLLMGatewayPort),
@@ -36,7 +36,7 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "non-isolated runtime",
 			workflowData: &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 			},
 			provider:    LLMProviderOpenAI,
 			expectedURL: "http://host.docker.internal:" + strconv.Itoa(constants.CodexLLMGatewayPort),
@@ -44,7 +44,7 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "detection run on default isolated Docker runtime",
 			workflowData: testRun(runPhaseDetection, &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 			}),
 			provider:    LLMProviderGitHub,
 			expectedURL: "http://" + constants.AWFAPIProxyHostname + ":" + strconv.Itoa(constants.CopilotLLMGatewayPort),
@@ -52,7 +52,7 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "detection run on host-access runtime",
 			workflowData: testRun(runPhaseDetection, &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeDockerSudoIptables}}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeDockerSudoIptables}},
 			}),
 			provider:    LLMProviderGitHub,
 			expectedURL: "http://host.docker.internal:" + strconv.Itoa(constants.CopilotLLMGatewayPort),
@@ -60,7 +60,7 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "evals run on default isolated Docker runtime",
 			workflowData: testRun(runPhaseEvals, &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 			}),
 			provider:    LLMProviderGitHub,
 			expectedURL: "http://" + constants.AWFAPIProxyHostname + ":" + strconv.Itoa(constants.CopilotLLMGatewayPort),
@@ -68,7 +68,7 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "evals run on host-access runtime",
 			workflowData: testRun(runPhaseEvals, &WorkflowData{
-				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeDockerSudoIptables}}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeDockerSudoIptables}},
 			}),
 			provider:    LLMProviderGitHub,
 			expectedURL: "http://host.docker.internal:" + strconv.Itoa(constants.CopilotLLMGatewayPort),

@@ -24,7 +24,7 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 	if durable.Execution.ProtectedSessionCapture != e.protectedSessionCaptureEnabled() {
 		return nil, fmt.Errorf("engine %q behaviors.durable.execution.protected-session-capture must match behaviors.execution.protected-session-capture so capture and publication use the same source", e.GetID())
 	}
-	if data.EngineConfig.Command != "" || data.EngineConfig.Driver != "" || data.EngineConfig.HarnessScript != "" {
+	if data.Engine.Command != "" || data.Engine.Driver != "" || data.Engine.HarnessScript != "" {
 		return nil, fmt.Errorf("engine %q durable execution cannot be overridden by command, driver or harness", e.GetID())
 	}
 	env, err := durableExecutionEnv(data)

@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,23 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestMCPScriptsPostAgentPlacement(t *testing.T) {
+	compiler := NewCompiler()
+	engine := NewCopilotEngine()
+	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
+	data.MCPScripts.Tools = map[string]*MCPScriptToolConfig{"echo": {Run: "echo ok"}}
+	outputs := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil)
+	logs := slices.Index(outputs.artifactPaths, constants.TmpMcpLogsDir)
+	require.GreaterOrEqual(t, logs, 0)
+	assert.Equal(t, logs+1, slices.Index(outputs.artifactPaths, constants.TmpMcpScriptsLogsDir))
+
+	var summary strings.Builder
+	compiler.generateSummarySteps(&summary, data, engine, outputs.summaryStep)
+	scripts := strings.Index(summary.String(), "Parse MCP Scripts logs")
+	require.GreaterOrEqual(t, scripts, 0)
+	assert.Less(t, scripts, strings.Index(summary.String(), "Parse MCP Gateway logs"))
+}
 
 func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
 	compiler := NewCompiler()
@@ -32,12 +50,12 @@ func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
 func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 	for _, arcDind := range []bool{false, true} {
 		t.Run(map[bool]string{false: "standard", true: "arc-dind"}[arcDind], func(t *testing.T) {
-			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}}
+			data := &WorkflowData{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}
 			if arcDind {
-				data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
+				data.Runner = runner.Config{Topology: runner.TopologyArcDind}
 			}
 			compiler := NewCompiler()
-			paths := compiler.collectArtifactPaths(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil)
+			paths := compiler.collectPostAgentOutputs(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths
 			reflectPath := buildConditionalAWFReflectArtifactPath(arcDind)
 			require.Contains(t, paths, reflectPath)
 			assert.Contains(t, reflectPath, "steps.awf_reflect_summary.outputs.artifact_ready == 'true'")
@@ -795,8 +813,7 @@ safe-outputs:
 		t.Fatal(err)
 	}
 
-	compiler := NewCompiler()
-	compiler.SetUseSamples(true)
+	compiler := NewFileCompiler(CompilerOptions{UseSamples: true})
 	if err := compiler.CompileWorkflow(testFile); err != nil {
 		t.Fatalf("Failed to compile workflow: %v", err)
 	}
@@ -926,7 +943,7 @@ Body.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err)
-	require.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
+	require.True(t, data.ModelPolicy.AdaptiveSetting.Enabled)
 	require.True(t, data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue)
 
 	lockYAML, err := compiler.CompileToYAML(data, testFile)
@@ -962,16 +979,14 @@ Body.
 	// including ARC/DinD path rewriting.
 	var nilSafeOutputs strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{
-		Slices: FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true}},
+		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
 	}, "", false)
 	assert.Contains(t, nilSafeOutputs.String(), "name: agent-output-fallback\n")
 
 	var arcDindAdaptive strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
-		Slices: FeatureSlices{
-			ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true},
-			Runner:      runner.Config{Topology: runner.TopologyArcDind},
-		},
+		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
+		Runner:      runner.Config{Topology: runner.TopologyArcDind},
 	}, "", false)
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/routing-refusal.json")
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/upstream-errors-fallback.jsonl")

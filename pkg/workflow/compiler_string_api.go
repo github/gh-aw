@@ -29,16 +29,24 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 		workflowLog.Printf("CompileToYAML completed in %v", time.Since(startTime))
 	}()
 
-	c.resetForCompile(workflowData, markdownPath)
+	workflowData = workflowForCompile(workflowData)
+	if err := c.resetForCompile(workflowData, markdownPath); err != nil {
+		return "", err
+	}
+	if workflowData.EngineDefinitions.ByID == nil {
+		workflowData.EngineDefinitions.ByID = c.engineCatalog.definitions
+	}
 
-	prevSkipHeader := c.skipHeader
-	c.skipHeader = true
-	defer func() { c.skipHeader = prevSkipHeader }()
+	c.yamlOutput = true
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
 	if err := c.validateWorkflowData(workflowData, markdownPath); err != nil {
 		return "", err
+	}
+
+	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
+		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
 
 	var output memoryWorkflowOutput
@@ -64,11 +72,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	defer c.finishRun(c.engineCatalog)
 	c.resetForParse(cleanPath)
 
-	// Enable inline prompt expansion only for this parse call; compile-time
-	// inline-prompt and offline release behavior travel on WorkflowData.stringSource.
-	prevInlinePrompt := c.inlinePrompt
-	c.inlinePrompt = true
-	defer func() { c.inlinePrompt = prevInlinePrompt }()
+	c.stringRun = true
 
 	parseResult, err := c.parseStringFrontmatter(content, cleanPath)
 	if err != nil {
@@ -78,8 +82,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	ctx.workflowData.stringSource = true
-	c.attachSharedActionResolver(ctx.workflowData)
+	c.ensureSharedActionCacheAndResolver()
 	if err := c.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}
@@ -148,6 +151,7 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 
 	// Build parse result to reuse the rest of the orchestrator pipeline
 	parsed := createFrontmatterParseResult(cleanPath, []byte(content), result, frontmatterForValidation)
+	document.Location.Virtual = true
 	parsed.document = document
 	parsed.skills = skillsCfg
 	return parsed, nil
@@ -167,12 +171,12 @@ func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanP
 	}
 
 	// Validate bash tool configuration
-	if err := validateBashToolConfig(workflowData.Tools, workflowData.Name); err != nil {
+	if err := validateBashToolConfig(workflowData.Tools, workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
 	// Validate that cli-proxy is not enabled while shell execution is refused
-	if err := validateCLIProxyBashCompatibility(workflowData.Tools, workflowData.Name); err != nil {
+	if err := validateCLIProxyBashCompatibility(workflowData.Tools, workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
@@ -187,24 +191,24 @@ func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanP
 	}
 
 	// Validate GitHub tool configuration
-	if err := validateGitHubToolConfig(workflowData.Tools, workflowData.Name); err != nil {
+	if err := validateGitHubToolConfig(workflowData.Tools, workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
 	// Validate GitHub tool read-only configuration
-	if err := validateGitHubReadOnly(workflowData.Tools, workflowData.Name); err != nil {
+	if err := validateGitHubReadOnly(workflowData.Tools, workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
 	// Validate GitHub guard policy configuration
-	if err := validateGitHubGuardPolicy(workflowData.Tools, workflowData.Name); err != nil {
+	if err := validateGitHubGuardPolicy(workflowData.Tools, workflowData.DisplayName); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 	emitGitHubLockdownGuardPolicyWarning(c, workflowData.Tools, cleanPath)
 	emitMinIntegrityNoneBashWarning(c, workflowData.Tools, cleanPath)
 
 	// Validate integrity-reactions feature configuration
-	if err := validateIntegrityReactions(workflowData.Tools, workflowData.Name, workflowData, workflowData.Slices.Sandbox.MCP); err != nil {
+	if err := validateIntegrityReactions(workflowData.Tools, workflowData.DisplayName, workflowData, workflowData.Sandbox.MCP); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 	return nil

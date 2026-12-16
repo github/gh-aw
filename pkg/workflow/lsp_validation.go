@@ -19,7 +19,7 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 	if err := validateLSPMCPWorkflow(workflowData); err != nil {
 		return err
 	}
-	settings := &workflowData.effectiveTools().LSP
+	settings := &workflowData.EffectiveTools().LSP
 	if _, usesTypeScript := settings.AnalysisServers["typescript"]; usesTypeScript && typescriptLSPPinsErr != nil {
 		return fmt.Errorf("load bundled TypeScript LSP pins: %w", typescriptLSPPinsErr)
 	}

@@ -1,19 +1,18 @@
 package workflow
 
 import (
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-const connectorAppSecretPrefix = "GH_AW_CONNECTOR_APP_"
+const connectorAppSecretPrefix = model.ConnectorAppSecretPrefix
 
 var (
 	connectorAppIDPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$|^\$\{\{\s*(?:vars|secrets)\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}$`)
@@ -22,26 +21,21 @@ var (
 	connectorAppRepoPattern  = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 )
 
-type ConnectorGitHubApp struct {
-	GitHubAppConfig
-	LegacyAppID string `json:"app-id,omitempty"`
-	phase       string
-}
+type ConnectorGitHubApp = model.ConnectorGitHubApp
 
 func connectorAppSecret(alias, credential string) string {
-	digest := sha256.Sum256([]byte(path.Join(alias, credential)))
-	return fmt.Sprintf("%s%X", connectorAppSecretPrefix, digest[:16])
+	return model.ConnectorAppSecret(alias, credential)
 }
 
 func connectorAppStepID(secret string) string {
 	return "connector-app-" + strings.ToLower(strings.TrimPrefix(secret, connectorAppSecretPrefix))
 }
 
-func (app *ConnectorGitHubApp) validate(phase string) error {
+func validateConnectorGitHubApp(app *ConnectorGitHubApp, phase string) error {
 	if phase != "agent" && phase != "safe-output" {
 		return errors.New("connector github-app requires the agent or safe-output phase")
 	}
-	app.phase = phase
+	app.Phase = phase
 	if app.AppID == "" {
 		app.AppID = app.LegacyAppID
 	}
@@ -93,7 +87,7 @@ func validateConnectorGitHubApps(alias string, registration ConnectorRegistratio
 		if credential.Header != "Authorization" || (credential.Scheme != "bearer" && credential.Scheme != "token") {
 			return errors.New("connector github-app credentials require Authorization with bearer or token scheme")
 		}
-		if err := app.validate(credential.Phase); err != nil {
+		if err := validateConnectorGitHubApp(app, credential.Phase); err != nil {
 			return err
 		}
 	}
@@ -101,7 +95,7 @@ func validateConnectorGitHubApps(alias string, registration ConnectorRegistratio
 }
 
 func connectorSecretExpression(config *WorkflowConnector, secret string) string {
-	if config.azureRoute(secret) != nil {
+	if config.AzureRoute(secret) != nil {
 		return "${{ format('{0}/token.sock', " + connectorAzureDirectory(secret) + ") }}"
 	}
 	for name := range config.GitHubApps {
@@ -140,7 +134,7 @@ func (c *Compiler) connectorGitHubAppSteps(data *WorkflowData, phase string) []s
 				continue
 			}
 			app := config.GitHubApps[name]
-			if app.phase != phase {
+			if app.Phase != phase {
 				continue
 			}
 			condition, staged, enabled := connectorCredentialMintCondition(c, data, config, secret, phase)

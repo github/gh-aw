@@ -58,6 +58,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var toolsParserLog = logger.New("workflow:tools_parser")
@@ -78,14 +79,7 @@ func parseCommaSeparatedOrNewlineList(s string) []string {
 	return result
 }
 
-// toAnySlice converts a []string to []any for storage in a map[string]any.
-func toAnySlice(ss []string) []any {
-	out := make([]any, 0, len(ss))
-	for _, s := range ss {
-		out = append(out, s)
-	}
-	return out
-}
+func toAnySlice(ss []string) []any { return model.ToAnySlice(ss) }
 
 // NewTools creates a new Tools instance from a map
 // knownTools is the set of built-in tool names that NewTools handles explicitly.
@@ -114,31 +108,31 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 	toolsParserLog.Printf("Creating tools configuration from map with %d entries", len(toolsMap))
 	tools := &Tools{
 		Custom:   make(map[string]MCPServerConfig),
-		disabled: collectExplicitlyDisabledTools(toolsMap),
+		Disabled: collectExplicitlyDisabledTools(toolsMap),
 	}
 
 	// Extract and parse known tools
-	if val, exists := toolsMap["github"]; exists && !tools.isDisabled("github") {
+	if val, exists := toolsMap["github"]; exists && !tools.IsDisabled("github") {
 		tools.GitHub = parseGitHubTool(val)
 	}
 	if val, exists := toolsMap["bash"]; exists {
 		tools.Bash = parseBashTool(val)
 		// Check if parsing returned nil - this indicates invalid configuration
 		if tools.Bash == nil {
-			tools.invalidBash = true
+			tools.InvalidBash = true
 			toolsParserLog.Print("Warning: bash tool configuration is invalid (nil/anonymous syntax not supported)")
 		}
 	}
-	if val, exists := toolsMap["web-fetch"]; exists && !tools.isDisabled("web-fetch") {
+	if val, exists := toolsMap["web-fetch"]; exists && !tools.IsDisabled("web-fetch") {
 		tools.WebFetch = parseWebFetchTool(val)
 	}
-	if val, exists := toolsMap["web-search"]; exists && !tools.isDisabled("web-search") {
+	if val, exists := toolsMap["web-search"]; exists && !tools.IsDisabled("web-search") {
 		tools.WebSearch = parseWebSearchTool(val)
 	}
 	if val, exists := toolsMap["edit"]; exists {
 		tools.Edit = parseEditTool(val)
 	}
-	if val, exists := toolsMap["playwright"]; exists && !tools.isDisabled("playwright") {
+	if val, exists := toolsMap["playwright"]; exists && !tools.IsDisabled("playwright") {
 		tools.Playwright = parsePlaywrightTool(val)
 	}
 	if val, exists := toolsMap["agentic-workflows"]; exists {
@@ -159,7 +153,7 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 	if val, exists := toolsMap["ledger"]; exists {
 		ledger, err := memory.DecodeLedger(val)
 		if err != nil {
-			tools.ledgerParseErr = err
+			tools.LedgerParseErr = err
 		} else {
 			tools.Ledger = ledger
 		}
@@ -193,7 +187,7 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 		switch name {
 		case "cli-proxy", "edit", "web-fetch", "web-search", "playwright", "agentic-workflows", "safety-prompt":
 			if mcp, _ := hasMCPConfig(server); mcp {
-				tools.addShadowedMCPServer(name, server)
+				addShadowedMCPServer(tools, name, server)
 			} else if name == "cli-proxy" {
 				toolsParserLog.Printf("Warning: cli-proxy must be a boolean (true/false), ignoring value: %v", config)
 			}
@@ -204,11 +198,11 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 	return tools
 }
 
-func (t *ToolsConfig) addShadowedMCPServer(name string, server map[string]any) {
-	if t.shadowedMCPServers == nil {
-		t.shadowedMCPServers = make(map[string]MCPServerConfig)
+func addShadowedMCPServer(t *ToolsConfig, name string, server map[string]any) {
+	if t.ShadowedMCPServers == nil {
+		t.ShadowedMCPServers = make(map[string]MCPServerConfig)
 	}
-	t.shadowedMCPServers[name] = parseMCPServerConfig(server)
+	t.ShadowedMCPServers[name] = parseMCPServerConfig(server)
 }
 
 // parseGitHubTool converts raw github tool configuration to GitHubToolConfig
@@ -244,21 +238,21 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 				"private-to-public-flows", "features":
 				continue
 			}
-			if config.extensions == nil {
-				config.extensions = make(map[string]any)
+			if config.Extensions == nil {
+				config.Extensions = make(map[string]any)
 			}
-			config.extensions[key] = value
+			config.Extensions[key] = value
 		}
 
 		for _, field := range []string{"roles", "private-repos"} {
 			if _, ok := configMap[field]; ok {
-				config.unsupportedAccessControlFields = append(config.unsupportedAccessControlFields, field)
+				config.UnsupportedAccessControlFields = append(config.UnsupportedAccessControlFields, field)
 			}
 		}
 
 		if allowedSetting, ok := configMap["allowed"]; ok {
 			allowedTools, limits := parseGitHubAllowedToolsAndLimits(allowedSetting)
-			config.toolCallLimits = limits
+			config.ToolCallLimits = limits
 			config.Allowed = make(GitHubAllowedTools, 0, len(allowedTools))
 			for _, toolName := range allowedTools {
 				config.Allowed = append(config.Allowed, GitHubToolName(toolName))
@@ -288,7 +282,7 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 			config.ReadOnly = readOnly
 		} else if mcp, _ := hasMCPConfig(configMap); mcp {
 			// A custom server shadowing GitHub must not inherit built-in properties.
-			config.omitReadOnly = true
+			config.OmitReadOnly = true
 		}
 		// else: defaults to true (set above)
 
@@ -302,7 +296,7 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		// `toolsets: [default]`.
 		toolsets, plural := configMap["toolsets"]
 		if !plural {
-			toolsets, config.singularToolset = configMap["toolset"]
+			toolsets, config.SingularToolset = configMap["toolset"]
 		}
 		if name, ok := toolsets.(string); ok {
 			config.Toolset = GitHubToolsets{GitHubToolset(name)}
@@ -314,7 +308,7 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		}
 		if lockdown, ok := configMap["lockdown"].(bool); ok {
 			config.Lockdown = lockdown
-			config.lockdownSet = true
+			config.LockdownSet = true
 		}
 
 		// Parse app configuration for GitHub App token minting
@@ -327,14 +321,14 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 
 		// Parse guard policy fields directly under github.
 		if _, ok := configMap["repos"]; ok {
-			config.reposParseErr = parser.ErrRemovedGitHubRepos
+			config.ReposParseErr = parser.ErrRemovedGitHubRepos
 		} else if allowedRepos, ok := configMap["allowed-repos"]; ok {
 			if _, scalar := allowedRepos.(string); scalar {
-				config.scalarRepos = true
+				config.ScalarRepos = true
 			}
-			config.AllowedRepos, config.reposParseErr = parseGitHubReposScope(allowedRepos)
-			if config.reposParseErr != nil {
-				config.reposParseErr = fmt.Errorf("github.allowed-repos: %w", config.reposParseErr)
+			config.AllowedRepos, config.ReposParseErr = parseGitHubReposScope(allowedRepos)
+			if config.ReposParseErr != nil {
+				config.ReposParseErr = fmt.Errorf("github.allowed-repos: %w", config.ReposParseErr)
 			}
 		}
 
@@ -536,7 +530,7 @@ func parsePlaywrightTool(val any) *PlaywrightToolConfig {
 			for _, entry := range entries {
 				name, ok := entry.(string)
 				if !ok || normalizePlaywrightBrowser(name) == "" {
-					config.browserListError = invalidPlaywrightBrowser(fmt.Sprint(entry))
+					config.BrowserListError = invalidPlaywrightBrowser(fmt.Sprint(entry))
 					break
 				}
 			}
@@ -567,25 +561,11 @@ func parseEditTool(val any) *EditToolConfig {
 		return nil
 	}
 	_, object := val.(map[string]any)
-	return &EditToolConfig{explicitTrue: val == true, object: object}
+	return &EditToolConfig{ExplicitTrue: val == true, Object: object}
 }
 
-// parseAgenticWorkflowsTool converts raw agentic-workflows tool configuration
 func parseAgenticWorkflowsTool(val any) *AgenticWorkflowsToolConfig {
-	config := &AgenticWorkflowsToolConfig{}
-
-	if boolVal, ok := val.(bool); ok {
-		config.Enabled = boolVal
-	} else if val == nil {
-		config.Enabled = true // nil means enabled
-	} else if configMap, ok := val.(map[string]any); ok {
-		config.Enabled = true
-		if allowWriteTools, ok := configMap["allow-write-tools"].(bool); ok {
-			config.AllowWriteTools = allowWriteTools
-		}
-	}
-
-	return config
+	return model.ParseAgenticWorkflowsTool(val)
 }
 
 // parseCacheMemoryTool converts raw cache-memory tool configuration

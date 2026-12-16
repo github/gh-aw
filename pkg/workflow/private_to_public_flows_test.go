@@ -100,9 +100,9 @@ func TestBuildMCPGatewayConfigPrivateToPublicFlows(t *testing.T) {
 						PrivateToPublicFlows: tt.privateToPublicFlows,
 					},
 				},
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
+				Sandbox: SandboxConfig{
 					MCP: &sandbox.MCPConfig{},
-				}},
+				},
 			}
 
 			cfg := buildMCPGatewayConfig(wd)
@@ -195,7 +195,6 @@ mcp-servers:
 			tmpFile.Close()
 
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 
 			workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
 			require.NoError(t, err, "parsing should succeed")
@@ -269,9 +268,7 @@ tools:
 		require.NoError(t, err)
 		tmpFile.Close()
 
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
-		compiler.SetSkipValidation(false)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true, Validate: true})
 
 		err = compiler.CompileWorkflow(tmpFile.Name())
 		require.Error(t, err, "strict mode should reject private-to-public-flows: allow")
@@ -287,9 +284,7 @@ tools:
 		require.NoError(t, err)
 		tmpFile.Close()
 
-		compiler := NewCompiler()
-		compiler.SetStrictMode(true)
-		compiler.SetSkipValidation(false)
+		compiler := NewFileCompiler(CompilerOptions{StrictMode: true, Validate: true})
 
 		err = compiler.CompileWorkflow(tmpFile.Name())
 		require.Error(t, err, "strict mode should reject list form of private-to-public-flows")
@@ -340,7 +335,7 @@ tools:
 			workflowData, err := compiler.ParseWorkflowString(markdown, "workflow.md")
 			require.NoError(t, err)
 
-			compiler.SetStrictMode(true)
+			compiler.strictMode = true
 			require.NotNil(t, workflowData.Tools)
 			require.NotNil(t, workflowData.Tools.GitHub)
 			workflowData.Tools.GitHub.PrivateToPublicFlows = "allow"
@@ -370,9 +365,9 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
-			initialWarnings := compiler.GetWarningCount()
+			initialWarnings := compiler.BatchReport().WarningCount
 			workflowData := &WorkflowData{
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: !tt.strictMode}},
+				WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: !tt.strictMode},
 				Tools: &Tools{
 					GitHub: &GitHubToolConfig{PrivateToPublicFlows: tt.value},
 				},
@@ -387,20 +382,20 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 				require.NoError(t, err)
 			}
 			if tt.wantWarning {
-				assert.Equal(t, initialWarnings+1, compiler.GetWarningCount())
+				assert.Equal(t, initialWarnings+1, compiler.BatchReport().WarningCount)
 			} else {
-				assert.Equal(t, initialWarnings, compiler.GetWarningCount())
+				assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount)
 			}
 		})
 	}
 
 	t.Run("absent setting has no warning", func(t *testing.T) {
 		compiler := NewCompiler()
-		initialWarnings := compiler.GetWarningCount()
+		initialWarnings := compiler.BatchReport().WarningCount
 		require.NoError(t, compiler.validatePrivateToPublicFlowsPolicy(&WorkflowData{
 			Tools: &Tools{GitHub: &GitHubToolConfig{}},
 		}))
-		assert.Equal(t, initialWarnings, compiler.GetWarningCount())
+		assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount)
 	})
 }
 
@@ -458,10 +453,10 @@ func TestValidatePrivateToPublicFlowsServerIDs(t *testing.T) {
 	t.Run("valid declared servers accepted", func(t *testing.T) {
 		wd := &WorkflowData{
 			Tools: &Tools{
-				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github", "my-server", "work-queue"}},
-				Custom: map[string]MCPServerConfig{"my-server": {}},
+				GitHub:    &GitHubToolConfig{PrivateToPublicFlows: []string{"github", "my-server", "work-queue"}},
+				Custom:    map[string]MCPServerConfig{"my-server": {}},
+				WorkQueue: workQueueObserverSlice(),
 			},
-			Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
 		}
 		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd))
 	})

@@ -18,21 +18,20 @@ const workQueueEventWorkflowName = "Agentic Workqueue"
 
 // GenerateWorkQueueEventWorkflowOptions configures work queue event workflow generation.
 type GenerateWorkQueueEventWorkflowOptions struct {
-	WorkflowDataList []*WorkflowData
-	WorkflowDir      string
-	RepoConfig       *RepoConfig
-	Resolver         SHAResolver
-	PinWarnings      map[string]bool
-	NoLogo           bool
+	WorkQueuePolicies WorkQueuePolicies
+	WorkflowDir       string
+	RepoConfig        *RepoConfig
+	Resolver          SHAResolver
+	PinWarnings       map[string]bool
+	NoLogo            bool
 }
 
 // GenerateWorkQueueEventWorkflow generates trusted Issue lifecycle handlers.
 func GenerateWorkQueueEventWorkflow(ctx context.Context, opts GenerateWorkQueueEventWorkflowOptions) error {
-	workflowDataList := opts.WorkflowDataList
 	workflowDir := opts.WorkflowDir
 	repoConfig := opts.RepoConfig
 	path := filepath.Join(workflowDir, workQueueEventWorkflowFilename)
-	if !WorkQueueIssueMirroringEnabled(workflowDataList) {
+	if !opts.WorkQueuePolicies.IssueMirroringEnabled() {
 		workQueueEventWorkflowLog.Print("No work queue events are used; removing generated workflow")
 		if err := removeIfExists(path); err != nil {
 			return fmt.Errorf("failed to remove generated work queue event workflow: %w", err)
@@ -43,7 +42,7 @@ func GenerateWorkQueueEventWorkflow(ctx context.Context, opts GenerateWorkQueueE
 	resolver := opts.Resolver
 	actionMode := DetectActionMode(GetVersion())
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, GetVersion(), "", resolver)
-	content, err := buildWorkQueueEventWorkflowYAML(actionMode, setupActionRef, resolver, shouldIncludeLockFileLogo(repoConfig, opts.NoLogo), workQueueRepositoryPolicyJSON(workflowDataList))
+	content, err := buildWorkQueueEventWorkflowYAML(actionMode, setupActionRef, resolver, shouldIncludeLockFileLogo(repoConfig, opts.NoLogo), opts.WorkQueuePolicies.repositoryPolicyJSON())
 	if err != nil {
 		return err
 	}

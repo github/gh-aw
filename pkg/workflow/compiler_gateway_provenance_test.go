@@ -235,17 +235,16 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeScript} {
 		t.Run(string(mode), func(t *testing.T) {
 			compiler := newWebhookCompiler()
-			compiler.SetActionMode(mode)
+			compiler.actionMode = mode
 			compiler.jobManager = NewJobManager()
 			data := &WorkflowData{
-				Name: "configured", WorkflowID: "configured",
-				Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
-				Slices: FeatureSlices{
-					Observability: observability.Resolved{
-						State:     observability.StateConfigured,
-						Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
-						GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
-					},
+				DisplayName: "configured",
+				WorkflowID:  "configured",
+				Connectors:  ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
+					GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
 				},
 			}
 			require.NoError(t, compiler.addGatewayProvenanceJob(data))

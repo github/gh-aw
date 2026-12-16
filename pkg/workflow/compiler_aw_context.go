@@ -62,8 +62,8 @@ func validateReservedWorkflowInputs(data *WorkflowData) error {
 		name   string
 		inputs map[string]triggerInput
 	}{
-		{"workflow_dispatch", data.Triggers.dispatchInputs},
-		{"workflow_call", data.Triggers.callInputs},
+		{"workflow_dispatch", data.Triggers.DispatchInputs},
+		{"workflow_call", data.Triggers.CallInputs},
 	} {
 		for _, inputName := range []string{AwContextInputName, WorkQueueAssignmentInputName, "work_queue_claim"} {
 			if _, exists := event.inputs[inputName]; exists {

@@ -19,7 +19,7 @@ import (
 func TestCodexEngine_ResolveLLMProvider_DefaultOpenAI(t *testing.T) {
 	engine := NewCodexEngine()
 
-	asserted := engine.ResolveLLMProvider(NewMainEngineRun(&WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}))
+	asserted := engine.ResolveLLMProvider(NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: "codex"}}))
 	if asserted != LLMProviderOpenAI {
 		t.Fatalf("expected default model-provider to be openai, got %q", asserted)
 	}
@@ -30,18 +30,16 @@ func TestCodexDaybreakBlue(t *testing.T) {
 	engine := NewCodexEngine()
 	const program = "AWF_OPENAI_CYBER_ACCESS_PROGRAM"
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "codex", Features: map[string]any{}},
-		Slices: FeatureSlices{
-			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		},
+		Engine:  &EngineConfig{ID: "codex", Features: map[string]any{}},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 	execution := func() string {
 		return strings.Join(engine.GetExecutionSteps(NewMainEngineRun(data), "test-log")[0], "\n")
 	}
 	assert.NotContains(t, execution(), program)
-	data.EngineConfig.Features["codex-daybreak-blue"] = true
+	data.Engine.Features["codex-daybreak-blue"] = true
 	const trustedKey = "${{ secrets.OPENAI_TRUSTED_API_KEY }}"
-	data.EngineConfig.Env = map[string]string{"CODEX_API_KEY": trustedKey, "OPENAI_API_KEY": trustedKey}
+	data.Engine.Env = map[string]string{"CODEX_API_KEY": trustedKey, "OPENAI_API_KEY": trustedKey}
 	step := execution()
 	assert.Contains(t, step, program+": daybreak_blue")
 	assert.Contains(t, step, "CODEX_API_KEY: "+trustedKey)
@@ -50,17 +48,17 @@ func TestCodexDaybreakBlue(t *testing.T) {
 	assert.Contains(t, step, "--exclude-env OPENAI_API_KEY")
 	assert.NotContains(t, step, "daybreak=true")
 
-	data.EngineConfig.Features["codex-daybreak-blue"] = "false"
+	data.Engine.Features["codex-daybreak-blue"] = "false"
 	assert.NotContains(t, execution(), program)
-	data.EngineConfig.Features["codex-daybreak-blue"] = false
+	data.Engine.Features["codex-daybreak-blue"] = false
 	assert.NotContains(t, execution(), program)
-	data.EngineConfig.Features["codex-daybreak-blue"] = true
+	data.Engine.Features["codex-daybreak-blue"] = true
 
-	data.EngineConfig.Env = nil
-	data.Slices.Network.Firewall.Enabled = false
+	data.Engine.Env = nil
+	data.Network.Firewall.Enabled = false
 	assert.NotContains(t, execution(), program)
-	data.Slices.Network.Firewall.Enabled = true
-	data.EngineConfig.LLMProvider = LLMProviderGitHub
+	data.Network.Firewall.Enabled = true
+	data.Engine.LLMProvider = LLMProviderGitHub
 	assert.NotContains(t, execution(), program)
 }
 
@@ -140,35 +138,35 @@ func TestCodexEngine_ResolveLLMProviderFromModel(t *testing.T) {
 	}{
 		{
 			name:     "copilot prefix selects GitHub",
-			data:     &WorkflowData{Model: "copilot/auto", EngineConfig: &EngineConfig{ID: "codex"}},
+			data:     &WorkflowData{Model: "copilot/auto", Engine: &EngineConfig{ID: "codex"}},
 			expected: LLMProviderGitHub,
 		},
 		{
 			name:     "concrete copilot model selects GitHub",
-			data:     &WorkflowData{Model: "copilot/gpt-5.4", EngineConfig: &EngineConfig{ID: "codex"}},
+			data:     &WorkflowData{Model: "copilot/gpt-5.4", Engine: &EngineConfig{ID: "codex"}},
 			expected: LLMProviderGitHub,
 		},
 		{
 			name:     "model matching is case insensitive",
-			data:     &WorkflowData{Model: " COPILOT/AUTO ", EngineConfig: &EngineConfig{ID: "codex"}},
+			data:     &WorkflowData{Model: " COPILOT/AUTO ", Engine: &EngineConfig{ID: "codex"}},
 			expected: LLMProviderGitHub,
 		},
 		{
 			name:     "other model keeps OpenAI default",
-			data:     &WorkflowData{Model: "gpt-5-codex", EngineConfig: &EngineConfig{ID: "codex"}},
+			data:     &WorkflowData{Model: "gpt-5-codex", Engine: &EngineConfig{ID: "codex"}},
 			expected: LLMProviderOpenAI,
 		},
 		{
 			name: "explicit provider overrides model",
 			data: &WorkflowData{
-				Model:        "copilot/auto",
-				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: LLMProviderOpenAI},
+				Model:  "copilot/auto",
+				Engine: &EngineConfig{ID: "codex", LLMProvider: LLMProviderOpenAI},
 			},
 			expected: LLMProviderOpenAI,
 		},
 		{
 			name:     "unprefixed model keeps OpenAI default",
-			data:     &WorkflowData{Model: "copilot-large", EngineConfig: &EngineConfig{ID: "codex"}},
+			data:     &WorkflowData{Model: "copilot-large", Engine: &EngineConfig{ID: "codex"}},
 			expected: LLMProviderOpenAI,
 		},
 	}
@@ -204,13 +202,13 @@ func TestCodexModelID(t *testing.T) {
 func TestCodexEngineCopilotModelUsesGitHubInference(t *testing.T) {
 	engine := NewCodexEngine()
 	workflowData := &WorkflowData{
-		Name:         "test-workflow",
-		Model:        "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "codex"},
-		SafeOutputs:  &SafeOutputsConfig{},
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		DisplayName: "test-workflow",
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "codex"},
+		SafeOutputs: &SafeOutputsConfig{},
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		}},
+		},
 	}
 
 	stepContent := strings.Join([]string(engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")[0]), "\n")
@@ -241,14 +239,14 @@ func TestCodexEngineCopilotModelUsesGitHubInference(t *testing.T) {
 func TestCodexEngineCopilotModelUsesGitHubActionsToken(t *testing.T) {
 	engine := NewCodexEngine()
 	workflowData := &WorkflowData{
-		Name:         "test-workflow",
-		Model:        "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "codex"},
-		Permissions:  NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
-		SafeOutputs:  &SafeOutputsConfig{},
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		DisplayName: "test-workflow",
+		Model:       "copilot/auto",
+		Engine:      &EngineConfig{ID: "codex"},
+		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
+		SafeOutputs: &SafeOutputsConfig{},
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		}},
+		},
 	}
 
 	stepContent := strings.Join([]string(engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")[0]), "\n")
@@ -313,7 +311,7 @@ func TestCodexEngine(t *testing.T) {
 
 	// Test execution steps
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 	execSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(execSteps) != 1 {
@@ -393,7 +391,7 @@ func TestCodexEngineWithVersion(t *testing.T) {
 		Version: "3.0.1",
 	}
 	workflowData := &WorkflowData{
-		EngineConfig: engineConfig,
+		Engine: engineConfig,
 	}
 	stepsWithVersion := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	foundVersionInstall := false
@@ -419,7 +417,7 @@ func TestCodexEngineStableReleaseInstallation(t *testing.T) {
 			if version == string(constants.DefaultCodexVersion) {
 				configuredVersion = ""
 			}
-			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex", Version: configuredVersion}}
+			data := &WorkflowData{Engine: &EngineConfig{ID: "codex", Version: configuredVersion}}
 			steps := NewCodexEngine().GetInstallationSteps(NewMainEngineRun(data))
 			require.Len(t, steps, 2)
 			assert.Contains(t, strings.Join(steps[0], "\n"), "Setup Node.js")
@@ -439,7 +437,7 @@ func TestCodexEngineExecutionIncludesGitHubAWPrompt(t *testing.T) {
 	engine := NewCodexEngine()
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
@@ -475,7 +473,7 @@ func TestCodexEngineExecutionIncludesGitHubAWPrompt(t *testing.T) {
 func TestCodexEngineExecutionUsesWritableCodexHome(t *testing.T) {
 	engine := NewCodexEngine()
 
-	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-workflow"}), "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test-workflow"}), "/tmp/gh-aw/test.log")
 	if len(steps) == 0 {
 		t.Fatal("Expected at least one execution step")
 	}
@@ -494,7 +492,7 @@ func TestCodexEngineExecutionDumpsInternalLogsOnFailure(t *testing.T) {
 	}
 
 	t.Run("without firewall", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-workflow"}), "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "test-workflow"}), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected a single execution step (internal log rendering is handled by the shared detect-agent-errors step), got %d steps", len(steps))
 		}
@@ -502,8 +500,8 @@ func TestCodexEngineExecutionDumpsInternalLogsOnFailure(t *testing.T) {
 
 	t.Run("with firewall", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:   "test-workflow",
-			Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+			DisplayName: "test-workflow",
+			Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
@@ -537,7 +535,7 @@ func TestCodexEngineErrorDetectionUsesGitHubScript(t *testing.T) {
 func TestCodexEngineRenderMCPConfig(t *testing.T) {
 	engine := NewCodexEngine()
 	var generated strings.Builder
-	err := renderCodexMCPConfigForTest(t, engine, &generated, map[string]any{"github": map[string]any{}}, []string{"github"}, &WorkflowData{Name: "test-workflow"})
+	err := renderCodexMCPConfigForTest(t, engine, &generated, map[string]any{"github": map[string]any{}}, []string{"github"}, &WorkflowData{DisplayName: "test-workflow"})
 	require.NoError(t, err)
 	config := decodeCodexBootstrap(t, generated.String())
 	assert.Equal(t, "none", config["history"].(map[string]any)["persistence"])
@@ -567,10 +565,10 @@ func TestCodexEngineRenderMCPConfigOpenAIProxyProvider(t *testing.T) {
 		mcpTools := []string{}
 		var yaml strings.Builder
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			DisplayName: "test-workflow",
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}
 
 		if err := renderCodexMCPConfigForTest(t, engine, &yaml, tools, mcpTools, workflowData); err != nil {
@@ -592,11 +590,11 @@ func TestCodexEngineRenderMCPConfigOpenAIProxyProvider(t *testing.T) {
 	t.Run("routes copilot models through the Copilot gateway port", func(t *testing.T) {
 		var yaml strings.Builder
 		workflowData := &WorkflowData{
-			Name:  "test-workflow",
-			Model: "copilot/mai-code-1.1-flash",
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			DisplayName: "test-workflow",
+			Model:       "copilot/mai-code-1.1-flash",
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			}},
+			},
 		}
 
 		if err := renderCodexMCPConfigForTest(t, engine, &yaml, map[string]any{}, []string{}, workflowData); err != nil {
@@ -612,7 +610,7 @@ func TestCodexEngineRenderMCPConfigOpenAIProxyProvider(t *testing.T) {
 		tools := map[string]any{}
 		mcpTools := []string{}
 		var yaml strings.Builder
-		workflowData := &WorkflowData{Name: "test-workflow"}
+		workflowData := &WorkflowData{DisplayName: "test-workflow"}
 
 		if err := renderCodexMCPConfigForTest(t, engine, &yaml, tools, mcpTools, workflowData); err != nil {
 			t.Fatalf("RenderMCPConfig returned unexpected error: %v", err)
@@ -629,7 +627,7 @@ func TestCodexEngineOpenAIProxyProviderBaseURL(t *testing.T) {
 
 	t.Run("defaults to the OpenAI gateway port", func(t *testing.T) {
 		expected := "http://" + net.JoinHostPort(constants.AWFAPIProxyContainerIP, strconv.Itoa(constants.CodexLLMGatewayPort))
-		workflowData := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}
+		workflowData := &WorkflowData{Engine: &EngineConfig{ID: "codex"}}
 
 		if actual := engine.getOpenAIProxyProviderBaseURL(workflowData); actual != expected {
 			t.Errorf("Expected OpenAI proxy provider base URL %q, got %q", expected, actual)
@@ -638,7 +636,7 @@ func TestCodexEngineOpenAIProxyProviderBaseURL(t *testing.T) {
 
 	t.Run("uses the Copilot gateway port for copilot models", func(t *testing.T) {
 		expected := "http://" + net.JoinHostPort(constants.AWFAPIProxyContainerIP, strconv.Itoa(constants.CopilotLLMGatewayPort))
-		workflowData := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}, Model: "copilot/mai-code-1.1-flash"}
+		workflowData := &WorkflowData{Engine: &EngineConfig{ID: "codex"}, Model: "copilot/mai-code-1.1-flash"}
 
 		if actual := engine.getOpenAIProxyProviderBaseURL(workflowData); actual != expected {
 			t.Errorf("Expected Copilot proxy provider base URL %q, got %q", expected, actual)
@@ -648,18 +646,18 @@ func TestCodexEngineOpenAIProxyProviderBaseURL(t *testing.T) {
 
 func TestValidateCodexCopilotAwfVersion(t *testing.T) {
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "codex"},
-		Model:        "copilot/auto",
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		Engine: &EngineConfig{ID: "codex"},
+		Model:  "copilot/auto",
+		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: "v0.25.2"},
-		}},
+		},
 	}
 
 	if err := validateCodexCopilotAwfVersion(workflowData); err == nil || !strings.Contains(err.Error(), "requires AWF v0.25.3 or newer") {
 		t.Fatalf("Expected legacy AWF version error, got %v", err)
 	}
 
-	workflowData.Slices.Network.Firewall.Version = "v0.25.3"
+	workflowData.Network.Firewall.Version = "v0.25.3"
 	if err := validateCodexCopilotAwfVersion(workflowData); err != nil {
 		t.Fatalf("Expected minimum supported AWF version to pass, got %v", err)
 	}
@@ -668,7 +666,7 @@ func TestValidateCodexCopilotAwfVersion(t *testing.T) {
 func TestCodexEngineExecutionAddsMountedMCPCLIPathSetup(t *testing.T) {
 	engine := NewCodexEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		Tools: NewTools(map[string]any{
 			"cli-proxy": true,
 			"bash":      []any{"echo"},
@@ -677,12 +675,12 @@ func TestCodexEngineExecutionAddsMountedMCPCLIPathSetup(t *testing.T) {
 				"args":    []any{"index.js"},
 			},
 		}),
-		Slices: FeatureSlices{Network: NetworkPermissions{
+		Network: NetworkPermissions{
 			Allowed: []string{"defaults"},
 			Firewall: &FirewallConfig{
 				Enabled: true,
 			},
-		}},
+		},
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
@@ -699,119 +697,6 @@ func TestCodexEngineExecutionAddsMountedMCPCLIPathSetup(t *testing.T) {
 	}
 	if !strings.Contains(stepContent, "--exclude-env OPENAI_API_KEY") {
 		t.Errorf("Expected OPENAI_API_KEY to be excluded from AWF container env, got:\n%s", stepContent)
-	}
-}
-
-func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
-	engine := NewCodexEngine()
-
-	tests := []struct {
-		name                        string
-		isDetectionRun              bool
-		expectStructuredOutputFlags bool
-	}{
-		{
-			name:                        "detection run uses --output-schema and -o flags",
-			isDetectionRun:              true,
-			expectStructuredOutputFlags: true,
-		},
-		{
-			name:                        "agent run does not include structured output flags",
-			isDetectionRun:              false,
-			expectStructuredOutputFlags: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			workflowData := testRun(testRunPhase(tt.isDetectionRun, false), &WorkflowData{
-				Name: "test-workflow",
-				Slices: FeatureSlices{Network: NetworkPermissions{
-					Allowed: []string{"defaults"},
-					Firewall: &FirewallConfig{
-						Enabled: true,
-					},
-				}},
-				Tools: NewTools(map[string]any{
-					"bash": []any{"*"},
-				}),
-			})
-
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
-			if len(steps) == 0 {
-				t.Fatal("Expected execution step")
-			}
-
-			stepContent := strings.Join([]string(steps[0]), "\n")
-
-			// Detection runs should use --output-schema and -o flags for structured output
-			hasOutputSchema := strings.Contains(stepContent, "--output-schema")
-			hasOutputFile := strings.Contains(stepContent, detectionResultFilePath)
-			hasSchemaWrite := strings.Contains(stepContent, detectionSchemaFilePath)
-
-			if tt.expectStructuredOutputFlags {
-				if !hasOutputSchema {
-					t.Errorf("Detection run: expected --output-schema in command, got:\n%s", stepContent)
-				}
-				if !hasOutputFile {
-					t.Errorf("Detection run: expected result file path %q in command, got:\n%s", detectionResultFilePath, stepContent)
-				}
-				if !hasSchemaWrite {
-					t.Errorf("Detection run: expected schema file path %q in command, got:\n%s", detectionSchemaFilePath, stepContent)
-				}
-				if !strings.Contains(stepContent, detectionResultFilePath+" --prompt-file") {
-					t.Errorf("Detection run: expected space separator between -o result file and --prompt-file, got:\n%s", stepContent)
-				}
-			} else {
-				if hasOutputSchema {
-					t.Errorf("Agent run: expected no --output-schema in command, got:\n%s", stepContent)
-				}
-				if hasOutputFile {
-					t.Errorf("Agent run: expected no result file path %q in command, got:\n%s", detectionResultFilePath, stepContent)
-				}
-			}
-
-			// For detection runs, verify the schema includes required threat detection fields
-			if tt.expectStructuredOutputFlags {
-				for _, field := range []string{"prompt_injection", "secret_leak", "malicious_patch", "reasons"} {
-					if !strings.Contains(stepContent, field) {
-						t.Errorf("Detection run: expected schema to contain field %q, got:\n%s", field, stepContent)
-					}
-				}
-			}
-
-			// Ensure response_schema (old config flag) is never used in any mode
-			if strings.Contains(stepContent, "response_schema") {
-				t.Errorf("Expected no legacy response_schema config flag in command, got:\n%s", stepContent)
-			}
-		})
-	}
-}
-
-func TestCodexEngineDetectionRunChainsSchemaWriteBeforeCodexWithoutAWF(t *testing.T) {
-	engine := NewCodexEngine()
-
-	workflowData := testRun(runPhaseDetection, &WorkflowData{
-		Name: "test-workflow",
-		Slices: FeatureSlices{Network: NetworkPermissions{
-			Allowed: []string{"defaults"},
-			Firewall: &FirewallConfig{
-				Enabled: false,
-			},
-		}},
-		Tools: NewTools(map[string]any{
-			"bash": []any{"*"},
-		}),
-	})
-
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
-	if len(steps) == 0 {
-		t.Fatal("Expected execution step")
-	}
-
-	stepContent := strings.Join([]string(steps[0]), "\n")
-	if !strings.Contains(stepContent, fmt.Sprintf("> %s && ", detectionSchemaFilePath)) {
-		t.Errorf("Expected non-AWF detection command to chain schema write with && before codex, got:\n%s", stepContent)
 	}
 }
 
@@ -843,13 +728,13 @@ func TestCodexEngineExecutionPassesModelEnvVarIntoAWFStep(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := testRun(testRunPhase(tt.isDetectionRun, tt.isEvalsRun), &WorkflowData{
-				Name: "test-workflow",
-				Slices: FeatureSlices{Network: NetworkPermissions{
+				DisplayName: "test-workflow",
+				Network: NetworkPermissions{
 					Allowed: []string{"defaults"},
 					Firewall: &FirewallConfig{
 						Enabled: true,
 					},
-				}},
+				},
 				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
 				}),
@@ -907,7 +792,7 @@ func TestCodexEngineUserAgentIdentifierConversion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var yaml strings.Builder
-			workflowData := &WorkflowData{Name: tt.workflowName}
+			workflowData := &WorkflowData{DisplayName: tt.workflowName}
 
 			tools := map[string]any{"github": map[string]any{}}
 			mcpTools := []string{"github"}
@@ -975,8 +860,8 @@ func TestCodexEngineRenderMCPConfigUserAgentFromConfig(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:         tt.workflowName,
-				EngineConfig: engineConfig,
+				DisplayName: tt.workflowName,
+				Engine:      engineConfig,
 			}
 
 			tools := map[string]any{"github": map[string]any{}}
@@ -1091,8 +976,8 @@ func TestCodexEngineRenderMCPConfigUserAgentWithHyphen(t *testing.T) {
 			var yaml strings.Builder
 
 			workflowData := &WorkflowData{
-				Name:         "test-workflow",
-				EngineConfig: tt.engineConfigFunc(),
+				DisplayName: "test-workflow",
+				Engine:      tt.engineConfigFunc(),
 			}
 
 			tools := map[string]any{"github": map[string]any{}}
@@ -1113,28 +998,26 @@ func TestCodexEngineRenderMCPConfigUserAgentWithHyphen(t *testing.T) {
 func TestCodexEngineMCPScriptsSecrets(t *testing.T) {
 	// Create workflow data with mcp-scripts that have env secrets
 	workflowData := &WorkflowData{
-		Name: "test-workflow-with-mcp-scripts",
-		Slices: FeatureSlices{
-			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
-				"mcp-scripts": true, // Feature flag is optional now
-			}},
-			MCPScripts: MCPScriptsConfig{
-				Tools: map[string]*MCPScriptToolConfig{
-					"gh": {
-						Name:        "gh",
-						Description: "Execute gh CLI command",
-						Run:         "gh $INPUT_ARGS",
-						Env: map[string]string{
-							"GH_TOKEN": "${{ github.token }}",
-						},
+		DisplayName: "test-workflow-with-mcp-scripts",
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+			"mcp-scripts": true, // Feature flag is optional now
+		}},
+		MCPScripts: MCPScriptsConfig{
+			Tools: map[string]*MCPScriptToolConfig{
+				"gh": {
+					Name:        "gh",
+					Description: "Execute gh CLI command",
+					Run:         "gh $INPUT_ARGS",
+					Env: map[string]string{
+						"GH_TOKEN": "${{ github.token }}",
 					},
-					"api-call": {
-						Name:        "api-call",
-						Description: "Call an API",
-						Script:      "return fetch(url);",
-						Env: map[string]string{
-							"API_KEY": "${{ secrets.API_KEY }}",
-						},
+				},
+				"api-call": {
+					Name:        "api-call",
+					Description: "Call an API",
+					Script:      "return fetch(url);",
+					Env: map[string]string{
+						"API_KEY": "${{ secrets.API_KEY }}",
 					},
 				},
 			},
@@ -1230,7 +1113,7 @@ func TestCodexEngineHttpMCPServerRendered(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var yaml strings.Builder
-			workflowData := &WorkflowData{Name: "test-workflow"}
+			workflowData := &WorkflowData{DisplayName: "test-workflow"}
 			if err := renderCodexMCPConfigForTest(t, engine, &yaml, tt.tools, tt.mcpTools, workflowData); err != nil {
 				t.Fatalf("RenderMCPConfig returned unexpected error: %v", err)
 			}
@@ -1252,7 +1135,7 @@ func TestCodexEngineSkipInstallationWithCommand(t *testing.T) {
 
 	// Test with custom command - should skip installation
 	workflowData := &WorkflowData{
-		EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-codex"},
+		Engine: &EngineConfig{Command: "/usr/local/bin/custom-codex"},
 	}
 	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
@@ -1266,8 +1149,8 @@ func TestCodexEngineEnvOverridesTokenExpression(t *testing.T) {
 
 	t.Run("engine env overrides default token expression", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					"CODEX_API_KEY": "${{ secrets.MY_ORG_CODEX_KEY }}",
 				},
@@ -1292,8 +1175,8 @@ func TestCodexEngineEnvOverridesTokenExpression(t *testing.T) {
 
 	t.Run("engine env adds extra environment variables", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					"CUSTOM_VAR": "custom-value",
 				},
@@ -1318,7 +1201,7 @@ func TestCodexEngineWebSearch(t *testing.T) {
 
 	t.Run("web search disabled by default when tool not specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {
@@ -1338,7 +1221,7 @@ func TestCodexEngineWebSearch(t *testing.T) {
 
 	t.Run("web search enabled when tool is specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			Tools: &ToolsConfig{
 				WebSearch: &WebSearchToolConfig{},
 			},
@@ -1365,7 +1248,7 @@ func TestCodexEngineBashDisabled(t *testing.T) {
 
 	t.Run("shell_tool not disabled by default when bash is not fully disabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {
@@ -1379,8 +1262,8 @@ func TestCodexEngineBashDisabled(t *testing.T) {
 
 	t.Run("adds features.shell_tool=false when BashDisabled is set", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:  "test-workflow",
-			Tools: &Tools{bashDisabled: true},
+			DisplayName: "test-workflow",
+			Tools:       &Tools{BashDisabled: true},
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {
@@ -1397,7 +1280,7 @@ func TestCodexEnginePluginConfig(t *testing.T) {
 	engine := NewCodexEngine()
 
 	t.Run("disables plugins when none are declared", func(t *testing.T) {
-		workflowData := &WorkflowData{Name: "test-workflow"}
+		workflowData := &WorkflowData{DisplayName: "test-workflow"}
 		var yaml strings.Builder
 		if err := renderCodexMCPConfigForTest(t, engine, &yaml, map[string]any{}, nil, workflowData); err != nil {
 			t.Fatalf("RenderMCPConfig returned unexpected error: %v", err)
@@ -1408,8 +1291,8 @@ func TestCodexEnginePluginConfig(t *testing.T) {
 
 	t.Run("keeps plugins enabled when one is declared", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:   "test-workflow",
-			Slices: testPluginSlices("octo-org/example@main"),
+			DisplayName: "test-workflow",
+			Plugins:     testPlugins("octo-org/example@main"),
 		}
 		var yaml strings.Builder
 		if err := renderCodexMCPConfigForTest(t, engine, &yaml, map[string]any{}, nil, workflowData); err != nil {
@@ -1422,8 +1305,8 @@ func TestCodexEnginePluginConfig(t *testing.T) {
 
 	t.Run("merges plugin setting into a custom features table", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Config: "[features]\n shell_tool = false\n",
 			},
 		}
@@ -1439,8 +1322,8 @@ func TestCodexEnginePluginConfig(t *testing.T) {
 
 	t.Run("indents custom config inside run block heredoc", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Config: "model_reasoning_effort = \"high\"\n\n[profiles.demo]\napproval_policy = \"never\"",
 			},
 		}
@@ -1468,7 +1351,7 @@ func TestCodexEngineWebFetch(t *testing.T) {
 
 	t.Run("disables fetch by default when web-fetch tool not specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {
@@ -1481,7 +1364,7 @@ func TestCodexEngineWebFetch(t *testing.T) {
 
 	t.Run("fetch tool enabled when web-fetch tool is specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			Tools: &ToolsConfig{
 				WebFetch: &WebFetchToolConfig{},
 			},
@@ -1501,8 +1384,8 @@ func TestCodexEngineWithExpressionVersion(t *testing.T) {
 
 	expressionVersion := "${{ inputs.engine-version }}"
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:      "codex",
 			Version: expressionVersion,
 		},
@@ -1551,7 +1434,7 @@ func TestCodexEngineExecutionUsesHarness(t *testing.T) {
 	engine := NewCodexEngine()
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
@@ -1591,8 +1474,8 @@ func TestCodexEngineExecutionCustomHarness(t *testing.T) {
 	engine := NewCodexEngine()
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:            "codex",
 			HarnessScript: "custom_codex_harness.cjs",
 		},
@@ -1623,20 +1506,22 @@ func TestCodexEngineExecutionCustomHarness(t *testing.T) {
 func TestCodexEngineForwardsSafeOutputsInputEnvVars(t *testing.T) {
 	engine := NewCodexEngine()
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
+		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
 				TargetRepoSlug:       "${{ inputs.owner }}/${{ inputs.repo }}",
 			},
 		},
-		SafeOutputsInputEnvVars: map[string]string{
+	}
+	pins := actionPinServices{
+		safeOutputsInputEnvVars: map[string]string{
 			"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
 			"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
 		},
 	}
 
-	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
+	steps := engine.GetExecutionSteps(newMainEngineRun(workflowData, pins), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -1669,7 +1554,7 @@ func TestCodexEngineHttpMCPHeaderSecretsUseEnvVars(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	workflowData := &WorkflowData{Name: "test-workflow"}
+	workflowData := &WorkflowData{DisplayName: "test-workflow"}
 	if err := renderCodexMCPConfigForTest(t, engine, &yaml, tools, []string{"datadog"}, workflowData); err != nil {
 		t.Fatalf("RenderMCPConfig returned unexpected error: %v", err)
 	}
@@ -1694,17 +1579,17 @@ func TestCodexEngineHttpMCPHeaderSecretsUseEnvVars(t *testing.T) {
 
 func TestCodexEngineModelRoutingExecutionStep(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:  "routed-workflow",
-		Model: "gpt-5.6-sol",
-		EngineConfig: &EngineConfig{
+		DisplayName: "routed-workflow",
+		Model:       "gpt-5.6-sol",
+		Engine: &EngineConfig{
 			ID:          "codex",
 			LLMProvider: LLMProviderGitHub,
 			ModelRouting: &CopilotModelRoutingConfig{
 				Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-5.6-sol"},
 			},
 		},
-		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-		Tools:  NewTools(map[string]any{}),
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Tools:   NewTools(map[string]any{}),
 	}
 
 	step := strings.Join([]string(NewCodexEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")[0]), "\n")

@@ -124,8 +124,8 @@ func TestGenerateMaintenanceWorkflow_LedgerCompaction(t *testing.T) {
 	tmpDir := t.TempDir()
 	err = GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 		WorkflowDataList: []*WorkflowData{
-			{Name: "wf1", WorkflowID: "wf1", Slices: FeatureSlices{Memory: memory.Config{Ledger: findings}}},
-			{Name: "wf2", WorkflowID: "wf2", Slices: FeatureSlices{Memory: memory.Config{Ledger: audit}}},
+			{DisplayName: "wf1", WorkflowID: "wf1", Tools: &ToolsConfig{Memory: memory.Config{Ledger: findings}}},
+			{DisplayName: "wf2", WorkflowID: "wf2", Tools: &ToolsConfig{Memory: memory.Config{Ledger: audit}}},
 		},
 		WorkflowDir: tmpDir,
 		Version:     "v1.0.0",
@@ -192,8 +192,9 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 	enabled := true
 	warnings := make(map[string]bool)
 	data := &WorkflowData{
-		Name: "test", WorkflowID: "test",
-		Slices: FeatureSlices{
+		DisplayName: "test",
+		WorkflowID:  "test",
+		Triggers: TriggerSummary{
 			Commands: commands.Config{
 				Slash: commands.SlashConfig{
 					Names:       []string{"test"},
@@ -201,11 +202,11 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 					Centralized: true,
 				},
 			},
-			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
-				{Repository: "org/side-a", Current: true},
-				{Repository: "org/side-b", Current: true},
-			}},
 		},
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			{Repository: "org/side-a", Current: true},
+			{Repository: "org/side-b", Current: true},
+		}},
 		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 	}
 	script := getActionPin("actions/github-script")
@@ -243,7 +244,7 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 func TestMaintenanceActionPinPrefixes(t *testing.T) {
 	dir := t.TempDir()
 	data := &WorkflowData{
-		Name: "test",
+		DisplayName: "test",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{Expires: 48},
 		},
@@ -265,7 +266,7 @@ func TestMaintenanceActionPinPrefixes(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_NoLedgerCompactionInputsWithoutLedgers(t *testing.T) {
 	tmpDir := t.TempDir()
 	err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-		WorkflowDataList: []*WorkflowData{{Name: "wf1", SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}}}},
+		WorkflowDataList: []*WorkflowData{{DisplayName: "wf1", SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}}}},
 		WorkflowDir:      tmpDir,
 		Version:          "v1.0.0",
 		ActionMode:       ActionModeDev,
@@ -286,8 +287,12 @@ func TestGenerateMaintenanceWorkflow_LedgerCompaction_CaseSensitivity(t *testing
 	tmpDir := t.TempDir()
 	err = GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 		WorkflowDataList: []*WorkflowData{
-			{Name: "wf1", WorkflowID: "wf1", Slices: FeatureSlices{Memory: memory.Config{Ledger: fooLedger}}},
-			{Name: "wf2", WorkflowID: "wf2", Slices: FeatureSlices{Memory: memory.Config{Ledger: upperFooLedger}}},
+			{DisplayName: "wf1", WorkflowID: "wf1", Tools: &ToolsConfig{Memory: memory.Config{Ledger: fooLedger}}},
+			{
+				DisplayName: "wf2",
+				WorkflowID:  "wf2",
+				Tools:       &ToolsConfig{Memory: memory.Config{Ledger: upperFooLedger}},
+			},
 		},
 		WorkflowDir: tmpDir,
 		Version:     "v1.0.0",
@@ -315,19 +320,19 @@ func TestGenerateMaintenanceWorkflow_LedgerCompaction_CaseSensitivity(t *testing
 
 func TestComputeEnabledToolNames_LedgerNilSafety(t *testing.T) {
 	t.Run("nil SafeOutputs and nil LedgerConfig does not panic", func(t *testing.T) {
-		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, Slices: FeatureSlices{Memory: memory.Config{Ledger: nil}}})
+		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, Tools: &ToolsConfig{Memory: memory.Config{Ledger: nil}}})
 		assert.Empty(t, names)
 	})
 
 	t.Run("nil SafeOutputs and disabled LedgerConfig does not panic", func(t *testing.T) {
-		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, Slices: FeatureSlices{Memory: memory.Config{Ledger: &LedgerToolConfig{}}}})
+		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, Tools: &ToolsConfig{Memory: memory.Config{Ledger: &LedgerToolConfig{}}}})
 		assert.Empty(t, names)
 	})
 
 	t.Run("nil SafeOutputs and enabled LedgerConfig with compaction enables request tool", func(t *testing.T) {
 		config, err := testDecodeLedger(map[string]any{"findings": map[string]any{}})
 		require.NoError(t, err)
-		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, Slices: FeatureSlices{Memory: memory.Config{Ledger: config}}})
+		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, Tools: &ToolsConfig{Memory: memory.Config{Ledger: config}}})
 		assert.Contains(t, names, "ledger_append")
 		assert.Contains(t, names, "ledger_request_compaction")
 	})

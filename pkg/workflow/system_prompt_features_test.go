@@ -267,19 +267,19 @@ Say hello.
 func TestFileBasedLazySystemPromptRejectsUnmanagedExecution(t *testing.T) {
 	base := func() *WorkflowData {
 		return &WorkflowData{
-			EngineConfig: &EngineConfig{ID: "copilot"},
-			Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
+			Engine:  &EngineConfig{ID: "copilot"},
+			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
 		}
 	}
 	require.True(t, lazySystemPromptSupported(base()))
 	for name, mutate := range map[string]func(*WorkflowData){
-		"custom command": func(d *WorkflowData) { d.EngineConfig.Command = "custom" },
-		"custom harness": func(d *WorkflowData) { d.EngineConfig.HarnessScript = "custom.cjs" },
-		"custom driver":  func(d *WorkflowData) { d.EngineConfig.Driver = "custom.cjs" },
-		"no file tools":  func(d *WorkflowData) { d.Tools = &ToolsConfig{bashDisabled: true} },
-		"other engine":   func(d *WorkflowData) { d.EngineConfig.ID = "gemini" },
+		"custom command": func(d *WorkflowData) { d.Engine.Command = "custom" },
+		"custom harness": func(d *WorkflowData) { d.Engine.HarnessScript = "custom.cjs" },
+		"custom driver":  func(d *WorkflowData) { d.Engine.Driver = "custom.cjs" },
+		"no file tools":  func(d *WorkflowData) { d.Tools = &ToolsConfig{BashDisabled: true} },
+		"other engine":   func(d *WorkflowData) { d.Engine.ID = "gemini" },
 		"custom mount": func(d *WorkflowData) {
-			d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"/runner:/runner:rw"}}}
+			d.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"/runner:/runner:rw"}}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -384,11 +384,11 @@ Say hello.
 
 func TestSystemPromptCheckoutBindingAvailability(t *testing.T) {
 	data := &WorkflowData{
-		Env: "env:\n  CHECKOUT_PATH: ${{ secrets.PRIVATE_VALUE }}\n",
-		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+		Env: WorkflowEnv{YAML: "env:\n  CHECKOUT_PATH: ${{ secrets.PRIVATE_VALUE }}\n"},
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{Repository: "${{ steps.agent-only.outputs.repo }}", Path: "${{ env.CHECKOUT_PATH }}", Fetch: []string{"${{ needs.ready.outputs.ref }}", "${{ needs.later.outputs.ref }}"}},
 			{Repository: "${{ inputs.repositories }}", Path: "related", Multi: true},
-		}}},
+		}},
 	}
 	checkouts, bindings := systemPromptCheckouts(data, []string{"ready"})
 	require.Len(t, checkouts, 2)

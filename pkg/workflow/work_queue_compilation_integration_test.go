@@ -44,7 +44,7 @@ func TestWorkQueueDispatchTokenActualCompilation(t *testing.T) {
 				entry.global + "  dispatch-workflow:\n    workflows: [worker]\n" + entry.dispatch + "---\nProcess queue work.\n"
 			require.NoError(t, os.WriteFile(filename, []byte(source), 0o600))
 			compiler := NewCompiler(WithVersion("integration"))
-			compiler.SetApprove(true)
+			compiler.approve = true
 			require.NoError(t, compiler.CompileWorkflow(filename))
 			content, err := os.ReadFile(filepath.Join(dir, "dispatcher.lock.yml"))
 			require.NoError(t, err)
@@ -125,7 +125,7 @@ Compile each work-queue workflow phase.
 
 	compiler := NewCompiler(WithVersion("integration"))
 	compiler.gitRoot = dir
-	compiler.SetApprove(true)
+	compiler.approve = true
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
 	lockPath := filepath.Join(dir, "work-queue-worker.lock.yml")
@@ -210,8 +210,8 @@ safe-outputs:
 Preview the original Claim assignment without publishing facts or effects.
 `), 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
-	compiler.SetApprove(true)
-	compiler.SetTrialMode(true)
+	compiler.approve = true
+	compiler.trialMode = true
 	require.NoError(t, compiler.CompileWorkflow(path))
 	content, err := os.ReadFile(filepath.Join(dir, "worker.lock.yml"))
 	require.NoError(t, err)
@@ -258,7 +258,7 @@ safe-outputs:
 Read the queue and publish an ordinary report.
 `), 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
-	compiler.SetApprove(true)
+	compiler.approve = true
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	content, err := os.ReadFile(filepath.Join(dir, "observer.lock.yml"))
 	require.NoError(t, err)
@@ -282,7 +282,7 @@ func TestWorkQueueRepositoryObserverCompilation(t *testing.T) {
 			before, err := os.ReadFile(lockPath)
 			require.NoError(t, err)
 			compiler := NewCompiler(WithVersion("integration"), WithNoEmit(true), WithWorkflowIdentifier(name))
-			compiler.SetApprove(true)
+			compiler.approve = true
 			data, err := compiler.ParseWorkflowFile(source)
 			require.NoError(t, err)
 			require.Equal(t, "observer", workQueueRuntimeRole(data))
@@ -290,7 +290,7 @@ func TestWorkQueueRepositoryObserverCompilation(t *testing.T) {
 			require.False(t, isWorkQueueParticipant(data))
 			require.False(t, workQueueRequiresAssignment(data))
 			require.NotNil(t, data.SafeOutputs.CreateIssues)
-			require.NotContains(t, strings.Join(workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_POLICY:")
+			require.NotContains(t, strings.Join(compiler.workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_POLICY:")
 			require.Empty(t, compiler.buildWorkQueueFinishStep(data))
 			controls, err := compiler.buildWorkQueueControlProcessingStep(data)
 			require.NoError(t, err)
@@ -328,7 +328,7 @@ Read and finish assigned work.
 `
 			require.NoError(t, os.WriteFile(workflowPath, []byte(workflow), 0o600))
 			compiler := NewCompiler(WithVersion("integration"))
-			compiler.SetApprove(true)
+			compiler.approve = true
 			err := compiler.CompileWorkflow(workflowPath)
 			require.ErrorContains(t, err, "storage")
 			_, err = os.Stat(filepath.Join(dir, "worker.lock.yml"))
@@ -456,7 +456,7 @@ safe-outputs:
 Process original immutable Claims.
 `), 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
-	compiler.SetApprove(true)
+	compiler.approve = true
 	require.NoError(t, compiler.CompileWorkflow(workflowPath))
 	content, err := os.ReadFile(filepath.Join(dir, "claim-worker.lock.yml"))
 	require.NoError(t, err)
@@ -531,7 +531,7 @@ safe-outputs:
 Read the queue and dispatch an available Work identity.
 `), 0o600))
 	compiler := NewCompiler(WithVersion("integration"))
-	compiler.SetApprove(true)
+	compiler.approve = true
 	require.NoError(t, compiler.CompileWorkflow(dispatcherPath))
 	compiled, err := os.ReadFile(filepath.Join(workflowsDir, "dispatcher.lock.yml"))
 	require.NoError(t, err)
@@ -542,7 +542,7 @@ Read the queue and dispatch an available Work identity.
 	require.NotContains(t, string(compiled), "capture_work_queue_intent_origin.cjs")
 	require.NotContains(t, string(compiled), "GH_AW_WORK_QUEUE_INTENT_ORIGIN")
 	require.Contains(t, string(compiled), "GH_AW_WORK_QUEUE_POLICY:")
-	require.Contains(t, string(compiled), `\"version\":5`)
+	require.Contains(t, string(compiled), `\"version\":6`)
 	inputs, err := extractWorkflowDispatchInputs(filepath.Join(workflowsDir, "dispatcher.lock.yml"))
 	require.NoError(t, err)
 	require.NotContains(t, inputs, WorkQueueClaimInputName)
@@ -569,7 +569,7 @@ func TestWorkQueueControlScriptSyntax(t *testing.T) {
 			if worker {
 				wq = workQueueWorkerSlice()
 			}
-			data := &WorkflowData{Slices: FeatureSlices{WorkQueue: wq}, SafeOutputs: &SafeOutputsConfig{}}
+			data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: wq}, SafeOutputs: &SafeOutputsConfig{}}
 			if !worker {
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}
@@ -625,7 +625,7 @@ func TestWorkQueueRepositoryObserversEmitProtectedOrdinaryOutputs(t *testing.T) 
 			}
 			filename := filepath.Join(directory, name+".md")
 			compiler := NewCompiler(WithVersion("integration"), WithWorkflowIdentifier(name))
-			compiler.SetApprove(true)
+			compiler.approve = true
 			data, err := compiler.ParseWorkflowFile(filename)
 			require.NoError(t, err)
 			require.Equal(t, "observer", workQueueRuntimeRole(data))
@@ -833,7 +833,7 @@ Run the scheduled mission.
 		require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
 		compiler := NewCompiler(WithVersion("integration"))
 		compiler.gitRoot = dir
-		compiler.SetApprove(true)
+		compiler.approve = true
 		return compiler.CompileWorkflow(workflowPath)
 	}
 	compile := func(source string) (string, map[string]any) {
@@ -934,7 +934,7 @@ func TestWorkQueueBackoffCompilation(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 		compiler := NewCompiler(WithVersion("integration"))
 		compiler.gitRoot = dir
-		compiler.SetApprove(true)
+		compiler.approve = true
 		compiler.SetWorkflowIdentifier(name + ".md")
 		require.NoError(t, compiler.CompileWorkflow(path))
 		content, err := os.ReadFile(filepath.Join(workflowsDir, name+".lock.yml"))

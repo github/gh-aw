@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var connectorNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
@@ -32,39 +33,9 @@ type ConnectorRegistration struct {
 	SafeOutputOptions map[string]ConnectorOperationOptions `json:"safe-output-options,omitempty"`
 }
 
-// ConnectorState consolidates all compiler-resolved connector state on
-// WorkflowData: resolved per-connector plans, compiled webhook subscriptions (from connector
-// triggers and native gateway-dispatch), and connector inference-auth
-// provenance.
-//
-// Unlike the post-schema feature slices, connectors normalize authored
-// declarations and selections before schema validation. The compiler resolves
-// plans and expands native settings after schema validation, before downstream
-// builders and feature slices run.
-type ConnectorState struct {
-	Resolved             map[string]*WorkflowConnector
-	WebhookSubscriptions []WebhookSubscription
-	inferenceAuth        *connectorInferenceAuthProvenance
-}
+type ConnectorState = model.ConnectorState
 
-// WorkflowConnector is the compiler-resolved service, not an all-or-nothing
-// integration. Each runtime receives only its selected phase snapshot.
-type WorkflowConnector struct {
-	Experimental      bool
-	Docs              []string
-	Plan              *connectors.Plan
-	Agent             *connectors.Plan
-	Context           *connectors.Plan
-	SafeOutputs       *connectors.Plan
-	SafeOutputPlan    string
-	SafeOutputOptions map[string]ConnectorOperationOptions
-	ContextArgs       map[string]map[string]any
-	Alias             string
-	GitHubApps        map[string]*ConnectorGitHubApp
-	OIDCTokens        map[string]*ConnectorGitHubOIDC
-	AzureOIDC         map[string]*ConnectorAzureOIDC
-	Inference         *ResolvedConnectorInference
-}
+type WorkflowConnector = model.WorkflowConnector
 
 func validateConnectorNames(names []string) error {
 	seen := map[string]struct{}{}

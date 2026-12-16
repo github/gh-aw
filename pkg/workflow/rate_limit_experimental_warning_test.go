@@ -113,8 +113,7 @@ permissions:
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			compiler := NewCompiler()
-			compiler.SetStrictMode(false)
+			compiler := NewFileCompiler(CompilerOptions{StrictMode: false})
 			err := compiler.CompileWorkflow(testFile)
 
 			// Restore stderr
@@ -143,7 +142,7 @@ permissions:
 
 			// Verify warning count includes rate-limit warning
 			if tt.expectWarning {
-				warningCount := compiler.GetWarningCount()
+				warningCount := compiler.BatchReport().WarningCount
 				if warningCount == 0 {
 					t.Error("Expected warning count > 0 but got 0")
 				}

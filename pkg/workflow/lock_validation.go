@@ -67,8 +67,19 @@ func ValidateLockSchemaCompatibility(content string, lockFilePath string) error 
 	return nil
 }
 
-// ValidateActionSHAsInLockFile validates action SHAs in a lock file and emits warnings
+// ValidateActionSHAsInLockFile reports outdated action SHAs and saves updates for standalone callers.
 func ValidateActionSHAsInLockFile(ctx context.Context, lockFilePath string, cache *ActionCache, verbose bool) error {
+	return cache.validateActionSHAsInLockFile(ctx, lockFilePath, verbose, nil)
+}
+
+// ValidateActionSHAsForBatch leaves persistence to post-processing. Saving earlier
+// deduplicates aliases that later workflows may still need for exact pin lookups.
+func (c *Compiler) ValidateActionSHAsForBatch(ctx context.Context, lockFilePath string, verbose bool) error {
+	cache, resolver := c.ensureSharedActionCacheAndResolver()
+	return cache.validateActionSHAsInLockFile(ctx, lockFilePath, verbose, resolver)
+}
+
+func (cache *ActionCache) validateActionSHAsInLockFile(ctx context.Context, lockFilePath string, verbose bool, batch *ActionResolver) error {
 	actionSHACheckerLog.Printf("Validating action SHAs in: %s", lockFilePath)
 
 	// Extract actions from lock file
@@ -85,7 +96,7 @@ func ValidateActionSHAsInLockFile(ctx context.Context, lockFilePath string, cach
 		return nil
 	}
 
-	// Create resolver for checking latest SHAs
+	// Keep validation lookups independent of failed resolutions during compilation.
 	resolver := NewActionResolver(cache)
 
 	// Check for updates
@@ -96,6 +107,10 @@ func ValidateActionSHAsInLockFile(ctx context.Context, lockFilePath string, cach
 	for _, check := range checks {
 		if check.NeedsUpdate {
 			updateCount++
+			if batch != nil {
+				// Retain updates discovered only by validation through orphan pruning.
+				batch.MarkCacheKeyAsUsed(formatActionCacheKey(check.Action.Repo, check.Action.Version))
+			}
 			// Emit warning (FormatWarningMessage adds the warning emoji)
 			warningMsg := fmt.Sprintf("%s@%s has a newer SHA available: %s → %s",
 				check.Action.Repo,
@@ -114,11 +129,12 @@ func ValidateActionSHAsInLockFile(ctx context.Context, lockFilePath string, cach
 
 	if updateCount > 0 {
 		actionSHACheckerLog.Printf("Found %d actions that need updating", updateCount)
-		// Save the cache with updated SHAs so the next compilation will use them
-		if err := cache.Save(); err != nil {
-			actionSHACheckerLog.Printf("Warning: failed to save action cache: %v", err)
-		} else {
-			actionSHACheckerLog.Print("Saved updated action cache")
+		if batch == nil {
+			if err := cache.Save(); err != nil {
+				actionSHACheckerLog.Printf("Warning: failed to save action cache: %v", err)
+			} else {
+				actionSHACheckerLog.Print("Saved updated action cache")
+			}
 		}
 		// Provide suggestion to fix the issue
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("To apply updated action SHAs, recompile with: gh aw compile"))

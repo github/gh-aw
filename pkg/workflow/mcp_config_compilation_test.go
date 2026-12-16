@@ -98,7 +98,6 @@ Test on-demand MCP debug logging.
 				t.Fatal(err)
 			}
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 			data, err := compiler.ParseWorkflowFile(workflowPath)
 			if err != nil {
 				t.Fatal(err)
@@ -177,7 +176,6 @@ This workflow tests that MCP server env vars are sorted alphabetically.
 
 	// Create compiler and compile workflow
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	// Generate YAML
 	workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
@@ -538,8 +536,7 @@ This workflow tests that agentic-workflows uses the correct container in dev mod
 			tmpFile.Close()
 
 			// Compile the workflow with the specified action mode
-			compiler := NewCompiler()
-			compiler.SetActionMode(tt.actionMode)
+			compiler := NewFileCompiler(CompilerOptions{ActionMode: tt.actionMode})
 
 			if err := compiler.CompileWorkflow(tmpFile.Name()); err != nil {
 				t.Fatalf("Failed to compile workflow: %v", err)
@@ -688,7 +685,6 @@ mcp-servers:
 			tmpFile.Close()
 
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 
 			workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
 			if err != nil {
@@ -767,7 +763,6 @@ Do nothing.
 	tmpFile.Close()
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
 	if err != nil {
@@ -839,7 +834,6 @@ Do nothing.
 	tmpFile.Close()
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
 	if err != nil {
@@ -992,7 +986,6 @@ Do nothing.
 			tmpFile.Close()
 
 			compiler := NewCompiler()
-			compiler.SetSkipValidation(true)
 
 			workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
 			if err != nil {
@@ -1058,7 +1051,6 @@ This workflow tests that non-critical MCP servers are marked as such.
 	tmpFile.Close()
 
 	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
 
 	workflowData, err := compiler.ParseWorkflowFile(tmpFile.Name())
 	if err != nil {

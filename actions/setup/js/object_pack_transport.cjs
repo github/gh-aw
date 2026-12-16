@@ -56,7 +56,9 @@ function isObjectPack(bytes) {
 function canRecoverPatch(result) {
   const eligible =
     !result.success &&
-    (["missing_base", "missing_pr_head", "shallow_history"].includes(result.errorCode) || /^Failed to generate (?:filtered )?patch:/.test(result.error || "") || /^Pinned commit failed to generate patch:/.test(result.error || ""));
+    (["missing_base", "missing_pr_head", "shallow_history", "patch_too_large"].includes(result.errorCode) ||
+      /^Failed to generate (?:filtered )?patch:/.test(result.error || "") ||
+      /^Pinned commit failed to generate patch:/.test(result.error || ""));
   traceObjectPack("patch-resolution", { eligible });
   return eligible;
 }

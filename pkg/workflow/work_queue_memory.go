@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -34,21 +35,26 @@ type workQueueMemoryPreparation struct {
 }
 
 func configureWorkQueueMemory(data *WorkflowData) error {
-	if !data.Slices.WorkQueue.Enabled() || !data.Slices.WorkQueue.Config.HasMemory {
+	if !data.EffectiveTools().WorkQueue.Enabled() || !data.EffectiveTools().WorkQueue.Config.HasMemory {
 		return nil
 	}
 	if !isWorkQueueWorker(data) {
 		return errors.New("tools.work-queue.memory requires a declared work-queue worker")
 	}
-	config, err := parseWorkQueueMemory(data.Slices.WorkQueue.Config.RawMemory)
+	config, err := parseWorkQueueMemory(data.EffectiveTools().WorkQueue.Config.RawMemory)
 	if err != nil {
 		return err
 	}
-	if data.SafeOutputs == nil {
-		data.SafeOutputs = &SafeOutputsConfig{WorkQueueEnabled: true}
-	}
 	outputs := data.SafeOutputs
-	for _, name := range []string{"noop", "request_continuation", "constructor", "prototype", "work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish"} {
+	if outputs == nil {
+		outputs = &SafeOutputsConfig{WorkQueueEnabled: true}
+	} else {
+		// Validation adds generated entries even for directly constructed workflows.
+		outputs = new(*outputs)
+		outputs.Scripts = maps.Clone(outputs.Scripts)
+		outputs.ClaimAdapters = maps.Clone(outputs.ClaimAdapters)
+	}
+	for _, name := range []string{"noop", "request_continuation", "constructor", "prototype", "work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_idle", "work_queue_claim_finish"} {
 		if config.Name == name {
 			return fmt.Errorf("tools.work-queue.memory.name: %q is reserved", name)
 		}
@@ -71,6 +77,7 @@ func configureWorkQueueMemory(data *WorkflowData) error {
 	}
 	outputs.Scripts[config.Name] = script
 	outputs.ClaimAdapters[config.Name] = adapter
+	data.SafeOutputs = outputs
 	return nil
 }
 

@@ -30,8 +30,8 @@ func TestGeminiEngine(t *testing.T) {
 
 	t.Run("required secrets", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:  "test",
-			Tools: NewTools(map[string]any{}),
+			DisplayName: "test",
+			Tools:       NewTools(map[string]any{}),
 		}
 		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 		assert.Contains(t, secrets, "GEMINI_API_KEY", "Should require GEMINI_API_KEY")
@@ -39,7 +39,7 @@ func TestGeminiEngine(t *testing.T) {
 
 	t.Run("required secrets with MCP servers", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test",
+			DisplayName: "test",
 			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},
@@ -57,7 +57,7 @@ func TestGeminiEngine(t *testing.T) {
 	})
 
 	t.Run("pre-bundle steps move files to /tmp/gh-aw/", func(t *testing.T) {
-		workflowData := &WorkflowData{Name: "test-workflow"}
+		workflowData := &WorkflowData{DisplayName: "test-workflow"}
 		steps := engine.GetPreBundleSteps(workflowData)
 		require.Len(t, steps, 1, "Should return exactly one pre-bundle step")
 
@@ -75,7 +75,7 @@ func TestGeminiEngineInstallation(t *testing.T) {
 
 	t.Run("standard installation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 		}
 
 		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
@@ -102,8 +102,8 @@ func TestGeminiEngineInstallation(t *testing.T) {
 
 	t.Run("custom command skips installation", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Command: "/custom/gemini",
 			},
 		}
@@ -114,40 +114,40 @@ func TestGeminiEngineInstallation(t *testing.T) {
 
 	t.Run("default version is installed and recorded", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:         "test-workflow",
-			EngineConfig: &EngineConfig{},
+			DisplayName: "test-workflow",
+			Engine:      &EngineConfig{},
 		}
 
 		run := NewMainEngineRun(workflowData)
 		steps := engine.GetInstallationSteps(run)
 		assert.Equal(t, string(constants.DefaultGeminiVersion), run.EngineConfig.Version)
-		assert.Empty(t, workflowData.EngineConfig.Version)
+		assert.Empty(t, workflowData.Engine.Version)
 		assert.Contains(t, stepsToString(steps), "npm install -g @google/gemini-cli@"+string(constants.DefaultGeminiVersion))
 	})
 
 	t.Run("explicit version overrides the default", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Version: "0.62.0",
 			},
 		}
 
 		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
-		assert.Equal(t, "0.62.0", workflowData.EngineConfig.Version)
+		assert.Equal(t, "0.62.0", workflowData.Engine.Version)
 		assert.Contains(t, stepsToString(steps), "npm install -g @google/gemini-cli@0.62.0")
 		assert.NotContains(t, stepsToString(steps), "@google/gemini-cli@"+string(constants.DefaultGeminiVersion))
 	})
 
 	t.Run("with firewall", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			DisplayName: "test-workflow",
+			Network: NetworkPermissions{
 				Allowed: []string{"defaults"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			}},
+			},
 		}
 
 		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
@@ -171,7 +171,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 
 	t.Run("basic execution", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 		}
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
@@ -195,9 +195,9 @@ func TestGeminiEngineExecution(t *testing.T) {
 
 	t.Run("with model", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:         "test-workflow",
-			Model:        "gemini-1.5-pro",
-			EngineConfig: &EngineConfig{},
+			DisplayName: "test-workflow",
+			Model:       "gemini-1.5-pro",
+			Engine:      &EngineConfig{},
 		}
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
@@ -212,7 +212,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 
 	t.Run("with MCP servers", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},
@@ -230,8 +230,8 @@ func TestGeminiEngineExecution(t *testing.T) {
 
 	t.Run("with custom command", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Command: "/custom/gemini",
 			},
 		}
@@ -246,7 +246,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 
 	t.Run("environment variables", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 		}
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
@@ -264,7 +264,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 	t.Run("model environment variables", func(t *testing.T) {
 		// When model is not configured, no model env var should be set (let Gemini CLI use its default)
 		noModelWorkflow := &WorkflowData{
-			Name:        "no-model",
+			DisplayName: "no-model",
 			SafeOutputs: &SafeOutputsConfig{},
 		}
 
@@ -277,9 +277,9 @@ func TestGeminiEngineExecution(t *testing.T) {
 
 		// When model is configured, use the native GEMINI_MODEL env var
 		modelWorkflow := &WorkflowData{
-			Name:         "model-configured",
-			Model:        "gemini-2.0-flash",
-			EngineConfig: &EngineConfig{},
+			DisplayName: "model-configured",
+			Model:       "gemini-2.0-flash",
+			Engine:      &EngineConfig{},
 		}
 
 		steps = engine.GetExecutionSteps(NewMainEngineRun(modelWorkflow), "/tmp/test.log")
@@ -290,8 +290,8 @@ func TestGeminiEngineExecution(t *testing.T) {
 
 	t.Run("engine env overrides default token expression", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					"GEMINI_API_KEY": "${{ secrets.MY_ORG_GEMINI_KEY }}",
 				},
@@ -310,8 +310,8 @@ func TestGeminiEngineExecution(t *testing.T) {
 
 	t.Run("engine env adds custom non-secret env vars", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-workflow",
+			Engine: &EngineConfig{
 				Env: map[string]string{
 					"CUSTOM_VAR": "custom-value",
 				},
@@ -328,7 +328,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 
 	t.Run("settings step is first", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 		}
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
@@ -349,16 +349,16 @@ func TestGeminiEngineFirewallIntegration(t *testing.T) {
 
 	t.Run("firewall enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			Slices: FeatureSlices{
-				Network: NetworkPermissions{
-					Allowed: []string{"defaults"},
-					Firewall: &FirewallConfig{
-						Enabled: true,
-					},
-				}, Sandbox: SandboxConfig{
-					Agent: &AgentSandboxConfig{ID: "awf"},
-				}},
+			DisplayName: "test-workflow",
+			Network: NetworkPermissions{
+				Allowed: []string{"defaults"},
+				Firewall: &FirewallConfig{
+					Enabled: true,
+				},
+			},
+			Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{ID: "awf"},
+			},
 		}
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
@@ -377,12 +377,12 @@ func TestGeminiEngineFirewallIntegration(t *testing.T) {
 
 	t.Run("firewall disabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
-			Slices: FeatureSlices{Network: NetworkPermissions{
+			DisplayName: "test-workflow",
+			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: false,
 				},
-			}},
+			},
 		}
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
@@ -511,8 +511,8 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 
 	t.Run("step sets context.includeDirectories to /tmp/", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:  "test-workflow",
-			Tools: NewTools(map[string]any{}),
+			DisplayName: "test-workflow",
+			Tools:       NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
@@ -526,8 +526,8 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 
 	t.Run("step includes merge logic for existing settings.json", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:  "test-workflow",
-			Tools: NewTools(map[string]any{}),
+			DisplayName: "test-workflow",
+			Tools:       NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
@@ -539,7 +539,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 
 	t.Run("step includes tools.core with bash mapping", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			Tools: NewTools(map[string]any{
 				"bash": []any{"grep", "git"},
 			}),
@@ -554,7 +554,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 
 	t.Run("step includes tools.core with edit mapping", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			Tools: NewTools(map[string]any{
 				"edit": map[string]any{},
 			}),
@@ -568,8 +568,8 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 
 	t.Run("GH_AW_GEMINI_BASE_CONFIG env var is single-quoted for valid YAML", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:  "test-workflow",
-			Tools: NewTools(map[string]any{}),
+			DisplayName: "test-workflow",
+			Tools:       NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
@@ -580,7 +580,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 
 	t.Run("step includes web_fetch in tools.core when web-fetch tool is specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			Tools: NewTools(map[string]any{
 				"web-fetch": nil,
 			}),
@@ -593,8 +593,8 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 
 	t.Run("step does not include web_fetch in tools.core when web-fetch tool is not specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:  "test-workflow",
-			Tools: NewTools(map[string]any{}),
+			DisplayName: "test-workflow",
+			Tools:       NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
@@ -604,7 +604,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 
 	t.Run("step includes mounted mcp cli commands in restricted bash allowlist", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name: "test-workflow",
+			DisplayName: "test-workflow",
 			Tools: NewTools(map[string]any{
 				"bash":       []any{"echo"},
 				"cli-proxy":  true,
@@ -633,9 +633,9 @@ func TestGeminiVertexWIF(t *testing.T) {
 
 	makeVertexWIFData := func(project, location string) *WorkflowData {
 		return &WorkflowData{
-			Name:  "test-vertex-wif",
-			Tools: NewTools(map[string]any{}),
-			EngineConfig: &EngineConfig{
+			DisplayName: "test-vertex-wif",
+			Tools:       NewTools(map[string]any{}),
+			Engine: &EngineConfig{
 				ID: "gemini",
 				Auth: &EngineAuthConfig{
 					Type:                           "github-oidc",
@@ -655,14 +655,14 @@ func TestGeminiVertexWIF(t *testing.T) {
 	})
 
 	t.Run("isGeminiVertexWIF returns false when no auth", func(t *testing.T) {
-		wd := &WorkflowData{Name: "test"}
+		wd := &WorkflowData{DisplayName: "test"}
 		assert.False(t, isGeminiVertexWIF(NewMainEngineRun(wd)), "Should not detect WIF when no auth")
 	})
 
 	t.Run("isGeminiVertexWIF returns false when provider is not gcp", func(t *testing.T) {
 		wd := &WorkflowData{
-			Name: "test",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test",
+			Engine: &EngineConfig{
 				Auth: &EngineAuthConfig{
 					Type:     "github-oidc",
 					Provider: "anthropic",
@@ -674,8 +674,8 @@ func TestGeminiVertexWIF(t *testing.T) {
 
 	t.Run("isGeminiVertexWIF returns false when required fields are missing", func(t *testing.T) {
 		wd := &WorkflowData{
-			Name: "test",
-			EngineConfig: &EngineConfig{
+			DisplayName: "test",
+			Engine: &EngineConfig{
 				Auth: &EngineAuthConfig{
 					Type:     "github-oidc",
 					Provider: "gcp",
@@ -694,8 +694,8 @@ func TestGeminiVertexWIF(t *testing.T) {
 
 	t.Run("GEMINI_API_KEY still required without Vertex WIF", func(t *testing.T) {
 		wd := &WorkflowData{
-			Name:  "test",
-			Tools: NewTools(map[string]any{}),
+			DisplayName: "test",
+			Tools:       NewTools(map[string]any{}),
 		}
 		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(wd))
 		assert.Contains(t, secrets, "GEMINI_API_KEY", "Should require GEMINI_API_KEY without WIF")
@@ -708,7 +708,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 	})
 
 	t.Run("secret validation step present without Vertex WIF", func(t *testing.T) {
-		wd := &WorkflowData{Name: "test"}
+		wd := &WorkflowData{DisplayName: "test"}
 		step := engine.GetSecretValidationStep(wd)
 		assert.NotEmpty(t, step, "Should return validation step without WIF")
 	})
@@ -738,7 +738,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 	})
 
 	t.Run("execution step uses GEMINI_API_KEY without Vertex WIF", func(t *testing.T) {
-		wd := &WorkflowData{Name: "test"}
+		wd := &WorkflowData{DisplayName: "test"}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(wd), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
@@ -750,7 +750,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 	t.Run("engine.env cannot overwrite WIF-emitted Vertex AI env vars", func(t *testing.T) {
 		wd := makeVertexWIFData("my-project", "us-central1")
 		// User tries to override WIF vars via engine.env — compiler must ignore them.
-		wd.EngineConfig.Env = map[string]string{
+		wd.Engine.Env = map[string]string{
 			"GOOGLE_GENAI_USE_VERTEXAI": "false",
 			"GOOGLE_CLOUD_PROJECT":      "other-project",
 		}
@@ -768,8 +768,8 @@ func TestGeminiEngineWithExpressionVersion(t *testing.T) {
 
 	expressionVersion := "${{ inputs.engine-version }}"
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:      "gemini",
 			Version: expressionVersion,
 		},
@@ -812,8 +812,8 @@ func TestGeminiEngineWithVersion(t *testing.T) {
 
 	customVersion := "0.99.0"
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		EngineConfig: &EngineConfig{
+		DisplayName: "test-workflow",
+		Engine: &EngineConfig{
 			ID:      "gemini",
 			Version: customVersion,
 		},
@@ -846,8 +846,8 @@ func TestGeminiEngineWithoutVersion(t *testing.T) {
 	engine := NewGeminiEngine()
 
 	workflowData := &WorkflowData{
-		Name:         "test-workflow",
-		EngineConfig: &EngineConfig{},
+		DisplayName: "test-workflow",
+		Engine:      &EngineConfig{},
 	}
 
 	run := NewMainEngineRun(workflowData)

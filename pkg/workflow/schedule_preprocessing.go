@@ -8,13 +8,12 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var schedulePreprocessingLog = logger.New("workflow:schedule_preprocessing")
 
-// scheduleSource is one on.schedule entry as authored: its fuzzy schedule before
-// scattering and the scatter seed. fuzzyCron is empty for a cron expression.
-type scheduleSource struct{ fuzzyCron, seed string }
+type scheduleSource = model.ScheduleSource
 
 // normalizeScheduleString handles the common schedule string parsing, warning emission,
 // fuzzy scattering, and validation logic. It returns the normalized cron expression
@@ -56,7 +55,7 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 		// - Dev mode: "dev/workflow-path"
 		// - Release mode: "owner/repo/workflow-path" or just "workflow-path" if no repo slug
 		seed := c.workflowIdentifier
-		if IsRelease() {
+		if c.release {
 			// Release mode: use repository slug if available
 			if c.repositorySlug != "" {
 				seed = c.repositorySlug + "/" + c.workflowIdentifier
@@ -77,7 +76,7 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 			// Keep the original fuzzy schedule as fallback
 		} else {
 			schedulePreprocessingLog.Printf("Scattered fuzzy schedule %s to %s for workflow %s", parsedCron, scatteredCron, c.workflowIdentifier)
-			source = scheduleSource{fuzzyCron: parsedCron, seed: seed}
+			source = scheduleSource{FuzzyCron: parsedCron, Seed: seed}
 			parsedCron = scatteredCron
 			// Update the friendly format to show the scattering
 			if original != "" {

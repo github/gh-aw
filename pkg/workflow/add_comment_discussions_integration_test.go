@@ -80,7 +80,7 @@ func TestAddCommentDiscussionsFieldIntegration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name: tt.frontmatter["name"].(string),
+				DisplayName: tt.frontmatter["name"].(string),
 			}
 			workflowData.SafeOutputs = compiler.extractSafeOutputsConfig(tt.frontmatter)
 
@@ -163,8 +163,7 @@ Handle issues.
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.SetSkipValidation(false)
+			compiler := NewFileCompiler(CompilerOptions{Validate: true})
 
 			workflowPath := t.TempDir() + "/test-workflow.md"
 			err := os.WriteFile(workflowPath, []byte(tt.workflowMD), 0644)

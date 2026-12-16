@@ -179,7 +179,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 			supportedEfforts = modelRoutingEngineSupportedEffortsForWorkflow(config.EngineName, config.Run)
 		}
 		var adaptiveSummaryFile string
-		if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveRouting {
+		if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveSetting.Enabled {
 			adaptiveSummaryFile = awfAdaptiveRoutingSummaryRuntimePathExpr
 		}
 		apiProxy.Routing = &AWFModelRoutingConfig{
@@ -501,14 +501,6 @@ func buildHostedWebConfig(engineName, engineRuntimeID string, workflowData *Engi
 		return nil
 	}
 	runtimeID := hostedWebRuntimeID(engineName, engineRuntimeID)
-	if runtimeID != "claude" && runtimeID != "codex" {
-		return nil
-	}
-	if !awfSupportsHostedWeb(firewallConfig) {
-		awfConfigLog.Printf("Skipping apiProxy.hostedWeb: AWF version %q requires at least %s", getAWFImageTag(firewallConfig), constants.AWFHostedWebMinVersion)
-		return nil
-	}
-
 	policy := networkCfg.HostedWeb
 	if policy == nil {
 		policy = &HostedWebPolicy{}
@@ -520,14 +512,20 @@ func buildHostedWebConfig(engineName, engineRuntimeID string, workflowData *Engi
 		BlockedDomains: policy.Blocked,
 		MaxUses:        policy.MaxUses,
 	}
+	config := &AWFHostedWebConfig{}
 	switch runtimeID {
 	case "claude":
-		return &AWFHostedWebConfig{Claude: awfPolicy}
+		config.Claude = awfPolicy
 	case "codex":
-		return &AWFHostedWebConfig{Codex: awfPolicy}
+		config.Codex = awfPolicy
 	default:
 		return nil
 	}
+	if !awfSupportsHostedWeb(firewallConfig) {
+		awfConfigLog.Printf("Skipping apiProxy.hostedWeb: AWF version %q requires at least %s", getAWFImageTag(firewallConfig), constants.AWFHostedWebMinVersion)
+		return nil
+	}
+	return config
 }
 
 func buildAWFCloudHypervisorConfig() *AWFCloudHypervisorConfig {

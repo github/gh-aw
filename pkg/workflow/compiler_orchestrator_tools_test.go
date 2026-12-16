@@ -61,7 +61,7 @@ func TestToolCapabilitiesUseDecodedMainEngine(t *testing.T) {
 	// Imported defaults are not requests from the main workflow.
 	_, err := compiler.resolveToolsConfiguration(source, "", dir, setup)
 	require.NoError(t, err)
-	assert.Zero(t, compiler.GetWarningCount())
+	assert.Zero(t, compiler.BatchReport().WarningCount)
 
 	setup.mainEngine.config = &EngineConfig{Bare: true}
 	stderr := testutil.CaptureStderr(t, func() {
@@ -882,7 +882,7 @@ Prompt.
 		require.True(t, ok, "expected merged docs MCP server in data.Tools")
 		assert.Equal(t, []any{"search"}, docsTool["allowed"], "earlier import allowlist must survive when a later import omits allowed")
 
-		resolvedDocs, ok := data.Tools.mcpServerDeclarations()["docs"].(map[string]any)
+		resolvedDocs, ok := data.Tools.MCPServerDeclarations()["docs"].(map[string]any)
 		require.True(t, ok)
 		assert.Nil(t, resolvedDocs["allowed"], "ResolvedMCPServers should remain last-wins")
 	})
@@ -958,7 +958,7 @@ Prompt.
 		compiler := NewCompiler()
 		data, err := compiler.ParseWorkflowFile(mainPath)
 		require.NoError(t, err)
-		setup := data.gatewaySetupServers()
+		setup := gatewaySetupServers(data)
 		require.Contains(t, setup.names, "drive-memory")
 		require.Equal(t, "https://docs.example.com/mcp", setup.tools["drive-memory"].(map[string]any)["url"])
 	})

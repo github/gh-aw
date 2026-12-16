@@ -416,6 +416,9 @@ func (r *RepoConfig) IsHelpCommandEnabled() bool {
 	return *r.HelpCommand
 }
 
+// readRepoConfigFile is a test seam for simulating platform read errors.
+var readRepoConfigFile = os.ReadFile
+
 // LoadRepoConfig loads and validates .github/workflows/aw.json from the
 // provided git root directory.  The function returns a non-nil *RepoConfig
 // with default values when the file does not exist (the file is optional).
@@ -425,10 +428,15 @@ func LoadRepoConfig(gitRoot string) (*RepoConfig, error) {
 	configPath := filepath.Join(gitRoot, RepoConfigFileName)
 	repoConfigLog.Printf("Loading repo config from %s", configPath)
 
-	data, err := os.ReadFile(filepath.Clean(configPath))
+	data, err := readRepoConfigFile(filepath.Clean(configPath))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			repoConfigLog.Print("Repo config file not found, using defaults")
+			return &RepoConfig{}, nil
+		}
+		// The browser (js/wasm) build has no filesystem: there is no aw.json to read.
+		if errors.Is(err, errors.ErrUnsupported) {
+			repoConfigLog.Print("Repo config unavailable without a filesystem, using defaults")
 			return &RepoConfig{}, nil
 		}
 		return nil, fmt.Errorf("could not read %s: %w. Check that the file exists and is readable", RepoConfigFileName, err)

@@ -39,10 +39,12 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 	c.engineCatalog.Register(def)
 	require.NoError(t, c.engineRegistry.Register(engine))
 	td := &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: id}, Model: "copilot/gpt-5.2"}
-	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", Version: "unrelated"},
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: td},
-		Jobs: map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
-		enginePrerequisites: map[string]enginePrerequisites{id: {
+	data := &WorkflowData{
+		Engine:         &EngineConfig{ID: "copilot", Version: "unrelated"},
+		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
+		SafeOutputs:    &SafeOutputsConfig{ThreatDetection: td},
+		Jobs:           map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
+		EnginePrerequisites: map[string]enginePrerequisites{id: {
 			Runtimes: map[string]runtimes.Entry{"node": {Version: "${{ needs.RUNTIME.outputs.node }}"}},
 			PreAgentSteps: `pre-agent-steps:
   - name: Prepare detector

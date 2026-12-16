@@ -135,7 +135,7 @@ func validatePipInstallationRuntime(def *EngineDefinition, workflowData *Workflo
 
 	minimumVersion := "0.13.14"
 	if workflowData != nil {
-		version := workflowData.Slices.Runtimes.Merged["uv"].Version
+		version := workflowData.Runtimes.Merged["uv"].Version
 		if version != "" && !strings.EqualFold(version, "latest") {
 			if versionAtLeast(version, "", minimumVersion) {
 				return nil

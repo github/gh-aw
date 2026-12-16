@@ -186,7 +186,7 @@ func TestCollectMCPEnvironmentVariables_CodexEngineIncludesCODEXHOME(t *testing.
 		},
 	}
 	mcpTools := []string{"github"}
-	workflowData := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}
+	workflowData := &WorkflowData{Engine: &EngineConfig{ID: "codex"}}
 
 	envVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, false)
 
@@ -206,7 +206,7 @@ func TestCollectMCPEnvironmentVariables_NonCodexEngineExcludesCODEXHOME(t *testi
 
 	for _, engine := range []string{"copilot", "claude", ""} {
 		t.Run("engine="+engine, func(t *testing.T) {
-			workflowData := &WorkflowData{EngineConfig: &EngineConfig{ID: engine}}
+			workflowData := &WorkflowData{Engine: &EngineConfig{ID: engine}}
 			envVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, false)
 			assert.NotContains(t, envVars, "CODEX_HOME",
 				"CODEX_HOME should not be set for %s engine", engine)
@@ -232,16 +232,14 @@ func TestCollectMCPEnvironmentVariables_SafeOutputsIncludesCreatePullRequestPoli
 func TestTrialTargetRepoReachesSafeOutputsMCPServer(t *testing.T) {
 	tools := map[string]any{"safe-outputs": map[string]any{}}
 	workflowData := &WorkflowData{
-		Tools:            NewTools(tools),
-		SafeOutputs:      &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
-		TrialMode:        true,
-		TrialLogicalRepo: "owner/side-repo",
+		Tools:       NewTools(tools),
+		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
 	}
-	compiler := &Compiler{}
+	compiler := &Compiler{trialMode: true, trialLogicalRepoSlug: "owner/side-repo"}
 
 	assert.Equal(t, `""`, compiler.buildMainJobEnv(workflowData)["GH_AW_TARGET_REPO_SLUG"])
 
-	envVars := collectMCPEnvironmentVariables(tools, []string{"safe-outputs"}, workflowData, false)
+	envVars := collectMCPEnvironmentVariables(tools, []string{"safe-outputs"}, workflowData, false, compiler.effectiveTrial())
 	assert.Equal(t, "owner/side-repo", envVars["GH_AW_TARGET_REPO_SLUG"])
 
 	var yaml strings.Builder

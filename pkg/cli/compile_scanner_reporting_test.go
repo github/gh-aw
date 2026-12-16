@@ -75,9 +75,9 @@ exit 1
 		require.NoError(t, os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755))
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	version, stats := actionlintVersion, actionlintStats
-	actionlintVersion, actionlintStats = "", nil
-	t.Cleanup(func() { actionlintVersion, actionlintStats = version, stats })
+	version := actionlintVersion
+	actionlintVersion = ""
+	t.Cleanup(func() { actionlintVersion = version })
 }
 
 func captureScannerCompileJSON(t *testing.T, dir string, config CompileConfig) ([]ValidationResult, error) {
@@ -267,7 +267,7 @@ func TestOptionalScannerPublicRunnersRemainNonStrict(t *testing.T) {
 	t.Setenv("SCANNER_TEST_LEVEL", "note")
 	lock := filepath.Join(dir, "test.lock.yml")
 	require.NoError(t, os.WriteFile(lock, []byte("jobs:\n  test:\n    steps:\n      - run: echo hello\n"), 0o600))
-	require.NoError(t, runActionlintOnFiles(context.Background(), []string{lock}, false, false))
+	require.NoError(t, runActionlintOnFiles(context.Background(), []string{lock}, false, false, nil))
 	require.NoError(t, RunActionlintOnFiles(context.Background(), []string{lock}, false, false))
 	var findings *scannerFindingsError
 	require.ErrorAs(t, runShellcheckOnLockFilesAndResources(context.Background(), []string{lock}, nil, false, false), &findings)
@@ -628,6 +628,6 @@ func TestDryRunLowScannerWarningsDoNotMaskCompilerWarnings(t *testing.T) {
 		Scope: "batch", Workflow: "shellcheck", Valid: true,
 		Warnings: []ValidationIssue{{Message: "advice", Severity: scanfindings.SeverityInfo}},
 	}}
-	err := enforceDevelopmentDiagnostics(CompileConfig{DryRun: true}, compiler, &CompilationStats{}, &results)
+	err := enforceDevelopmentDiagnostics(CompileConfig{DryRun: true}, compiler.BatchReport(), &CompilationStats{}, &results)
 	require.ErrorContains(t, err, "compiler reported warnings")
 }

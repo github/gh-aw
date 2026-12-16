@@ -87,7 +87,7 @@ strict: false
 
 			// Determine if we should enable strict mode based on test name
 			if strings.Contains(tt.name, "strict mode") && !strings.Contains(tt.name, "non-strict") {
-				compiler.SetStrictMode(true)
+				compiler.strictMode = true
 			}
 
 			err = compiler.CompileWorkflow(testFile)
@@ -132,8 +132,7 @@ network:
 		t.Fatal(err)
 	}
 
-	compiler := NewCompiler()
-	compiler.SetStrictMode(true)
+	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 	err = compiler.CompileWorkflow(testFile)
 
 	if err == nil {

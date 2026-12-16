@@ -30,7 +30,7 @@ func TestDevelopmentModelInventoryRefreshWarnings(t *testing.T) {
 	require.Len(t, config.modelValidationWarnings, 1)
 	stats := &CompilationStats{Succeeded: 1}
 	results := []ValidationResult{{Workflow: "a.md", Valid: true}}
-	err := enforceDevelopmentDiagnostics(config, workflow.NewCompiler(), stats, &results)
+	err := enforceDevelopmentDiagnostics(config, workflow.NewCompiler().BatchReport(), stats, &results)
 	require.ErrorContains(t, err, "observed-model refresh failed")
 	assert.True(t, results[0].Valid)
 	require.Len(t, results, 2)
@@ -62,7 +62,7 @@ func TestMCPDevelopmentModelInventoryUsesCachedArtifacts(t *testing.T) {
 			if len(test.observed) == 0 {
 				assert.Nil(t, config.activeModels)
 				messages := configuredModelValidationMessages(
-					&workflow.WorkflowData{Slices: workflow.FeatureSlices{ModelPolicy: modelpolicy.Resolved{Allowed: []string{"configured-model"}}}},
+					&workflow.WorkflowData{ModelPolicy: modelpolicy.Resolved{Allowed: []string{"configured-model"}}},
 					config.activeModels,
 					true,
 				)
@@ -80,7 +80,7 @@ func TestMCPDevelopmentModelInventoryUsesCachedArtifacts(t *testing.T) {
 			assert.Equal(t, mcpCachedModelInventoryWarning, result.Warnings[0].Message)
 			assert.Equal(t, scanfindings.SeverityInfo, result.Warnings[0].Severity)
 			results := []ValidationResult{result}
-			require.NoError(t, enforceDevelopmentDiagnostics(config, workflow.NewCompiler(), &CompilationStats{}, &results))
+			require.NoError(t, enforceDevelopmentDiagnostics(config, workflow.NewCompiler().BatchReport(), &CompilationStats{}, &results))
 			assert.True(t, results[0].Valid)
 		})
 	}
@@ -90,7 +90,7 @@ func TestModelInventoryWarningsOrdinaryCompilation(t *testing.T) {
 	config := CompileConfig{Models: true, modelValidationWarnings: []string{"observed-model refresh failed: access denied"}}
 	stats := &CompilationStats{Succeeded: 1}
 	results := []ValidationResult{{Workflow: "a.md", Valid: true}}
-	require.NoError(t, enforceDevelopmentDiagnostics(config, workflow.NewCompiler(), stats, &results))
+	require.NoError(t, enforceDevelopmentDiagnostics(config, workflow.NewCompiler().BatchReport(), stats, &results))
 	var err error
 	output := captureStderrForGuardPolicyReportTest(func() {
 		err = outputResults(stats, &results, config)

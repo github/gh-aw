@@ -22,12 +22,12 @@ func (c *Compiler) buildJobLevelSafeOutputEnvVars(data *WorkflowData, workflowID
 	addJobLevelEngineMetadata(envVars, data)
 	addJobLevelCommandMetadata(envVars, data)
 	c.addJobLevelSafeOutputConfig(envVars, data)
-	if data.SafeOutputs != nil && data.SafeOutputs.requiresFreshReviewSnapshot() {
+	if data.SafeOutputs != nil && data.SafeOutputs.RequiresFreshReviewSnapshot() {
 		envVars["GH_AW_REVIEW_AGENT_RESULT"] = fmt.Sprintf("${{ needs.%s.result }}", constants.AgentJobName)
 	}
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
 		maps.Copy(envVars, safeOutputAuthorizationDefaultEnv(data.SafeOutputs))
-		envVars["GH_AW_AUTHORIZATION_WORKFLOW_HASH"] = fmt.Sprintf("%q", data.FrontmatterHash+":"+data.BodyHash)
+		envVars["GH_AW_AUTHORIZATION_WORKFLOW_HASH"] = fmt.Sprintf("%q", data.Document.FrontmatterHash+":"+data.Document.BodyHash)
 		config := make(map[string]any)
 		for name, builder := range runtimeSafeOutputBuilders {
 			if builder(data.SafeOutputs) != nil {
@@ -79,10 +79,10 @@ func (c *Compiler) addJobLevelWorkflowMetadata(envVars map[string]string, data *
 	envVars["GH_AW_CALLER_WORKFLOW_ID"] = fmt.Sprintf(`"${{ github.repository }}/%s"`, workflowID)
 
 	// Add workflow metadata that's common to all steps
-	envVars["GH_AW_WORKFLOW_NAME"] = fmt.Sprintf("%q", data.Name)
+	envVars["GH_AW_WORKFLOW_NAME"] = fmt.Sprintf("%q", data.DisplayName)
 
-	if data.FrontmatterEmoji != "" {
-		envVars["GH_AW_WORKFLOW_EMOJI"] = fmt.Sprintf("%q", data.FrontmatterEmoji)
+	if data.Emoji != "" {
+		envVars["GH_AW_WORKFLOW_EMOJI"] = fmt.Sprintf("%q", data.Emoji)
 	}
 
 	if data.Source != "" {
@@ -110,21 +110,21 @@ func (c *Compiler) addJobLevelWorkflowMetadata(envVars map[string]string, data *
 
 func addJobLevelEngineMetadata(envVars map[string]string, data *WorkflowData) {
 	// Add engine metadata that's common to all steps
-	if data.EngineConfig != nil {
-		if data.EngineConfig.ID != "" {
-			envVars["GH_AW_ENGINE_ID"] = fmt.Sprintf("%q", data.EngineConfig.ID)
+	if data.Engine != nil {
+		if data.Engine.ID != "" {
+			envVars["GH_AW_ENGINE_ID"] = fmt.Sprintf("%q", data.Engine.ID)
 		}
-		if data.EngineConfig.Version != "" {
-			envVars["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", data.EngineConfig.Version)
+		if data.Engine.Version != "" {
+			envVars["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", data.Engine.Version)
 		}
 		// Prefer explicit compile-time model; fall back to the runtime model captured by the
 		// activation job so footers always show the actual model used for auditability.
-		if data.Model != "" && data.EngineConfig.ModelRouting == nil {
+		if data.Model != "" && data.Engine.ModelRouting == nil {
 			envVars["GH_AW_ENGINE_MODEL"] = fmt.Sprintf("%q", data.Model)
 		} else {
 			envVars["GH_AW_ENGINE_MODEL"] = fmt.Sprintf("${{ needs.%s.outputs.model }}", constants.AgentJobName)
 		}
-		if data.EngineConfig.ModelRouting != nil {
+		if data.Engine.ModelRouting != nil {
 			envVars["GH_AW_ENGINE_MODEL_EFFORT"] = fmt.Sprintf("${{ needs.%s.outputs.model_effort }}", constants.AgentJobName)
 			envVars["GH_AW_MODEL_ROUTING_STATUS"] = fmt.Sprintf("${{ needs.%s.outputs.model_routing_status }}", constants.AgentJobName)
 		}
@@ -136,7 +136,7 @@ func addJobLevelEngineMetadata(envVars map[string]string, data *WorkflowData) {
 }
 
 func addJobLevelCommandMetadata(envVars map[string]string, data *WorkflowData) {
-	cmds := data.Slices.Commands
+	cmds := data.Triggers.Commands
 	// Add slash command metadata so safe output handlers can render run-again footer hints.
 	if cmds.Slash.Enabled() {
 		if commandsJSON, err := json.Marshal(cmds.Slash.Names); err == nil {
@@ -212,7 +212,7 @@ func (c *Compiler) addJobLevelSafeOutputConfig(envVars map[string]string, data *
 	// For workflow_run triggers this prevents attribution drift when a new commit lands
 	// on the PR while the agent is running (the safe_outputs job runs after the agent job
 	// and pulls.get() would otherwise return the new HEAD sha).
-	if headSHAExpr := data.Triggers.headSHAExpression; headSHAExpr != "" {
+	if headSHAExpr := data.Triggers.HeadSHAExpression; headSHAExpr != "" {
 		envVars["GH_AW_HEAD_SHA"] = headSHAExpr
 	}
 }

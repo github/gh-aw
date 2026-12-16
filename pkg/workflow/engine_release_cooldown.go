@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -57,9 +56,9 @@ func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPa
 		id := c.getThreatDetectionEngineID(data)
 		var def *EngineDefinition
 		if ResolveEngineID(data) == id {
-			def = data.engineDefinition
+			def = data.SelectedEngine()
 		}
-		if err := c.validateReleaseCooldown(bundledDetectorConfig(data, id), def, markdownPath, data.stringSource); err != nil {
+		if err := c.validateReleaseCooldown(bundledDetectorConfig(data, id), def, markdownPath, c.stringInput || c.stringRun); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
@@ -134,7 +133,7 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if data == nil {
 		return nil
 	}
-	return c.validateReleaseCooldown(data.EngineConfig, data.engineDefinition, markdownPath, data.stringSource)
+	return c.validateReleaseCooldown(data.Engine, data.SelectedEngine(), markdownPath, c.stringInput || c.stringRun)
 }
 
 func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefinition, markdownPath string, offline bool) error {
@@ -251,7 +250,7 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 	if !c.engineReleaseWarnings[key] {
 		c.engineReleaseWarnings[key] = true
 		if c.worker != nil {
-			c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+			c.worker.enqueue(func(parent *Compiler) {
 				parent.warnEngineReleaseCooldown(target, markdownPath, cause)
 			})
 			return
@@ -262,15 +261,10 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 		})
 		message := fmt.Sprintf("Could not validate engine.cooldown for %s@%s from public release metadata at %s: %v; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.", target.id, target.version, target.endpoint, cause)
 		c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: markdownPath, Level: "warning", Message: message})
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
 		c.engineReleaseMetadataWarnings++
 	}
-}
-
-// EngineReleaseMetadataWarningCount counts unverified release ages, not known cooldown violations.
-func (c *Compiler) EngineReleaseMetadataWarningCount() int {
-	return c.engineReleaseMetadataWarnings
 }
 
 func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string) (time.Time, error) {

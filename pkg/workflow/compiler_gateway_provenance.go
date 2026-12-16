@@ -23,7 +23,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 		return errors.New("setup action reference is required for gateway provenance verification")
 	}
 	// Identity verification must not mint user-configured App or OTLP credentials.
-	setupData := &WorkflowData{Name: data.Name, WorkflowID: data.WorkflowID}
+	setupData := &WorkflowData{DisplayName: data.DisplayName, WorkflowID: data.WorkflowID}
 	steps := c.generateCheckoutActionsFolder(data)
 	steps = append(steps, c.generateSetupStepForJob(gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps,
@@ -43,7 +43,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 		"          script: |\n",
 		generateGitHubScriptWithRequire("check_gateway_provenance.cjs"),
 	)
-	if c.actionMode.IsScript() {
+	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
 	return c.jobManager.AddJob(&Job{

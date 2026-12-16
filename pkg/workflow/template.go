@@ -104,9 +104,9 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 	hasExpressions := len(expressionMappings) > 0
 
 	// Check if we need template rendering
-	hasTemplatePattern := strings.Contains(data.MarkdownContent+"\n"+data.PromptMarkdown, "{{#if ")
+	hasTemplatePattern := strings.Contains(data.Prompt.MarkdownContent+"\n"+data.Prompt.PromptMarkdown, "{{#if ")
 	hasGitHubContext := hasGitHubTool(data.Tools)
-	hasInlineSubAgents := inlineSubAgentPattern.MatchString(data.MarkdownContent + "\n" + data.PromptMarkdown)
+	hasInlineSubAgents := inlineSubAgentPattern.MatchString(data.Prompt.MarkdownContent + "\n" + data.Prompt.PromptMarkdown)
 	// hasRuntimeImports is true when the compiled prompt contains {{#runtime-import}} macros that
 	// must be resolved by interpolate_prompt.cjs. The compiler always emits a self-import macro in
 	// non-inline mode, so this is true even when the markdown source contains no explicit macros.
@@ -129,15 +129,15 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", "${{ steps.create-system-prompt.outputs.mode }}")
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_OPT_IN", "true")
 	}
-	if data.EngineConfig != nil && data.EngineConfig.ID != "" {
-		fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: \"%s\"\n", data.EngineConfig.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	if data.Engine != nil && data.Engine.ID != "" {
+		fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: \"%s\"\n", data.Engine.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	engineID := resolveActivationEngineID(data)
-	baseDir := engineConfigBaseDirForRegistry(c.engineRegistry, engineID)
+	baseDir := c.engineConfigBaseDir(engineID)
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_DIR", path.Join(baseDir, "agents")))
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_EXT", parser.GetEngineSubAgentExt(engineID)))
+	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_EXT", parser.GetEngineSubAgentExt(c.engineRuntimeID(engineID))))
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_DIR", path.Join(baseDir, "skills")))
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_EXT", engineInlineSkillExt(engineID)))
+	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_EXT", engineInlineSkillExt(c.engineRuntimeID(engineID))))
 
 	// Add environment variables for extracted expressions (deduplicated by EnvVar)
 	seen := make(map[string]struct{})

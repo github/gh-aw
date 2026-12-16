@@ -98,7 +98,10 @@ func TestRuntimeCheckoutRootCredentials(t *testing.T) {
 				c := NewCompiler()
 				c.trialMode = tc.trial
 				c.trialLogicalRepoSlug = "org/trial"
-				data := &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: configs}}, SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
+				data := &WorkflowData{
+					Checkout:    checkout.Resolved{Entries: configs},
+					SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
+				}
 				steps := c.generateGitConfigurationStepsForData(data)
 				if job == "safe outputs" {
 					steps = c.buildSharedPRCheckoutSteps(data)

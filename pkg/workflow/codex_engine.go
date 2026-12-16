@@ -12,23 +12,6 @@ import (
 
 var codexEngineLog = logger.New("workflow:codex_engine")
 
-// detectionResponseSchema is the JSON Schema for Codex detection runs.
-// It constrains the model output to exactly the threat detection result fields.
-// The schema is written to detectionSchemaFilePath before Codex runs and passed
-// via --output-schema; the structured result is written to detectionResultFilePath
-// via --output-last-message for direct parsing without log scraping.
-const detectionResponseSchema = `{"type":"object","properties":{"prompt_injection":{"type":"boolean"},"secret_leak":{"type":"boolean"},"malicious_patch":{"type":"boolean"},"reasons":{"type":"array","items":{"type":"string"}}},"required":["prompt_injection","secret_leak","malicious_patch","reasons"],"additionalProperties":false}`
-
-// detectionSchemaFilePath is the path where the detection JSON schema is written
-// before Codex runs. It is referenced by --output-schema.
-const detectionSchemaFilePath = "/tmp/gh-aw/threat-detection/detection_schema.json"
-
-// detectionResultFilePath is the path where Codex writes the final structured
-// verdict via --output-last-message. The parser reads this file directly instead
-// of scraping the log stream, eliminating false parse_error warnings from noisy
-// SSE/tracing output.
-const detectionResultFilePath = "/tmp/gh-aw/threat-detection/detection_result.json"
-
 // CodexEngine represents the Codex agentic engine
 type CodexEngine struct {
 	BaseEngine
@@ -102,7 +85,7 @@ func codexDaybreakBlueEnabled(input engineInput) bool {
 }
 
 func (e *CodexEngine) GetHostedWebCapabilities(workflowData *WorkflowData) HostedWebCapabilities {
-	if e.ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderOpenAI {
+	if e.ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderOpenAI {
 		return HostedWebCapabilities{
 			UnsupportedReason: "network.hosted-web is not functional with Codex using Copilot inference; use OpenAI inference to enable standalone web search",
 		}
@@ -147,7 +130,7 @@ func (e *CodexEngine) GetSupportedEnvVarKeys() []string {
 // GetSecretValidationStep returns the secret validation step for the Codex engine.
 // Returns an empty step if custom command is specified.
 func (e *CodexEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	provider := e.ResolveLLMProvider(workflowData.engineSettings())
+	provider := e.ResolveLLMProvider(workflowEngineSettings(workflowData))
 	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
 		SecretNames: llmProviderSecretNames(provider),
 		EngineName:  "Codex",
@@ -274,7 +257,7 @@ func (e *CodexEngine) GetPostConfigPluginInstallationSteps(workflowData *Workflo
 	}
 	commandName := e.codexCommandName(workflowData)
 	var steps []GitHubActionStep
-	for index, ref := range workflowData.Slices.Plugins.References {
+	for index, ref := range workflowData.Plugins.References {
 		parsed := parseSkillRefSpec(ref.Plugin)
 		if !parsed.isRemote || parsed.ref == "" {
 			continue
@@ -342,11 +325,10 @@ func (e *CodexEngine) getExecutionSteps(workflowData *EngineRun, logFile string,
 		workflowData.Name, modelConfigured, firewallEnabled)
 
 	modelEnvVar := e.codexModelEnvVar(workflowData)
-	structuredOutputParam, detectionSchemaWriteCmd := e.codexStructuredOutputConfig(workflowData)
 	commandName := e.codexCommandName(workflowData)
 	harnessScriptName := e.codexHarnessScriptName(workflowData)
-	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar, structuredOutputParam)
-	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, detectionSchemaWriteCmd, firewallEnabled, pins)
+	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar)
+	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, firewallEnabled, pins)
 	env := e.buildCodexExecutionEnv(workflowData, firewallEnabled, modelConfigured, modelEnvVar)
 	step := e.buildCodexExecutionStep(workflowData, command, env)
 	return []GitHubActionStep{step}
@@ -361,15 +343,6 @@ func (e *CodexEngine) codexModelEnvVar(workflowData *EngineRun) string {
 	default:
 		return constants.EnvVarModelAgentCodex
 	}
-}
-
-func (e *CodexEngine) codexStructuredOutputConfig(workflowData *EngineRun) (string, string) {
-	if workflowRunPhase(workflowData) != runPhaseDetection {
-		return "", ""
-	}
-	codexEngineLog.Printf("Enabling structured outputs for Codex detection run")
-	return fmt.Sprintf(` --output-schema %s -o %s`, detectionSchemaFilePath, detectionResultFilePath),
-		fmt.Sprintf("mkdir -p /tmp/gh-aw/threat-detection && printf '%%s' '%s' > %s", detectionResponseSchema, detectionSchemaFilePath)
 }
 
 func (e *CodexEngine) codexCommandName(input engineInput) string {
@@ -390,7 +363,7 @@ func (e *CodexEngine) codexHarnessScriptName(workflowData *EngineRun) string {
 	return harnessScriptName
 }
 
-func (e *CodexEngine) buildCodexCommand(workflowData *EngineRun, commandName, harnessScriptName string, firewallEnabled bool, modelEnvVar, structuredOutputParam string) string {
+func (e *CodexEngine) buildCodexCommand(workflowData *EngineRun, commandName, harnessScriptName string, firewallEnabled bool, modelEnvVar string) string {
 	modelParam := fmt.Sprintf(`${%s:+ --model "$%s"}`, modelEnvVar, modelEnvVar)
 	if isModelRoutingUnconditional(workflowData) {
 		modelParam = ""
@@ -407,7 +380,7 @@ func (e *CodexEngine) buildCodexCommand(workflowData *EngineRun, commandName, ha
 		webSearchParam = ""
 	}
 	shellToolParam := ""
-	if workflowData.effectiveTools().bashDisabled {
+	if workflowData.effectiveTools().BashDisabled {
 		// tools.bash was fully disabled (bash: false, or bash: []). Codex cannot enforce a
 		// per-command allowlist, but it can refuse all shell execution via this feature flag.
 		shellToolParam = ` -c features.shell_tool=false`
@@ -422,12 +395,12 @@ func (e *CodexEngine) buildCodexCommand(workflowData *EngineRun, commandName, ha
 	}
 	if harnessScriptName != "" {
 		execPrefix := fmt.Sprintf(`%s %s/%s %s`, nodeRuntimeResolutionCommand, SetupActionDestinationShell, harnessScriptName, commandName)
-		command := fmt.Sprintf("%s exec%s%s%s%s%s%s --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt",
-			execPrefix, modelParam, webSearchParam, shellToolParam, executionPolicyParam, structuredOutputParam, customArgsParam)
+		command := fmt.Sprintf("%s exec%s%s%s%s%s --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt",
+			execPrefix, modelParam, webSearchParam, shellToolParam, executionPolicyParam, customArgsParam)
 		return wrapCustomHarnessDecisionCommand(workflowData, e.GetID(), e.GetHarnessScriptName(), command)
 	}
-	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + fmt.Sprintf("%s exec%s%s%s%s%s%s -- \"$INSTRUCTION\"",
-		commandName, modelParam, webSearchParam, shellToolParam, executionPolicyParam, structuredOutputParam, customArgsParam)
+	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + fmt.Sprintf("%s exec%s%s%s%s%s -- \"$INSTRUCTION\"",
+		commandName, modelParam, webSearchParam, shellToolParam, executionPolicyParam, customArgsParam)
 }
 
 func codexArgsSelectModel(args []string) bool {
@@ -442,7 +415,7 @@ func codexArgsSelectModel(args []string) bool {
 	return false
 }
 
-func (e *CodexEngine) buildCodexExecutionCommand(workflowData *EngineRun, logFile, codexCommand, harnessScriptName, detectionSchemaWriteCmd string, firewallEnabled bool, pins actionPinServices) string {
+func (e *CodexEngine) buildCodexExecutionCommand(workflowData *EngineRun, logFile, codexCommand, harnessScriptName string, firewallEnabled bool, pins actionPinServices) string {
 	if firewallEnabled {
 		var codexCommandWithSetup string
 		if harnessScriptName != "" {
@@ -466,14 +439,10 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *EngineRun, logFil
 			Run:                workflowData,
 			UsesTTY:            false,
 			AllowedDomains:     e.codexAllowedDomains(workflowData, pins),
-			PathSetup:          e.codexPathSetup(workflowData, detectionSchemaWriteCmd),
+			PathSetup:          "mkdir -p \"$CODEX_HOME/logs\" && touch " + AgentStepSummaryPath,
 			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, []string{"CODEX_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN"}),
 			actionPins:         pins,
 		})
-	}
-	schemaWritePrefix := ""
-	if workflowRunPhase(workflowData) == runPhaseDetection {
-		schemaWritePrefix = detectionSchemaWriteCmd + " && "
 	}
 	if harnessScriptName != "" {
 		return fmt.Sprintf(`set -o pipefail
@@ -481,7 +450,7 @@ printf '%%s' "$(date +%%s%%3N)" > %s
 touch %s
 (umask 177 && touch %s)
 mkdir -p "$CODEX_HOME/logs"
-%s%s 2>&1 | tee %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, schemaWritePrefix, codexCommand, logFile)
+%s 2>&1 | tee %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, codexCommand, logFile)
 	}
 	return fmt.Sprintf(`set -o pipefail
 printf '%%s' "$(date +%%s%%3N)" > %s
@@ -489,26 +458,18 @@ touch %s
 (umask 177 && touch %s)
 INSTRUCTION="$(cat "$GH_AW_PROMPT")"
 mkdir -p "$CODEX_HOME/logs"
-%s%s 2>&1 | tee %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, schemaWritePrefix, codexCommand, logFile)
+%s 2>&1 | tee %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, codexCommand, logFile)
 }
 
 func (e *CodexEngine) codexAllowedDomains(workflowData *EngineRun, pins actionPinServices) string {
 	allowedDomains, ok := workflowData.cachedAllowedDomains()
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, &workflowData.Slices.Network, workflowData.EngineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)
 	}
 	return allowedDomains
-}
-
-func (e *CodexEngine) codexPathSetup(workflowData *EngineRun, detectionSchemaWriteCmd string) string {
-	base := "mkdir -p \"$CODEX_HOME/logs\" && touch " + AgentStepSummaryPath
-	if workflowRunPhase(workflowData) == runPhaseDetection {
-		return base + " && " + detectionSchemaWriteCmd
-	}
-	return base
 }
 
 func codexBYOKAPIKeyExport() string {
@@ -543,11 +504,7 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *EngineRun, firewallEn
 	}
 	injectWorkflowCallNetworkAllowedEnv(env, workflowData)
 	env["GH_AW_PHASE"] = workflowRunPhase(workflowData)
-	if IsRelease() {
-		env["GH_AW_VERSION"] = GetVersion()
-	} else {
-		env["GH_AW_VERSION"] = "dev"
-	}
+	env["GH_AW_VERSION"] = workflowData.emittedVersion()
 	maps.Copy(env, workflowData.safeOutputEnv)
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)

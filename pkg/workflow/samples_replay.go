@@ -138,10 +138,10 @@ func collectSampleEntries(config *SafeOutputsConfig) []SampleEntry {
 	}
 	for _, name := range sliceutil.SortedKeys(config.Scripts) {
 		script := config.Scripts[name]
-		if script == nil || script.connectorOptions == nil {
+		if script == nil || script.ConnectorOptions == nil {
 			continue
 		}
-		for _, sample := range script.connectorOptions.Samples {
+		for _, sample := range script.ConnectorOptions.Samples {
 			entries = append(entries, SampleEntry{
 				Tool:      stringutil.NormalizeSafeOutputIdentifier(name),
 				Arguments: maps.Clone(sample),
@@ -320,7 +320,7 @@ func (c *Compiler) generateSamplesReplayStep(yaml *strings.Builder, data *Workfl
 	// Build the per-repo token map so apply_samples.cjs can reach repos that
 	// require a non-default token (cross-repo `checkout:` entries with their
 	// own `github-token:` or `github-app:`).
-	repoTokens := collectSampleRepoTokens(data.Slices.Checkout.Entries)
+	repoTokens := collectSampleRepoTokens(data.Checkout.Entries)
 	repoTokensPayload := marshalRepoTokens(repoTokens)
 
 	yaml.WriteString("      - name: Replay safe-outputs samples (deterministic)\n")
@@ -330,7 +330,7 @@ func (c *Compiler) generateSamplesReplayStep(yaml *strings.Builder, data *Workfl
 	fmt.Fprintf(yaml, "          GH_AW_AGENT_STDIO_LOG: %s\n", logFile)
 	yaml.WriteString("          GH_AW_SAFE_OUTPUTS_CONFIG_PATH: ${{ runner.temp }}/gh-aw/safeoutputs/config.json\n")
 	yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl\n")
-	writeSampleReplayInputEnvVars(yaml, data.SafeOutputsInputEnvVars)
+	writeSampleReplayInputEnvVars(yaml, c.compileState.safeOutputsInputEnvVars)
 	// GITHUB_TOKEN is the fallback used by apply_samples.cjs when resolving a
 	// pull-request head ref via the REST API for issue_comment / slash_command
 	// events. For cross-repo samples whose target repository has its own
@@ -370,7 +370,7 @@ func safeOutputsMissingSamples(config *SafeOutputsConfig) []string {
 		keys = append(keys, toolDisplayKey(handler.Key))
 	}
 	for name, script := range config.Scripts {
-		if script != nil && script.connectorOptions != nil && len(script.connectorOptions.Samples) == 0 {
+		if script != nil && script.ConnectorOptions != nil && len(script.ConnectorOptions.Samples) == 0 {
 			keys = append(keys, name)
 		}
 	}

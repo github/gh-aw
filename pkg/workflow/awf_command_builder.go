@@ -5,7 +5,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -73,7 +72,7 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 	if config.Run != nil && workflowRunPhase(config.Run) == runPhaseDetection {
 		// Apply the detector policy after engine-specific domain assembly so
 		// custom targets and tool defaults cannot expand the emitted allow-list.
-		config.AllowedDomains = threatDetectionAllowedDomains(config.EngineName, config.Run)
+		config.AllowedDomains = threatDetectionAllowedDomains(config.EngineName)
 	}
 	awfHelpersLog.Printf("Building AWF command for engine: %s", config.EngineName)
 	if err := validateAWFCommandConfig(config); err != nil {
@@ -161,7 +160,7 @@ fi
 func buildAWFCommandConfigSetup(config AWFCommandConfig) (string, error) {
 	awfConfigJSON, err := BuildAWFConfigJSON(config)
 	if err != nil {
-		if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveRouting {
+		if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveSetting.Enabled {
 			return "", fmt.Errorf("adaptive routing requires an AWF config: %w", err)
 		}
 		if enclavesEnabled(config.Run) || len(connectorAzureReaderSecrets(config.Run)) > 0 {
@@ -299,20 +298,18 @@ fi`,
 		awfDockerHostVarName,
 	)
 	arcDindDockerHostRef := fmt.Sprintf("${%s:+--docker-host \"$%s\"}", awfDockerHostVarName, awfDockerHostVarName)
-	if awfSupportsDockerHostPathPrefix(firewallConfig) {
-		chrootPatchBody := ""
-		if awfSupportsChrootConfig(firewallConfig) {
-			if config.Run != nil && workflowRunPhase(config.Run) == runPhaseDetection {
-				chrootPatchBody = "\n" + buildArcDindChrootConfigPatchBodyBash()
-			} else {
-				chrootPatchBody = "\n" + buildArcDindChrootConfigPatchBody()
-			}
+	if awfSupportsDockerHostPathPrefix(firewallConfig) && awfSupportsChrootConfig(firewallConfig) {
+		if config.Run != nil && workflowRunPhase(config.Run) == runPhaseDetection {
+			arcDindPrefixProbe = buildArcDindChrootConfigPatchBodyBash()
+		} else {
+			arcDindPrefixProbe = buildArcDindChrootConfigPatchBody()
 		}
-		if chrootPatchBody != "" {
-			arcDindPrefixProbe = fmt.Sprintf(`if [[ "${DOCKER_HOST:-}" =~ %s ]]; then%s
+		if !isArcDindTopology(config.Run) {
+			arcDindPrefixProbe = fmt.Sprintf(`if [[ "${DOCKER_HOST:-}" =~ %s ]]; then
+%s
 fi`,
 				awfArcDindDockerHostRegex,
-				chrootPatchBody)
+				arcDindPrefixProbe)
 		}
 	}
 	return arcDindPrefixProbe, arcDindDockerHostProbe, arcDindDockerHostRef
@@ -417,7 +414,7 @@ fi`, awfRoutingSubagentsRuntimePathExpr, nodeRuntimeResolutionCommand, awfConfig
 	if mkdirScript := buildCloudHypervisorFilesystemMkdirScript(config.Run); mkdirScript != "" {
 		configFileSetup = mkdirScript + "\n" + configFileSetup
 	}
-	if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveRouting {
+	if config.Run != nil && config.Run.Slices.ModelPolicy.AdaptiveSetting.Enabled {
 		// Patch adaptiveSummaryFile from the prepare step's verified safe path, or strip it
 		// when no safe summary was written so AWF's stageRoutingConversation never fails.
 		// Use a checked-in helper rather than inline `node -e` code that rewrites the config file:
@@ -869,7 +866,7 @@ func appendLegacyHostPortsArgs(workflowData *EngineRun, firewallConfig *Firewall
 		return awfArgs
 	}
 	warning := fmt.Sprintf("sandbox host ports require AWF %s or newer; skipping --allow-host-ports for AWF version %q", constants.AWFAllowHostPortsMinVersion, getAWFImageTag(firewallConfig))
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warning))
+	workflowData.emitDiagnostic(console.FormatWarningMessage(warning))
 	awfHelpersLog.Printf("Warning: %s", warning)
 	return awfArgs
 }

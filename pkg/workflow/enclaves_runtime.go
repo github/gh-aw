@@ -25,7 +25,7 @@ func canAttemptSelfHostedEnclaves(input engineInput) bool {
 }
 
 func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
-	if isCloudHypervisorRuntime(workflowData) && workflowData.Slices.Enclaves.Server() != nil {
+	if isCloudHypervisorRuntime(workflowData) && workflowData.Enclaves.Server() != nil {
 		return validateCloudHypervisorEnclaveVersion(getFirewallConfig(workflowData), constants.AWFEnclaveBackendMatchMinVersion)
 	}
 	if !hasCloudHypervisorEnclaves(workflowData) {
@@ -68,7 +68,7 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 	if err := validateCloudHypervisorEnclaveAWFArgs(args, primaryRuntime); err != nil {
 		return err
 	}
-	for i, enclave := range workflowData.Slices.Enclaves.Entries {
+	for i, enclave := range workflowData.Enclaves.Entries {
 		if !enclave.IsCloudHypervisor() {
 			return errors.New("enclaves cloud-hypervisor runtime cannot be mixed with Docker or default enclave runtimes; set runtime: cloud-hypervisor on every enclave entry")
 		}
@@ -126,17 +126,17 @@ const (
 
 func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *EnclaveConfig) error {
 	// Require a checked-in boolean opt-in, not an ambient GH_AW_FEATURES override.
-	if enabled, ok := data.Slices.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature].(bool); !ok || !enabled {
+	if enabled, ok := data.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature].(bool); !ok || !enabled {
 		return fmt.Errorf("set features.%s: true only for the official acceptance fixture", cloudHypervisorAgentAcceptanceFeature)
 	}
 	if data.WorkflowID != cloudHypervisorAgentAcceptanceWorkflowID ||
 		strings.TrimSpace(stripExpressionWrapper(data.If)) != cloudHypervisorAgentAcceptanceCondition {
 		return fmt.Errorf("agent acceptance requires workflow %s and if: %s", cloudHypervisorAgentAcceptanceWorkflowID, cloudHypervisorAgentAcceptanceCondition)
 	}
-	if !data.Triggers.dispatchOnly {
+	if !data.Triggers.DispatchOnly {
 		return errors.New("agent acceptance requires on: workflow_dispatch without other triggers")
 	}
-	if len(data.Slices.Enclaves.Entries) != 1 || len(enclave.Repos) != 1 {
+	if len(data.Enclaves.Entries) != 1 || len(enclave.Repos) != 1 {
 		return fmt.Errorf("agent acceptance requires exactly one agent enclave with only the static public %s repository", cloudHypervisorAgentAcceptanceRepo)
 	}
 	for _, repo := range enclave.Repos {
@@ -202,24 +202,21 @@ func validateCloudHypervisorEnclaveVersion(firewallConfig *FirewallConfig, minVe
 
 func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bool {
 	env := make(map[string]string)
-	engineID := ResolveEngineID(workflowData)
-	if engineID == "" || engineID == "copilot" {
-		engine := NewCopilotEngine()
-		env = engine.buildCopilotBaseStepEnv(workflowData, engine.ResolveLLMProvider(workflowData.engineSettings()), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
-	} else if engine, err := GetGlobalEngineRegistry().GetEngine(engineID); err == nil {
-		if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(workflowData.engineSettings()) == LLMProviderGitHub {
-			env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowData)
-		}
+	run := workflowEngineSettings(workflowData)
+	engine := run.resolvedRuntime()
+	if engine == nil && ResolveEngineID(run) == "" {
+		engine = NewCopilotEngine()
 	}
-	applyEngineAndAgentEnv(env, workflowData, enclavesLog)
-	if engineID == "" {
-		engineID = "copilot"
-	}
-	engine, err := GetGlobalEngineRegistry().GetEngine(engineID)
-	if err != nil {
+	if engine == nil {
 		return false
 	}
-	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(workflowData.engineSettings()))
+	if copilot, ok := engine.(*CopilotEngine); ok {
+		env = copilot.buildCopilotBaseStepEnv(workflowData, copilot.ResolveLLMProvider(run), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
+	} else if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(run) == LLMProviderGitHub {
+		env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowData)
+	}
+	applyEngineAndAgentEnv(env, workflowData, enclavesLog)
+	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(run))
 	// Provider routes are configured by credentials in the emitted step environment,
 	// not by apiProxy.providers (pricing overlays) or a target hostname alone.
 	return strings.TrimSpace(env["COPILOT_GITHUB_TOKEN"]) != "" || strings.TrimSpace(env["COPILOT_PROVIDER_API_KEY"]) != ""

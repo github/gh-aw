@@ -5,7 +5,7 @@ const log = require("./work_queue_logging.cjs").createWorkQueueLogger("scheduler
 const { createHash } = require("node:crypto");
 const { closed, fields, identity, integer, queueError } = require("./work_queue_codec.cjs");
 const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
-const { dependencyStatus, resultReferences } = require("./work_queue_graph.cjs");
+const { dependencyStatus, hasFailedDependency, resultReferences } = require("./work_queue_graph.cjs");
 const { openClaim } = require("./work_queue_replay.cjs");
 
 const DISPATCH_PARAMETERS = fields("dispatch_next.parameters");
@@ -57,6 +57,42 @@ function poolOccupancy(state, pool) {
 function hasAvailableWork(state, pool) {
   for (const work of state.works.values()) if (work.pool === pool && work.state === "available") return true;
   return false;
+}
+
+/**
+ * Garbage of one pool at `now` (ms): available Work past its deadline, then available Work with a
+ * cancelled Work predecessor, counting earlier dependency cancellations in this plan.
+ * Expired Work is not a failed predecessor until its cancellation is committed.
+ * @param {any} state
+ * @param {string} pool
+ * @param {number} now
+ * @param {Set<string>} [candidates] only these Work IDs may be included in the plan
+ * @returns {{expired: string[], unreachable: string[]}} Work IDs
+ */
+function garbageWork(state, pool, now, candidates = undefined) {
+  const available = [...state.works.values()].filter(work => work.pool === pool && work.state === "available" && (!candidates || candidates.has(work.work_id))).sort(fifoCompare);
+  /** @type {string[]} */
+  const expired = [];
+  for (const work of available) {
+    if (work.deadline !== undefined && now >= work.admitted_at + work.deadline * 60000) expired.push(work.work_id);
+  }
+  const expiredIds = new Set(expired);
+  const dead = new Set();
+  /** @type {string[]} */
+  const unreachable = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const work of available) {
+      if (expiredIds.has(work.work_id) || dead.has(work.work_id)) continue;
+      const failed = hasFailedDependency(state, work) || work.depends_on.some(edge => edge.kind === "work" && dead.has(edge.work_id));
+      if (!failed) continue;
+      unreachable.push(work.work_id);
+      dead.add(work.work_id);
+      added = true;
+    }
+  }
+  return { expired, unreachable };
 }
 
 /**
@@ -115,4 +151,4 @@ function assignmentForDispatch(state, dispatchId) {
   return { dispatch_id: dispatch.dispatch_id, claims: [work.continuation ? { ...member, continuation: structuredClone(work.continuation) } : member] };
 }
 
-module.exports = { assignmentForDispatch, claimIdentity, eligibleWork, fifoCompare, planDispatch, validateDispatchParameters };
+module.exports = { assignmentForDispatch, claimIdentity, eligibleWork, fifoCompare, garbageWork, planDispatch, validateDispatchParameters };
