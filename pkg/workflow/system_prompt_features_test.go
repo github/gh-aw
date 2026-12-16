@@ -381,6 +381,42 @@ Say hello.
 	}
 }
 
+func TestCompileSystemPromptCheckoutEnvOverrides(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "workflow.md"
+	writeWorkflowFile(t, ".", "shared.md", `---
+env:
+  CHECKOUT_PATH: ${{ secrets.PRIVATE }}
+  CHECKOUT_REF: main
+---
+`)
+	writeWorkflowFile(t, ".", path, `---
+on: workflow_dispatch
+strict: false
+engine: copilot
+permissions: {contents: read}
+imports: [shared.md]
+env:
+  CHECKOUT_PATH: docs
+  CHECKOUT_REF: ${{ secrets.PRIVATE }}
+features:
+  system-prompt: eager
+checkout:
+  - path: ${{ env.CHECKOUT_PATH }}
+    fetch: ["${{ env.CHECKOUT_REF }}"]
+---
+Review changes.
+`)
+	compiler := newHostContractCompiler(t, "file", path)
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	lock, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	prompt := extractWorkflowStepByName(t, lock, "Create prompt with built-in context")
+	assert.Contains(t, prompt, "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH:")
+	assert.NotContains(t, prompt, "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_0:")
+}
+
 func TestSystemPromptCheckoutBindingAvailability(t *testing.T) {
 	entries := []*CheckoutConfig{
 		{Repository: "${{ steps.agent-only.outputs.repo }}", Path: "${{ env.CHECKOUT_PATH }}", Fetch: []string{"${{ needs.ready.outputs.ref }}", "${{ needs.later.outputs.ref }}"}},

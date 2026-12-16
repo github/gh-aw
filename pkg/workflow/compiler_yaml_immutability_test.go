@@ -112,8 +112,6 @@ func TestCompileWorkflowDataIsReadOnlyAcrossDryRun(t *testing.T) {
 	writeWorkflowFile(t, ".", "shared.md", `---
 env:
   REGION: imported
-  CHECKOUT_PATH: ${{ secrets.PRIVATE }}
-  CHECKOUT_REF: main
   OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com
   ZONE: east
 ---
@@ -126,14 +124,7 @@ engine: copilot
 imports: [shared.md]
 env:
   REGION: local
-  CHECKOUT_PATH: docs
-  CHECKOUT_REF: ${{ secrets.PRIVATE }}
   PATH: custom
-features:
-  system-prompt: eager
-checkout:
-  - path: ${{ env.CHECKOUT_PATH }}
-    fetch: ["${{ env.CHECKOUT_REF }}"]
 tools:
   lsp:
     languages: [typescript]
@@ -172,9 +163,6 @@ Review the repository for ${{ env.REGION }} and report an issue.
 		assert.Contains(t, lock, "#   - ZONE: shared.md")
 		assert.Contains(t, lock, "  REGION: local")
 		assert.Contains(t, extractWorkflowStepByName(t, lock, "Print prompt"), `REGION: ""`)
-		prompt := extractWorkflowStepByName(t, lock, "Create prompt with built-in context")
-		assert.Contains(t, prompt, "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH:")
-		assert.NotContains(t, prompt, "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_0:")
 		analysis := extractJobSection(lock, structuralDiffsJobName)
 		assert.Contains(t, analysis, "REGION: ''")
 		assert.Contains(t, analysis, "PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
