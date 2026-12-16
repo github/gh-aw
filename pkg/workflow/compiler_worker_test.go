@@ -590,7 +590,7 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 			w.repositoryPins.containers = map[string]string{source: target}
 			require.NoError(t, w.validateBYOKProviderHostAllowlist(data, "test.md"))
 			require.NoError(t, w.validateWIFEngineAuth(data))
-			job, err := w.buildDetectionJob(data)
+			job, err := w.buildDetectionJob(data, detectionPromptInputs{hasActivation: true})
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			accepted = append(accepted, w.WorkerOutcome())
