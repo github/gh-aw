@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -123,12 +124,13 @@ func TestCompileParallelReplay(t *testing.T) {
 			Validate: true, Lint: true, BatchMode: true, Quiet: true,
 			ActionMode: compileActionMode(config.ActionMode, config.ActionTag),
 			ActionAdvisoryChecker: workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
-				return nil, nil
+				return nil, errors.New("offline")
 			}),
 		}
 		setupRepositoryContext(&options, config)
 		stage := compilePipelineStage{compiler: workflow.NewFileCompiler(options), config: config, stats: &CompilationStats{}, results: &results}
-		require.NoError(t, stage.compile(t.Context(), files, false))
+		_, stderr := captureOutput(t, func() error { return stage.compile(t.Context(), files, false) })
+		require.Equal(t, 1, strings.Count(stderr, "Skipped GitHub Security Advisory checks"), stderr)
 		require.Len(t, results, len(files))
 		require.Equal(t, 3, stage.successes)
 		require.NotEmpty(t, results[3].Errors)
