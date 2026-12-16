@@ -1,4 +1,4 @@
-# ADR-89120: Go-Only Work Queue in `pkg/workqueue`
+# ADR-89323: Go-Only Work Queue in `pkg/workqueue`
 
 **Date**: 2026-12-15\
 **Status**: Accepted\
