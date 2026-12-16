@@ -49,7 +49,7 @@ func nativeID(value any, name string) (string, error) {
 			return value, nil
 		}
 	}
-	return "", typeError(name + " must be a lossless positive canonical integer")
+	return "", plainError(name + " must be a lossless positive canonical integer")
 }
 
 // queueDestination is the repository, worker workflow and ref of a launch.
@@ -103,7 +103,7 @@ func verifyLaunchedRun(run map[string]any, expected launchExpectation) (string, 
 		nativeLog.Printf("launch.provenance.mismatch %s_mismatch=true", field)
 		return queueError(launchUnverified, "the workflow run's %s does not match the dispatcher's launch", field)
 	}
-	if run == nil || jsIDString(run["id"]) != expected.RunID {
+	if run == nil || scalarText(run["id"]) != expected.RunID {
 		return "", mismatch("identity")
 	}
 	repository, _ := run["repository"].(map[string]any)
@@ -123,17 +123,6 @@ func verifyLaunchedRun(run map[string]any, expected launchExpectation) (string, 
 		return "", mismatch("revision")
 	}
 	return head, nil
-}
-
-// jsIDString renders a JSON identity as JavaScript String(value) does.
-func jsIDString(value any) string {
-	switch value := value.(type) {
-	case json.Number:
-		return value.String()
-	case string:
-		return value
-	}
-	return ""
 }
 
 // launchEvidence is the verified run of an accepted launch.

@@ -4,7 +4,6 @@ package workqueue
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -206,19 +205,6 @@ func backoffTime(value any) float64 {
 	return float64(at.UnixMilli())
 }
 
-// backoffNumber is a JSON number as a JavaScript number (NaN otherwise).
-func backoffNumber(value any) float64 {
-	number, ok := value.(json.Number)
-	if !ok {
-		return math.NaN()
-	}
-	parsed, err := strconv.ParseFloat(number.String(), 64)
-	if err != nil {
-		return math.NaN()
-	}
-	return parsed
-}
-
 // producerBackoff decides whether this scheduled producer run produces. Manual
 // and delivery runs are never gated; any error reading the queue or run history
 // fails open.
@@ -274,25 +260,32 @@ func producerBackoffDecision(ctx context.Context, runtime *runtime, config backo
 	}
 	base := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/actions"
 	run := object{}
-	if _, err := restjson(ctx, client, http.MethodGet, base+"/runs/"+url.PathEscape(contextRunID(runtime)), nil, &run); err != nil {
+	runID, err := runtime.RunID()
+	if err != nil {
 		return backoffDecision{}, err
 	}
-	created, hasCreated := run["created_at"]
-	workflowID, hasWorkflow := run["workflow_id"]
-	query := url.Values{"event": {"schedule"}, "created": {"<=" + jsStringValue(created, hasCreated)}, "per_page": {"10"}}
+	if _, err := restjson(ctx, client, http.MethodGet, base+"/runs/"+runID, nil, &run); err != nil {
+		return backoffDecision{}, err
+	}
+	created := memberString(run, "created_at")
+	workflowID, ok := memberInt(run, "workflow_id")
+	if created == "" || !ok {
+		return backoffDecision{}, queueError("request_invalid", "GitHub workflow run has no created_at or workflow_id")
+	}
+	query := url.Values{"event": {"schedule"}, "created": {"<=" + created}, "per_page": {"10"}}
 	listing := object{}
-	if _, err := restjson(ctx, client, http.MethodGet, base+"/workflows/"+url.PathEscape(jsStringValue(workflowID, hasWorkflow))+"/runs?"+query.Encode(), nil, &listing); err != nil {
+	if _, err := restjson(ctx, client, http.MethodGet, base+"/workflows/"+strconv.FormatInt(workflowID, 10)+"/runs?"+query.Encode(), nil, &listing); err != nil {
 		return backoffDecision{}, err
 	}
 	runs, ok := listing["workflow_runs"].([]any)
 	if !ok {
-		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript TypeError, pinned by goldens.
-		return backoffDecision{}, errors.New("Cannot read properties of undefined (reading 'find')")
+		return backoffDecision{}, queueError("request_invalid", "GitHub response has no workflow_runs array")
 	}
 	var previous object
+	currentID, hasCurrentID := memberInt(run, "id")
 	for _, candidate := range runs {
 		entry, _ := candidate.(object)
-		if backoffNumber(entry["id"]) < backoffNumber(run["id"]) {
+		if id, ok := memberInt(entry, "id"); ok && hasCurrentID && id < currentID {
 			previous = entry
 			break
 		}
@@ -306,7 +299,8 @@ func producerBackoffDecision(ctx context.Context, runtime *runtime, config backo
 	if err != nil {
 		return backoffDecision{}, err
 	}
-	previousID := jsStringValue(previous["id"], has(previous, "id"))
+	id, _ := memberInt(previous, "id")
+	previousID := strconv.FormatInt(id, 10)
 	if produce {
 		runtime.Info("Work queue backoff: schedule \"" + cron + "\" fired since scheduled run " + previousID + "; producing")
 	} else {

@@ -4,7 +4,6 @@ package workqueue
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -29,28 +28,31 @@ func scheduledTask(worker, pool, runID, schedule string) object {
 // already submitted its Work: a checkpoint can drop settled Work, so the
 // stable Work ID alone does not stop a rerun from running the mission again.
 func submittedByEarlierAttempt(ctx context.Context, runtime *runtime, client gitHub) (bool, error) {
-	attempts, err := strconv.ParseFloat(jsParseInt(runtime.Getenv("GITHUB_RUN_ATTEMPT")), 64)
+	attempts, err := runtime.RunAttempt()
 	if err != nil {
-		return false, nil
+		return false, err
+	}
+	runID, err := runtime.RunID()
+	if err != nil {
+		return false, err
 	}
 	owner, repo, err := runtime.Repository()
 	if err != nil {
 		return false, err
 	}
-	for attempt := 1; float64(attempt) < attempts; attempt++ {
+	for attempt := 1; attempt < attempts; attempt++ {
 		var data struct {
 			Jobs *[]struct {
 				Name       any `json:"name"`
 				Conclusion any `json:"conclusion"`
 			} `json:"jobs"`
 		}
-		path := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/actions/runs/" + url.PathEscape(contextRunID(runtime)) + "/attempts/" + strconv.Itoa(attempt) + "/jobs?per_page=100"
+		path := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/actions/runs/" + runID + "/attempts/" + strconv.Itoa(attempt) + "/jobs?per_page=100"
 		if _, err := restjson(ctx, client, http.MethodGet, path, nil, &data); err != nil {
 			return false, err
 		}
 		if data.Jobs == nil {
-			//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript TypeError, pinned by goldens.
-			return false, errors.New("Cannot read properties of undefined (reading 'some')")
+			return false, queueError("request_invalid", "GitHub response has no jobs array")
 		}
 		for _, job := range *data.Jobs {
 			if job.Name == "work_queue_schedule" && job.Conclusion == "success" {
@@ -72,9 +74,11 @@ func runScheduleStep(ctx context.Context, runtime *runtime) error {
 	if err != nil {
 		return err
 	}
-	schedule, present := payload["schedule"]
-	runID := contextRunID(runtime)
-	task := scheduledTask(worker, pool, runID, jsStringValue(schedule, present))
+	runID, err := runtime.RunID()
+	if err != nil {
+		return err
+	}
+	task := scheduledTask(worker, pool, runID, memberString(payload, "schedule"))
 	if controlStagedMode(runtime.Env, nil) {
 		runtime.Info("Work queue schedule: staged mode; Work for " + worker + " not submitted")
 		return nil

@@ -78,7 +78,7 @@ func cancellationMessage(text string) (string, bool) {
 	var flat strings.Builder
 	space := false
 	for _, r := range text {
-		if jsSpace(r) {
+		if isSpace(r) {
 			space = true
 			continue
 		}
@@ -91,7 +91,7 @@ func cancellationMessage(text string) (string, bool) {
 	message := flat.String()
 	chars := []rune(message)
 	for end := min(len(chars), cancellationMessageBytes); canonicalLength(message) > cancellationMessageBytes; end-- {
-		message = strings.TrimRightFunc(string(chars[:end]), jsSpace) + "…"
+		message = strings.TrimRightFunc(string(chars[:end]), isSpace) + "…"
 	}
 	if validateCancellationMessage(message) != nil {
 		return "", false
@@ -159,7 +159,7 @@ func readFailureNotes(filename string, runtime *runtime) map[string]string {
 		return fail(err)
 	}
 	for line := range strings.SplitSeq(string(data), "\n") {
-		if jsTrimmedBlank(line) {
+		if isBlank(line) {
 			continue
 		}
 		value, err := decodeStrict([]byte(line))
@@ -213,7 +213,7 @@ func readClaimEffects(filename string) (map[string][]any, error) {
 		return nil, err
 	}
 	for line := range strings.SplitSeq(string(data), "\n") {
-		if jsTrimmedBlank(line) {
+		if isBlank(line) {
 			continue
 		}
 		value, err := decodeStrict([]byte(line))
@@ -564,8 +564,7 @@ func promptPath(env map[string]string, name string) (string, error) {
 		directory = env["RUNNER_TEMP"] + "/gh-aw/prompts"
 	}
 	if directory == "" {
-		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript error, pinned by goldens.
-		return "", errors.New("Cannot resolve prompt path: neither GH_AW_PROMPTS_DIR nor RUNNER_TEMP is set")
+		return "", plainError("Cannot resolve prompt path: neither GH_AW_PROMPTS_DIR nor RUNNER_TEMP is set")
 	}
 	return directory + "/" + name, nil
 }
@@ -574,8 +573,7 @@ func promptPath(env map[string]string, name string) (string, error) {
 func renderPromptTemplate(path string, values map[string]string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript error, pinned by goldens.
-		return "", fmt.Errorf("Failed to read file %s: %w", path, err)
+		return "", plainError(fmt.Sprintf("Failed to read file %s: %v", path, err))
 	}
 	return promptTemplateKey.ReplaceAllStringFunc(string(data), func(match string) string {
 		if value, ok := values[match[1:len(match)-1]]; ok {
@@ -603,7 +601,7 @@ func renderFinishSummary(env map[string]string, claims []*ClaimState) (string, e
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimRightFunc(text, jsSpace) + "\n\n\n", nil
+	return strings.TrimRightFunc(text, isSpace) + "\n\n\n", nil
 }
 
 // lifecycleStaged reports staged mode as safe_output_helpers.cjs isStagedMode does without a config.

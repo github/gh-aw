@@ -121,7 +121,7 @@ func validatePolicyEnvJSON(raw []byte) error {
 	if !isObject {
 		return queueError("policy_invalid", "work queue policy must be an object")
 	}
-	if version, isNumber := policy["version"].(json.Number); !isNumber || jsNumber(version) != PolicyEnvVersion {
+	if version, isNumber := memberInt(policy, "version"); !isNumber || version != PolicyEnvVersion {
 		return queueError("unsupported_protocol", "work queue policy environment v6 required")
 	}
 	if _, err := closed(policy, []string{"version", "pending_limit", "issues", "effect_scope", "workers", "pools"}, []string{"prune_claim_branches"}, "work queue policy", "policy_invalid"); err != nil {
@@ -211,34 +211,6 @@ func validatePolicyEnvJSON(raw []byte) error {
 	return nil
 }
 
-// jsParseInt renders parseInt(value, 10) as String(number) does ("NaN" when
-// no digits lead the value).
-func jsParseInt(value string) string {
-	value = strings.TrimLeftFunc(value, jsWhitespace)
-	sign := ""
-	if strings.HasPrefix(value, "-") || strings.HasPrefix(value, "+") {
-		if value[0] == '-' {
-			sign = "-"
-		}
-		value = value[1:]
-	}
-	end := 0
-	for end < len(value) && value[end] >= '0' && value[end] <= '9' {
-		end++
-	}
-	if end == 0 {
-		return "NaN"
-	}
-	number, err := strconv.ParseFloat(sign+value[:end], 64)
-	if err != nil {
-		return "NaN"
-	}
-	if number == 0 {
-		return "0"
-	}
-	return strconv.FormatFloat(number, 'f', -1, 64)
-}
-
 // contextRepository is @actions/github Context.repo: GITHUB_REPOSITORY, else
 // the event payload's repository.
 func (r *runtime) contextRepository() (string, string, error) {
@@ -278,13 +250,16 @@ func (r *runtime) Actor(role string) (Actor, error) {
 	if ref, present := r.LookupEnv("GITHUB_WORKFLOW_REF"); present && len(ref) >= len(prefix) && strings.EqualFold(ref[:len(prefix)], prefix) {
 		actor["workflow"], _, _ = strings.Cut(ref[len(prefix):], "@")
 	}
-	// Context.runId and runAttempt are parseInt values, never absent.
-	actor["run_id"] = jsParseInt(r.Getenv("GITHUB_RUN_ID"))
-	if attempt := jsParseInt(r.Getenv("GITHUB_RUN_ATTEMPT")); attempt != "NaN" {
-		actor["run_attempt"] = json.Number(attempt)
-	} else {
-		actor["run_attempt"] = attempt
+	runID, err := r.RunID()
+	if err != nil {
+		return Actor{}, err
 	}
+	attempt, err := r.RunAttempt()
+	if err != nil {
+		return Actor{}, err
+	}
+	actor["run_id"] = runID
+	actor["run_attempt"] = json.Number(strconv.Itoa(attempt))
 	value, err := genericValue(actor)
 	if err != nil {
 		return Actor{}, err

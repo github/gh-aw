@@ -62,7 +62,10 @@ func runTerminateStep(ctx context.Context, runtime *runtime, _ *cobra.Command) e
 	if lifecycleStaged(runtime) {
 		return nil
 	}
-	runID := contextRunID(runtime)
+	runID, err := runtime.RunID()
+	if err != nil {
+		return err
+	}
 	owned := func(state Projection) bool {
 		dispatch := state.Dispatches[dispatchID]
 		if dispatch == nil || state.OpenClaim(dispatch) == nil {
@@ -104,11 +107,11 @@ func abandonedReason(ctx context.Context, client gitHub, owner, repo string, dis
 	var path string
 	switch {
 	case dispatch.State == "bound" && dispatch.Run != nil:
-		path = base + jsNumberText(dispatch.Run.RunID)
+		path = base + dispatch.Run.RunID
 	case dispatch.State != "bound" && dispatch.Launch != nil:
-		path = base + jsNumberText(dispatch.Launch.RunID)
+		path = base + dispatch.Launch.RunID
 	default:
-		path = base + jsNumberText(dispatch.ReservedBy.RunID) + "/attempts/" + strconv.Itoa(dispatch.ReservedBy.RunAttempt)
+		path = base + dispatch.ReservedBy.RunID + "/attempts/" + strconv.Itoa(dispatch.ReservedBy.RunAttempt)
 	}
 	var run map[string]any
 	if _, err := restjson(ctx, client, http.MethodGet, path, nil, &run, "X-GitHub-Api-Version", apiVersion); err != nil {
@@ -121,15 +124,6 @@ func abandonedReason(ctx context.Context, client gitHub, owner, repo string, dis
 		return "run_terminal", nil
 	}
 	return "", nil
-}
-
-// jsNumberText is String(Number(value)) for a decimal run ID.
-func jsNumberText(value string) string {
-	trimmed := strings.TrimLeft(value, "0")
-	if trimmed == "" {
-		return "0"
-	}
-	return trimmed
 }
 
 // observedRunEvidence is the judged run evidence of a Dispatch.

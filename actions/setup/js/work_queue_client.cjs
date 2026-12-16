@@ -76,10 +76,9 @@ function cliPath() {
   return binary;
 }
 
-/** @param {{code?: string, name?: string, message: string, state?: string, suppressed?: boolean}} failure */
+/** @param {{code?: string, message: string, state?: string, suppressed?: boolean}} failure */
 function rpcError(failure) {
-  const ErrorClass = failure.name === "TypeError" ? TypeError : failure.name === "RangeError" ? RangeError : Error;
-  const error = new ErrorClass(failure.message);
+  const error = new Error(failure.message);
   if (failure.code) Object.assign(error, { code: failure.code });
   if (failure.state !== undefined) Object.assign(error, { state: failure.state });
   if (failure.suppressed !== undefined) Object.assign(error, { suppressed: failure.suppressed });

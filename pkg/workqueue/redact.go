@@ -213,10 +213,10 @@ func redactAddMaskValues(content string) []string {
 		}
 		decoded := strings.NewReplacer("%0D", "\r", "%0d", "\r", "%0A", "\n", "%0a", "\n", "%25", "%").Replace(match[1])
 		for _, candidate := range redactLineBreaks.Split(decoded, -1) {
-			if strings.TrimFunc(candidate, jsWhitespace) == "" {
+			if isBlank(candidate) {
 				continue
 			}
-			for _, value := range []string{candidate, strings.TrimFunc(candidate, jsWhitespace)} {
+			for _, value := range []string{candidate, strings.TrimFunc(candidate, isSpace)} {
 				if !slices.Contains(values, value) {
 					values = append(values, value)
 				}

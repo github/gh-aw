@@ -229,7 +229,7 @@ describe("real immutable Claim routing", () => {
     const append = createAppendFunction(outputFile);
 
     append({ type: "noop", message: "Queue branch does not exist" });
-    expect(fs.readFileSync(outputFile, "utf8").trim()).toBe(JSON.stringify({ type: "noop", message: "Queue branch does not exist" }));
+    expect(JSON.parse(fs.readFileSync(outputFile, "utf8"))).toEqual({ type: "noop", message: "Queue branch does not exist" });
     for (const type of ["create_issue", "work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish", "dispatch_workflow"]) {
       expect(() => append({ type })).toThrow(/unassigned dispatcher/);
     }

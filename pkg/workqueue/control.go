@@ -9,12 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"unicode/utf16"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -66,7 +64,7 @@ func controlRuntime(runtime *runtime, payload object, role string, roleSet, requ
 		if _, err := readInboundWorkQueueAssignment(payload); err != nil {
 			return workQueueRuntimeRole{}, err
 		}
-		return workQueueRuntimeRole{}, typeError("work_queue_runtime_role_invalid")
+		return workQueueRuntimeRole{}, plainError("work_queue_runtime_role_invalid")
 	}
 	return resolveWorkQueueRuntime(payload, role, requireAssignment)
 }
@@ -130,8 +128,12 @@ func (o *controlOptions) workerParent(state Projection, runtime workQueueRuntime
 	if runtime.Assignment != nil {
 		dispatch = state.Dispatches[runtime.Assignment.DispatchID]
 	}
+	runID, err := o.runtime.RunID()
+	if err != nil {
+		return nil, err
+	}
 	var claim *ClaimState
-	if dispatch != nil && dispatch.State == "bound" && dispatch.Run != nil && dispatch.Run.RunID == contextRunID(o.runtime) {
+	if dispatch != nil && dispatch.State == "bound" && dispatch.Run != nil && dispatch.Run.RunID == runID {
 		claim = state.OpenClaim(dispatch)
 	}
 	if claim == nil {
@@ -190,10 +192,10 @@ type admissionReference struct {
 
 // incompleteResource reports a reference lacking its numeric identities.
 func incompleteResource(resource any) bool {
-	if !jsTruthy(resource, true) {
+	record, ok := resource.(object)
+	if !ok {
 		return false
 	}
-	record, _ := resource.(object)
 	return !has(record, "repository_id") || !has(record, "resource_id")
 }
 
@@ -218,12 +220,12 @@ func (o *controlOptions) resolveAdmissionResources(ctx context.Context, works []
 	for _, work := range works {
 		edges, ok := work["depends_on"].([]any)
 		if !ok {
-			return typeError("work.depends_on.forEach is not a function")
+			return queueError("request_invalid", "work.depends_on must be an array")
 		}
 		for index, value := range edges {
 			edge, ok := value.(object)
 			if !ok {
-				return typeError("Cannot read properties of edge")
+				return queueError("request_invalid", "work.depends_on entries must be objects")
 			}
 			if edge["kind"] != "work" && incompleteResource(edge["resource"]) {
 				condition, hasCondition := edge["condition"]
@@ -435,9 +437,8 @@ func supportsAwContext(config object, workflow string) bool {
 	names, _ := config["aw_context_workflows"].([]any)
 	files, _ := config["workflow_files"].(object)
 	for _, name := range names {
-		key := jsStringValue(name, true)
-		file, present := files[key]
-		if ".github/workflows/"+key+jsStringValue(file, present) == workflow {
+		key, ok := name.(string)
+		if file, isFile := files[key].(string); ok && isFile && ".github/workflows/"+key+file == workflow {
 			return true
 		}
 	}
@@ -508,7 +509,7 @@ func (o *controlOptions) postLaunch(ctx context.Context, dispatch *DispatchState
 		}
 	}
 	destination := queueDestination{Owner: owner, Repo: repo, Workflow: dispatch.Workflow}
-	if targetRef := o.config["target-ref"]; jsTruthy(targetRef, true) {
+	if targetRef := o.config["target-ref"]; targetRef != nil && targetRef != "" {
 		ref, ok := targetRef.(string)
 		if !ok {
 			return launchEvidence{}, plainError("work_queue_dispatch_ref_missing")
@@ -772,13 +773,17 @@ func (o *controlOptions) processIntent(ctx context.Context, runtime workQueueRun
 // configuredDispatchBudget is the run's dispatch budget: explicit (the step's
 // GH_AW_WORK_QUEUE_DISPATCH_BUDGET), else config.max, else
 // GH_AW_WORK_QUEUE_MAX_DISPATCHES, else 1.
-func configuredDispatchBudget(explicit *float64, config object, env map[string]string) (int, error) {
+func configuredDispatchBudget(explicit string, config object, env map[string]string) (int, error) {
 	invalid := queueError("ledger_invalid", "invalid run dispatch budget")
-	if explicit != nil {
-		if !jsSafeInteger(*explicit) || *explicit < 0 || *explicit > 4096 {
+	if explicit != "" {
+		budget, ok := parseSafeInteger(explicit)
+		if !ok {
+			return 0, queueError("request_invalid", "GH_AW_WORK_QUEUE_DISPATCH_BUDGET must be a decimal integer")
+		}
+		if budget < 0 || budget > 4096 {
 			return 0, invalid
 		}
-		return int(*explicit), nil
+		return int(budget), nil
 	}
 	if limit, ok := config["max"]; ok && limit != nil {
 		budget, err := integer(limit, 0, 4096, "run dispatch budget")
@@ -791,8 +796,8 @@ func configuredDispatchBudget(explicit *float64, config object, env map[string]s
 	if !dispatchBudgetPattern.MatchString(raw) {
 		return 0, plainError("work_queue_dispatch_budget_invalid")
 	}
-	number, _ := jsNumberFromString(raw)
-	if !jsSafeInteger(number) || number > 4096 {
+	number, ok := parseSafeInteger(raw)
+	if !ok || number > 4096 {
 		return 0, invalid
 	}
 	return int(number), nil
@@ -800,44 +805,7 @@ func configuredDispatchBudget(explicit *float64, config object, env map[string]s
 
 var (
 	dispatchBudgetPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]*)$`)
-	jsDecimalPattern      = regexp.MustCompile(`^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
 )
-
-// jsNumberFromString is JavaScript Number(text); ok is false for NaN.
-func jsNumberFromString(text string) (float64, bool) {
-	text = strings.TrimFunc(text, jsWhitespace)
-	switch text {
-	case "":
-		return 0, true
-	case "Infinity", "+Infinity":
-		return math.Inf(1), true
-	case "-Infinity":
-		return math.Inf(-1), true
-	}
-	if len(text) > 2 && text[0] == '0' {
-		base := map[byte]int{'x': 16, 'X': 16, 'o': 8, 'O': 8, 'b': 2, 'B': 2}[text[1]]
-		if base != 0 {
-			value, err := strconv.ParseUint(text[2:], base, 64)
-			if err != nil {
-				return math.NaN(), false
-			}
-			return float64(value), true
-		}
-	}
-	if !jsDecimalPattern.MatchString(text) {
-		return math.NaN(), false
-	}
-	value, err := strconv.ParseFloat(text, 64)
-	if err != nil && !errors.Is(err, strconv.ErrRange) {
-		return math.NaN(), false
-	}
-	return value, true
-}
-
-// jsSafeInteger is Number.isSafeInteger(value).
-func jsSafeInteger(value float64) bool {
-	return value == math.Trunc(value) && math.Abs(value) <= float64(maxSafeInteger)
-}
 
 // defaultControlIntentPath is the staged control intent file of this runner.
 func defaultControlIntentPath(runtime *runtime) string {
@@ -851,7 +819,7 @@ func defaultControlIntentPath(runtime *runtime) string {
 // runControls processes this job's staged intents and publishes
 // work_queue_requests; it fails only when an intent is blocked or a dispatcher
 // staged none.
-func (o *controlOptions) runControls(ctx context.Context, explicitBudget *float64) error {
+func (o *controlOptions) runControls(ctx context.Context, explicitBudget string) error {
 	path := o.runtime.Getenv("GH_AW_WORK_QUEUE_INTENTS")
 	if path == "" {
 		path = defaultControlIntentPath(o.runtime)

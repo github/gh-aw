@@ -4,7 +4,6 @@ package workqueue
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"maps"
@@ -78,7 +77,7 @@ func readClaimScopeContext(rt *runtime, payload object, present bool) (*claimSco
 		return nil, err
 	}
 	if !utf8.Valid(data) {
-		return nil, typeError("The encoded data was not valid for encoding utf-8")
+		return nil, queueError("request_invalid", "activation snapshot must be valid UTF-8")
 	}
 	snapshot, err := parseSnapshotEnvelope(data)
 	if err != nil {
@@ -221,7 +220,14 @@ func authorizeWorkerClaim(ctx context.Context, rt *runtime, request claimAuthori
 	if claim == nil || dispatch == nil || claim.DispatchID != dispatch.DispatchID || claim.WorkID != member["work_id"] || claim.Handle != member["handle"] {
 		return claimProof{}, plainError("work_queue_claim_ownership_invalid")
 	}
-	runID, runAttempt := rt.RunID(), rt.RunAttempt()
+	runID, err := rt.RunID()
+	if err != nil {
+		return claimProof{}, err
+	}
+	runAttempt, err := rt.RunAttempt()
+	if err != nil {
+		return claimProof{}, err
+	}
 	handle, _ := member["handle"].(string)
 	workID, _ := member["work_id"].(string)
 	proof := claimProof{ClaimHandle: handle, ClaimID: claimID, WorkID: workID, RunID: runID, RunAttempt: runAttempt}
@@ -476,26 +482,4 @@ func jsonClone(value any) any {
 		return copied
 	}
 	return value
-}
-
-// jsSafeInteger returns a JSON number that is a JavaScript safe integer.
-func jsSafeInteger(value any) (int64, bool) {
-	switch value := value.(type) {
-	case json.Number:
-		parsed, err := value.Int64()
-		if err != nil || parsed < -maxSafeInteger || parsed > maxSafeInteger {
-			return 0, false
-		}
-		return parsed, true
-	case int:
-		return int64(value), true
-	case int64:
-		return value, value >= -maxSafeInteger && value <= maxSafeInteger
-	case float64:
-		if value != float64(int64(value)) || value < -float64(maxSafeInteger) || value > float64(maxSafeInteger) {
-			return 0, false
-		}
-		return int64(value), true
-	}
-	return 0, false
 }

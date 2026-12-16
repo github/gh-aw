@@ -71,7 +71,7 @@ func renderActivitySummary(snapshot activationSnapshot, current Projection) stri
 		}
 		added++
 		for _, operation := range commit.Operations {
-			kinds[summaryString(decodeOperation(operation)["kind"])]++
+			kinds[scalarText(decodeOperation(operation)["kind"])]++
 		}
 	}
 	open, unbound := 0, 0
@@ -162,6 +162,5 @@ func runSummaryStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) e
 		return errors.Join(summaryErr, err)
 	}
 	logFailure(summaryLog, "summary.failed", err)
-	//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript error, pinned by goldens.
-	return errors.New("Failed to summarize work queue activity")
+	return plainError("Failed to summarize work queue activity")
 }

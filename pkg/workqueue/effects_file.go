@@ -23,43 +23,31 @@ func effectsFilePath(env map[string]string) string {
 	return defaultEffectsPath
 }
 
-// effectNullish reports JavaScript null or undefined.
-func effectNullish(record object, key string) bool {
-	value, ok := record[key]
-	return !ok || value == nil
-}
-
 // effectLine is the effects-file record of one succeeded visible effect:
 // {claim_handle, kind: <safe-output type>, resource: {repository, number?, id?, claim_ref?, claim_ref_prefix?, commit?, status?}}.
 func effectLine(effect object) (object, error) {
-	resource := object{"repository": nil}
-	if !effectNullish(effect, "repository") {
-		resource["repository"] = effect["repository"]
-	}
-	if jsTruthy(effect["number"], true) {
+	resource := object{"repository": effect["repository"]}
+	if number, ok := memberInt(effect, "number"); ok && number != 0 {
 		resource["number"] = effect["number"]
 	}
-	if jsTruthy(effect["id"], true) {
-		resource["id"] = jsString(effect["id"])
+	if id := scalarText(effect["id"]); id != "" && id != "0" {
+		resource["id"] = id
 	}
+	fields := []string{"commit", "status"}
 	if effect["kind"] == "git_ref" {
-		for _, field := range []string{"claim_ref", "claim_ref_prefix"} {
-			if jsTruthy(effect[field], true) {
-				resource[field] = effect[field]
-			}
-		}
+		fields = []string{"claim_ref", "claim_ref_prefix", "commit", "status"}
 	}
-	for _, field := range []string{"commit", "status"} {
-		if jsTruthy(effect[field], true) {
+	for _, field := range fields {
+		if memberString(effect, field) != "" {
 			resource[field] = effect[field]
 		}
 	}
 	kind := effect["kind"]
-	if !effectNullish(effect, "output_type") {
+	if effect["output_type"] != nil {
 		kind = effect["output_type"]
 	}
-	// An undefined member is not JSON data: canonical encoding rejects it.
-	if !has(effect, "claim_handle") || (!has(effect, "kind") && effectNullish(effect, "output_type")) {
+	// An absent member is not JSON data: canonical encoding rejects it.
+	if !has(effect, "claim_handle") || (!has(effect, "kind") && effect["output_type"] == nil) {
 		return nil, queueError("codec_invalid", "expected JSON data")
 	}
 	return object{"claim_handle": effect["claim_handle"], "kind": kind, "resource": resource}, nil

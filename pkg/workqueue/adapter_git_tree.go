@@ -58,11 +58,11 @@ func validateGitTreeAdapter(adapter object) error {
 		}
 	}
 	allowed := []string{"files"}
-	if jsTruthy(pull, true) {
+	if pull == true {
 		allowed = append(allowed, "title", "body")
 	}
 	fields := adapterDeclarations(adapter)
-	if !slices.Contains(fields, "files") || slices.ContainsFunc(fields, func(field string) bool { return !slices.Contains(allowed, field) }) || (jsTruthy(pull, true) && !slices.Contains(fields, "title")) {
+	if !slices.Contains(fields, "files") || slices.ContainsFunc(fields, func(field string) bool { return !slices.Contains(allowed, field) }) || (pull == true && !slices.Contains(fields, "title")) {
 		return plainError("Trusted code adapter requires complete declared file and pull request fields")
 	}
 	return nil
@@ -172,8 +172,8 @@ func normalizeGitFiles(value any, base map[string]gitTreeLeaf) ([]preparedGitFil
 		}
 		content, isText := entry["content"].(string)
 		mode := "100644"
-		if jsTruthy(entry["mode"], true) {
-			mode, _ = entry["mode"].(string)
+		if value := entry["mode"]; value != nil {
+			mode, _ = value.(string)
 		}
 		encoding, hasEncoding := entry["encoding"]
 		if has(entry, "delete") || !isText || (mode != "100644" && mode != "100755") || (hasEncoding && encoding != "utf-8" && encoding != "base64") {
@@ -313,7 +313,7 @@ func (x *claimExecution) publishMemoryRoot(ctx context.Context, owner, repo, ref
 func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, adapterValue any, message object, staged bool) (object, error) {
 	adapter, ok := jsonClone(adapterValue).(object)
 	if !ok {
-		return nil, typeError("Cannot read properties of undefined (reading 'git-tree')")
+		return nil, queueError("request_invalid", "Claim adapter must be an object")
 	}
 	if err := validateGitTreeAdapter(adapter); err != nil {
 		return nil, err
@@ -342,8 +342,8 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, adapterValue
 	if memoryPath != "" && (len(files) != 1 || files[0].path != memoryPath || files[0].mode != "100644") {
 		return nil, plainError("Memory snapshot requires only the configured file")
 	}
-	pull := config["pull-request"] == true
-	if jsTruthy(config["pull-request"], true) {
+	pull := memberBool(config, "pull-request")
+	if pull {
 		title, ok := message["title"].(string)
 		body, isBody := message["body"].(string)
 		if !ok || title == "" || utf16Length(title) > 256 || (has(message, "body") && (!isBody || len(body) > 65536)) {
@@ -365,7 +365,7 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, adapterValue
 		return nil, err
 	}
 	operations := slices.Clone(gitTreeWriteOps)
-	if jsTruthy(config["pull-request"], true) {
+	if memberBool(config, "pull-request") {
 		operations = append(operations, "rest.pulls.create")
 	}
 	var result object
@@ -431,13 +431,13 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, adapterValue
 			})
 		}
 		result = object{"success": true, "repo": repository, "branch": branch, "commit": commitSHA}
-		if jsTruthy(config["pull-request"], true) {
+		if memberBool(config, "pull-request") {
 			body, _ := message["body"].(string)
 			data, err := x.restCall(ctx, []string{"rest", "pulls", "create"}, http.MethodPost, "/repos/{owner}/{repo}/pulls", object{"owner": owner, "repo": repo, "head": branch, "base": config["base-branch"], "title": message["title"], "body": body})
 			if err != nil {
 				return err
 			}
-			number, ok := jsSafeInteger(data["number"])
+			number, ok := safeInteger(data["number"])
 			if _, isNumber := data["number"].(json.Number); !ok || !isNumber || number < 1 {
 				return plainError("Native code pull request has no exact resource number")
 			}

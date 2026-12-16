@@ -1,19 +1,19 @@
 {"code":"work_queue_snapshot_invalid","ok":false}
 {"ok":true,"value":{"origin":{"repository":"owner/repo","role":"worker"},"role":"dispatcher","sha":null,"transactionLog":"","version":6,"worker":null}}
-{"code":"TypeError: work queue snapshot has an invalid ledger","ok":false}
+{"code":"work queue snapshot has an invalid ledger","ok":false}
 {"code":"work_queue_snapshot_invalid","ok":false}
 {"code":"codec_invalid","ok":false}
 {"bytes":6894,"sha256":"d946700507b041048be540b81dd588ab7b280384a0d5be7381bc3d473f59dad0"}
-{"code":"TypeError: only a worker snapshot carries an assignment","ok":false}
-{"code":"TypeError: work queue snapshot origin is invalid","ok":false}
-{"code":"TypeError: work queue snapshot role is invalid","ok":false}
+{"code":"only a worker snapshot carries an assignment","ok":false}
+{"code":"work queue snapshot origin is invalid","ok":false}
+{"code":"work queue snapshot role is invalid","ok":false}
 {"bytes":6892,"sha256":"cab3d75e9a242a539f54dc1d8b64b1a222c538f629a25de7a52f90cd51522970"}
-{"code":"TypeError: work queue snapshot has an invalid ledger","ok":false}
+{"code":"work queue snapshot has an invalid ledger","ok":false}
 {"code":"work_queue_snapshot_invalid","ok":false}
-{"code":"TypeError: work queue snapshot must be protocol v6","ok":false}
+{"code":"work queue snapshot must be protocol v6","ok":false}
 {"bytes":7228,"sha256":"46e5d800bc1e9e7a3911c792c6a8979561dc0f28203db9ae82248000948a7f27"}
 {"bytes":7219,"sha256":"48d8462207f85dcfd0aab576a4941603a6ce8727dacc93915c1f952ae8eb7c17"}
-{"code":"TypeError: work queue snapshot visibility is invalid","ok":false}
-{"code":"TypeError: work queue snapshot visibility is invalid","ok":false}
+{"code":"work queue snapshot visibility is invalid","ok":false}
+{"code":"work queue snapshot visibility is invalid","ok":false}
 {"bytes":7197,"sha256":"d29d6e12ddfe25b0846d9d14a3fcdd0d55cd3e67109e1e4c293c215423337ed4"}
 {"code":"claim_scope_invalid","ok":false}

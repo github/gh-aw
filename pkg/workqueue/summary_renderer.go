@@ -104,19 +104,6 @@ func summaryCode(value string, limit int) string {
 	return "<code>" + summaryText(value, limit) + "</code>"
 }
 
-// summaryString is String(value) of a decoded JSON field.
-func summaryString(value any) string {
-	switch value := value.(type) {
-	case nil:
-		return "undefined"
-	case string:
-		return value
-	case json.Number:
-		return value.String()
-	}
-	return fmt.Sprint(value)
-}
-
 func summaryLink(url, label string) string {
 	if url == "" {
 		return label
@@ -327,7 +314,7 @@ func taskName(work *WorkState, operation map[string]any) string {
 	if work != nil {
 		id = work.WorkID
 	} else if value, ok := operation["work_id"]; ok && value != nil {
-		id = summaryString(value)
+		id = scalarText(value)
 	}
 	short := summaryText(firstUnits(id, 8), 8)
 	if work != nil && work.Tracker != nil && work.Tracker.Kind == "issue" && summaryDecimalPattern.MatchString(work.Tracker.Number) {
@@ -368,7 +355,7 @@ func (v summaryView) headline(operations []map[string]any) string {
 	kinds := []string{}
 	groups := map[string][]map[string]any{}
 	for _, operation := range operations {
-		kind := summaryString(operation["kind"])
+		kind := scalarText(operation["kind"])
 		if _, ok := groups[kind]; !ok {
 			kinds = append(kinds, kind)
 		}
@@ -399,7 +386,7 @@ func reasonText(operation map[string]any) string {
 	if !present {
 		return ""
 	}
-	reason := summaryString(value)
+	reason := scalarText(value)
 	if phrase, ok := reasonPhrases[reason]; ok {
 		return ": " + phrase + " (" + summaryCode(reason, 48) + ")"
 	}
@@ -414,14 +401,14 @@ func (v summaryView) happened(commit *QueueCommit, operation map[string]any, wor
 		if commit.Request.Kind == "finish" {
 			followUp = " as a follow-up task"
 		}
-		return "Added to the queue" + followUp + " in pool " + summaryCode(summaryString(operation["pool"]), 48) + ". It waits for a dispatcher to hand it to a worker."
+		return "Added to the queue" + followUp + " in pool " + summaryCode(scalarText(operation["pool"]), 48) + ". It waits for a dispatcher to hand it to a worker."
 	case "Observation":
 		resource, _ := operation["resource"].(map[string]any)
 		kind, _ := resource["kind"].(string)
 		repository, _ := resource["repository"].(string)
 		number, _ := resource["number"].(string)
-		return "Dependency checked: " + summaryLink(v.resourceURL(kind, repository, number), summaryText(summaryString(resource["repository"]), 48)+"#"+summaryText(summaryString(resource["number"]), 48)) +
-			" is " + summaryCode(summaryString(operation["state"]), 48) + " for condition " + summaryCode(summaryString(operation["condition"]), 48) + "."
+		return "Dependency checked: " + summaryLink(v.resourceURL(kind, repository, number), summaryText(scalarText(resource["repository"]), 48)+"#"+summaryText(scalarText(resource["number"]), 48)) +
+			" is " + summaryCode(scalarText(operation["state"]), 48) + " for condition " + summaryCode(scalarText(operation["condition"]), 48) + "."
 	case "Claim":
 		attempts := 0
 		if work != nil {
@@ -453,7 +440,7 @@ func (v summaryView) happened(commit *QueueCommit, operation map[string]any, wor
 	case "WorkSteer":
 		return "Maintainer instruction recorded. The worker receives it with its next attempt."
 	}
-	return "Ledger operation " + summaryCode(summaryString(operation["kind"]), 48) + " recorded."
+	return "Ledger operation " + summaryCode(scalarText(operation["kind"]), 48) + " recorded."
 }
 
 func (v summaryView) provenance(operation map[string]any, work *WorkState) string {
@@ -488,7 +475,7 @@ func (v summaryView) provenance(operation map[string]any, work *WorkState) strin
 		}
 	}
 	if revision, ok := operation["revision"]; ok && operation["kind"] == "Dispatch" && revision != nil {
-		text := summaryString(revision)
+		text := scalarText(revision)
 		links = append(links, summaryLink(v.commitURL(text), "worker code "+summaryText(firstUnits(text, 7), 7)))
 	}
 	var tracker *Resource
@@ -496,10 +483,10 @@ func (v summaryView) provenance(operation map[string]any, work *WorkState) strin
 		tracker = work.Tracker
 	}
 	if id, ok := operation["update_id"]; ok && operation["kind"] == "TrackerUpdate" && id != nil {
-		links = append(links, summaryLink(v.commentURL(tracker, summaryString(id)), "comment"))
+		links = append(links, summaryLink(v.commentURL(tracker, scalarText(id)), "comment"))
 	}
 	if id, ok := operation["comment_id"]; ok && operation["kind"] == "WorkSteer" && id != nil {
-		links = append(links, summaryLink(v.commentURL(tracker, summaryString(id)), "comment"))
+		links = append(links, summaryLink(v.commentURL(tracker, scalarText(id)), "comment"))
 	}
 	if len(links) == 0 {
 		return "none"

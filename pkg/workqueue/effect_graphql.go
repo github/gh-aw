@@ -7,6 +7,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -52,7 +53,7 @@ func graphTokens(query string) ([]string, error) {
 	for offset := 0; offset < len(query); {
 		rest := query[offset:]
 		r, size := utf8.DecodeRuneInString(rest)
-		if jsWhitespace(r) || r == ',' {
+		if isSpace(r) || r == ',' {
 			offset += size
 			continue
 		}
@@ -325,7 +326,7 @@ func collectNodeIDs(value any, ids *[]string, depth int) error {
 			entries = append(entries, struct {
 				key    string
 				nested any
-			}{jsNumberString(int64(index)), nested})
+			}{strconv.Itoa(index), nested})
 		}
 	default:
 		return nil
@@ -522,7 +523,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 				keys, get = sortedKeys(value), func(key string) any { return value[key] }
 			case []any:
 				for index := range value {
-					keys = append(keys, jsNumberString(int64(index)))
+					keys = append(keys, strconv.Itoa(index))
 				}
 				get = func(key string) any {
 					index := 0
@@ -603,8 +604,8 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 			}
 			resourceValue := any(node)
 			for _, key := range []string{"issue", "pullRequest", "discussion"} {
-				if jsTruthy(node[key], true) {
-					resourceValue = node[key]
+				if nested, ok := node[key].(object); ok {
+					resourceValue = nested
 					break
 				}
 			}
@@ -618,7 +619,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 				return nil, nil, err
 			}
 			repository, _ := nativeRepository["nameWithOwner"].(string)
-			if !jsTruthy(nativeRepository["nameWithOwner"], true) {
+			if repository == "" {
 				repository = ""
 				if node["__typename"] == "Repository" {
 					repository, _ = node["nameWithOwner"].(string)

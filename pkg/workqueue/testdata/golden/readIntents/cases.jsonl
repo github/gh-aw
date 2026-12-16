@@ -15,4 +15,4 @@
 {"ok":true,"value":{"errors":[{"line":1,"reason":"work_queue_intent_invalid"}],"intents":[]}}
 {"ok":true,"value":{"errors":[{"line":1,"reason":"work_queue_intent_invalid"}],"intents":[]}}
 {"ok":true,"value":{"errors":[{"intent_id":"x","line":1,"reason":"work_queue_intent_invalid"},{"intent_id":"x","line":2,"reason":"work_queue_intent_invalid"}],"intents":[]}}
-{"code":"Error: work_queue_intent_limit","ok":false}
+{"code":"work_queue_intent_limit","ok":false}

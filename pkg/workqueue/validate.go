@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Generic validators over strictly decoded JSON (map[string]any, []any,
@@ -37,6 +38,77 @@ func closed(value any, required, optional []string, name, code string) (object, 
 func has(record object, key string) bool {
 	_, ok := record[key]
 	return ok
+}
+
+// memberBool reports whether record[key] is JSON true.
+func memberBool(record object, key string) bool {
+	return record[key] == true
+}
+
+// memberString is record[key] when it is a string, else "".
+func memberString(record object, key string) string {
+	text, _ := record[key].(string)
+	return text
+}
+
+// memberInt is record[key] when it is a safe integer.
+func memberInt(record object, key string) (int64, bool) {
+	return safeInteger(record[key])
+}
+
+// safeInteger is value when it is a safe integer: a JSON number, or a Go
+// integer or float of a tree built in this package.
+func safeInteger(value any) (int64, bool) {
+	switch value := value.(type) {
+	case json.Number:
+		parsed, err := value.Int64()
+		if err != nil || parsed < -maxSafeInteger || parsed > maxSafeInteger {
+			return 0, false
+		}
+		return parsed, true
+	case int:
+		return int64(value), true
+	case int64:
+		return value, value >= -maxSafeInteger && value <= maxSafeInteger
+	case float64:
+		if value != float64(int64(value)) || value < -float64(maxSafeInteger) || value > float64(maxSafeInteger) {
+			return 0, false
+		}
+		return int64(value), true
+	}
+	return 0, false
+}
+
+// scalarText is a JSON string, or the decimal text of a safe integer; ""
+// otherwise.
+func scalarText(value any) string {
+	if text, ok := value.(string); ok {
+		return text
+	}
+	if number, ok := safeInteger(value); ok {
+		return strconv.FormatInt(number, 10)
+	}
+	return ""
+}
+
+// parseSafeInteger parses a decimal safe integer.
+func parseSafeInteger(text string) (int64, bool) {
+	parsed, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || parsed < -maxSafeInteger || parsed > maxSafeInteger {
+		return 0, false
+	}
+	return parsed, true
+}
+
+// isSpace reports whether r is white space or a line terminator (the
+// ECMAScript \s class: Unicode White_Space without U+0085, plus U+FEFF).
+func isSpace(r rune) bool {
+	return r == 0xFEFF || r != 0x85 && unicode.IsSpace(r)
+}
+
+// isBlank reports whether s holds only white space.
+func isBlank(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return !isSpace(r) }) < 0
 }
 
 func identity(value any, name string) (string, error) {

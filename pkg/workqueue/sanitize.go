@@ -94,7 +94,7 @@ func sanitizeText(text string, options sanitizeOptions) string {
 		runes := []rune(text)
 		text = string(runes[:limit]) + sanitizeTruncationNotice
 	}
-	return strings.TrimFunc(text, jsWhitespace)
+	return strings.TrimFunc(text, isSpace)
 }
 
 // stripHTMLComments removes <!-- … --> comments; an unterminated one runs to the end.

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -23,7 +24,7 @@ var (
 
 // normalizeBranchName is normalize_branch_name.cjs#normalizeBranchName without a salt.
 func normalizeBranchName(name string) string {
-	if strings.TrimFunc(name, jsWhitespace) == "" {
+	if isBlank(name) {
 		return name
 	}
 	normalized := branchDashRun.ReplaceAllString(branchInvalidRun.ReplaceAllString(name, "-"), "-")
@@ -61,7 +62,7 @@ func readGuardedAsset(filename string, maximum int64) ([]byte, error) {
 		return nil, assetValidationError("Asset file changed while opening")
 	}
 	if opened.Size() > maximum {
-		return nil, assetValidationError(fmt.Sprintf("Asset exceeds maximum allowed size %s KB", jsDivide(maximum, 1024)))
+		return nil, assetValidationError(fmt.Sprintf("Asset exceeds maximum allowed size %s KB", strconv.FormatFloat(float64(maximum)/1024, 'f', -1, 64)))
 	}
 	data := make([]byte, opened.Size())
 	if _, err := file.ReadAt(data, 0); err != nil && opened.Size() > 0 {
@@ -70,18 +71,10 @@ func readGuardedAsset(filename string, maximum int64) ([]byte, error) {
 	return data, nil
 }
 
-// jsDivide renders a / b as JavaScript prints the quotient.
-func jsDivide(a, b int64) string {
-	if a%b == 0 {
-		return jsNumberString(a / b)
-	}
-	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.15f", float64(a)/float64(b)), "0"), ".")
-}
-
 // configStrings is a string-array config value.
 func configStrings(config object, key string, fallback []string) []string {
 	values, ok := config[key].([]any)
-	if !jsTruthy(config[key], true) || !ok {
+	if !ok {
 		return fallback
 	}
 	result := []string{}
@@ -142,7 +135,7 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, config object, 
 	if source == "" {
 		return nil, plainError("Queue asset requires its original staged source path")
 	}
-	extension := strings.ToLower(jsExtname(source))
+	extension := strings.ToLower(pathExtension(source))
 	if !slices.Contains(allowed, extension) {
 		return nil, plainError("Queue asset extension is outside the trusted adapter policy")
 	}
@@ -227,8 +220,8 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, config object, 
 	return object{"success": true, "repo": repository, "branch": branch, "path": assetPath, "sha": digest, "commit": commitSHA, "url": server + "/" + repository + "/blob/" + branch + "/" + assetPath + "?raw=true"}, nil
 }
 
-// jsExtname is path.extname: the last ".ext" of the base name (not a leading dot).
-func jsExtname(path string) string {
+// pathExtension is the last ".ext" of the base name (not a leading dot).
+func pathExtension(path string) string {
 	base := path[strings.LastIndex(path, "/")+1:]
 	index := strings.LastIndex(base, ".")
 	if index <= 0 || strings.Trim(base, ".") == "" && index == len(base)-1 && len(base) <= 2 {

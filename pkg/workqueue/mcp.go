@@ -63,7 +63,7 @@ func loadActivationSnapshot(env map[string]string, path string) (activationSnaps
 		return activationSnapshot{}, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxSnapshotParseBytes {
-		return activationSnapshot{}, typeError("work queue snapshot exceeds its bounded input limit")
+		return activationSnapshot{}, plainError("work queue snapshot exceeds its bounded input limit")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -110,7 +110,7 @@ func validateReadSort(value any, present bool) ([]object, error) {
 	}
 	terms, ok := value.([]any)
 	if !ok || len(terms) < 1 || len(terms) > 4 {
-		return nil, typeError("sort must contain one to four presentation operators")
+		return nil, plainError("sort must contain one to four presentation operators")
 	}
 	sorted := make([]object, len(terms))
 	for index, term := range terms {
@@ -119,13 +119,13 @@ func validateReadSort(value any, present bool) ([]object, error) {
 			return nil, err
 		}
 		if !slices.Contains([]string{"id", "position", "priority"}, fmt.Sprint(record["key"])) || !slices.Contains([]string{"asc", "desc"}, fmt.Sprint(record["direction"])) {
-			return nil, typeError("sort must use supported presentation keys and directions")
+			return nil, plainError("sort must use supported presentation keys and directions")
 		}
 		if _, ok := record["key"].(string); !ok {
-			return nil, typeError("sort must use supported presentation keys and directions")
+			return nil, plainError("sort must use supported presentation keys and directions")
 		}
 		if _, ok := record["direction"].(string); !ok {
-			return nil, typeError("sort must use supported presentation keys and directions")
+			return nil, plainError("sort must use supported presentation keys and directions")
 		}
 		sorted[index] = record
 	}
@@ -385,7 +385,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 			}
 			nodes, ok := args["nodes"].([]any)
 			if !ok || len(nodes) < 1 || len(nodes) > 256 {
-				return nil, typeError("submission must contain 1 to 256 nodes")
+				return nil, plainError("submission must contain 1 to 256 nodes")
 			}
 			for _, node := range nodes {
 				if _, err := validateStagedNode(node); err != nil {
@@ -432,7 +432,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 			}
 			text, ok := outcome.(string)
 			if !ok {
-				return nil, typeError("outcome must be completed or failed")
+				return nil, plainError("outcome must be completed or failed")
 			}
 			path := options.finishIntentPath
 			if path == "" {

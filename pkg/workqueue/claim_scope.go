@@ -26,17 +26,17 @@ func claimScopeError(message string) error {
 	return codedError("claim_scope_invalid", "ERR_WORK_QUEUE_CLAIM_SCOPE: work_queue_claim_scope: "+message)
 }
 
-// jsCodedError is a JavaScript Error carrying an own code property: unlike a
-// queueError, its message does not repeat the code.
-type jsCodedError struct{ ProtocolError }
+// messageError carries a protocol code whose message, unlike a
+// queueError's, does not repeat the code.
+type messageError struct{ ProtocolError }
 
-func (e *jsCodedError) Error() string { return e.Message }
+func (e *messageError) Error() string { return e.Message }
 
 // Unwrap exposes the protocol code to ErrorCode.
-func (e *jsCodedError) Unwrap() error { return &e.ProtocolError }
+func (e *messageError) Unwrap() error { return &e.ProtocolError }
 
 func codedError(code, message string) error {
-	return &jsCodedError{ProtocolError{Code: code, Message: message}}
+	return &messageError{ProtocolError{Code: code, Message: message}}
 }
 
 // normalizeAssignment validates a snapshot assignment {dispatch_id, claims:[one
@@ -325,7 +325,7 @@ type claimProof struct {
 // claimDeniedError is a refused Claim proof; suppressed denials skip the output
 // instead of failing it.
 type claimDeniedError struct {
-	jsCodedError
+	messageError
 	State      string
 	Suppressed bool
 }
@@ -354,7 +354,7 @@ func checkClaimProof(proof claimProof, handle string) error {
 		case "failed":
 			reason, code = "Claim finish intent is not completed; scoped effects are suppressed", "claim_failed"
 		}
-		return &claimDeniedError{jsCodedError: jsCodedError{ProtocolError{Code: code, Message: claimScopeError(reason).Error()}}, State: proof.State, Suppressed: suppressed}
+		return &claimDeniedError{messageError: messageError{ProtocolError{Code: code, Message: claimScopeError(reason).Error()}}, State: proof.State, Suppressed: suppressed}
 	}
 	if !proof.Authorized || proof.ClaimHandle != handle {
 		return claimScopeError("same-Claim ownership, run binding, or repository scope is not authorized")

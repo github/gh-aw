@@ -79,7 +79,7 @@ func stripExecutionProvenance(body string, grouping bool) string {
 		}
 		position = end
 	}
-	return strings.TrimRightFunc(result.String(), jsWhitespace)
+	return strings.TrimRightFunc(result.String(), isSpace)
 }
 
 // validModelIdentifier is validateModelIdentifier: a marker-safe model name, else "".

@@ -35,19 +35,13 @@ func bindOperations(state Projection, dispatchID string, run RunBinding) []Opera
 	return []Operation{operation}
 }
 
-// contextRunID is the run ID as @actions/github Context reports it.
-func contextRunID(runtime *runtime) string {
-	value, err := strconv.ParseInt(runtime.RunID(), 10, 64)
-	if err != nil {
-		return "NaN"
-	}
-	return strconv.FormatInt(value, 10)
-}
-
 // verifyRunProvenance checks that this run is the workflow_dispatch run the
 // dispatcher recorded launching for the Dispatch, at the recorded revision.
 func verifyRunProvenance(ctx context.Context, runtime *runtime, dispatch *DispatchState) error {
-	runID := contextRunID(runtime)
+	runID, err := runtime.RunID()
+	if err != nil {
+		return err
+	}
 	if dispatch.Launch == nil || dispatch.Launch.RunID != runID {
 		return queueError(launchUnverified, "this run is not the run the dispatcher recorded launching")
 	}
@@ -79,7 +73,7 @@ func runtimeRole(runtime *runtime, event map[string]any, requireAssignment bool)
 		if _, err := readInboundWorkQueueAssignment(event); err != nil {
 			return workQueueRuntimeRole{}, err
 		}
-		return workQueueRuntimeRole{}, typeError("work_queue_runtime_role_invalid")
+		return workQueueRuntimeRole{}, plainError("work_queue_runtime_role_invalid")
 	}
 	return resolveWorkQueueRuntime(event, role, requireAssignment)
 }
@@ -117,7 +111,7 @@ func readVisibleWorkIDs(path string) ([]string, error) {
 	}
 	var ids []string
 	if err := json.Unmarshal(data, &ids); err != nil || ids == nil {
-		return nil, typeError("work queue snapshot visibility is invalid")
+		return nil, plainError("work queue snapshot visibility is invalid")
 	}
 	return ids, nil
 }
@@ -162,7 +156,15 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 				return err
 			}
 			if !lifecycleStaged(runtime) {
-				run := RunBinding{RunID: contextRunID(runtime), RunAttempt: runtime.RunAttempt()}
+				runID, err := runtime.RunID()
+				if err != nil {
+					return err
+				}
+				runAttempt, err := runtime.RunAttempt()
+				if err != nil {
+					return err
+				}
+				run := RunBinding{RunID: runID, RunAttempt: runAttempt}
 				workerQueue := queue
 				workerQueue.Actor.Role = "worker"
 				published, err := workerQueue.Publish(ctx, "bind", DispatchIDParameters{DispatchID: dispatchID}, func(state Projection, _ Request) ([]Operation, error) {
@@ -187,7 +189,7 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 			runtime.Info("Work queue activation: assignment already settled for " + dispatchID)
 		} else {
 			worker = assignment
-			runtime.Info(fmt.Sprintf("Work queue activation: %d Claim(s) of %s bound to run %s", len(assignment.Claims), dispatchID, contextRunID(runtime)))
+			runtime.Info(fmt.Sprintf("Work queue activation: %d Claim(s) of %s bound to run %s", len(assignment.Claims), dispatchID, runtime.Getenv("GITHUB_RUN_ID")))
 		}
 	} else {
 		at := "an empty queue"
@@ -222,7 +224,7 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 	}
 	encoded = append(encoded, '\n')
 	if len(encoded) > maxSnapshotParseBytes {
-		return typeError("work queue snapshot exceeds its bounded input limit")
+		return plainError("work queue snapshot exceeds its bounded input limit")
 	}
 	if err := writeSnapshotFile(outputPath, encoded); err != nil {
 		return err
@@ -237,7 +239,7 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 	return runtime.SetOutput("work_queue_assignment_settled", strconv.FormatBool(settled))
 }
 
-// snapshotDocument is the activation snapshot in the field order JSON.stringify writes.
+// snapshotDocument is the activation snapshot, members in document order.
 type snapshotDocument struct {
 	Version        int       `json:"version"`
 	SHA            any       `json:"sha"`

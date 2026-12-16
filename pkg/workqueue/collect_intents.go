@@ -44,7 +44,7 @@ func copyIntentFile(source, destination string) (int, error) {
 	}
 	nonblank := 0
 	for line := range strings.SplitSeq(strings.ToValidUTF8(string(data), "\uFFFD"), "\n") {
-		if !blankLine(line) {
+		if !isBlank(line) {
 			nonblank++
 		}
 	}
