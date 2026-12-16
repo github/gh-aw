@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/iotest"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -382,7 +381,10 @@ func TestEmitGeneralToolWarningsIgnoredFilesystemAllowWrite(t *testing.T) {
 				assert.Zero(t, compiler.BatchReport().WarningCount)
 			}
 
-			failing := NewCompiler(WithDiagnosticSink(iotest.ErrWriter(io.ErrClosedPipe)))
+			reader, writer := io.Pipe()
+			require.NoError(t, reader.Close())
+			defer writer.Close()
+			failing := NewCompiler(WithDiagnosticSink(writer))
 			failing.emitGeneralToolWarnings(workflowData, "test.md")
 			assert.Equal(t, compiler.BatchReport().WarningCount, failing.BatchReport().WarningCount)
 		})
