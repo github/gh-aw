@@ -70,6 +70,22 @@ describe("PR artifact MCP inputs", () => {
     expect(() => resolve({ content: '"'.repeat(32768) })).toThrow("64 KiB");
   });
 
+  it("rejects missing wildcard targets and forbidden default types before consuming quota", () => {
+    const append = vi.fn();
+    const handlers = createHandlers(createServer({ name: "safeoutputs", version: "1" }), append, { [type]: { max: 1, target: "*", allowed_types: ["embedded_html"] } });
+    const [tool] = attachHandlers(
+      require("./safe_outputs_tools.json").filter(definition => definition.name === type),
+      handlers
+    );
+    const report = { name: "Tests", content: "<p>Verified</p>", artifact_type: "embedded_html" };
+    expect(tool.handler(report).isError).toBe(true);
+    expect(tool.handler({ ...report, pull_request_number: -1 }).isError).toBe(true);
+    expect(tool.handler({ name: "Tests", content: "Verified", pull_request_number: 7 }).isError).toBe(true);
+    expect(append).not.toHaveBeenCalled();
+    tool.handler({ ...report, pull_request_number: 7 });
+    expect(append).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...report, pull_request_number: 7 }));
+  });
+
   it("queues full-size text without offloading or logging it; invalid calls do not consume max", async () => {
     const append = vi.fn();
     const server = createServer({ name: "safeoutputs", version: "1" });

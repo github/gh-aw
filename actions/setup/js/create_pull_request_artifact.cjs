@@ -8,14 +8,14 @@ const { getErrorStatus } = require("./error_helpers.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { sanitizeIssueArtifacts } = require("./issue_artifacts.cjs");
-const { MAX_CONTENT_BYTES, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize } = require("./pull_request_artifact_limits.cjs");
+const { MAX_CONTENT_BYTES, isAllowedArtifactType, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize } = require("./pull_request_artifact_limits.cjs");
+const { transformMarkdownLinkDestinations } = require("./report_markdown.cjs");
 const { containsSensitiveContent, collectEnvironmentSecretValues } = require("./redact_secrets.cjs");
 const { isExactRepoSlug, isSideRepoTarget } = require("./repo_helpers.cjs");
 const { isStagedMode, resolveTarget } = require("./safe_output_helpers.cjs");
 const { logStagedPreviewInfo } = require("./staged_preview.cjs");
 
 const headers = { accept: "application/vnd.github+json", "X-GitHub-Api-Version": GITHUB_API_VERSION };
-const types = ["generic", "embedded_html"];
 
 // Keep only the critical PNG chunks and palette transparency. In particular,
 // never publish embedded text, EXIF, profiles, or trailing file data.
@@ -45,8 +45,14 @@ function screenshot(bytes) {
 
 function prepareImages(attachments, body, secrets) {
   const images = validateArtifactAttachments(attachments);
+  if (!images.size) return images;
+  const referenced = new Set();
+  transformMarkdownLinkDestinations(body, (destination, image) => {
+    if (image) referenced.add(destination);
+    return destination;
+  });
   for (const [name, raw] of images) {
-    if (!body.includes(`](${name})`) || containsSensitiveContent(name, secrets) || containsSensitiveContent(raw.toString("latin1"), secrets)) return null;
+    if (!referenced.has(name) || containsSensitiveContent(name, secrets) || containsSensitiveContent(raw.toString("latin1"), secrets)) return null;
     const png = screenshot(raw);
     if (!png) return null;
     images.set(name, png);
@@ -97,7 +103,6 @@ function fingerprint(body) {
 /** @type {import("./types/handler-factory").HandlerFactoryFunction} */
 async function main(config = {}) {
   const max = Number(config.max ?? 1);
-  const allowed = config.allowed_types ?? types;
   let attempts = 0;
 
   async function publish(message, staged) {
@@ -132,7 +137,7 @@ async function main(config = {}) {
     if (typeof name !== "string" || name.length > 462 || Array.from(name).length > 231 || !/^[\p{L}\p{N}](?:[\p{L}\p{N}\p{M} ._-]*[\p{L}\p{N}\p{M}])?$/u.test(name) || /^\d+$/.test(name) || containsSensitiveContent(name, secrets))
       return fail("invalid_name", "Use a stable, nonnumeric artifact name of at most 231 characters");
     artifact.name = name;
-    if (!types.includes(type) || !Array.isArray(allowed) || !allowed.includes(type)) return fail("invalid_type", "Artifact type not allowed");
+    if (!isAllowedArtifactType(type, config.allowed_types)) return fail("invalid_type", "Artifact type not allowed");
     artifact.artifact_type = type;
     if (message.file !== undefined) return fail("invalid_content", "Files must be resolved by the MCP backend");
     try {
@@ -176,11 +181,13 @@ async function main(config = {}) {
       if (images.size) {
         const base = current.base?.repo;
         if (base?.full_name?.toLowerCase() !== repository.toLowerCase() || !Number.isSafeInteger(base.id) || base.id < 1) return fail("invalid_target", "Could not verify attachment repository");
+        const urls = new Map();
         for (const [filename, bytes] of images) {
           const url = await uploadImage(client, base.id, pullNumber, filename, bytes);
           if (!url) return fail("upload_failed", "Invalid GitHub attachment response");
-          body = body.replaceAll(`](${filename})`, `](${url})`);
+          urls.set(filename, url);
         }
+        body = transformMarkdownLinkDestinations(body, (destination, image) => (image ? (urls.get(destination) ?? destination) : destination));
         Object.assign(artifact, fingerprint(body));
         if (Buffer.byteLength(body) > MAX_CONTENT_BYTES) return fail("invalid_content", "Report with attachment links exceeds 32 KiB");
         if ((await readHead()).head?.sha !== oid) return fail("stale_head", "PR changed during upload; re-evaluate the current head");

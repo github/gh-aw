@@ -2391,6 +2391,9 @@
         "head_sha": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$", "description": "Full head SHA evaluated. Required when the event does not supply the target PR head; never substitute a newer head." }
       },
       "additionalProperties": false
+    },
+    "x-safe-outputs-target-requirements": {
+      "*": { "primary": "pull_request_number", "anyOf": ["pull_request_number"] }
     }
   },
   {

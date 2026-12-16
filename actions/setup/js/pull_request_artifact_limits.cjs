@@ -10,6 +10,10 @@ const MAX_MESSAGE_BYTES = 64 * 1024;
 const PNG_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}\.png$/;
 const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 
+function isAllowedArtifactType(type = "generic", allowed = ["generic", "embedded_html"]) {
+  return (type === "generic" || type === "embedded_html") && Array.isArray(allowed) && allowed.includes(type);
+}
+
 /** @param {unknown} content */
 function validateArtifactContent(content) {
   if (typeof content !== "string" || !content.trim() || content.includes("\0") || Buffer.byteLength(content) > MAX_CONTENT_BYTES || !isWellFormedUnicodeString(content)) {
@@ -46,4 +50,4 @@ function validateArtifactMessageSize(message) {
   if (Buffer.byteLength(JSON.stringify(message)) + 1 > MAX_MESSAGE_BYTES) throw new Error(`${ERR_VALIDATION}: serialized artifact including attachments must fit within 64 KiB`);
 }
 
-module.exports = { MAX_CONTENT_BYTES, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_MESSAGE_BYTES, PNG_NAME, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize };
+module.exports = { MAX_CONTENT_BYTES, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_MESSAGE_BYTES, PNG_NAME, isAllowedArtifactType, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize };

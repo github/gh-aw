@@ -122,14 +122,20 @@ describe("PR artifacts", () => {
     expect(JSON.stringify(info.mock.calls)).not.toContain(png);
   });
 
+  it.each(["`![After](after.png)`", "```\n![After](after.png)\n```", "[Not an image](after.png)"])("does not upload a screenshot referenced only by %s", async content => {
+    expect(await (await main())({ ...visual, content })).toMatchObject({ artifact: { error_class: "invalid_attachment" } });
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("reserves a PNG, uploads bytes, and binds the rewritten Markdown to the same head", async () => {
     const url = "https://github.com/user-attachments/assets/abcdef-1234";
     request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url } });
-    expect(await (await main())(visual)).toMatchObject({ success: true });
+    const example = "`![After](after.png)`";
+    expect(await (await main())({ ...visual, content: `${visual.content}\n${example}` })).toMatchObject({ success: true });
     expect(request.mock.calls[0][1]).toMatchObject({ repository_id: 17, pull_number: 7, content_type: "image/png", name: "after.png" });
     expect(request.mock.calls[1][0]).toMatch(/^POST https:\/\/uploads\.github\.com\/user-attachments\/assets\?.*upload_token=grant$/);
     expect(request.mock.calls[1][1].data).toEqual(Buffer.from(png, "base64"));
-    expect(request.mock.calls[2][1].body).toBe(`![After](${url})`);
+    expect(request.mock.calls[2][1].body).toBe(`![After](${url})\n${example}`);
     expect(get).toHaveBeenCalledTimes(2);
   });
 
