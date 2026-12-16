@@ -326,7 +326,7 @@ tools:
 			if env == nil {
 				t.Fatal("compiled workflow is missing the Copilot execution step")
 			}
-			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "copilot_sdk_url_permissions.cjs"), env["GH_AW_COPILOT_SDK_SERVER_ARGS"], env["GH_AW_COPILOT_SDK_TOOL_CONFIG"], tt.want)
+			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "copilot_sdk_url_permissions.cjs"), env["GH_AW_COPILOT_SDK_SERVER_ARGS"], env["GH_AW_COPILOT_SDK_TOOL_CONFIG"], tt.want, t.TempDir())
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("compiled SDK URL permission check failed: %v\n%s", err, out)
 			}
@@ -342,6 +342,7 @@ func TestCopilotSDKExplicitEditDisableOverridesDriveMemory(t *testing.T) {
 			Memory:                  memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}},
 		},
 	}
+
 	toolArgs := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(workflowData))
 	if len(toolArgs) != 0 {
 		t.Fatalf("computeCopilotToolArguments() = %#v, want no write permission", toolArgs)
@@ -349,6 +350,46 @@ func TestCopilotSDKExplicitEditDisableOverridesDriveMemory(t *testing.T) {
 	config := buildCopilotSDKToolConfig(NewMainEngineRun(workflowData), toolArgs)
 	if config.Capabilities.Edit {
 		t.Fatal("Capabilities.Edit = true, want false for explicitly disabled edit")
+	}
+}
+
+func TestCopilotSDKExpressionDiagnosticsDoNotExposeValues(t *testing.T) {
+	const workflow = `---
+on: workflow_dispatch
+engine:
+  id: copilot
+  copilot-sdk: true
+%s
+network:
+  allowed: [defaults]
+tools:
+  bash: [%s]
+%s
+---
+# SDK diagnostics
+`
+	for _, tt := range []struct {
+		name, engine, bash, extra, location, example string
+	}{
+		{"agent", `  agent: "${{ inputs.sensitive_agent }}"`, `"curl:*"`, "", "engine.agent", "engine.agent: reviewer"},
+		{"arg", `  args: ["--other", "${{ inputs.sensitive_arg }}"]`, `"curl:*"`, "", "engine.args[1]", `engine.args: ["--no-custom-instructions"]`},
+		{"bash", "", `"${{ inputs.sensitive_command }}"`, "", "check tools.bash", `tools: {bash: ["curl:*"]}`},
+		{"budget", "", `"curl:*"`, "max-tool-calls: ${{ inputs.sensitive_budget }}", "max-tool-calls", "max-tool-calls: 100"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := NewCompiler(WithSkipValidation(true))
+			data, err := compiler.ParseWorkflowString(fmt.Sprintf(workflow, tt.engine, tt.bash, tt.extra), "sdk-diagnostics.md")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = compiler.CompileToYAML(data, "sdk-diagnostics.md")
+			if err == nil || !strings.Contains(err.Error(), tt.location) || !strings.Contains(err.Error(), tt.example) {
+				t.Fatalf("validation error = %v, want location %q and example %q", err, tt.location, tt.example)
+			}
+			if strings.Contains(err.Error(), "sensitive_") {
+				t.Fatalf("validation error exposes input value: %v", err)
+			}
+		})
 	}
 }
 

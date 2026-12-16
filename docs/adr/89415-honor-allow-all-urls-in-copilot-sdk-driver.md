@@ -14,11 +14,11 @@ In Copilot SDK driver mode (`engine.copilot-sdk: true`), the built-in driver ans
 The forces are:
 
 - URL approval should follow an explicit workflow opt-in, not a tool exposure.
-- The AWF firewall, when enabled, enforces `network.allowed`; SDK approval is not a network control.
+- The AWF firewall, when enabled, enforces network policy; SDK approval is not a network control. Setting `sandbox.agent: false` disables the agent firewall.
 - Compile-time checks must see the flag, so that conflicting or runtime-injected denials can be rejected before a workflow is compiled.
 - Custom SDK drivers and CLI mode must keep their current behavior.
 
-### Decision
+### Proposed Decision
 
 The compiler emits a boolean `permissions.allowAllUrls` in the Copilot SDK tool config, and the driver approves `url` requests when that value is `true`.
 
@@ -31,10 +31,10 @@ The compiler emits a boolean `permissions.allowAllUrls` in the Copilot SDK tool 
 
 ### Alternatives Considered
 
-- **Expose the native `web_fetch` grant when `--allow-all-urls` is set.** This is the documented workaround and is the smallest code change. It was rejected because it exposes a `web_fetch` tool to the model. The needed permission is only to approve URLs inside shell commands the workflow already allows.
-- **Have the driver parse `--allow-all-urls` from the runtime server args**, mirroring how `parsePermissionConfigFromServerArgs` handles `--allow-all-tools`. This was rejected because runtime argument injection could otherwise grant URL access without a literal opt-in.
+- **Expose the native `web_fetch` grant when `--allow-all-urls` is set.** This is the documented workaround and is the smallest code change, but it exposes a `web_fetch` tool to the model. The needed permission is only to approve URLs inside shell commands the workflow already allows.
+- **Have the driver parse `--allow-all-urls` from the runtime server args**, mirroring how `parsePermissionConfigFromServerArgs` handles `--allow-all-tools`. Runtime argument injection could otherwise grant URL access without a literal opt-in.
 - **Serialize resolved Actions expressions as JSON at runtime.** This could preserve dynamic values, but requires a safe encoding boundary for every interpolated argument and tool-config value. The compiler instead rejects expressions that reach either contract; unrelated expressions remain supported.
-- **Evaluate per-URL `--allow-url` and `--deny-url` rules inside the SDK handler.** This would give finer control than a boolean. It was not adopted because the handler has no per-URL rule evaluation today. Rejecting the `--deny-url` combination is the narrower, fail-closed choice for this change.
+- **Evaluate per-URL `--allow-url` and `--deny-url` rules inside the SDK handler.** This would give finer control than a boolean, but the handler has no per-URL rule evaluation today. Rejecting the `--deny-url` combination is the narrower, fail-closed proposal for this change.
 
 ### Consequences
 
@@ -46,7 +46,7 @@ The compiler emits a boolean `permissions.allowAllUrls` in the Copilot SDK tool 
 
 **Negative**
 
-- `--allow-all-urls` approves every URL that reaches the SDK permission handler. AWF still blocks destinations outside its policy when enabled; without AWF or another network control, destinations are not restricted by this opt-in.
+- `--allow-all-urls` approves every URL that reaches the SDK permission handler. AWF still blocks destinations outside its policy when enabled; with `sandbox.agent: false`, AWF does not enforce that policy. Without another network control, destinations are not restricted by this opt-in. This trades per-URL SDK enforcement for a separate, operator-managed network boundary; that trade-off remains subject to review.
 - Per-URL denial is unavailable in SDK mode with this opt-in. Workflows that need `--deny-url` cannot use `--allow-all-urls` there.
 - The Go compiler and the JavaScript driver must keep the `allowAllUrls` contract in sync, which adds a cross-language parity surface.
-- Actions expressions in generated SDK sidecar arguments and tool configuration are rejected even without the opt-in. Replace affected `engine.agent`, `engine.args`, shell rules, or `max-tool-calls` with literals, or use CLI mode where appropriate.
+- Actions expressions in generated SDK sidecar arguments and tool configuration are rejected even without the opt-in. Replace affected `engine.agent`, `engine.args`, shell rules, or `max-tool-calls` with literals. CLI mode may be suitable for other settings, but does not support `max-tool-calls`.

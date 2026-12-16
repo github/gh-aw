@@ -94,13 +94,30 @@ func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
 	if workflowData.Engine.Driver == "" {
 		run := NewMainEngineRun(workflowData)
 		args, toolArgs := NewCopilotEngine().buildCopilotArgs(run)
-		for _, arg := range args {
+		for i, arg := range args {
 			if strings.Contains(arg, "${{") {
-				return errors.New("actions expressions in built-in Copilot SDK sidecar arguments are not supported; use literal engine.agent, engine.args, and tool settings")
+				input := fmt.Sprintf("generated argument %d (check tool and memory settings)", i)
+				example := `tools: {bash: ["curl:*"]}`
+				if i >= len(args)-len(workflowData.Engine.Args) {
+					input = fmt.Sprintf("engine.args[%d]", i-(len(args)-len(workflowData.Engine.Args)))
+					example = `engine.args: ["--no-custom-instructions"]`
+				} else if i > 0 && args[i-1] == "--agent" {
+					input = "engine.agent"
+					example = "engine.agent: reviewer"
+				} else if strings.HasPrefix(arg, "shell(") {
+					input = fmt.Sprintf("generated argument %d (check tools.bash and CLI proxy commands)", i)
+				}
+				return fmt.Errorf("actions expressions in built-in Copilot SDK sidecar arguments are not supported: %s; use a literal, for example %s", input, example)
 			}
 		}
 		if strings.Contains(buildCopilotSDKToolConfigJSON(run, toolArgs), "${{") {
-			return errors.New("actions expressions in built-in Copilot SDK tool configuration are not supported; use literal tool settings and max-tool-calls")
+			input := "tool settings"
+			example := `tools: {bash: ["curl:*"]}`
+			if strings.Contains(run.Budgets().MaxToolCalls, "${{") {
+				input = "max-tool-calls"
+				example = "max-tool-calls: 100"
+			}
+			return fmt.Errorf("actions expressions in built-in Copilot SDK tool configuration are not supported: %s; use a literal, for example %s", input, example)
 		}
 	}
 	return nil
