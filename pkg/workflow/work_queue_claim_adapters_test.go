@@ -197,10 +197,8 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":["` + strings.Repeat("x", 7000) + `","` + strings.Repeat("y", 7000) + `","` + strings.Repeat("z", 7000) + `"]}`
 	require.Greater(t, len(compiler.compileState.features.queue.PolicyJSON), workQueuePolicyChunkBytes)
-	data.Env = WorkflowEnv{}
 	largePolicyJob, err := compiler.buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
 	require.NoError(t, err)
-	require.NotContains(t, largePolicyJob.Env, "PRIVATE_TOKEN")
 	var largePolicyCompiled struct {
 		Steps []struct {
 			ID  string

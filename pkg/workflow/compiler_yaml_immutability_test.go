@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -111,6 +112,8 @@ func TestCompileWorkflowDataIsReadOnlyAcrossDryRun(t *testing.T) {
 	writeWorkflowFile(t, ".", "shared.md", `---
 env:
   REGION: imported
+  CHECKOUT_PATH: ${{ secrets.PRIVATE }}
+  CHECKOUT_REF: main
   OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com
   ZONE: east
 ---
@@ -123,7 +126,14 @@ engine: copilot
 imports: [shared.md]
 env:
   REGION: local
+  CHECKOUT_PATH: docs
+  CHECKOUT_REF: ${{ secrets.PRIVATE }}
   PATH: custom
+features:
+  system-prompt: eager
+checkout:
+  - path: ${{ env.CHECKOUT_PATH }}
+    fetch: ["${{ env.CHECKOUT_REF }}"]
 tools:
   lsp:
     languages: [typescript]
@@ -162,6 +172,9 @@ Review the repository for ${{ env.REGION }} and report an issue.
 		assert.Contains(t, lock, "#   - ZONE: shared.md")
 		assert.Contains(t, lock, "  REGION: local")
 		assert.Contains(t, extractWorkflowStepByName(t, lock, "Print prompt"), `REGION: ""`)
+		prompt := extractWorkflowStepByName(t, lock, "Create prompt with built-in context")
+		assert.Contains(t, prompt, "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH:")
+		assert.NotContains(t, prompt, "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_0:")
 		analysis := extractJobSection(lock, structuralDiffsJobName)
 		assert.Contains(t, analysis, "REGION: ''")
 		assert.Contains(t, analysis, "PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
@@ -213,6 +226,58 @@ func TestCompileWorkflowDataValidationFailureLeavesInputAndRetryIntact(t *testin
 	fresh, freshDiagnostics := compile(newHostContractCompiler(t, "file", path), newData())
 	assert.Equal(t, fresh, retry)
 	assert.Equal(t, freshDiagnostics, retryDiagnostics)
+}
+
+func TestCompileWorkQueuePreparedEnvironmentEdits(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "worker.md"
+	writeWorkflowFile(t, ".", "shared.md", "---\nenv: {REGION: imported, ZONE: east}\n---\n")
+	writeWorkflowFile(t, ".", path, `---
+on: workflow_dispatch
+engine: copilot
+permissions: {contents: read}
+imports: [shared.md]
+env: {REGION: local}
+tools:
+  work-queue: {worker: true}
+safe-outputs:
+  jobs:
+    custom:
+      steps: [{run: echo prepare}]
+  claim-adapters:
+    custom:
+      mode: prepared
+      effect-type: update_issue
+      target-repo: owner/repo
+      field-map: {body: content}
+      expected: {item_number: 42}
+---
+Prepare work.
+`)
+	compiler := newHostContractCompiler(t, "file", path)
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	prepare := func() string {
+		t.Helper()
+		before := snapshotWorkflowData(data)
+		lock, err := compiler.CompileToYAML(data, path)
+		require.NoError(t, err)
+		require.Equal(t, before, snapshotWorkflowData(data))
+		job := extractJobSection(lock, workQueuePreparedJobName("custom"))
+		require.Contains(t, job, `GH_AW_WORK_QUEUE_ENABLED: "true"`)
+		require.Contains(t, job, fmt.Sprintf("GH_AW_WORK_QUEUE_SNAPSHOT: %q", constants.WorkQueueSnapshotPath))
+		return job
+	}
+	original := prepare()
+	assert.Contains(t, original, `REGION: ""`)
+	assert.Contains(t, original, `ZONE: ""`)
+	data.Env = WorkflowEnv{YAML: "env:\n  NEW_NAME: added\n  GH_AW_WORK_QUEUE_ENABLED: false\n"}
+	edited := prepare()
+	assert.Contains(t, edited, `NEW_NAME: ""`)
+	assert.NotContains(t, edited, "REGION:")
+	assert.NotContains(t, edited, "ZONE:")
+	data.Env = WorkflowEnv{}
+	assert.NotContains(t, prepare(), "NEW_NAME:")
 }
 
 func TestCompileWorkQueueMemoryLeavesInputUnchanged(t *testing.T) {
