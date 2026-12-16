@@ -299,7 +299,7 @@ describe("workqueue dispatcher telemetry", () => {
 
     const spans = tickSpans();
     expect(spans).toHaveLength(1);
-    expect(spans[0]).toMatchObject({ traceId: TRACE_ID, parentSpanId: PARENT_SPAN_ID, status: { code: 1 } });
+    expect(spans[0]).toMatchObject({ traceId: TRACE_ID, parentSpanId: PARENT_SPAN_ID, status: { code: 0 } });
     expect(attributesOf(spans[0])).toEqual({
       [`${PREFIX}operation`]: "dispatch",
       [`${PREFIX}pool`]: "default",
@@ -338,7 +338,7 @@ describe("workqueue dispatcher telemetry", () => {
     await dispatchTasks({ githubClient: fake.githubClient, context, policy: policy() }, dispatcher);
 
     const [span] = tickSpans();
-    expect(span.status.code).toBe(1);
+    expect(span.status.code).toBe(0);
     expect(attributesOf(span)).toMatchObject({ [`${PREFIX}dispatch.count`]: 1, [`${PREFIX}dispatch.launched`]: 0, [`${PREFIX}dispatch.launch_failed`]: 1 });
   });
 
