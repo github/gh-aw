@@ -162,7 +162,7 @@ type compileState struct {
 	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
 	policy                    compilePolicy                   // effective host compilation policy bound for this compile run
 	dryRunNarrowed            bool                            // true once original declarations validated and semantic dry-run narrowing ran
-	hashesReady               bool                            // true when source fingerprints were computed before rendering
+	hashes                    *workflowHashes                 // source fingerprints computed before rendering
 	jobBodyRenderCount        int                             // number of times the job body was rendered in this compile
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
 	compiledPromptMarkdown    []string                        // compiler-substituted prompt templates for runtime metadata provenance

@@ -366,7 +366,7 @@ func (c *Compiler) populateWorkflowHashes(data *WorkflowData, markdownPath strin
 	data.Document.FrontmatterHash = hashes.frontmatter
 	data.Document.RoutingFrontmatterHash = hashes.routingFrontmatter
 	data.Document.BodyHash = hashes.body
-	c.compileState.hashesReady = true
+	c.compileState.hashes = &hashes
 	return nil
 }
 
@@ -434,7 +434,7 @@ func (c *Compiler) prepareWorkflowYAML(data *WorkflowData, markdownPath string) 
 	if err != nil {
 		return nil, err
 	}
-	if !c.compileState.hashesReady {
+	if c.compileState.hashes == nil {
 		hashes, err := c.computeWorkflowHashes(data, markdownPath)
 		if err != nil {
 			return nil, err

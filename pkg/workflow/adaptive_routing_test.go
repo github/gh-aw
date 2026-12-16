@@ -53,6 +53,7 @@ func adaptiveRoutingSource(on, extra string) string {
 type adaptiveRoutingCompilation struct {
 	lock   string
 	data   *WorkflowData
+	hashes *workflowHashes
 	stderr string
 	err    error
 }
@@ -80,6 +81,7 @@ func compileAdaptiveRouting(t *testing.T, source, repoConfig string, files map[s
 		result.data, result.err = compiler.ParseWorkflowFile(workflowPath)
 		if result.err == nil {
 			result.lock, result.err = compiler.CompileToYAML(result.data, workflowPath)
+			result.hashes = compiler.compileState.hashes
 		}
 	})
 	return result
@@ -189,10 +191,8 @@ func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 	assert.NotContains(t, env, "GH_AW_ROUTING_LEVEL", "a compile-time level shares records across levels")
 	assert.Equal(t, "/tmp/gh-aw/usage/aw_session.jsonl", env["GH_AW_ROUTING_SESSION_FILE"])
 	assert.Regexp(t, `^[0-9a-f]{64}:[0-9a-f]{64}$`, env["GH_AW_ROUTING_GENERATION"])
-	metadata, _, err := ExtractMetadataFromLockFile(on.lock)
-	require.NoError(t, err)
-	require.NotNil(t, metadata)
-	assert.True(t, strings.HasSuffix(env["GH_AW_ROUTING_GENERATION"].(string), ":"+metadata.BodyHash))
+	require.NotNil(t, on.hashes)
+	assert.Equal(t, on.hashes.routingFrontmatter+":"+on.hashes.body, env["GH_AW_ROUTING_GENERATION"])
 }
 
 func TestAdaptiveRoutingRunTimeLevelHasItsOwnScope(t *testing.T) {
@@ -870,9 +870,7 @@ func TestAdaptiveRoutingGenerationHashExcludesRoutingSettings(t *testing.T) {
 		"", nil)
 	require.NoError(t, base.err)
 	baseGen := generationFromLock(t, base.lock)
-	baseMetadata, _, err := ExtractMetadataFromLockFile(base.lock)
-	require.NoError(t, err)
-	require.NotNil(t, baseMetadata)
+	require.NotNil(t, base.hashes)
 
 	for _, tc := range []struct {
 		name       string
@@ -905,10 +903,8 @@ func TestAdaptiveRoutingGenerationHashExcludesRoutingSettings(t *testing.T) {
 			compiled := compileAdaptiveRouting(t, tc.source, tc.repoConfig, nil)
 			require.NoError(t, compiled.err)
 			assert.Equal(t, baseGen, generationFromLock(t, compiled.lock))
-			metadata, _, err := ExtractMetadataFromLockFile(compiled.lock)
-			require.NoError(t, err)
-			require.NotNil(t, metadata)
-			assert.NotEqual(t, baseMetadata.FrontmatterHash, metadata.FrontmatterHash, "lockfile frontmatter hash must still change")
+			require.NotNil(t, compiled.hashes)
+			assert.NotEqual(t, base.hashes.frontmatter, compiled.hashes.frontmatter, "lockfile frontmatter hash must still change")
 		})
 	}
 

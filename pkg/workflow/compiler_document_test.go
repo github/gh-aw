@@ -5,7 +5,6 @@ package workflow
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/aw"
@@ -149,12 +148,8 @@ func TestSourceDocumentHashes(t *testing.T) {
 	source := adaptiveRoutingSource(" workflow_dispatch", "inlined-imports: true\nmodel-routing:\n  adaptive: true\n")
 	want := compileAdaptiveRouting(t, source, "", nil)
 	require.NoError(t, want.err)
-	wantMetadata, _, err := ExtractMetadataFromLockFile(want.lock)
-	require.NoError(t, err)
-	require.NotNil(t, wantMetadata)
-	generationPattern := regexp.MustCompile(`GH_AW_ROUTING_GENERATION: "[0-9a-f]{64}:[0-9a-f]{64}"`)
-	wantGeneration := generationPattern.FindString(want.lock)
-	require.NotEmpty(t, wantGeneration)
+	require.NotNil(t, want.hashes)
+	require.NotEmpty(t, want.hashes.routingFrontmatter)
 
 	for _, mode := range []string{"file", "string", "dry-run", "parsed text", "disk fallback"} {
 		t.Run(mode, func(t *testing.T) {
@@ -169,17 +164,16 @@ func TestSourceDocumentHashes(t *testing.T) {
 			default:
 				data.Document.FrontmatterYAML = "on: workflow_dispatch"
 			}
-			lock, err := compiler.CompileToYAML(data, path)
+			_, err := compiler.CompileToYAML(data, path)
 			require.NoError(t, err)
-			metadata, _, err := ExtractMetadataFromLockFile(lock)
-			require.NoError(t, err)
-			require.NotNil(t, metadata)
-			assert.Equal(t, wantMetadata.FrontmatterHash, metadata.FrontmatterHash)
-			assert.Equal(t, wantMetadata.BodyHash, metadata.BodyHash)
+			hashes := compiler.compileState.hashes
+			require.NotNil(t, hashes)
+			assert.Equal(t, want.hashes.frontmatter, hashes.frontmatter)
+			assert.Equal(t, want.hashes.body, hashes.body)
 			if mode == "dry-run" {
-				assert.Empty(t, generationPattern.FindString(lock))
+				assert.Empty(t, hashes.routingFrontmatter)
 			} else {
-				assert.Equal(t, wantGeneration, generationPattern.FindString(lock))
+				assert.Equal(t, want.hashes.routingFrontmatter, hashes.routingFrontmatter)
 			}
 		})
 	}
