@@ -702,7 +702,7 @@ class GuidanceTests(unittest.TestCase):
         ):
             self.assertIn(required, index)
         self.assertIn("](debug-scenarios.md)", guide)
-        self.assertLess(guide.index("## Select the Next Route"), guide.index("gh extension install"))
+        self.assertLess(guide.index("## Select the Next Route"), guide.index("#install-the-gh-aw-extension"))
 
     def test_specialized_guides_keep_links_and_legacy_anchors(self):
         self.assertEqual(heading_anchor("3. Audit the Supplied Run"), "3-audit-the-supplied-run")
@@ -1047,7 +1047,7 @@ class GuidanceTests(unittest.TestCase):
     def test_bootstrap_uses_available_capabilities_before_cli_setup(self):
         guide = BOOTSTRAP.read_text()
         capability = guide.index("Use available evidence capabilities")
-        install = guide.index("gh extension install")
+        install = guide.index("#install-the-gh-aw-extension")
         self.assertLess(capability, install)
         for required in (
             "[CLI/MCP mapping](cli-commands.md)",
@@ -1058,6 +1058,30 @@ class GuidanceTests(unittest.TestCase):
             "discover its existing runs",
         ):
             self.assertIn(required, guide[capability:install])
+
+    def test_codespaces_install_routes_to_token_free_bash(self):
+        anchor = "#install-the-gh-aw-extension"
+        route = f"cli-commands.md{anchor}"
+        prefix_limit = 7500
+        for path, target in (
+            (SKILL / "SKILL.md", f".github/aw/{route}"),
+            (ROOT / "pkg/cli/data/agentic_workflows_skill.md", f".github/aw/{route}"),
+            (BOOTSTRAP, route),
+            (ROOT / ".github/aw/workflow-editing.md", route),
+            (ROOT / "install.md", f".github/aw/{route}"),
+        ):
+            with self.subTest(path=path):
+                self.assertIn(target.encode(), path.read_bytes()[:prefix_limit])
+
+        guide = ROOT / ".github/aw/cli-commands.md"
+        prefix = guide.read_bytes()[:prefix_limit].decode("utf-8")
+        install = prefix.split("## Install the gh-aw Extension\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("SAML-scoped", install)
+        command = install.split("```bash\n", 1)[1].split("```", 1)[0]
+        self.assertIn("https://raw.githubusercontent.com/github/gh-aw/main/install-gh-aw.sh", command)
+        self.assertIn('GH_TOKEN= bash "$installer"\n  gh aw version', command)
+        self.assertNotIn("--skip-checksum", command)
+        self.assertNotIn("gh auth", command)
 
     def test_session_search_uses_parent_run_not_job_url(self):
         guide = TRIAGE.read_text()

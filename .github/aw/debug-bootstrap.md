@@ -105,12 +105,9 @@ without printing token values; record the installed version:
 gh aw version
 ```
 
-If the extension is missing, install it and verify:
-
-```bash
-gh extension install github/gh-aw
-gh aw version
-```
+If a selected operation needs the missing extension, follow the
+[Bash installation and version check](cli-commands.md#install-the-gh-aw-extension),
+including the token-free path for Codespaces.
 
 Record failed-run compiler/runtime versions separately from the local CLI.
 Preserve intentional pins; upgrade only when diagnosis requires it.
