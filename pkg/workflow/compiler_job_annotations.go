@@ -17,7 +17,7 @@ func (c *Compiler) annotateGeneratedJobs(data *WorkflowData) {
 		if job.DisplayName == "" {
 			job.DisplayName = id
 		}
-		if !job.Permissions.hasJobPermissions() {
+		if !job.Permissions.HasJobPermissions() {
 			continue
 		}
 		if job.PermissionsComment == "" {

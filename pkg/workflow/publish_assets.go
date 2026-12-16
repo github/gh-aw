@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var publishAssetsLog = logger.New("workflow:publish_assets")
@@ -33,13 +34,7 @@ func normalizeAllowedExtension(extension string) string {
 	return normalized
 }
 
-// UploadAssetsConfig holds configuration for publishing assets to an orphaned git branch
-type UploadAssetsConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	BranchName           string   `yaml:"branch,omitempty"`       // Branch name (default: "assets/${{ github.workflow }}")
-	MaxSizeKB            int      `yaml:"max-size,omitempty"`     // Maximum file size in KB (default: 10240 = 10MB)
-	AllowedExts          []string `yaml:"allowed-exts,omitempty"` // Allowed file extensions (default: common non-executable types)
-}
+type UploadAssetsConfig = model.UploadAssetsConfig
 
 // parseUploadAssetConfig handles upload-asset configuration
 func (c *Compiler) parseUploadAssetConfig(outputMap map[string]any) *UploadAssetsConfig {

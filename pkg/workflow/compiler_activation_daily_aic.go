@@ -195,15 +195,15 @@ func (c *Compiler) buildDailyAICScanObservationRestoreStep(data *WorkflowData) [
 // daily AIC backend. It prefers the memory with id "default" and otherwise
 // falls back to the first configured memory.
 func dailyAICRepoMemoryEntry(data *WorkflowData) (RepoMemoryEntry, bool) {
-	if data == nil || !data.DailyAICredits.UsesRepoMemory() || data.effectiveTools().Memory.Repo == nil {
+	if data == nil || !data.DailyAICredits.UsesRepoMemory() || data.EffectiveTools().Memory.Repo == nil {
 		return RepoMemoryEntry{}, false
 	}
-	for _, memory := range data.effectiveTools().Memory.Repo.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		if memory.ID == dailyAICDefaultRepoMemoryID {
 			return memory, true
 		}
 	}
-	return firstRepoMemoryEntry(data.effectiveTools().Memory.Repo.Memories)
+	return firstRepoMemoryEntry(data.EffectiveTools().Memory.Repo.Memories)
 }
 
 func firstRepoMemoryEntry(memories []RepoMemoryEntry) (RepoMemoryEntry, bool) {

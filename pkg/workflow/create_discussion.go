@@ -5,25 +5,12 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var discussionLog = logger.New("workflow:create_discussion")
 
-// CreateDiscussionsConfig holds configuration for creating GitHub discussions from agent output
-type CreateDiscussionsConfig struct {
-	BaseSafeOutputConfig          `yaml:",inline"`
-	SafeOutputAllowedLabelsConfig `yaml:",inline"`
-	TitlePrefix                   string           `yaml:"title-prefix,omitempty"`
-	Category                      string           `yaml:"category,omitempty"`        // Discussion category ID or name
-	MinBodyLength                 int              `yaml:"min-body-length,omitempty"` // Minimum required discussion body length before footer/markers
-	Labels                        []string         `yaml:"labels,omitempty"`          // Labels to attach to discussions and match when closing older ones
-	TargetRepoSlug                string           `yaml:"target-repo,omitempty"`     // Target repository in format "owner/repo" for cross-repository discussions
-	AllowedRepos                  []string         `yaml:"allowed-repos,omitempty"`   // List of additional repositories that discussions can be created in
-	CloseOlderConfig              `yaml:",inline"` // Shared close-older settings; Enabled is sourced from close-older-discussions.
-	RequiredCategory              string           `yaml:"required-category,omitempty"` // Required category for matching when close-older-discussions is enabled
-	Expires                       int              `yaml:"expires,omitempty"`           // Hours until the discussion expires and should be automatically closed
-	FallbackToIssue               *bool            `yaml:"fallback-to-issue,omitempty"` // When true (default), fallback to create-issue if discussion creation fails due to permissions.
-}
+type CreateDiscussionsConfig = model.CreateDiscussionsConfig
 
 // parseCreateDiscussionsConfig handles create-discussion configuration
 func (c *Compiler) parseCreateDiscussionsConfig(outputMap map[string]any) *CreateDiscussionsConfig {

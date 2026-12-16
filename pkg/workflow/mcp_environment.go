@@ -68,11 +68,11 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 		trial = trials[0]
 	}
 	if workflowData != nil {
-		if workflowData.effectiveTools().ResolvedStartupTimeout != "" {
-			envVars["GH_AW_STARTUP_TIMEOUT"] = workflowData.effectiveTools().ResolvedStartupTimeout
+		if workflowData.EffectiveTools().ResolvedStartupTimeout != "" {
+			envVars["GH_AW_STARTUP_TIMEOUT"] = workflowData.EffectiveTools().ResolvedStartupTimeout
 		}
-		if workflowData.effectiveTools().ResolvedTimeout != "" {
-			envVars["GH_AW_TOOL_TIMEOUT"] = workflowData.effectiveTools().ResolvedTimeout
+		if workflowData.EffectiveTools().ResolvedTimeout != "" {
+			envVars["GH_AW_TOOL_TIMEOUT"] = workflowData.EffectiveTools().ResolvedTimeout
 		}
 	}
 
@@ -179,7 +179,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 			envVars["GH_AW_ASSETS_ALLOWED_EXTS"] = "${{ env.GH_AW_ASSETS_ALLOWED_EXTS }}"
 		}
 	}
-	if memory := workflowData.effectiveTools().Memory.Repo.LedgerEntry(); memory != nil {
+	if memory := workflowData.EffectiveTools().Memory.Repo.LedgerEntry(); memory != nil {
 		envVars["GH_AW_MEMORY_DIR"] = constants.TmpRepoMemoryDir + memory.ID
 		if memory.Ledger.Schema != "" {
 			envVars["GH_AW_LEDGER_SCHEMA"] = memory.Ledger.Schema

@@ -62,7 +62,7 @@ func lazySystemPromptSupported(data *WorkflowData, useSamples ...bool) bool {
 		effectiveSamplesFlag(data, useSamples...) || enclavesEnabled(data) ||
 		!isFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
-		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.effectiveTools().bashDisabled {
+		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.EffectiveTools().BashDisabled {
 		return false
 	}
 	// These engines read explicitly routed files, not ambient skill directories.
@@ -109,7 +109,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) s
 }
 
 func systemPromptSandboxSupported(data *WorkflowData) bool {
-	if len(collectMCPServerConfiguredMounts(data.Tools.mcpConnectionTools())) != 0 || data.MCPScripts.Enabled() {
+	if len(collectMCPServerConfiguredMounts(data.Tools.McpConnectionTools())) != 0 || data.MCPScripts.Enabled() {
 		return false
 	}
 	if gateway := data.Sandbox.MCP; gateway != nil {
@@ -150,15 +150,15 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 		"github-cli":           slices.Contains(cliOnly, constants.GitHubMCPServerID.String()),
 		"safe-outputs-cli":     !engineSupportsMCPToolCalls(c.engineCatalog, data) || slices.Contains(cliOnly, constants.SafeOutputsMCPServerID.String()),
 		"connectors":           len(data.Connectors.Resolved) > 0,
-		"comment-memory":       data.effectiveTools().Memory.Comment != nil,
+		"comment-memory":       data.EffectiveTools().Memory.Comment != nil,
 		"pr-checkout":          c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && contentsRead,
 		"dispatch-item-number": data.Triggers.HasDispatchItemNumber,
-		"repo-memory-ledger":   data.effectiveTools().Memory.Repo != nil && data.effectiveTools().Memory.Repo.LedgerEntry() != nil,
+		"repo-memory-ledger":   data.EffectiveTools().Memory.Repo != nil && data.EffectiveTools().Memory.Repo.LedgerEntry() != nil,
 	}
 	if trial := c.effectiveTrial(); trial.Enabled {
 		features["trial-repository"] = trial.LogicalRepo
 	}
-	if !data.effectiveTools().bashDisabled {
+	if !data.EffectiveTools().BashDisabled {
 		features["mcp-cli"] = cliServers
 	}
 	features["checkouts"] = checkouts
@@ -239,14 +239,14 @@ func systemPromptCheckoutExpressionAvailable(value string, activationNeeds []str
 
 func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
 	features := make(map[string]any)
-	if config := data.effectiveTools().Memory.Cache; config != nil {
+	if config := data.EffectiveTools().Memory.Cache; config != nil {
 		caches := make([]map[string]any, 0, len(config.Caches))
 		for _, cache := range config.Caches {
 			caches = append(caches, map[string]any{"id": cache.ID, "path": cacheMemoryDirFor(cache.ID), "description": cache.Description, "extensions": cache.AllowedExtensions})
 		}
 		features["cache-memory"] = caches
 	}
-	if config := data.effectiveTools().Memory.Repo; config != nil {
+	if config := data.EffectiveTools().Memory.Repo; config != nil {
 		memories := make([]map[string]any, 0, len(config.Memories))
 		for _, memory := range config.Memories {
 			memories = append(memories, map[string]any{
@@ -257,20 +257,20 @@ func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
 		}
 		features["repo-memory"] = memories
 	}
-	if config := data.effectiveTools().Memory.Drive; config != nil {
+	if config := data.EffectiveTools().Memory.Drive; config != nil {
 		drives := make([]map[string]any, 0, len(config.Drives))
 		for _, drive := range config.Drives {
 			drives = append(drives, map[string]any{"id": drive.ID, "path": driveMemoryDirFor(drive.ID), "description": drive.Description, "restore-only": drive.RestoreOnly})
 		}
 		features["drive-memory"] = drives
 	}
-	if data.effectiveTools().Memory.Ledger.Enabled() {
+	if data.EffectiveTools().Memory.Ledger.Enabled() {
 		var ledgers []map[string]string
-		for _, ledger := range data.effectiveTools().Memory.Ledger.Ledgers {
+		for _, ledger := range data.EffectiveTools().Memory.Ledger.Ledgers {
 			ledgers = append(ledgers, map[string]string{"name": ledger.Name, "type": ledger.Type, "key": ledger.Key})
 		}
 		features["ledger"] = ledgers
-		features["ledger-compaction"] = len(data.effectiveTools().Memory.Ledger.CompactionEnabledLedgers()) > 0
+		features["ledger-compaction"] = len(data.EffectiveTools().Memory.Ledger.CompactionEnabledLedgers()) > 0
 	}
 	return features
 }
@@ -314,7 +314,7 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	for name := range config.Scripts {
 		tools[name] = 1
 	}
-	for _, name := range collectLedgerSafeOutputToolNames(data.effectiveTools().Memory.Ledger) {
+	for _, name := range collectLedgerSafeOutputToolNames(data.EffectiveTools().Memory.Ledger) {
 		tools[name] = 1
 	}
 	shared := make(map[string]any)

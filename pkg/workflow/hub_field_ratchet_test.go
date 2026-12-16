@@ -101,17 +101,18 @@ var authoredWorkflowFields = map[string]struct{ domain, keys string }{
 }
 
 func TestWorkflowDataFieldOwnership(t *testing.T) {
+	require.Equal(t, "github.com/github/gh-aw/pkg/workflow/model", reflect.TypeFor[WorkflowData]().PkgPath())
 	provenance := []string{
 		"Document.Source", "Document.FrontmatterYAML", "Document.ResolvedFrontmatterYAML", "Document.FrontmatterFieldLines",
 		"Document.FrontmatterHash", "Document.RoutingFrontmatterHash", "Document.BodyHash", "Document.RawMarkdown", "Document.ImportedFiles",
-		"Document.ImportedMetadataDocuments", "Document.routingHashImports", "Document.IncludedFiles", "Document.ImportInputs",
+		"Document.ImportedMetadataDocuments", "Document.RoutingHashImports", "Document.IncludedFiles", "Document.ImportInputs",
 		"Document.AgentImportSpec", "Document.RepositoryImports", "Env.Sources", "Document.ActionPinSourceVersions", "Document.UnresolvedActions",
 	}
 	derived := []string{
-		"EngineDefinitions", "sandboxedAgentStepCount",
+		"EngineDefinitions", "SandboxedAgentStepCount",
 		"DisplayName", "WorkflowID", "Prompt.ImportedMarkdown", "Prompt.ImportPaths", "Prompt.PromptImports", "Prompt.MainWorkflowMarkdown",
-		"Prompt.PromptMarkdown", "Prompt.MarkdownContent", "SubAgentModels", "SubAgents", "AgentFile", "enginePrerequisites",
-		"AgentImageRunner", "webFetchFallback", "NeedsTextOutput", "ServicePortExpressions", "KnownActionCredentialEnvVars",
+		"Prompt.PromptMarkdown", "Prompt.MarkdownContent", "SubAgentModels", "SubAgents", "AgentFile", "EnginePrerequisites",
+		"AgentImageRunner", "WebFetchFallback", "NeedsTextOutput", "ServicePortExpressions", "KnownActionCredentialEnvVars",
 	}
 
 	var fields []string

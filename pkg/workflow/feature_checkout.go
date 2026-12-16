@@ -31,7 +31,7 @@ func (c *Compiler) resolveCheckout(
 
 	resolved := checkout.Resolve(mainCfg, importedCfgs, checkout.Options{
 		ContentsIsNone:        checkoutSkipDefaultFromPermissions(frontmatter["permissions"]),
-		PullRequestTargetOnly: workflowData.Triggers.pullRequestTargetOnly(),
+		PullRequestTargetOnly: workflowData.Triggers.PullRequestTargetOnly(),
 	})
 
 	if resolved.WarnSkipDefaultWithoutCheckouts {

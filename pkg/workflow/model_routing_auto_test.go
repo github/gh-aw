@@ -142,7 +142,7 @@ func TestAutoModelRouting_EligibleEnginesRouteAsRouter(t *testing.T) {
 			require.False(t, isModelRoutingImplicit(compiled.data), "authored model: auto routes unconditionally like model: router, not runtime-guarded implicit default")
 			require.Equal(t, routerModelGoal, compiled.data.Engine.ModelRouting.Goal)
 			require.Equal(t, defaultModelRoutingMode, compiled.data.Engine.ModelRouting.Mode)
-			require.Equal(t, "router", compiled.data.Engine.ModelRouting.requested)
+			require.Equal(t, "router", compiled.data.Engine.ModelRouting.Requested)
 			require.Empty(t, compiled.data.Model, "routed model: auto clears data.Model just like model: router")
 			require.Equal(t, tc.wantProvider, compiled.data.Engine.LLMProvider)
 

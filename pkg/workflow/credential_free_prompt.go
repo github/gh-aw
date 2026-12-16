@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 )
 
@@ -157,7 +158,7 @@ func writeCredentialFreePromptSteps(output *strings.Builder, content string, dat
 			}
 		}
 	}
-	options := append([]yaml.EncodeOption{yaml.WithComment(comments)}, DefaultMarshalOptions...)
+	options := append([]yaml.EncodeOption{yaml.WithComment(comments)}, model.DefaultMarshalOptions...)
 	encoded, err := marshalYAMLWithOptions(steps, options...)
 	if err != nil {
 		return fmt.Errorf("encode credential-free prompt steps: %w", err)

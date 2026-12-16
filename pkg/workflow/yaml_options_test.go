@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
@@ -41,7 +42,7 @@ func TestDefaultMarshalOptionsMultilineRoundTrip(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			input := map[string]any{"env": map[string]string{"CONTENT": tt.value}}
-			encoded, err := marshalYAMLWithOptions(input, DefaultMarshalOptions...)
+			encoded, err := marshalYAMLWithOptions(input, model.DefaultMarshalOptions...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,7 +71,7 @@ func TestMarshalYAMLWithOptionsPreservesOtherValues(t *testing.T) {
 		{Key: "trailing", Value: "first\nsecond  "},
 		{Key: "blank", Value: "first\nsecond\n\n"},
 	}
-	encoded, err := marshalYAMLWithOptions(input, DefaultMarshalOptions...)
+	encoded, err := marshalYAMLWithOptions(input, model.DefaultMarshalOptions...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +122,7 @@ nested:
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := marshalYAMLWithOptions(tt.input, DefaultMarshalOptions...)
+			result, err := marshalYAMLWithOptions(tt.input, model.DefaultMarshalOptions...)
 			if err != nil {
 				t.Fatalf("MarshalWithOptions failed: %v", err)
 			}
@@ -152,7 +153,7 @@ func TestDefaultMarshalOptionsConsistency(t *testing.T) {
 	}
 
 	// Marshal with DefaultMarshalOptions
-	result1, err := marshalYAMLWithOptions(testData, DefaultMarshalOptions...)
+	result1, err := marshalYAMLWithOptions(testData, model.DefaultMarshalOptions...)
 	if err != nil {
 		t.Fatalf("MarshalWithOptions with DefaultMarshalOptions failed: %v", err)
 	}
@@ -183,7 +184,7 @@ func TestDefaultMarshalOptionsIndentation(t *testing.T) {
 		},
 	}
 
-	result, err := marshalYAMLWithOptions(input, DefaultMarshalOptions...)
+	result, err := marshalYAMLWithOptions(input, model.DefaultMarshalOptions...)
 	if err != nil {
 		t.Fatalf("MarshalWithOptions failed: %v", err)
 	}

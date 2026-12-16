@@ -148,7 +148,7 @@ func isExplicitCreateTokenBinding(jobName string, data *WorkflowData, key, value
 		}
 	}
 	if jobName == "agent" && key == "GITHUB_MCP_SERVER_TOKEN" {
-		if github := data.effectiveTools().GitHub; github != nil && github.GitHubToken != "" {
+		if github := data.EffectiveTools().GitHub; github != nil && github.GitHubToken != "" {
 			return true
 		}
 	}

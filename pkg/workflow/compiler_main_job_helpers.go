@@ -240,7 +240,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	if checkoutError := dynamicCheckoutFailureOutput(data.Checkout.Entries); checkoutError != "" {
 		outputs["checkout_error"] = checkoutError
 	}
-	if data.effectiveTools().LSP.StructuralDiffs && !c.effectiveUseSamples(data) {
+	if data.EffectiveTools().LSP.StructuralDiffs && !c.effectiveUseSamples(data) {
 		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
 	}
 	if isFirewallEnabled(data) {
@@ -284,8 +284,8 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 
 	// Expose restore step outputs so downstream failure handling can compute whether
 	// any cache-memory restore matched an existing cache entry.
-	if data.effectiveTools().Memory.Cache != nil && len(data.effectiveTools().Memory.Cache.Caches) > 0 {
-		for i := range data.effectiveTools().Memory.Cache.Caches {
+	if data.EffectiveTools().Memory.Cache != nil && len(data.EffectiveTools().Memory.Cache.Caches) > 0 {
+		for i := range data.EffectiveTools().Memory.Cache.Caches {
 			stepID := fmt.Sprintf("restore_cache_memory_%d", i)
 			outputs[fmt.Sprintf("cache_memory_restore_%d_matched_key", i)] = fmt.Sprintf("${{ steps.%s.outputs.cache-matched-key || '' }}", stepID)
 			outputs[fmt.Sprintf("cache_memory_restore_%d_cache_hit", i)] = fmt.Sprintf("${{ steps.%s.outputs.cache-hit || 'false' }}", stepID)
@@ -407,9 +407,9 @@ func (c *Compiler) buildMainJobEnv(data *WorkflowData) map[string]string { //nol
 // It optionally adds contents: read for dev/script mode, then infers additional read
 // permissions from gh CLI commands found in all agent job step sections.
 func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (*Permissions, error) {
-	permissions := data.Permissions.forJob()
+	permissions := data.Permissions.ForJob()
 	needsCheckout := (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0
-	if needsCheckout || (data.effectiveTools().Memory.Ledger != nil && data.effectiveTools().Memory.Ledger.Enabled()) {
+	if needsCheckout || (data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled()) {
 		if level, exists := permissions.Get(PermissionContents); !exists || level == PermissionNone {
 			permissions.Set(PermissionContents, PermissionRead)
 		}
@@ -438,14 +438,14 @@ func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (*Permissions, er
 	}
 
 	// A required checkout may have added contents: read to an explicit denial.
-	if !data.Permissions.isExplicitEmpty() && permissions.hasJobPermissions() {
+	if !data.Permissions.IsExplicitEmpty() && permissions.HasJobPermissions() {
 		inferred, err := inferPermissionsFromShellScripts(agentAllScripts)
 		if err != nil {
 			return nil, err
 		}
 		if len(inferred) > 0 {
 			compilerMainJobLog.Printf("Inferred %d read permission(s) from agent shell scripts", len(inferred))
-			permissions.mergeInferred(inferred)
+			permissions.MergeInferred(inferred)
 		}
 	}
 

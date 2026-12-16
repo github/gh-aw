@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var workQueueAdapterFieldPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z_0-9]*$`)
@@ -23,54 +24,15 @@ var workQueueImmutableRevision = regexp.MustCompile(`^[a-f0-9]{40}$|^[a-f0-9]{64
 var workQueueAdapterRestRoutePattern = regexp.MustCompile(`^/repos/\{owner\}/\{repo\}/[A-Za-z0-9_{}./-]+$`)
 var workQueueAdapterRestFieldPattern = regexp.MustCompile(`\{([A-Za-z_][A-Za-z_0-9]*)\}`)
 
-// WorkQueueClaimAdapter binds custom output semantics to a trusted, independently
-// verified effect. Delegated code prepares data; only the guarded handler applies it.
-type WorkQueueClaimAdapter struct {
-	Mode       string                 `json:"mode" yaml:"mode"`
-	EffectType string                 `json:"effect-type" yaml:"effect-type"`
-	TargetRepo string                 `json:"target-repo" yaml:"target-repo"`
-	VerifierID string                 `json:"verifier-id,omitempty" yaml:"verifier-id,omitempty"`
-	FieldMap   map[string]string      `json:"field-map,omitempty" yaml:"field-map,omitempty"`
-	Expected   map[string]any         `json:"expected,omitempty" yaml:"expected,omitempty"`
-	Request    *WorkQueueRestRequest  `json:"request,omitempty" yaml:"request,omitempty"`
-	Verifier   *WorkQueueRestVerifier `json:"verifier,omitempty" yaml:"verifier,omitempty"`
-	GitTree    *WorkQueueGitTree      `json:"git-tree,omitempty" yaml:"git-tree,omitempty"`
-	GraphQL    *WorkQueueGraphQL      `json:"graphql,omitempty" yaml:"graphql,omitempty"`
-}
+type WorkQueueClaimAdapter = model.WorkQueueClaimAdapter
 
-type WorkQueueGraphQL struct {
-	Mutation        string            `json:"mutation" yaml:"mutation"`
-	InputType       string            `json:"input-type" yaml:"input-type"`
-	ResponseField   string            `json:"response-field" yaml:"response-field"`
-	ResourceType    string            `json:"resource-type" yaml:"resource-type"`
-	ResourceKind    string            `json:"resource-kind" yaml:"resource-kind"`
-	RepositoryField string            `json:"repository-field" yaml:"repository-field"`
-	RepositoryInput string            `json:"repository-input" yaml:"repository-input"`
-	Permission      string            `json:"permission" yaml:"permission"`
-	Fields          map[string]string `json:"fields" yaml:"fields"`
-	NumberField     string            `json:"number-field,omitempty" yaml:"number-field,omitempty"`
-}
+type WorkQueueGraphQL = model.WorkQueueGraphQL
 
-type WorkQueueGitTree struct {
-	BaseRevision     string `json:"base-revision,omitempty" yaml:"base-revision,omitempty"`
-	OrphanMemoryPath string `json:"orphan-memory-path,omitempty" yaml:"-"`
-	BranchPrefix     string `json:"branch-prefix" yaml:"branch-prefix"`
-	PullRequest      bool   `json:"pull-request,omitempty" yaml:"pull-request,omitempty"`
-	BaseBranch       string `json:"base-branch,omitempty" yaml:"base-branch,omitempty"`
-}
+type WorkQueueGitTree = model.WorkQueueGitTree
 
-type WorkQueueRestRequest struct {
-	Method     string `json:"method" yaml:"method"`
-	Route      string `json:"route" yaml:"route"`
-	Permission string `json:"permission" yaml:"permission"`
-}
+type WorkQueueRestRequest = model.WorkQueueRestRequest
 
-type WorkQueueRestVerifier struct {
-	Route        string            `json:"route" yaml:"route"`
-	Fields       map[string]string `json:"fields" yaml:"fields"`
-	ResourceKind string            `json:"resource-kind" yaml:"resource-kind"`
-	NumberField  string            `json:"number-field,omitempty" yaml:"number-field,omitempty"`
-}
+type WorkQueueRestVerifier = model.WorkQueueRestVerifier
 
 func parseWorkQueueClaimAdapters(value any) (map[string]*WorkQueueClaimAdapter, error) {
 	raw, ok := value.(map[string]any)

@@ -19,7 +19,7 @@ import (
 func TestConnectorSafeScriptThreatWarningPolicy(t *testing.T) {
 	config := map[string]any{}
 	addSafeScriptsConfig(config, map[string]*SafeScriptConfig{
-		"custom-alias-mutate": {connectorInputSchema: map[string]any{}},
+		"custom-alias-mutate": {ConnectorInputSchema: map[string]any{}},
 		"ordinary-script":     {},
 	})
 	require.Equal(t, "abort", config["custom_alias_mutate"].(map[string]any)["threat_warning_policy"])
@@ -27,7 +27,7 @@ func TestConnectorSafeScriptThreatWarningPolicy(t *testing.T) {
 	compiler := NewCompiler()
 	var steps []string
 	compiler.addHandlerManagerConfigEnvVar(&steps, &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{
-		"custom-alias-mutate": {connectorInputSchema: map[string]any{}},
+		"custom-alias-mutate": {ConnectorInputSchema: map[string]any{}},
 		"ordinary-script":     {},
 	}}})
 	var env map[string]string

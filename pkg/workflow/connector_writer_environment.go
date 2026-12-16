@@ -17,7 +17,7 @@ func (c *Compiler) isolateConnectorWriterEnvironment(data *WorkflowData) error {
 			continue
 		}
 		for _, secret := range config.SafeOutputs.Secrets() {
-			if config.azureRoute(secret) == nil {
+			if config.AzureRoute(secret) == nil {
 				continue
 			}
 			if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); live {

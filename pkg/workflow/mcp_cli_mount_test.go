@@ -533,7 +533,7 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 
 func TestBuildMCPCLIPromptSection_OmittedWhenBashDisabled(t *testing.T) {
 	data := &WorkflowData{
-		Tools: &Tools{bashDisabled: true},
+		Tools: &Tools{BashDisabled: true},
 		SafeOutputs: &SafeOutputsConfig{
 			AddLabels: &AddLabelsConfig{},
 		},

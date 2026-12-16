@@ -59,7 +59,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 					GitHub:             &GitHubToolConfig{},
 					LSP:                lsp.Resolved{AgentServers: map[string]LSPServerConfig{"go": {}}, MCPExtensions: map[string]string{".go": "go"}},
 					Custom:             map[string]MCPServerConfig{"private": {Command: "private-mcp"}},
-					resolvedMCPServers: map[string]*MCPServerConfig{"private": {Command: "private-mcp"}},
+					ResolvedMCPServers: map[string]*MCPServerConfig{"private": {Command: "private-mcp"}},
 				},
 			}
 			data.Network = NetworkPermissions{
@@ -87,7 +87,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			assert.NotContains(t, run.Slices.Sandbox.Agent.Mounts, "/agent:/agent:rw")
 			assert.Empty(t, run.SkipQuestions)
 			assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.EngineVisibleTools())
-			assert.Empty(t, run.Tools.resolvedMCPServers)
+			assert.Empty(t, run.Tools.ResolvedMCPServers)
 			assert.Zero(t, run.Tools.LSP)
 			if engine.GetID() == "copilot" {
 				require.Equal(t, []string{"agent-model"}, run.Slices.ModelPolicy.Aliases["private-model"])

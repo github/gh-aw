@@ -31,7 +31,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 			require.Equal(t, "pi", config.ID)
 			require.Equal(t, "openai/gpt-5", model)
 			require.Equal(t, &DurableConfig{RetentionDays: 7}, config.Durable)
-			require.NoError(t, config.durableError)
+			require.NoError(t, config.DurableError)
 		})
 	}
 	for _, source := range []string{
@@ -47,7 +47,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 		t.Run(source, func(t *testing.T) {
 			config, _, err := NewCompiler().extractEngineConfigFromJSON(source)
 			require.NoError(t, err)
-			require.Error(t, config.durableError)
+			require.Error(t, config.DurableError)
 		})
 	}
 }
@@ -91,8 +91,8 @@ func TestDurableArtifactEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "artifact", env["GH_AW_DURABLE_STORAGE"])
 	require.Equal(t, "/tmp/gh-aw/agent/durable/pi-durable-continuable.json", env["GH_AW_DURABLE_CHECKPOINT"])
-	require.Nil(t, data.effectiveTools().Memory.Repo)
-	require.Nil(t, data.effectiveTools().Memory.Cache)
+	require.Nil(t, data.EffectiveTools().Memory.Repo)
+	require.Nil(t, data.EffectiveTools().Memory.Cache)
 }
 
 func TestCompileDurableRejectsUnsupportedEngineOrDriver(t *testing.T) {

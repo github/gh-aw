@@ -79,7 +79,7 @@ func TestEnclaveGitHubMCPGatewayConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"github"}, config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"].Servers)
 
 	generatedServers := make(map[string]struct{})
-	for _, server := range data.manifestInventory() {
+	for _, server := range manifestInventory(data) {
 		generatedServers[server.Name] = struct{}{}
 	}
 	for agentID, policy := range config.AgentPolicies {
@@ -119,7 +119,7 @@ func TestDynamicEnclaveRegistersGitHubBackend(t *testing.T) {
 	// The GitHub backend stays registered so mcpg's delegation controller can
 	// issue delegated identities for it, but the primary agent identity must
 	// not gain GitHub MCP access merely because a dynamic enclave is enabled.
-	assert.Contains(t, data.gatewaySetupServers().names, "github")
+	assert.Contains(t, gatewaySetupServers(data).names, "github")
 	assert.NotContains(t, config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"].Servers, "github")
 }
 
@@ -557,7 +557,7 @@ func TestBuildMCPGatewayConfigForcePublicReposForStaticEnclave(t *testing.T) {
 	t.Run("enclave-only GitHub backend disables the override", func(t *testing.T) {
 		data := enclaveGitHubToolsWorkflowData()
 		data.Tools.GitHub = nil
-		data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
+		data.Tools.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 
 		cfg := buildMCPGatewayConfig(data)
 		require.NotNil(t, cfg)
@@ -589,7 +589,7 @@ func TestGitHubGuardPoliciesFromStepSkipsEnclaveOnlyBackend(t *testing.T) {
 	// applyDefaultTools removes the "github" key when tools.github is false; the explicit
 	// refusal survives in ExplicitlyDisabledTools.
 	data.Tools.GitHub = nil
-	data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
+	data.Tools.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 
 	// The determine-automatic-lockdown step is still generated for an enclave-only static
 	// backend, solely to supply GH_AW_SINK_VISIBILITY for the write-sink policy — but its
@@ -654,7 +654,7 @@ func TestEnclaveGitHubToolsVersionGates(t *testing.T) {
 func TestStaticEnclaveGitHubScopeOverrideWarning(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
 	data.Tools.GitHub = nil
-	data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
+	data.Tools.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 	assert.Empty(t, staticEnclaveGitHubScopeOverrideWarning(data))
 
 	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}

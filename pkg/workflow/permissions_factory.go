@@ -4,22 +4,18 @@ import (
 	"maps"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var permissionsFactoryLog = logger.New("workflow:permissions_factory")
 
-// NewPermissions creates a new Permissions with an empty map
-func NewPermissions() *Permissions {
-	return &Permissions{
-		permissions: make(map[PermissionScope]PermissionLevel),
-	}
-}
+func NewPermissions() *Permissions { return model.NewPermissions() }
 
 // NewPermissionsReadAll creates a Permissions with read-all shorthand
 func NewPermissionsReadAll() *Permissions {
 	permissionsFactoryLog.Print("Creating permissions with read-all shorthand")
 	return &Permissions{
-		shorthand: "read-all",
+		Shorthand: "read-all",
 	}
 }
 
@@ -27,22 +23,22 @@ func NewPermissionsReadAll() *Permissions {
 func NewPermissionsWriteAll() *Permissions {
 	permissionsFactoryLog.Print("Creating permissions with write-all shorthand")
 	return &Permissions{
-		shorthand: "write-all",
+		Shorthand: "write-all",
 	}
 }
 
 // NewPermissionsNone creates a Permissions with none shorthand
 func NewPermissionsNone() *Permissions {
 	return &Permissions{
-		shorthand: "none",
+		Shorthand: "none",
 	}
 }
 
 // NewPermissionsEmpty creates a Permissions that explicitly renders as "permissions: {}"
 func NewPermissionsEmpty() *Permissions {
 	return &Permissions{
-		permissions:   make(map[PermissionScope]PermissionLevel),
-		explicitEmpty: true,
+		Permissions:   make(map[PermissionScope]PermissionLevel),
+		ExplicitEmpty: true,
 	}
 }
 
@@ -52,15 +48,15 @@ func NewPermissionsFromMap(perms map[PermissionScope]PermissionLevel) *Permissio
 		permissionsFactoryLog.Printf("Creating permissions from map: scope_count=%d", len(perms))
 	}
 	p := NewPermissions()
-	maps.Copy(p.permissions, perms)
+	maps.Copy(p.Permissions, perms)
 	return p
 }
 
 // NewPermissionsAllRead creates a Permissions with all: read
 func NewPermissionsAllRead() *Permissions {
 	return &Permissions{
-		hasAll:   true,
-		allLevel: PermissionRead,
+		HasAll:   true,
+		AllLevel: PermissionRead,
 	}
 }
 
@@ -158,27 +154,6 @@ func NewPermissionsContentsReadCodeQualityWritePRRead() *Permissions {
 		PermissionCodeQuality:  PermissionWrite,
 		PermissionPullRequests: PermissionRead,
 	})
-}
-
-// Clone returns a deep copy of the Permissions object. The clone shares no underlying
-// state with the original, so callers can safely call Set() on the clone without
-// affecting the original (e.g. when reusing workflow permissions).
-func (p *Permissions) Clone() *Permissions {
-	if p == nil {
-		return NewPermissions()
-	}
-	clone := &Permissions{
-		shorthand:     p.shorthand,
-		hasAll:        p.hasAll,
-		allLevel:      p.allLevel,
-		explicitEmpty: p.explicitEmpty,
-		scopeErr:      p.scopeErr,
-	}
-	if p.permissions != nil {
-		clone.permissions = make(map[PermissionScope]PermissionLevel, len(p.permissions))
-		maps.Copy(clone.permissions, p.permissions)
-	}
-	return clone
 }
 
 // NewPermissionsIssuesWrite creates permissions with issues: write only.

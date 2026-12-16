@@ -108,7 +108,7 @@ func TestShouldGeneratePRCheckoutStep_CheckoutDisabled(t *testing.T) {
 		data := &WorkflowData{
 			Permissions: NewPermissionsContentsRead(),
 			Checkout:    checkoutslice.Resolved{Disabled: false},
-			Triggers:    TriggerSummary{hasPullRequestTarget: true},
+			Triggers:    TriggerSummary{HasPullRequestTarget: true},
 		}
 		result := ShouldGeneratePRCheckoutStep(data)
 		assert.False(t, result, "ShouldGeneratePRCheckoutStep() should return false for pull_request_target workflows to prevent refs/pull/<n>/head checkout")

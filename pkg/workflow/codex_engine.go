@@ -85,7 +85,7 @@ func codexDaybreakBlueEnabled(input engineInput) bool {
 }
 
 func (e *CodexEngine) GetHostedWebCapabilities(workflowData *WorkflowData) HostedWebCapabilities {
-	if e.ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderOpenAI {
+	if e.ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderOpenAI {
 		return HostedWebCapabilities{
 			UnsupportedReason: "network.hosted-web is not functional with Codex using Copilot inference; use OpenAI inference to enable standalone web search",
 		}
@@ -130,7 +130,7 @@ func (e *CodexEngine) GetSupportedEnvVarKeys() []string {
 // GetSecretValidationStep returns the secret validation step for the Codex engine.
 // Returns an empty step if custom command is specified.
 func (e *CodexEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	provider := e.ResolveLLMProvider(workflowData.engineSettings())
+	provider := e.ResolveLLMProvider(workflowEngineSettings(workflowData))
 	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
 		SecretNames: llmProviderSecretNames(provider),
 		EngineName:  "Codex",
@@ -380,7 +380,7 @@ func (e *CodexEngine) buildCodexCommand(workflowData *EngineRun, commandName, ha
 		webSearchParam = ""
 	}
 	shellToolParam := ""
-	if workflowData.effectiveTools().bashDisabled {
+	if workflowData.effectiveTools().BashDisabled {
 		// tools.bash was fully disabled (bash: false, or bash: []). Codex cannot enforce a
 		// per-command allowlist, but it can refuse all shell execution via this feature flag.
 		shellToolParam = ` -c features.shell_tool=false`

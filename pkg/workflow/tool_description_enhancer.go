@@ -122,9 +122,9 @@ func createIssueConstraints(config *CreateIssuesConfig) []string {
 		if config.PlanningStatus != nil || len(config.AllowedStatuses) > 0 {
 			*constraints = append(*constraints, "Initial planning statuses must use open categories: backlog, planned, or started.")
 		}
-		if limit := config.maxIssueArtifacts(); limit > 0 {
+		if limit := config.MaxIssueArtifacts(); limit > 0 {
 			*constraints = append(*constraints, fmt.Sprintf("Maximum %d artifact(s) can be attached per issue.", limit))
-			*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes.", config.maxIssueArtifactSize()))
+			*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes.", config.MaxIssueArtifactSize()))
 		} else {
 			*constraints = append(*constraints, "Issue artifacts are disabled; omit artifacts.")
 		}
@@ -432,9 +432,9 @@ func addReviewerConstraints(config *AddReviewerConfig) []string {
 func updateIssueConstraints(config *UpdateIssuesConfig) []string {
 	return buildConstraints(config, func(config *UpdateIssuesConfig, constraints *[]string) {
 		appendMaxConstraint(constraints, config.Max, "Maximum %d issue(s) can be updated.")
-		if limit := config.maxIssueArtifacts(); limit > 0 {
+		if limit := config.MaxIssueArtifacts(); limit > 0 {
 			*constraints = append(*constraints, fmt.Sprintf("Maximum %d artifact(s) can be attached per issue.", limit))
-			*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes.", config.maxIssueArtifactSize()))
+			*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes.", config.MaxIssueArtifactSize()))
 		} else {
 			*constraints = append(*constraints, "Issue artifacts are disabled; omit artifacts.")
 		}

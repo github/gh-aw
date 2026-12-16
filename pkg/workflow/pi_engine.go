@@ -94,7 +94,7 @@ func resolvePiBackend(input engineInput) UniversalLLMBackend {
 	}
 	model := workflowData.Model
 	if routing := workflowData.EngineConfig.ModelRouting; model == "" && routing != nil {
-		model = routing.sizeAlias
+		model = routing.SizeAlias
 	}
 	if model == "" && len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 {
 		model = workflowData.Slices.ModelPolicy.Aliases[""][0]
@@ -411,7 +411,7 @@ func (e *PiEngine) buildPiArgs(workflowData *EngineRun) []string {
 	}
 	piArgs = append(piArgs, "--no-approve")
 	tools := workflowData.EngineVisibleTools()
-	if workflowData.effectiveTools().bashDisabled || hasBashFullyDisabled(tools) {
+	if workflowData.effectiveTools().BashDisabled || hasBashFullyDisabled(tools) {
 		piArgs = append(piArgs, "--exclude-tools", "bash")
 	}
 	if tools["edit"] == false {

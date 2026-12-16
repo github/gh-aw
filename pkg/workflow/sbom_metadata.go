@@ -36,7 +36,7 @@ func WithSBOMMetadata(lock []byte, data *WorkflowData, result *CompileResult) ([
 		if data.Document.AgentImportSpec != "" {
 			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(data.Document.AgentImportSpec), "agent-import", "file"))
 		}
-		for _, source := range []map[string]any{data.Tools.mcpConnectionTools(), data.Tools.mcpServerDeclarations()} {
+		for _, source := range []map[string]any{data.Tools.McpConnectionTools(), data.Tools.McpServerDeclarations()} {
 			for name, raw := range source {
 				config, ok := raw.(map[string]any)
 				if !ok {

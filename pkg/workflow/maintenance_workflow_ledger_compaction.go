@@ -28,7 +28,7 @@ const maintenanceLedgerCompactionPlanDir = "${{ runner.temp }}/gh-aw/ledger-comp
 func collectMaintenanceCompactionLedgers(workflowDataList []*WorkflowData) []LedgerConfig {
 	sorted := make([]*WorkflowData, 0, len(workflowDataList))
 	for _, workflowData := range workflowDataList {
-		if workflowData != nil && workflowData.effectiveTools().Memory.Ledger != nil {
+		if workflowData != nil && workflowData.EffectiveTools().Memory.Ledger != nil {
 			sorted = append(sorted, workflowData)
 		}
 	}
@@ -36,7 +36,7 @@ func collectMaintenanceCompactionLedgers(workflowDataList []*WorkflowData) []Led
 	byName := make(map[string]LedgerConfig)
 	owners := make(map[string]string)
 	for _, workflowData := range sorted {
-		for _, ledger := range workflowData.effectiveTools().Memory.Ledger.CompactionEnabledLedgers() {
+		for _, ledger := range workflowData.EffectiveTools().Memory.Ledger.CompactionEnabledLedgers() {
 			key := ledger.Name
 			existing, ok := byName[key]
 			if !ok {

@@ -13,17 +13,17 @@ import (
 // Cache-memory provides a simple file share that LLMs can read/write freely.
 // Artifact upload is handled separately by generateCacheMemoryArtifactUpload after agent execution.
 func generateCacheMemorySteps(builder *strings.Builder, data *WorkflowData) {
-	if data.effectiveTools().Memory.Cache == nil || len(data.effectiveTools().Memory.Cache.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
 
-	cacheLog.Printf("Generating cache-memory setup steps for %d caches", len(data.effectiveTools().Memory.Cache.Caches))
+	cacheLog.Printf("Generating cache-memory setup steps for %d caches", len(data.EffectiveTools().Memory.Cache.Caches))
 
 	builder.WriteString("      # Cache memory file share configuration from frontmatter processed below\n")
 
 	// Use backward-compatible paths only when there's a single cache with ID "default"
 	// This maintains compatibility with existing workflows
-	useBackwardCompatiblePaths := len(data.effectiveTools().Memory.Cache.Caches) == 1 && data.effectiveTools().Memory.Cache.Caches[0].ID == "default"
+	useBackwardCompatiblePaths := len(data.EffectiveTools().Memory.Cache.Caches) == 1 && data.EffectiveTools().Memory.Cache.Caches[0].ID == "default"
 
 	// Extract GitHub guard policy for integrity-aware cache key generation.
 	var githubConfig *GitHubToolConfig
@@ -31,7 +31,7 @@ func generateCacheMemorySteps(builder *strings.Builder, data *WorkflowData) {
 		githubConfig = data.Tools.GitHub
 	}
 	integrityLevel := cacheIntegrityLevel(githubConfig)
-	for i, cache := range data.effectiveTools().Memory.Cache.Caches {
+	for i, cache := range data.EffectiveTools().Memory.Cache.Caches {
 		cacheDir := cacheMemoryDirFor(cache.ID)
 		restoreStepID := fmt.Sprintf("restore_cache_memory_%d", i)
 
@@ -133,15 +133,15 @@ func generateCacheMemoryGitSetupStep(builder *strings.Builder, cache CacheMemory
 // to the current integrity branch. These steps run after agent execution and before artifact
 // upload so that the saved tarball always includes up-to-date git history.
 func generateCacheMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.effectiveTools().Memory.Cache == nil || len(data.effectiveTools().Memory.Cache.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
 
-	cacheLog.Printf("Generating cache-memory git commit steps for %d caches", len(data.effectiveTools().Memory.Cache.Caches))
+	cacheLog.Printf("Generating cache-memory git commit steps for %d caches", len(data.EffectiveTools().Memory.Cache.Caches))
 
-	useBackwardCompatiblePaths := len(data.effectiveTools().Memory.Cache.Caches) == 1 && data.effectiveTools().Memory.Cache.Caches[0].ID == "default"
+	useBackwardCompatiblePaths := len(data.EffectiveTools().Memory.Cache.Caches) == 1 && data.EffectiveTools().Memory.Cache.Caches[0].ID == "default"
 
-	for _, cache := range data.effectiveTools().Memory.Cache.Caches {
+	for _, cache := range data.EffectiveTools().Memory.Cache.Caches {
 		// Skip restore-only caches (nothing to commit)
 		if cache.RestoreOnly {
 			continue
@@ -169,7 +169,7 @@ func generateCacheMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowD
 // generateCacheMemoryValidation generates validation steps for cache-memory file types
 // This should be called after agent execution to validate files before upload/save
 func generateCacheMemoryValidation(builder *strings.Builder, data *WorkflowData, pins ...actionPinServices) {
-	if data.effectiveTools().Memory.Cache == nil || len(data.effectiveTools().Memory.Cache.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
 	var activePins actionPinServices
@@ -177,12 +177,12 @@ func generateCacheMemoryValidation(builder *strings.Builder, data *WorkflowData,
 		activePins = pins[0]
 	}
 
-	cacheLog.Printf("Generating cache-memory validation steps for %d caches", len(data.effectiveTools().Memory.Cache.Caches))
+	cacheLog.Printf("Generating cache-memory validation steps for %d caches", len(data.EffectiveTools().Memory.Cache.Caches))
 
 	// Use backward-compatible paths only when there's a single cache with ID "default"
-	useBackwardCompatiblePaths := len(data.effectiveTools().Memory.Cache.Caches) == 1 && data.effectiveTools().Memory.Cache.Caches[0].ID == "default"
+	useBackwardCompatiblePaths := len(data.EffectiveTools().Memory.Cache.Caches) == 1 && data.EffectiveTools().Memory.Cache.Caches[0].ID == "default"
 
-	for _, cache := range data.effectiveTools().Memory.Cache.Caches {
+	for _, cache := range data.EffectiveTools().Memory.Cache.Caches {
 		// Skip restore-only caches
 		if cache.RestoreOnly {
 			continue
@@ -227,7 +227,7 @@ func generateCacheMemoryValidation(builder *strings.Builder, data *WorkflowData,
 // This should be called after agent execution steps to ensure cache is uploaded after the agent has finished.
 // pinAction resolves the upload-artifact action reference; pass c.getActionPin from Compiler methods.
 func generateCacheMemoryArtifactUpload(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
-	if data.effectiveTools().Memory.Cache == nil || len(data.effectiveTools().Memory.Cache.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
 
@@ -239,15 +239,15 @@ func generateCacheMemoryArtifactUpload(builder *strings.Builder, data *WorkflowD
 		return
 	}
 
-	cacheLog.Printf("Generating cache-memory artifact upload steps for %d caches", len(data.effectiveTools().Memory.Cache.Caches))
+	cacheLog.Printf("Generating cache-memory artifact upload steps for %d caches", len(data.EffectiveTools().Memory.Cache.Caches))
 
 	// Use backward-compatible paths only when there's a single cache with ID "default"
-	useBackwardCompatiblePaths := len(data.effectiveTools().Memory.Cache.Caches) == 1 && data.effectiveTools().Memory.Cache.Caches[0].ID == "default"
+	useBackwardCompatiblePaths := len(data.EffectiveTools().Memory.Cache.Caches) == 1 && data.EffectiveTools().Memory.Cache.Caches[0].ID == "default"
 
 	// In workflow_call context, apply the per-invocation prefix to avoid artifact name clashes.
 	prefix := artifactPrefixExprForDownstreamJob(data)
 
-	for _, cache := range data.effectiveTools().Memory.Cache.Caches {
+	for _, cache := range data.EffectiveTools().Memory.Cache.Caches {
 		// Skip restore-only caches
 		if cache.RestoreOnly {
 			continue
@@ -424,7 +424,7 @@ func buildCacheMemoryPromptSection(config *CacheMemoryConfig) *PromptSection {
 // buildUpdateCacheMemoryJob builds a job that updates cache-memory after detection passes
 // This job downloads cache-memory artifacts and saves them to GitHub Actions cache
 func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
-	if data.effectiveTools().Memory.Cache == nil || len(data.effectiveTools().Memory.Cache.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return nil, nil
 	}
 
@@ -434,7 +434,7 @@ func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetection
 		return nil, nil
 	}
 
-	cacheLog.Printf("Building update_cache_memory job for %d caches (threatDetectionEnabled=%v)", len(data.effectiveTools().Memory.Cache.Caches), threatDetectionEnabled)
+	cacheLog.Printf("Building update_cache_memory job for %d caches (threatDetectionEnabled=%v)", len(data.EffectiveTools().Memory.Cache.Caches), threatDetectionEnabled)
 
 	var steps []string
 	hasCacheSaveStep := false
@@ -443,7 +443,7 @@ func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetection
 	// In workflow_call context, use the per-invocation prefix from the agent job.
 	cacheArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
 
-	for _, cache := range data.effectiveTools().Memory.Cache.Caches {
+	for _, cache := range data.EffectiveTools().Memory.Cache.Caches {
 		// Skip restore-only caches
 		if cache.RestoreOnly {
 			continue

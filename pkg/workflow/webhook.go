@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var webhookLog = logger.New("workflow:webhook")
@@ -54,71 +55,20 @@ type WebhookEvent struct {
 	Filters      map[string]WebhookFilter `json:"filters"`
 }
 
-// WebhookCondition uses strict typed equality: AND between conditions, OR between
-// values and array elements. Missing and null payload values never match.
-type WebhookCondition struct {
-	Filter    string   `json:"filter"`
-	Path      []string `json:"path"`
-	Operator  string   `json:"operator"`
-	ValueType string   `json:"value_type"`
-	Values    []any    `json:"values"`
-}
+type WebhookCondition = model.WebhookCondition
 
-// WebhookContext maps the inline envelope into the standard GitHub context.
-type WebhookContext struct {
-	Envelope   string `json:"envelope"`
-	AWContext  string `json:"aw_context"`
-	Event      string `json:"event"`
-	Deliveries string `json:"deliveries"`
-	Items      string `json:"items"`
-}
+type WebhookContext = model.WebhookContext
 
-// WebhookBatch declares receiver-side homogeneous batching and delivery identity.
-type WebhookBatch struct {
-	Mode          string `json:"mode"`
-	DeduplicateBy string `json:"deduplicate_by"`
-}
+type WebhookBatch = model.WebhookBatch
 
-// WebhookDispatch is the routing contract for a subscription.
-// Repository is resolved against the repository containing the compiled workflow,
-// not the repository in the incoming webhook payload.
-type WebhookDispatch struct {
-	Repository        string                    `json:"repository"`
-	Method            string                    `json:"method"`
-	EventType         string                    `json:"event_type"`
-	Workflow          string                    `json:"workflow"`
-	PayloadProjection *WebhookPayloadProjection `json:"payload_projection,omitempty"`
-	Context           WebhookContext            `json:"context"`
-	Batch             WebhookBatch              `json:"batch"`
-	MaxPayloadBytes   int                       `json:"max_payload_bytes"`
-	MaxRequestBytes   int                       `json:"max_request_bytes"`
-}
+type WebhookDispatch = model.WebhookDispatch
 
-// WebhookPayloadProjection limits the source payload fields forwarded by CAO.
-type WebhookPayloadProjection struct {
-	Policy string `json:"policy"`
-}
+type WebhookPayloadProjection = model.WebhookPayloadProjection
 
 // WebhookPayloadProjectionPolicy versions the closed per-delivery notification.
 const WebhookPayloadProjectionPolicy = "resource-url-types-filters/v2"
 
-// WebhookSubscription is the compiler's versioned filter and routing declaration.
-type WebhookSubscription struct {
-	Connector             *ConnectorWebhookSource       `json:"connector,omitempty"`
-	Provider              string                        `json:"provider,omitempty"`
-	NativeEvents          []string                      `json:"native_events,omitempty"`
-	ActivityNormalization *WebhookActivityNormalization `json:"activity_normalization,omitempty"`
-	CommandFilter         *WebhookCommandFilter         `json:"command_filter,omitempty"`
-	SchemaVersion         int                           `json:"schema_version"`
-	Event                 string                        `json:"event"`
-	Types                 []string                      `json:"types"`
-	Repos                 []string                      `json:"repos,omitempty"`
-	Orgs                  []string                      `json:"orgs,omitempty"`
-	Conditions            []WebhookCondition            `json:"conditions"`
-	// AnyOf requires a complete group to match, in addition to Conditions.
-	AnyOf    [][]WebhookCondition `json:"any_of,omitempty"`
-	Dispatch WebhookDispatch      `json:"dispatch"`
-}
+type WebhookSubscription = model.WebhookSubscription
 
 // WebhookCatalog returns an independent copy of the embedded event catalog.
 func WebhookCatalog() (map[string]WebhookEvent, error) {

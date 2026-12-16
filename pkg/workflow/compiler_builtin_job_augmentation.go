@@ -307,7 +307,7 @@ func (c *Compiler) applyBuiltinJobAugmentation(jobName string, rawConfig any, da
 	}
 	if augmentation.hasContinueOnError {
 		extractCustomJobContinueOnError(targetJob, configMap)
-		if targetJob.ContinueOnError != nil && *targetJob.ContinueOnError && data.SafeOutputs != nil && data.SafeOutputs.requiresFreshReviewSnapshot() {
+		if targetJob.ContinueOnError != nil && *targetJob.ContinueOnError && data.SafeOutputs != nil && data.SafeOutputs.RequiresFreshReviewSnapshot() {
 			return errors.New("jobs.agent.continue-on-error: true is incompatible with require-fresh-snapshot: true because it can mask agent failures; remove jobs.agent.continue-on-error or set it to false")
 		}
 	}

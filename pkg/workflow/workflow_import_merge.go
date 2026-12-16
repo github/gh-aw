@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/taint"
 	"github.com/goccy/go-yaml"
 	"github.com/rhysd/actionlint"
@@ -109,7 +110,7 @@ func (c *Compiler) processAndMergeServices(frontmatter map[string]any, workflowD
 			// under their parent so the output matches yamllint's indent-sequences
 			// expectation, consistent with the non-imported extraction path.
 			servicesWrapper := map[string]any{"services": target}
-			servicesYAML, err := marshalYAMLWithOptions(servicesWrapper, append(append([]yaml.EncodeOption{}, DefaultMarshalOptions...), yaml.IndentSequence(true))...)
+			servicesYAML, err := marshalYAMLWithOptions(servicesWrapper, append(append([]yaml.EncodeOption{}, model.DefaultMarshalOptions...), yaml.IndentSequence(true))...)
 			if err == nil {
 				workflowData.Services = string(servicesYAML)
 			}

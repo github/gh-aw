@@ -219,7 +219,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		}
 	}
 	// Only emit the cache-memory flag when at least one cache is configured.
-	if data.effectiveTools().Memory.Cache != nil && len(data.effectiveTools().Memory.Cache.Caches) > 0 {
+	if data.EffectiveTools().Memory.Cache != nil && len(data.EffectiveTools().Memory.Cache.Caches) > 0 {
 		yaml.WriteString("          GH_AW_INFO_CACHE_MEMORY: \"true\"\n")
 	}
 	if data.Source != "" {
@@ -242,7 +242,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	}
 	// Include lockdown validation env vars when lockdown is explicitly enabled.
 	// validateLockdownRequirements is called from generate_aw_info.cjs and uses these vars.
-	if github := data.effectiveTools().GitHub; github != nil && github.lockdownSet && github.Lockdown {
+	if github := data.EffectiveTools().GitHub; github != nil && github.LockdownSet && github.Lockdown {
 		yaml.WriteString("          GITHUB_MCP_LOCKDOWN_EXPLICIT: \"true\"\n")
 		yaml.WriteString("          GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}\n")
 		yaml.WriteString("          GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}\n")

@@ -721,7 +721,7 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 	if err != nil {
 		return "", err
 	}
-	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools.mcpConnectionTools())...)
+	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools.McpConnectionTools())...)
 	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
 }
 

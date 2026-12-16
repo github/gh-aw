@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var actionPinsLog = logger.New("workflow:action_pins")
@@ -23,10 +24,7 @@ const exactPinMappingMarker = "__gh_aw_exact_pin__"
 
 // Type aliases — callers within pkg/workflow use these names directly.
 
-// ActionYAMLInput is defined in pkg/actionpins; aliased here so all files in
-// pkg/workflow (action_cache.go, safe_outputs_actions.go, …) can reference
-// the type without an explicit import.
-type ActionYAMLInput = actionpins.ActionYAMLInput
+type ActionYAMLInput = model.ActionYAMLInput
 
 // ActionPin is the pinned GitHub Action type from pkg/actionpins.
 type ActionPin = actionpins.ActionPin

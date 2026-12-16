@@ -100,7 +100,7 @@ type engineInput interface {
 func engineSettings(input engineInput) *EngineRun {
 	switch data := input.(type) {
 	case *WorkflowData:
-		return data.engineSettings()
+		return workflowEngineSettings(data)
 	case *EngineRun:
 		return data
 	case nil:
@@ -141,19 +141,19 @@ func (run *EngineRun) emittedVersion() string {
 }
 
 func (run *EngineRun) EngineVisibleTools() map[string]any {
-	return run.effectiveTools().engineVisibleTools(run.Slices.WorkQueue.Enabled())
+	return run.effectiveTools().EngineVisibleTools(run.Slices.WorkQueue.Enabled())
 }
 
-func (data *WorkflowData) engineSettings() *EngineRun {
+func workflowEngineSettings(data *WorkflowData) *EngineRun {
 	if data == nil {
 		return nil
 	}
-	tools := data.effectiveTools()
+	tools := data.EffectiveTools()
 	run := &EngineRun{
 		phase: runPhaseAgent, Name: data.DisplayName, WorkflowID: data.WorkflowID,
 		engineDefinition: data.SelectedEngine(), Model: data.Model,
 		PromptPath: constants.AwPromptsFile, Env: data.Env.YAML,
-		Tools: data.Tools, webFetchFallback: data.webFetchFallback,
+		Tools: data.Tools, webFetchFallback: data.WebFetchFallback,
 		ToolsTimeout: tools.ResolvedTimeout, ToolsStartupTimeout: tools.ResolvedStartupTimeout,
 		SubAgents: data.SubAgents, Connectors: data.Connectors,
 		safeOutputsEnabled: HasSafeOutputsEnabled(data.SafeOutputs),
@@ -343,10 +343,10 @@ func newDetectorSetup(data *WorkflowData, id string, pins actionPinServices) *En
 	run.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"*"}}}
 
 	if id == "gemini" {
-		run.Tools.Edit = &EditToolConfig{object: true}
+		run.Tools.Edit = &EditToolConfig{Object: true}
 	}
-	if config.deprecatedMaxTurns != "" {
-		run.Slices.Budgets.MaxTurns = config.deprecatedMaxTurns
+	if config.DeprecatedMaxTurns != "" {
+		run.Slices.Budgets.MaxTurns = config.DeprecatedMaxTurns
 	}
 	applyDetectorProxyLimit(data, &run.Slices.Budgets, id)
 	return run

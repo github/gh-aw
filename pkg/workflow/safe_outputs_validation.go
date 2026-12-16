@@ -8,11 +8,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var safeOutputsDomainsValidationLog = logger.New("workflow:safe_outputs_domains_validation")
 
-type SafeOutputsURLsPolicy string
+type SafeOutputsURLsPolicy = model.SafeOutputsURLsPolicy
 
 func validateCreatePullRequestReview(config *SafeOutputsConfig) error {
 	if config == nil || config.CreatePullRequests == nil || config.CreatePullRequests.Review == nil {

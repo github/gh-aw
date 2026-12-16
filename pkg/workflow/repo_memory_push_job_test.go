@@ -97,7 +97,7 @@ func TestRepoMemoryPushReceivesAgentStartingCommit(t *testing.T) {
 	compiler.generateRepoMemorySteps(&preActivationSteps, data, "pre_activation")
 	outputs := compiler.buildMainJobOutputs(data)
 
-	for _, memory := range data.effectiveTools().Memory.Repo.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		assert.Contains(t, agentSteps.String(), "        id: clone_repo_memory_"+memory.ID+"\n", "Agent clone step should be addressable")
 		assert.Equal(t, "${{ steps.clone_repo_memory_"+memory.ID+".outputs.head }}", outputs["repo_memory_base_commit_"+memory.ID], "Agent job should expose the cloned commit")
 		step := compiler.buildSinglePushRepoMemoryStep(data, memory, true, false)
@@ -128,10 +128,10 @@ func TestRepoMemoryDailyAICWriterFilterExemption(t *testing.T) {
 				Tools: &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{}}},
 			}
 			for _, id := range tc.memoryIDs {
-				data.Tools.Memory.Repo.Memories = append(data.effectiveTools().Memory.Repo.Memories, RepoMemoryEntry{ID: id})
+				data.Tools.Memory.Repo.Memories = append(data.EffectiveTools().Memory.Repo.Memories, RepoMemoryEntry{ID: id})
 			}
 			compiler := NewCompiler()
-			for _, memory := range data.effectiveTools().Memory.Repo.Memories {
+			for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 				step := compiler.buildSinglePushRepoMemoryStep(data, memory, true, false)
 				if memory.ID == tc.writerID {
 					assert.Contains(t, step, "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER: ${{ steps.daily-aic-repo-memory-reset.outcome == 'success' }}",

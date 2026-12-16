@@ -3,30 +3,11 @@ package workflow
 import (
 	"maps"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// deepCopyAny returns a fully independent copy of v for values produced by
-// yaml.Unmarshal into interface{}. The possible concrete types are:
-// nil, bool, int, float64, string, []any, and map[string]any.
-func deepCopyAny(v any) any {
-	switch val := v.(type) {
-	case map[string]any:
-		cp := make(map[string]any, len(val))
-		for k, elem := range val {
-			cp[k] = deepCopyAny(elem)
-		}
-		return cp
-	case []any:
-		cp := make([]any, 0, len(val))
-		for _, elem := range val {
-			cp = append(cp, deepCopyAny(elem))
-		}
-		return cp
-	default:
-		// Scalars (nil, bool, int, float64, string) are immutable value types.
-		return v
-	}
-}
+func deepCopyAny(v any) any { return model.DeepCopyAny(v) }
 
 // deepCopyEngineDefinition returns a fully independent copy of src. All reference
 // types (pointers, slices, maps) are recursively copied so that neither the caller

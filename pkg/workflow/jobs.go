@@ -130,10 +130,10 @@ func (job *Job) ensurePermissions() *Permissions {
 	// Augment the scopes the initial job would emit, not the broader "all"
 	// defaults. An empty block contributes no grants to an additive merge.
 	job.permissionLayout = standardPermissions
-	if job.Permissions == nil || job.Permissions.isExplicitEmpty() {
+	if job.Permissions == nil || job.Permissions.IsExplicitEmpty() {
 		job.Permissions = NewPermissions()
-	} else if job.Permissions.hasAll {
-		job.Permissions = job.Permissions.forJob()
+	} else if job.Permissions.HasAll {
+		job.Permissions = job.Permissions.ForJob()
 	}
 	return job.Permissions
 }
@@ -388,7 +388,7 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 			fmt.Fprintf(b, "    %s\n", line) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
 	}
-	if permissions := job.Permissions.renderToYAML(job.permissionLayout); permissions != "" {
+	if permissions := job.Permissions.RenderToYAML(job.permissionLayout); permissions != "" {
 		if job.Name == string(constants.ConclusionJobName) {
 			permissions = strings.Replace(permissions, "      issues: write", "      issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.", 1)
 		}

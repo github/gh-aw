@@ -12,7 +12,7 @@ func validateDailyAICredits(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
-	hasRepoMemory := data.effectiveTools().Memory.Repo != nil && len(data.effectiveTools().Memory.Repo.Memories) > 0
+	hasRepoMemory := data.EffectiveTools().Memory.Repo != nil && len(data.EffectiveTools().Memory.Repo.Memories) > 0
 	return data.DailyAICredits.Validate(hasRepoMemory)
 }
 

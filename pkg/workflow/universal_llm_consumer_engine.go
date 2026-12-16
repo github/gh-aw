@@ -145,7 +145,7 @@ func (e *UniversalLLMConsumerEngine) getUniversalRequiredSecretNamesForBackend(i
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
-	headerSecrets := collectHTTPMCPHeaderSecrets(tools.mcpConnectionTools())
+	headerSecrets := collectHTTPMCPHeaderSecrets(tools.McpConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}

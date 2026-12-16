@@ -265,7 +265,7 @@ func (c *Compiler) validateCopilotWebToolsSupport(engine CodingAgentEngine, data
 		return nil
 	}
 
-	if data.effectiveTools().WebSearch == nil {
+	if data.EffectiveTools().WebSearch == nil {
 		return nil
 	}
 	message := "Copilot's native 'web-search' tool is unavailable because offline BYOK mode disables web tools (COPILOT_OFFLINE=true)"
@@ -279,7 +279,7 @@ func (c *Compiler) validateCopilotWebToolsSupport(engine CodingAgentEngine, data
 
 // validateWebSearchSupport validates that web-search tool is only used with engines that support this feature
 func (c *Compiler) validateWebSearchSupport(tools *Tools, engine CodingAgentEngine) {
-	if tools.WebSearch == nil && !tools.isDisabled("web-search") {
+	if tools.WebSearch == nil && !tools.IsDisabled("web-search") {
 		return
 	}
 	if engine.GetID() == string(constants.CopilotEngine) {
@@ -328,17 +328,17 @@ func (c *Compiler) validateBashCommandAllowlistSupport(tools *Tools, engine Codi
 	if capabilities.BashCommandAllowlist {
 		return nil
 	}
-	if !tools.Bash.restricted() {
+	if !tools.Bash.Restricted() {
 		return nil
 	}
-	if capabilities.BashDisable && tools.bashRefused() {
+	if capabilities.BashDisable && tools.BashRefused() {
 		// The engine cannot enforce a per-command allowlist, but tools.bash here requests a
 		// complete refusal of all bash commands (bash: false, or bash: []), which the engine
 		// can honor directly (e.g. Codex's features.shell_tool=false), so this is safe to allow.
 		agentValidationLog.Printf("Engine %s fully disables bash instead of enforcing an allowlist", engine.GetID())
 		return nil
 	}
-	if tools.bashRefused() {
+	if tools.BashRefused() {
 		return fmt.Errorf("engine '%s' cannot disable bash: tools.bash: false and tools.bash: [] cannot be enforced. "+
 			"Remove the tools.bash restriction or switch to an engine that supports disabling bash (copilot, claude, gemini, or codex)", engine.GetID())
 	}
@@ -359,7 +359,7 @@ func (c *Compiler) validateBashCommandAllowlistSupport(tools *Tools, engine Codi
 // This function is used for compile-time validation and by the `gh aw fix` codemods.
 // See hasBashRestrictedAllowlist for the variant used in MCP CLI command injection.
 func HasBashExplicitRestriction(tools map[string]any) bool {
-	return tools["bash"] != nil && parseBashTool(tools["bash"]).restricted()
+	return tools["bash"] != nil && parseBashTool(tools["bash"]).Restricted()
 }
 
 // hasBashFullyDisabled reports true when the tools map's bash configuration represents a

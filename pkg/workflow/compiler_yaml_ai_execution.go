@@ -525,7 +525,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	lsp.afterEngineInstall.writeTo(yaml)
 	c.buildPluginAgentSteps(data, engine, pins).afterEngineInstall.writeTo(yaml)
 	// A custom engine command skips the engine's own Node.js setup.
-	buildPlaywrightAgentSteps(data.effectiveTools().Playwright, playwrightInstallOptions{
+	buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
 		needsNodeSetup:  data.Engine != nil && data.Engine.Command != "",
 		cooldownEnabled: resolveRuntimeCooldown(data, "node"),
 	}).afterPlugins.writeTo(yaml)
@@ -744,14 +744,14 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 		c.generateLogParsing(yaml, data, engine)
 	}
 
-	buildWorkQueueAgentSteps(data.effectiveTools().WorkQueue, c.getActionPin).beforeRedaction.writeTo(yaml)
+	buildWorkQueueAgentSteps(data.EffectiveTools().WorkQueue, c.getActionPin).beforeRedaction.writeTo(yaml)
 
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded
 	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for redaction")
 	c.generateDurableFileStage(yaml, data)
 	redactionSources := yaml.String()
-	if data.effectiveTools().LSP.StructuralDiffs {
+	if data.EffectiveTools().LSP.StructuralDiffs {
 		redactionSources += data.Env.YAML
 	}
 	c.generateTrackedSecretRedactionStep(yaml, redactionSources, data, true)

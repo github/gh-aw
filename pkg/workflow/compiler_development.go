@@ -40,7 +40,7 @@ func (c *Compiler) applyDryRunSemanticNarrowing(data *WorkflowData) *WorkflowDat
 	result.Triggers.Commands = data.Triggers.Commands.DryRun()
 	result.Triggers.ActivationChecks = data.Triggers.ActivationChecks.DryRun()
 	result.ModelPolicy.AdaptiveSetting.Enabled = false
-	tools := *data.effectiveTools()
+	tools := *data.EffectiveTools()
 	tools.Memory = tools.Memory.DryRun()
 	result.Tools = &tools
 	result.Experiments = data.Experiments.DryRun()

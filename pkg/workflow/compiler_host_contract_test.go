@@ -107,7 +107,7 @@ func TestCompilerHostServices(t *testing.T) {
 		require.Contains(t, manifestFiles, "CLAUDE.md")
 		short, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n", "short.md")
 		require.NoError(t, err)
-		require.Equal(t, "claude", short.engineSettings().resolvedRuntime().GetID())
+		require.Equal(t, "claude", workflowEngineSettings(short).resolvedRuntime().GetID())
 		parsed, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: config-renderer\n---\nRun.\n", "custom.md")
 		require.NoError(t, err)
 		require.Same(t, engine, tc.c.pinServices().settings(parsed).resolvedRuntime())

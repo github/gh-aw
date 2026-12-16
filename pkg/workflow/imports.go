@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/syncutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var importsLog = logger.New("workflow:imports")
@@ -131,23 +132,19 @@ func ExtractImportedSafeOutputs(frontmatters []parser.ImportedFrontmatter) []str
 	return configs
 }
 
-type safeOutputMergePresence struct {
-	keys      map[string]struct{}
-	prExpires bool
-	prDraft   bool
-}
+type safeOutputMergePresence = model.SafeOutputMergePresence
 
 func captureSafeOutputMergePresence(config map[string]any) safeOutputMergePresence {
 	if config == nil {
 		return safeOutputMergePresence{}
 	}
-	presence := safeOutputMergePresence{keys: make(map[string]struct{}, len(config))}
+	presence := safeOutputMergePresence{Keys: make(map[string]struct{}, len(config))}
 	for key := range config {
-		presence.keys[key] = struct{}{}
+		presence.Keys[key] = struct{}{}
 	}
 	pr, _ := config["create-pull-request"].(map[string]any)
-	_, presence.prExpires = pr["expires"]
-	_, presence.prDraft = pr["draft"]
+	_, presence.PrExpires = pr["expires"]
+	_, presence.PrDraft = pr["draft"]
 	return presence
 }
 
@@ -174,7 +171,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 	if topRawSafeOutputs != nil {
 		authored = captureSafeOutputMergePresence(normalizeMissingReportKeys(topRawSafeOutputs))
 	} else if topSafeOutputs != nil {
-		authored = topSafeOutputs.authored
+		authored = topSafeOutputs.Authored
 	}
 
 	// Configs constructed directly without authored metadata retain the legacy typed fallback.
@@ -182,8 +179,8 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 	})
 	if topSafeOutputs != nil {
 		for _, key := range typeKeys {
-			if authored.keys != nil {
-				if _, exists := authored.keys[key]; exists {
+			if authored.Keys != nil {
+				if _, exists := authored.Keys[key]; exists {
 					topDefinedTypes[key] = struct {
 					}{}
 				}
@@ -199,7 +196,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 	importedDefinedTypes := make(map[string]struct {
 	})
 	importedCreatePullRequestDefaults := make(map[string]any)
-	mainPRFields := map[string]bool{"expires": authored.prExpires, "draft": authored.prDraft}
+	mainPRFields := map[string]bool{"expires": authored.PrExpires, "draft": authored.PrDraft}
 
 	// Collect all imported configs. This includes configs with only meta fields (like allowed-domains,
 	// staged, env, github-token, max-patch-size, runs-on) as well as those defining safe output types.
@@ -280,7 +277,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 				}{}
 			}
 		}
-		if _, exists := authored.keys["steer"]; exists {
+		if _, exists := authored.Keys["steer"]; exists {
 			delete(config, "steer")
 		}
 
@@ -311,7 +308,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 
 	// Track explicit settings so later imports cannot replace disables with defaults.
 	explicitSafeOutputs := make(map[string]struct{})
-	maps.Copy(explicitSafeOutputs, authored.keys)
+	maps.Copy(explicitSafeOutputs, authored.Keys)
 
 	// Merge each imported config
 	for _, config := range importedConfigs {
@@ -324,7 +321,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 			explicitSafeOutputs[key] = struct{}{}
 		}
 		// Imported require-agent-success values are OR-combined; only the main workflow can override them.
-		if _, defined := authored.keys["require-agent-success"]; !defined {
+		if _, defined := authored.Keys["require-agent-success"]; !defined {
 			delete(explicitSafeOutputs, "require-agent-success")
 		}
 	}
@@ -336,10 +333,10 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 			},
 		})
 		if importedConfig != nil && importedConfig.CreatePullRequests != nil {
-			if !authored.prExpires {
+			if !authored.PrExpires {
 				result.CreatePullRequests.Expires = importedConfig.CreatePullRequests.Expires
 			}
-			if !authored.prDraft {
+			if !authored.PrDraft {
 				result.CreatePullRequests.Draft = importedConfig.CreatePullRequests.Draft
 			}
 		}

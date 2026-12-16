@@ -3,12 +3,12 @@ package workflow
 var addCommentHandler = staticSafeOutput[AddCommentsConfig]{
 	key: "add-comment", fieldName: "AddComments",
 	field:       func(cfg *SafeOutputsConfig) **AddCommentsConfig { return &cfg.AddComments },
-	base:        (*AddCommentsConfig).safeOutputBase,
+	base:        (*AddCommentsConfig).SafeOutputBase,
 	parse:       (*Compiler).parseCommentsConfig,
 	outputs:     map[string]string{"comment_id": "comment_id", "comment_url": "comment_url"},
 	constraints: addCommentConstraints,
-	repoTarget: func(c *AddCommentsConfig) *repoTargetConfig {
-		return &repoTargetConfig{allowedRepos: c.AllowedRepos, targetRepoSlug: c.TargetRepoSlug}
+	repoTarget: func(c *AddCommentsConfig) *SafeOutputTargetConfig {
+		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
 	permissions: func(c *AddCommentsConfig, staged bool) *Permissions {
 		if staged {
@@ -42,9 +42,9 @@ var addCommentHandler = staticSafeOutput[AddCommentsConfig]{
 var hideCommentHandler = staticSafeOutput[HideCommentConfig]{
 	key: "hide-comment", fieldName: "HideComment",
 	field:      func(cfg *SafeOutputsConfig) **HideCommentConfig { return &cfg.HideComment },
-	base:       (*HideCommentConfig).safeOutputBase,
+	base:       (*HideCommentConfig).SafeOutputBase,
 	parse:      (*Compiler).parseHideCommentConfig,
-	repoTarget: (*HideCommentConfig).repoTarget,
+	repoTarget: (*HideCommentConfig).RepoTarget,
 	permissions: func(c *HideCommentConfig, staged bool) *Permissions {
 		if staged {
 			if c.Discussions != nil && *c.Discussions {
@@ -74,7 +74,7 @@ var addSecurityAdvisoryCommentHandler = staticSafeOutput[AddSecurityAdvisoryComm
 	field: func(cfg *SafeOutputsConfig) **AddSecurityAdvisoryCommentConfig {
 		return &cfg.AddSecurityAdvisoryComment
 	},
-	base:        (*AddSecurityAdvisoryCommentConfig).safeOutputBase,
+	base:        (*AddSecurityAdvisoryCommentConfig).SafeOutputBase,
 	parse:       (*Compiler).parseAddSecurityAdvisoryCommentConfig,
 	permissions: fixedPermissions[AddSecurityAdvisoryCommentConfig](advisoryWritePermissions),
 	build: func(cfg *SafeOutputsConfig, c *AddSecurityAdvisoryCommentConfig) map[string]any {

@@ -105,8 +105,8 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 			Compaction: &RepoMemoryLedgerCompactionConfig{MinSegments: 8, MaxSegments: 16},
 		},
 	}}}}
-	assert.Contains(t, data.gatewaySetupServers().names, "ledger")
-	env := collectMCPEnvironmentVariables(data.Tools.ToMap(), data.gatewaySetupServers().names, data, false)
+	assert.Contains(t, gatewaySetupServers(data).names, "ledger")
+	env := collectMCPEnvironmentVariables(data.Tools.ToMap(), gatewaySetupServers(data).names, data, false)
 	assert.Equal(t, "/tmp/gh-aw/repo-memory/events", env["GH_AW_MEMORY_DIR"])
 	assert.Equal(t, "schemas/events.json", env["GH_AW_LEDGER_SCHEMA"])
 	assert.Equal(t, "1024", env["GH_AW_LEDGER_MAX_SEGMENT_KB"])
@@ -114,7 +114,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.Equal(t, "512", env["GH_AW_LEDGER_MAX_PATCH_KB"])
 	assert.NotContains(t, env, "GH_AW_LEDGER_SCHEMA_ROOT")
 
-	pushStep := NewCompiler().buildSinglePushRepoMemoryStep(data, data.effectiveTools().Memory.Repo.Memories[0], true, false)
+	pushStep := NewCompiler().buildSinglePushRepoMemoryStep(data, data.EffectiveTools().Memory.Repo.Memories[0], true, false)
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_SEGMENT_KB: 1024")
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_RECORD_KB: 16")
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_PATCH_KB: 512")

@@ -33,7 +33,7 @@ func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
 	if len(data.Triggers.ActivationHooks.Steps) > 0 {
 		unsupported = append(unsupported, "on.steps")
 	}
-	if tools := data.Tools; tools != nil && (len(tools.resolvedMCPServers) > 0 || len(tools.Custom) > 0) {
+	if tools := data.Tools; tools != nil && (len(tools.ResolvedMCPServers) > 0 || len(tools.Custom) > 0) {
 		unsupported = append(unsupported, "custom MCP servers")
 	}
 	if data.MCPScripts.Enabled() {
@@ -64,7 +64,7 @@ func dryRunResolvedOutputEffects(data *WorkflowData) []string {
 	}
 	if outputs := data.SafeOutputs; outputs != nil {
 		for _, script := range outputs.Scripts {
-			if script == nil || !script.connectorDryRun {
+			if script == nil || !script.ConnectorDryRun {
 				unsupported = append(unsupported, "safe-outputs.scripts")
 				break
 			}

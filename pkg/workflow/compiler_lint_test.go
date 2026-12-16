@@ -219,7 +219,7 @@ func TestCompilerLintDangerousTriggers(t *testing.T) {
 				Triggers: TriggerSummary{TriggerAccess: triggeraccess.Config{Roles: tt.roles}},
 			}
 			if tt.name == "comment disabled GitHub" {
-				data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
+				data.Tools.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 			}
 			content := "on: " + tt.trigger + "\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n"
 			compiler := NewCompiler(WithLint(true))

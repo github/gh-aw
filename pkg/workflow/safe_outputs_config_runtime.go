@@ -108,13 +108,13 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 			config[handlerName] = handlerConfig
 		}
 	}
-	if handlerConfig := buildCommentMemoryHandlerConfig(data.effectiveTools().Memory.Comment, safeOutputs.Footer, safeOutputs.BodyFooter); handlerConfig != nil {
+	if handlerConfig := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, safeOutputs.Footer, safeOutputs.BodyFooter); handlerConfig != nil {
 		config[commentMemoryHandlerKey] = handlerConfig
 	}
-	if handlerConfig := buildLedgerMutationHandlerConfig(data.effectiveTools().Memory.Repo); handlerConfig != nil {
+	if handlerConfig := buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo); handlerConfig != nil {
 		config[ledgerMutationHandlerKey] = handlerConfig
 	}
-	addStandaloneLedgerConfigs(config, data.effectiveTools().Memory.Ledger)
+	addStandaloneLedgerConfigs(config, data.EffectiveTools().Memory.Ledger)
 	addConnectorThreatWarningPolicies(config, safeOutputs.Scripts)
 	addSafeOutputAuthorizationRuntimeConfig(config, safeOutputs)
 

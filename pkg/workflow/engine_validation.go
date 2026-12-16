@@ -98,8 +98,8 @@ func validateEngineFeatures(config *EngineConfig) error {
 	if config == nil {
 		return nil
 	}
-	if config.featuresError != nil {
-		return config.featuresError
+	if config.FeaturesError != nil {
+		return config.FeaturesError
 	}
 	for name, value := range config.Features {
 		if strings.HasPrefix(strings.ToLower(name), "codex-") && config.ID != "codex" {

@@ -81,7 +81,7 @@ func (c *Compiler) hasSafeEventsOnly(data *WorkflowData) bool {
 		return false
 	}
 
-	return data.Triggers.safeEventsOnly && (!slices.Contains(data.Triggers.Names, "workflow_dispatch") || slices.Contains(data.Triggers.TriggerAccess.Roles, "write"))
+	return data.Triggers.SafeEventsOnly && (!slices.Contains(data.Triggers.Names, "workflow_dispatch") || slices.Contains(data.Triggers.TriggerAccess.Roles, "write"))
 }
 
 func hasOnlySafeOnMapEvents(onMap map[string]any) bool {

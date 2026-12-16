@@ -67,9 +67,9 @@ func TestPermissions_AllReadWithIdTokenWrite(t *testing.T) {
 
 	// Create permissions with all: read and id-token: write
 	perms := &Permissions{
-		hasAll:   true,
-		allLevel: PermissionRead,
-		permissions: map[PermissionScope]PermissionLevel{
+		HasAll:   true,
+		AllLevel: PermissionRead,
+		Permissions: map[PermissionScope]PermissionLevel{
 			PermissionIdToken: PermissionWrite,
 		},
 	}

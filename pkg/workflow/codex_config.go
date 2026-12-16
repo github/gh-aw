@@ -94,7 +94,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 	if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
 		// Direct mode exposes function-backed exec_command, not the unsupported
 		// code-mode exec custom tool.
-		features["shell_tool"] = !workflowData.effectiveTools().bashDisabled
+		features["shell_tool"] = !workflowData.effectiveTools().BashDisabled
 		features["code_mode"] = false
 		features["code_mode_only"] = false
 		config.Defaults["model_catalog_json"] = path.Join(codexHome(workflowData), "models.json")
@@ -391,7 +391,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 	if config.Command != "" {
 		return nil
 	}
-	provider := NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings())
+	provider := NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData))
 	if provider != LLMProviderOpenAI && provider != LLMProviderGitHub {
 		return NewValidationError("engine.model-provider", string(provider),
 			"Codex requires an OpenAI Responses-compatible provider",
@@ -402,7 +402,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 			"Codex with the GitHub provider requires the AWF sandbox",
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
-	if tools := workflowData.Tools; tools.isDisabled("web-fetch") && tools.WebSearch != nil {
+	if tools := workflowData.Tools; tools.IsDisabled("web-fetch") && tools.WebSearch != nil {
 		c.emitDiagnostic(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
 		c.IncrementWarningCount()
 	}

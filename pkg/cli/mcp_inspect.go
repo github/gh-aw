@@ -336,7 +336,7 @@ func buildFrontmatterFromWorkflowData(workflowData *workflow.WorkflowData) map[s
 		return frontmatter
 	}
 
-	tools, servers := workflowData.ManifestMCPDeclarations()
+	tools, servers := workflow.ManifestMCPDeclarations(workflowData)
 	frontmatter["tools"] = tools
 	if len(servers) > 0 {
 		frontmatter["mcp-servers"] = servers

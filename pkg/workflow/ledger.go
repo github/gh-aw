@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 const (
@@ -29,8 +30,7 @@ type LedgerConfig = memory.LedgerConfig
 // LedgerCompactionConfig configures Agentic Maintenance compaction for one ledger.
 type LedgerCompactionConfig = memory.LedgerCompactionConfig
 
-// LedgerToolConfig is the normalized tools.ledger configuration.
-type LedgerToolConfig = memory.LedgerToolConfig
+type LedgerToolConfig = model.LedgerToolConfig
 
 func encodeLedgerConfigBase64(config *LedgerToolConfig) (string, error) {
 	encoded, err := json.Marshal(config.Ledgers)

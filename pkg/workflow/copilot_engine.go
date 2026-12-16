@@ -105,7 +105,7 @@ func (e *CopilotEngine) GetRequiredSecretNames(workflowData *EngineRun) []string
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools())
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.McpConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}

@@ -167,14 +167,14 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 		steps = append(steps, "          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n")
 		steps = append(steps, "          GH_AW_WORK_QUEUE_EFFECTS: "+constants.WorkQueueEffectsPath+"\n")
 		// Effect authorization resolves the Claim's effect_scope from the compiled policy.
-		if data.effectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+		if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
 			steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 		}
 	}
 	if err := c.addSafeOutputCoreEnvVars(&steps, data); err != nil {
 		return nil, err
 	}
-	if data.effectiveTools().Memory.Ledger != nil && data.effectiveTools().Memory.Ledger.Enabled() {
+	if data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled() {
 		steps = append(steps, fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS: %s\n", ledgerTransactionsArtifactPath))
 	}
 	c.addSafeOutputTokenEnvVars(&steps, data)
@@ -239,7 +239,7 @@ func (c *Compiler) addAppTokenMintingSteps(data *WorkflowData) []string {
 			stepID,
 		)...)
 	}
-	if commentMemory := data.effectiveTools().Memory.Comment; commentMemory != nil && commentMemory.GitHubApp != nil &&
+	if commentMemory := data.EffectiveTools().Memory.Comment; commentMemory != nil && commentMemory.GitHubApp != nil &&
 		!templatableBoolIsTrue(data.SafeOutputs.Staged) && !commentMemory.IsStaged() {
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",

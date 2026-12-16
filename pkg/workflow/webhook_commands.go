@@ -6,18 +6,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var gatewaySlashCommandNamePattern = regexp.MustCompile(`^(\*|[^/*][^/*]*\*?)$`)
 
-// WebhookCommandFilter declares receiver-side command matching and consumption.
-type WebhookCommandFilter struct {
-	Policy      string   `json:"policy"`
-	Names       []string `json:"names"`
-	Events      []string `json:"events"`
-	Strategy    string   `json:"strategy"`
-	RemoveLabel *bool    `json:"remove_label,omitempty"`
-}
+type WebhookCommandFilter = model.WebhookCommandFilter
 
 func parseGatewayCommandSubscriptions(config map[string]any, workflowID string, repos, orgs []string) ([]WebhookSubscription, error) {
 	var subscriptions []WebhookSubscription

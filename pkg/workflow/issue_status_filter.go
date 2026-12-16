@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// IssueStatusFilterConfig matches the captured transition, not the issue snapshot.
-type IssueStatusFilterConfig struct {
-	StatusIDs        []int64  `json:"status-ids,omitempty"`
-	StatusCategories []string `json:"status-categories,omitempty"`
-}
+type IssueStatusFilterConfig = model.IssueStatusFilterConfig
 
 func extractIssueStatusFilter(frontmatter map[string]any) (*IssueStatusFilterConfig, error) {
 	on, ok := frontmatter["on"].(map[string]any)

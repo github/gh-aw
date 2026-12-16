@@ -63,7 +63,7 @@ func (e *AgyEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	if hasGitHubTool(workflowData.Tools) {
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
-	for name := range collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools()) {
+	for name := range collectHTTPMCPHeaderSecrets(workflowData.Tools.McpConnectionTools()) {
 		secrets = append(secrets, name)
 	}
 	slices.Sort(secrets)

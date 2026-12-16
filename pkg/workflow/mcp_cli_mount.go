@@ -313,7 +313,7 @@ func GetMCPCLIPathSetup(input engineInput) string {
 // would steer the model towards an unusable tool path (for example telling it to call the
 // safeoutputs CLI from bash when only the safeoutputs MCP tools are reachable).
 func buildMCPCLIPromptSection(data *WorkflowData) *PromptSection {
-	if data != nil && data.effectiveTools().bashDisabled {
+	if data != nil && data.EffectiveTools().BashDisabled {
 		mcpCLIMountLog.Print("Skipping MCP CLI tools prompt section: bash is fully disabled")
 		return nil
 	}

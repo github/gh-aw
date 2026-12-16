@@ -12,7 +12,7 @@ func validateHTTPMCPAzureOIDCGateway(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
-	tools := data.Tools.mcpConnectionTools()
+	tools := data.Tools.McpConnectionTools()
 	for _, name := range sliceutil.SortedKeys(tools) {
 		tool, ok := tools[name].(map[string]any)
 		if !ok {

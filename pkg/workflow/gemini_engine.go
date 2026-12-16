@@ -81,7 +81,7 @@ func (e *GeminiEngine) GetRequiredSecretNames(workflowData *EngineRun) []string 
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools())
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.McpConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
@@ -107,7 +107,7 @@ func (e *GeminiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 		SecretNames: []string{"GEMINI_API_KEY"},
 		EngineName:  "Gemini CLI",
 		DocsURL:     "https://geminicli.com/docs/get-started/authentication/",
-		Skip:        func(w *WorkflowData) bool { return isGeminiVertexWIF(w.engineSettings()) },
+		Skip:        func(w *WorkflowData) bool { return isGeminiVertexWIF(workflowEngineSettings(w)) },
 	})
 }
 

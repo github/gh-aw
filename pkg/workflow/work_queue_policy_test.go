@@ -102,11 +102,11 @@ func TestWorkQueueDispatchTargetsMustBeCompilerManagedWorkers(t *testing.T) {
 func TestWorkQueueConfigurationIsMandatoryAndCannotBeDisabled(t *testing.T) {
 	ordinary := &WorkflowData{}
 	require.NoError(t, validateWorkQueueConfiguration(ordinary))
-	require.False(t, ordinary.effectiveTools().WorkQueue.HasPolicy())
+	require.False(t, ordinary.EffectiveTools().WorkQueue.HasPolicy())
 	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 	require.NoError(t, validateWorkQueueConfiguration(worker))
 	require.True(t, workQueueRequiresAssignment(worker))
-	require.True(t, worker.effectiveTools().WorkQueue.HasPolicy())
+	require.True(t, worker.EffectiveTools().WorkQueue.HasPolicy())
 	_, err := decodeWorkQueue(nil, map[string]any{"work-queue": false})
 	require.Error(t, err)
 	require.Error(t, validateWorkQueueConfiguration(&WorkflowData{
@@ -408,7 +408,7 @@ func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingSource(t *tes
 	dryData := compiler.dryRunWorkflowData(data)
 	require.False(t, isWorkQueueEnabled(dryData))
 	require.True(t, isWorkQueueEnabled(data), "dry-run must not mutate the source queue")
-	require.NotContains(t, dryData.gatewaySetupServers().names, "work-queue")
+	require.NotContains(t, gatewaySetupServers(dryData).names, "work-queue")
 
 	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(NewMainEngineRun(dryData), "/tmp/claude.log")
 	require.NotContains(t, allowedTools, "mcp__work-queue")
@@ -440,7 +440,7 @@ func TestWorkQueueDecodeErrorSurvivesInterleavedParse(t *testing.T) {
 	source := "---\non: workflow_dispatch\ntools:\n  work-queue:\n    issues:\n      label: " + strings.Repeat("é", 17) + "\n---\nRun.\n"
 	data, err := compiler.ParseWorkflowString(source, path)
 	require.NoError(t, err)
-	require.True(t, data.effectiveTools().WorkQueue.RequiresMaintenance())
+	require.True(t, data.EffectiveTools().WorkQueue.RequiresMaintenance())
 	_, err = compiler.ParseWorkflowString("---\non: workflow_dispatch\n---\nOther.\n", "other.md")
 	require.NoError(t, err)
 

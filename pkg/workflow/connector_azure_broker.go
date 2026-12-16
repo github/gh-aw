@@ -15,15 +15,6 @@ import (
 
 const connectorAzureSocketPrefix = "GH_AW_CONNECTOR_CREDENTIAL_SOCKET_"
 
-func (config *WorkflowConnector) azureRoute(secret string) *ConnectorAzureOIDC {
-	for name, azure := range config.AzureOIDC {
-		if connectorAppSecret(config.Alias, name) == secret {
-			return azure
-		}
-	}
-	return nil
-}
-
 func connectorAzureDirectory(secret string) string {
 	return "steps." + connectorAppStepID(secret) + ".outputs.directory"
 }
@@ -45,7 +36,7 @@ func connectorAzureReaderSecrets(input engineInput) []string {
 			continue
 		}
 		for _, secret := range config.Agent.Secrets() {
-			if config.azureRoute(secret) != nil {
+			if config.AzureRoute(secret) != nil {
 				secrets = append(secrets, secret)
 			}
 		}
@@ -211,7 +202,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 		}
 		if config.Agent != nil {
 			for _, secret := range config.Agent.Secrets() {
-				if azure := config.azureRoute(secret); azure != nil {
+				if azure := config.AzureRoute(secret); azure != nil {
 					addAzureIdentities(readers, azure)
 					if !isFirewallEnabled(data) {
 						return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
@@ -227,7 +218,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 		}
 		if config.SafeOutputs != nil {
 			for _, secret := range config.SafeOutputs.Secrets() {
-				if azure := config.azureRoute(secret); azure != nil {
+				if azure := config.AzureRoute(secret); azure != nil {
 					if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); !live {
 						continue
 					}
@@ -275,14 +266,14 @@ func (c *Compiler) connectorAzureTierIdentities(data *WorkflowData) (readers, wr
 		}
 		if config.Agent != nil {
 			for _, secret := range config.Agent.Secrets() {
-				if azure := config.azureRoute(secret); azure != nil {
+				if azure := config.AzureRoute(secret); azure != nil {
 					addRoute(readerSet, azure)
 				}
 			}
 		}
 		if config.SafeOutputs != nil {
 			for _, secret := range config.SafeOutputs.Secrets() {
-				if azure := config.azureRoute(secret); azure != nil {
+				if azure := config.AzureRoute(secret); azure != nil {
 					if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); live {
 						addRoute(writerSet, azure)
 					}
@@ -382,7 +373,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 }
 
 func validateConnectorAzureReaderTools(data *WorkflowData) error {
-	for name, raw := range data.Tools.mcpConnectionTools() {
+	for name, raw := range data.Tools.McpConnectionTools() {
 		if config := data.Connectors.Resolved[name]; config != nil && config.Agent != nil {
 			adapter, err := connectorAgentAdapter(config)
 			if err != nil {

@@ -320,7 +320,7 @@ func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string
 				routingBody,
 				hashSettings,
 				data.Document.ImportedFiles,
-				data.Document.routingHashImports,
+				data.Document.RoutingHashImports,
 				baseDir,
 				cache,
 				c.workflowReads.readHashFile,
@@ -394,7 +394,7 @@ func cloneRenderSafeOutputs(data *WorkflowData, approvalReads bool) *WorkflowDat
 		}
 	}
 	if outputs.DispatchWorkflow != nil {
-		working.workQueueApprovalReads = approvalReads
+		working.WorkQueueApprovalReads = approvalReads
 		dispatch := *outputs.DispatchWorkflow
 		dispatch.WorkflowFiles = maps.Clone(dispatch.WorkflowFiles)
 		dispatch.AwContextWorkflows = slices.Clone(dispatch.AwContextWorkflows)

@@ -1,44 +1,21 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 var safeOutputParserLog = logger.New("workflow:safe_outputs_parser")
 
-// SafeOutputTargetConfig contains common target-related fields for safe output configurations.
-// Embed this in safe output config structs that support targeting specific items.
-type SafeOutputTargetConfig struct {
-	Target         string   `yaml:"target,omitempty"`        // Target for the operation: "triggering" (default), "*" (any item), or explicit number
-	TargetRepoSlug string   `yaml:"target-repo,omitempty"`   // Target repository in format "owner/repo" for cross-repository operations
-	AllowedRepos   []string `yaml:"allowed-repos,omitempty"` // List of additional repositories that operations can target (additionally to the target-repo)
-}
+type SafeOutputTargetConfig = model.SafeOutputTargetConfig
 
-// SafeOutputAllowedLabelsConfig contains the shared allowed-labels field for safe output configurations.
-// Embed this in safe output config structs that restrict which labels may be used.
-type SafeOutputAllowedLabelsConfig struct {
-	AllowedLabels []string `yaml:"allowed-labels,omitempty"` // Optional list of allowed labels. If omitted, any labels are allowed (including creating new ones).
-}
+type SafeOutputAllowedLabelsConfig = model.SafeOutputAllowedLabelsConfig
 
-// SafeOutputFilterConfig contains common filtering fields for safe output configurations.
-// Embed this in safe output config structs that support filtering by labels or title prefix.
-type SafeOutputFilterConfig struct {
-	SafeOutputAllowedLabelsConfig `yaml:",inline"`
-	RequiredLabels                []string `yaml:"required-labels,omitempty"`       // Required labels for the operation (ALL must match)
-	RequiredTitlePrefix           string   `yaml:"required-title-prefix,omitempty"` // Required title prefix for the operation
-	TitlePrefix                   string   `yaml:"title-prefix,omitempty"`          // Deprecated alias for required-title-prefix
-}
+type SafeOutputFilterConfig = model.SafeOutputFilterConfig
 
-// SafeOutputDiscussionFilterConfig extends SafeOutputFilterConfig with discussion-specific fields.
-type SafeOutputDiscussionFilterConfig struct {
-	SafeOutputFilterConfig `yaml:",inline"`
-	RequiredCategory       string `yaml:"required-category,omitempty"` // Required category for discussion operations
-}
+type SafeOutputDiscussionFilterConfig = model.SafeOutputDiscussionFilterConfig
 
-// SafeOutputAllowBlockConfig contains common allow/block lists for safe output configurations.
-// Embed this in safe output config structs that support optional allowed/blocked value filters.
-type SafeOutputAllowBlockConfig struct {
-	Allowed []string `yaml:"allowed,omitempty"` // Optional list of allowed values
-	Blocked []string `yaml:"blocked,omitempty"` // Optional list of blocked patterns (supports glob patterns)
-}
+type SafeOutputAllowBlockConfig = model.SafeOutputAllowBlockConfig
 
 // CloseJobConfig represents common configuration for close operations (close-issue, close-discussion, close-pull-request)
 type CloseJobConfig struct {

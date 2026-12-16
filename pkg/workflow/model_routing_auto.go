@@ -105,7 +105,7 @@ func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, 
 		config.ModelRouting = &CopilotModelRoutingConfig{
 			Goal:      routerModelGoal,
 			Mode:      defaultModelRoutingMode,
-			requested: "router",
+			Requested: "router",
 		}
 		reason := modelRoutingValidationFailure(c, candidate, conciseValidationReason)
 		if reason != "" {

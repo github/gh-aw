@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 )
 
@@ -77,7 +78,7 @@ func convertStepToYAML(stepMap map[string]any, fieldOrder []string) (string, err
 	orderedStep := OrderMapFields(stepMap, fieldOrder)
 
 	// Wrap in array for step list format and marshal with proper options
-	yamlBytes, err := marshalYAMLWithOptions([]yaml.MapSlice{orderedStep}, DefaultMarshalOptions...)
+	yamlBytes, err := marshalYAMLWithOptions([]yaml.MapSlice{orderedStep}, model.DefaultMarshalOptions...)
 	if err != nil {
 		stepConversionLog.Printf("Step YAML marshal failed: %v", err)
 		return "", fmt.Errorf("failed to marshal step to YAML: %w", err)

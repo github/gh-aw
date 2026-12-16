@@ -10,7 +10,7 @@ func implicitMissingReport(_ *SafeOutputsConfig) *IssueReportingConfig {
 var requestContinuationHandler = staticSafeOutput[RequestContinuationConfig]{
 	key: "request-continuation", fieldName: "RequestContinuation",
 	field:           func(cfg *SafeOutputsConfig) **RequestContinuationConfig { return &cfg.RequestContinuation },
-	base:            (*RequestContinuationConfig).safeOutputBase,
+	base:            (*RequestContinuationConfig).SafeOutputBase,
 	parse:           (*Compiler).parseRequestContinuationConfig,
 	builtin:         true,
 	managerOptional: true,
@@ -24,8 +24,8 @@ var requestContinuationHandler = staticSafeOutput[RequestContinuationConfig]{
 			AddDefault("max_depth", requestContinuationMaxDepth(c))
 		if c.Route == RequestContinuationRouteDispatch {
 			builder.AddIfNotEmpty("workflow", c.Workflow).
-				AddIfNotEmpty("workflow_file", c.workflowFile).
-				AddIfTrue("aw_context", c.awContext)
+				AddIfNotEmpty("workflow_file", c.WorkflowFile).
+				AddIfTrue("aw_context", c.AwContext)
 		}
 		return builder.Build()
 	},
@@ -35,7 +35,7 @@ var reportMissingToolHandler = staticSafeOutput[MissingToolConfig]{
 	key: "report-missing-tool", fieldName: "MissingTool",
 	aliases:     []string{"missing-tool"},
 	field:       func(cfg *SafeOutputsConfig) **MissingToolConfig { return &cfg.MissingTool },
-	base:        (*MissingToolConfig).safeOutputBase,
+	base:        (*MissingToolConfig).SafeOutputBase,
 	parse:       (*Compiler).parseMissingToolConfig,
 	builtin:     true,
 	constraints: missingToolConstraints,
@@ -53,7 +53,7 @@ var reportMissingDataHandler = staticSafeOutput[MissingDataConfig]{
 	key: "report-missing-data", fieldName: "MissingData",
 	aliases:  []string{"missing-data"},
 	field:    func(cfg *SafeOutputsConfig) **MissingDataConfig { return &cfg.MissingData },
-	base:     (*MissingDataConfig).safeOutputBase,
+	base:     (*MissingDataConfig).SafeOutputBase,
 	parse:    (*Compiler).parseMissingDataConfig,
 	builtin:  true,
 	implicit: implicitMissingReport,
@@ -69,7 +69,7 @@ var reportMissingDataHandler = staticSafeOutput[MissingDataConfig]{
 var noopHandler = staticSafeOutput[NoOpConfig]{
 	key: "noop", fieldName: "NoOp",
 	field:           func(cfg *SafeOutputsConfig) **NoOpConfig { return &cfg.NoOp },
-	base:            (*NoOpConfig).safeOutputBase,
+	base:            (*NoOpConfig).SafeOutputBase,
 	parse:           (*Compiler).parseNoOpConfig,
 	builtin:         true,
 	managerOptional: true,
@@ -90,7 +90,7 @@ var noopHandler = staticSafeOutput[NoOpConfig]{
 var reportIncompleteHandler = staticSafeOutput[ReportIncompleteConfig]{
 	key: "report-incomplete", fieldName: "ReportIncomplete",
 	field:           func(cfg *SafeOutputsConfig) **ReportIncompleteConfig { return &cfg.ReportIncomplete },
-	base:            (*ReportIncompleteConfig).safeOutputBase,
+	base:            (*ReportIncompleteConfig).SafeOutputBase,
 	parse:           (*Compiler).parseReportIncompleteConfig,
 	builtin:         true,
 	managerOptional: true,

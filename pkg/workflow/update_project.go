@@ -1,35 +1,17 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
+)
 
 var updateProjectLog = logger.New("workflow:update_project")
 
-// ProjectView defines a project view configuration
-type ProjectView struct {
-	Name          string `yaml:"name" json:"name"`
-	Layout        string `yaml:"layout" json:"layout"`
-	Filter        string `yaml:"filter,omitempty" json:"filter,omitempty"`
-	VisibleFields []int  `yaml:"visible-fields,omitempty" json:"visible_fields,omitempty"`
-	Description   string `yaml:"description,omitempty" json:"description,omitempty"`
-}
+type ProjectView = model.ProjectView
 
-// ProjectFieldDefinition defines a project custom field configuration
-// used by update_project operation=create_fields.
-type ProjectFieldDefinition struct {
-	Name     string   `yaml:"name" json:"name"`
-	DataType string   `yaml:"data-type" json:"data_type"`
-	Options  []string `yaml:"options,omitempty" json:"options,omitempty"`
-}
+type ProjectFieldDefinition = model.ProjectFieldDefinition
 
-// UpdateProjectConfig holds configuration for unified project board management
-type UpdateProjectConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-	Project              string                   `yaml:"project,omitempty"`       // Default project URL for operations
-	TargetRepoSlug       string                   `yaml:"target-repo,omitempty"`   // Default repository for cross-repo content resolution in "owner/repo" format
-	AllowedRepos         []string                 `yaml:"allowed-repos,omitempty"` // List of additional repositories allowed for target_repo resolution
-	Views                []ProjectView            `yaml:"views,omitempty"`
-	FieldDefinitions     []ProjectFieldDefinition `yaml:"field-definitions,omitempty" json:"field_definitions,omitempty"`
-}
+type UpdateProjectConfig = model.UpdateProjectConfig
 
 // parseUpdateProjectConfig handles update-project configuration
 func (c *Compiler) parseUpdateProjectConfig(outputMap map[string]any) *UpdateProjectConfig {

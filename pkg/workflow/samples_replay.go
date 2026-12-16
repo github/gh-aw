@@ -138,10 +138,10 @@ func collectSampleEntries(config *SafeOutputsConfig) []SampleEntry {
 	}
 	for _, name := range sliceutil.SortedKeys(config.Scripts) {
 		script := config.Scripts[name]
-		if script == nil || script.connectorOptions == nil {
+		if script == nil || script.ConnectorOptions == nil {
 			continue
 		}
-		for _, sample := range script.connectorOptions.Samples {
+		for _, sample := range script.ConnectorOptions.Samples {
 			entries = append(entries, SampleEntry{
 				Tool:      stringutil.NormalizeSafeOutputIdentifier(name),
 				Arguments: maps.Clone(sample),
@@ -370,7 +370,7 @@ func safeOutputsMissingSamples(config *SafeOutputsConfig) []string {
 		keys = append(keys, toolDisplayKey(handler.Key))
 	}
 	for name, script := range config.Scripts {
-		if script != nil && script.connectorOptions != nil && len(script.connectorOptions.Samples) == 0 {
+		if script != nil && script.ConnectorOptions != nil && len(script.ConnectorOptions.Samples) == 0 {
 			keys = append(keys, name)
 		}
 	}

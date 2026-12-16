@@ -164,7 +164,7 @@ func RenderJSONMCPConfig(
 
 		switch toolName {
 		case lspMCPServerName:
-			if workflowData.effectiveTools().LSP.MCPEnabled() {
+			if workflowData.EffectiveTools().LSP.MCPEnabled() {
 				if err := renderLSPMCP(&configBuilder, workflowData, isLast); err != nil {
 					return fmt.Errorf("render LSP MCP: %w", err)
 				}

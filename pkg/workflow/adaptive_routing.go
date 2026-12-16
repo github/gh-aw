@@ -114,7 +114,7 @@ var adaptiveRoutingRequiredReads = [...]PermissionScope{PermissionContents, Perm
 // permissions (at workflow level or in jobs.agent.permissions) that the pre-AWF
 // prepare step requires. Explicit denials are never widened.
 func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
-	if data.Permissions.isExplicitEmpty() {
+	if data.Permissions.IsExplicitEmpty() {
 		return "permissions: {} denies contents: read and actions: read required by adaptive routing"
 	}
 	checkPerms := func(perms *Permissions, source string) string {
@@ -428,7 +428,7 @@ func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
 // required by the prepare step without ever overriding explicit
 // denials (permissions: {} or explicit none).
 func (c *Compiler) augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
-	if !c.adaptiveRoutingActive(data) || permissions.isExplicitEmpty() {
+	if !c.adaptiveRoutingActive(data) || permissions.IsExplicitEmpty() {
 		return
 	}
 	for _, scope := range adaptiveRoutingRequiredReads {

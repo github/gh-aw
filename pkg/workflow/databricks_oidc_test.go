@@ -404,7 +404,7 @@ func TestDatabricksOIDCDetectorValidation(t *testing.T) {
 
 	data = newData()
 	data.Model = "copilot/gpt-4.1"
-	data.Engine.ModelRouting = &CopilotModelRoutingConfig{selector: "dynamic"}
+	data.Engine.ModelRouting = &CopilotModelRoutingConfig{Selector: "dynamic"}
 	require.ErrorContains(t, compiler.validateWIFEngineAuth(data), "Anthropic inference provider")
 	data.SafeOutputs.ThreatDetection.Model = "claude-sonnet-4-5"
 	require.NoError(t, compiler.validateWIFEngineAuth(data))

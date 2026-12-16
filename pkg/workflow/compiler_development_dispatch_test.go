@@ -44,7 +44,7 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 			assert.Contains(t, compiled.On, "workflow_dispatch")
 			assert.Contains(t, result.Triggers.Names, "workflow_dispatch")
 			if tc.name == "existing-inputs" || tc.name == "reusable-inputs" {
-				assert.True(t, result.Triggers.dispatchInputs["note"].required)
+				assert.True(t, result.Triggers.DispatchInputs["note"].Required)
 				assert.Contains(t, result.Triggers.YAML, "note:")
 				assert.Contains(t, result.Triggers.YAML, "required: true")
 			}

@@ -83,20 +83,3 @@ func applyTopLevelGitHubAppFallbacks(data *WorkflowData) {
 		data.Tools.GitHub.GitHubApp = &app
 	}
 }
-
-func githubAppMap(app *GitHubAppConfig) map[string]any {
-	result := map[string]any{"client-id": app.AppID, "private-key": app.PrivateKey}
-	if app.IgnoreIfMissing {
-		result["ignore-if-missing"] = true
-	}
-	if app.Owner != "" {
-		result["owner"] = app.Owner
-	}
-	if len(app.Repositories) > 0 {
-		result["repositories"] = toAnySlice(app.Repositories)
-	}
-	if len(app.Permissions) > 0 {
-		result["permissions"] = stringMapValues(app.Permissions)
-	}
-	return result
-}

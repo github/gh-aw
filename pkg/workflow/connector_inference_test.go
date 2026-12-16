@@ -234,7 +234,7 @@ func TestConnectorAzureOIDCLoginHost(t *testing.T) {
 		"": "login.microsoftonline.com", "public": "login.microsoftonline.com",
 		"usgovernment": "login.microsoftonline.us", "china": "login.chinacloudapi.cn",
 	} {
-		require.Equal(t, want, (&ConnectorAzureOIDC{Cloud: cloud}).loginHost())
+		require.Equal(t, want, (&ConnectorAzureOIDC{Cloud: cloud}).LoginHost())
 	}
 }
 
@@ -444,7 +444,7 @@ func TestConnectorInferenceOIDCAuthProvenance(t *testing.T) {
 	})
 	t.Run("matching auth without expansion cannot establish provenance", func(t *testing.T) {
 		inference := *data.Connectors.Resolved[azureAIGatewayScenario.provider].Inference
-		inference.authExpanded = false
+		inference.AuthExpanded = false
 		engine := *data.Engine
 		engine.Auth = &auth
 		copyData := *data

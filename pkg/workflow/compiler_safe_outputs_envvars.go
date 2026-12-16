@@ -22,7 +22,7 @@ func (c *Compiler) buildJobLevelSafeOutputEnvVars(data *WorkflowData, workflowID
 	addJobLevelEngineMetadata(envVars, data)
 	addJobLevelCommandMetadata(envVars, data)
 	c.addJobLevelSafeOutputConfig(envVars, data)
-	if data.SafeOutputs != nil && data.SafeOutputs.requiresFreshReviewSnapshot() {
+	if data.SafeOutputs != nil && data.SafeOutputs.RequiresFreshReviewSnapshot() {
 		envVars["GH_AW_REVIEW_AGENT_RESULT"] = fmt.Sprintf("${{ needs.%s.result }}", constants.AgentJobName)
 	}
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
@@ -212,7 +212,7 @@ func (c *Compiler) addJobLevelSafeOutputConfig(envVars map[string]string, data *
 	// For workflow_run triggers this prevents attribution drift when a new commit lands
 	// on the PR while the agent is running (the safe_outputs job runs after the agent job
 	// and pulls.get() would otherwise return the new HEAD sha).
-	if headSHAExpr := data.Triggers.headSHAExpression; headSHAExpr != "" {
+	if headSHAExpr := data.Triggers.HeadSHAExpression; headSHAExpr != "" {
 		envVars["GH_AW_HEAD_SHA"] = headSHAExpr
 	}
 }

@@ -374,8 +374,8 @@ func TestRepoTargetAccessorsMatchHandlerMetadata(t *testing.T) {
 
 			targetConfig := handler.typed.repoTarget(config)
 			require.NotNil(t, targetConfig)
-			assert.Equal(t, []string{handler.ToolName + "/allowed"}, targetConfig.allowedRepos)
-			assert.Equal(t, handler.ToolName+"/target", targetConfig.targetRepoSlug)
+			assert.Equal(t, []string{handler.ToolName + "/allowed"}, targetConfig.AllowedRepos)
+			assert.Equal(t, handler.ToolName+"/target", targetConfig.TargetRepoSlug)
 		})
 	}
 }

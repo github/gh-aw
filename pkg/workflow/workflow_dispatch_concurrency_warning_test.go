@@ -21,7 +21,7 @@ func TestWorkflowDispatchConcurrencyWarningForTrialInput(t *testing.T) {
 		c.emitGeneralToolWarnings(data, "trial.md")
 	})
 	assert.Contains(t, output, "workflow_dispatch workflow has no concurrency.job-discriminator")
-	assert.Empty(t, data.Triggers.dispatchInputs)
+	assert.Empty(t, data.Triggers.DispatchInputs)
 }
 
 func TestWorkflowDispatchConcurrencyWarning(t *testing.T) {

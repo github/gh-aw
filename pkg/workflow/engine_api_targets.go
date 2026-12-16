@@ -353,12 +353,12 @@ func getEngineAPIHosts(data *WorkflowData, engine CodingAgentEngine) []string {
 			"api.individual.githubcopilot.com",
 		}
 	case *ClaudeEngine:
-		if NewClaudeEngine().ResolveLLMProvider(data.engineSettings()) == LLMProviderGitHub {
+		if NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(data)) == LLMProviderGitHub {
 			return getEngineAPIHosts(data, NewCopilotEngine())
 		}
 		return []string{"api.anthropic.com"}
 	case *CodexEngine:
-		if NewCodexEngine().ResolveLLMProvider(data.engineSettings()) == LLMProviderGitHub {
+		if NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) == LLMProviderGitHub {
 			return []string{
 				"api.enterprise.githubcopilot.com",
 				"api.githubcopilot.com",

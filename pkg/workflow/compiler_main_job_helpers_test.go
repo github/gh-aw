@@ -538,7 +538,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		require.NoError(t, err)
 		_, ok := perms.Get(PermissionIssues)
 		assert.False(t, ok)
-		assert.True(t, data.Permissions.isExplicitEmpty())
+		assert.True(t, data.Permissions.IsExplicitEmpty())
 	})
 
 	t.Run("graders preserve declared permissions", func(t *testing.T) {

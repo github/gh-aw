@@ -61,7 +61,7 @@ const modelRoutingActiveDownstream = "needs.activation.outputs." + modelRoutingD
 // rather than an authored or imported engine.model-routing block.
 func isModelRoutingImplicit(input engineInput) bool {
 	data := engineSettings(input)
-	return isModelRoutingEnabled(data) && data.EngineConfig.ModelRouting.implicit
+	return isModelRoutingEnabled(data) && data.EngineConfig.ModelRouting.Implicit
 }
 
 // modelRoutingRuntimeVariables returns the Actions variables that select a fixed
@@ -195,7 +195,7 @@ func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
 		return
 	}
 	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
-		candidate.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, implicit: true}
+		candidate.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, Implicit: true}
 		return modelRoutingValidationFailure(c, candidate, nil)
 	}); reason != "" {
 		modelRoutingDefaultLog.Printf("Implicit model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
@@ -290,7 +290,7 @@ func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
 	if config.Agent != "" || data.AgentFile != "" || len(data.SubAgentModels) > 0 {
 		return "custom agent or sub-agent models"
 	}
-	if config.Config != "" || config.APITarget != "" || config.Auth != nil || config.Durable != nil || config.durableError != nil {
+	if config.Config != "" || config.APITarget != "" || config.Auth != nil || config.Durable != nil || config.DurableError != nil {
 		return "custom engine configuration"
 	}
 	if argsMayChooseModel(config.Args) {

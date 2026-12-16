@@ -2,18 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var assignMilestoneLog = logger.New("workflow:assign_milestone")
 
-// AssignMilestoneConfig holds configuration for assigning milestones to issues from agent output
-type AssignMilestoneConfig struct {
-	BaseSafeOutputConfig   `yaml:",inline"`
-	SafeOutputTargetConfig `yaml:",inline"`
-	SafeOutputFilterConfig `yaml:",inline"`
-	Allowed                []string `yaml:"allowed,omitempty"`     // Optional list of allowed milestone titles or IDs
-	AutoCreate             bool     `yaml:"auto_create,omitempty"` // If true, auto-create missing milestones found in the allowed list
-}
+type AssignMilestoneConfig = model.AssignMilestoneConfig
 
 // parseAssignMilestoneConfig handles assign-milestone configuration
 func (c *Compiler) parseAssignMilestoneConfig(outputMap map[string]any) *AssignMilestoneConfig {

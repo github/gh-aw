@@ -58,6 +58,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/gradershell"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -373,7 +374,7 @@ func sanitizeCustomStepsYAML(customSteps string) (string, []string, error) {
 
 	// Re-serialise the modified steps.
 	stepsDoc["steps"] = stepsSlice
-	out, err := marshalYAMLWithOptions(stepsDoc, DefaultMarshalOptions...)
+	out, err := marshalYAMLWithOptions(stepsDoc, model.DefaultMarshalOptions...)
 	if err != nil {
 		// Serialisation failure is unexpected; return the original string to avoid
 		// silently dropping user-authored steps.

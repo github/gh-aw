@@ -153,17 +153,17 @@ func (c *Compiler) omitCompilerLintWarning(diagnostic workflowlint.Diagnostic, c
 
 func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
 	resolvedTools := data.Tools.ToMap()
-	if _, disabled := data.effectiveTools().explicitlyDisabledTools["github"]; disabled {
+	if _, disabled := data.EffectiveTools().ExplicitlyDisabledTools["github"]; disabled {
 		resolvedTools["github"] = false
 	}
-	if caches := data.effectiveTools().Memory.Cache.DeclaredCacheEntries(); caches != nil {
+	if caches := data.EffectiveTools().Memory.Cache.DeclaredCacheEntries(); caches != nil {
 		entries := make([]any, 0, len(caches))
 		for _, cache := range caches {
 			entries = append(entries, map[string]any{"id": cache.ID})
 		}
 		resolvedTools["cache-memory"] = entries
 	}
-	if data.effectiveTools().Memory.Repo != nil && !data.Tools.isDisabled("repo-memory") {
+	if data.EffectiveTools().Memory.Repo != nil && !data.Tools.IsDisabled("repo-memory") {
 		resolvedTools["repo-memory"] = true
 	}
 	generatedActionRefs := c.compilerGeneratedActionRefs(data)

@@ -10,21 +10,13 @@ import (
 
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-const (
-	// Match the conservative native Linear default, not arbitrary custom scripts:
-	// one attempted proposal per selected operation unless the workflow opts in.
-	connectorDefaultMax = 1
-	connectorMaximumMax = 100
-)
+const connectorDefaultMax = model.ConnectorDefaultMax
+const connectorMaximumMax = model.ConnectorMaximumMax
 
-// ConnectorOperationOptions holds workflow-owned delivery controls and replay data.
-type ConnectorOperationOptions struct {
-	Max     int              `json:"max"`
-	Staged  *TemplatableBool `json:"staged,omitempty"`
-	Samples []map[string]any `json:"samples,omitempty"`
-}
+type ConnectorOperationOptions = model.ConnectorOperationOptions
 
 func parseConnectorOperationOptions(value any) (ConnectorOperationOptions, error) {
 	options := ConnectorOperationOptions{Max: connectorDefaultMax}
@@ -79,13 +71,6 @@ func parseConnectorOperationOptions(value any) (ConnectorOperationOptions, error
 	return options, nil
 }
 
-func (config *WorkflowConnector) operationOptions(operation string) ConnectorOperationOptions {
-	if options, ok := config.SafeOutputOptions[operation]; ok {
-		return options
-	}
-	return ConnectorOperationOptions{Max: connectorDefaultMax}
-}
-
 // Read the already-frozen snapshot, not mutable declarations or agent arguments.
 func connectorOperationSecrets(plan *connectors.Plan) (map[string][]string, error) {
 	encoded, err := plan.Encode()
@@ -134,7 +119,7 @@ func connectorCredentialLiveCondition(config *WorkflowConnector, secret string, 
 		if !slices.Contains(operations[operation], secret) {
 			continue
 		}
-		staged := config.operationOptions(operation).Staged
+		staged := config.OperationOptions(operation).Staged
 		if templatableBoolIsTrue(staged) {
 			continue
 		}

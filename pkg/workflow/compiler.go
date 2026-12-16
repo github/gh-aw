@@ -111,7 +111,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 		}
 	}
 	c.stringRun = workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual()
-	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
+	c.sandboxedSteps.count = workflowData.SandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
 	c.compileState = compileState{
@@ -208,7 +208,7 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 	// Public callers can change the rendered trigger block after parsing. Never
 	// apply a different workflow's target policy to the emitted events.
 	triggers := &workflowData.Triggers
-	if triggers.hasPullRequestTarget != (strings.Contains(triggers.YAML, "pull_request_target") && onSectionHasAnyTrigger(triggers.YAML, "pull_request_target")) {
+	if triggers.HasPullRequestTarget != (strings.Contains(triggers.YAML, "pull_request_target") && onSectionHasAnyTrigger(triggers.YAML, "pull_request_target")) {
 		return formatCompilerError(markdownPath, "error", "pull_request_target changed after parsing; reparse the workflow before compiling", nil)
 	}
 	if err := checkout.ValidateRuntimeEntries(workflowData.Checkout.Entries); err != nil {
@@ -807,8 +807,8 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 		prTransition := PullRequestEventTransition{
 			OldHasPullRequest:           oldHasPR,
 			OldHasPullRequestTarget:     oldHasPRTarget,
-			CurrentHasPullRequest:       workflowData.Triggers.hasPullRequest,
-			CurrentHasPullRequestTarget: workflowData.Triggers.hasPullRequestTarget,
+			CurrentHasPullRequest:       workflowData.Triggers.HasPullRequest,
+			CurrentHasPullRequestTarget: workflowData.Triggers.HasPullRequestTarget,
 		}
 		if enforceErr := EnforceSafeUpdate(SafeUpdateOptions{
 			Manifest:                oldManifest,

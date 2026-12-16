@@ -17,7 +17,7 @@ var concurrencyLog = logger.New("workflow:concurrency")
 // Actions concurrency does not coordinate writers hosted in other repositories.
 func generateSafeOutputsConcurrencyConfig(data *WorkflowData) (string, error) {
 	group := data.SafeOutputs.ConcurrencyGroup
-	if data.effectiveTools().Memory.Comment != nil {
+	if data.EffectiveTools().Memory.Comment != nil {
 		const commentMemoryGroup = "gh-aw-comment-memory"
 		if group != "" && group != commentMemoryGroup {
 			return "", errors.New("safe-outputs.concurrency-group cannot be combined with tools.comment-memory: remove concurrency-group to use the shared comment-memory writer group")
@@ -414,7 +414,7 @@ func appendEntityConcurrencyGroupKey(keys []string, workflowData *WorkflowData, 
 func shouldEnableCancelInProgress(workflowData *WorkflowData, isCommandTrigger bool) bool {
 	// A cancelled writer can still have an in-flight API update. Do not have a
 	// newer trigger cancel a workflow while it holds the comment-memory group.
-	if workflowData.effectiveTools().Memory.Comment != nil {
+	if workflowData.EffectiveTools().Memory.Comment != nil {
 		return false
 	}
 	if isCommandTrigger {

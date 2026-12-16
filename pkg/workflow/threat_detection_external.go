@@ -310,7 +310,7 @@ func normalizeThreatDetectionEngineID(data *WorkflowData, engineID string) strin
 		if data.EngineDefinitions.ByID[engineID] != nil {
 			return engineID
 		}
-		if _, imported := data.enginePrerequisites[engineID]; imported {
+		if _, imported := data.EnginePrerequisites[engineID]; imported {
 			return engineID
 		}
 	}
@@ -488,7 +488,7 @@ func (c *Compiler) resolveDetectorVersion(data *WorkflowData, config *EngineConf
 }
 
 func (c *Compiler) buildImportedDetectorInstallation(data *WorkflowData, detectionData *EngineRun, engine *BehaviorDefinedEngine) []string {
-	prereqs, ok := data.enginePrerequisites[engine.GetID()]
+	prereqs, ok := data.EnginePrerequisites[engine.GetID()]
 	if !ok {
 		return nil
 	}
@@ -643,7 +643,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 
 	// The bundled harness still needs npm-installed engine CLIs inside the AWF chroot.
 	npmPathSetup := GetNpmBinPathSetup()
-	if _, python := data.enginePrerequisites[engineID].Runtimes["python"]; importedHarness && python {
+	if _, python := data.EnginePrerequisites[engineID].Runtimes["python"]; importedHarness && python {
 		// Prefer the interpreter selected by setup-python. A system python3
 		// earlier on PATH may use a different minor-version user site or ABI.
 		npmPathSetup += ` && test -x "${pythonLocation:?setup-python must export pythonLocation}/bin/python3" && export PATH="$pythonLocation/bin:$PATH"`
