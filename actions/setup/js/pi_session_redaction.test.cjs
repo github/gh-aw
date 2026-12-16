@@ -71,6 +71,34 @@ describe("Pi encoded HTML artifact redaction", () => {
     expect(global.core.setFailed).not.toHaveBeenCalled();
   });
   it.each([
+    [["SESSION", "outside-template-private-value"], []],
+    [[], ["SESSION", "outside-template-private-value"]],
+  ])("recognizes an actively redacted placeholder outside the installed template with secrets %j and masks %j", (secrets, masks) => {
+    const file = path.join(dir, "session.html");
+    fs.writeFileSync(file, '<script id="session-data">{{SESSION_DATA}}</script><pre>outside-template-private-value SESSION</pre>');
+
+    expect(processFile(file, secrets, masks)).toBeGreaterThan(0);
+    const first = fs.readFileSync(file, "utf8");
+    expect(first).not.toContain("SESSION");
+    expect(first).not.toContain("outside-template-private-value");
+    expect(processFile(file, secrets, masks)).toBe(0);
+    expect(fs.readFileSync(file, "utf8")).toBe(first);
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+  });
+  it("recognizes a masked installed-template tag on a later pass while scanning surrounding text", () => {
+    const file = path.join(dir, "node_modules/@earendil-works/pi-coding-agent/dist/core/export-html/template.html");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '<script id="session-data">{{SESSION_DATA}}</script><pre>surrounding-private-value</pre>');
+
+    expect(processFile(file, [], ["script", "surrounding-private-value"])).toBeGreaterThan(0);
+    const first = fs.readFileSync(file, "utf8");
+    expect(first).toContain('<*** id="session-data">');
+    expect(first).not.toContain("surrounding-private-value");
+    expect(processFile(file, [], ["script", "surrounding-private-value"])).toBe(0);
+    expect(fs.readFileSync(file, "utf8")).toBe(first);
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+  });
+  it.each([
     [["SESSION"], []],
     [[], ["SESSION"]],
     [["SESSION"], ["DATA"]],
@@ -81,7 +109,7 @@ describe("Pi encoded HTML artifact redaction", () => {
     expect(processFile(file, secrets, masks)).toBeGreaterThan(0);
     const first = fs.readFileSync(file, "utf8");
     for (const value of [...secrets, ...masks]) expect(first).not.toContain(value);
-    processFile(file, [], []);
+    processFile(file, secrets, masks);
     expect(fs.readFileSync(file, "utf8")).toBe(first);
     expect(global.core.setFailed).not.toHaveBeenCalled();
   });
