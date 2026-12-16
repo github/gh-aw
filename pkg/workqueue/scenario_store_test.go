@@ -49,6 +49,21 @@ func init() {
 			{Entry: "operator_read", Now: 21_000},
 		}}
 	}
+	// A dispatcher's activation snapshot previews the conversion at the legacy
+	// head and writes nothing; the next writer converts the ledger.
+	scenarios["S17_v3_snapshot_preview"] = func(t testing.TB) scenario {
+		return scenario{Ledger: v3Ledger(v3Genesis), Policy: storeTestPolicy, Steps: []scenarioStep{
+			{Entry: "snapshot", Now: 10_000, Env: map[string]string{"GH_AW_WORK_QUEUE_ROLE": "dispatcher", "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/dispatcher.snapshot.json"}},
+			{Entry: "operator_convert", Now: 11_000},
+		}}
+	}
+	scenarios["S17_v5_snapshot_preview"] = func(t testing.TB) scenario {
+		return scenario{Ledger: storeScenarioV5(storeScenarioSubmit("a", "b")), Policy: storeTestPolicy, Steps: []scenarioStep{
+			{Entry: "snapshot", Now: 20_000, Env: map[string]string{"GH_AW_WORK_QUEUE_ROLE": "dispatcher", "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/dispatcher.snapshot.json"}},
+			{Entry: "snapshot", Now: 20_500, Env: map[string]string{"GH_AW_WORK_QUEUE_ROLE": "observer", "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/observer.snapshot.json"}},
+			{Entry: "operator_convert", Now: 21_000},
+		}}
+	}
 	scenarios["S17_v5_converted_concurrently"] = func(t testing.TB) scenario {
 		submitted := storeScenarioSubmit("a")
 		converted, err := convertV5Contents([]byte(storeScenarioV5(submitted)), testAdministrator, 15_000)

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Generic validators over strictly decoded JSON (map[string]any, []any,
@@ -17,22 +18,66 @@ var decimalPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 type object = map[string]any
 
+// closed requires value to be an object whose members are all of required and
+// only required or optional ones; a violation names the missing, unknown and
+// allowed members.
 func closed(value any, required, optional []string, name, code string) (object, error) {
 	record, ok := value.(map[string]any)
 	if !ok {
 		return nil, queueError(code, "%s must be an object", name)
 	}
+	valid := true
 	for _, key := range required {
 		if _, ok := record[key]; !ok {
-			return nil, queueError(code, "%s has missing or unknown fields", name)
+			valid = false
+			break
 		}
 	}
 	for key := range record {
-		if !slices.Contains(required, key) && !slices.Contains(optional, key) {
-			return nil, queueError(code, "%s has missing or unknown fields", name)
+		if !valid {
+			break
+		}
+		valid = slices.Contains(required, key) || slices.Contains(optional, key)
+	}
+	if valid {
+		return record, nil
+	}
+	return nil, queueError(code, "%s has missing or unknown fields (%s)", name, closedViolation(record, required, optional))
+}
+
+// closedViolation lists the missing and unknown members of record (unknown as
+// a JSON array of sorted keys, at most 512 bytes) and the allowed members.
+func closedViolation(record object, required, optional []string) string {
+	allowed := slices.Concat(required, optional)
+	var details []string
+	var missing []string
+	for _, key := range required {
+		if _, ok := record[key]; !ok {
+			missing = append(missing, key)
 		}
 	}
-	return record, nil
+	if len(missing) > 0 {
+		details = append(details, "missing: "+strings.Join(missing, ", "))
+	}
+	var unknown []string
+	for key := range record {
+		if !slices.Contains(allowed, key) {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) > 0 {
+		slices.Sort(unknown)
+		encoded, _ := marshalJSON(unknown)
+		if len(encoded) > 512 {
+			cut := 512
+			for !utf8.RuneStart(encoded[cut]) {
+				cut--
+			}
+			encoded = encoded[:cut]
+		}
+		details = append(details, "unknown: "+string(encoded))
+	}
+	return strings.Join(append(details, "allowed: "+strings.Join(allowed, ", ")), "; ")
 }
 
 func has(record object, key string) bool {

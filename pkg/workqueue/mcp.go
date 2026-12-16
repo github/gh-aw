@@ -363,8 +363,19 @@ func stageControlIntent(options workQueueToolOptions, kind string, parameters an
 	return result, nil
 }
 
+// stagedNodeSchema is the input schema of one work_queue_submit node: the
+// payload plus the optional fields validateStagedNode accepts.
+var stagedNodeSchema = `{"type":"object","required":["payload"],"additionalProperties":false,"properties":{` +
+	`"payload":{"type":"object"},` +
+	`"graph_id":` + mcpIdentitySchema + `,"node_key":` + mcpIdentitySchema + `,"work_id":` + mcpIdentitySchema + `,` +
+	`"pool":` + mcpIdentitySchema + `,"priority":{"type":"integer","minimum":1,"maximum":5},"worker_profile":` + mcpIdentitySchema + `,` +
+	`"depends_on":{"type":"array","maxItems":` + strconv.Itoa(predecessors) + `,"items":{"type":"object"}},` +
+	`"subject":{"type":"object"},"tracker":{"type":"object"},"replacement_of":{"type":"object"}}}`
+
+const mcpIdentitySchema = `{"type":"string","minLength":1,"maxLength":256}`
+
 // workQueueTools returns the tools of the snapshot's role: observers read;
-// dispatchers submit and dispatch; workers finish Claims and optionally submit children.
+// dispatchers submit, dispatch or idle; workers finish Claims and optionally submit children.
 func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) []workQueueTool {
 	read := workQueueTool{
 		name:        "work_queue_read",
@@ -375,7 +386,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 	submit := workQueueTool{
 		name:        "work_queue_submit",
 		description: "Stage a bounded graph of immutable Work payloads. Omitted graph/node IDs default to the canonical payload hash and root; use explicit IDs for distinct nodes. Workers' children default to their own Work's graph, pool and priority. Trusted ingestion resolves dependencies and pool limits; staging grants no authority.",
-		schema:      `{"type":"object","properties":{"nodes":{"type":"array","minItems":1,"maxItems":256,"items":{"type":"object"}},"claim_handle":{"type":"string","minLength":1,"maxLength":256}},"required":["nodes"],"additionalProperties":false}`,
+		schema:      `{"type":"object","properties":{"nodes":{"type":"array","minItems":1,"maxItems":256,"items":` + stagedNodeSchema + `},"claim_handle":{"type":"string","minLength":1,"maxLength":256}},"required":["nodes"],"additionalProperties":false}`,
 		handler: func(args object) (any, error) {
 			if snapshot.envelope.Role == "worker" && !workerSubmitAllowed(options.env) {
 				return nil, plainError("work_queue_worker_submit_disabled")
@@ -409,6 +420,17 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 				return nil, err
 			}
 			return stageControlIntent(options, "dispatch_next", object{"pool": parameters.Pool, "max_claims": json.Number(strconv.Itoa(parameters.MaxClaims)), "max_dispatches": json.Number(strconv.Itoa(parameters.MaxDispatches))}, "", false)
+		},
+	}
+	idle := workQueueTool{
+		name:        "work_queue_idle",
+		description: "End an idle or terminal dispatcher tick without submitting or dispatching Work. Call once, only when no other queue controls were staged.",
+		schema:      `{"type":"object","properties":{},"additionalProperties":false}`,
+		handler: func(args object) (any, error) {
+			if _, err := closed(args, nil, nil, "work_queue_idle", "ledger_invalid"); err != nil {
+				return nil, err
+			}
+			return stageControlIntent(options, "idle", object{}, "", false)
 		},
 	}
 	finish := workQueueTool{
@@ -447,7 +469,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 	tools := []workQueueTool{read}
 	switch snapshot.envelope.Role {
 	case "dispatcher":
-		tools = append(tools, submit, dispatch)
+		tools = append(tools, submit, dispatch, idle)
 	case "worker":
 		if workerSubmitAllowed(options.env) {
 			tools = append(tools, submit)
