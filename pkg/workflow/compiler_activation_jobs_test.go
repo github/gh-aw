@@ -530,7 +530,7 @@ func TestBuildMainJob_Basic(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, activationResult{})
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{})
 	require.NoError(t, err, "buildMainJob should succeed")
 	require.NotNil(t, job)
 
@@ -549,7 +549,7 @@ func TestBuildMainJob_WithActivation(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 	}
 
-	job, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
 	require.NoError(t, err, "buildMainJob should succeed with activation")
 	require.NotNil(t, job)
 
@@ -570,7 +570,7 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 		Permissions: NewPermissionsContentsReadIssuesWrite(),
 	}
 
-	job, err := compiler.buildMainJob(workflowData, activationResult{})
+	job, _, err := compiler.buildMainJob(workflowData, activationResult{})
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -734,7 +734,7 @@ func TestBuildMainJob_EngineSpecific(t *testing.T) {
 				Engine:      &EngineConfig{ID: tt.engine},
 			}
 
-			job, err := compiler.buildMainJob(workflowData, activationResult{})
+			job, _, err := compiler.buildMainJob(workflowData, activationResult{})
 			require.NoError(t, err, "buildMainJob should succeed for engine %s", tt.engine)
 			require.NotNil(t, job)
 			assert.NotEmpty(t, job.Steps, "Should have steps for engine %s", tt.engine)

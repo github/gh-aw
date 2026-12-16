@@ -78,7 +78,7 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 			data.SafeOutputs = compiler.extractSafeOutputsConfig(tt.frontmatter)
 
 			// Build the main job
-			job, err := compiler.buildMainJob(data, activationResult{})
+			job, _, err := compiler.buildMainJob(data, activationResult{})
 			if err != nil {
 				t.Fatalf("Failed to build main job: %v", err)
 			}
@@ -133,7 +133,7 @@ func TestMainJobIncludesCompiledProjectUTCEnv(t *testing.T) {
 		Permissions: NewPermissionsContentsRead(),
 	}
 
-	job, err := compiler.buildMainJob(data, activationResult{})
+	job, _, err := compiler.buildMainJob(data, activationResult{})
 	if err != nil {
 		t.Fatalf("Failed to build main job: %v", err)
 	}

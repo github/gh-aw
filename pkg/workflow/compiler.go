@@ -100,10 +100,7 @@ func (c *Compiler) resetForParse(markdownPath string) {
 // compileWorkflowData and compileToYAML start each build here, binding the
 // workflow's declarations to the rendering host's engine registrations.
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) error {
-	// A single-use worker must retain reads from the parse phase too.
-	if c.worker == nil {
-		c.workflowReads = workflowReadRecorder{}
-	}
+	c.workflowReads = workflowReadRecorder{}
 	c.workflowRun = c.newWorkflowRun(nil)
 	maps.Copy(c.engineCatalog.definitions, workflowData.EngineDefinitions.ByID)
 	for _, def := range workflowData.EngineDefinitions.DeclaredRuntimes {
@@ -130,8 +127,9 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 }
 
 // Restore the host's built-ins without reloading the embedded definitions.
-// The path and read recorder remain available for the worker outcome.
+// Complete reads even when parsing or build setup returned an error.
 func (c *Compiler) finishRun(host *EngineCatalog) {
+	c.collectWorkflowReads()
 	c.compileState.active = false
 	c.workflowRun = c.newWorkflowRun(host)
 }
