@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -701,6 +702,25 @@ func mcpWorkerHandle(t *testing.T, snapshot string) string {
 	return envelope.Worker["claims"].([]any)[0].(object)["handle"].(string)
 }
 
+// mcpStdout is the server's stdout, written by the server goroutine and read
+// by the test while the server runs.
+type mcpStdout struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (o *mcpStdout) Write(data []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.buffer.Write(data)
+}
+
+func (o *mcpStdout) snapshot() []byte {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return bytes.Clone(o.buffer.Bytes())
+}
+
 // TestWorkQueueMCPServerListsObserverTools drives `work-queue mcp-server` over
 // its stdio JSON-RPC stream: an observer is offered exactly work_queue_read.
 func TestWorkQueueMCPServerListsObserverTools(t *testing.T) {
@@ -717,7 +737,7 @@ func TestWorkQueueMCPServerListsObserverTools(t *testing.T) {
 		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"work_queue_read","arguments":{"limit":1}}}`,
 	}, "\n") + "\n"
 	reader, writer := io.Pipe()
-	var stdout bytes.Buffer
+	var stdout mcpStdout
 	command := mcpServerCommand()
 	command.SetIn(reader)
 	command.SetOut(&stdout)
@@ -729,7 +749,7 @@ func TestWorkQueueMCPServerListsObserverTools(t *testing.T) {
 	require.NoError(t, err)
 	responses := map[float64]map[string]any{}
 	require.Eventually(t, func() bool {
-		scanner := bufio.NewScanner(bytes.NewReader(stdout.Bytes()))
+		scanner := bufio.NewScanner(bytes.NewReader(stdout.snapshot()))
 		for scanner.Scan() {
 			var message map[string]any
 			if json.Unmarshal(scanner.Bytes(), &message) == nil {
