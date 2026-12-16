@@ -270,4 +270,6 @@ func TestResolveEffectiveEngineIDImportedConstants(t *testing.T) {
 	remote := "---\nimports: [owner/repo/defaults.md@0123456789abcdef0123456789abcdef01234567]\non: workflow_dispatch\nengine: *engine\n---\nPrompt.\n"
 	_, err = c.ResolveEffectiveEngineID(remote, path)
 	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
+	_, configErr := c.ResolveEffectiveEngineConfig(remote, path)
+	require.EqualError(t, configErr, err.Error())
 }

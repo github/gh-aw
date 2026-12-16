@@ -166,11 +166,11 @@ func autoModelThreatDetectionProviderChange(data *WorkflowData, authored string)
 // main-agent `model: auto` or `model: copilot/auto` after routing eligibility
 // and validation have settled. It runs only from the compilation path so
 // parse-only callers stay quiet, and remains a warning even in strict mode.
-func (c *Compiler) reportAutoModelRouting(data *WorkflowData, markdownPath string) {
-	if data == nil || data.ModelPolicy.AutoRouting == nil {
+func (c *Compiler) reportAutoModelRouting(outcome *AutoModelRoutingOutcome, markdownPath string) {
+	if outcome == nil {
 		return
 	}
-	message := FormatAutoModelRoutingWarning(data.ModelPolicy.AutoRouting)
+	message := FormatAutoModelRoutingWarning(outcome)
 	c.recordDiagnostic(CompilerDiagnostic{
 		Path:    markdownPath,
 		Level:   "warning",

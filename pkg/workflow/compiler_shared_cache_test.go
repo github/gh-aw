@@ -265,7 +265,7 @@ func TestAWFFallbackValidationSharesContainerMappingWarnings(t *testing.T) {
 	compiler.repositoryPins.containers = map[string]string{
 		image: "ghcr.io/octo-org/proxy:9.9.9@sha256:" + strings.Repeat("a", 64),
 	}
-	config := (AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, compiler.pinServices())}).WithCompilerActionPins(compiler)
+	config := (AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, compiler.pinServices(), nil)}).WithCompilerActionPins(compiler)
 
 	stderr := captureStderrOutput(t, func() {
 		require.NoError(t, compiler.validateEngineFallbackModels(data))
