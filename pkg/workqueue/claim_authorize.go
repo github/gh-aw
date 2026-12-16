@@ -206,13 +206,17 @@ func AuthorizeWorkerClaim(ctx context.Context, rt *Runtime, request ClaimAuthori
 		return ClaimProof{}, err
 	}
 	state := snapshot.State
-	claim := state.Claims[member["claim_id"].(string)]
-	dispatch := state.Dispatches[assignment["dispatch_id"].(string)]
+	claimID, _ := member["claim_id"].(string)
+	dispatchID, _ := assignment["dispatch_id"].(string)
+	claim := state.Claims[claimID]
+	dispatch := state.Dispatches[dispatchID]
 	if claim == nil || dispatch == nil || claim.DispatchID != dispatch.DispatchID || claim.WorkID != member["work_id"] || claim.Handle != member["handle"] {
 		return ClaimProof{}, plainError("work_queue_claim_ownership_invalid")
 	}
 	runID, runAttempt := rt.RunID(), rt.RunAttempt()
-	proof := ClaimProof{ClaimHandle: member["handle"].(string), ClaimID: member["claim_id"].(string), WorkID: member["work_id"].(string), RunID: runID, RunAttempt: runAttempt}
+	handle, _ := member["handle"].(string)
+	workID, _ := member["work_id"].(string)
+	proof := ClaimProof{ClaimHandle: handle, ClaimID: claimID, WorkID: workID, RunID: runID, RunAttempt: runAttempt}
 	suppressed := true
 	if claim.State != "open" {
 		proof.Suppressed, proof.State = &suppressed, claim.State
@@ -312,7 +316,11 @@ func (x *claimExecution) normalize(message any) (object, error) {
 	if err != nil {
 		return nil, err
 	}
-	return value.(object), nil
+	record, ok := value.(object)
+	if !ok {
+		return nil, plainError("Claim message is malformed")
+	}
+	return record, nil
 }
 
 // authorize is assertClaimAuthorized: it returns the normalized message and the proof.

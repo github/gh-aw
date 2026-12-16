@@ -169,7 +169,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, config object, messag
 	if !safeRelativePath(message["file"]) || !lineOK || !slices.Contains([]string{"error", "warning", "info", "note"}, severity) || text == "" || utf16Length(text) > 2048 || !columnOK {
 		return nil, plainError("Queue code scanning finding is malformed")
 	}
-	file := message["file"].(string)
+	file, _ := message["file"].(string)
 	target, err := CanonicalResourceTarget(x.rt.Env, object{"repository": repository, "ref": ref, "path": file})
 	if err != nil {
 		return nil, err

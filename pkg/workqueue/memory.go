@@ -253,7 +253,7 @@ func validateMemoryValue(value any, schema object, location string) error {
 	if isObject {
 		if required, ok := schema["required"].([]any); ok {
 			for _, key := range required {
-				if !has(record, key.(string)) {
+				if name, _ := key.(string); !has(record, name) {
 					return fail(fmt.Sprintf("requires %s", key))
 				}
 			}
@@ -318,13 +318,13 @@ func PrepareMemorySnapshot(env map[string]string, message json.RawMessage, confi
 	}
 	filePath, ok := config["path"].(string)
 	if !ok || len(filePath) > 256 || strings.HasPrefix(filePath, "/") || path.Clean(filePath) != filePath || strings.HasPrefix(filePath, "../") || memoryPathForbidden.MatchString(filePath) ||
-		slices.ContainsFunc(strings.Split(filePath, "/"), func(component string) bool { return strings.ToLower(component) == ".git" }) || !strings.HasSuffix(filePath, ".json") {
+		slices.ContainsFunc(strings.Split(filePath, "/"), func(component string) bool { return strings.EqualFold(component, ".git") }) || !strings.HasSuffix(filePath, ".json") {
 		return MemorySnapshot{}, plainError("Memory requires a fixed relative JSON path")
 	}
 	if err := validateMemorySchema(config["schema"], 0); err != nil {
 		return MemorySnapshot{}, err
 	}
-	schema := config["schema"].(object)
+	schema, _ := config["schema"].(object)
 	encodedSchema, err := stringifyCompact(schema)
 	if err != nil {
 		return MemorySnapshot{}, err
@@ -360,7 +360,7 @@ func PrepareMemorySnapshot(env map[string]string, message json.RawMessage, confi
 	if err := validateMemoryValue(memory, schema, "memory"); err != nil {
 		return MemorySnapshot{}, err
 	}
-	record := memory.(object)
+	record, _ := memory.(object)
 	if workID, ok := record["work_id"]; ok && workID != assignmentMember(normalizedAssignment)["work_id"] {
 		return MemorySnapshot{}, plainError("Memory work_id conflicts with its original Claim")
 	}
@@ -469,7 +469,7 @@ func RestoreMemory(ctx context.Context, client GitHub, options MemoryRestoreOpti
 				return nil, plainError("Memory history file exceeds its protected byte limit")
 			}
 		}
-		sha := entry["sha"].(string)
+		sha, _ := entry["sha"].(string)
 		data, err := restGet(ctx, client, base+"/git/blobs/"+sha)
 		if err != nil {
 			return nil, err
@@ -506,7 +506,7 @@ func RestoreMemory(ctx context.Context, client GitHub, options MemoryRestoreOpti
 			return nil, plainError("Memory history must contain exact UTF-8 JSON")
 		}
 		content := string(decoded)
-		entryPath := entry["path"].(string)
+		entryPath, _ := entry["path"].(string)
 		if strings.HasSuffix(entryPath, ".jsonl") {
 			for _, line := range strings.Split(content, "\n") {
 				line = strings.TrimSuffix(line, "\r")
@@ -541,7 +541,7 @@ func RestoreMemory(ctx context.Context, client GitHub, options MemoryRestoreOpti
 	}
 	legacyFiles := []any{}
 	for _, entry := range legacyEntries {
-		if entry["type"] == "blob" && entry["mode"] == "100644" && memoryHistoryFile.MatchString(entry["path"].(string)) {
+		if entryPath, _ := entry["path"].(string); entry["type"] == "blob" && entry["mode"] == "100644" && memoryHistoryFile.MatchString(entryPath) {
 			file, err := readBlob(entry)
 			if err != nil {
 				return nil, err
@@ -593,7 +593,8 @@ func RestoreMemory(ctx context.Context, client GitHub, options MemoryRestoreOpti
 		if err != nil {
 			return nil, err
 		}
-		memory, err := decodeStrict([]byte(file["content"].(string)))
+		content, _ := file["content"].(string)
+		memory, err := decodeStrict([]byte(content))
 		if err != nil {
 			return nil, err
 		}

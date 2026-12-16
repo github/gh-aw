@@ -76,7 +76,8 @@ func graphSelection(paths []string) (string, error) {
 				if node[component] == nil {
 					node[component] = graphSelectionNode{}
 				}
-				node = node[component].(graphSelectionNode)
+				child, _ := node[component].(graphSelectionNode)
+				node = child
 			}
 		}
 	}
@@ -92,7 +93,8 @@ func graphSelection(paths []string) (string, error) {
 			if node[key] == true {
 				parts[index] = key
 			} else {
-				parts[index] = key + " { " + render(node[key].(graphSelectionNode)) + " }"
+				child, _ := node[key].(graphSelectionNode)
+				parts[index] = key + " { " + render(child) + " }"
 			}
 		}
 		return strings.Join(parts, " ")
@@ -118,7 +120,7 @@ func (x *claimExecution) executeGraphQLAdapter(ctx context.Context, adapterValue
 	if err := validateGraphQLAdapter(adapter); err != nil {
 		return nil, err
 	}
-	config := adapter["graphql"].(object)
+	config, _ := adapter["graphql"].(object)
 	target, _ := adapter["target-repo"].(string)
 	previous := x.targetRepository
 	x.targetRepository = target
@@ -142,7 +144,7 @@ func (x *claimExecution) executeGraphQLAdapter(ctx context.Context, adapterValue
 		}
 		return nil, err
 	}
-	input := jsonClone(fields).(object)
+	input, _ := jsonClone(fields).(object)
 	switch config["repository-input"] {
 	case "repositoryId":
 		owner, name := splitRepository(target)
@@ -161,12 +163,15 @@ func (x *claimExecution) executeGraphQLAdapter(ctx context.Context, adapterValue
 	case "repositoryNameWithOwner":
 		input["repositoryNameWithOwner"] = target
 	}
-	selection, err := graphSelection([]string{config["repository-field"].(string)})
+	repositoryField, _ := config["repository-field"].(string)
+	selection, err := graphSelection([]string{repositoryField})
 	if err != nil {
 		return nil, err
 	}
-	mutation, responseField := config["mutation"].(string), config["response-field"].(string)
-	query := "mutation ClaimAdapterEffect($input:" + config["input-type"].(string) + "!) { " + mutation + "(input:$input) { " + responseField + " { " + selection + " } } }"
+	mutation, _ := config["mutation"].(string)
+	responseField, _ := config["response-field"].(string)
+	inputType, _ := config["input-type"].(string)
+	query := "mutation ClaimAdapterEffect($input:" + inputType + "!) { " + mutation + "(input:$input) { " + responseField + " { " + selection + " } } }"
 	response, err := x.graphCall(ctx, query, object{"input": input})
 	if err != nil {
 		return nil, err
@@ -182,7 +187,7 @@ func (x *claimExecution) executeGraphQLAdapter(ctx context.Context, adapterValue
 		return nil, plainError("GraphQL mutation returned a foreign native resource")
 	}
 	observed := any(node)
-	for _, component := range strings.Split(config["repository-field"].(string), ".") {
+	for _, component := range strings.Split(repositoryField, ".") {
 		record, ok := observed.(object)
 		if !ok || !has(record, component) {
 			return nil, plainError("GraphQL mutation response is missing a declared field")

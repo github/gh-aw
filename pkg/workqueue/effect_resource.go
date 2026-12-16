@@ -3,16 +3,17 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"os/exec"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -91,8 +92,8 @@ func ValidateEffectResource(env map[string]string, resource any) (object, error)
 	for key := range record {
 		keys = append(keys, key)
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		return slices.Index(effectResourceFields, keys[i]) < slices.Index(effectResourceFields, keys[j])
+	slices.SortFunc(keys, func(left, right string) int {
+		return cmp.Compare(slices.Index(effectResourceFields, left), slices.Index(effectResourceFields, right))
 	})
 	for _, field := range keys {
 		value, ok := record[field].(string)
@@ -136,8 +137,7 @@ func nativeDecimalIdentity(value any) (string, error) {
 }
 
 func jsNumberString(number int64) string {
-	data, _ := json.Marshal(number)
-	return string(data)
+	return strconv.FormatInt(number, 10)
 }
 
 // CanonicalResourceTarget converts an independently resolved native target into
@@ -230,7 +230,7 @@ func resolveRepositoryTarget(ctx context.Context, env map[string]string, client 
 	if target["host"], err = envServerHost(env); err != nil {
 		return nil, err
 	}
-	repository := target["repository"].(string)
+	repository, _ := target["repository"].(string)
 	owner, name := splitRepository(repository)
 	data, err := restGet(ctx, client, "/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(name))
 	if err != nil {

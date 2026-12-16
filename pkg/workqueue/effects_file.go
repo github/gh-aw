@@ -100,8 +100,8 @@ func AppendClaimEffects(effects []object, filename string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	defer file.Close()
 	if _, err := file.WriteString(strings.Join(lines, "")); err != nil {
-		file.Close()
 		return 0, err
 	}
 	return len(lines), file.Close()

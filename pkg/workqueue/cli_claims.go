@@ -105,7 +105,8 @@ func claimContextResult(scope *ClaimScope) (map[string]any, error) {
 	}
 	result["assignment"] = scope.Assignment
 	member := assignmentMember(scope.Assignment)
-	identity, err := ClaimIdentityOf(member["handle"].(string), scope.Assignment)
+	handle, _ := member["handle"].(string)
+	identity, err := ClaimIdentityOf(handle, scope.Assignment)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +242,7 @@ func rpcClaimArtifact(_ context.Context, rt *Runtime, request json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
-	handle := assignmentMember(assignment)["handle"].(string)
+	handle, _ := assignmentMember(assignment)["handle"].(string)
 	identity, err := ClaimIdentityOf(handle, assignment)
 	if err != nil {
 		return nil, err

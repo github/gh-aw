@@ -121,7 +121,11 @@ func NormalizeAssignment(value any) (object, error) {
 	if err != nil {
 		return nil, err
 	}
-	return copied.(object), nil
+	record, ok := copied.(object)
+	if !ok {
+		return nil, claimScopeError("Claim assignment is malformed")
+	}
+	return record, nil
 }
 
 // ClaimIdentityRecord is the immutable identity of one Claim of an assignment.
@@ -140,11 +144,14 @@ func ClaimIdentityOf(handle string, assignment object) (ClaimIdentityRecord, err
 	if assignment == nil {
 		return ClaimIdentityRecord{}, claimScopeError("Claim identity requires its original assignment")
 	}
-	member := assignment["claims"].([]any)[0].(object)
-	if member["handle"] != handle {
+	member := assignmentMember(assignment)
+	if member == nil || member["handle"] != handle {
 		return ClaimIdentityRecord{}, claimScopeError("Claim identity is foreign to its original assignment")
 	}
-	return ClaimIdentityRecord{DispatchID: assignment["dispatch_id"].(string), ClaimID: member["claim_id"].(string), WorkID: member["work_id"].(string), ClaimHandle: handle}, nil
+	dispatchID, _ := assignment["dispatch_id"].(string)
+	claimID, _ := member["claim_id"].(string)
+	workID, _ := member["work_id"].(string)
+	return ClaimIdentityRecord{DispatchID: dispatchID, ClaimID: claimID, WorkID: workID, ClaimHandle: handle}, nil
 }
 
 // ClaimNamespace is the SHA-256 of a Claim identity's canonical JSON; it names
@@ -164,9 +171,15 @@ var suppressedClaimStates = []string{"cancelled", "completed", "failed"}
 // observerControlTypes are queue-control outputs a protected observer cannot emit.
 var observerControlTypes = []string{"work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish"}
 
-// assignmentMember is the sole Claim of a normalized assignment.
+// assignmentMember is the sole Claim of a normalized assignment, nil when
+// assignment is not normalized.
 func assignmentMember(assignment object) object {
-	return assignment["claims"].([]any)[0].(object)
+	claims, _ := assignment["claims"].([]any)
+	if len(claims) == 0 {
+		return nil
+	}
+	member, _ := claims[0].(object)
+	return member
 }
 
 // NormalizeClaimScope binds a safe-output message to the Claim of assignment:
@@ -344,8 +357,7 @@ func checkClaimProof(proof ClaimProof, handle string) error {
 		case "failed":
 			reason, code = "Claim finish intent is not completed; scoped effects are suppressed", "claim_failed"
 		}
-		scoped := claimScopeError(reason).(*jsCodedError)
-		return &ClaimDeniedError{jsCodedError: jsCodedError{ProtocolError{Code: code, Message: scoped.Message}}, State: proof.State, Suppressed: suppressed}
+		return &ClaimDeniedError{jsCodedError: jsCodedError{ProtocolError{Code: code, Message: claimScopeError(reason).Error()}}, State: proof.State, Suppressed: suppressed}
 	}
 	if !proof.Authorized || proof.ClaimHandle != handle {
 		return claimScopeError("same-Claim ownership, run binding, or repository scope is not authorized")
