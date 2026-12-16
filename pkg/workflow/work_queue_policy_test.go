@@ -422,7 +422,7 @@ func TestWorkQueueWorkerDiscoveryWithSplitImportedBackoff(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "worker.md"), []byte(workerSource), 0o600))
 
 	dispatcherPath := filepath.Join(dir, "dispatcher.md")
-	workers, err := discoverWorkQueueWorkers(dispatcherPath, false, nil)
+	workers, err := discoverWorkQueueWorkers(new(workflowReadRecorder), dispatcherPath, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"worker"}, workers)
 

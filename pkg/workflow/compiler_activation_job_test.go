@@ -1696,7 +1696,7 @@ func TestResolveSymlinkExtraPaths(t *testing.T) {
 		var reads workflowReadRecorder
 		result := resolveSymlinkExtraPathsWithReads(&reads, dir, nil)
 		assert.Contains(t, result, "ci/a.lock.yml")
-		assert.Contains(t, reads.locks, filepath.Join(dir, "ci", "a.lock.yml"), "record the lock even before it exists")
+		assert.Contains(t, reads.paths, filepath.Join(dir, "ci", "a.lock.yml"), "record the lock even before it exists")
 	})
 }
 

@@ -48,29 +48,32 @@ func isPathWithinDir(path, dir string) bool {
 // Keep this outside compileState so even a failed compile can be replayed
 // when an earlier workflow changes a lock file that was stale or missing.
 type workflowReadRecorder struct {
-	locks      map[string]struct{}
+	paths      map[string]struct{}
+	namedLock  bool
 	unresolved bool
 }
 
-// ReadOtherWorkflow reports attempted lock reads, including missing targets.
+// ReadOtherWorkflow reports explicit lock lookups, including missing targets.
+// Plain source files can still alias a written lock by identity during replay.
 func (c *Compiler) ReadOtherWorkflow() bool {
-	return len(c.workflowReads.locks) != 0 || c.workflowReads.unresolved
+	return c.workflowReads.namedLock || c.workflowReads.unresolved
 }
 
-func (reads *workflowReadRecorder) recordLockCandidate(path string) {
-	if reads.locks == nil {
-		reads.locks = make(map[string]struct{})
+func (reads *workflowReadRecorder) recordPath(path string) {
+	if reads.paths == nil {
+		reads.paths = make(map[string]struct{})
 	}
 	// Stat must follow directory symlinks before resolving any subsequent "..".
-	reads.locks[path] = struct{}{}
+	reads.paths[path] = struct{}{}
 }
 
 func (reads *workflowReadRecorder) recordRuntimeImport(path string) {
 	// Check each alias before following it: a lock may be missing or itself be a symlink.
 	const maxSymlinkHops = 255 // Match filepath.EvalSymlinks' limit.
 	for range maxSymlinkHops {
+		reads.recordPath(path)
 		if strings.HasSuffix(strings.ToLower(path), ".lock.yml") {
-			reads.recordLockCandidate(path)
+			reads.namedLock = true
 		}
 		target, err := os.Readlink(path)
 		if err != nil {
@@ -134,6 +137,7 @@ func findWorkflowFile(reads *workflowReadRecorder, workflowName string, currentW
 
 	// Check which files exist
 	reads.recordRuntimeImport(lockPath)
+	reads.recordPath(mdPath)
 	result.mdPath = mdPath
 	result.lockPath = lockPath
 	result.mdExists = fileutil.FileExists(mdPath)
@@ -143,7 +147,7 @@ func findWorkflowFile(reads *workflowReadRecorder, workflowName string, currentW
 	for _, candidate := range []string{ymlPath, yamlPath} {
 		if !result.lockExists {
 			// A fallback YAML workflow can itself be an alias of another lock.
-			reads.recordLockCandidate(candidate)
+			reads.recordPath(candidate)
 		}
 		if fileutil.FileExists(candidate) {
 			result.ymlPath = candidate

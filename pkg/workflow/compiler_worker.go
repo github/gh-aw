@@ -199,14 +199,14 @@ func (changes *LockChanges) RequiresReplay(outcome WorkerOutcome) bool {
 	if changes.changedAlias {
 		return true
 	}
-	if len(changes.files) == 0 || !outcome.ReadOtherWorkflow {
+	if len(changes.files) == 0 {
 		return false
 	}
 	if outcome.reads.unresolved {
 		return true
 	}
-	for path := range outcome.reads.locks {
-		if _, ok := changes.files[filepath.Clean(path)]; ok {
+	for path := range outcome.reads.paths {
+		if _, ok := changes.files[path]; ok {
 			return true
 		}
 		read, err := os.Stat(path)
@@ -214,7 +214,7 @@ func (changes *LockChanges) RequiresReplay(outcome WorkerOutcome) bool {
 			continue
 		}
 		if err != nil {
-			workflowLog.Printf("Cannot inspect read lock %s for replay: %v", path, err)
+			workflowLog.Printf("Cannot inspect input %s for replay: %v", path, err)
 			return true
 		}
 		for _, written := range changes.files {

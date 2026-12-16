@@ -89,6 +89,9 @@ func (c *Compiler) compileWorkflow(markdownPath string) error {
 // compiler options, shared caches, batch warning lists, and workflowIdentifier.
 func (c *Compiler) resetForParse(markdownPath string) {
 	c.workflowReads = workflowReadRecorder{}
+	if c.worker != nil && markdownPath != "" {
+		c.workflowReads.recordPath(markdownPath)
+	}
 	c.markdownPath = markdownPath
 	c.workflowRun = c.newWorkflowRun(nil)
 	c.configureGHESCompatibility()
@@ -743,6 +746,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 			}
 		} else {
 			workflowLog.Printf("Lock file %s not found in HEAD commit (%v); falling back to filesystem read.", lockFile, readErr)
+			c.workflowReads.recordPath(lockFile)
 			if existingContent, fsErr := os.ReadFile(lockFile); fsErr == nil {
 				oldHasPR, oldHasPRTarget = extractPullRequestEventPresenceFromCompiledWorkflow(string(existingContent))
 				if m, parseErr := ExtractGHAWManifestFromLockFile(string(existingContent)); parseErr == nil {

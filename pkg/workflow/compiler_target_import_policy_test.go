@@ -171,7 +171,7 @@ func TestTargetReadersRespectImportPolicy(t *testing.T) {
 		"inputs":      func() error { _, err := extractMDWorkflowDispatchInputs(target, localOnly); return err },
 		"permissions": func() error { _, err := extractPermissionsFromMDFile(target, localOnly); return err },
 		"discovery": func() error {
-			_, err := discoverWorkQueueWorkers(caller, false, localOnly)
+			_, err := discoverWorkQueueWorkers(new(workflowReadRecorder), caller, false, localOnly)
 			return err
 		},
 		"continuation": func() error {
