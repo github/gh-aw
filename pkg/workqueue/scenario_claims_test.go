@@ -358,9 +358,6 @@ func init() {
 	registerFakeRoute(http.MethodPatch, repo+`/issues/comments/([0-9]+)`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
 		return http.StatusOK, map[string]any{"id": json.Number(request.Match[3])}
 	})
-	registerFakeRoute(http.MethodPost, repo+`/pulls`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
-		return http.StatusCreated, map[string]any{"id": json.Number("500"), "number": json.Number("5")}
-	})
 	registerFakeRoute(http.MethodPost, repo+`/check-runs`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
 		return http.StatusCreated, map[string]any{"id": json.Number("600")}
 	})

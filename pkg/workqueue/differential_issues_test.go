@@ -3,7 +3,6 @@ package workqueue
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -29,7 +28,6 @@ func issueTestEnv(t *testing.T, overrides map[string]string) map[string]string {
 		"GITHUB_JOB":             "issue_events",
 		"GH_AW_WORKFLOW_ID":      "queue-events",
 		"GH_AW_JOB_CHECK_RUN_ID": "7",
-		"GH_AW_TMP_DIR":          t.TempDir(),
 	}
 	for key, value := range overrides {
 		if value == "" {
@@ -173,7 +171,6 @@ func issueCardCases(t *testing.T) ([]string, []issueCardCase) {
 		caseEnv := env
 		if entry.env != nil {
 			caseEnv = issueTestEnv(t, entry.env)
-			caseEnv["GH_AW_TMP_DIR"] = env["GH_AW_TMP_DIR"]
 		}
 		labels[index] = entry.label
 		cases[index] = issueCardCase{Work: entry.work, View: entry.view, Config: issueTestConfig, Env: caseEnv, Context: issueFooterContextOf(func(name string) string { return caseEnv[name] })}
@@ -365,13 +362,4 @@ func TestDifferentialIssueComments(t *testing.T) {
 		actual[index] = issueOracleResult(t, body, err)
 	}
 	requireOracle(t, labels, expected, actual)
-}
-
-// TestIssueOracleEnvIsolated keeps the JavaScript oracle from reading this
-// machine's agent metadata: every case pins GH_AW_TMP_DIR.
-func TestIssueOracleEnvIsolated(t *testing.T) {
-	env := issueTestEnv(t, nil)
-	info, err := os.Stat(env["GH_AW_TMP_DIR"])
-	require.NoError(t, err)
-	require.True(t, info.IsDir())
 }

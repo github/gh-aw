@@ -117,7 +117,7 @@ func scenarioSnapshotBind() scenario {
 	fixture = newLifecycleFixture(log, fixture.dispatches)
 	d := fixture.dispatches
 	worker := func(now int64, run, name string, dispatch string, extra map[string]string) scenarioStep {
-		return scenarioStep{Entry: "snapshot", Now: now, Args: []string{"--require-assignment"}, Options: map[string]any{"requireAssignment": true}, Env: workerStepEnv(run, name, extra), Event: assignmentEvent(dispatch)}
+		return scenarioStep{Entry: "snapshot", Now: now, Args: []string{"--require-assignment"}, Env: workerStepEnv(run, name, extra), Event: assignmentEvent(dispatch)}
 	}
 	return scenario{
 		Ledger: fixture.ledger,

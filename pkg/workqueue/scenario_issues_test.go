@@ -153,15 +153,6 @@ func init() {
 		f.object("comments")[request.Match[3]] = append(comments(f, request.Match[3]), comment)
 		return http.StatusCreated, comment
 	})
-	registerFakeRoute(http.MethodPost, repo+`/issues/(\d+)/labels`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
-		item := issue(f, request.Match[3])
-		if item == nil {
-			return notFound()
-		}
-		body, _ := request.Body.(map[string]any)
-		item["labels"] = append(labelsOf(item["labels"]), labelsOf(body["labels"])...)
-		return http.StatusOK, item["labels"]
-	})
 	registerFakeRoute(http.MethodPost, repo+`/issues/comments/(\d+)/reactions`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
 		body, _ := request.Body.(map[string]any)
 		return http.StatusCreated, map[string]any{"id": json.Number("1"), "content": body["content"]}
@@ -228,7 +219,7 @@ func issueScenarioPolicy() map[string]any {
 func issueScenarioEnv(extra map[string]string) map[string]string {
 	env := map[string]string{
 		"GITHUB_REPOSITORY_ID": "1", "GITHUB_WORKFLOW": "Queue events", "GITHUB_JOB": "issue_events", "GH_AW_WORKFLOW_ID": "queue-events",
-		"GH_AW_JOB_CHECK_RUN_ID": "7", "GH_AW_TMP_DIR": "$DIR/tmp",
+		"GH_AW_JOB_CHECK_RUN_ID": "7",
 	}
 	for key, value := range extra {
 		env[key] = value

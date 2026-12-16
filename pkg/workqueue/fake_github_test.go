@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha1"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -17,9 +15,8 @@ import (
 	"sync"
 )
 
-// fakeGitHub is the GitHub of differential scenarios. Go code reaches it through
-// Do; JavaScript reaches it over HTTP (ServeHTTP). Both see the same routes, the
-// same canned data and the same write log. The queue ledger lives in its Git
+// fakeGitHub is the GitHub of differential scenarios, reached through Do. It
+// serves canned data and records a write log. The queue ledger lives in its Git
 // Data API (refs/commits/trees/blobs), which Go reaches through ledgerStore.
 type fakeGitHub struct {
 	mu sync.Mutex
@@ -181,31 +178,6 @@ func (f *fakeGitHub) Do(_ context.Context, request APIRequest) (APIResponse, err
 	return APIResponse{Status: status, Headers: headers, Body: data}, nil
 }
 
-// ServeHTTP serves a JavaScript request.
-func (f *fakeGitHub) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	var body any
-	data, _ := io.ReadAll(request.Body)
-	if len(bytes.TrimSpace(data)) > 0 {
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decoder.UseNumber()
-		if err := decoder.Decode(&body); err != nil {
-			http.Error(writer, `{"message":"invalid JSON body"}`, http.StatusBadRequest)
-			return
-		}
-	}
-	path := request.URL.EscapedPath()
-	if request.URL.RawQuery != "" {
-		path += "?" + request.URL.RawQuery
-	}
-	status, headers, response := f.serve(request.Method, path, body)
-	for key, values := range headers {
-		writer.Header()[key] = values
-	}
-	writer.Header().Set("Content-Type", "application/json")
-	writer.WriteHeader(status)
-	_, _ = writer.Write(response)
-}
-
 func (f *fakeGitHub) serve(method, rawPath string, body any) (int, http.Header, []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -320,24 +292,6 @@ func init() {
 		}
 		return http.StatusOK, map[string]any{"sha": request.Match[3], "truncated": false, "tree": tree.entries}
 	})
-	registerFakeRoute(http.MethodGet, repo+`/git/blobs/([0-9a-f]+)`, true, func(f *fakeGitHub, request fakeRequest) (int, any) {
-		text, ok := f.blobs[request.Match[3]]
-		if !ok {
-			return notFound()
-		}
-		return http.StatusOK, map[string]any{"sha": request.Match[3], "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(text)), "size": len(text)}
-	})
-	registerFakeRoute(http.MethodPost, repo+`/git/blobs`, true, func(f *fakeGitHub, request fakeRequest) (int, any) {
-		body, _ := request.Body.(map[string]any)
-		content := fakeString(body["content"])
-		if body["encoding"] == "base64" {
-			decoded, _ := base64.StdEncoding.DecodeString(content)
-			content = string(decoded)
-		}
-		sha := f.id("blob")
-		f.blobs[sha] = content
-		return http.StatusCreated, map[string]any{"sha": sha}
-	})
 	registerFakeRoute(http.MethodPost, repo+`/git/trees`, true, func(f *fakeGitHub, request fakeRequest) (int, any) {
 		body, _ := request.Body.(map[string]any)
 		entries := map[string]fakeTreeEntry{}
@@ -370,15 +324,6 @@ func init() {
 		f.commits[sha] = fakeGitCommit{tree: fakeString(body["tree"]), parents: parents, message: fakeString(body["message"])}
 		return http.StatusCreated, map[string]any{"sha": sha}
 	})
-	registerFakeRoute(http.MethodPost, repo+`/git/refs`, true, func(f *fakeGitHub, request fakeRequest) (int, any) {
-		body, _ := request.Body.(map[string]any)
-		ref := strings.TrimPrefix(fakeString(body["ref"]), "refs/")
-		if _, exists := f.refs[ref]; exists {
-			return http.StatusUnprocessableEntity, map[string]any{"message": "Reference already exists"}
-		}
-		f.refs[ref] = fakeString(body["sha"])
-		return http.StatusCreated, map[string]any{"ref": "refs/" + ref}
-	})
 	// Leased ref deletion (test-only ?sha= lease): Claim-branch pruning.
 	registerFakeRoute(http.MethodDelete, repo+`/git/(refs/.+)`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
 		ref := strings.TrimPrefix(request.Match[3], "refs/")
@@ -387,35 +332,6 @@ func init() {
 		}
 		delete(f.refs, ref)
 		return http.StatusNoContent, nil
-	})
-	// All advertised branch refs (the scenario harness's ls-remote).
-	registerFakeRoute(http.MethodGet, repo+`/git/matching-refs/heads/?`, true, func(f *fakeGitHub, _ fakeRequest) (int, any) {
-		refs := []any{}
-		for ref, sha := range f.refs {
-			if strings.HasPrefix(ref, "heads/") {
-				refs = append(refs, map[string]any{"ref": "refs/" + ref, "object": map[string]any{"sha": sha}})
-			}
-		}
-		return http.StatusOK, refs
-	})
-	registerFakeRoute(http.MethodPatch, repo+`/git/refs/(.+)`, true, func(f *fakeGitHub, request fakeRequest) (int, any) {
-		ref, _ := url.PathUnescape(request.Match[3])
-		if ref == "heads/"+f.branch {
-			f.race()
-		}
-		body, _ := request.Body.(map[string]any)
-		sha := fakeString(body["sha"])
-		if force, _ := body["force"].(bool); !force {
-			fastForward := false
-			for _, parent := range f.commits[sha].parents {
-				fastForward = fastForward || parent == f.refs[ref]
-			}
-			if !fastForward {
-				return http.StatusUnprocessableEntity, map[string]any{"message": "Update is not a fast forward"}
-			}
-		}
-		f.refs[ref] = sha
-		return http.StatusOK, map[string]any{"ref": "refs/" + ref}
 	})
 }
 
@@ -469,8 +385,8 @@ func (s fakeGitHubLedger) advertisedRef(_ context.Context, ref string) (string, 
 	return s.f.refs[strings.TrimPrefix(ref, "refs/")], nil
 }
 
-// deleteRef goes through the leased-deletion route JavaScript uses, so both
-// sides record the same write.
+// deleteRef goes through the fake's leased-deletion route, so the deletion is
+// recorded as a write.
 func (s fakeGitHubLedger) deleteRef(_ context.Context, ref, expected string) error {
 	path := "/repos/" + s.f.owner + "/" + s.f.repo + "/git/" + ref + "?sha=" + expected
 	status, headers, body := s.f.serve(http.MethodDelete, path, nil)

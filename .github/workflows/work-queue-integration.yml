@@ -4,10 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/work-queue-integration.yml'
-      - 'actions/setup/js/work_queue*'
-      - 'actions/setup/js/finish_work_queue_claim*'
       - 'actions/setup/js/setup_sh_file_lists.test.cjs'
-      - 'actions/setup/js/write_work_queue_snapshot*'
       - 'actions/setup/setup.sh'
       - 'pkg/constants/**'
       - 'pkg/workflow/**'
@@ -19,10 +16,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/work-queue-integration.yml'
-      - 'actions/setup/js/work_queue*'
-      - 'actions/setup/js/finish_work_queue_claim*'
       - 'actions/setup/js/setup_sh_file_lists.test.cjs'
-      - 'actions/setup/js/write_work_queue_snapshot*'
       - 'actions/setup/setup.sh'
       - 'pkg/constants/**'
       - 'pkg/workflow/**'
@@ -53,32 +47,3 @@ jobs:
       - name: Compile activation, agent, and safe-outputs phases
         run: go test -tags=integration ./pkg/workflow -run '^TestWorkQueueCompilationPhases$' -count=1
 
-  differential:
-    name: Go/JS differential
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: actions/setup/js/package-lock.json
-
-      - name: Install JavaScript dependencies
-        working-directory: actions/setup/js
-        run: npm ci
-
-      - name: Compare the Go work queue with the JavaScript oracle
-        env:
-          GH_AW_WQ_ORACLE: js
-        run: go test ./pkg/workqueue -run 'Differential' -count=1

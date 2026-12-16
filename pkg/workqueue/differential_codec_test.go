@@ -3,7 +3,6 @@ package workqueue
 import (
 	"encoding/json"
 	"math"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,14 +27,12 @@ func TestDifferentialCodec(t *testing.T) {
 			texts = append(texts, fixture.Input)
 		}
 		texts = append(texts, canonical.Invalid...)
-		data, err := os.ReadFile("../../actions/setup/js/work_queue_conformance_fixtures.json")
-		require.NoError(t, err)
 		var codec struct {
 			Codec []struct {
 				Input string `json:"input"`
 			} `json:"codec"`
 		}
-		require.NoError(t, json.Unmarshal(data, &codec))
+		loadFixture(t, "codec.json", &codec)
 		for _, fixture := range codec.Codec {
 			texts = append(texts, fixture.Input)
 		}

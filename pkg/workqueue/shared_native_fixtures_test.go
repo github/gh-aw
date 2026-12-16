@@ -10,8 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Shared Go/JS conformance fixtures; work_queue_conformance_checks.cjs asserts
-// the same fields against the JS engine.
+// Shared conformance fixtures under specs/work-queue/fixtures.
 
 // ledgerFixture is one generated ledger with its expectations.
 type ledgerFixture struct {
@@ -430,9 +429,7 @@ func TestSharedCanonicalAndIdentityFixtures(t *testing.T) {
 	}
 }
 
-func TestJSCodecFixtures(t *testing.T) {
-	data, err := os.ReadFile("../../actions/setup/js/work_queue_conformance_fixtures.json")
-	require.NoError(t, err)
+func TestCodecFixtures(t *testing.T) {
 	var fixtures struct {
 		Version int `json:"version"`
 		Codec   []struct {
@@ -442,7 +439,7 @@ func TestJSCodecFixtures(t *testing.T) {
 			Invalid   bool   `json:"invalid"`
 		} `json:"codec"`
 	}
-	require.NoError(t, json.Unmarshal(data, &fixtures))
+	loadFixture(t, "codec.json", &fixtures)
 	require.Equal(t, Version, fixtures.Version)
 	for _, fixture := range fixtures.Codec {
 		actual, err := Canonical([]byte(fixture.Input))
