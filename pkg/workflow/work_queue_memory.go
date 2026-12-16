@@ -8,10 +8,10 @@ import (
 	"io"
 	"maps"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workqueue"
 )
 
 // WorkQueueMemoryConfig declares data preparation; installed Claim scope remains authoritative.
@@ -184,7 +184,7 @@ func parseWorkQueueMemory(raw any) (*WorkQueueMemoryConfig, error) {
 	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
 		return nil, errors.New("tools.work-queue.memory must be a single JSON object")
 	}
-	if _, exists := fields["base-revision"]; exists && !workQueueImmutableRevision.MatchString(config.BaseRevision) {
+	if _, exists := fields["base-revision"]; exists && !workqueue.GitRevisionPattern.MatchString(config.BaseRevision) {
 		return nil, errors.New("tools.work-queue.memory.base-revision requires an immutable commit SHA; omit it for a parentless snapshot")
 	}
 	for _, field := range []string{"name", "max-bytes"} {
@@ -195,7 +195,7 @@ func parseWorkQueueMemory(raw any) (*WorkQueueMemoryConfig, error) {
 	if strings.Contains(string(encoded), "${{") {
 		return nil, errors.New("tools.work-queue.memory requires literal configuration without GitHub expressions")
 	}
-	if !workQueueAdapterNamePattern.MatchString(config.Name) || len(config.Name) > 64 {
+	if !workqueue.GraphQLNamePattern.MatchString(config.Name) || len(config.Name) > 64 {
 		return nil, errors.New("tools.work-queue.memory.name requires a bounded tool identifier")
 	}
 	config.Name = stringutil.NormalizeSafeOutputIdentifier(config.Name)
@@ -236,69 +236,11 @@ func validateWorkQueueMemorySnapshot(config *WorkQueueMemoryConfig) error {
 		return errors.New("tools.work-queue.memory.max-bytes must be between 1 and 262144")
 	}
 	schemaBytes, err := json.Marshal(config.Schema)
-	rootType, typed := config.Schema["type"].(string)
-	if err != nil || len(schemaBytes) > 16384 || !typed || rootType != "object" {
-		return errors.New("tools.work-queue.memory.schema requires a bounded object schema")
+	if err == nil {
+		err = workqueue.ValidateMemorySchema(schemaBytes)
 	}
-	if err := validateWorkQueueMemorySchema(config.Schema, 0); err != nil {
-		return err
-	}
-	if _, err := compileSchema(string(schemaBytes), "inmem://work-queue-memory.json"); err != nil {
+	if err != nil {
 		return fmt.Errorf("tools.work-queue.memory.schema: %w", err)
-	}
-	return nil
-}
-
-func validateWorkQueueMemorySchema(schema map[string]any, depth int) error {
-	if depth > 16 {
-		return errors.New("tools.work-queue.memory.schema exceeds 16 nested schemas")
-	}
-	allowed := []string{"type", "description", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"}
-	for key := range schema {
-		if !slices.Contains(allowed, key) {
-			return fmt.Errorf("tools.work-queue.memory.schema: unsupported keyword %q; references and executable validators are unavailable", key)
-		}
-	}
-	kind, typed := schema["type"].(string)
-	if !typed || !slices.Contains([]string{"object", "array", "string", "number", "integer", "boolean", "null"}, kind) {
-		return errors.New("tools.work-queue.memory.schema: every schema requires one supported type")
-	}
-	if additional, exists := schema["additionalProperties"]; exists {
-		if _, ok := additional.(bool); !ok {
-			return errors.New("tools.work-queue.memory.schema.additionalProperties must be boolean")
-		}
-	}
-	if properties, exists := schema["properties"]; exists {
-		fields, ok := properties.(map[string]any)
-		if !ok {
-			return errors.New("tools.work-queue.memory.schema.properties must be an object")
-		}
-		for _, raw := range fields {
-			child, ok := raw.(map[string]any)
-			if !ok {
-				return errors.New("tools.work-queue.memory.schema.properties entries must be typed schemas")
-			}
-			if err := validateWorkQueueMemorySchema(child, depth+1); err != nil {
-				return err
-			}
-		}
-	}
-	if raw, exists := schema["items"]; exists {
-		child, ok := raw.(map[string]any)
-		if !ok {
-			return errors.New("tools.work-queue.memory.schema.items requires one typed schema")
-		}
-		if err := validateWorkQueueMemorySchema(child, depth+1); err != nil {
-			return err
-		}
-	}
-	if choices, exists := schema["enum"].([]any); exists {
-		for _, choice := range choices {
-			switch choice.(type) {
-			case map[string]any, []any:
-				return errors.New("tools.work-queue.memory.schema.enum supports scalar values only")
-			}
-		}
 	}
 	return nil
 }

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,7 +16,7 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}, PolicyJSON: `{"version":6}`}},
+		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueue.IssuesSettings{Label: "work"}, PolicyJSON: `{"version":6}`}},
 		WorkflowDir:       dir,
 	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
@@ -61,7 +61,7 @@ func TestGenerateWorkQueueEventWorkflowSeparatesIssueAndRunEvents(t *testing.T) 
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueueslice.IssuesConfig{Label: "work"}}},
+		WorkQueuePolicies: WorkQueuePolicies{{Issues: &workqueue.IssuesSettings{Label: "work"}}},
 		WorkflowDir:       dir,
 	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))

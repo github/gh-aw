@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"regexp"
 	"strings"
 	"time"
 
@@ -22,8 +21,6 @@ var nativeLog = logger.New("workqueue:native")
 const launchUnverified = "work_queue_launch_unverified"
 
 var (
-	launchRevisionPattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
-	nativeIDPattern       = regexp.MustCompile(`^[1-9][0-9]*$`)
 	// launchReadRetryDelays wait before re-reading a just-created run the Actions API does not show yet.
 	launchReadRetryDelays = []time.Duration{time.Second, 2 * time.Second}
 	// launchSleep waits between launch read-backs (tests substitute a no-op).
@@ -39,13 +36,13 @@ var (
 func nativeID(value any, name string) (string, error) {
 	switch value := value.(type) {
 	case json.Number:
-		if nativeIDPattern.MatchString(string(value)) && len(value) <= 16 {
+		if decimalPattern.MatchString(string(value)) && len(value) <= 16 {
 			if parsed, err := value.Int64(); err == nil && parsed <= maxSafeInteger {
 				return string(value), nil
 			}
 		}
 	case string:
-		if len(value) <= 256 && nativeIDPattern.MatchString(value) {
+		if len(value) <= 256 && decimalPattern.MatchString(value) {
 			return value, nil
 		}
 	}
@@ -119,7 +116,7 @@ func verifyLaunchedRun(run map[string]any, expected launchExpectation) (string, 
 		return "", mismatch("event")
 	}
 	head, ok := run["head_sha"].(string)
-	if !ok || !launchRevisionPattern.MatchString(head) || (expected.Revision != "" && head != expected.Revision) {
+	if !ok || !GitRevisionPattern.MatchString(head) || (expected.Revision != "" && head != expected.Revision) {
 		return "", mismatch("revision")
 	}
 	return head, nil

@@ -63,6 +63,22 @@ func validateResourceValue(value any) (Resource, error) {
 	if !ok || kind != "issue" && kind != "pull_request" {
 		return Resource{}, queueError("resource_invalid", "resource kind must be Issue or Pull Request")
 	}
+	coordinates, err := resourceCoordinates(resource)
+	if err != nil {
+		return Resource{}, err
+	}
+	if coordinates.ResourceID, err = decimal(resource["resource_id"], "resource_id", "resource_invalid"); err != nil {
+		return Resource{}, err
+	}
+	if coordinates.Number, err = decimal(resource["number"], "number", "resource_invalid"); err != nil {
+		return Resource{}, err
+	}
+	coordinates.Kind = kind
+	return coordinates, nil
+}
+
+// resourceCoordinates validates a resource's host, repository and repository_id.
+func resourceCoordinates(resource object) (Resource, error) {
 	host, err := identity(resource["host"], "host")
 	if err != nil {
 		return Resource{}, err
@@ -82,15 +98,7 @@ func validateResourceValue(value any) (Resource, error) {
 	if err != nil {
 		return Resource{}, err
 	}
-	resourceID, err := decimal(resource["resource_id"], "resource_id", "resource_invalid")
-	if err != nil {
-		return Resource{}, err
-	}
-	number, err := decimal(resource["number"], "number", "resource_invalid")
-	if err != nil {
-		return Resource{}, err
-	}
-	return Resource{Kind: kind, Host: host, Repository: repository, RepositoryID: repositoryID, ResourceID: resourceID, Number: number}, nil
+	return Resource{Host: host, Repository: repository, RepositoryID: repositoryID}, nil
 }
 
 // validateTrackerValue validates a Work tracker: an Issue, or a project item
@@ -107,22 +115,7 @@ func validateTrackerValue(value any) (Resource, error) {
 	default:
 		return Resource{}, queueError("resource_invalid", "tracker must be an Issue or a project item")
 	}
-	host, err := identity(resource["host"], "host")
-	if err != nil {
-		return Resource{}, err
-	}
-	repository, err := identity(resource["repository"], "repository")
-	if err != nil {
-		return Resource{}, err
-	}
-	expected, err := expectedResourceHost()
-	if err != nil {
-		return Resource{}, err
-	}
-	if host != expected || !repositoryPattern.MatchString(repository) {
-		return Resource{}, queueError("resource_unauthorized", "resource host/repository must be normalized GitHub coordinates")
-	}
-	repositoryID, err := decimal(resource["repository_id"], "repository_id", "resource_invalid")
+	coordinates, err := resourceCoordinates(resource)
 	if err != nil {
 		return Resource{}, err
 	}
@@ -133,11 +126,11 @@ func validateTrackerValue(value any) (Resource, error) {
 	if strings.Trim(resourceID, "0123456789") == "" {
 		return Resource{}, queueError("resource_invalid", "a project item tracker is identified by its node ID")
 	}
-	number, err := decimal(resource["number"], "number", "resource_invalid")
-	if err != nil {
+	if coordinates.Number, err = decimal(resource["number"], "number", "resource_invalid"); err != nil {
 		return Resource{}, err
 	}
-	return Resource{Kind: "project_item", Host: host, Repository: repository, RepositoryID: repositoryID, ResourceID: resourceID, Number: number}, nil
+	coordinates.Kind, coordinates.ResourceID = "project_item", resourceID
+	return coordinates, nil
 }
 
 // validateDependencyValue validates one predecessor edge and returns its edge key.

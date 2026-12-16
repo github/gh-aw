@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -533,10 +534,7 @@ func (p *issueProjector) run(client gitHub, state *Projection) error {
 	}
 	p.api = issueAPI{client: client, owner: owner, repo: repo}
 	p.repository = owner + "/" + repo
-	p.branch = p.runtime.branch
-	if p.branch == "" {
-		p.branch = DefaultBranch
-	}
+	p.branch = cmp.Or(p.runtime.branch, DefaultBranch)
 	environ := make([]string, 0, len(p.runtime.Env))
 	for name := range p.runtime.Env {
 		environ = append(environ, name)

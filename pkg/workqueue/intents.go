@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -23,7 +24,26 @@ const (
 	intentVersion  = 6
 	maxIntentBytes = 4 * 1024 * 1024
 	maxIntents     = 256
+	// controlIntentFile and finishIntentFile are the staged intent files of a run.
+	controlIntentFile = "work-queue.intents.jsonl"
+	finishIntentFile  = "work-queue.finish.jsonl"
 )
+
+// stagedIntentPath is filename in ${RUNNER_TEMP:-/tmp}/gh-aw/safeoutputs/work-queue
+// (the directory itself for "").
+func stagedIntentPath(env map[string]string, filename string) string {
+	return filepath.Join(cmp.Or(env["RUNNER_TEMP"], "/tmp"), "gh-aw", "safeoutputs", "work-queue", filename)
+}
+
+// controlIntentPath is GH_AW_WORK_QUEUE_INTENTS or the staged control intents file.
+func controlIntentPath(env map[string]string) string {
+	return cmp.Or(env["GH_AW_WORK_QUEUE_INTENTS"], stagedIntentPath(env, controlIntentFile))
+}
+
+// finishIntentPath is GH_AW_WORK_QUEUE_FINISH_INTENT or the staged finish intents file.
+func finishIntentPath(env map[string]string) string {
+	return cmp.Or(env["GH_AW_WORK_QUEUE_FINISH_INTENT"], stagedIntentPath(env, finishIntentFile))
+}
 
 // finishOutcomes are the outcomes a worker may stage for its Claim.
 var finishOutcomes = []string{"completed", "failed"}

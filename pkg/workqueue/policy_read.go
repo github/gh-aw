@@ -15,10 +15,7 @@ import (
 )
 
 var (
-	policyPartPattern  = regexp.MustCompile(`^GH_AW_WORK_QUEUE_POLICY_[0-9]+$`)
-	policyCountPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
-	policyRepository   = regexp.MustCompile(`^[^/\s]+/[^/\s]+$`)
-	policyWorkerID     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	policyPartPattern = regexp.MustCompile(`^GH_AW_WORK_QUEUE_POLICY_[0-9]+$`)
 )
 
 // readPolicyConfig returns the protected policy JSON of env: GH_AW_WORK_QUEUE_POLICY,
@@ -48,7 +45,7 @@ func readPolicyConfig(env map[string]string) (string, error) {
 		return "", plainError("work-queue: conflicting complete and chunked Policy configuration")
 	}
 	total, err := strconv.Atoi(count)
-	if !policyCountPattern.MatchString(count) || err != nil || total > 256 {
+	if !decimalPattern.MatchString(count) || err != nil || total > 256 {
 		return "", plainError("work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256")
 	}
 	if parts != total {
@@ -160,7 +157,7 @@ func validatePolicyEnvJSON(raw []byte) error {
 	if err != nil {
 		return err
 	}
-	if !policyRepository.MatchString(scope) {
+	if !repositoryPattern.MatchString(scope) {
 		return queueError("policy_invalid", "effect_scope must be owner/name")
 	}
 	workers, isArray := policy["workers"].([]any)
@@ -172,7 +169,7 @@ func validatePolicyEnvJSON(raw []byte) error {
 		if err != nil {
 			return err
 		}
-		if !policyWorkerID.MatchString(worker) || strings.Contains(worker, "..") {
+		if !workerIDPattern.MatchString(worker) || strings.Contains(worker, "..") {
 			return queueError("policy_invalid", "invalid worker %s", worker)
 		}
 		if _, err := policyIdentity(workerWorkflow(worker), "worker workflow", 256); err != nil {

@@ -43,7 +43,6 @@ var (
 	gitObjectsPattern       = regexp.MustCompile(`/git/(?:blobs|trees|commits)/?$`)
 	releaseAssetPattern     = regexp.MustCompile(`/releases/[1-9][0-9]*/assets/?$`)
 	semanticUploadPattern   = regexp.MustCompile(`/(?:code-scanning/sarifs|code-coverage/report)/?$`)
-	routeTemplateField      = regexp.MustCompile(`\{([A-Za-z_][A-Za-z_0-9]*)\}`)
 	headsTagsPattern        = regexp.MustCompile(`^(?:heads|tags)/`)
 )
 
@@ -683,7 +682,7 @@ func (x *claimExecution) restWrite(ctx context.Context, call restEffectCall) (ob
 func (x *claimExecution) restCall(ctx context.Context, names []string, method, template string, parameters object) (object, error) {
 	used := map[string]bool{}
 	var failure error
-	path := routeTemplateField.ReplaceAllStringFunc(template, func(field string) string {
+	path := RouteTemplateField.ReplaceAllStringFunc(template, func(field string) string {
 		key := field[1 : len(field)-1]
 		used[key] = true
 		value, ok := parameters[key]

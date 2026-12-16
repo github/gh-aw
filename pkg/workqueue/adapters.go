@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"maps"
@@ -14,34 +15,17 @@ import (
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 var (
-	claimAdapterRequired   = []string{"mode", "effect-type", "target-repo"}
-	claimAdapterOptional   = []string{"verifier-id", "field-map", "expected", "request", "verifier", "git-tree", "graphql"}
-	claimAdapterEffects    = []string{"create_issue", "update_issue", "close_issue", "add_comment", "add_labels", "remove_labels", "replace_label", "github_rest", "git_tree", "github_graphql"}
-	resourceNumberFields   = []string{"item_number", "issue_number", "pull_request_number"}
-	adapterRepository      = regexp.MustCompile(`^[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$`)
-	adapterMessageField    = regexp.MustCompile(`^[A-Za-z_][A-Za-z_0-9]*$`)
-	builtinAdapterEffects  = map[string][]string{"create_issue": {"title", "body", "labels", "assignees", "milestone"}, "update_issue": {"title", "body", "labels", "assignees", "milestone", "state", "status", "state_reason"}, "close_issue": {"state_reason"}, "add_comment": {"body"}, "add_labels": {"labels"}, "remove_labels": {"labels"}, "replace_label": {"label_to_add", "label_to_remove"}}
-	adapterWritePermission = []string{"checks", "contents", "issues", "pull-requests", "deployments", "discussions"}
+	claimAdapterRequired = []string{"mode", "effect-type", "target-repo"}
+	claimAdapterOptional = []string{"verifier-id", "field-map", "expected", "request", "verifier", "git-tree", "graphql"}
+	adapterRepository    = regexp.MustCompile(`^[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$`)
 )
 
 // maxPreparedAdapterBytes bounds a prepared adapter artifact.
 const maxPreparedAdapterBytes = 1024 * 1024
-
-// builtinAdapterFields are the effect fields a built-in adapter type may set; nil
-// for the native adapters.
-func builtinAdapterFields(kind string) []string {
-	fields, ok := builtinAdapterEffects[kind]
-	if !ok {
-		return nil
-	}
-	if kind == "create_issue" {
-		return fields
-	}
-	return append(slices.Clone(fields), resourceNumberFields...)
-}
 
 // builtinTargetNumber requires the explicit resource numbers of a built-in
 // effect to be positive canonical decimals that agree.
@@ -79,13 +63,13 @@ func validateClaimAdapter(value any) (object, error) {
 	}
 	mode, _ := adapter["mode"].(string)
 	kind, _ := adapter["effect-type"].(string)
-	if (mode != "prepared" && mode != "script") || !slices.Contains(claimAdapterEffects, kind) {
+	if (mode != "prepared" && mode != "script") || !slices.Contains(AdapterEffects, kind) {
 		return nil, plainError("Unsupported trusted Claim adapter effect")
 	}
 	if target, ok := adapter["target-repo"].(string); !ok || !adapterRepository.MatchString(target) {
 		return nil, plainError("Trusted Claim adapter requires a fixed repository scope")
 	}
-	allowed := builtinAdapterFields(kind)
+	allowed := BuiltinAdapterFields(kind)
 	for _, name := range []string{"field-map", "expected"} {
 		fields, ok := adapter[name].(object)
 		if !ok && adapter[name] != nil {
@@ -100,7 +84,7 @@ func validateClaimAdapter(value any) (object, error) {
 	fieldMap, _ := adapter["field-map"].(object)
 	expected, _ := adapter["expected"].(object)
 	for _, source := range fieldMap {
-		if text, ok := source.(string); !ok || !adapterMessageField.MatchString(text) {
+		if text, ok := source.(string); !ok || !AdapterFieldPattern.MatchString(text) {
 			return nil, plainError("Trusted Claim adapter field mappings must be explicit message fields")
 		}
 	}
@@ -137,10 +121,10 @@ func validateClaimAdapter(value any) (object, error) {
 func adapterDeclarations(adapter object) []string {
 	declared := []string{}
 	if expected, ok := adapter["expected"].(object); ok {
-		declared = append(declared, sortedKeys(expected)...)
+		declared = append(declared, sliceutil.SortedKeys(expected)...)
 	}
 	if fieldMap, ok := adapter["field-map"].(object); ok {
-		for _, field := range sortedKeys(fieldMap) {
+		for _, field := range sliceutil.SortedKeys(fieldMap) {
 			if !slices.Contains(declared, field) {
 				declared = append(declared, field)
 			}
@@ -171,7 +155,7 @@ func (x *claimExecution) projectAdapterMessage(message any, adapterValue any, pa
 	}
 	projected := object{"type": adapter["effect-type"], "claim_handle": normalized["claim_handle"], "repo": adapter["target-repo"]}
 	fieldMap, _ := adapter["field-map"].(object)
-	for _, destination := range sortedKeys(fieldMap) {
+	for _, destination := range sliceutil.SortedKeys(fieldMap) {
 		source, _ := fieldMap[destination].(string)
 		value, ok := payload[source]
 		if !ok {
@@ -182,7 +166,7 @@ func (x *claimExecution) projectAdapterMessage(message any, adapterValue any, pa
 	if expected, ok := adapter["expected"].(object); ok {
 		maps.Copy(projected, expected)
 	}
-	if effectType, _ := adapter["effect-type"].(string); builtinAdapterFields(effectType) != nil {
+	if effectType, _ := adapter["effect-type"].(string); BuiltinAdapterFields(effectType) != nil {
 		if err := builtinTargetNumber(projected); err != nil {
 			return nil, err
 		}
@@ -195,26 +179,8 @@ func (x *claimExecution) loadPreparedPayload(message object, adapter object, fil
 	if err := assertClaimArtifactFile(filename, filepath.Dir(filepath.Dir(filename)), x.identity.ClaimHandle, x.assignment); err != nil {
 		return nil, err
 	}
-	info, err := os.Lstat(filename)
+	data, err := readIsolatedFile(filename, maxPreparedAdapterBytes, "Prepared Claim adapter artifact is not a bounded regular file")
 	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || fileLinkCount(info) != 1 || info.Size() > maxPreparedAdapterBytes {
-		return nil, plainError("Prepared Claim adapter artifact is not a bounded regular file")
-	}
-	file, err := openNoFollow(filename)
-	if err != nil {
-		return nil, err
-	}
-	opened, err := file.Stat()
-	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(opened, info) || opened.Size() > maxPreparedAdapterBytes {
-		file.Close()
-		return nil, plainError("Prepared Claim adapter artifact changed during ingestion")
-	}
-	data := make([]byte, opened.Size())
-	_, err = file.ReadAt(data, 0)
-	file.Close()
-	if err != nil && opened.Size() > 0 {
 		return nil, err
 	}
 	value, err := decodeStrict(data)
@@ -364,9 +330,7 @@ func prepareAdapterContext(ctx context.Context, rt *runtime, client gitHub, assi
 	if _, _, err := x.authorize(ctx, message, claimAuthorizeOptions{resource: resource, hasResource: true}); err != nil {
 		return preparedAdapter{}, err
 	}
-	if artifactRoot == "" {
-		artifactRoot = "/tmp/gh-aw"
-	}
+	artifactRoot = cmp.Or(artifactRoot, "/tmp/gh-aw")
 	directory, err := claimArtifactPath(artifactRoot, handle, assignment)
 	if err != nil {
 		return preparedAdapter{}, err

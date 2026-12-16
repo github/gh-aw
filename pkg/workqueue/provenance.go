@@ -12,8 +12,6 @@ import (
 // `gh-aw-execution` JSON marker that replace any reserved marker in a report.
 
 var (
-	provenanceRepository   = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-	provenanceNumeric      = regexp.MustCompile(`^[1-9]\d*$`)
 	provenanceModel        = regexp.MustCompile(`^[A-Za-z0-9._/:@-]{1,128}$`)
 	provenanceFieldStart   = regexp.MustCompile(`^[a-zA-Z0-9_-]+: `)
 	provenanceRoutingState = map[string]bool{"selected": true, "pending": true, "failed": true, "rejected": true, "unavailable": true}
@@ -135,10 +133,7 @@ func agenticWorkflowMetadata(workflowName, runURL string, getenv func(string) st
 			}
 		}
 		if model == "" {
-			requested := getenv("GH_AW_INFO_MODEL")
-			if requested == "" {
-				requested = getenv("GH_AW_ENGINE_MODEL")
-			}
+			requested := cmp.Or(getenv("GH_AW_INFO_MODEL"), getenv("GH_AW_ENGINE_MODEL"))
 			model = validModelIdentifier(strings.Split(requested, "?")[0])
 		}
 		add("model", model)
@@ -169,7 +164,7 @@ func (m *markdown) executionProvenance(workflowName string, getenv func(string) 
 	}
 	numeric := func(name string) (string, error) {
 		value, err := required(name)
-		if err == nil && !provenanceNumeric.MatchString(value) {
+		if err == nil && !decimalPattern.MatchString(value) {
 			err = reportError("Invalid safe-output execution provenance: " + name + " must be a positive integer")
 		}
 		return value, err
@@ -178,13 +173,10 @@ func (m *markdown) executionProvenance(workflowName string, getenv func(string) 
 	if err != nil {
 		return err
 	}
-	if !provenanceRepository.MatchString(repository) {
+	if !canonicalRepositoryPattern.MatchString(repository) {
 		return reportError("Invalid safe-output execution provenance: GITHUB_REPOSITORY must be owner/repo")
 	}
-	serverURL := getenv("GITHUB_SERVER_URL")
-	if serverURL == "" {
-		serverURL = "https://github.com"
-	}
+	serverURL := cmp.Or(getenv("GITHUB_SERVER_URL"), "https://github.com")
 	server, err := url.Parse(serverURL)
 	if err != nil || !strings.EqualFold(server.Scheme, "https") || server.Host == "" || server.User != nil || (server.Path != "" && server.Path != "/") || server.RawQuery != "" || server.ForceQuery || server.Fragment != "" {
 		return reportError("Invalid safe-output execution provenance: GITHUB_SERVER_URL must be an HTTPS origin")

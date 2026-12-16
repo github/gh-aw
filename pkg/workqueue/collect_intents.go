@@ -17,7 +17,7 @@ import (
 // following links; trusted ingestion validates each intent later.
 
 // collectedIntentFiles are the staged files the agent job copies.
-var collectedIntentFiles = []string{"work-queue.intents.jsonl", "work-queue.finish.jsonl"}
+var collectedIntentFiles = []string{controlIntentFile, finishIntentFile}
 
 // intentCollection is the outcome of one staged file.
 type intentCollection struct {
@@ -109,10 +109,9 @@ func collectIntents(runtime *runtime, sourceDir, outputDir string) ([]intentColl
 // runCollectIntentsStep copies the agent's staged intents from
 // ${RUNNER_TEMP}/gh-aw/safeoutputs/work-queue to /tmp/gh-aw.
 func runCollectIntentsStep(runtime *runtime) error {
-	temp := runtime.Getenv("RUNNER_TEMP")
-	if temp == "" {
+	if runtime.Getenv("RUNNER_TEMP") == "" {
 		return plainError("work_queue_collection_runner_temp_missing")
 	}
-	_, err := collectIntents(runtime, filepath.Join(temp, "gh-aw", "safeoutputs", "work-queue"), "/tmp/gh-aw")
+	_, err := collectIntents(runtime, stagedIntentPath(runtime.Env, ""), "/tmp/gh-aw")
 	return err
 }

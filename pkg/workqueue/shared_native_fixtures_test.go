@@ -158,10 +158,10 @@ func TestSharedNativeConformanceFixtures(t *testing.T) {
 func checkCanonicalWire(t *testing.T, ledger ledgerFixture) {
 	t.Helper()
 	require.Equal(t, ledger.Canonical, serializeRaw(t, ledger.Commits))
-	commits, err := parse([]byte(ledger.Canonical))
+	replayed, err := ReplayLedger([]byte(ledger.Canonical))
 	require.NoError(t, err)
-	require.Len(t, commits, len(ledger.Commits))
-	for index, commit := range commits {
+	require.Len(t, replayed.Transactions, len(ledger.Commits))
+	for index, commit := range replayed.Transactions {
 		data, err := CanonicalValue(commit)
 		require.NoError(t, err)
 		require.Equal(t, canonicalJSON(t, ledger.Commits[index]), string(data))

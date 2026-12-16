@@ -246,7 +246,7 @@ func TestDifferentialControlBackoff(t *testing.T) {
 			}
 		}
 		requireControlOp(t, "backoffLevel", cases, func(t *testing.T, input object) (any, error) {
-			var config backoffConfig
+			var config BackoffConfig
 			require.NoError(t, decodeInto(input["config"], &config))
 			pending, err := integer(input["pending"], 0, 1<<20, "pending")
 			require.NoError(t, err)

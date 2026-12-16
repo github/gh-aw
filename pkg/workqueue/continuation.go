@@ -30,7 +30,6 @@ const (
 var (
 	continuationDepthPattern    = regexp.MustCompile(`^(?:[1-9]|1[0-6])$`)
 	continuationEvidencePattern = regexp.MustCompile(`^([1-9][0-9]{0,19}):([1-9][0-9]{0,9}):([0-9a-f]{64})$`)
-	continuationSHA256Pattern   = regexp.MustCompile(`^[a-f0-9]{64}$`)
 	continuationReceiptFields   = []string{"claim_handle", "claim_id", "message_sha256", "status"}
 	collectedRequestFields      = []string{"type", "message", "claim_handle", "output_id", "output_ids", "timestamp"}
 )
@@ -135,7 +134,7 @@ func parseContinuationReceipt(raw string) (*continuationReceipt, error) {
 	}
 	digest, digestOK := record["message_sha256"].(string)
 	status, _ := record["status"].(string)
-	if !digestOK || !continuationSHA256Pattern.MatchString(digest) || (status != "ready" && status != "depth_limit") {
+	if !digestOK || !sha256HexPattern.MatchString(digest) || (status != "ready" && status != "depth_limit") {
 		return nil, invalid("receipt digest or status is invalid")
 	}
 	receipt := &continuationReceipt{record: record, ClaimHandle: handle, ClaimID: claimID, MessageSHA256: digest, Status: status}

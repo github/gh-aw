@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 var (
@@ -95,10 +97,6 @@ func checkpointProjection(state Projection) Projection {
 		folded.Requests[commit.Request.ID] = struct{}{}
 	}
 	return folded
-}
-
-func sortedKeys(record object) []string {
-	return slices.Sorted(maps.Keys(record))
 }
 
 func checkpointInvalid(message string) error {
@@ -229,7 +227,7 @@ func checkpointRequests(value any) ([]string, error) {
 }
 
 func restoreObservations(state *Projection, observations object) error {
-	for _, key := range sortedKeys(observations) {
+	for _, key := range sliceutil.SortedKeys(observations) {
 		observation, err := validateOperationValue(observations[key])
 		if err != nil {
 			return err
@@ -244,7 +242,7 @@ func restoreObservations(state *Projection, observations object) error {
 }
 
 func restoreWorkCreators(state *Projection, creators object) error {
-	for _, id := range sortedKeys(creators) {
+	for _, id := range sliceutil.SortedKeys(creators) {
 		if _, ok := state.Works[id]; !ok {
 			return checkpointInvalid("checkpoint Work creator names missing Work")
 		}
@@ -265,7 +263,7 @@ func restoreWorkCreators(state *Projection, creators object) error {
 }
 
 func restoreWorks(state *Projection, works object, commits int64) error {
-	for _, id := range sortedKeys(works) {
+	for _, id := range sliceutil.SortedKeys(works) {
 		record, err := closed(works[id], workRecordShape.required, workRecordShape.optional, "checkpoint Work", "checkpoint_invalid")
 		if err != nil {
 			return err
@@ -336,7 +334,7 @@ func restoreWorks(state *Projection, works object, commits int64) error {
 }
 
 func restoreClaims(state *Projection, claims, dispatches object) error {
-	for _, id := range sortedKeys(claims) {
+	for _, id := range sliceutil.SortedKeys(claims) {
 		record, err := closed(claims[id], claimRecordShape.required, claimRecordShape.optional, "checkpoint Claim", "checkpoint_invalid")
 		if err != nil {
 			return err
@@ -377,7 +375,7 @@ func restoreClaims(state *Projection, claims, dispatches object) error {
 // restoreDispatches restores Dispatches and checks, on the raw records, that every
 // Dispatch carries exactly one Claim linking back to it, so two Claims can never share one.
 func restoreDispatches(state *Projection, dispatches object) error {
-	for _, id := range sortedKeys(dispatches) {
+	for _, id := range sliceutil.SortedKeys(dispatches) {
 		record, err := closed(dispatches[id], dispatchShape.required, dispatchShape.optional, "checkpoint Dispatch", "checkpoint_invalid")
 		if err != nil {
 			return err

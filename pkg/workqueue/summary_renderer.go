@@ -24,13 +24,10 @@ const (
 )
 
 var (
-	summaryRepositoryPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-	summaryDecimalPattern    = regexp.MustCompile(`^[1-9][0-9]*$`)
-	summaryGitSHAPattern     = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
-	summaryBranchPattern     = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
-	summaryHostPattern       = regexp.MustCompile(`^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])$`)
-	summaryControlPattern    = regexp.MustCompile("[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
-	summaryEscaper           = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;", "`", "&#96;", "|", "&#124;")
+	summaryBranchPattern  = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+	summaryHostPattern    = regexp.MustCompile(`^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])$`)
+	summaryControlPattern = regexp.MustCompile("[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
+	summaryEscaper        = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;", "`", "&#96;", "|", "&#124;")
 )
 
 // summaryStatus are the task status words of the step summary.
@@ -116,7 +113,7 @@ type summaryView struct {
 }
 
 func (v summaryView) runURL(runID string, attempt int) string {
-	if v.base == "" || !summaryRepositoryPattern.MatchString(v.state.Repository) || !summaryDecimalPattern.MatchString(runID) {
+	if v.base == "" || !canonicalRepositoryPattern.MatchString(v.state.Repository) || !decimalPattern.MatchString(runID) {
 		return ""
 	}
 	suffix := ""
@@ -127,7 +124,7 @@ func (v summaryView) runURL(runID string, attempt int) string {
 }
 
 func (v summaryView) resourceURL(kind, repository, number string) string {
-	if v.base == "" || (kind != "issue" && kind != "pull_request") || !summaryRepositoryPattern.MatchString(repository) || !summaryDecimalPattern.MatchString(number) {
+	if v.base == "" || (kind != "issue" && kind != "pull_request") || !canonicalRepositoryPattern.MatchString(repository) || !decimalPattern.MatchString(number) {
 		return ""
 	}
 	path := "issues"
@@ -138,7 +135,7 @@ func (v summaryView) resourceURL(kind, repository, number string) string {
 }
 
 func (v summaryView) commentURL(tracker *Resource, id string) string {
-	if tracker == nil || tracker.Kind != "issue" || !summaryDecimalPattern.MatchString(id) {
+	if tracker == nil || tracker.Kind != "issue" || !decimalPattern.MatchString(id) {
 		return ""
 	}
 	issue := v.resourceURL(tracker.Kind, tracker.Repository, tracker.Number)
@@ -149,14 +146,14 @@ func (v summaryView) commentURL(tracker *Resource, id string) string {
 }
 
 func (v summaryView) commitURL(sha string) string {
-	if v.base == "" || !summaryRepositoryPattern.MatchString(v.state.Repository) || !summaryGitSHAPattern.MatchString(sha) {
+	if v.base == "" || !canonicalRepositoryPattern.MatchString(v.state.Repository) || !GitRevisionPattern.MatchString(sha) {
 		return ""
 	}
 	return v.base + "/" + v.state.Repository + "/commit/" + sha
 }
 
 func (v summaryView) historyURL(branch string) string {
-	if v.base == "" || !summaryRepositoryPattern.MatchString(v.state.Repository) || !summaryBranchPattern.MatchString(branch) {
+	if v.base == "" || !canonicalRepositoryPattern.MatchString(v.state.Repository) || !summaryBranchPattern.MatchString(branch) {
 		return ""
 	}
 	return v.base + "/" + v.state.Repository + "/commits/" + branch
@@ -315,14 +312,14 @@ func taskName(work *WorkState, operation map[string]any) string {
 		id = scalarText(value)
 	}
 	short := summaryText(firstUnits(id, 8), 8)
-	if work != nil && work.Tracker != nil && work.Tracker.Kind == "issue" && summaryDecimalPattern.MatchString(work.Tracker.Number) {
+	if work != nil && work.Tracker != nil && work.Tracker.Kind == "issue" && decimalPattern.MatchString(work.Tracker.Number) {
 		return "#" + work.Tracker.Number + " (" + short + ")"
 	}
 	return short
 }
 
 func (v summaryView) trackerLink(work *WorkState) string {
-	if work == nil || work.Tracker == nil || work.Tracker.Kind != "issue" || !summaryDecimalPattern.MatchString(work.Tracker.Number) {
+	if work == nil || work.Tracker == nil || work.Tracker.Kind != "issue" || !decimalPattern.MatchString(work.Tracker.Number) {
 		return ""
 	}
 	return summaryLink(v.resourceURL(work.Tracker.Kind, work.Tracker.Repository, work.Tracker.Number), "#"+work.Tracker.Number)
@@ -509,7 +506,7 @@ func (v summaryView) changeRow(commit *QueueCommit, operation map[string]any) st
 
 func (v summaryView) recordedBullets(commit *QueueCommit, sha, branch string) []string {
 	bullets := []string{}
-	if summaryGitSHAPattern.MatchString(sha) {
+	if GitRevisionPattern.MatchString(sha) {
 		bullet := "- Latest ledger entry "
 		if commit != nil {
 			bullet = "- Ledger entry "

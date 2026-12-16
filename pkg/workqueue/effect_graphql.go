@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 // effectNodeQuery resolves the native targets of GraphQL mutation node IDs.
@@ -338,7 +340,7 @@ func collectNodeIDs(value any, ids *[]string, depth int) error {
 	}
 	switch value := value.(type) {
 	case object:
-		for _, key := range sortedKeys(value) {
+		for _, key := range sliceutil.SortedKeys(value) {
 			entries = append(entries, struct {
 				key    string
 				nested any
@@ -543,7 +545,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 			var get func(string) any
 			switch value := value.(type) {
 			case object:
-				keys, get = sortedKeys(value), func(key string) any { return value[key] }
+				keys, get = sliceutil.SortedKeys(value), func(key string) any { return value[key] }
 			case []any:
 				for index := range value {
 					keys = append(keys, strconv.Itoa(index))

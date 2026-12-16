@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue"
 )
 
 func workQueueProjectorPermissions() *Permissions {
@@ -49,7 +50,7 @@ func (c *Compiler) workQueueProjectorToken(data *WorkflowData, job string) strin
 // workQueueProjectorAppToken is the output of the step workQueueProjectorTokenSteps mints.
 const workQueueProjectorAppToken = "${{ steps.work-queue-projector-token.outputs.token }}"
 
-func workQueueIssuesConfig(data *WorkflowData) *workqueueslice.IssuesConfig {
+func workQueueIssuesConfig(data *WorkflowData) *workqueue.IssuesSettings {
 	if data == nil {
 		return nil
 	}

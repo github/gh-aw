@@ -1,15 +1,15 @@
 {"ok":true,"value":{"files":[{"content":"{\"count\":3,\"mode\":\"a\",\"notes\":[\"a\"],\"work_id\":\"w1\"}\n","path":"memory/state.json"}]}}
 {"code":"Memory work_id conflicts with its original Claim","ok":false}
-{"code":"memory: requires notes","ok":false}
-{"code":"memory: does not allow undeclared properties","ok":false}
-{"code":"memory.notes[0]: exceeds maxLength","ok":false}
-{"code":"memory.notes: exceeds maxItems","ok":false}
-{"code":"memory.count: is below minimum","ok":false}
-{"code":"memory.count: exceeds maximum","ok":false}
-{"code":"memory.mode: is not a configured enum choice","ok":false}
-{"code":"memory.notes: must have type array","ok":false}
+{"code":"memory: violates required","ok":false}
+{"code":"memory: violates additionalProperties","ok":false}
+{"code":"memory/notes/0: violates maxLength","ok":false}
+{"code":"memory/notes: violates maxItems","ok":false}
+{"code":"memory/count: violates minimum","ok":false}
+{"code":"memory/count: violates maximum","ok":false}
+{"code":"memory/mode: violates enum","ok":false}
+{"code":"memory/notes: violates type","ok":false}
 {"code":"Memory must contain finite JSON data only","ok":false}
-{"code":"memory: must have type object","ok":false}
+{"code":"memory: violates type","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"Memory snapshot exceeds max-bytes","ok":false}
 {"code":"Memory requires a fixed relative JSON path","ok":false}

@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,7 +18,6 @@ import (
 var branchLog = logger.New("workqueue:store")
 
 var (
-	repoPartPattern      = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 	branchForbiddenChars = regexp.MustCompile(`[\s~^:?*\[\\]`)
 	revisionPattern      = regexp.MustCompile(`^[0-9a-f]{40}(?:[0-9a-f]{24})?$`)
 	protocolPattern      = regexp.MustCompile(`,"version":([0-9]+)}\r?$`)
@@ -142,7 +142,7 @@ func (b Branch) validate() error {
 		return err
 	}
 	owner, repo, ok := strings.Cut(b.Remote, "/")
-	if !ok || !repoPartPattern.MatchString(owner) || !repoPartPattern.MatchString(repo) ||
+	if !ok || !repositoryPartPattern.MatchString(owner) || !repositoryPartPattern.MatchString(repo) ||
 		owner == "." || owner == ".." || repo == "." || repo == ".." {
 		return queueError("repository_scope_invalid", "invalid queue repository")
 	}
@@ -310,9 +310,7 @@ func (b Branch) publishOnce(ctx context.Context, actor Actor, kind string, param
 	if err != nil {
 		return Publication{}, err
 	}
-	if message == "" {
-		message = "work queue: " + request.Kind
-	}
+	message = cmp.Or(message, "work queue: "+request.Kind)
 	for attempt := 1; attempt <= casAttempts; attempt++ {
 		publicationAttempt(ctx)
 		current, err := b.snapshot(ctx)
@@ -470,11 +468,6 @@ func checkpointRetainedClaims(commit QueueCommit) (map[string]*ClaimState, error
 	return operation.State.Claims, nil
 }
 
-// claimRefPrefixPattern is a branch prefix of Claim branches.
-var claimRefPrefixPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$`)
-
-var claimRefNamespacePattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
-
 // ClaimRefMatches reports whether ref is a Claim branch under prefix, not the
 // default or queue branch, currently advertised at expected.
 func (b Branch) ClaimRefMatches(ctx context.Context, ref, expected, prefix string) (bool, error) {
@@ -492,8 +485,8 @@ func (b Branch) claimRefMatches(ctx context.Context, ref, expected, prefix strin
 		return false, err
 	}
 	claims := "refs/heads/" + prefix + "/claims/"
-	if ref == "refs/heads/"+defaultBranch || ref == "refs/heads/"+b.Name || !claimRefPrefixPattern.MatchString(prefix) ||
-		!strings.HasPrefix(ref, claims) || !claimRefNamespacePattern.MatchString(ref[len(claims):]) || !revisionPattern.MatchString(expected) {
+	if ref == "refs/heads/"+defaultBranch || ref == "refs/heads/"+b.Name || !GitBranchPattern.MatchString(prefix) ||
+		!strings.HasPrefix(ref, claims) || !sha256HexPattern.MatchString(ref[len(claims):]) || !revisionPattern.MatchString(expected) {
 		return false, nil
 	}
 	advertised, err := b.store.advertisedRef(ctx, ref)

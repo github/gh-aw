@@ -109,3 +109,24 @@ func decodeRPC(request json.RawMessage, target any) error {
 	}
 	return nil
 }
+
+// genericJSON is an rpc request member decoded by decodeStrict; Present
+// reports that the request carried the member (null included).
+type genericJSON struct {
+	Value   any
+	Present bool
+}
+
+func (g *genericJSON) UnmarshalJSON(data []byte) error {
+	value, err := decodeStrict(data)
+	g.Value, g.Present = value, true
+	return err
+}
+
+// required is the member's value; an absent member fails as empty JSON does.
+func (g genericJSON) required() (any, error) {
+	if !g.Present {
+		return decodeStrict(nil)
+	}
+	return g.Value, nil
+}

@@ -219,3 +219,15 @@ func decodeInto(value any, target any) error {
 	}
 	return json.Unmarshal(data, target)
 }
+
+// Patterns shared across the package.
+var (
+	sha256HexPattern           = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	repositoryPattern          = regexp.MustCompile(`^[^/\s]+/[^/\s]+$`)
+	canonicalRepositoryPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	repositoryPartPattern      = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+	workerIDPattern            = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	forbiddenPathPattern       = regexp.MustCompile(`[\\\x00-\x1f\x7f]`)
+	ansiPattern                = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
+	templateKeyPattern         = regexp.MustCompile(`\{(\w+)\}`)
+)

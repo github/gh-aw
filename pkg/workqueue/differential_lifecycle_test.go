@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -172,24 +173,12 @@ func TestDifferentialLifecycleSnapshotEnvelope(t *testing.T) {
 
 // sortedCases orders named texts into {"text": …} inputs.
 func sortedCases(cases map[string]string) ([]string, []map[string]string) {
-	labels := make([]string, 0, len(cases))
-	for label := range cases {
-		labels = append(labels, label)
-	}
-	sortStrings(labels)
+	labels := slices.Sorted(maps.Keys(cases))
 	inputs := make([]map[string]string, len(labels))
 	for index, label := range labels {
 		inputs[index] = map[string]string{"text": cases[label]}
 	}
 	return labels, inputs
-}
-
-func sortStrings(values []string) {
-	for i := 1; i < len(values); i++ {
-		for j := i; j > 0 && values[j] < values[j-1]; j-- {
-			values[j], values[j-1] = values[j-1], values[j]
-		}
-	}
 }
 
 type lifecycleLedgerInput struct {

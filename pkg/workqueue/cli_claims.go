@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,22 +14,6 @@ import (
 
 	"github.com/spf13/cobra"
 )
-
-// claimStagedMode is isStagedMode: the safe-output or adapter staged flag, or
-// a templatable-true config staged value.
-func claimStagedMode(env map[string]string, config object) bool {
-	staged := config["staged"]
-	return env["GH_AW_SAFE_OUTPUTS_STAGED"] == "true" || env["GH_AW_CLAIM_ADAPTER_STAGED"] == "true" || staged == true || staged == "true"
-}
-
-// decodeGeneric decodes a raw JSON member (absent → nil, false).
-func decodeGeneric(raw json.RawMessage) (any, bool, error) {
-	if raw == nil {
-		return nil, false, nil
-	}
-	value, err := decodeStrict(raw)
-	return value, true, err
-}
 
 // scopedMessage is the original message with the type and claim_handle its
 // normalization assigned.
@@ -49,14 +34,14 @@ func scopedMessage(original any, normalized any) any {
 
 // executionRequest are the fields every per-Claim rpc carries.
 type executionRequest struct {
-	Assignment json.RawMessage `json:"assignment"`
-	Staged     bool            `json:"staged"`
-	OutputType string          `json:"output_type"`
+	Assignment genericJSON `json:"assignment"`
+	Staged     bool        `json:"staged"`
+	OutputType string      `json:"output_type"`
 }
 
 // open opens the request's per-Claim execution with the queue client.
 func (request executionRequest) open(rt *runtime) (*claimExecution, error) {
-	assignment, err := decodeStrict(request.Assignment)
+	assignment, err := request.Assignment.required()
 	if err != nil {
 		return nil, err
 	}
@@ -101,16 +86,15 @@ func claimContextResult(scope *claimScope) (map[string]any, error) {
 
 func rpcClaimContext(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
-		Payload json.RawMessage `json:"payload"`
+		Payload genericJSON `json:"payload"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
 	}
 	payload, present, err := runEventPayload(rt)
-	if input.Payload != nil {
-		var value any
-		value, present, err = decodeGeneric(input.Payload)
-		payload, _ = value.(object)
+	if input.Payload.Present {
+		payload, _ = input.Payload.Value.(object)
+		present, err = true, nil
 	}
 	if err != nil {
 		return nil, err
@@ -124,11 +108,11 @@ func rpcClaimContext(_ context.Context, rt *runtime, request json.RawMessage) (a
 
 func rpcClaimNormalize(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
-		Assignment    json.RawMessage       `json:"assignment"`
+		Assignment    genericJSON           `json:"assignment"`
 		Snapshot      *claimSnapshotSummary `json:"snapshot"`
 		Role          *string               `json:"role"`
 		CurrentHandle string                `json:"current_handle"`
-		Messages      []json.RawMessage     `json:"messages"`
+		Messages      []genericJSON         `json:"messages"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
@@ -136,12 +120,9 @@ func rpcClaimNormalize(_ context.Context, rt *runtime, request json.RawMessage) 
 	var scope *claimScope
 	if input.Snapshot != nil {
 		scope = &claimScope{Snapshot: *input.Snapshot}
-		assignment, _, err := decodeGeneric(input.Assignment)
-		if err != nil {
-			return nil, err
-		}
-		if assignment != nil {
-			if scope.Assignment, err = normalizeAssignment(assignment); err != nil {
+		if input.Assignment.Value != nil {
+			var err error
+			if scope.Assignment, err = normalizeAssignment(input.Assignment.Value); err != nil {
 				return nil, err
 			}
 		}
@@ -151,12 +132,8 @@ func rpcClaimNormalize(_ context.Context, rt *runtime, request json.RawMessage) 
 		role = *input.Role
 	}
 	items := []any{}
-	for _, raw := range input.Messages {
-		original, err := decodeStrict(raw)
-		if err != nil {
-			return nil, err
-		}
-		normalized, err := normalizeRuntimeMessage(original, scope, input.CurrentHandle, queueEnabled(rt.Env), role)
+	for _, original := range input.Messages {
+		normalized, err := normalizeRuntimeMessage(original.Value, scope, input.CurrentHandle, queueEnabled(rt.Env), role)
 		if err != nil {
 			item := map[string]any{"ok": false, "message": err.Error()}
 			if code := ErrorCode(err); code != "" {
@@ -165,7 +142,7 @@ func rpcClaimNormalize(_ context.Context, rt *runtime, request json.RawMessage) 
 			items = append(items, item)
 			continue
 		}
-		message, err := canonicalGeneric(scopedMessage(original, normalized))
+		message, err := canonicalGeneric(scopedMessage(original.Value, normalized))
 		if err != nil {
 			return nil, err
 		}
@@ -177,10 +154,10 @@ func rpcClaimNormalize(_ context.Context, rt *runtime, request json.RawMessage) 
 func rpcClaimAuthorize(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		executionRequest
-		Message           json.RawMessage `json:"message"`
-		Resource          json.RawMessage `json:"resource"`
-		Effect            bool            `json:"effect"`
-		RequireCompletion *bool           `json:"require_completion"`
+		Message           genericJSON `json:"message"`
+		Resource          genericJSON `json:"resource"`
+		Effect            bool        `json:"effect"`
+		RequireCompletion *bool       `json:"require_completion"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
@@ -189,30 +166,22 @@ func rpcClaimAuthorize(ctx context.Context, rt *runtime, request json.RawMessage
 	if err != nil {
 		return nil, err
 	}
-	message, _, err := decodeGeneric(input.Message)
-	if err != nil {
-		return nil, err
-	}
-	resource, hasResource, err := decodeGeneric(input.Resource)
-	if err != nil {
-		return nil, err
-	}
-	_, proof, err := x.authorize(ctx, message, claimAuthorizeOptions{effect: input.Effect, resource: resource, hasResource: hasResource, requireCompletion: input.RequireCompletion == nil || *input.RequireCompletion})
+	_, proof, err := x.authorize(ctx, input.Message.Value, claimAuthorizeOptions{effect: input.Effect, resource: input.Resource.Value, hasResource: input.Resource.Present, requireCompletion: input.RequireCompletion == nil || *input.RequireCompletion})
 	return proof, err
 }
 
 func rpcClaimArtifact(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
-		Assignment json.RawMessage `json:"assignment"`
-		Base       *string         `json:"base"`
-		Filename   string          `json:"filename"`
-		CheckDir   string          `json:"check_dir"`
-		CheckFile  string          `json:"check_file"`
+		Assignment genericJSON `json:"assignment"`
+		Base       *string     `json:"base"`
+		Filename   string      `json:"filename"`
+		CheckDir   string      `json:"check_dir"`
+		CheckFile  string      `json:"check_file"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
 	}
-	value, err := decodeStrict(input.Assignment)
+	value, err := input.Assignment.required()
 	if err != nil {
 		return nil, err
 	}
@@ -248,17 +217,17 @@ func rpcClaimArtifact(_ context.Context, rt *runtime, request json.RawMessage) (
 // rpcGateRequest is one effect.gate request.
 type rpcGateRequest struct {
 	executionRequest
-	Protocol          string          `json:"protocol"`
-	Names             []string        `json:"names"`
-	Method            string          `json:"method"`
-	URL               string          `json:"url"`
-	Route             string          `json:"route"`
-	Params            json.RawMessage `json:"params"`
-	Body              json.RawMessage `json:"body"`
-	Query             string          `json:"query"`
-	Variables         json.RawMessage `json:"variables"`
-	CompiledResources json.RawMessage `json:"compiled_resources"`
-	TargetRepository  string          `json:"target_repository"`
+	Protocol          string      `json:"protocol"`
+	Names             []string    `json:"names"`
+	Method            string      `json:"method"`
+	URL               string      `json:"url"`
+	Route             string      `json:"route"`
+	Params            genericJSON `json:"params"`
+	Body              genericJSON `json:"body"`
+	Query             string      `json:"query"`
+	Variables         genericJSON `json:"variables"`
+	CompiledResources genericJSON `json:"compiled_resources"`
+	TargetRepository  string      `json:"target_repository"`
 }
 
 func rpcEffectGate(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {
@@ -272,11 +241,7 @@ func rpcEffectGate(ctx context.Context, rt *runtime, request json.RawMessage) (a
 	}
 	x.targetRepository = input.TargetRepository
 	if input.Protocol == "graphql" {
-		variables, _, err := decodeGeneric(input.Variables)
-		if err != nil {
-			return nil, err
-		}
-		record, _ := variables.(object)
+		record, _ := input.Variables.Value.(object)
 		if record == nil {
 			record = object{}
 		}
@@ -304,25 +269,9 @@ func rpcEffectGate(ctx context.Context, rt *runtime, request json.RawMessage) (a
 	if len(input.Names) == 0 {
 		return nil, plainError("Claim effect call requires its client property path")
 	}
-	params, _, err := decodeGeneric(input.Params)
-	if err != nil {
-		return nil, err
-	}
-	body, _, err := decodeGeneric(input.Body)
-	if err != nil {
-		return nil, err
-	}
-	compiled, hasCompiled, err := decodeGeneric(input.CompiledResources)
-	if err != nil {
-		return nil, err
-	}
-	route := input.Route
-	if route == "" {
-		route = input.URL
-	}
-	call := restEffectCall{Names: input.Names, Method: strings.ToUpper(input.Method), Route: route, URL: input.URL, Body: body}
-	call.Params, _ = params.(object)
-	if list, ok := compiled.([]any); hasCompiled && ok {
+	call := restEffectCall{Names: input.Names, Method: strings.ToUpper(input.Method), Route: cmp.Or(input.Route, input.URL), URL: input.URL, Body: input.Body.Value}
+	call.Params, _ = input.Params.Value.(object)
+	if list, ok := input.CompiledResources.Value.([]any); ok {
 		targets := make([]object, 0, len(list))
 		for _, value := range list {
 			target, _ := value.(object)
@@ -337,8 +286,8 @@ func rpcEffectGate(ctx context.Context, rt *runtime, request json.RawMessage) (a
 func rpcEffectResources(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		executionRequest
-		Resources  []json.RawMessage `json:"resources"`
-		Operations []string          `json:"operations"`
+		Resources  []genericJSON `json:"resources"`
+		Operations []string      `json:"operations"`
 		Git        *struct {
 			Repository string   `json:"repository"`
 			Branch     string   `json:"branch"`
@@ -361,12 +310,8 @@ func rpcEffectResources(ctx context.Context, rt *runtime, request json.RawMessag
 		err = x.withGitEffects(ctx, input.Git.Repository, input.Git.Branch, input.Git.Paths, capture)
 	} else {
 		resources := make([]object, 0, len(input.Resources))
-		for _, raw := range input.Resources {
-			value, err := decodeStrict(raw)
-			if err != nil {
-				return nil, err
-			}
-			record, ok := value.(object)
+		for _, resource := range input.Resources {
+			record, ok := resource.Value.(object)
 			if !ok {
 				return nil, plainError("Claim effect target requires an independently resolved resource")
 			}
@@ -382,12 +327,12 @@ func rpcEffectResources(ctx context.Context, rt *runtime, request json.RawMessag
 
 func rpcEffectAppend(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
-		Effects       []json.RawMessage `json:"effects"`
-		File          string            `json:"file"`
+		Effects       []genericJSON `json:"effects"`
+		File          string        `json:"file"`
 		GraphIdentity *struct {
-			Query     string          `json:"query"`
-			Variables json.RawMessage `json:"variables"`
-			Response  json.RawMessage `json:"response"`
+			Query     string      `json:"query"`
+			Variables genericJSON `json:"variables"`
+			Response  genericJSON `json:"response"`
 		} `json:"graph_identity"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
@@ -395,32 +340,17 @@ func rpcEffectAppend(_ context.Context, rt *runtime, request json.RawMessage) (a
 	}
 	result := map[string]any{}
 	if input.GraphIdentity != nil {
-		variables, _, err := decodeGeneric(input.GraphIdentity.Variables)
-		if err != nil {
-			return nil, err
-		}
-		response, _, err := decodeGeneric(input.GraphIdentity.Response)
-		if err != nil {
-			return nil, err
-		}
-		if result["id"], err = graphEffectIdentity(input.GraphIdentity.Query, variables, response); err != nil {
+		var err error
+		if result["id"], err = graphEffectIdentity(input.GraphIdentity.Query, input.GraphIdentity.Variables.Value, input.GraphIdentity.Response.Value); err != nil {
 			return nil, err
 		}
 	}
 	effects := make([]object, 0, len(input.Effects))
-	for _, raw := range input.Effects {
-		value, err := decodeStrict(raw)
-		if err != nil {
-			return nil, err
-		}
-		effect, _ := value.(object)
+	for _, value := range input.Effects {
+		effect, _ := value.Value.(object)
 		effects = append(effects, effect)
 	}
-	file := input.File
-	if file == "" {
-		file = effectsFilePath(rt.Env)
-	}
-	lines, err := appendClaimEffects(effects, file)
+	lines, err := appendClaimEffects(effects, cmp.Or(input.File, effectsFilePath(rt.Env)))
 	result["lines"] = lines
 	return result, err
 }
@@ -452,17 +382,17 @@ func (x *claimExecution) executeClaimEffect(ctx context.Context, request claimEf
 	if !ok {
 		return nil, queueError("request_invalid", "unsupported Claim effect %q", request.Kind)
 	}
-	return execute(x, ctx, request, request.Staged || claimStagedMode(x.rt.Env, request.Config))
+	return execute(x, ctx, request, request.Staged || controlStagedMode(x.rt.Env, request.Config))
 }
 
 func rpcEffectExecute(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		executionRequest
-		Kind    string          `json:"kind"`
-		Ordinal int64           `json:"ordinal"`
-		Adapter json.RawMessage `json:"adapter"`
-		Config  json.RawMessage `json:"config"`
-		Message json.RawMessage `json:"message"`
+		Kind    string      `json:"kind"`
+		Ordinal int64       `json:"ordinal"`
+		Adapter genericJSON `json:"adapter"`
+		Config  genericJSON `json:"config"`
+		Message genericJSON `json:"message"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
@@ -472,19 +402,11 @@ func rpcEffectExecute(ctx context.Context, rt *runtime, request json.RawMessage)
 		return nil, err
 	}
 	x.ordinal = input.Ordinal
-	effect := claimEffectRequest{Kind: input.Kind, Staged: input.Staged}
-	var values [3]any
-	for index, raw := range []json.RawMessage{input.Adapter, input.Config, input.Message} {
-		if values[index], _, err = decodeGeneric(raw); err != nil {
-			return nil, err
-		}
-	}
-	effect.Adapter = values[0]
-	effect.Config, _ = values[1].(object)
-	if effect.Config == nil {
+	effect := claimEffectRequest{Kind: input.Kind, Staged: input.Staged, Adapter: input.Adapter.Value}
+	if effect.Config, _ = input.Config.Value.(object); effect.Config == nil {
 		effect.Config = object{}
 	}
-	if effect.Message, _ = values[2].(object); effect.Message == nil {
+	if effect.Message, _ = input.Message.Value.(object); effect.Message == nil {
 		return nil, plainError("Claim effect requires an object message")
 	}
 	result, err := x.executeClaimEffect(ctx, effect)
@@ -496,16 +418,16 @@ func rpcEffectExecute(ctx context.Context, rt *runtime, request json.RawMessage)
 
 func rpcAdapterProject(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
-		Assignment json.RawMessage `json:"assignment"`
-		Type       string          `json:"type"`
-		Message    json.RawMessage `json:"message"`
-		Adapter    json.RawMessage `json:"adapter"`
-		File       string          `json:"file"`
+		Assignment genericJSON `json:"assignment"`
+		Type       string      `json:"type"`
+		Message    genericJSON `json:"message"`
+		Adapter    genericJSON `json:"adapter"`
+		File       string      `json:"file"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
 	}
-	assignment, err := decodeStrict(input.Assignment)
+	assignment, err := input.Assignment.required()
 	if err != nil {
 		return nil, err
 	}
@@ -513,15 +435,7 @@ func rpcAdapterProject(_ context.Context, rt *runtime, request json.RawMessage) 
 	if err != nil {
 		return nil, err
 	}
-	message, _, err := decodeGeneric(input.Message)
-	if err != nil {
-		return nil, err
-	}
-	adapter, _, err := decodeGeneric(input.Adapter)
-	if err != nil {
-		return nil, err
-	}
-	projected, err := x.projectClaimAdapter(message, adapter, input.Type, input.File)
+	projected, err := x.projectClaimAdapter(input.Message.Value, input.Adapter.Value, input.Type, input.File)
 	if err != nil {
 		return nil, err
 	}
@@ -552,24 +466,17 @@ func rpcGitAuthorizePush(ctx context.Context, rt *runtime, request json.RawMessa
 func rpcMemoryPrepare(_ context.Context, rt *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		Message    json.RawMessage `json:"message"`
-		Config     json.RawMessage `json:"config"`
-		Assignment json.RawMessage `json:"assignment"`
+		Config     genericJSON     `json:"config"`
+		Assignment genericJSON     `json:"assignment"`
 	}
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
 	}
-	config, _, err := decodeGeneric(input.Config)
-	if err != nil {
-		return nil, err
+	message := input.Message
+	if message == nil {
+		message = json.RawMessage("null")
 	}
-	assignment, hasAssignment, err := decodeGeneric(input.Assignment)
-	if err != nil {
-		return nil, err
-	}
-	if input.Message == nil {
-		input.Message = json.RawMessage("null")
-	}
-	return prepareMemorySnapshot(rt.Env, input.Message, config, assignment, hasAssignment)
+	return prepareMemorySnapshot(rt.Env, message, input.Config.Value, input.Assignment.Value, input.Assignment.Present)
 }
 
 // loadPartitionedAgentOutput is loadAgentOutput({partitioning:true}) outside a
@@ -631,7 +538,7 @@ func loadPartitionedAgentOutput(rt *runtime, scope *claimScope) ([]any, bool, st
 
 // runPrepareClaimAdapter is the prepare job step of a Claim adapter.
 func runPrepareClaimAdapter(ctx context.Context, rt *runtime, _ *cobra.Command) error {
-	if claimStagedMode(rt.Env, object{"staged": rt.Getenv("GH_AW_CLAIM_ADAPTER_STAGED")}) {
+	if lifecycleStaged(rt) {
 		rt.Info("Staged Claim adapter preparation skipped before execution Claims")
 		return rt.SetOutput("active", "false")
 	}
@@ -653,10 +560,7 @@ func runPrepareClaimAdapter(ctx context.Context, rt *runtime, _ *cobra.Command) 
 		}
 		return plainError("ERR_VALIDATION: Claim adapter preparation cannot load agent output" + failure)
 	}
-	configText := rt.Getenv("GH_AW_CLAIM_ADAPTER_CONFIG")
-	if configText == "" {
-		configText = "{}"
-	}
+	configText := cmp.Or(rt.Getenv("GH_AW_CLAIM_ADAPTER_CONFIG"), "{}")
 	adapter, err := decodeStrict([]byte(configText))
 	if err != nil {
 		return err

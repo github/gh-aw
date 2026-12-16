@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,20 +14,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
+
+	"github.com/robfig/cron/v3"
 )
 
 // Producer backoff (`gh aw work-queue step backoff`): a
 // scheduled producer with too much pending Work produces only when its doubled
 // schedule fired since its previous scheduled run.
-
-// backoffConfig is the compiled GH_AW_WORK_QUEUE_BACKOFF of a scheduled producer.
-type backoffConfig struct {
-	Size      int      `json:"size"`
-	Step      int      `json:"step,omitempty"`
-	Schedules []string `json:"schedules"`
-}
 
 // backoffDecision is whether a scheduled run produces, with its pending Work and level.
 type backoffDecision struct {
@@ -36,28 +31,21 @@ type backoffDecision struct {
 }
 
 const (
-	maxBackoff        = 4096
 	maxBackoffCrons   = 16
 	maxBackoffMinutes = 366 * 1440
 )
 
 // backoffCron matches doubled schedules `minute hour day month *`, each field a
-// number, `*`, `*/n` or `a/n`.
+// number, `*`, `*/n` or `a/n`; backoffCronStep is one step.
 var (
-	backoffCron       = regexp.MustCompile(`^(\*|\d+)(\/\d+)?( (\*|\d+)(\/\d+)?){3} \*$`)
-	backoffCronField  = regexp.MustCompile(`^(\*|\d+)(?:/(\d+))?$`)
-	denialTemplateKey = regexp.MustCompile(`\{(\w+)\}`)
+	backoffCron     = regexp.MustCompile(`^(\*|\d+)(\/\d+)?( (\*|\d+)(\/\d+)?){3} \*$`)
+	backoffCronStep = regexp.MustCompile(`/\d+`)
 )
-
-var backoffCronFields = []struct {
-	name     string
-	min, max int64
-}{{"minute", 0, 59}, {"hour", 0, 23}, {"day of month", 1, 31}, {"month", 1, 12}}
 
 func backoffInvalid(message string) error { return queueError("backoff_invalid", "%s", message) }
 
 // parseBackoffConfig parses GH_AW_WORK_QUEUE_BACKOFF; nil when unset or empty.
-func parseBackoffConfig(raw string) (*backoffConfig, error) {
+func parseBackoffConfig(raw string) (*BackoffConfig, error) {
 	if raw == "" {
 		return nil, nil
 	}
@@ -70,28 +58,28 @@ func parseBackoffConfig(raw string) (*backoffConfig, error) {
 		return nil, err
 	}
 	bounded := func(value any) (int, bool) {
-		number, err := integer(value, 1, maxBackoff, "")
+		number, err := integer(value, 1, MaxBackoff, "")
 		return int(number), err == nil
 	}
 	size, ok := bounded(record["size"])
 	if !ok {
-		return nil, backoffInvalid(fmt.Sprintf("size must be an integer in 1..%d; recompile the workflow", maxBackoff))
+		return nil, backoffInvalid(fmt.Sprintf("size must be an integer in 1..%d; recompile the workflow", MaxBackoff))
 	}
-	config := &backoffConfig{Size: size}
+	config := &BackoffConfig{Size: size}
 	if has(record, "step") {
 		if config.Step, ok = bounded(record["step"]); !ok {
-			return nil, backoffInvalid(fmt.Sprintf("step must be an integer in 1..%d; recompile the workflow", maxBackoff))
+			return nil, backoffInvalid(fmt.Sprintf("step must be an integer in 1..%d; recompile the workflow", MaxBackoff))
 		}
 	}
 	schedules, ok := record["schedules"].([]any)
 	if ok && len(schedules) >= 1 && len(schedules) <= maxBackoffCrons {
 		for _, schedule := range schedules {
-			cron, isString := schedule.(string)
-			if !isString || !backoffCron.MatchString(cron) {
+			expression, isString := schedule.(string)
+			if !isString || !backoffCron.MatchString(expression) {
 				ok = false
 				break
 			}
-			config.Schedules = append(config.Schedules, cron)
+			config.Schedules = append(config.Schedules, expression)
 		}
 	} else {
 		ok = false
@@ -104,7 +92,7 @@ func parseBackoffConfig(raw string) (*backoffConfig, error) {
 
 // backoffLevel is the backoff level of a pending Work count: 0 produces on the
 // base schedule; level L ≥ 1 produces on config.Schedules[L-1].
-func backoffLevel(pending int, config backoffConfig) int {
+func backoffLevel(pending int, config BackoffConfig) int {
 	if pending < config.Size {
 		return 0
 	}
@@ -115,84 +103,32 @@ func backoffLevel(pending int, config backoffConfig) int {
 	return min(level, len(config.Schedules))
 }
 
-// parseBackoffCronField is the set of values one cron field matches.
-func parseBackoffCronField(field, name string, minimum, maximum int64) (map[int64]bool, error) {
-	match := backoffCronField.FindStringSubmatch(field)
-	if match == nil {
-		return nil, backoffInvalid("cron " + name + " field \"" + field + "\" is not supported")
-	}
-	from := minimum
-	if match[1] != "*" {
-		from = backoffCronNumber(match[1])
-	}
-	to := from
-	if match[1] == "*" || match[2] != "" {
-		to = maximum
-	}
-	stride := int64(1)
-	if match[2] != "" {
-		stride = backoffCronNumber(match[2])
-	}
-	if from < minimum || from > maximum || stride < 1 {
-		return nil, backoffInvalid("cron " + name + " field \"" + field + "\" is out of range")
-	}
-	values := map[int64]bool{}
-	for value := from; value <= to; value += stride {
-		values[value] = true
-		if stride > maximum {
-			break
-		}
-	}
-	return values, nil
-}
-
-// backoffCronNumber is Number(digits), saturating beyond every field bound.
-func backoffCronNumber(digits string) int64 {
-	value, err := strconv.ParseInt(digits, 10, 64)
-	if err != nil {
-		return math.MaxInt32
-	}
-	return min(value, math.MaxInt32)
-}
-
 // cronFiresWithin reports whether the UTC cron `minute hour day month *` fires
 // at a minute boundary t with after < t ≤ until (Unix milliseconds); NaN never
-// fires and windows over 366 days always do.
-func cronFiresWithin(cron string, after, until float64) (bool, error) {
-	fields := strings.Split(cron, " ")
-	if len(fields) != 5 || fields[4] != "*" {
-		return false, backoffInvalid("cron \"" + cron + "\" must have the form \"minute hour day month *\"")
+// fires and windows over 366 days always do. Steps beyond int saturate, so
+// they match only their start.
+func cronFiresWithin(expression string, after, until float64) (bool, error) {
+	if !backoffCron.MatchString(expression) {
+		return false, backoffInvalid("cron \"" + expression + "\" must have the form \"minute hour day month *\"")
 	}
-	sets := make([]map[int64]bool, 4)
-	for index, bounds := range backoffCronFields {
-		set, err := parseBackoffCronField(fields[index], bounds.name, bounds.min, bounds.max)
-		if err != nil {
-			return false, err
+	schedule, err := cron.ParseStandard(backoffCronStep.ReplaceAllStringFunc(expression, func(step string) string {
+		if _, err := strconv.Atoi(step[1:]); err != nil {
+			return "/" + strconv.Itoa(math.MaxInt32)
 		}
-		sets[index] = set
+		return step
+	}))
+	if err != nil {
+		return false, backoffInvalid("cron \"" + expression + "\" is out of range: " + err.Error())
 	}
-	minutes, hours, days, months := sets[0], sets[1], sets[2], sets[3]
-	first := math.Floor(after/60000) + 1
-	minute := math.Floor(until / 60000)
-	if minute-first+1 > maxBackoffMinutes {
+	first, last := math.Floor(after/60000)+1, math.Floor(until/60000)
+	if last-first+1 > maxBackoffMinutes {
 		return true, nil
 	}
-	for minute >= first {
-		at := time.UnixMilli(int64(minute) * 60000).UTC()
-		if !months[int64(at.Month())] || !days[int64(at.Day())] {
-			minute = math.Floor(minute/1440)*1440 - 1
-			continue
-		}
-		if !hours[int64(at.Hour())] {
-			minute = math.Floor(minute/60)*60 - 1
-			continue
-		}
-		if minutes[int64(at.Minute())] {
-			return true, nil
-		}
-		minute--
+	if !(last >= first) {
+		return false, nil
 	}
-	return false, nil
+	next := schedule.Next(time.UnixMilli(int64(math.Floor(after))).UTC())
+	return !next.IsZero() && float64(next.UnixMilli()) <= until, nil
 }
 
 // backoffTime is Date.parse of a GitHub timestamp, NaN when unparseable.
@@ -208,7 +144,7 @@ func backoffTime(value any) float64 {
 // producerBackoff decides whether this scheduled producer run produces. Manual
 // and delivery runs are never gated; any error reading the queue or run history
 // fails open.
-func producerBackoff(ctx context.Context, runtime *runtime, config backoffConfig) backoffDecision {
+func producerBackoff(ctx context.Context, runtime *runtime, config BackoffConfig) backoffDecision {
 	if runtime.Getenv("GITHUB_EVENT_NAME") != "schedule" {
 		return backoffDecision{Produce: true}
 	}
@@ -220,7 +156,7 @@ func producerBackoff(ctx context.Context, runtime *runtime, config backoffConfig
 	return decision
 }
 
-func producerBackoffDecision(ctx context.Context, runtime *runtime, config backoffConfig) (backoffDecision, error) {
+func producerBackoffDecision(ctx context.Context, runtime *runtime, config BackoffConfig) (backoffDecision, error) {
 	actor, err := runtime.Actor("observer")
 	if err != nil {
 		return backoffDecision{}, err
@@ -316,7 +252,7 @@ func writeDenialSummary(runtime *runtime, reason, remediation string) error {
 	if temp := runtime.Getenv("RUNNER_TEMP"); temp != "" {
 		if template, err := os.ReadFile(filepath.Join(temp, "gh-aw", "prompts", "pre_activation_skip.md")); err == nil {
 			values := map[string]string{"reason": reason, "remediation": remediation}
-			content = denialTemplateKey.ReplaceAllStringFunc(string(template), func(match string) string {
+			content = templateKeyPattern.ReplaceAllStringFunc(string(template), func(match string) string {
 				if value, ok := values[match[1:len(match)-1]]; ok {
 					return value
 				}
@@ -324,9 +260,7 @@ func writeDenialSummary(runtime *runtime, reason, remediation string) error {
 			})
 		}
 	}
-	if content == "" {
-		content = "> [!NOTE]\n> **Workflow Activation Skipped**\n\n> " + reason + "\n\n**Remediation:** " + remediation + "\n\n---\n_See the `pre_activation` job log for full details._"
-	}
+	content = cmp.Or(content, "> [!NOTE]\n> **Workflow Activation Skipped**\n\n> "+reason+"\n\n**Remediation:** "+remediation+"\n\n---\n_See the `pre_activation` job log for full details._")
 	return runtime.Summary(content)
 }
 

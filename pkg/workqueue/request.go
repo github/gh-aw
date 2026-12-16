@@ -11,7 +11,6 @@ import (
 var roles = []string{"administrator", "producer", "dispatcher", "worker", "reconciler", "projector", "observer"}
 
 var (
-	repositoryPattern      = regexp.MustCompile(`^[^/\s]+/[^/\s]+$`)
 	actorWorkflowPattern   = regexp.MustCompile(`^\.github/workflows/[^/]+\.ya?ml$`)
 	profileWorkflowPattern = regexp.MustCompile(`^\.github/workflows/[^/]+\.lock\.yml$`)
 )

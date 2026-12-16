@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -117,14 +118,9 @@ func otlpResourceAttributes(getenv func(string) string, staged bool) []otlpAttri
 		}
 	}
 	repository, runID := getenv("GITHUB_REPOSITORY"), getenv("GITHUB_RUN_ID")
-	runAttempt := getenv("GITHUB_RUN_ATTEMPT")
-	if runAttempt == "" {
-		runAttempt = "1"
-	}
+	runAttempt := cmp.Or(getenv("GITHUB_RUN_ATTEMPT"), "1")
 	serverURL := strings.TrimRight(getenv("GITHUB_SERVER_URL"), "/")
-	if serverURL == "" {
-		serverURL = "https://github.com"
-	}
+	serverURL = cmp.Or(serverURL, "https://github.com")
 	upsert(otlpAttr("github.repository", repository))
 	upsert(otlpAttr("github.run_id", runID))
 	upsert(otlpAttr("github.run_attempt", runAttempt))
@@ -133,10 +129,7 @@ func otlpResourceAttributes(getenv func(string) string, staged bool) []otlpAttri
 		runURL = serverURL + "/" + repository + "/actions/runs/" + runID
 		upsert(otlpAttr("github.actions.run_url", runURL))
 	}
-	workflowRef := getenv("GH_AW_CURRENT_WORKFLOW_REF")
-	if workflowRef == "" {
-		workflowRef = getenv("GITHUB_WORKFLOW_REF")
-	}
+	workflowRef := cmp.Or(getenv("GH_AW_CURRENT_WORKFLOW_REF"), getenv("GITHUB_WORKFLOW_REF"))
 	for _, pair := range [][2]string{
 		{"github.event_name", getenv("GITHUB_EVENT_NAME")}, {"github.ref", getenv("GITHUB_REF")}, {"github.ref_name", getenv("GITHUB_REF_NAME")},
 		{"github.head_ref", getenv("GITHUB_HEAD_REF")}, {"github.sha", getenv("GITHUB_SHA")}, {"github.job", getenv("GITHUB_JOB")},
@@ -256,14 +249,9 @@ func defaultSpanExporter(getenv func(string) string, name string, attributes []t
 	}
 	scopeVersion, _ := awInfo.CLIVersion.(string)
 	for _, candidate := range []string{getenv("GH_AW_INFO_CLI_VERSION"), awInfo.AgentVersion, awInfo.Version, getenv("GH_AW_INFO_VERSION"), "unknown"} {
-		if scopeVersion == "" {
-			scopeVersion = candidate
-		}
+		scopeVersion = cmp.Or(scopeVersion, candidate)
 	}
-	serviceName := getenv("OTEL_SERVICE_NAME")
-	if serviceName == "" {
-		serviceName = "gh-aw"
-	}
+	serviceName := cmp.Or(getenv("OTEL_SERVICE_NAME"), "gh-aw")
 	spanAttributes := make([]otlpAttribute, len(attributes))
 	for index, attribute := range attributes {
 		spanAttributes[index] = otlpAttr(attribute.Key, attribute.Value)

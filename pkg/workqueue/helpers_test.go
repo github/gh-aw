@@ -12,6 +12,19 @@ import (
 const testRepository = "owner/repo"
 const testWorkerWorkflow = ".github/workflows/worker.lock.yml"
 
+// replayRaw replays JSON commit records (one per element) in order.
+func replayRaw(records []json.RawMessage) (Projection, error) {
+	values := make([]any, 0, len(records))
+	for _, record := range records {
+		value, err := decodeStrict(record)
+		if err != nil {
+			return Projection{}, err
+		}
+		values = append(values, value)
+	}
+	return replayValues(values)
+}
+
 var (
 	testAdministrator = Actor{Role: "administrator", Repository: testRepository}
 	testProducer      = Actor{Role: "producer", Repository: testRepository, Workflow: ".github/workflows/producer.lock.yml", RunID: "10", RunAttempt: 1}

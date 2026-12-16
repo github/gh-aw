@@ -304,28 +304,21 @@ function testLedger({ onCommit = () => {} } = {}) {
 }
 
 module.exports = {
-  WORKER_REVISION,
-  WORKER_WORKFLOW,
-  administrator,
   buildLedger,
   compiledDispatcherPolicy,
   dispatcher,
   ledgerCommits,
-  planWork,
   policyAllowsWorker,
   policyFromEnv,
   producer,
   projectLedger,
-  reconciler,
   repository,
-  runCli,
   stagePlan,
   stagedIntents,
   temporaryDirectory,
   testLedger,
   work,
   workerActor,
-  workerContext,
   workerQueue,
   workerWorkflow,
 };

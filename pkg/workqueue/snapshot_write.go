@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,11 @@ import (
 
 // defaultSnapshotPath is the activation snapshot of a job.
 const defaultSnapshotPath = "/tmp/gh-aw/work-queue.snapshot.json"
+
+// snapshotPath is GH_AW_WORK_QUEUE_SNAPSHOT or the default activation snapshot.
+func snapshotPath(env map[string]string) string {
+	return cmp.Or(env["GH_AW_WORK_QUEUE_SNAPSHOT"], defaultSnapshotPath)
+}
 
 // bindOperations binds a Dispatch with an open Claim to this run attempt; none
 // when it has no open Claim or is already bound to this attempt.
@@ -67,18 +73,6 @@ func verifyRunProvenance(ctx context.Context, runtime *runtime, dispatch *Dispat
 	return nil
 }
 
-// runtimeRole is GH_AW_WORK_QUEUE_ROLE resolved against the run's assignment.
-func runtimeRole(runtime *runtime, event map[string]any, requireAssignment bool) (workQueueRuntimeRole, error) {
-	role, set := runtime.LookupEnv("GH_AW_WORK_QUEUE_ROLE")
-	if set && role == "" {
-		if _, err := readInboundWorkQueueAssignment(event); err != nil {
-			return workQueueRuntimeRole{}, err
-		}
-		return workQueueRuntimeRole{}, plainError("work_queue_runtime_role_invalid")
-	}
-	return resolveWorkQueueRuntime(event, role, requireAssignment)
-}
-
 // serializeLedger is the canonical transaction log of a projection.
 func serializeLedger(state Projection) (string, error) {
 	if len(state.Transactions) == 0 {
@@ -121,15 +115,12 @@ func readVisibleWorkIDs(path string) ([]string, error) {
 func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) error {
 	requireAssignment, _ := cmd.Flags().GetBool("require-assignment")
 	visiblePath, _ := cmd.Flags().GetString("visible-work-ids-file")
-	outputPath := runtime.Getenv("GH_AW_WORK_QUEUE_SNAPSHOT")
-	if outputPath == "" {
-		outputPath = defaultSnapshotPath
-	}
+	outputPath := snapshotPath(runtime.Env)
 	event, err := runtime.Event()
 	if err != nil {
 		return err
 	}
-	resolved, err := runtimeRole(runtime, event, requireAssignment)
+	resolved, err := controlRuntime(runtime, event, "", false, requireAssignment)
 	if err != nil {
 		return err
 	}

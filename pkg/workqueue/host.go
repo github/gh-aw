@@ -1,6 +1,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"net/url"
 	"regexp"
 	"strings"
@@ -33,9 +34,7 @@ func httpsAuthority(raw string) (*url.URL, bool) {
 // expectedGitHubHost is the host of serverURL (default https://github.com),
 // which must be a bare https origin.
 func expectedGitHubHost(serverURL string) (string, error) {
-	if serverURL == "" {
-		serverURL = "https://github.com"
-	}
+	serverURL = cmp.Or(serverURL, "https://github.com")
 	server, ok := httpsAuthority(serverURL)
 	if !ok || (server.Path != "" && server.Path != "/") {
 		return "", plainError("Work queue requires a valid GITHUB_SERVER_URL")

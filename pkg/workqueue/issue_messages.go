@@ -21,7 +21,6 @@ var (
 	renderMarker = regexp.MustCompile(`<!-- gh-aw-work-queue-render:([0-9a-f]{16}) -->`)
 	// issueInlineBreaks are the backtick and line-break runs inline text drops.
 	issueInlineBreaks = regexp.MustCompile("[`\r\n]+")
-	issueSubjectRepo  = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 )
 
 const (
@@ -339,7 +338,7 @@ func (t issueText) boardLink(m *markdown, work *WorkState, view issueCardView) {
 func (t issueText) subject(l *line, work *WorkState) {
 	l.trusted("Subject: ")
 	repository := t.inline(work.Subject.Repository)
-	if number := work.Subject.Number; issueSubjectRepo.MatchString(repository) && reportIssueNumber.MatchString(number) {
+	if number := work.Subject.Number; canonicalRepositoryPattern.MatchString(repository) && decimalPattern.MatchString(number) {
 		t.text(l, repository)
 		l.ref(number)
 		return

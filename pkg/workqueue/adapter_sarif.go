@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/base64"
@@ -15,9 +16,7 @@ import (
 )
 
 var (
-	nativeRevisionPattern = regexp.MustCompile(`^[a-f0-9]{40}(?:[a-f0-9]{24})?$`)
-	trustedRefPattern     = regexp.MustCompile(`^refs/(?:heads|tags)/[A-Za-z0-9._/-]+$`)
-	sarifForbiddenPath    = regexp.MustCompile(`[\\\x00-\x1f\x7f]`)
+	trustedRefPattern = regexp.MustCompile(`^refs/(?:heads|tags)/[A-Za-z0-9._/-]+$`)
 )
 
 // configString is a string config value, or "" when absent or falsy.
@@ -45,17 +44,29 @@ func configNumber(config object, key string, fallback int64) (int64, bool) {
 	return number, ok
 }
 
-// gzipBase64 is zlib.gzipSync(bytes).toString("base64").
-func gzipBase64(data []byte) (string, error) {
+// uploadReport writes report, gzip-encoded as zlib.gzipSync(report).toString("base64"),
+// with upload as the one native operation on the resolved authority of target.
+func (x *claimExecution) uploadReport(ctx context.Context, target object, report []byte, operation string, upload func(encoded string) (object, error)) (object, error) {
+	authority, err := resolveRepositoryTarget(ctx, x.rt.Env, x.client, target)
+	if err != nil {
+		return nil, err
+	}
 	var buffer bytes.Buffer
 	writer := gzip.NewWriter(&buffer)
-	if _, err := writer.Write(data); err != nil {
-		return "", err
+	if _, err := writer.Write(report); err != nil {
+		return nil, err
 	}
 	if err := writer.Close(); err != nil {
-		return "", err
+		return nil, err
 	}
-	return base64.StdEncoding.EncodeToString(buffer.Bytes()), nil
+	encoded := base64.StdEncoding.EncodeToString(buffer.Bytes())
+	var data object
+	err = x.withResourceEffects(ctx, []object{authority}, []string{operation}, func() error {
+		var err error
+		data, err = upload(encoded)
+		return err
+	})
+	return data, err
 }
 
 // sarifFinding is one SARIF result, members in SARIF document order.
@@ -104,7 +115,7 @@ type sarifRun struct {
 // safeRelativePath is a repository-relative path without traversal.
 func safeRelativePath(value any) bool {
 	text, ok := value.(string)
-	return ok && text != "" && len(text) <= 256 && !strings.HasPrefix(text, "/") && !sarifForbiddenPath.MatchString(text) &&
+	return ok && text != "" && len(text) <= 256 && !strings.HasPrefix(text, "/") && !forbiddenPathPattern.MatchString(text) &&
 		!slices.ContainsFunc(strings.Split(text, "/"), func(part string) bool { return part == "" || part == "." || part == ".." })
 }
 
@@ -117,35 +128,22 @@ func positiveSafeInteger(value any) (int64, bool) {
 // executeSARIF uploads one code scanning finding as a Claim-namespaced SARIF.
 func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectRequest, staged bool) (object, error) {
 	config, message := effect.Config, effect.Message
-	handle := x.identity.ClaimHandle
-	repository := configString(config, "target-repo")
-	if repository == "" {
-		repository = x.rt.Getenv("GITHUB_REPOSITORY")
-	}
+	repository := cmp.Or(configString(config, "target-repo"), x.rt.Getenv("GITHUB_REPOSITORY"))
 	if !adapterRepository.MatchString(repository) {
 		return nil, plainError("Queue code scanning requires its trusted repository destination")
 	}
 	owner, repo := splitRepository(repository)
 	ref, hasRef := config["target-ref"].(string)
 	revision := x.rt.Getenv("GITHUB_SHA")
-	driver := configString(config, "driver")
-	if driver == "" {
-		driver = "GitHub Agentic Workflows Security Scanner"
-	}
+	driver := cmp.Or(configString(config, "driver"), "GitHub Agentic Workflows Security Scanner")
 	prefix := "gh-aw/claims/" + claimNamespace(x.identity)
 	maximum, maximumOK := configNumber(config, "max", 128)
-	if !hasRef || !nativeRevisionPattern.MatchString(revision) || !trustedRefPattern.MatchString(ref) {
+	if !hasRef || !GitRevisionPattern.MatchString(revision) || !trustedRefPattern.MatchString(ref) {
 		return nil, plainError("Queue code scanning requires a trusted ref and immutable native revision")
 	}
-	if value, ok := message["repo"]; ok && value != repository {
-		return nil, plainError("Queue code scanning explicit repository conflicts with its trusted adapter")
-	}
-	message, err := x.assertAuthorized(ctx, withField(message, "repo", repository), !staged)
-	if err != nil {
-		return nil, err
-	}
-	if staged {
-		return adapterStagedResult(handle), nil
+	message, preview, err := x.authorizeEffect(ctx, message, repository, "Queue code scanning explicit repository conflicts with its trusted adapter", staged)
+	if preview != nil || err != nil {
+		return preview, err
 	}
 	if !maximumOK || maximum < 1 || x.effectOrdinal() > maximum {
 		return nil, plainError("Queue code scanning exceeds the trusted per-Claim limit")
@@ -172,14 +170,9 @@ func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectReq
 	if resolved["sha"] != revision {
 		return nil, plainError("Trusted code scanning ref differs from the immutable worker revision")
 	}
-	workflow := configString(config, "workflow_filename")
-	if workflow == "" {
-		workflow = "workflow"
-	}
+	workflow := cmp.Or(configString(config, "workflow_filename"), "workflow")
 	suffix := memberString(message, "ruleIdSuffix")
-	if suffix == "" {
-		suffix = "security-finding"
-	}
+	suffix = cmp.Or(suffix, "security-finding")
 	level := severity
 	if level == "info" {
 		level = "note"
@@ -195,19 +188,8 @@ func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectReq
 	if err != nil {
 		return nil, err
 	}
-	authority, err := resolveRepositoryTarget(ctx, x.rt.Env, x.client, target)
-	if err != nil {
-		return nil, err
-	}
-	encoded, err := gzipBase64(report)
-	if err != nil {
-		return nil, err
-	}
-	var upload object
-	err = x.withResourceEffects(ctx, []object{authority}, []string{"rest.codeScanning.uploadSarif"}, func() error {
-		var err error
-		upload, err = x.restCall(ctx, []string{"rest", "codeScanning", "uploadSarif"}, http.MethodPost, "/repos/{owner}/{repo}/code-scanning/sarifs", object{"owner": owner, "repo": repo, "commit_sha": revision, "ref": ref, "sarif": encoded, "tool_name": driver, "validate": true})
-		return err
+	upload, err := x.uploadReport(ctx, target, report, "rest.codeScanning.uploadSarif", func(encoded string) (object, error) {
+		return x.restCall(ctx, []string{"rest", "codeScanning", "uploadSarif"}, http.MethodPost, "/repos/{owner}/{repo}/code-scanning/sarifs", object{"owner": owner, "repo": repo, "commit_sha": revision, "ref": ref, "sarif": encoded, "tool_name": driver, "validate": true})
 	})
 	if err != nil {
 		return nil, err

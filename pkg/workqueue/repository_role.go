@@ -1,6 +1,9 @@
 package workqueue
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+)
 
 var (
 	standardRepositoryRoles       = []string{"admin", "maintain", "write", "triage", "read"}
@@ -26,10 +29,7 @@ func normalizeRepositoryRoleName(role string) string {
 func resolveRepositoryRole(permission, roleName string) repositoryRole {
 	normalizedRole := normalizeRepositoryRoleName(roleName)
 	normalizedPermission := normalizeRepositoryRoleName(permission)
-	effective := normalizedRole
-	if effective == "" {
-		effective = normalizedPermission
-	}
+	effective := cmp.Or(normalizedRole, normalizedPermission)
 	base := ""
 	if normalizedRole != "" && !slices.Contains(standardRepositoryRoles, normalizedRole) && slices.Contains(customRoleBaseRepositoryRoles, normalizedPermission) {
 		base = normalizedPermission

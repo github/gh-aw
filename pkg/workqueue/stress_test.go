@@ -202,14 +202,6 @@ func stressDispatchParameters(policy *PolicyEnv, pool string, maxClaims int) Dis
 	return DispatchParameters{Pool: pool, MaxClaims: maxClaims, MaxDispatches: maxClaims, Concurrency: policy.Pools[pool].Concurrency, Profiles: map[string]DispatchProfile{stressWorkerID: {Workflow: stressWorkerWorkflow}}}
 }
 
-func stressGeneric(value any) (any, error) {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	return decodeStrict(data)
-}
-
 func stressOps(values ...any) ([]Operation, error) {
 	operations := make([]Operation, 0, len(values))
 	for _, value := range values {
@@ -620,7 +612,7 @@ func stressNodes(job stressSubmitJob) (any, error) {
 		// Mixed priorities exercise priority and FIFO.
 		nodes = append(nodes, map[string]any{"graph_id": job.graph, "node_key": fmt.Sprintf("item-%d", index), "pool": "default", "priority": 1 + (index*7)%5, "payload": map[string]any{"item": index}})
 	}
-	return stressGeneric(map[string]any{"nodes": nodes})
+	return genericValue(map[string]any{"nodes": nodes})
 }
 
 func stressPendingWork(state Projection, pool string) int {
@@ -1156,11 +1148,11 @@ func verifiedCheckpoint(state Projection, actor Actor) (stressBounded, error) {
 		return stressBounded{}, err
 	}
 	line = append(line, '\n')
-	commits, err := parse(line)
+	replayed, err := ReplayLedger(line)
 	if err != nil {
 		return stressBounded{}, err
 	}
-	bounded, err := assertBoundedCheckpoint(state, commits[0])
+	bounded, err := assertBoundedCheckpoint(state, replayed.Transactions[0])
 	if err != nil {
 		return stressBounded{}, err
 	}
@@ -1560,7 +1552,7 @@ func runStressSaturation(t *testing.T, ctx context.Context, options stressOption
 		// The replay engine enforces the protocol's pending ceiling even if a publisher skipped the policy check.
 		snapshot, err := simulator.read(ctx, branch)
 		require.NoError(t, err)
-		value, err := stressGeneric(map[string]any{"nodes": []any{map[string]any{"graph_id": branch + "-ceiling", "node_key": "over", "payload": map[string]any{}}}})
+		value, err := genericValue(map[string]any{"nodes": []any{map[string]any{"graph_id": branch + "-ceiling", "node_key": "over", "payload": map[string]any{}}}})
 		require.NoError(t, err)
 		works, err := normalizeSubmitParameters(value, simulator.policy)
 		require.NoError(t, err)
@@ -1617,7 +1609,7 @@ func appendHistoryBatch(state *Projection, policy *PolicyEnv, prefix string, bat
 	for index := range count {
 		nodes[index] = map[string]any{"graph_id": fmt.Sprintf("%s-g%d", prefix, batch), "node_key": fmt.Sprintf("n%d", index), "payload": map[string]any{}}
 	}
-	value, err := stressGeneric(map[string]any{"nodes": nodes})
+	value, err := genericValue(map[string]any{"nodes": nodes})
 	if err != nil {
 		return 0, err
 	}
@@ -1686,7 +1678,7 @@ func stressProbeWorks(t *testing.T, policy *PolicyEnv, graph string) []object {
 	for index := range stressProbes {
 		nodes[index] = map[string]any{"graph_id": graph, "node_key": fmt.Sprintf("p%d", index), "pool": "probe", "payload": map[string]any{"probe": index}}
 	}
-	value, err := stressGeneric(map[string]any{"nodes": nodes})
+	value, err := genericValue(map[string]any{"nodes": nodes})
 	require.NoError(t, err)
 	works, err := normalizeSubmitParameters(value, policy)
 	require.NoError(t, err)
@@ -1761,7 +1753,7 @@ func testStressCheckpointRace(t *testing.T) {
 	administrator, dispatcher := stressActor("administrator", "", 0, ""), stressActor("dispatcher", "", 0, "")
 	submit := func(name string) Publication {
 		t.Helper()
-		value, err := stressGeneric(map[string]any{"nodes": []any{map[string]any{"graph_id": "checkpoint-graph", "node_key": name, "payload": map[string]any{"item": name}}}})
+		value, err := genericValue(map[string]any{"nodes": []any{map[string]any{"graph_id": "checkpoint-graph", "node_key": name, "payload": map[string]any{"item": name}}}})
 		require.NoError(t, err)
 		works, err := normalizeSubmitParameters(value, simulator.policy)
 		require.NoError(t, err)

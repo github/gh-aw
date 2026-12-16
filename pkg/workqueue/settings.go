@@ -229,12 +229,6 @@ func parseSettingsRetry(data []byte, property string, defaults SettingsRetry) (S
 	return defaults, nil
 }
 
-func sortedSettingsKeys[T any](value map[string]T) []string {
-	keys := slices.Collect(maps.Keys(value))
-	slices.Sort(keys)
-	return keys
-}
-
 func validIdentity(value string, allowEmpty bool, maximum int) bool {
 	if (!allowEmpty && value == "") || len(value) > maximum || !utf8.ValidString(value) {
 		return false

@@ -6,18 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 )
 
 // PolicyEnvVersion is the protocol version of the compiled policy environment.
 const PolicyEnvVersion = 6
-
-var (
-	policyEnvRepository = regexp.MustCompile(`^[^/\s]+/[^/\s]+$`)
-	policyEnvWorkerID   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-)
 
 // PolicyEnv is the compiled per-invocation queue policy carried in
 // GH_AW_WORK_QUEUE_POLICY. It replaces any installed ledger Policy: pool limits
@@ -160,7 +154,7 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 			return errors.New("policy_invalid: orphaned_after_days must be an integer in 1..3650")
 		}
 	}
-	if !policyEnvRepository.MatchString(env.EffectScope) {
+	if !repositoryPattern.MatchString(env.EffectScope) {
 		return errors.New("policy_invalid: effect_scope must be owner/name")
 	}
 	if len(env.Workers) == 0 || len(env.Workers) > 256 {
@@ -168,7 +162,7 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 	}
 	previous := ""
 	for _, worker := range env.Workers {
-		if !policyEnvWorkerID.MatchString(worker) || strings.Contains(worker, "..") || !validIdentity(worker, false, 256) {
+		if !workerIDPattern.MatchString(worker) || strings.Contains(worker, "..") || !validIdentity(worker, false, 256) {
 			return fmt.Errorf("policy_invalid: invalid worker %q", worker)
 		}
 		// Worker IDs are nonempty, so the first always sorts after "".
@@ -209,7 +203,7 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 		return PolicyEnv{}, errors.New("work_queue.pools: AW must approve 1..256 worker workflows; update .github/workflows/aw.json")
 	}
 	for _, name := range names {
-		if !policyEnvWorkerID.MatchString(name) || strings.Contains(name, "..") {
+		if !workerIDPattern.MatchString(name) || strings.Contains(name, "..") {
 			return PolicyEnv{}, fmt.Errorf("work_queue.pools: AW worker target %q must be a workflow ID, not a path", name)
 		}
 	}
