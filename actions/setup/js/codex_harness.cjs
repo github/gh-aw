@@ -69,7 +69,7 @@ const { resolveRetryConfig } = require("./harness_retry_config.cjs");
 const { stopForPermissionDenied } = require("./harness_failure_handling.cjs");
 const { hasAttemptTerminalSafeOutput } = require("./harness_safe_outputs.cjs");
 const { resolveHarnessPromptFileArgs } = require("./harness_prompt_input.cjs");
-const { applyModelFallback, injectModelFlagAfterExec, modelFlagPrefix, normalizeCodexModel, normalizeCodexModelArgs, resolveModelWithFallback } = require("./model_fallback.cjs");
+const { applyModelFallback, injectModelFlagAfterExec, modelFlagPrefix, normalizeCodexModel, normalizeCodexModelArgs } = require("./model_fallback.cjs");
 const { recordRoutedBaseline } = require("./routing_analytics.cjs");
 const { ModelAliasResolutionError, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadModelAliasMap, recordModelResolution, resolveConfiguredModel, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const { applyCodexSubagentModels, isDetectionPhase, modelEndpointSupport, restrictReflectToEndpoint } = require("./engine_subagent_models.cjs");
@@ -1419,7 +1419,7 @@ async function main() {
     await recordRoutedBaseline({
       engine: "codex",
       provider,
-      runtimeModel: overrides.hasCliModel ? overrides.cliModel : resolveModelWithFallback(process.env, "GH_AW_MODEL_AGENT_CODEX") || overrides.tomlModel,
+      runtimeModel: overrides.hasCliModel ? overrides.cliModel : (codexModelEnvVar ? process.env[codexModelEnvVar]?.trim() : "") || overrides.tomlModel || "",
       effortOverride: overrides.cliEffort || overrides.tomlEffort,
       reflectData: restrictReflectToEndpoint(reflectData, reflectProviderAliases(provider) || new Set([provider]), getAWFModelRoutingPolicy("codex").endpoints[0]),
       logger: log,

@@ -2415,7 +2415,7 @@ async function main() {
         driver: copilotSDKMode ? "sdk" : "cli",
         provider: resolveCopilotSelectorProvider({ copilotSDKMode, reflectData: awfReflectData }),
         wireApi: configuredWireAPI,
-        runtimeModel: process.env.COPILOT_PROVIDER_WIRE_MODEL || configuredCopilotModel || process.env.GH_AW_MODEL_FALLBACK,
+        runtimeModel: process.env.COPILOT_PROVIDER_WIRE_MODEL || (invocationModel?.hasOverride ? invocationModel.model : configuredCopilotModel.trim().toLowerCase() === "auto" ? "" : configuredCopilotModel),
         effortOverride: copilotSDKMode ? null : extractCopilotCLIEffortFlag(resolvedArgs),
         reflectData: awfReflectData,
         logger: log,

@@ -823,6 +823,32 @@ process.exit(1);`,
         }
       });
 
+      it("does not use the generic model fallback instead of Claude's authored default baseline", async () => {
+        const { persistModelConfigBaseline } = require("./routing_analytics.cjs");
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-default-baseline-"));
+        try {
+          const env = {
+            GH_AW_TMP_DIR: root,
+            GH_AW_MODEL_ROUTING: "1",
+            GH_AW_LLM_PROVIDER: "anthropic",
+            GH_AW_MODEL_FALLBACK: "claude-sonnet-5",
+            GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["anthropic/claude-haiku-4-5"] }),
+            AWF_REFLECT_ENABLED: "1",
+          };
+          const infoPath = path.join(root, "aw_info.json");
+          fs.writeFileSync(infoPath, JSON.stringify({ engine_id: "claude", model: "agent", model_config: { routing: { enabled: true, provider: "anthropic" } } }));
+          const reflect = nativeReflect();
+          fs.mkdirSync(path.join(root, "agent"));
+          fs.writeFileSync(path.join(root, "agent/awf-reflect.json"), JSON.stringify(reflect));
+
+          await buildClaudeChildEnv(reflect, env, vi.fn(), { fetchImpl: vi.fn() });
+          persistModelConfigBaseline(env);
+          expect(JSON.parse(fs.readFileSync(infoPath, "utf8")).model_config.baseline_model).toBe("claude-haiku-4-5");
+        } finally {
+          fs.rmSync(root, { recursive: true, force: true });
+        }
+      });
+
       it("native Anthropic selection applies model, effort, and Messages endpoint", async () => {
         for (const providerEnv of [{ GH_AW_LLM_PROVIDER: "anthropic", GH_AW_LLM_PROVIDER_EXPLICIT: "1" }, { GH_AW_LLM_PROVIDER: "anthropic" }, {}]) {
           const messages = [];

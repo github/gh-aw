@@ -410,7 +410,7 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
   if (env.GH_AW_MODEL_ROUTING === "1") {
     const result = resolveClaudeModelRouting(reflectData, env, logger);
     if (result.error || !result.selection) throw new Error(`${result.error || "AWF model routing selection is missing"}; refusing to start Claude`);
-    await recordRoutedBaseline({ ...selectorOptions, runtimeModel: resolveModelWithFallback(env, "ANTHROPIC_MODEL") });
+    await recordRoutedBaseline({ ...selectorOptions, runtimeModel: env.ANTHROPIC_MODEL || "" });
     childEnv.ANTHROPIC_MODEL = result.selection.wire_model;
     delete childEnv.GH_AW_MODEL_FALLBACK;
     if (result.effort) childEnv.CLAUDE_CODE_EFFORT_LEVEL = result.effort;

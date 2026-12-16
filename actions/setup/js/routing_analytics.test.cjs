@@ -238,6 +238,41 @@ describe("routing analytics in aw_session.jsonl", () => {
     expect(persistModelConfigBaseline(run.env)).toBe(expected);
   });
 
+  it("uses the authored default alias instead of a synthetic Copilot auto model", async () => {
+    const run = baselineRun("copilot", "auto", false);
+    run.env.GH_AW_MODEL_ALIASES = JSON.stringify({ "": ["copilot/other"] });
+    const fetchImpl = vi.fn();
+    await recordRoutedBaseline({ ...run, runtimeModel: "", fetchImpl });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(persistModelConfigBaseline(run.env)).toBe("other");
+  });
+
+  it("keeps unavailable baseline details out of launch diagnostics", async () => {
+    const run = baselineRun("claude", "missing", false);
+    run.env.GH_AW_MODEL_ALIASES = JSON.stringify({ missing: ["copilot/unlisted"] });
+    await recordRoutedBaseline(run);
+    expect(run.logger).toHaveBeenCalledWith("warning: no-routing baseline unavailable");
+    expect(run.logger).not.toHaveBeenCalledWith(expect.stringContaining("requested model is not supported"));
+  });
+
+  it.each([
+    ["codex", "copilot/gpt-5.4", "openai", ["gpt-5.4"]],
+    ["claude", "copilot/claude-opus-5-5", "anthropic", ["claude-opus-5-5"]],
+  ])("normalizes explicit %s provider overrides before catalogue resolution", async (engine, model, provider, models) => {
+    const run = baselineRun(engine, model, false);
+    run.provider = provider;
+    run.env.GH_AW_LLM_PROVIDER_EXPLICIT = "1";
+    run.reflectData.endpoints = [{ provider, configured: true, models }];
+    const infoPath = path.join(run.env.GH_AW_TMP_DIR, "aw_info.json");
+    const info = JSON.parse(fs.readFileSync(infoPath, "utf8"));
+    info.model_config.routing.provider = provider;
+    fs.writeFileSync(infoPath, JSON.stringify(info));
+    fs.writeFileSync(path.join(run.env.GH_AW_TMP_DIR, "agent/awf-reflect.json"), JSON.stringify(run.reflectData));
+
+    await recordRoutedBaseline(run);
+    expect(persistModelConfigBaseline(run.env)).toBe(models[0]);
+  });
+
   it("normalizes Claude model pins before checking the live catalogue", async () => {
     const run = baselineRun("claude", "claude-opus-5-5", false);
     run.reflectData.endpoints[0].models.push("claude-opus-5.5");

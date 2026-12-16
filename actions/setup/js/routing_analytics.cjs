@@ -177,18 +177,24 @@ async function recordRoutedBaseline(options) {
   const provider = canonicalProviderName(options.provider);
   if (info?.engine_id !== engine || routing?.enabled !== true || canonicalProviderName(routing.provider, "copilot") !== provider) return;
 
-  // Keep the harness/Actions shim out of pure session readers.
-  const { canUseAWFMainModelSelector, parseAutomaticModelSelector, selectModelFromAWF } = require("./awf_model_routing.cjs");
-  const { normalizeClaudeModel } = require("./model_fallback.cjs");
-  const aliasMap = loadModelAliasMap({ reflectData, env, envVar: engine === "pi" ? "GH_AW_PI_MODEL_ALIASES" : undefined });
-  // Activation displays "agent" for an omitted Claude/Pi model and "auto" for Copilot.
-  const configured = String(info.model || "").trim();
-  const displayDefault = (engine === "claude" || engine === "pi") && configured === "agent";
-  const useDefault = !configured || displayDefault || configured === "auto" || isRouterModelValue(configured);
-  const model = useDefault ? options.runtimeModel?.trim() || (info.model_authored === true ? configured : "") : configured;
-  const effective = isRouterModelValue(model) ? "" : model;
-  const automatic = parseAutomaticModelSelector(effective, { aliasMap, engineProvider: provider });
   try {
+    // Keep the harness/Actions shim out of pure session readers.
+    const { canUseAWFMainModelSelector, parseAutomaticModelSelector, selectModelFromAWF } = require("./awf_model_routing.cjs");
+    const { normalizeClaudeModel, normalizeCodexModel } = require("./model_fallback.cjs");
+    const aliasMap = loadModelAliasMap({ reflectData, env, envVar: engine === "pi" ? "GH_AW_PI_MODEL_ALIASES" : undefined });
+    // Activation displays "agent" for an omitted Claude/Pi model and "auto" for Copilot.
+    const configured = String(info.model || "").trim();
+    const displayDefault = (engine === "claude" || engine === "pi") && configured === "agent";
+    const useDefault = !configured || displayDefault || configured === "auto" || isRouterModelValue(configured);
+    const runtimeModel = options.runtimeModel?.trim() || "";
+    const model = useDefault ? runtimeModel || (info.model_authored === true ? configured : "") : configured;
+    let effective = isRouterModelValue(model) ? "" : model;
+    const slash = effective.indexOf("/");
+    if (env.GH_AW_LLM_PROVIDER_EXPLICIT === "1" && slash > 0 && canonicalProviderName(effective.slice(0, slash)) !== provider) {
+      if (engine === "claude") effective = normalizeClaudeModel(effective, provider, env, { reflectData, logger });
+      else if (engine === "codex") effective = normalizeCodexModel(effective, provider, { env, logger });
+    }
+    const automatic = parseAutomaticModelSelector(effective, { aliasMap, engineProvider: provider });
     let baseline;
     if (automatic) {
       if (!canUseAWFMainModelSelector(reflectData, env) || (automatic.providerPrefix && automatic.providerPrefix !== provider)) return;
@@ -204,8 +210,8 @@ async function recordRoutedBaseline(options) {
     }
     if (!isConcreteBaseline(baseline) || !buildProviderCatalog({ provider, reflectData }).includes(baseline)) return;
     fs.writeFileSync(path.join(root, BASELINE_FILE), JSON.stringify({ engine, provider, model: baseline }), { flag: "wx" });
-  } catch (error) {
-    logger(`warning: no-routing baseline unavailable: ${getErrorMessage(error)}`);
+  } catch {
+    logger("warning: no-routing baseline unavailable");
   }
 }
 
