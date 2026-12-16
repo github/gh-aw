@@ -150,7 +150,7 @@ func assignmentView(worker object) object {
 	members, _ := worker["claims"].([]any)
 	claims := make([]any, 0, len(members))
 	for _, value := range members {
-		member := value.(object)
+		member, _ := value.(object)
 		claim := object{"claim_handle": member["handle"], "claim_id": member["claim_id"], "work_id": member["work_id"], "work": member["work"], "result_refs": member["result_refs"]}
 		if continuation, ok := member["continuation"].(object); ok {
 			copied := object{}
@@ -211,7 +211,7 @@ func readWorkQueueState(snapshot activationSnapshot, args object) (any, error) {
 	if pool == nil {
 		pool = "default"
 		if assignment != nil {
-			first := assignment["claims"].([]any)[0].(object)
+			first := assignmentMember(assignment)
 			if work := state.Works[fmt.Sprint(first["work_id"])]; work != nil {
 				pool = work.Pool
 			}
@@ -232,7 +232,8 @@ func readWorkQueueState(snapshot activationSnapshot, args object) (any, error) {
 	}
 	slices.SortFunc(works, func(left, right *WorkState) int {
 		for _, term := range sortTerms {
-			difference := compareReadKey(left, right, term["key"].(string))
+			key, _ := term["key"].(string)
+			difference := compareReadKey(left, right, key)
 			if difference != 0 {
 				if term["direction"] == "asc" {
 					return difference
@@ -331,7 +332,7 @@ func assignedHandle(snapshot activationSnapshot, handle any, supplied bool) (str
 		}
 		return "", false, nil
 	}
-	member := snapshot.envelope.Worker["claims"].([]any)[0].(object)
+	member := assignmentMember(snapshot.envelope.Worker)
 	assigned, _ := member["handle"].(string)
 	if supplied && handle != assigned {
 		return "", false, plainError("work_queue_claim_scope_invalid")

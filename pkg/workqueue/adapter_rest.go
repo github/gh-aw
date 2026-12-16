@@ -118,8 +118,8 @@ func (x *claimExecution) executeRESTAdapter(ctx context.Context, adapterValue an
 		}
 		return nil, err
 	}
-	request := adapter["request"].(object)
-	template := request["route"].(string)
+	request, _ := adapter["request"].(object)
+	template, _ := request["route"].(string)
 	values := withField(withField(fields, "owner", owner), "repo", repo)
 	var failure error
 	route := routeTemplateField.ReplaceAllStringFunc(template, func(field string) string {
@@ -144,7 +144,7 @@ func (x *claimExecution) executeRESTAdapter(ctx context.Context, adapterValue an
 			body[key] = value
 		}
 	}
-	method := request["method"].(string)
+	method, _ := request["method"].(string)
 	call := RESTEffectCall{Names: []string{"request"}, Method: method, Route: method + " " + route, URL: envAPIBase(x.rt.Env) + route, Params: body}
 	if len(body) > 0 {
 		call.Body = body

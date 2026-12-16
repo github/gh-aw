@@ -72,7 +72,7 @@ func validGitPath(value any) bool {
 	text, ok := value.(string)
 	return ok && text != "" && len(text) <= 1024 && !gitPathForbidden.MatchString(text) &&
 		!slices.ContainsFunc(strings.Split(text, "/"), func(segment string) bool {
-			return segment == "" || segment == "." || segment == ".." || strings.ToLower(segment) == ".git"
+			return segment == "" || segment == "." || segment == ".." || strings.EqualFold(segment, ".git")
 		})
 }
 
@@ -99,7 +99,8 @@ func gitTreeLeaves(data object, sha string) (map[string]gitTreeLeaf, []string, e
 		if entry == nil || !validGitPath(entry["path"]) || !gitRevisionPattern.MatchString(entrySHA) {
 			return nil, nil, plainError("Code delivery has a malformed native tree entry")
 		}
-		kind, mode := entry["type"], entry["mode"]
+		kind, _ := entry["type"].(string)
+		mode, _ := entry["mode"].(string)
 		switch {
 		case kind == "tree" && mode == "040000":
 			if slices.Contains(directories, path) {
@@ -110,7 +111,7 @@ func gitTreeLeaves(data object, sha string) (map[string]gitTreeLeaf, []string, e
 			if _, ok := leaves[path]; ok {
 				return nil, nil, plainError("Code delivery has duplicate native file paths")
 			}
-			leaves[path] = gitTreeLeaf{Path: path, Mode: mode.(string), Type: kind.(string), SHA: entrySHA}
+			leaves[path] = gitTreeLeaf{Path: path, Mode: mode, Type: kind, SHA: entrySHA}
 			order = append(order, path)
 		default:
 			return nil, nil, plainError("Code delivery has unsupported native tree entries")
@@ -316,10 +317,11 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, adapterValue
 	if err := validateGitTreeAdapter(adapter); err != nil {
 		return nil, err
 	}
-	config := adapter["git-tree"].(object)
-	repository := adapter["target-repo"].(string)
+	config, _ := adapter["git-tree"].(object)
+	repository, _ := adapter["target-repo"].(string)
 	owner, repo := splitRepository(repository)
-	branch := config["branch-prefix"].(string) + "/claims/" + ClaimNamespace(x.identity)
+	prefix, _ := config["branch-prefix"].(string)
+	branch := prefix + "/claims/" + ClaimNamespace(x.identity)
 	if _, err := x.assertAuthorized(ctx, message, !staged); err != nil {
 		return nil, err
 	}
@@ -412,8 +414,11 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, adapterValue
 		}
 		var created object
 		if memoryPath != "" {
-			entry := tree[0].(object)
-			if created, err = x.publishMemoryRoot(ctx, owner, repo, ref, commitSHA, treeSHA, gitTreeLeaf{Path: entry["path"].(string), Mode: entry["mode"].(string), Type: entry["type"].(string), SHA: entry["sha"]}); err != nil {
+			entry, _ := tree[0].(object)
+			entryPath, _ := entry["path"].(string)
+			entryMode, _ := entry["mode"].(string)
+			entryType, _ := entry["type"].(string)
+			if created, err = x.publishMemoryRoot(ctx, owner, repo, ref, commitSHA, treeSHA, gitTreeLeaf{Path: entryPath, Mode: entryMode, Type: entryType, SHA: entry["sha"]}); err != nil {
 				return err
 			}
 		} else if created, err = x.restCall(ctx, []string{"rest", "git", "createRef"}, http.MethodPost, "/repos/{owner}/{repo}/git/refs", object{"owner": owner, "repo": repo, "ref": ref, "sha": commitSHA}); err != nil {

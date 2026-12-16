@@ -103,8 +103,8 @@ func ValidateClaimAdapter(value any) (object, error) {
 			}
 		}
 	}
-	fieldMap := adapterFieldRecord(adapter, "field-map").(object)
-	expected := adapterFieldRecord(adapter, "expected").(object)
+	fieldMap, _ := adapterFieldRecord(adapter, "field-map").(object)
+	expected, _ := adapterFieldRecord(adapter, "expected").(object)
 	for _, source := range fieldMap {
 		if text, ok := source.(string); !ok || !adapterMessageField.MatchString(text) {
 			return nil, plainError("Trusted Claim adapter field mappings must be explicit message fields")
@@ -178,7 +178,7 @@ func (x *claimExecution) projectAdapterMessage(message any, adapterValue any, pa
 	projected := object{"type": adapter["effect-type"], "claim_handle": normalized["claim_handle"], "repo": adapter["target-repo"]}
 	fieldMap, _ := adapter["field-map"].(object)
 	for _, destination := range sortedKeys(fieldMap) {
-		source := fieldMap[destination].(string)
+		source, _ := fieldMap[destination].(string)
 		value, ok := payload[source]
 		if !ok {
 			return nil, plainError("Prepared Claim adapter is missing mapped field " + source)
@@ -190,7 +190,7 @@ func (x *claimExecution) projectAdapterMessage(message any, adapterValue any, pa
 			projected[key] = value
 		}
 	}
-	if builtinAdapterFields(adapter["effect-type"].(string)) != nil {
+	if effectType, _ := adapter["effect-type"].(string); builtinAdapterFields(effectType) != nil {
 		if err := builtinTargetNumber(projected); err != nil {
 			return nil, err
 		}
@@ -256,7 +256,7 @@ func (x *claimExecution) loadPreparedPayload(message object, adapter object, fil
 		if err != nil {
 			return nil, err
 		}
-		if string(input) == string(original) {
+		if bytes.Equal(input, original) {
 			matches++
 			payload = candidate
 		}
@@ -267,7 +267,9 @@ func (x *claimExecution) loadPreparedPayload(message object, adapter object, fil
 	allowed := []string{}
 	if fieldMap, ok := adapter["field-map"].(object); ok {
 		for _, source := range fieldMap {
-			allowed = append(allowed, source.(string))
+			if text, ok := source.(string); ok {
+				allowed = append(allowed, text)
+			}
 		}
 	}
 	for key := range payload {
@@ -349,7 +351,10 @@ func prepareAdapterContext(ctx context.Context, rt *Runtime, client GitHub, orde
 	for _, input := range messages {
 		message, err := NormalizeClaimScope(orderedGeneric(input), assignment)
 		if err == nil && message["type"] == kind && message["claim_handle"] == handle {
-			ordered := input.(*orderedObject)
+			ordered, ok := input.(*orderedObject)
+			if !ok {
+				continue
+			}
 			scoped := &orderedObject{keys: slices.Clone(ordered.keys), values: map[string]any{}}
 			for key, value := range ordered.values {
 				scoped.values[key] = value
@@ -413,8 +418,8 @@ func writeExclusiveFile(path, content string, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
+	defer file.Close()
 	if _, err := file.WriteString(content); err != nil {
-		file.Close()
 		return err
 	}
 	return file.Close()
@@ -489,7 +494,8 @@ func readOrdered(decoder *json.Decoder) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		record.set(key.(string), value)
+		name, _ := key.(string)
+		record.set(name, value)
 	}
 	_, err = decoder.Token()
 	return record, err
