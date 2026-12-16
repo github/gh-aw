@@ -65,7 +65,7 @@ func resolveRefToSHAViaGit(ctx context.Context, owner, repo, ref, host string) (
 		}
 	}
 
-	sha, err := parseGitRemoteRefSHA(string(output))
+	sha, err := parseGitRemoteRefSHA(string(output), ref)
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve ref %s: %w", ref, err)
 	}
@@ -73,27 +73,29 @@ func resolveRefToSHAViaGit(ctx context.Context, owner, repo, ref, host string) (
 	return sha, nil
 }
 
-func parseGitRemoteRefSHA(output string) (string, error) {
-	firstLine, _, _ := strings.Cut(strings.TrimSpace(output), "\n")
-	if firstLine == "" {
-		return "", errors.New("no matching ref found")
-	}
-
+func parseGitRemoteRefSHA(output, ref string) (string, error) {
 	var sha, matchedRef string
-	if _, err := fmt.Sscan(firstLine, &sha, &matchedRef); err != nil {
-		return "", errors.New("invalid git ls-remote output format")
-	}
-	matchedRef = strings.TrimSuffix(matchedRef, "^{}")
-	// Annotated tags name tag objects; the peeled ref names the commit.
-	for line := range strings.SplitSeq(output, "\n") {
-		var candidateSHA, candidateRef string
-		if _, err := fmt.Sscan(line, &candidateSHA, &candidateRef); err == nil && candidateRef == matchedRef+"^{}" {
-			sha = candidateSHA
-			break
+	for line := range strings.Lines(output) {
+		candidateSHA, candidateRef, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if !ok {
+			return "", errors.New("invalid git ls-remote output format")
+		}
+		// ls-remote matches suffixes too: main can also return feature/main.
+		name, peeled := strings.CutSuffix(candidateRef, "^{}")
+		if name != ref && name != "refs/heads/"+ref && name != "refs/tags/"+ref {
+			continue
+		}
+		if matchedRef != "" && matchedRef != name {
+			return "", fmt.Errorf("ambiguous git ref: both %s and %s match", matchedRef, name)
+		}
+		// Prefer the commit of an annotated tag regardless of output order.
+		if matchedRef == "" || peeled {
+			matchedRef, sha = name, candidateSHA
 		}
 	}
-
-	// Validate it's a valid SHA
+	if matchedRef == "" {
+		return "", errors.New("no matching ref found")
+	}
 	if !gitutil.IsValidFullSHACaseInsensitive(sha) {
 		return "", fmt.Errorf("invalid SHA format from git ls-remote: %s", sha)
 	}

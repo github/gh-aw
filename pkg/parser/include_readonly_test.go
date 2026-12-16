@@ -128,9 +128,9 @@ func TestWritableRemoteIncludeCacheRefreshesBranch(t *testing.T) {
 		return sha, nil
 	}
 	downloads := 0
-	downloadFileViaGitFunc = func(context.Context, string, string, string, string, string) ([]byte, error) {
+	downloadFileViaGitFunc = func(_ context.Context, _, _, _, ref, _ string) ([]byte, error) {
 		downloads++
-		return []byte("instructions at " + sha), nil
+		return []byte("instructions at " + ref), nil
 	}
 	cache := NewImportCache(t.TempDir())
 	_, err := cache.Set("owner", "repo", "shared.md", sha, []byte("instructions at "+sha))
@@ -161,6 +161,23 @@ func TestWritableRemoteIncludeCacheRefreshesBranch(t *testing.T) {
 	require.NotEqual(t, first, second)
 	require.Equal(t, 2, resolutions)
 	require.Equal(t, 1, downloads)
+	content, err := cache.ReadFile(second)
+	require.NoError(t, err)
+	require.Equal(t, "instructions at "+sha, string(content))
+
+	t.Run("unresolved tag downloads without caching", func(t *testing.T) {
+		resolveRefToSHAViaGitFunc = func(context.Context, string, string, string, string) (string, error) {
+			return "", errors.New("ref lookup failed")
+		}
+		cache := NewImportCache(t.TempDir())
+		path, err := ResolveIncludePath("myorg.ghe.com/owner/repo/shared.md@v1", "", cache)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, os.Remove(path)) })
+		content, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Equal(t, "instructions at v1", string(content))
+		require.NoDirExists(t, cache.GetCacheDir())
+	})
 }
 
 func TestRemoteIncludeLateDownloadPreservesPublishedFile(t *testing.T) {
