@@ -2,14 +2,12 @@
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import { BATCH, POOL, WORKER, assignedIssueNumber, buildScoobyDooPlan, selectAssignedIssue } from "./scooby_doo_portfolio.cjs";
-import { policyAllowsWorker } from "./work_queue_policy.cjs";
-import { normalizeSubmitParameters } from "./work_queue_intents.cjs";
 
 const require = createRequire(import.meta.url);
-const h = require("./work_queue_test_helpers.cjs");
+const { compiledDispatcherPolicy, policyAllowsWorker, testLedger } = require("./work_queue_client.test_helpers.cjs");
 const repository = "owner/repo";
 const repositoryId = "7";
-const compiledPolicy = h.compiledDispatcherPolicy("scooby-doo-dispatcher", repository);
+const compiledPolicy = compiledDispatcherPolicy("scooby-doo-dispatcher", repository);
 
 /**
  * @param {number} number
@@ -55,7 +53,9 @@ describe("buildScoobyDooPlan", () => {
       expect(node.graph_id).toBe(`scooby-doo:${node.payload.issue.number}`);
     }
     expect(policyAllowsWorker(compiledPolicy, POOL, WORKER)).toBe(true);
-    expect(normalizeSubmitParameters({ nodes: result.nodes }, compiledPolicy)).toHaveLength(3);
+    const queue = testLedger();
+    queue.admit(result.nodes, compiledPolicy);
+    expect(queue.works().map(entry => entry.subject)).toEqual(result.nodes.map(node => node.subject));
     expect(plan(candidates)).toEqual(result);
   });
 

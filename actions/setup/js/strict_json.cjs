@@ -2,16 +2,6 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
-const { fields: wireFields } = require("./wire_shapes.cjs");
-
-/**
- * Required and optional field names of one work queue wire record: `closed(value, ...fields(name), …)`.
- * @param {string} name a record name under `workqueue.` in wire_shapes.schema.json
- * @returns {[string[], string[]]}
- */
-function fields(name) {
-  return wireFields(`workqueue.${name}`);
-}
 
 const MAX_DEPTH = 64;
 const MAX_PARSE_BYTES = 80 * 1024 * 1024;
@@ -199,9 +189,4 @@ function identity(value, name = "identity", maxBytes = 256) {
   return value;
 }
 
-function integer(value, min, max, name) {
-  if (!Number.isSafeInteger(value) || value < min || value > max) throw queueError("ledger_invalid", `invalid ${name}`);
-  return value;
-}
-
-module.exports = { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, canonical, canonicalBytes, closed, digest, fields, identity, integer, parseStrictJSON, queueError, utf8Compare, validString };
+module.exports = { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, canonical, canonicalBytes, closed, digest, identity, parseStrictJSON, utf8Compare, validString };

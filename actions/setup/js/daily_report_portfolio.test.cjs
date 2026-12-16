@@ -3,32 +3,34 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { DAILY_REPORTS, FIXED_DAILY_REPORTS, WEEKLY_REPORTS, REPORT_PROFILES, REPORTS_PER_DAY, REPORT_POOL, reportsForDay, buildDailyReportPlan } from "./daily_report_portfolio.cjs";
-import { normalizeSubmitParameters } from "./work_queue_intents.cjs";
-import { replayTransactions } from "./work_queue_replay.cjs";
-import { policyAllowsWorker, workerWorkflow } from "./work_queue_policy.cjs";
-import { frozenResourceScope } from "./work_queue_resource_scope.cjs";
 import { readDocumentMetadata } from "../../../scripts/markdown_metadata_test_adapter.cjs";
 
 const require = createRequire(import.meta.url);
-const h = require("./work_queue_test_helpers.cjs");
+const { compiledDispatcherPolicy, dispatcher, policyAllowsWorker, testLedger, workerWorkflow } = require("./work_queue_client.test_helpers.cjs");
 const repository = "owner/repo";
-const policy = h.compiledDispatcherPolicy("daily-report-dispatcher", repository);
+const policy = compiledDispatcherPolicy("daily-report-dispatcher", repository);
 const planOptions = { repository, repositoryId: "7", date: "2026-10-07" };
 const source = name => fs.readFileSync(new URL(`../../../.github/workflows/${name}.md`, import.meta.url), "utf8");
 
 /** Admit the plan's new Work (existing Work IDs are idempotent no-ops). */
-function admit(log, plan, policy) {
-  const state = replayTransactions(log);
-  const fresh = normalizeSubmitParameters({ nodes: plan.nodes }, policy).filter(work => !state.works.has(work.work_id));
-  return fresh.length ? h.submit(log, fresh, { ...h.producer, run_id: String(10 + log.length) }) : log;
+function admit(queue, plan, policy) {
+  queue.admit(plan.nodes, policy);
+  return queue;
 }
 
 /** Commit the pool dispatcher's dispatch_next with the compiled pool limits, launching only report workers. */
-function dispatch(log, plan, policy, runId = "15") {
+function dispatch(queue, plan, policy, runId = "15") {
   const pool = policy.pools[REPORT_POOL];
   const profiles = Object.fromEntries(REPORT_PROFILES.map(profile => [profile, { workflow: workerWorkflow(profile) }]));
-  return h.dispatchNext(log, { pool: REPORT_POOL, max_claims: REPORTS_PER_DAY, max_dispatches: REPORTS_PER_DAY, concurrency: pool.concurrency, profiles }, { ...h.dispatcher, run_id: runId }).log;
+  queue.dispatchNext({ pool: REPORT_POOL, max_claims: REPORTS_PER_DAY, max_dispatches: REPORTS_PER_DAY, concurrency: pool.concurrency, profiles }, { ...dispatcher, run_id: runId });
+  return queue;
 }
+
+/** Record counts of the replayed projection. */
+const sizes = queue => {
+  const { works, claims, dispatches } = queue.state();
+  return { works: Object.keys(works).length, claims: Object.keys(claims).length, dispatches: Object.keys(dispatches).length };
+};
 
 describe("bounded daily and weekly discussion-report portfolio", () => {
   it("reserves daily intelligence and weekly slots while rotating other reports fairly over any thirty-five-day cycle", () => {
@@ -74,7 +76,7 @@ describe("bounded daily and weekly discussion-report portfolio", () => {
     for (const node of plan.nodes) {
       expect(node).toMatchObject({ graph_id: "daily-report-cohort:2026-10-07", pool: REPORT_POOL, priority: 3, node_key: node.worker_profile, depends_on: [] });
       expect(node.payload).toMatchObject({ report_date: plan.date, report_profile: node.worker_profile });
-      expect(frozenResourceScope(node.payload)).toEqual({ version: 1, resources: [{ host: "github.com", repository, repository_id: "7" }] });
+      expect(node.payload.resource_scope).toEqual({ version: 1, resources: [{ host: "github.com", repository, repository_id: "7" }] });
       expect(node.payload.effect_contract.outputs).toContainEqual({ type: "create_discussion", min: 1, max: 1 });
       expect(node.payload.effect_contract.outputs.some(output => output.type === "create_issue")).toBe(node.worker_profile === "deep-report");
     }
@@ -105,41 +107,36 @@ describe("bounded daily and weekly discussion-report portfolio", () => {
 
   it("records idempotent daily Work and three singleton Claims in the ledger", () => {
     const plan = buildDailyReportPlan(planOptions);
-    let log = admit([], plan, policy);
-    const originalWork = [...replayTransactions(log).works.values()];
-    log = admit(log, plan, policy);
-    expect([...replayTransactions(log).works.values()]).toEqual(originalWork);
+    const queue = admit(testLedger(), plan, policy);
+    const originalWork = queue.works();
+    admit(queue, plan, policy);
+    expect(queue.works()).toEqual(originalWork);
     expect(originalWork).toHaveLength(3);
-    log = dispatch(log, plan, policy);
-    let state = replayTransactions(log);
-    expect(state.claims.size).toBe(3);
-    expect(state.dispatches.size).toBe(3);
-    for (const record of state.dispatches.values()) {
+    dispatch(queue, plan, policy);
+    expect(sizes(queue)).toMatchObject({ claims: 3, dispatches: 3 });
+    for (const record of Object.values(queue.state().dispatches)) {
       expect(record.claims).toHaveLength(1);
       expect(plan.selected).toContain(record.workflow.split("/").pop().replace(".lock.yml", ""));
     }
-    log = dispatch(log, plan, policy, "16");
-    expect(replayTransactions(log).claims.size).toBe(3);
+    dispatch(queue, plan, policy, "16");
+    expect(sizes(queue).claims).toBe(3);
     const tomorrow = buildDailyReportPlan({ ...planOptions, date: "2026-10-08" });
-    log = admit(log, tomorrow, policy);
-    log = dispatch(log, tomorrow, policy, "17");
-    state = replayTransactions(log);
-    expect(state.works.size).toBe(6);
-    expect(state.claims.size).toBe(3);
-    expect(state.dispatches.size).toBe(3);
+    admit(queue, tomorrow, policy);
+    dispatch(queue, tomorrow, policy, "17");
+    expect(sizes(queue)).toEqual({ works: 6, claims: 3, dispatches: 3 });
   });
 
   it.each(["2026-10-10", "2026-10-11"])("admits weekly reports idempotently with exactly one required discussion on %s", date => {
     const plan = buildDailyReportPlan({ ...planOptions, date });
-    const log = admit(admit([], plan, policy), plan, policy);
-    expect(replayTransactions(log).works.size).toBe(3);
+    const queue = admit(admit(testLedger(), plan, policy), plan, policy);
+    expect(sizes(queue).works).toBe(3);
     const weekly = plan.nodes.find(node => WEEKLY_REPORTS.some(report => report.profile === node.worker_profile));
     expect(weekly).toBeDefined();
     expect(weekly.payload.report_date).toBe(date);
     expect(weekly.payload.effect_contract.outputs).toContainEqual({ type: "create_discussion", min: 1, max: 1 });
-    const state = replayTransactions(dispatch(log, plan, policy));
-    expect(state.dispatches.size).toBe(3);
-    expect([...state.dispatches.values()].some(record => record.workflow === `.github/workflows/${weekly.worker_profile}.lock.yml`)).toBe(true);
+    const { dispatches } = dispatch(queue, plan, policy).state();
+    expect(Object.keys(dispatches)).toHaveLength(3);
+    expect(Object.values(dispatches).some(record => record.workflow === `.github/workflows/${weekly.worker_profile}.lock.yml`)).toBe(true);
   });
 
   it("keeps the dispatcher allowlist and thirteen dispatch-only Claim workers wired to actual compiled queue protocols", () => {
@@ -149,7 +146,7 @@ describe("bounded daily and weekly discussion-report portfolio", () => {
     expect(dispatcher).toContain("if: github.run_attempt == 1");
     expect(dispatcher).toContain("schedule: daily around 12:00");
     expect(dispatcher).toContain("Date.parse(run.created_at) - 86400000");
-    expect(dispatcher).toContain("stagePlanIntents(");
+    expect(dispatcher).toContain('["work-queue", "plan", "stage", "--file", "/tmp/gh-aw/agent/daily-report-plan.json"]');
     expect(dispatcher).toContain("shared/work-queue-staged-plan.md");
     expect(fs.readFileSync(new URL("../../../.github/workflows/shared/work-queue-staged-plan.md", import.meta.url), "utf8")).toContain("Do not submit, dispatch, edit intent files");
     expect(dispatcher).not.toMatch(/^\s+workflow_dispatch:/m);
