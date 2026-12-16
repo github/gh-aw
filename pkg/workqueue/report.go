@@ -123,14 +123,10 @@ var reportASCIIEntities = map[string]string{
 	"semi": ";", "sol": "/", "Tab": "\t", "UnderBar": "_", "verbar": "|", "vert": "|", "VerticalLine": "|",
 }
 
-var reportASCIIEntity = func() *regexp.Regexp {
-	names := make([]string, 0, len(reportASCIIEntities))
-	for name := range reportASCIIEntities {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return regexp.MustCompile(`&(?:amp;)?(` + strings.Join(names, "|") + `);`)
-}()
+// reportASCIIEntityPattern lists the reportASCIIEntities names in sorted order.
+const reportASCIIEntityPattern = `&(?:amp;)?(DiacriticalGrave|Hat|NewLine|Tab|UnderBar|VerticalLine|ast|bne|bsol|colon|comma|dollar|equals|excl|fjlig|grave|lbrace|lbrack|lcub|lowbar|lpar|lsqb|midast|num|nvgt|nvlt|percnt|period|plus|quest|rbrace|rbrack|rcub|rpar|rsqb|semi|sol|verbar|vert);`
+
+var reportASCIIEntity = regexp.MustCompile(reportASCIIEntityPattern)
 
 // reportEntities are the case-insensitive entity decodings, applied in order.
 var reportEntities = []struct {
@@ -1114,7 +1110,7 @@ func writeReportData(out *strings.Builder, value any) {
 	case nil:
 		out.WriteString("null")
 	default:
-		panic(fmt.Sprintf("unsupported report data %T", value))
+		panic(fmt.Sprintf("BUG: unsupported report data %T", value))
 	}
 }
 

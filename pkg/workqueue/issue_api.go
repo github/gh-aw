@@ -85,7 +85,9 @@ func (issue issueRecord) labelNames() []string {
 			var object struct {
 				Name string `json:"name"`
 			}
-			_ = json.Unmarshal(raw, &object)
+			if err := json.Unmarshal(raw, &object); err != nil {
+				issuesLog.Printf("label is neither a name nor an object: %v", err)
+			}
 			name = object.Name
 		}
 		names = append(names, name)
@@ -217,7 +219,9 @@ func (api issueAPI) recentComments(ctx context.Context, number, total int) ([]is
 		}
 		for _, item := range data {
 			comment := issueComment{ID: item.ID.String()}
-			_ = json.Unmarshal(item.Body, &comment.Body)
+			if err := json.Unmarshal(item.Body, &comment.Body); err != nil {
+				issuesLog.Printf("comment %s body is not a string: %v", comment.ID, err)
+			}
 			if item.User != nil {
 				comment.Author = item.User.ID.String()
 			}

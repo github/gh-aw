@@ -31,7 +31,8 @@ type requestKind struct {
 }
 
 // parametersOf derives the parameter fields of a request kind; request
-// parameters have no optional fields.
+// parameters have no optional fields. It panics if T declares an optional
+// field; callers pass only the package's own parameter types.
 func parametersOf[T any]() []string {
 	required, optional := fieldsOf[T]()
 	if len(optional) != 0 {

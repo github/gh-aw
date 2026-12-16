@@ -148,8 +148,7 @@ func orderedObjectKeys(data []byte) []string {
 		}
 	}
 	slices.SortFunc(integers, func(a, b string) int {
-		x, _ := strconv.ParseUint(a, 10, 32)
-		y, _ := strconv.ParseUint(b, 10, 32)
+		x, y := arrayIndexValue(a), arrayIndexValue(b)
 		return int(x) - int(y)
 	})
 	return append(integers, others...)
@@ -183,7 +182,7 @@ func newCompilerDependencyResolver(runtime *Runtime, jobClient GitHub) (*depende
 	apiRaw := runtime.Getenv("GITHUB_API_URL")
 	if apiRaw == "" {
 		apiRaw = "https://" + serverHost + "/api/v3"
-		if serverHost == "github.com" {
+		if strings.EqualFold(server.Hostname(), "github.com") {
 			apiRaw = "https://api.github.com"
 		}
 	}
@@ -500,11 +499,11 @@ func dependencyFailureCode(err error) string {
 		status = statusErr.status
 	}
 	switch status {
-	case 401, 403:
+	case http.StatusUnauthorized, http.StatusForbidden:
 		return "external_access_denied"
-	case 404:
+	case http.StatusNotFound:
 		return "external_not_found"
-	case 429:
+	case http.StatusTooManyRequests:
 		return "external_rate_limited"
 	}
 	return "external_unavailable"
@@ -617,7 +616,7 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 	if err != nil {
 		return nil, nil, err
 	}
-	kind := resource["kind"].(string)
+	kind, _ := resource["kind"].(string)
 	collection := "/pulls/"
 	if kind == "issue" {
 		collection = "/issues/"
@@ -654,7 +653,7 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 			return nil, nil, plainError("external_resource_type_mismatch")
 		}
 	}
-	condition := resource["condition"].(string)
+	condition, _ := resource["condition"].(string)
 	binding := object{"kind": kind, "host": resource["host"], "repository": fullName, "repository_id": repositoryID, "resource_id": resourceID, "number": number}
 	var fields dependencyFields
 	if condition == "approved" {
@@ -678,7 +677,8 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 	if err != nil {
 		return nil, nil, err
 	}
-	for field, value := range encoded.(object) {
+	fieldValues, _ := encoded.(object)
+	for field, value := range fieldValues {
 		operation[field] = value
 	}
 	digest, err := canonicalGeneric(operation)

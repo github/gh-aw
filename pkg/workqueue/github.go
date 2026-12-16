@@ -155,7 +155,9 @@ func newHTTPError(request APIRequest, status int, headers http.Header, body []by
 	var message struct {
 		Message string `json:"message"`
 	}
-	_ = json.Unmarshal(body, &message)
+	if err := json.Unmarshal(body, &message); err != nil {
+		githubLog.Printf("HTTP %d response body is not a JSON error object: %v", status, err)
+	}
 	return &HTTPError{Method: request.Method, Path: request.Path, Status: status, Message: message.Message, Headers: headers, Body: body}
 }
 

@@ -75,7 +75,10 @@ func readContinuationConfig(env map[string]string) (*continuationConfig, error) 
 	if !continuationDepthPattern.MatchString(depth) {
 		return nil, queueError("continuation_config_invalid", "GH_AW_CONTINUATION_MAX_DEPTH must be an integer 1..16")
 	}
-	value, _ := strconv.Atoi(depth)
+	value, err := strconv.Atoi(depth)
+	if err != nil {
+		return nil, queueError("continuation_config_invalid", "GH_AW_CONTINUATION_MAX_DEPTH must be an integer 1..16")
+	}
 	return &continuationConfig{Route: raw, MaxDepth: value}, nil
 }
 
@@ -143,7 +146,7 @@ func parseContinuationReceipt(raw string) (*continuationReceipt, error) {
 		if resource, err := validateResourceValue(record["issue"]); err != nil || resource.Kind != "issue" {
 			return nil, invalid("receipt approval Issue is invalid")
 		}
-		receipt.Issue = record["issue"].(object)
+		receipt.Issue, _ = record["issue"].(object)
 	}
 	return receipt, nil
 }
@@ -171,7 +174,10 @@ func parseContinuationEvidence(value any) (continuationEvidence, error) {
 	if match == nil {
 		return continuationEvidence{}, routeError("continuation_evidence_invalid")
 	}
-	attempt, _ := strconv.ParseInt(match[2], 10, 64)
+	attempt, err := strconv.ParseInt(match[2], 10, 64)
+	if err != nil {
+		return continuationEvidence{}, routeError("continuation_evidence_invalid")
+	}
 	return continuationEvidence{RunID: match[1], RunAttempt: attempt, SHA256: match[3]}, nil
 }
 
@@ -307,7 +313,7 @@ func collectRoutedRequest(items any, assignment any, hasAssignment bool) (*route
 		if request != nil {
 			return nil, routeError("continuation_request_invalid")
 		}
-		message := item["message"].(string)
+		message, _ := item["message"].(string)
 		digest, _ := continuationMessageDigest(message)
 		request = &routedRequest{Message: message, MessageSHA256: digest, Index: index, ClaimHandle: handle}
 	}
