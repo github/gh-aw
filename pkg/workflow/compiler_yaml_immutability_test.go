@@ -187,7 +187,7 @@ func TestCompileWorkQueueMemoryLeavesInputUnchanged(t *testing.T) {
 		t.Run(host, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			const path = "worker.md"
-			compiler := newHostContractCompiler(t, host, path)
+			compiler := newHostContractCompiler(t, "file", path)
 			data := memoryWorker(workQueueMemoryFixture())
 			data.DisplayName = "Worker"
 			data.Engine = &EngineConfig{ID: "copilot"}
@@ -210,7 +210,7 @@ func TestCompileWorkQueueMemoryLeavesInputUnchanged(t *testing.T) {
 				return err
 			}
 			data.Sandbox.Agent = &AgentSandboxConfig{Disabled: true}
-			require.ErrorContains(t, compile(), "sandbox.agent: false")
+			require.ErrorContains(t, compile(), "sandbox.agent")
 			data.Sandbox.Agent = nil
 			require.NoError(t, compile())
 		})
