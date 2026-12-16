@@ -27,6 +27,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/repoutil"
 	"github.com/github/gh-aw/pkg/workflow"
 )
 
@@ -79,6 +80,12 @@ func buildCreatedFilter(startDate, endDate, beforeDate string) string {
 func fetchRunEvidence(ctx context.Context, repo, message, endpoint string) ([]byte, error) {
 	if repo == "" {
 		return workflow.RunGHCombinedContext(ctx, message, "api", "repos/{owner}/{repo}/"+endpoint, "--paginate", "--slurp")
+	}
+	ownerRepo, _ := repoutil.NormalizeRepoForAPI(repo)
+	for part := range strings.SplitSeq(ownerRepo, "/") {
+		if part == "." || part == ".." {
+			return nil, fmt.Errorf("invalid evidence repository %q: dot segments are not allowed", repo)
+		}
 	}
 	args, err := repositoryAPIArgs(repo, "", endpoint, "--paginate", "--slurp")
 	if err != nil {

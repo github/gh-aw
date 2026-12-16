@@ -16,6 +16,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestFetchRunEvidenceRejectsDotSegments(t *testing.T) {
+	argsLog := installExperimentFetchFakeGH(t, "", "")
+	for _, repo := range []string{"./repo", "owner/.", "ghe.example.com/../repo", "ghe.example.com/owner/.."} {
+		t.Run(repo, func(t *testing.T) {
+			_, err := fetchRunEvidence(t.Context(), repo, "fetching jobs", "actions/runs/42/jobs")
+			require.ErrorContains(t, err, "dot segments are not allowed")
+		})
+	}
+	_, err := os.Stat(argsLog)
+	require.ErrorIs(t, err, os.ErrNotExist, "invalid targets must not invoke gh")
+}
+
 // TestWorkflowRunUnmarshal verifies that a standard "gh run list --json" response
 // (without the unsupported "path" field) is correctly unmarshaled into a WorkflowRun.
 // The "path" field was previously requested but is not a valid gh run list --json
