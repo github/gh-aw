@@ -46,4 +46,3 @@ jobs:
 
       - name: Compile activation, agent, and safe-outputs phases
         run: go test -tags=integration ./pkg/workflow -run '^TestWorkQueueCompilationPhases$' -count=1
-
