@@ -326,7 +326,9 @@ func TestInjectOTLPConfig_OrderedDefaults(t *testing.T) {
 	}
 	view := readWorkflowEnv(data.Env)
 	assert.Equal(t, "shared: service", view.values["OTEL_SERVICE_NAME"])
-	assert.Equal(t, `{"team":"O'Brien"}`, view.values["GH_AW_OTLP_ATTRIBUTES"])
+	attributes, ok := view.values["GH_AW_OTLP_ATTRIBUTES"].(string)
+	require.True(t, ok)
+	assert.JSONEq(t, `{"team":"O'Brien"}`, attributes)
 	assert.Contains(t, view.names, "GH_AW_OTLP_ALL_HEADERS")
 	data.Observability = data.Observability.DryRun()
 	data.Env = WorkflowEnv{}
