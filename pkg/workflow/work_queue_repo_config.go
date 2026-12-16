@@ -53,7 +53,7 @@ func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath strin
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return bound, nil
 	}
-	workers, err := discoverWorkQueueWorkers(&c.workflowReads, markdownPath, isWorkQueueWorker(data), c.getSharedImportCache())
+	workers, err := discoverWorkQueueWorkers(markdownPath, isWorkQueueWorker(data), c.getSharedImportCache())
 	if err != nil {
 		return bound, err
 	}
@@ -128,17 +128,14 @@ func bindWorkQueuePolicyValidationRepository(env workqueue.PolicyEnv) workqueue.
 
 // discoverWorkQueueWorkers returns the workflow IDs in the workflow's directory
 // that declare tools.work-queue.worker: true, including the compiled workflow itself.
-func discoverWorkQueueWorkers(reads *workflowReadRecorder, markdownPath string, worker bool, caches ...*parser.ImportCache) ([]string, error) {
+func discoverWorkQueueWorkers(markdownPath string, worker bool, cache *parser.ImportCache) ([]string, error) {
 	paths, err := filepath.Glob(filepath.Join(filepath.Dir(markdownPath), "*.md"))
 	if err != nil {
 		return nil, fmt.Errorf("work-queue: discover workers: %w", err)
 	}
 	var workers []string
 	for _, path := range paths {
-		if path != filepath.Clean(markdownPath) {
-			reads.read = true
-		}
-		declared, err := mdHasWorkQueueWorker(path, caches...)
+		declared, err := mdHasWorkQueueWorker(path, cache)
 		if err != nil {
 			return nil, fmt.Errorf("work-queue: inspect worker %s: %w", path, err)
 		}

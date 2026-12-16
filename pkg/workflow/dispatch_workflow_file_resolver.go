@@ -48,25 +48,24 @@ func isPathWithinDir(path, dir string) bool {
 // Keep this outside compileState so even a failed compile can be replayed
 // when an earlier workflow changes a lock file that was stale or missing.
 type workflowReadRecorder struct {
-	read bool
+	locks      map[string]struct{}
+	unresolved bool
 }
 
-// ReadOtherWorkflow reports whether the last compilation attempted a local
-// workflow lookup, including runtime imports of generated lock files.
+// ReadOtherWorkflow reports attempted lock reads, including missing targets.
 func (c *Compiler) ReadOtherWorkflow() bool {
-	return c.workflowReads.read
+	return len(c.workflowReads.locks) != 0 || c.workflowReads.unresolved
 }
 
 func (reads *workflowReadRecorder) recordRuntimeImport(path string) {
-	if reads.read {
-		return
-	}
 	// Check each alias before following it: a lock may be missing or itself be a symlink.
 	const maxSymlinkHops = 255 // Match filepath.EvalSymlinks' limit.
 	for range maxSymlinkHops {
-		if strings.HasSuffix(path, ".lock.yml") {
-			reads.read = true
-			return
+		if strings.HasSuffix(strings.ToLower(path), ".lock.yml") {
+			if reads.locks == nil {
+				reads.locks = make(map[string]struct{})
+			}
+			reads.locks[filepath.Clean(path)] = struct{}{}
 		}
 		target, err := os.Readlink(path)
 		if err != nil {
@@ -79,7 +78,7 @@ func (reads *workflowReadRecorder) recordRuntimeImport(path string) {
 		path = target
 	}
 	// An unresolved chain (including a cycle) must not rule out replay.
-	reads.read = true
+	reads.unresolved = true
 }
 
 // Hashing scans raw Markdown, including imports skipped by prompt validation.
@@ -129,7 +128,7 @@ func findWorkflowFile(reads *workflowReadRecorder, workflowName string, currentW
 	}
 
 	// Check which files exist
-	reads.read = true
+	reads.recordRuntimeImport(lockPath)
 	result.mdPath = mdPath
 	result.lockPath = lockPath
 	result.mdExists = fileutil.FileExists(mdPath)

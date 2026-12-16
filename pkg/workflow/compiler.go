@@ -480,6 +480,11 @@ type fileWorkflowOutput struct {
 	changed bool
 }
 
+func wroteLock(output workflowOutput) bool {
+	file, ok := output.(*fileWorkflowOutput)
+	return ok && file.changed
+}
+
 func (out *fileWorkflowOutput) writeLock(lockFile, yamlContent string) (string, error) {
 	workflowLog.Printf("Writing output to: %s", lockFile)
 	existing, err := os.ReadFile(lockFile)
@@ -843,7 +848,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	if err := c.writeWorkflowOutput(output, lockFile, yamlContent, markdownPath); err != nil {
 		return nil, err
 	}
-
+	compileResult.LockFileChanged = wroteLock(output)
 	return compileResult, nil
 }
 

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 )
 
 // PrepareWorkerBatch loads the batch snapshot once, before any clones are made.
@@ -111,6 +113,7 @@ func (c *Compiler) recordDiagnostic(d CompilerDiagnostic) {
 // compile result. Discard it without merging to drop a speculative attempt.
 type WorkerOutcome struct {
 	ReadOtherWorkflow                                       bool
+	reads                                                   workflowReadRecorder
 	output                                                  *deferredWorkflowOutput
 	markdownPath                                            string
 	warningCount, experimentalWarnings, lowSeverityWarnings int
@@ -124,6 +127,7 @@ type WorkerOutcome struct {
 func (c *Compiler) WorkerOutcome() WorkerOutcome {
 	return WorkerOutcome{
 		ReadOtherWorkflow:    c.ReadOtherWorkflow(),
+		reads:                c.workflowReads,
 		output:               c.worker,
 		markdownPath:         c.markdownPath,
 		warningCount:         c.warningCount,
@@ -161,6 +165,63 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	}
 	host := c.workflowOutput()
 	err := c.writeWorkflowOutput(host, out.lockFile, out.yaml, result.markdownPath)
-	file, ok := host.(*fileWorkflowOutput)
-	return ok && file.changed, err
+	return wroteLock(host), err
+}
+
+// LockChanges tracks actual writes in emission order, including serial replays.
+type LockChanges struct {
+	files        map[string]os.FileInfo
+	changedAlias bool
+}
+
+// Record remembers a written lock's identity once for all remaining readers.
+func (changes *LockChanges) Record(path string) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		workflowLog.Printf("Cannot inspect lock path %s for replay: %v", path, err)
+		changes.changedAlias = true
+		return
+	}
+	// A write through a symlink can affect readers of a non-lock destination.
+	if info.Mode()&os.ModeSymlink != 0 {
+		changes.changedAlias = true
+		return
+	}
+	if changes.files == nil {
+		changes.files = make(map[string]os.FileInfo)
+	}
+	changes.files[filepath.Clean(path)] = info
+}
+
+// RequiresReplay checks the live filesystem after emission so even a missing
+// read can now match an earlier write through a differently spelled path.
+func (changes *LockChanges) RequiresReplay(outcome WorkerOutcome) bool {
+	if changes.changedAlias {
+		return true
+	}
+	if len(changes.files) == 0 || !outcome.ReadOtherWorkflow {
+		return false
+	}
+	if outcome.reads.unresolved {
+		return true
+	}
+	for path := range outcome.reads.locks {
+		if _, ok := changes.files[path]; ok {
+			return true
+		}
+		read, err := os.Stat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			workflowLog.Printf("Cannot inspect read lock %s for replay: %v", path, err)
+			return true
+		}
+		for _, written := range changes.files {
+			if os.SameFile(read, written) {
+				return true
+			}
+		}
+	}
+	return false
 }

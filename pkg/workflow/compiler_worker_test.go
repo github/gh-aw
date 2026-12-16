@@ -42,7 +42,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	parent.actionAdvisories = NewActionAdvisoryChecker(nil)
 	parent.fileTracker = &SimpleMockFileTracker{}
 	parent.workflowIdentifier, parent.markdownPath = "old", "old.md"
-	parent.workflowReads.read = true
+	parent.workflowReads.recordRuntimeImport("old.lock.yml")
 	parent.priorManifests["old.lock.yml"] = &GHAWManifest{}
 	parent.engineReleaseWarnings = map[string]bool{"old": true}
 	parent.getSharedImportCache()
