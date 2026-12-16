@@ -60,6 +60,10 @@ Run strict pre-import check.
 	writeAWJSON(t, repoRoot, `{"strict":true}`)
 	repoStrict := NewFileCompiler(CompilerOptions{NoEmit: true})
 	repoStrict.gitRoot = repoRoot
+	_, idErr := repoStrict.ResolveEffectiveEngineID(source, path)
+	require.ErrorContains(t, idErr, "strict mode: write permission 'contents: write' is not allowed")
+	_, configErr := repoStrict.ResolveEffectiveEngineConfig(source, path)
+	require.EqualError(t, configErr, idErr.Error())
 	err = repoStrict.CompileWorkflow(path)
 	require.ErrorContains(t, err, "strict mode: write permission 'contents: write' is not allowed")
 
@@ -83,6 +87,11 @@ Override bundled engine.
 		NoEmit:         true,
 		DiagnosticSink: &diag,
 	})
+	id, err := compiler.ResolveEffectiveEngineID(source, "override.md")
+	require.NoError(t, err)
+	require.Equal(t, "copilot", id)
+	require.Contains(t, diag.String(), "Command line --engine copilot overrides markdown file engine: pi")
+	diag.Reset()
 	data, err := compiler.ParseWorkflowString(source, "override.md")
 	require.NoError(t, err)
 	require.NotNil(t, data.Engine)

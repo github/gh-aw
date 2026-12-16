@@ -53,10 +53,10 @@ func (c *Compiler) CloneForWorker() *Compiler {
 }
 
 type deferredWorkflowOutput struct {
-	lockFile, yaml string
-	replay         []func(*Compiler) error
-	actionUsage    actionUsage
-	reads          workflowReadRecorder
+	lockFile, yaml, markdownPath string
+	replay                       []func(*Compiler) error
+	actionUsage                  actionUsage
+	reads                        workflowReadRecorder
 }
 
 func (out *deferredWorkflowOutput) enqueue(effect func(*Compiler)) {
@@ -77,8 +77,8 @@ func (out *deferredWorkflowOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (out *deferredWorkflowOutput) writeLock(lockFile, yaml string) (string, error) {
-	out.lockFile, out.yaml = lockFile, yaml
+func (out *deferredWorkflowOutput) writeLock(lockFile, yaml, markdownPath string) (string, error) {
+	out.lockFile, out.yaml, out.markdownPath = lockFile, yaml, markdownPath
 	return "", nil
 }
 
@@ -118,7 +118,6 @@ type WorkerOutcome struct {
 	ReadOtherWorkflow bool
 	reads             workflowReadRecorder
 	output            *deferredWorkflowOutput
-	markdownPath      string
 	fileContribution
 }
 
@@ -150,7 +149,6 @@ func (c *Compiler) WorkerOutcome() WorkerOutcome {
 		ReadOtherWorkflow: reads.namedLock || reads.unresolved,
 		reads:             reads,
 		output:            c.worker,
-		markdownPath:      c.markdownPath,
 		fileContribution:  c.fileContribution,
 	}
 }
@@ -173,7 +171,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 		return false, nil
 	}
 	host := c.workflowOutput()
-	err := c.writeWorkflowOutput(host, out.lockFile, out.yaml, result.markdownPath)
+	err := c.writeWorkflowOutput(host, out.lockFile, out.yaml, out.markdownPath)
 	return wroteLock(host), err
 }
 

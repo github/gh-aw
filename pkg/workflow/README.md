@@ -34,6 +34,8 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 You can parse several workflows on one compiler before compiling any of them. Each compile uses the parsed workflow's own engines and a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML. The compiler no longer stores resolved job dependencies on `WorkflowData`.
 
+For engine inspection, use `ResolveEffectiveEngineID` for upgrade setup or `ResolveEffectiveEngineConfig` for settings with routing-goal validation. Both apply engine-stage checks, host overrides and import policy without validating the whole workflow or building jobs. Imported engine registrations stay local to the query, so inspection can run between parsing and compiling another workflow.
+
 Only the agent job stages durable session files and passes its plan to redaction. Redaction uses the staged files only for Copilot. Safe-output and work-queue jobs pass no plan, even when the agent is durable, because they redact their own logs.
 
 During activation, prompt construction leaves placeholders for values that arrive later, such as a release ID from a custom job. It returns the bindings with the activation result. The agent and detection receive the same bindings: the agent substitutes the values into its copy of the prompt, while detection waits for the producer jobs and stages their values separately as untrusted evidence.
@@ -848,6 +850,8 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` once, and defer `FinishWorkerBatch()` until after all workers and replays finish. This restores live pin selection even if no outcome is accepted. Use `CloneForWorker()` for each file. Set its file context, parse and compile normally, and collect `WorkerOutcome()` even on failure. Leave the parent idle except for cloning until all workers finish. Injected callbacks must support concurrent calls.
 
 Parsing and compilation each start with fresh reads. `ReadOtherWorkflow()` reports only the last operation's lock observation. On every exit, including failure, a worker keeps the observed paths and flags without retaining the parser or job graph. `WorkerOutcome()` combines both operations so `LockChanges.RequiresReplay` can match an earlier write even when parsing found a missing include and compilation never ran. Protected verification tracks its resolved local files separately.
+
+Each pending lock keeps the original Markdown path alongside its destination and YAML. The parent uses that source path for the success message, even if the lock is unchanged or `--no-emit` is set. Collecting the outcome does not need the worker's current file.
 
 Merge accepted outcomes once in input order with `parent.MergeBatchState(outcome)`. This retains the first safe-update baseline before publishing pending output and returns whether a lock actually changed. Discarding an outcome drops its pending files, success message, batch notices and safe-update warnings. Advisory lookups share a failure cache, but only an accepted result can consume the warning. Other per-file stderr output is not buffered.
 

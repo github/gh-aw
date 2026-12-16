@@ -90,11 +90,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices, safeOutputInpu
 	}
 	opts := pins.mainOptions(data)
 	opts.AgentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
-	if pins.allowedDomains != nil {
-		if domains, ok := pins.allowedDomains(data); ok {
-			opts.AllowedDomains = &domains
-		}
-	}
+	opts.AllowedDomains = pins.allowedDomains
 	useSamples := effectiveSamplesFlag(data, pins.useSamples)
 	opts.SkipTimeoutHeadroom = useSamples
 	opts.AdaptiveRouting = !useSamples && opts.AdaptiveRouting
