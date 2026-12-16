@@ -74,7 +74,7 @@ func isCopilotEditToolEnabled(tools map[string]any, workflowData *EngineRun) boo
 }
 
 func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
-	if !isCopilotSDKMode(workflowData) || len(workflowData.Engine.Args) == 0 {
+	if !isCopilotSDKMode(workflowData) {
 		return nil
 	}
 	allowAll, deny := builtinCopilotSDKURLFlags(workflowData.Engine)
@@ -82,13 +82,25 @@ func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
 		return errors.New("engine.args cannot combine --allow-all-urls with --deny-url in Copilot SDK mode; remove --allow-all-urls to preserve URL denials")
 	}
 	for _, arg := range workflowData.Engine.Args {
-		if allowAll && strings.Contains(arg, "${{") {
-			return errors.New("engine.args cannot combine --allow-all-urls with Actions expressions in Copilot SDK mode; use literal arguments so URL denials can be checked at compile time")
+		flag, _, hasValue := strings.Cut(arg, "=")
+		if workflowData.Engine.Driver == "" && flag == "--allow-all-urls" && hasValue {
+			return errors.New("engine.args does not support --allow-all-urls=<value> in the built-in Copilot SDK driver; use the literal --allow-all-urls flag")
 		}
-		flag, _, _ := strings.Cut(arg, "=")
 		switch flag {
 		case "--allow-tool", "--allow-all-tools", "--deny-tool", "--available-tools", "--excluded-tools", "--allow-all", "--yolo":
 			return fmt.Errorf("engine.args cannot override Copilot SDK tool permissions with %q; configure workflow tools instead", flag)
+		}
+	}
+	if workflowData.Engine.Driver == "" {
+		run := NewMainEngineRun(workflowData)
+		args, toolArgs := NewCopilotEngine().buildCopilotArgs(run)
+		for _, arg := range args {
+			if strings.Contains(arg, "${{") {
+				return errors.New("actions expressions in built-in Copilot SDK sidecar arguments are not supported; use literal engine.agent, engine.args, and tool settings")
+			}
+		}
+		if strings.Contains(buildCopilotSDKToolConfigJSON(run, toolArgs), "${{") {
+			return errors.New("actions expressions in built-in Copilot SDK tool configuration are not supported; use literal tool settings and max-tool-calls")
 		}
 	}
 	return nil

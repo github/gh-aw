@@ -1,8 +1,7 @@
 # ADR-89415: Honor `--allow-all-urls` through an explicit SDK tool-config opt-in
 
 **Date**: 2026-12-16\
-**Status**: Draft\
-**Deciders**: rabeckett (PR author, to confirm)
+**Status**: Proposed
 
 ---
 
@@ -15,7 +14,7 @@ In Copilot SDK driver mode (`engine.copilot-sdk: true`), the built-in driver ans
 The forces are:
 
 - URL approval should follow an explicit workflow opt-in, not a tool exposure.
-- The AWF firewall and `network.allowed` remain the network control.
+- The AWF firewall, when enabled, enforces `network.allowed`; SDK approval is not a network control.
 - Compile-time checks must see the flag, so that conflicting or runtime-injected denials can be rejected before a workflow is compiled.
 - Custom SDK drivers and CLI mode must keep their current behavior.
 
@@ -27,13 +26,14 @@ The compiler emits a boolean `permissions.allowAllUrls` in the Copilot SDK tool 
 - `parseCopilotSDKToolConfig` rejects any non-boolean `allowAllUrls` value and fails closed.
 - `buildCopilotSDKPermissionHandler` approves `url` requests when `allowAllUrls === true` **or** `allowedTools` contains `web_fetch`. Existing `web_fetch` grants keep working.
 - The opt-in does not add `web_fetch` to the exposed tools, does not change shell authorization or MCP-only restrictions, and does not alter AWF enforcement.
-- `validateCopilotSDKEngineArgs` rejects `--allow-all-urls` combined with `--deny-url`, because the SDK handler does not evaluate per-URL rules. It also rejects Actions expressions in `engine.args` when the opt-in is present, so a denial cannot be introduced after compilation.
+- `validateCopilotSDKEngineArgs` rejects `--allow-all-urls` combined with `--deny-url`, because the SDK handler does not evaluate per-URL rules. It rejects the equals form and Actions expressions in either generated JSON contract, including sidecar arguments and tool permissions, regardless of opt-in. Literal values remain JSON data rather than altering the structure.
 - Custom SDK drivers and CLI mode are unchanged. The specification (T-CSD-106 and Appendix A) is updated to match.
 
 ### Alternatives Considered
 
 - **Expose the native `web_fetch` grant when `--allow-all-urls` is set.** This is the documented workaround and is the smallest code change. It was rejected because it exposes a `web_fetch` tool to the model. The needed permission is only to approve URLs inside shell commands the workflow already allows.
-- **Have the driver parse `--allow-all-urls` from the runtime server args**, mirroring how `parsePermissionConfigFromServerArgs` handles `--allow-all-tools`. This would keep the change inside the driver. It was rejected because the compiler could then not see the flag when checking `--deny-url` conflicts and Actions expressions at compile time, so those checks would move to runtime.
+- **Have the driver parse `--allow-all-urls` from the runtime server args**, mirroring how `parsePermissionConfigFromServerArgs` handles `--allow-all-tools`. This was rejected because runtime argument injection could otherwise grant URL access without a literal opt-in.
+- **Serialize resolved Actions expressions as JSON at runtime.** This could preserve dynamic values, but requires a safe encoding boundary for every interpolated argument and tool-config value. The compiler instead rejects expressions that reach either contract; unrelated expressions remain supported.
 - **Evaluate per-URL `--allow-url` and `--deny-url` rules inside the SDK handler.** This would give finer control than a boolean. It was not adopted because the handler has no per-URL rule evaluation today. Rejecting the `--deny-url` combination is the narrower, fail-closed choice for this change.
 
 ### Consequences
@@ -41,12 +41,12 @@ The compiler emits a boolean `permissions.allowAllUrls` in the Copilot SDK tool 
 **Positive**
 
 - URLs in shell commands that the workflow already permits are approved when the workflow opts in. The `web_fetch` tool is not exposed, and no other capability changes.
-- The default stays `false`. Non-boolean values and conflicting URL flags fail at compile time rather than silently widening or narrowing access.
+- The default stays `false`. Non-boolean config values fail at runtime; conflicting URL flags fail at compile time.
 - The compiler and driver agree on one explicit field, covered by unit tests, a compiled-workflow permission test, and a specification test case (T-CSD-106).
 
 **Negative**
 
-- `--allow-all-urls` now approves every URL that reaches the permission handler in SDK mode. Operators must rely on `network.allowed` and the AWF firewall to limit destinations.
+- `--allow-all-urls` approves every URL that reaches the SDK permission handler. AWF still blocks destinations outside its policy when enabled; without AWF or another network control, destinations are not restricted by this opt-in.
 - Per-URL denial is unavailable in SDK mode with this opt-in. Workflows that need `--deny-url` cannot use `--allow-all-urls` there.
 - The Go compiler and the JavaScript driver must keep the `allowAllUrls` contract in sync, which adds a cross-language parity surface.
-- Actions expressions are rejected alongside the opt-in, which limits dynamic configuration of those arguments.
+- Actions expressions in generated SDK sidecar arguments and tool configuration are rejected even without the opt-in. Replace affected `engine.agent`, `engine.args`, shell rules, or `max-tool-calls` with literals, or use CLI mode where appropriate.

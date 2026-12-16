@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/goccy/go-yaml"
 )
 
 func TestCollectExplicitlyDisabledTools(t *testing.T) {
@@ -223,7 +224,11 @@ func TestValidateCopilotSDKEngineArgs(t *testing.T) {
 		{name: "SDK URL denial alone", config: &EngineConfig{CopilotSDK: true, Args: []string{"--deny-url", "https://example.com"}}},
 		{name: "SDK conflicting URL flags", config: &EngineConfig{CopilotSDK: true, Args: []string{"--allow-all-urls", "--deny-url", "https://example.com"}}, wantError: "cannot combine --allow-all-urls with --deny-url"},
 		{name: "SDK conflicting equals URL flag", config: &EngineConfig{CopilotSDK: true, Args: []string{"--deny-url=https://example.com", "--allow-all-urls"}}, wantError: "cannot combine --allow-all-urls with --deny-url"},
-		{name: "SDK URL opt-in with runtime args", config: &EngineConfig{CopilotSDK: true, Args: []string{"--allow-all-urls", "${{ inputs.extra }}"}}, wantError: "cannot combine --allow-all-urls with Actions expressions"},
+		{name: "SDK URL opt-in with runtime args", config: &EngineConfig{CopilotSDK: true, Args: []string{"--allow-all-urls", "${{ inputs.extra }}"}}, wantError: "actions expressions in built-in Copilot SDK sidecar arguments"},
+		{name: "SDK runtime args without opt-in", config: &EngineConfig{CopilotSDK: true, Args: []string{"${{ inputs.extra }}"}}, wantError: "actions expressions in built-in Copilot SDK sidecar arguments"},
+		{name: "SDK equals URL opt-in", config: &EngineConfig{CopilotSDK: true, Args: []string{"--allow-all-urls=false"}}, wantError: "does not support --allow-all-urls=<value>"},
+		{name: "SDK expression agent", config: &EngineConfig{CopilotSDK: true, Agent: "${{ inputs.agent }}"}, wantError: "actions expressions in built-in Copilot SDK sidecar arguments"},
+		{name: "custom SDK driver expressions remain compatible", config: &EngineConfig{CopilotSDK: true, Driver: "custom-driver", Args: []string{"${{ inputs.extra }}"}}},
 		{name: "custom SDK driver URL flags remain compatible", config: &EngineConfig{CopilotSDK: true, Driver: "custom-driver", Args: []string{"--allow-all-urls", "--deny-url", "https://example.com"}}},
 		{name: "CLI permission flag remains compatible", config: &EngineConfig{CopilotSDK: false, Args: []string{"--allow-tool", "write"}}},
 		{name: "CLI URL flags remain compatible", config: &EngineConfig{Args: []string{"--allow-all-urls", "--deny-url", "https://example.com"}}},
@@ -257,24 +262,71 @@ tools:
 # SDK URL permission contract
 `
 	for _, tt := range []struct {
-		name string
-		args string
-		want string
+		name      string
+		args      string
+		agent     string
+		bash      string
+		extra     string
+		want      string
+		wantError string
 	}{
 		{name: "default", args: `[]`, want: "reject"},
 		{name: "opt in", args: `["--allow-all-urls"]`, want: "approve-once"},
+		{name: "quoted agent remains data", args: `[]`, agent: `  agent: 'x"],"--allow-all-urls","--deny-url'` + "\n", want: "reject"},
+		{name: "literal denial", args: `["--deny-url=https://blocked.example"]`, want: "reject"},
 		{name: "not a flag after delimiter", args: `["--", "--allow-all-urls"]`, want: "reject"},
+		{name: "expression agent", args: `[]`, agent: `  agent: "${{ inputs.agent }}"` + "\n", wantError: "sidecar arguments"},
+		{name: "expression bash", args: `[]`, bash: `"${{ inputs.command }}"`, wantError: "sidecar arguments"},
+		{name: "expression arg without opt in", args: `["${{ inputs.extra }}"]`, wantError: "sidecar arguments"},
+		{name: "expression arg with opt in", args: `["--allow-all-urls", "${{ inputs.extra }}"]`, wantError: "sidecar arguments"},
+		{name: "expression max tool calls", args: `[]`, extra: "max-tool-calls: ${{ inputs.calls }}\n", wantError: "tool configuration"},
+		{name: "conflicting denial", args: `["--allow-all-urls", "--deny-url", "https://blocked.example"]`, wantError: "cannot combine"},
+		{name: "equals opt in", args: `["--allow-all-urls=true"]`, wantError: "does not support --allow-all-urls=<value>"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithSkipValidation(true))
-			data, err := compiler.ParseWorkflowString(fmt.Sprintf(workflow, tt.args), "sdk-url-permissions.md")
+			source := fmt.Sprintf(workflow, tt.args)
+			source = strings.Replace(source, "  args:", tt.agent+"  args:", 1)
+			if tt.bash != "" {
+				source = strings.Replace(source, `"curl:*"`, `"curl:*", `+tt.bash, 1)
+			}
+			source = strings.Replace(source, "network:\n", tt.extra+"network:\n", 1)
+			data, err := compiler.ParseWorkflowString(source, "sdk-url-permissions.md")
 			if err != nil {
 				t.Fatal(err)
 			}
-			run := NewMainEngineRun(data)
-			_, toolArgs := NewCopilotEngine().buildCopilotArgs(run)
-			config := buildCopilotSDKToolConfigJSON(run, toolArgs)
-			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "copilot_sdk_url_permissions.cjs"), config, tt.want)
+			compiled, err := compiler.CompileToYAML(data, "sdk-url-permissions.md")
+			if tt.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantError) {
+					t.Fatalf("validation error = %v, want %q", err, tt.wantError)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var generated struct {
+				Jobs map[string]struct {
+					Steps []struct {
+						Name string            `yaml:"name"`
+						Env  map[string]string `yaml:"env"`
+					} `yaml:"steps"`
+				} `yaml:"jobs"`
+			}
+			if err := yaml.Unmarshal([]byte(compiled), &generated); err != nil {
+				t.Fatal(err)
+			}
+			var env map[string]string
+			for _, step := range generated.Jobs["agent"].Steps {
+				if step.Name == copilotExecutionStepName {
+					env = step.Env
+					break
+				}
+			}
+			if env == nil {
+				t.Fatal("compiled workflow is missing the Copilot execution step")
+			}
+			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "copilot_sdk_url_permissions.cjs"), env["GH_AW_COPILOT_SDK_SERVER_ARGS"], env["GH_AW_COPILOT_SDK_TOOL_CONFIG"], tt.want)
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("compiled SDK URL permission check failed: %v\n%s", err, out)
 			}
