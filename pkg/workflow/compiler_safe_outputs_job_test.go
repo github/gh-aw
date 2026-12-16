@@ -2419,9 +2419,8 @@ func TestMergePullRequestDecisionUploadsRequireRedactionInAllModes(t *testing.T)
 	for _, worker := range []bool{false, true} {
 		for _, mode := range []string{"applied", "handler-staged", "global-staged", "trial"} {
 			t.Run(mode+map[bool]string{false: "-ordinary", true: "-worker"}[worker], func(t *testing.T) {
-				compiler := NewCompiler()
+				compiler := newJobBuilderCompiler()
 				compiler.trialMode = mode == "trial"
-				compiler.jobManager = NewJobManager()
 				data := &WorkflowData{
 					DisplayName: "Merge audit",
 					SafeOutputs: &SafeOutputsConfig{
@@ -2607,8 +2606,7 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 }
 
 func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{

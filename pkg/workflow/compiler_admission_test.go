@@ -476,8 +476,9 @@ func TestAdmissionJobCannotBeCustomized(t *testing.T) {
 			{"steps": []any{map[string]any{"run": "echo unsafe"}}},
 		} {
 			data := &WorkflowData{Jobs: map[string]any{name: config}}
-			require.ErrorContains(t, NewCompiler().applyBuiltinJobPreSteps(data), "jobs."+name+" is compiler-owned")
-			require.ErrorContains(t, NewCompiler().applyBuiltinJobAugmentations(data), "jobs."+name+" is compiler-owned")
+			compiler := newJobBuilderCompiler()
+			require.ErrorContains(t, compiler.applyBuiltinJobPreSteps(data), "jobs."+name+" is compiler-owned")
+			require.ErrorContains(t, compiler.applyBuiltinJobAugmentations(data), "jobs."+name+" is compiler-owned")
 		}
 	}
 

@@ -512,9 +512,11 @@ func TestCompilerJobTrackingLifetime(t *testing.T) {
 	first, err := c.compileToYAML(data, path)
 	require.NoError(t, err)
 	jobs, order := c.jobManager, c.stepOrderTracker
+	require.NotNil(t, jobs)
+	require.NotNil(t, order)
 	require.Contains(t, jobs.GetAllJobs(), "agent")
 	require.True(t, order.secretRedactionAdded)
-	require.NotEmpty(t, order.steps)
+	require.Greater(t, len(order.steps), order.secretRedactionOrder+1, "expected uploads after redaction")
 	c.finishRun(host)
 	requireIdle()
 
