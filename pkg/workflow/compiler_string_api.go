@@ -56,7 +56,7 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	}
 	c.reportAutoModelRouting(workflowData, markdownPath)
 
-	if _, err := output.writeLock(lockFile, yamlContent); err != nil {
+	if _, err := output.writeLock(lockFile, yamlContent, markdownPath); err != nil {
 		return "", err
 	}
 	return output.yaml, nil

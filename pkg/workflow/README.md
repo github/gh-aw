@@ -849,6 +849,8 @@ For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` onc
 
 Parsing and compilation each start with fresh reads. `ReadOtherWorkflow()` reports only the last operation's lock observation. On every exit, including failure, a worker keeps the observed paths and flags without retaining the parser or job graph. `WorkerOutcome()` combines both operations so `LockChanges.RequiresReplay` can match an earlier write even when parsing found a missing include and compilation never ran. Protected verification tracks its resolved local files separately.
 
+Each pending lock keeps the original Markdown path alongside its destination and YAML. The parent uses that source path for the success message, even if the lock is unchanged or `--no-emit` is set. Collecting the outcome does not need the worker's current file.
+
 Merge accepted outcomes once in input order with `parent.MergeBatchState(outcome)`. This retains the first safe-update baseline before publishing pending output and returns whether a lock actually changed. Discarding an outcome drops its pending files, success message, batch notices and safe-update warnings. Advisory lookups share a failure cache, but only an accepted result can consume the warning. Other per-file stderr output is not buffered.
 
 Constants (`MaxLockFileSize`) and action pin data are read-only after initialization and are safe for concurrent access.

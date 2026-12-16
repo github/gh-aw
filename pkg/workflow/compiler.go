@@ -471,13 +471,13 @@ func (c *Compiler) validateFinalYAML(workflowData *WorkflowData, markdownPath, l
 
 // A host selects one sink for both successful output and validation failures.
 type workflowOutput interface {
-	writeLock(lockFile, yamlContent string) (displaySize string, err error)
+	writeLock(lockFile, yamlContent, markdownPath string) (displaySize string, err error)
 	writeInvalid(lockFile, yamlContent, message string)
 }
 
 type memoryWorkflowOutput struct{ yaml string }
 
-func (out *memoryWorkflowOutput) writeLock(_ string, yamlContent string) (string, error) {
+func (out *memoryWorkflowOutput) writeLock(_, yamlContent, _ string) (string, error) {
 	out.yaml = yamlContent
 	return "", nil
 }
@@ -494,7 +494,7 @@ func wroteLock(output workflowOutput) bool {
 	return ok && file.changed
 }
 
-func (out *fileWorkflowOutput) writeLock(lockFile, yamlContent string) (string, error) {
+func (out *fileWorkflowOutput) writeLock(lockFile, yamlContent, _ string) (string, error) {
 	workflowLog.Printf("Writing output to: %s", lockFile)
 	existing, err := os.ReadFile(lockFile)
 	if err == nil && normalizeHeredocDelimiters(string(existing)) == normalizeHeredocDelimiters(yamlContent) {
@@ -543,7 +543,7 @@ func (c *Compiler) writeWorkflowOutput(output workflowOutput, lockFile, yamlCont
 	if err := c.requestContext().Err(); err != nil {
 		return err
 	}
-	size, err := output.writeLock(lockFile, yamlContent)
+	size, err := output.writeLock(lockFile, yamlContent, markdownPath)
 	if err != nil || c.worker != nil {
 		return err
 	}
