@@ -3,9 +3,11 @@
 package workflow
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
@@ -688,7 +690,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			data := tt.setupData()
 			var yaml strings.Builder
 
-			err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+			_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 
 			if tt.shouldError {
 				require.Error(t, err, "expected error but got none")
@@ -725,7 +727,7 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode")
 	result := yaml.String()
@@ -759,7 +761,7 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -799,7 +801,7 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -846,7 +848,7 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -890,7 +892,7 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -922,7 +924,7 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -946,7 +948,7 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -984,7 +986,7 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -1020,7 +1022,7 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode with gh-aw runtime")
 
 	result := yaml.String()
@@ -1031,6 +1033,63 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 }
 
 // TestGenerateMainJobStepsStepOrdering tests step ordering validation
+func TestPreparedAgentVersion(t *testing.T) {
+	c := NewCompiler()
+	for _, tc := range []struct {
+		name, id, declared, want string
+	}{
+		{"explicit", "gemini", "0.62.0", "0.62.0"},
+		{"installation default", "gemini", "", string(constants.DefaultGeminiVersion)},
+		{"no selection", "claude", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &EngineConfig{ID: tc.id, Version: tc.declared}
+			data := &WorkflowData{Engine: cfg, Permissions: NewPermissionsContentsRead()}
+			job, err := c.buildMainJob(data, activationResult{})
+			require.NoError(t, err)
+			require.Same(t, cfg, data.Engine)
+			require.Equal(t, tc.declared, cfg.Version)
+
+			steps := strings.Join(job.Steps, "")
+			before, execution, ok := strings.Cut(steps, "id: agentic_execution")
+			require.True(t, ok)
+			require.Contains(t, before, "Create gh-aw temp directory")
+			require.Contains(t, execution, "Append agent step summary")
+			if tc.want == "" {
+				require.NotContains(t, job.Env, "GH_AW_ENGINE_VERSION")
+				require.NotContains(t, steps, string(constants.DefaultGeminiVersion))
+				return
+			}
+			setup, install, ok := strings.Cut(before, "Install Gemini CLI")
+			require.True(t, ok)
+			require.NotContains(t, setup, tc.want)
+			require.Contains(t, install, "@google/gemini-cli@"+tc.want)
+			require.Equal(t, strconv.Quote(tc.want), job.Env["GH_AW_ENGINE_VERSION"])
+		})
+	}
+}
+
+func TestPreparedAgentVersionAfterFailure(t *testing.T) {
+	c := NewCompiler()
+	cfg := &EngineConfig{ID: "gemini", Durable: &DurableConfig{RetentionDays: 7}, Driver: "custom.cjs"}
+	data := &WorkflowData{Engine: cfg}
+	_, err := c.generateEngineInstallAndPreAgentSteps(&strings.Builder{}, data, "", "", false, nil)
+	require.ErrorContains(t, err, "drivers")
+	require.Empty(t, cfg.Version)
+
+	cfg.Driver = ""
+	var setup, fresh strings.Builder
+	agent, err := c.generateEngineInstallAndPreAgentSteps(&setup, data, "", "", false, nil)
+	require.NoError(t, err)
+	other, err := NewCompiler().generateEngineInstallAndPreAgentSteps(&fresh, data, "", "", false, nil)
+	require.NoError(t, err)
+	require.Equal(t, fresh.String(), setup.String())
+	require.Equal(t, other.durablePlan.ExecutionSteps, agent.durablePlan.ExecutionSteps)
+	require.Equal(t, string(constants.DefaultGeminiVersion), agent.data.Engine.Version)
+	require.Same(t, cfg, data.Engine)
+	require.Empty(t, cfg.Version)
+}
+
 func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -1047,7 +1106,7 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 
 	// Should not error - step ordering should be valid
 	require.NoError(t, err, "step ordering validation should pass")
@@ -1254,7 +1313,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+		_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1274,7 +1333,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+		_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1289,7 +1348,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		data := makeData(nil)
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+		_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1306,7 +1365,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
+		_, err := compiler.generateMainJobSteps(&yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1345,7 +1404,7 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 	}
 
 	var buf strings.Builder
-	err := compiler.generateMainJobSteps(&buf, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(&buf, data, nil, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error")
 
 	result := buf.String()

@@ -110,8 +110,8 @@ func injectComponentExecutionStarted(step GitHubActionStep, component, filePath 
 }
 
 // generateEngineExecutionSteps generates the GitHub Actions steps for executing the AI engine
-func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *WorkflowData, agent *preparedAgent, logFile string) {
-	engine := agent.engine
+func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, agent *preparedAgent, logFile string) {
+	data, engine := agent.data, agent.engine
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
 	// that replays the workflow's safe-outputs `samples` frontmatter entries
 	// through the safe-outputs MCP server. The engine is never invoked.
@@ -467,7 +467,7 @@ func (c *Compiler) generateDetectAgentErrorsStep(yaml *strings.Builder, data *Wo
 // The activation artifact download and comment-memory file preparation are emitted earlier (in
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
-// It returns the engine, validated continuation plan, safe-output inputs and cleanup slots for this job.
+// It returns the prepared agent with the settings in effect after installation.
 func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps string, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
@@ -501,9 +501,8 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		installRun = geminiInstallRun(installRun)
 	}
 	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins)
-	if installRun.EngineConfig() != nil {
-		c.compileState.installedEngineVersion = installRun.EngineConfig().Version
-		data = c.withInstalledEngineVersion(data)
+	if cfg := installRun.EngineConfig(); cfg != nil {
+		data = withInstalledEngineVersion(data, cfg.Version)
 	}
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)
@@ -614,7 +613,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	c.generateMCPCLIMountStep(yaml, data)
 
 	return &preparedAgent{
-		engine: engine, durablePlan: plan, safeOutputInputs: inputs,
+		data: data, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
 		afterAgent: nvx.afterAgent, afterGatewayStop: lsp.afterGatewayStop,
 	}, nil
 }
@@ -625,8 +624,8 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 // MCP gateway stop, secret redaction, agent step summary append, and output collection.
 // It returns the initial set of artifact paths (to be extended by the caller) and the
 // agent stdio log path constant.
-func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowData, agent *preparedAgent, needsGitConfig bool) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
-	engine := agent.engine
+func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+	data, engine := agent.data, agent.engine
 	// Collect artifact paths for unified upload at the end
 	var artifactPaths []string
 	artifactPaths = append(artifactPaths, constants.AwPromptsFile)
@@ -689,7 +688,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 		skills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))
 	}
 	yaml.WriteString(skills.before)
-	c.generateEngineExecutionSteps(yaml, data, agent, logFileFull)
+	c.generateEngineExecutionSteps(yaml, agent, logFileFull)
 	yaml.WriteString(skills.after)
 	yaml.WriteString(rateLimits.after)
 
