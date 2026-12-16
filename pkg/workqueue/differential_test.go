@@ -14,11 +14,11 @@ import (
 )
 
 // Differential tests pin Go output in testdata/golden. The protocol goldens
-// (replay/, renderPool/) and specs/work-queue/fixtures/ change only with a
-// spec change. The rest record current behavior: refresh them with
-// `go test ./pkg/workqueue -update` and review the diff.
+// (replay/, renderPool/) and the static fixtures in specs/work-queue/fixtures/
+// change only with a spec change. The rest record current behavior: refresh
+// them with `go test ./pkg/workqueue -update` and review the diff.
 
-var update = flag.Bool("update", false, "rewrite goldens and the conformance fixture from the Go implementation")
+var update = flag.Bool("update", false, "rewrite goldens from the Go implementation")
 
 // goldenInlineBytes bounds a golden line stored verbatim; longer results are
 // stored as their SHA-256.
