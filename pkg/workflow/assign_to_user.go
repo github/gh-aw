@@ -2,18 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var assignToUserLog = logger.New("workflow:assign_to_user")
 
-// AssignToUserConfig holds configuration for assigning users to issues from agent output
-type AssignToUserConfig struct {
-	BaseSafeOutputConfig       `yaml:",inline"`
-	SafeOutputTargetConfig     `yaml:",inline"`
-	SafeOutputFilterConfig     `yaml:",inline"`
-	SafeOutputAllowBlockConfig `yaml:",inline"`
-	UnassignFirst              *string `yaml:"unassign-first,omitempty"` // If true, unassign all current assignees before assigning new ones
-}
+type AssignToUserConfig = model.AssignToUserConfig
 
 // parseAssignToUserConfig handles assign-to-user configuration
 func (c *Compiler) parseAssignToUserConfig(outputMap map[string]any) *AssignToUserConfig {

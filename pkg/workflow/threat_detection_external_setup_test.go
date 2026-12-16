@@ -44,7 +44,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
 		SafeOutputs:    &SafeOutputsConfig{ThreatDetection: td},
 		Jobs:           map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
-		enginePrerequisites: map[string]enginePrerequisites{id: {
+		EnginePrerequisites: map[string]enginePrerequisites{id: {
 			Runtimes: map[string]runtimes.Entry{"node": {Version: "${{ needs.RUNTIME.outputs.node }}"}},
 			PreAgentSteps: `pre-agent-steps:
   - name: Prepare detector

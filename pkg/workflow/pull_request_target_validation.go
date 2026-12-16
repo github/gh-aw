@@ -64,10 +64,10 @@ var boundedForkPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+|\
 // and emits a non-strict warning when checkout is not explicitly disabled.
 func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, markdownPath string) error { //nolint:largefunc // Trigger checks share parsed state and diagnostics.
 	c.compileState.pullRequestTargetWarned = false
-	if !workflowData.Triggers.hasPullRequestTarget {
+	if !workflowData.Triggers.HasPullRequestTarget {
 		return nil
 	}
-	policy := workflowData.Triggers.target
+	policy := workflowData.Triggers.Target
 	effectiveStrictMode := c.workflowStrict(workflowData)
 	for _, role := range workflowData.Triggers.TriggerAccess.Roles {
 		if role != "all" && role != "read" {
@@ -93,7 +93,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		}
 		break
 	}
-	if effectiveStrictMode && !policy.supportedForks {
+	if effectiveStrictMode && !policy.SupportedForks {
 		return formatCompilerError(markdownPath, "error",
 			"pull_request_target requires supported fork patterns in strict mode.\n"+
 				"Omit on.pull_request_target.forks for same-repository PRs only, or list exact\n"+
@@ -107,7 +107,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		workflowData.WorkflowPolicy.MainFeatures,
 		constants.DangerouslyAllowPullRequestTargetForksAllFeatureFlag,
 	)
-	if effectiveStrictMode && policy.unrestrictedForks && !allowUnrestrictedForks {
+	if effectiveStrictMode && policy.UnrestrictedForks && !allowUnrestrictedForks {
 		return formatCompilerError(markdownPath, "error",
 			"pull_request_target.forks contains '*' and allows PRs from any fork.\n"+
 				"Strict mode requires exact owner/repo entries or deliberately trusted owner/* patterns.\n"+
@@ -117,7 +117,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 				"acknowledge-risk does not bypass this restriction; actor authorization and checkout restrictions remain enforced.", nil)
 	}
 
-	if policy.unrestrictedForks {
+	if policy.UnrestrictedForks {
 		message := "pull_request_target.forks contains '*' and allows PRs from any fork.\n" +
 			"Prefer restricting forks to exact owner/repo entries or deliberately trusted owner/* patterns.\n" +
 			"Omit forks (or use forks: []) for same-repository PRs only.\n" +
@@ -133,7 +133,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 	// In strict mode, emit a warning unless the trigger-specific risk is acknowledged,
 	// regardless of whether checkout is disabled. The workflow still runs with full write
 	// permissions and has access to all repository secrets.
-	if effectiveStrictMode && !policy.acknowledged {
+	if effectiveStrictMode && !policy.Acknowledged {
 		pullRequestTargetLog.Print("Emitting strict mode warning: pull_request_target is a very dangerous trigger")
 		warningMsg := "pull_request_target is a very dangerous trigger.\n" +
 			"This event runs with full write permissions and access to all repository secrets.\n" +
@@ -160,7 +160,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 	}
 
 	// Every checkout must target a supported base ref or a declared literal repository/ref pair.
-	if hasOnlyTrustedPullRequestTargetCheckouts(workflowData.Checkout.Entries, policy.allowedCheckouts) {
+	if hasOnlyTrustedPullRequestTargetCheckouts(workflowData.Checkout.Entries, policy.AllowedCheckouts) {
 		pullRequestTargetLog.Print("checkout config is restricted to trusted repository/ref pairs, skipping insecure-checkout error")
 		return nil
 	}
@@ -245,7 +245,7 @@ func isAllowedPullRequestTargetCheckout(cfg *CheckoutConfig, allowedCheckouts []
 		return false
 	}
 	for _, entry := range allowedCheckouts {
-		if entry.repository == cfg.Repository && entry.ref == cfg.Ref {
+		if entry.Repository == cfg.Repository && entry.Ref == cfg.Ref {
 			return true
 		}
 	}

@@ -88,7 +88,7 @@ var lspMCPBackends = map[string]lspMCPBackend{
 		RuntimeFiles: []string{"lsp_mcp_typescript.cjs"},
 		Mounts:       func(*WorkflowData) []string { return []string{typescriptLSPDir + ":/typescript:ro"} },
 		InstallSteps: func(data *WorkflowData) []GitHubActionStep {
-			return NewLSPManager(map[string]LSPServerConfig{"typescript": {}}).generateInstallSteps(nil, false, data.effectiveTools().LSP.Pins)
+			return NewLSPManager(map[string]LSPServerConfig{"typescript": {}}).generateInstallSteps(nil, false, data.EffectiveTools().LSP.Pins)
 		},
 		// Snapshot queries can start a second language server while the workspace server is resident.
 		MemoryMB: 1024,
@@ -197,13 +197,13 @@ func validateLSPMCPRunner(runsOn any, backends []string) error {
 }
 
 func validateLSPMCPWorkflow(data *WorkflowData) error {
-	if !data.effectiveTools().LSP.MCPEnabled() {
+	if !data.EffectiveTools().LSP.MCPEnabled() {
 		return nil
 	}
 	if typescriptLSPPinsErr != nil {
 		return fmt.Errorf("load bundled TypeScript LSP pins: %w", typescriptLSPPinsErr)
 	}
-	if yamlLSPPinsErr != nil && slices.Contains(data.effectiveTools().LSP.MCPBackends, "yaml") {
+	if yamlLSPPinsErr != nil && slices.Contains(data.EffectiveTools().LSP.MCPBackends, "yaml") {
 		return fmt.Errorf("load bundled YAML LSP pins: %w", yamlLSPPinsErr)
 	}
 	hasCurrentCheckout := false
@@ -237,7 +237,7 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 
 // The backend installers use the workflow's resolved runtime settings and pins.
 func buildLSPAgentSteps(data *WorkflowData) agentStepSlots {
-	settings := &data.effectiveTools().LSP
+	settings := &data.EffectiveTools().LSP
 	manager := NewLSPManager(settings.AgentServers)
 	if !settings.MCPEnabled() {
 		return agentStepSlots{afterEngineInstall: manager.GenerateInstallSteps(data)}
@@ -261,10 +261,10 @@ func buildLSPAgentSteps(data *WorkflowData) agentStepSlots {
 }
 
 func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) error {
-	if !data.effectiveTools().LSP.MCPEnabled() {
+	if !data.EffectiveTools().LSP.MCPEnabled() {
 		return nil
 	}
-	extensions, err := json.Marshal(data.effectiveTools().LSP.MCPExtensions)
+	extensions, err := json.Marshal(data.EffectiveTools().LSP.MCPExtensions)
 	if err != nil {
 		return fmt.Errorf("encode LSP MCP file selectors: %w", err)
 	}
@@ -316,7 +316,7 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 		constants.GhAwRootDirShell + "/lsp-mcp/refactor-policy.json:/refactor-policy.json:ro",
 	}
 	memoryMB, tmpfsMB, pids := 0, 0, 0
-	for _, name := range data.effectiveTools().LSP.MCPBackends {
+	for _, name := range data.EffectiveTools().LSP.MCPBackends {
 		backend := lspMCPBackends[name]
 		entrypointArgs = append(entrypointArgs, name)
 		for _, file := range backend.RuntimeFiles {
@@ -334,7 +334,7 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 	yaml.WriteString("              \"lsp\": {\n")
 	err = renderSharedMCPConfig(yaml, lspMCPServerName, map[string]any{
 		"type":           "stdio",
-		"container":      data.isolatedLSPImage(),
+		"container":      workflowLSPImage(data),
 		"entrypoint":     "/usr/local/bin/node",
 		"entrypointArgs": entrypointArgs,
 		"mounts":         mounts,

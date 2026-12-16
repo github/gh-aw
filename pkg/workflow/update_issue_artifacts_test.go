@@ -44,11 +44,11 @@ func TestUpdateIssueArtifactLimits(t *testing.T) {
 				t.Fatal(err)
 			}
 			cfg := NewCompiler().parseUpdateIssuesConfig(outputMap)
-			if cfg == nil || cfg.artifactSizeParseError != nil {
+			if cfg == nil || cfg.ArtifactSizeParseError != nil {
 				t.Fatalf("Expected valid update-issue configuration, got %+v", cfg)
 			}
-			if cfg.maxIssueArtifacts() != tc.count || cfg.maxIssueArtifactSize() != tc.size {
-				t.Fatalf("Parsed limits = %d, %d; want %d, %d", cfg.maxIssueArtifacts(), cfg.maxIssueArtifactSize(), tc.count, tc.size)
+			if cfg.EffectiveMaxIssueArtifacts() != tc.count || cfg.EffectiveMaxIssueArtifactSize() != tc.size {
+				t.Fatalf("Parsed limits = %d, %d; want %d, %d", cfg.EffectiveMaxIssueArtifacts(), cfg.EffectiveMaxIssueArtifactSize(), tc.count, tc.size)
 			}
 
 			dir := testutil.TempDir(t, "update-artifact-limits")
@@ -147,7 +147,7 @@ func TestUpdateIssueArtifactSizeParseError(t *testing.T) {
 	cfg := NewCompiler().parseUpdateIssuesConfig(map[string]any{
 		"update-issue": map[string]any{"max-issue-artifact-size": "0.1kb"},
 	})
-	if cfg == nil || cfg.artifactSizeParseError == nil {
+	if cfg == nil || cfg.ArtifactSizeParseError == nil {
 		t.Fatal("Invalid human size must retain a parse error")
 	}
 	err := validateSafeOutputsMax(&SafeOutputsConfig{UpdateIssues: cfg})

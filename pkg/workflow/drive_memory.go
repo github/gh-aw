@@ -11,7 +11,7 @@ import (
 const updateDriveMemoryJobName = string(constants.UpdateDriveMemoryJobName)
 
 func generateDriveMemorySteps(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
-	if data.effectiveTools().Memory.Drive == nil || len(data.effectiveTools().Memory.Drive.Drives) == 0 {
+	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
 
@@ -22,7 +22,7 @@ func generateDriveMemorySteps(builder *strings.Builder, data *WorkflowData, pinA
 	}
 	integrityLevel := cacheIntegrityLevel(githubConfig)
 	builder.WriteString("      # Experimental drive memory file share configuration\n")
-	for i, drive := range data.effectiveTools().Memory.Drive.Drives {
+	for i, drive := range data.EffectiveTools().Memory.Drive.Drives {
 		mountPath := driveMemoryMountPathFor(drive.ID)
 		memoryDir := driveMemoryDirFor(drive.ID)
 
@@ -94,10 +94,10 @@ func generateDriveMemoryGitSetupStep(builder *strings.Builder, drive DriveMemory
 }
 
 func generateDriveMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.effectiveTools().Memory.Drive == nil {
+	if data.EffectiveTools().Memory.Drive == nil {
 		return
 	}
-	for _, drive := range data.effectiveTools().Memory.Drive.Drives {
+	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
 		if drive.RestoreOnly {
 			continue
 		}
@@ -110,14 +110,14 @@ func generateDriveMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowD
 }
 
 func generateDriveMemoryValidation(builder *strings.Builder, data *WorkflowData, pins ...actionPinServices) {
-	if data.effectiveTools().Memory.Drive == nil {
+	if data.EffectiveTools().Memory.Drive == nil {
 		return
 	}
 	var activePins actionPinServices
 	if len(pins) > 0 {
 		activePins = pins[0]
 	}
-	for _, drive := range data.effectiveTools().Memory.Drive.Drives {
+	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
 		if drive.RestoreOnly || !driveHasValidationStep(drive) {
 			continue
 		}
@@ -141,12 +141,12 @@ func generateDriveMemoryValidation(builder *strings.Builder, data *WorkflowData,
 }
 
 func generateDriveMemoryPersistence(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
-	if data.effectiveTools().Memory.Drive == nil {
+	if data.EffectiveTools().Memory.Drive == nil {
 		return
 	}
 	threatDetectionEnabled := IsDetectionJobEnabled(data.SafeOutputs)
 	prefix := artifactPrefixExprForDownstreamJob(data)
-	for _, drive := range data.effectiveTools().Memory.Drive.Drives {
+	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
 		if drive.RestoreOnly {
 			continue
 		}
@@ -209,7 +209,7 @@ func generateDriveMemoryBaselineArtifactName(data *WorkflowData, id string) stri
 }
 
 func (c *Compiler) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
-	if !threatDetectionEnabled || data.effectiveTools().Memory.Drive == nil {
+	if !threatDetectionEnabled || data.EffectiveTools().Memory.Drive == nil {
 		return nil, nil
 	}
 
@@ -222,7 +222,7 @@ func (c *Compiler) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetection
 	}
 
 	hasWritableDrive := false
-	for _, drive := range data.effectiveTools().Memory.Drive.Drives {
+	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
 		if drive.RestoreOnly {
 			continue
 		}

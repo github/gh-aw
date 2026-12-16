@@ -12,7 +12,7 @@ var toolsValidationLog = logger.New("workflow:tools_validation")
 
 // validateBashToolConfig validates that bash tool configuration is explicit (not nil/anonymous)
 func validateBashToolConfig(tools *Tools, workflowName string) error {
-	if tools != nil && tools.invalidBash {
+	if tools != nil && tools.InvalidBash {
 		toolsValidationLog.Printf("Invalid bash tool configuration in workflow: %s", workflowName)
 		return errors.New("invalid bash tool configuration: anonymous syntax 'bash:' is not supported. Use 'bash: true' (enable all commands), 'bash: false' (disable), or 'bash: [\"cmd1\", \"cmd2\"]' (specific commands). Run 'gh aw fix' to automatically migrate")
 	}
@@ -27,7 +27,7 @@ func validateBashToolConfig(tools *Tools, workflowName string) error {
 // routes GitHub reads through the gh CLI. Without bash the agent cannot call either path, so the
 // generated prompt would point at unusable tools.
 func validateCLIProxyBashCompatibility(tools *Tools, workflowName string) error {
-	if !tools.bashRefused() {
+	if !tools.BashRefused() {
 		return nil
 	}
 	if tools.CLIProxy {
@@ -49,10 +49,6 @@ func validateCLIProxyBashCompatibility(tools *Tools, workflowName string) error 
 		)
 	}
 	return nil
-}
-
-func (t *ToolsConfig) bashRefused() bool {
-	return t != nil && (t.isDisabled("bash") || (t.Bash != nil && t.Bash.AllowedCommands != nil && len(t.Bash.AllowedCommands) == 0))
 }
 
 // isBashExplicitlyRefused reports whether the given tools map (before default-tool resolution)

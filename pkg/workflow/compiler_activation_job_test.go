@@ -115,7 +115,7 @@ func TestActivationSnapshotCheckoutIncludesSymlinkTargets(t *testing.T) {
 			Permissions: NewPermissionsContentsRead(),
 			Checkout:    checkoutslice.Resolved{Disabled: true},
 		}},
-		{name: "pull request target", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead(), Triggers: TriggerSummary{hasPullRequestTarget: true}}},
+		{name: "pull request target", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead(), Triggers: TriggerSummary{HasPullRequestTarget: true}}},
 		{name: "no contents permission", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead})}},
 		{name: "different root repository", data: &WorkflowData{
 			DisplayName: "test",

@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 )
 
@@ -107,7 +108,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		}
 		return c.formatEngineSetupError(ctx, err)
 	}
-	if routing := engineSetup.engineConfig.ModelRouting; routing == nil || routing.requested == "" {
+	if routing := engineSetup.engineConfig.ModelRouting; routing == nil || routing.Requested == "" {
 		if err := c.validateUniversalLLMConsumerModelConfig(engineSetup.mainEngine.config, engineSetup.mainEngine.model, engineSetup.agenticEngine); err != nil {
 			return c.formatToolsProcessingError(ctx.cleanPath, err)
 		}
@@ -169,7 +170,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err := c.validateCopilotWebToolsSupport(engineSetup.agenticEngine, ctx.workflowData); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	ctx.workflowData.webFetchFallback = engineSetup.agenticEngine.UsesWebFetchFallback(ctx.workflowData.engineSettings())
+	ctx.workflowData.WebFetchFallback = engineSetup.agenticEngine.UsesWebFetchFallback(workflowEngineSettings(ctx.workflowData))
 	if usesWebFetchMCP(ctx.workflowData) && !isFirewallEnabled(ctx.workflowData) {
 		return c.formatToolsProcessingError(ctx.cleanPath, NewValidationError(
 			"tools.web-fetch", "web-fetch", "The built-in web fetch MCP server requires the AWF agent sandbox",
@@ -183,9 +184,8 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
-	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
-	ctx.workflowData.engineCatalog = c.engineCatalog
-	ctx.workflowData.Document.Source = ctx.document
+	ctx.workflowData.EngineDefinitions = c.workflowEngineDefinitions(engineSetup.engineSetting)
+	ctx.workflowData.Document.Source = model.NewSourceDocument(ctx.document)
 	return nil
 }
 
@@ -368,7 +368,7 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.sandboxedSteps.injectSandboxedRunAWFInstall(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	ctx.workflowData.sandboxedAgentStepCount = c.sandboxedSteps.count
+	ctx.workflowData.SandboxedAgentStepCount = c.sandboxedSteps.count
 	c.processAndMergeServices(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 	ctx.workflowData.KnownActionCredentialEnvVars = DetectKnownCredentialLeakingActionsFromWorkflowData(ctx.workflowData)
 	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.toolsResult.tools, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
@@ -592,7 +592,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	if err := c.attachConnectorInputSchemas(workflowData); err != nil {
 		return err
 	}
-	if workflowData.SafeOutputs == nil && workflowData.effectiveTools().Memory.Ledger != nil && workflowData.effectiveTools().Memory.Ledger.Enabled() {
+	if workflowData.SafeOutputs == nil && workflowData.EffectiveTools().Memory.Ledger != nil && workflowData.EffectiveTools().Memory.Ledger.Enabled() {
 		workflowData.SafeOutputs = &SafeOutputsConfig{}
 	}
 
@@ -706,7 +706,7 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	// Inline slash commands can add labeled to existing event types. Their
 	// filters were captured from the merged events during command lowering.
 	if !workflowData.Triggers.Commands.Slash.Enabled() {
-		workflowData.Triggers.labelFilters = decodeLabelFilters(onMap)
+		workflowData.Triggers.LabelFilters = decodeLabelFilters(onMap)
 	}
 	c.applyLabelFilter(workflowData)
 

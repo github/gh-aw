@@ -250,7 +250,7 @@ func (c *Compiler) setupJobEnv(data *WorkflowData) []string {
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint))
 	}
-	if data.Triggers.acceptsAwContext() {
+	if data.Triggers.AcceptsAwContext() {
 		setupLines = append(setupLines, "          GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}\n")
 	}
 	return setupLines

@@ -25,19 +25,15 @@ func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineC
 		return
 	}
 	if data.Engine != nil {
-		visit(data.Engine, data.engineDefinition)
+		visit(data.Engine, data.SelectedEngine())
 	}
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
 		// Manifests are collected after the batch, outside any compile run.
-		resolver := *c
-		if catalog := data.engineCatalog; catalog != nil {
-			resolver.engineCatalog, resolver.engineRegistry = catalog, catalog.registry
-		}
-		engineID := resolver.getThreatDetectionEngineID(data)
+		engineID := c.getThreatDetectionEngineID(data)
 		dependabotEnginesLog.Printf("Including detection engine for manifest: engineID=%s", engineID)
 		config := bundledDetectorConfig(data, engineID)
-		resolver.resolveDetectorVersion(data, config)
-		visit(config, resolver.engineCatalog.Get(engineID))
+		c.resolveDetectorVersion(data, config)
+		visit(config, data.EngineDefinitions.ByID[engineID])
 	}
 }
 

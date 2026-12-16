@@ -782,7 +782,7 @@ func TestAllowedPullRequestTargetCheckoutFailsClosed(t *testing.T) {
 	} {
 		var pair checkoutPair
 		if cfg != nil {
-			pair.repository, pair.ref = cfg.Repository, cfg.Ref
+			pair.Repository, pair.Ref = cfg.Repository, cfg.Ref
 		}
 		if isAllowedPullRequestTargetCheckout(cfg, []checkoutPair{pair}) {
 			t.Errorf("Unexpectedly allowed checkout %+v", cfg)

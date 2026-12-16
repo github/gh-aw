@@ -86,7 +86,7 @@ func (c *Compiler) validateEngineRuntimeRequirements(workflowData *WorkflowData)
 	if err := validateEngineFeatures(workflowData.Engine); err != nil {
 		return err
 	}
-	definition := workflowData.engineDefinition
+	definition := workflowData.SelectedEngine()
 	if definition == nil && workflowData.Engine != nil && c.engineCatalog != nil {
 		definition = c.engineCatalog.Get(workflowData.Engine.ID)
 	}
@@ -98,8 +98,8 @@ func validateEngineFeatures(config *EngineConfig) error {
 	if config == nil {
 		return nil
 	}
-	if config.featuresError != nil {
-		return config.featuresError
+	if config.FeaturesError != nil {
+		return config.FeaturesError
 	}
 	for name, value := range config.Features {
 		if strings.HasPrefix(strings.ToLower(name), "codex-") && config.ID != "codex" {

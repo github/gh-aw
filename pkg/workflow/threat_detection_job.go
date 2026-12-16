@@ -51,7 +51,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		if !ok || imported.GetID() != detectionEngineID {
 			return nil, fmt.Errorf("detection engine %q does not have a behavior-defined execution", detectionEngineID)
 		}
-		if _, exists := data.enginePrerequisites[detectionEngineID]; !exists {
+		if _, exists := data.EnginePrerequisites[detectionEngineID]; !exists {
 			return nil, fmt.Errorf("self-detecting imported engine %q has no captured runtime/setup prerequisites; import its definition instead of declaring it inline", detectionEngineID)
 		}
 		model := data.SafeOutputs.ThreatDetection.Model
@@ -73,7 +73,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		if imported.behavior() == nil || imported.behavior().Execution == nil || imported.behavior().Execution.CommandName == "" {
 			return nil, fmt.Errorf("imported detection engine %q requires behaviors.execution.command-name", detectionEngineID)
 		}
-		prerequisiteJobs, err := detectorPrerequisiteJobs(data.enginePrerequisites[detectionEngineID], detectionData.EngineConfig.Version, data.Jobs, needs)
+		prerequisiteJobs, err := detectorPrerequisiteJobs(data.EnginePrerequisites[detectionEngineID], detectionData.EngineConfig.Version, data.Jobs, needs)
 		if err != nil {
 			return nil, fmt.Errorf("imported detection engine %q prerequisites: %w", detectionEngineID, err)
 		}

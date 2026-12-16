@@ -312,7 +312,7 @@ func (e *CopilotEngine) buildCopilotFeatureArgs(workflowData *EngineRun, copilot
 	}
 	// Add --allow-all-paths when edit tool is enabled to allow write on all paths
 	// See: https://github.com/github/copilot-cli/issues/67#issuecomment-3411256174
-	if isCopilotEditToolEnabled(workflowData.engineVisibleTools(), workflowData) {
+	if isCopilotEditToolEnabled(workflowData.EngineVisibleTools(), workflowData) {
 		copilotArgs = append(copilotArgs, "--allow-all-paths")
 	}
 	// Add --no-custom-instructions when bare mode is enabled to suppress automatic
@@ -504,7 +504,7 @@ func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *EngineRun, pins
 	}
 	allowedDomains, ok := workflowData.cachedAllowedDomains()
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.EngineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	for _, copilotTarget := range GetCopilotAllowlistTargets(workflowData) {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, copilotTarget)
@@ -705,7 +705,7 @@ func (e *CopilotEngine) addCopilotFinalStepEnv(env map[string]string, workflowDa
 	env[constants.CopilotCLIIntegrationIDEnvVar] = constants.CopilotCLIIntegrationIDValue
 	env["GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS"] = strconv.FormatBool(dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
 	// Add HTTP MCP header secrets to env for passthrough
-	for varName, secretExpr := range collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools()) {
+	for varName, secretExpr := range collectHTTPMCPHeaderSecrets(workflowData.Tools.MCPConnectionTools()) {
 		if _, exists := env[varName]; !exists {
 			env[varName] = secretExpr
 		}

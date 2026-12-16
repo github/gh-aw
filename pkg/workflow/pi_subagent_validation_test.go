@@ -111,7 +111,7 @@ func TestPiCompiledDisabledBash(t *testing.T) {
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(source)
 	require.NoError(t, err)
-	require.True(t, data.Tools.bashDisabled)
+	require.True(t, data.Tools.BashDisabled)
 	require.NotContains(t, data.Tools.ToMap(), "bash", "normalization removes the disabled tool")
 	generated, err := compiler.CompileToYAML(data, source)
 	require.NoError(t, err)

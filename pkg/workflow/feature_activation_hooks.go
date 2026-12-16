@@ -82,16 +82,16 @@ func applyActivationHooksPreActivationPermissions(data *WorkflowData, perms *Per
 }
 
 func activationHooksRequireUbuntuLatestRunner(data *WorkflowData) bool {
-	hasDriveMemory := data.effectiveTools().Memory.Drive != nil && len(data.effectiveTools().Memory.Drive.Drives) > 0
+	hasDriveMemory := data.EffectiveTools().Memory.Drive != nil && len(data.EffectiveTools().Memory.Drive.Drives) > 0
 	return data.Triggers.ActivationHooks.RequiresUbuntuLatestRunner(hasDriveMemory)
 }
 
 func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 	return activationhooks.MemoryStores{
-		Cache:   data.effectiveTools().Memory.Cache != nil && len(data.effectiveTools().Memory.Cache.Caches) > 0,
-		Drive:   data.effectiveTools().Memory.Drive != nil && len(data.effectiveTools().Memory.Drive.Drives) > 0,
-		Repo:    data.effectiveTools().Memory.Repo != nil && len(data.effectiveTools().Memory.Repo.Memories) > 0,
-		Comment: data.effectiveTools().Memory.Comment != nil,
+		Cache:   data.EffectiveTools().Memory.Cache != nil && len(data.EffectiveTools().Memory.Cache.Caches) > 0,
+		Drive:   data.EffectiveTools().Memory.Drive != nil && len(data.EffectiveTools().Memory.Drive.Drives) > 0,
+		Repo:    data.EffectiveTools().Memory.Repo != nil && len(data.EffectiveTools().Memory.Repo.Memories) > 0,
+		Comment: data.EffectiveTools().Memory.Comment != nil,
 	}
 }
 
@@ -131,7 +131,7 @@ func (c *Compiler) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, st
 			commentMemorySteps.WriteString("      - name: Prepare comment memory files\n")
 			fmt.Fprintf(&commentMemorySteps, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			commentMemorySteps.WriteString("        with:\n")
-			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.effectiveTools().Memory.Comment.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.EffectiveTools().Memory.Comment.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			commentMemorySteps.WriteString("          script: |\n")
 			commentMemorySteps.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
 			commentMemorySteps.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
@@ -145,14 +145,14 @@ func (c *Compiler) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, st
 }
 
 func (c *Compiler) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.effectiveTools().Memory.Drive == nil || len(data.effectiveTools().Memory.Drive.Drives) == 0 {
+	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
 	generateDriveMemorySteps(builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
 }
 
 func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.effectiveTools().Memory.Cache == nil || len(data.effectiveTools().Memory.Cache.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
 

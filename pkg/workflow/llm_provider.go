@@ -7,17 +7,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var llmProviderLog = logger.New("workflow:llm_provider")
 
-// LLMProvider identifies the inference provider used by an engine (e.g. "github", "anthropic", "openai").
-type LLMProvider string
-
-// String returns the string representation of the provider, satisfying the fmt.Stringer interface.
-func (p LLMProvider) String() string {
-	return string(p)
-}
+type LLMProvider = model.LLMProvider
 
 const (
 	LLMProviderGitHub    LLMProvider = "github"

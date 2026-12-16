@@ -75,7 +75,7 @@ func (c *Compiler) buildInitialWorkflowData(
 			RawMarkdown:               result.Markdown,
 			ImportedFiles:             importsResult.ImportedFiles,
 			ImportedMetadataDocuments: importsResult.MetadataDocuments,
-			routingHashImports:        importsResult.RoutingHashImports,
+			RoutingHashImports:        importsResult.RoutingHashImports,
 			IncludedFiles:             toolsResult.allIncludedFiles,
 			ImportInputs:              importsResult.ImportInputs,
 			AgentImportSpec:           agentImportSpec,
@@ -90,7 +90,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		Resources:                   parsedFrontmatter.Resources,
 		Prompt:                      prompt,
 		Tools:                       tools,
-		enginePrerequisites:         toolsResult.enginePrerequisites,
+		EnginePrerequisites:         toolsResult.enginePrerequisites,
 		SubAgentModels:              append(toolsResult.subAgentModels, importsResult.SubAgentModels...),
 		SubAgents:                   append(subAgents, importsResult.SubAgents...),
 		Model:                       engineSetup.model,
@@ -142,14 +142,14 @@ func buildEffectiveTools(result *toolsProcessingResult) *ToolsConfig {
 	for _, name := range sliceTools {
 		if server, ok := result.tools[name].(map[string]any); ok {
 			if isMCP, _ := hasMCPConfig(server); isMCP {
-				config.addShadowedMCPServer(name, server)
+				addShadowedMCPServer(config, name, server)
 			}
 		}
 	}
-	config.explicitlyDisabledTools = maps.Clone(result.explicitlyDisabledTools)
-	config.disabled = collectExplicitlyDisabledTools(result.tools)
-	config.hasExplicitGitHubTool = result.hasExplicitGitHubTool
-	config.resolvedMCPServers = decodeMCPServerInventory(result.resolvedMCPServers)
+	config.ExplicitlyDisabledTools = maps.Clone(result.explicitlyDisabledTools)
+	config.Disabled = collectExplicitlyDisabledTools(result.tools)
+	config.HasExplicitGitHubTool = result.hasExplicitGitHubTool
+	config.ResolvedMCPServers = decodeMCPServerInventory(result.resolvedMCPServers)
 	return config
 }
 

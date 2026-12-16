@@ -401,7 +401,7 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	// Framework-generated servers are not necessarily present in the tools map.
 	switch requirement.server {
 	case "native-read":
-		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(data.engineSettings()) != LLMProviderGitHub
+		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub
 	case "safeoutputs":
 		return slices.Contains(collectSafeOutputsManifestTools(data, useSamples...), requirement.tool)
 	case "mcpscripts":
@@ -448,7 +448,7 @@ func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool 
 }
 
 func promptShellAvailable(data *WorkflowData, command, fullCommand string, capabilities EngineCapabilities) bool {
-	if data.effectiveTools().bashDisabled || data.Tools.bashRefused() {
+	if data.EffectiveTools().BashDisabled || data.Tools.BashRefused() {
 		return !capabilities.BashDisable && !capabilities.BashCommandAllowlist
 	}
 	// Engines without command allowlisting retain their native shell defaults.

@@ -82,8 +82,8 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, data.ModelPolicy.AdaptiveSetting.Enabled)
 	assert.True(t, result.Tools.GitHub.ReadOnly)
 	assert.True(t, templatableBoolIsTrue(result.SafeOutputs.Staged))
-	assert.True(t, result.effectiveTools().Memory.Cache.Caches[0].RestoreOnly)
-	assert.True(t, result.effectiveTools().Memory.Drive.Drives[0].RestoreOnly)
+	assert.True(t, result.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)
+	assert.True(t, result.EffectiveTools().Memory.Drive.Drives[0].RestoreOnly)
 	var steps strings.Builder
 	generateCacheMemorySteps(&steps, result)
 	generateCacheSteps(diagnosticSink{}, &steps, result, false, compiler.dryRunEffects().ReadOnlyCacheMode)
@@ -99,8 +99,8 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, data.Triggers.ActivationFeedback.LockForAgent)
 	assert.True(t, data.Triggers.Commands.Label.RemoveLabel)
 	assert.True(t, isWorkQueueEnabled(data))
-	assert.False(t, data.effectiveTools().Memory.Cache.Caches[0].RestoreOnly)
-	assert.False(t, data.effectiveTools().Memory.Drive.Drives[0].RestoreOnly)
+	assert.False(t, data.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)
+	assert.False(t, data.EffectiveTools().Memory.Drive.Drives[0].RestoreOnly)
 	assert.Nil(t, data.SafeOutputs.Staged)
 	compiler.dryRun = false
 	assert.Same(t, data, compiler.dryRunWorkflowData(data))

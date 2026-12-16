@@ -110,7 +110,7 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 	hasCustomRoute := (data.Engine.ID == "aider" || data.Engine.ID == "crush") && (hasTargetArg || strings.TrimSpace(basePath) != "")
 	if isCopilotCustomConfig(data) || hasCustomRoute || strings.TrimSpace(target) != "" ||
 		strings.TrimSpace(providerURL) != "" || (agent != nil && agent.Targets["copilot"] != nil) {
-		return NewValidationError("model", data.Engine.ModelRouting.requested, engineName+" task-level routing does not support custom Copilot inference targets",
+		return NewValidationError("model", data.Engine.ModelRouting.Requested, engineName+" task-level routing does not support custom Copilot inference targets",
 			"Remove the custom target or choose a non-routed "+engineName+" model.")
 	}
 	return nil

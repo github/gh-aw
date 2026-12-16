@@ -26,7 +26,7 @@ func TestRequestContinuationRouteParsing(t *testing.T) {
 		{map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": float64(16)}, "dispatch", 16},
 	} {
 		config := parse(entry.fields)
-		require.NoError(t, config.parseError, "%v", entry.fields)
+		require.NoError(t, config.ParseError, "%v", entry.fields)
 		require.Equal(t, entry.route, config.Route)
 		require.Equal(t, entry.depth, config.MaxDepth)
 		require.Equal(t, "1", *config.Max)
@@ -55,13 +55,13 @@ func TestRequestContinuationRouteParsing(t *testing.T) {
 		{map[string]any{"max-depth": 2}, "max-depth"},
 	} {
 		config := parse(entry.fields)
-		require.Error(t, config.parseError, "%v", entry.fields)
-		require.Contains(t, config.parseError.Error(), "safe-outputs.request-continuation."+entry.field, "%v", entry.fields)
+		require.Error(t, config.ParseError, "%v", entry.fields)
+		require.Contains(t, config.ParseError.Error(), "safe-outputs.request-continuation."+entry.field, "%v", entry.fields)
 	}
 	// Advisory forms keep PR behavior.
 	for _, fields := range []map[string]any{{}, {"max": 3}, {"max": "${{ inputs.max }}"}} {
 		config := parse(fields)
-		require.NoError(t, config.parseError)
+		require.NoError(t, config.ParseError)
 		require.Empty(t, config.Route)
 	}
 }
@@ -205,7 +205,7 @@ func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
 	require.NotContains(t, dispatch.AuthorizationCoverage, requestContinuationAdmitAuthorization)
 
 	// Dispatchers scheduling an issue-routed worker read approval Issues without writes.
-	dispatcher := &SafeOutputsConfig{workQueueApprovalReads: true}
+	dispatcher := &SafeOutputsConfig{WorkQueueApprovalReads: true}
 	level, exists = ComputePermissionsForSafeOutputs(dispatcher).Get(PermissionIssues)
 	require.True(t, exists)
 	require.Equal(t, PermissionRead, level)
@@ -217,7 +217,7 @@ func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
 func TestRequestContinuationAgentConfigCarriesRouteOnly(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": 2}})}}
-	data.SafeOutputs.RequestContinuation.workflowFile = "summarize.lock.yml"
+	data.SafeOutputs.RequestContinuation.WorkflowFile = "summarize.lock.yml"
 	encoded, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	require.Contains(t, encoded, `"request_continuation":{"max":1,"route":"dispatch"}`)
@@ -241,7 +241,7 @@ func TestWorkQueueDispatcherRebindsApprovalReads(t *testing.T) {
 	first, err := c.CompileToYAML(data, path)
 	require.NoError(t, err)
 	require.Contains(t, lockJobs(t, first)["safe_outputs"]["permissions"], "issues")
-	require.False(t, data.SafeOutputs.workQueueApprovalReads)
+	require.False(t, data.SafeOutputs.WorkQueueApprovalReads)
 
 	writeWorker("workqueue")
 	reused, err := c.CompileToYAML(data, path)

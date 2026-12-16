@@ -263,7 +263,7 @@ Run dry-run without mutating authored data.
 	assert.YAMLEq(t, origTriggersYAML, data.Triggers.YAML)
 	assert.False(t, data.Tools.GitHub.ReadOnly)
 	assert.Nil(t, data.SafeOutputs.Staged)
-	assert.False(t, data.effectiveTools().Memory.Cache.Caches[0].RestoreOnly)
+	assert.False(t, data.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)
 
 	// Recompiling the same WorkflowData with a normal compiler restores full output.
 	normalYAML, err := parser.CompileToYAML(data, "preserve.md")

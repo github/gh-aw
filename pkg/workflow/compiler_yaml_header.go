@@ -118,7 +118,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	// Embed the gh-aw-manifest immediately after gh-aw-metadata for easy machine parsing.
 	// The manifest records safe-update inventory and normalized webhook declarations
 	// for CAO discovery without interpreting generated workflow steps.
-	manifest := NewGHAWManifest(secrets, actions, c.allActionResolutionFailures(data), c.compileState.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.hasPullRequest, data.Triggers.hasPullRequestTarget)
+	manifest := NewGHAWManifest(secrets, actions, c.allActionResolutionFailures(data), c.compileState.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
 	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(c.compileState.dynamicSecretReferences)
 	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
 	metadata := c.compileState.compiledMarkdownMetadata
@@ -132,7 +132,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	}
 	manifest.ThreatDetectionSuppressions = data.ThreatDetectionSuppressions
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
-	manifest.MCPServers = data.manifestInventory(c.effectiveUseSamples(data))
+	manifest.MCPServers = manifestInventory(data, c.effectiveUseSamples(data))
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
 	manifest.Admission = c.admissionEnabled(data)
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {

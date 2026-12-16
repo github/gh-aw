@@ -2,14 +2,12 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var autofixCodeScanningAlertLog = logger.New("workflow:autofix_code_scanning")
 
-// AutofixCodeScanningAlertConfig holds configuration for adding autofixes to code scanning alerts
-type AutofixCodeScanningAlertConfig struct {
-	BaseSafeOutputConfig `yaml:",inline"`
-}
+type AutofixCodeScanningAlertConfig = model.AutofixCodeScanningAlertConfig
 
 // parseAutofixCodeScanningAlertConfig handles autofix-code-scanning-alert configuration
 func (c *Compiler) parseAutofixCodeScanningAlertConfig(outputMap map[string]any) *AutofixCodeScanningAlertConfig {

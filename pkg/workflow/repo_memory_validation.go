@@ -20,10 +20,10 @@ const (
 )
 
 func validateRepoMemoryLedgerIsolation(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.effectiveTools().Memory.Repo == nil {
+	if workflowData == nil || workflowData.EffectiveTools().Memory.Repo == nil {
 		return nil
 	}
-	memory := workflowData.effectiveTools().Memory.Repo.LedgerEntry()
+	memory := workflowData.EffectiveTools().Memory.Repo.LedgerEntry()
 	if memory == nil {
 		return nil
 	}

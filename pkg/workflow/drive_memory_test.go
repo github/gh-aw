@@ -237,7 +237,7 @@ func TestGenerateDriveMemorySteps(t *testing.T) {
 	assert.NotContains(t, persistYAML, "if: always()")
 	assert.NotContains(t, persistYAML, "shared-reference")
 
-	prompt := buildDriveMemoryPromptSection(data.effectiveTools().Memory.Drive)
+	prompt := buildDriveMemoryPromptSection(data.EffectiveTools().Memory.Drive)
 	require.NotNil(t, prompt)
 	assert.Contains(t, prompt.Content, "/tmp/gh-aw/drive-memory/")
 	assert.Contains(t, prompt.Content, "/tmp/gh-aw/drive-memory-reference/")

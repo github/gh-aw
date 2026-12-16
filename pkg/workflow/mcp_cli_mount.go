@@ -99,7 +99,7 @@ func mcpCLIServerNames(input engineInput, standalone bool) []string { //nolint:l
 		capabilities = engine.GetCapabilities()
 	}
 
-	visible := input.engineVisibleTools()
+	visible := input.EngineVisibleTools()
 	// User-facing MCP servers require cli-proxy: true.
 	if tools.CLIProxy {
 		mcpCLIMountLog.Print("cli-proxy enabled, collecting user-facing CLI server names")
@@ -225,7 +225,7 @@ func withMountedCLIShellCommandsInRestrictedBash(input engineInput) map[string]a
 	if workflowData == nil {
 		return nil
 	}
-	tools := input.engineVisibleTools()
+	tools := input.EngineVisibleTools()
 	bashCommands := restrictedBashCommands(tools)
 	if len(bashCommands) == 0 {
 		return tools
@@ -294,7 +294,7 @@ func (c *Compiler) generateMCPCLIMountStep(yaml *strings.Builder, data *Workflow
 // chain it with && without introducing empty commands.
 func GetMCPCLIPathSetup(input engineInput) string {
 	data, workflow := input.(*WorkflowData)
-	if mcpCLIServerNames(input, workflow && data != nil && data.engineCatalog == nil) == nil {
+	if mcpCLIServerNames(input, workflow && data != nil && data.EngineDefinitions.ByID == nil) == nil {
 		return ""
 	}
 	return `export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH"`
@@ -313,7 +313,7 @@ func GetMCPCLIPathSetup(input engineInput) string {
 // would steer the model towards an unusable tool path (for example telling it to call the
 // safeoutputs CLI from bash when only the safeoutputs MCP tools are reachable).
 func buildMCPCLIPromptSection(data *WorkflowData) *PromptSection {
-	if data != nil && data.effectiveTools().bashDisabled {
+	if data != nil && data.EffectiveTools().BashDisabled {
 		mcpCLIMountLog.Print("Skipping MCP CLI tools prompt section: bash is fully disabled")
 		return nil
 	}

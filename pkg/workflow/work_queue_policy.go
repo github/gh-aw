@@ -27,7 +27,7 @@ func buildWorkQueueAgentSteps(queue workqueueslice.Resolved, getActionPin func(s
 }
 
 func workQueueSubmitDisabled(data *WorkflowData) bool {
-	return data != nil && data.effectiveTools().WorkQueue.Config.DisableSubmit
+	return data != nil && data.EffectiveTools().WorkQueue.Config.DisableSubmit
 }
 
 // captureWorkQueue decodes tools.work-queue from the merged tools map and
@@ -45,7 +45,7 @@ func captureWorkQueueParseFacts(frontmatter map[string]any, triggers TriggerSumm
 	return workqueueslice.ParseFacts{
 		HasRunName:           hasRunName,
 		IfCondition:          ifCond,
-		HasOnWithoutDispatch: triggers.hasOn && !slices.Contains(triggers.Names, "workflow_dispatch"),
+		HasOnWithoutDispatch: triggers.HasOn && !slices.Contains(triggers.Names, "workflow_dispatch"),
 	}
 }
 
@@ -69,7 +69,7 @@ func validateWorkQueueConfiguration(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
-	if err := data.effectiveTools().WorkQueue.DecodeError(); err != nil {
+	if err := data.EffectiveTools().WorkQueue.DecodeError(); err != nil {
 		return err
 	}
 	if err := configureWorkQueueMemory(data); err != nil {
@@ -77,29 +77,29 @@ func validateWorkQueueConfiguration(data *WorkflowData) error {
 	}
 
 	opts := workqueueslice.ResolveOptions{
-		ParseFacts:           data.effectiveTools().WorkQueue.ParseFacts,
+		ParseFacts:           data.EffectiveTools().WorkQueue.ParseFacts,
 		HasScheduleTrigger:   hasWorkQueueScheduleTrigger(data),
 		HasDispatchTargets:   hasWorkQueueDispatchTargets(data),
 		StatusCommentEnabled: data.Triggers.ActivationFeedback.StatusComment.Enabled(),
-		ScheduleSourceCount:  len(data.Triggers.scheduleSources),
+		ScheduleSourceCount:  len(data.Triggers.ScheduleSources),
 	}
 	if data.SafeOutputs != nil {
-		opts.ClaimAdaptersParseError = data.SafeOutputs.claimAdaptersParseError
+		opts.ClaimAdaptersParseError = data.SafeOutputs.ClaimAdaptersParseError
 		opts.HasClaimAdapters = len(data.SafeOutputs.ClaimAdapters) > 0
 	}
-	if len(data.Triggers.scheduleSources) == 1 && data.Triggers.scheduleSources[0].fuzzyCron != "" {
-		source := data.Triggers.scheduleSources[0]
+	if len(data.Triggers.ScheduleSources) == 1 && data.Triggers.ScheduleSources[0].FuzzyCron != "" {
+		source := data.Triggers.ScheduleSources[0]
 		opts.HasFuzzySchedule = true
 		opts.BuildBackoffSchedules = func() ([]string, error) {
 			return workQueueBackoffSchedules(source)
 		}
 	}
 
-	resolved, err := workqueueslice.Resolve(data.effectiveTools().WorkQueue.Config, opts)
+	resolved, err := workqueueslice.Resolve(data.EffectiveTools().WorkQueue.Config, opts)
 	if err != nil {
 		return err
 	}
-	tools := *data.effectiveTools()
+	tools := *data.EffectiveTools()
 	tools.WorkQueue = resolved
 	data.Tools = &tools
 	if resolved.Backoff != nil {
@@ -139,14 +139,14 @@ func validateWorkQueueSafeOutputs(data *WorkflowData) error {
 			return errors.New("work-queue: delegated workflow/repository dispatch requires a trusted per-Claim delivery adapter; use work_queue_dispatch_next")
 		}
 	}
-	if data.effectiveTools().Memory.Ledger != nil || data.effectiveTools().Memory.Drive != nil || (data.effectiveTools().Memory.Repo != nil && workQueueRuntimeRole(data) != "dispatcher") {
+	if data.EffectiveTools().Memory.Ledger != nil || data.EffectiveTools().Memory.Drive != nil || (data.EffectiveTools().Memory.Repo != nil && workQueueRuntimeRole(data) != "dispatcher") {
 		return errors.New("work-queue: standalone persistent ledger/repository/drive writes require a trusted per-Claim delivery adapter")
 	}
 	return nil
 }
 
 func (c *Compiler) validateWorkQueueTargets(data *WorkflowData, markdownPath string) error {
-	if !data.effectiveTools().WorkQueue.HasPolicy() || !isWorkQueueParticipant(data) || data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
+	if !data.EffectiveTools().WorkQueue.HasPolicy() || !isWorkQueueParticipant(data) || data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
 		return nil
 	}
 	for _, name := range data.SafeOutputs.DispatchWorkflow.Workflows {
@@ -184,7 +184,7 @@ func resolveWorkQueueWorkerSource(reads *workflowReadRecorder, name, markdownPat
 // workQueuePolicyEnvironment renders the env block shared by every queue step:
 // the runtime role and, for participants, the compiled v5 policy.
 func (c *Compiler) workQueuePolicyEnvironment(data *WorkflowData) []string {
-	if data == nil || !data.effectiveTools().WorkQueue.HasPolicy() {
+	if data == nil || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return nil
 	}
 	lines := []string{

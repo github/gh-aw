@@ -207,17 +207,18 @@ func TestEngineCooldownInheritedWithDeprecatedDetectionFlag(t *testing.T) {
 	assert.NotContains(t, steps, "install_copilot_cli.sh")
 }
 
+//nolint:staticcheck // Exercise the warning for the deprecated installation setting.
 func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	disabled := false
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "legacy"},
-		engineDefinition: &EngineDefinition{
+		EngineDefinitions: EngineDefinitions{ByID: map[string]*EngineDefinition{"legacy": {
 			ID: "legacy",
 			Behaviors: &EngineBehaviorDefinition{
 				Installation: &EngineInstallationDefinition{Cooldown: &disabled},
 			},
-		},
+		}}},
 	}
 
 	output := captureStderrOutput(t, func() {
@@ -229,7 +230,7 @@ func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 
 	compiler.ResetWarningCount()
-	data.engineDefinition.Behaviors.Installation.Cooldown = nil
+	data.SelectedEngine().Behaviors.Installation.Cooldown = nil
 	output = captureStderrOutput(t, func() {
 		compiler.warnLegacyBehaviorInstallationCooldown(data, "workflow.md")
 	})

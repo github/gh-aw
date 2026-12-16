@@ -48,7 +48,7 @@ func markdownLSPMCPMounts(*WorkflowData) []string {
 func markdownLSPMCPInstallSteps(data *WorkflowData) []GitHubActionStep {
 	var pin *lspMarksmanPin
 	if data != nil {
-		pin = data.effectiveTools().LSP.Pins.Markdown
+		pin = data.EffectiveTools().LSP.Pins.Markdown
 	}
 	return []GitHubActionStep{generateMarksmanInstallStep("Install Markdown LSP for LSP MCP", lspMCPToolsDir+"/markdown", pin)}
 }

@@ -3,11 +3,11 @@ package workflow
 var updateReleaseHandler = staticSafeOutput[UpdateReleaseConfig]{
 	key: "update-release", fieldName: "UpdateRelease",
 	field:       func(cfg *SafeOutputsConfig) **UpdateReleaseConfig { return &cfg.UpdateRelease },
-	base:        (*UpdateReleaseConfig).safeOutputBase,
+	base:        (*UpdateReleaseConfig).SafeOutputBase,
 	parse:       (*Compiler).parseUpdateReleaseConfig,
 	permissions: fixedPermissions[UpdateReleaseConfig](NewPermissionsContentsWrite),
 	constraints: updateReleaseConstraints,
-	repoTarget:  (*UpdateReleaseConfig).repoTarget,
+	repoTarget:  (*UpdateReleaseConfig).RepoTarget,
 	build: func(cfg *SafeOutputsConfig, c *UpdateReleaseConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

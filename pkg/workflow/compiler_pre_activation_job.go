@@ -304,7 +304,7 @@ func buildPreActivationJobOutputs(data *WorkflowData, activatedExpression string
 func (c *Compiler) buildPreActivationBaseIfCondition(data *WorkflowData) string {
 	// Only the independent trigger filter can run before this job produces its outputs.
 	if referencesPreActivationOutputs(data.If) {
-		return data.Triggers.workflowRunFilter
+		return data.Triggers.WorkflowRunFilter
 	}
 	if c.referencesCustomJobOutputs(data.If, data.Jobs) {
 		return ""

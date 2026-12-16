@@ -1263,7 +1263,7 @@ func TestCodexEngineBashDisabled(t *testing.T) {
 	t.Run("adds features.shell_tool=false when BashDisabled is set", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			DisplayName: "test-workflow",
-			Tools:       &Tools{bashDisabled: true},
+			Tools:       &Tools{BashDisabled: true},
 		}
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {

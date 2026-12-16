@@ -533,7 +533,7 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 
 func TestBuildMCPCLIPromptSection_OmittedWhenBashDisabled(t *testing.T) {
 	data := &WorkflowData{
-		Tools: &Tools{bashDisabled: true},
+		Tools: &Tools{BashDisabled: true},
 		SafeOutputs: &SafeOutputsConfig{
 			AddLabels: &AddLabelsConfig{},
 		},
@@ -564,12 +564,12 @@ func TestMCPCLIMountEngineCapabilities(t *testing.T) {
 			}
 			data := &WorkflowData{
 				Engine: &EngineConfig{ID: "custom-read-engine"},
-				engineDefinition: &EngineDefinition{
+				EngineDefinitions: EngineDefinitions{ByID: map[string]*EngineDefinition{"custom-read-engine": {
 					ID: "custom-read-engine",
 					Behaviors: &EngineBehaviorDefinition{
 						Capabilities: tc.capabilities,
 					},
-				},
+				}}},
 				Tools:       NewTools(tools),
 				SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 			}

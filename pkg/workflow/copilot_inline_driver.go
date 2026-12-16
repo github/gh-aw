@@ -25,7 +25,7 @@ const (
 	inlineCopilotSDKDriverJavaMainClass = "Main"
 )
 
-func (d *InlineEngineDriver) sourcePath() string {
+func inlineDriverSourcePath(d *InlineEngineDriver) string {
 	if d == nil {
 		return ""
 	}
@@ -43,13 +43,13 @@ func (d *InlineEngineDriver) sourcePath() string {
 	}
 }
 
-func (d *InlineEngineDriver) wrapperScript() string {
+func inlineDriverWrapperScript(d *InlineEngineDriver) string {
 	if d == nil {
 		return ""
 	}
 
 	inlineDriverLog.Printf("Generating wrapper script for runtime=%s", d.Runtime)
-	sourcePath := d.sourcePath()
+	sourcePath := inlineDriverSourcePath(d)
 	switch d.Runtime {
 	case "node":
 		return "#!/usr/bin/env bash\nset -euo pipefail\nexec node --import \"" + SetupActionDestinationShell + "/copilot_sdk_module_resolution.cjs\" \"${GITHUB_WORKSPACE}/" + sourcePath + "\" \"$@\"\n"
@@ -72,7 +72,7 @@ func (d *InlineEngineDriver) wrapperScript() string {
 	}
 }
 
-func (d *InlineEngineDriver) additionalFiles(goVersion string) map[string]string {
+func inlineDriverAdditionalFiles(d *InlineEngineDriver, goVersion string) map[string]string {
 	if d == nil {
 		return nil
 	}
@@ -123,7 +123,7 @@ func buildInlineCopilotSDKDriverWriteStep(workflowData *EngineRun) GitHubActionS
 	}
 
 	inlineDriver := workflowData.EngineConfig.InlineDriver
-	sourcePath := inlineDriver.sourcePath()
+	sourcePath := inlineDriverSourcePath(inlineDriver)
 	if sourcePath == "" {
 		inlineDriverLog.Printf("No source path for inline driver runtime=%s, skipping write step", inlineDriver.Runtime)
 		return GitHubActionStep{}
@@ -158,10 +158,10 @@ func buildInlineCopilotSDKDriverWriteStep(workflowData *EngineRun) GitHubActionS
 	}
 
 	appendHeredocWrite(sourcePath, inlineDriver.Source, false)
-	for path, content := range inlineDriver.additionalFiles(goVersion) {
+	for path, content := range inlineDriverAdditionalFiles(inlineDriver, goVersion) {
 		appendHeredocWrite(path, content, false)
 	}
-	appendHeredocWrite(inlineCopilotSDKDriverWrapperPath, inlineDriver.wrapperScript(), true)
+	appendHeredocWrite(inlineCopilotSDKDriverWrapperPath, inlineDriverWrapperScript(inlineDriver), true)
 
 	return step
 }

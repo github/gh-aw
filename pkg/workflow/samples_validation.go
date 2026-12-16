@@ -234,13 +234,13 @@ func validateSamplesForTool(toolName string, samples []map[string]any) error {
 func validateConnectorSamples(config *SafeOutputsConfig) error {
 	for _, name := range sliceutil.SortedKeys(config.Scripts) {
 		script := config.Scripts[name]
-		if script == nil || script.connectorOptions == nil || len(script.connectorOptions.Samples) == 0 {
+		if script == nil || script.ConnectorOptions == nil || len(script.ConnectorOptions.Samples) == 0 {
 			continue
 		}
-		if script.connectorInputSchema == nil {
+		if script.ConnectorInputSchema == nil {
 			return fmt.Errorf("safe-outputs.%s.samples: missing generated connector tool schema", name)
 		}
-		data, err := json.Marshal(script.connectorInputSchema)
+		data, err := json.Marshal(script.ConnectorInputSchema)
 		if err != nil {
 			return fmt.Errorf("safe-outputs.%s.samples: encode tool schema: %w", name, err)
 		}
@@ -253,7 +253,7 @@ func validateConnectorSamples(config *SafeOutputsConfig) error {
 			return fmt.Errorf("safe-outputs.%s.samples: decode tool schema: %w", name, err)
 		}
 		entry := toolSchemaEntry{raw: raw, compiled: schema}
-		if err := validateSamplesAgainstSchema(name, script.connectorOptions.Samples, entry, nil); err != nil {
+		if err := validateSamplesAgainstSchema(name, script.ConnectorOptions.Samples, entry, nil); err != nil {
 			return err
 		}
 	}

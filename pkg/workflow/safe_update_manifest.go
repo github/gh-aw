@@ -238,18 +238,18 @@ func collectMemoryValidationScripts(data *WorkflowData) []GHAWManifestMemoryVali
 		}
 		scripts = append(scripts, entry)
 	}
-	if data.effectiveTools().Memory.Repo != nil {
-		for _, memory := range data.effectiveTools().Memory.Repo.Memories {
+	if data.EffectiveTools().Memory.Repo != nil {
+		for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 			add("repo-memory", memory.ID, memory.Validation)
 		}
 	}
-	if data.effectiveTools().Memory.Cache != nil {
-		for _, cache := range data.effectiveTools().Memory.Cache.Caches {
+	if data.EffectiveTools().Memory.Cache != nil {
+		for _, cache := range data.EffectiveTools().Memory.Cache.Caches {
 			add("cache-memory", cache.ID, cache.Validation)
 		}
 	}
-	if data.effectiveTools().Memory.Drive != nil {
-		for _, drive := range data.effectiveTools().Memory.Drive.Drives {
+	if data.EffectiveTools().Memory.Drive != nil {
+		for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
 			add("drive-memory", drive.ID, drive.Validation)
 		}
 	}

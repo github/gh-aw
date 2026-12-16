@@ -166,7 +166,7 @@ func TestCodexGitHubInferenceUsesDirectShellTools(t *testing.T) {
 				DisplayName: "provider-tool-config",
 				Model:       test.model,
 				Engine:      &EngineConfig{ID: "codex", LLMProvider: test.provider},
-				Tools:       &Tools{bashDisabled: test.disableShell},
+				Tools:       &Tools{BashDisabled: test.disableShell},
 			}
 			var output strings.Builder
 			require.NoError(t, renderCodexMCPConfigForTest(t, NewCodexEngine(), &output, map[string]any{}, nil, data))
@@ -216,7 +216,7 @@ func TestCodexGitHubInferenceShellOverrides(t *testing.T) {
 		for _, enabled := range []bool{false, true} {
 			data := &WorkflowData{
 				Model: "copilot/gpt-5.6-terra",
-				Tools: &Tools{bashDisabled: disabled},
+				Tools: &Tools{BashDisabled: disabled},
 				Engine: &EngineConfig{
 					ID:     "codex",
 					Config: fmt.Sprintf("[features]\nshell_tool = %t", enabled),

@@ -110,7 +110,7 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 	modelChoiceDeclared := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, model, importedEngineDefinitions, mergedImportedModel, importedModelChoice, modelPolicy)
 	var engineMaxTurns string
 	if engineConfig != nil {
-		engineMaxTurns = engineConfig.deprecatedMaxTurns
+		engineMaxTurns = engineConfig.DeprecatedMaxTurns
 	}
 	budgetsSlice := c.resolveBudgets(mainBudgets, importsResult, engineMaxTurns)
 	engineConfig, model = c.applyEngineImportDefaults(engineImportDefaultsOptions{

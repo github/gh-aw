@@ -244,7 +244,7 @@ func copilotSDKInstallVersion(config *EngineConfig) string {
 	if selectDefaultCopilotSDKInstallSpec(config).npm == nil {
 		return string(constants.DefaultCopilotSDKVersion)
 	}
-	if pin := config.CopilotSDKPin; pin != nil && pin.valid() {
+	if pin := config.CopilotSDKPin; pin != nil && pin.Valid() {
 		return pin.Version
 	}
 	return string(constants.DefaultCopilotSDKNPMVersion)

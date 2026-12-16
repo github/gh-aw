@@ -38,7 +38,7 @@ type staticSafeOutput[T any] struct {
 	permissions     func(*T, bool) *Permissions
 	build           func(*SafeOutputsConfig, *T) map[string]any
 	constraints     func(*T) []string
-	repoTarget      func(*T) *repoTargetConfig
+	repoTarget      func(*T) *SafeOutputTargetConfig
 }
 
 func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
@@ -117,7 +117,7 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 		}
 	}
 	if s.repoTarget != nil {
-		binding.repoTarget = func(cfg *SafeOutputsConfig) *repoTargetConfig {
+		binding.repoTarget = func(cfg *SafeOutputsConfig) *SafeOutputTargetConfig {
 			if v := *s.field(cfg); v != nil {
 				return s.repoTarget(v)
 			}
@@ -142,16 +142,6 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 		}
 	}
 	return handler
-}
-
-func (c *BaseSafeOutputConfig) safeOutputBase() *BaseSafeOutputConfig { return c }
-
-func (c *SafeOutputTargetConfig) repoTarget() *repoTargetConfig {
-	return &repoTargetConfig{allowedRepos: c.AllowedRepos, targetRepoSlug: c.TargetRepoSlug}
-}
-
-func (c *SafeOutputFilterConfig) hasIssueFilters() bool {
-	return len(c.RequiredLabels) > 0 || c.RequiredTitlePrefix != ""
 }
 
 func stagedReads(scopes ...PermissionScope) *Permissions {
@@ -196,11 +186,11 @@ var markReadyHandler = staticSafeOutput[MarkPullRequestAsReadyForReviewConfig]{
 	field: func(cfg *SafeOutputsConfig) **MarkPullRequestAsReadyForReviewConfig {
 		return &cfg.MarkPullRequestAsReadyForReview
 	},
-	base:        (*MarkPullRequestAsReadyForReviewConfig).safeOutputBase,
+	base:        (*MarkPullRequestAsReadyForReviewConfig).SafeOutputBase,
 	parse:       (*Compiler).parseMarkPullRequestAsReadyForReviewConfig,
-	permissions: filteredPermissions(NewPermissionsPRWrite, (*MarkPullRequestAsReadyForReviewConfig).hasIssueFilters, PermissionPullRequests),
+	permissions: filteredPermissions(NewPermissionsPRWrite, (*MarkPullRequestAsReadyForReviewConfig).HasIssueFilters, PermissionPullRequests),
 	constraints: markPullRequestAsReadyForReviewConstraints,
-	repoTarget:  (*MarkPullRequestAsReadyForReviewConfig).repoTarget,
+	repoTarget:  (*MarkPullRequestAsReadyForReviewConfig).RepoTarget,
 	build: func(_ *SafeOutputsConfig, c *MarkPullRequestAsReadyForReviewConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

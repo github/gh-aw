@@ -13,25 +13,12 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-type ConnectorInferenceSelection struct {
-	Connector string `json:"connector"`
-	Profile   string `json:"profile"`
-	Model     string `json:"model"`
-}
+type ConnectorInferenceSelection = model.ConnectorInferenceSelection
 
-// ResolvedConnectorInference is compiler-only. It is never a connector tool plan.
-type ResolvedConnectorInference struct {
-	Selection    ConnectorInferenceSelection
-	Env          map[string]string
-	Auth         *EngineAuthConfig
-	authExpanded bool
-	// AllowedDomains are the firewall hosts the selected profile requires.
-	AllowedDomains []string
-	// ModelCatalogDisabled mirrors the profile's `model-catalog: false`.
-	ModelCatalogDisabled bool
-}
+type ResolvedConnectorInference = model.ResolvedConnectorInference
 
 // connectorInferenceAllowedDomains returns firewall hosts required by selected connector inference profiles.
 func connectorInferenceAllowedDomains(data *EngineRun) []string {
@@ -127,8 +114,8 @@ func resolveConnectorInference(alias string, registration ConnectorRegistration)
 		return nil, fmt.Errorf("unsupported inference protocol %q", profile.Protocol)
 	}
 	if azure := registration.AzureOIDC[profile.Credential]; azure != nil {
-		result.Auth = azure.engineAuth()
-		result.AllowedDomains = append(result.AllowedDomains, azure.loginHost())
+		result.Auth = azure.EngineAuth()
+		result.AllowedDomains = append(result.AllowedDomains, azure.LoginHost())
 	} else {
 		result.Env["COPILOT_PROVIDER_API_KEY"] = "${{ secrets." + registration.Credentials[profile.Credential].Secret + " }}"
 	}
@@ -176,7 +163,7 @@ func applyConnectorInferenceToEngine(
 	mainModelPolicy modelpolicy.Config,
 	inference *ResolvedConnectorInference,
 ) error {
-	inference.authExpanded = false
+	inference.AuthExpanded = false
 	if mainEngine == nil || !mainEngine.hasObject || (mainEngine.setting != "" && mainEngine.setting != "copilot") {
 		return errors.New("engine.inference currently supports only the copilot engine")
 	}
@@ -221,7 +208,7 @@ func applyConnectorInferenceToEngine(
 		authCopy := *inference.Auth
 		mainEngine.config.Auth = &authCopy
 		applyEngineAuthEnv(mainEngine.config)
-		inference.authExpanded = true
+		inference.AuthExpanded = true
 	}
 	mainEngine.setting = "copilot"
 	mainEngine.config.ID = "copilot"
@@ -248,22 +235,19 @@ func usesConnectorInference(input engineInput) bool {
 	return false
 }
 
-type connectorInferenceAuthProvenance struct {
-	inference *ResolvedConnectorInference
-	auth      *EngineAuthConfig
-}
+type connectorInferenceAuthProvenance = model.ConnectorInferenceAuthProvenance
 
 // Only the effective auth installed by the selected profile can generate a grant.
 func usesConnectorInferenceOIDC(data *WorkflowData) bool {
-	if data == nil || data.Engine == nil || data.Connectors.inferenceAuth == nil {
+	if data == nil || data.Engine == nil || data.Connectors.InferenceAuth == nil {
 		return false
 	}
 	auth := data.Engine.Auth
-	provenance := data.Connectors.inferenceAuth
-	if auth == nil || auth != provenance.auth || auth.Type != "github-oidc" || auth.Provider != "azure" {
+	provenance := data.Connectors.InferenceAuth
+	if auth == nil || auth != provenance.Auth || auth.Type != "github-oidc" || auth.Provider != "azure" {
 		return false
 	}
-	inference := provenance.inference
+	inference := provenance.Inference
 	connector := data.Connectors.Resolved[inference.Selection.Connector]
 	return connector != nil && connector.Inference == inference && inference.Auth != nil && *inference.Auth == *auth
 }
@@ -301,7 +285,7 @@ func (c *Compiler) validateConnectorInferenceConsumers(data *WorkflowData) error
 }
 
 func validateResolvedConnectorInference(data *WorkflowData, importedEnvSources map[string]string) error {
-	data.Connectors.inferenceAuth = nil
+	data.Connectors.InferenceAuth = nil
 	var selected *ResolvedConnectorInference
 	for alias, config := range data.Connectors.Resolved {
 		inference := config.Inference
@@ -339,12 +323,12 @@ func validateResolvedConnectorInference(data *WorkflowData, importedEnvSources m
 		if (engine.Auth == nil) != (inference.Auth == nil) || (engine.Auth != nil && *engine.Auth != *inference.Auth) {
 			return errors.New("imported engine.auth conflicts with connector-owned inference")
 		}
-		if inference.Auth != nil && inference.authExpanded && inference.Selection.Connector == alias {
+		if inference.Auth != nil && inference.AuthExpanded && inference.Selection.Connector == alias {
 			selected = inference
 		}
 	}
 	if selected != nil {
-		data.Connectors.inferenceAuth = &connectorInferenceAuthProvenance{inference: selected, auth: data.Engine.Auth}
+		data.Connectors.InferenceAuth = &connectorInferenceAuthProvenance{Inference: selected, Auth: data.Engine.Auth}
 	}
 	return nil
 }

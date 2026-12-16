@@ -26,23 +26,23 @@ func workQueueMCPToolNames(data *WorkflowData) []string {
 
 // ManifestMCPDeclarations supplies mcp inspect with connection details that
 // must not be included in the normalized lock-file inventory.
-func (data *WorkflowData) ManifestMCPDeclarations() (tools, servers map[string]any) {
-	tools = data.effectiveTools().ToMap()
+func ManifestMCPDeclarations(data *WorkflowData) (tools, servers map[string]any) {
+	tools = data.EffectiveTools().ToMap()
 	if !primaryGitHubMCPEnabled(data) {
 		delete(tools, "github")
 	}
-	servers = data.Tools.mcpServerDeclarations()
+	servers = data.Tools.MCPServerDeclarations()
 	if isGitHubCLIModeEnabled(data) {
 		delete(servers, "github")
 	}
 	return tools, servers
 }
 
-func (data *WorkflowData) manifestInventory(useSamples ...bool) []GHAWManifestMCPServer {
+func manifestInventory(data *WorkflowData, useSamples ...bool) []GHAWManifestMCPServer {
 	if data == nil {
 		return []GHAWManifestMCPServer{}
 	}
-	setup := data.gatewaySetupServers()
+	setup := gatewaySetupServers(data)
 	serversByName := make(map[string]GHAWManifestMCPServer)
 	add := func(name string, tools []string) {
 		name = strings.TrimSpace(name)
@@ -62,7 +62,7 @@ func (data *WorkflowData) manifestInventory(useSamples ...bool) []GHAWManifestMC
 	for _, toolName := range setup.names {
 		switch toolName {
 		case lspMCPServerName:
-			if data.effectiveTools().LSP.MCPEnabled() {
+			if data.EffectiveTools().LSP.MCPEnabled() {
 				add(toolName, lspMCPTools(data))
 			} else if toolConfig, ok := setup.tools[toolName].(map[string]any); ok {
 				add(toolName, collectGenericMCPManifestTools(toolConfig))
@@ -171,7 +171,7 @@ func collectSafeOutputsManifestTools(data *WorkflowData, useSamples ...bool) []s
 		return []string{"noop"}
 	}
 
-	tools := collectLedgerSafeOutputToolNames(data.effectiveTools().Memory.Ledger)
+	tools := collectLedgerSafeOutputToolNames(data.EffectiveTools().Memory.Ledger)
 	safeOutputs := data.SafeOutputs
 	if safeOutputs == nil {
 		return tools

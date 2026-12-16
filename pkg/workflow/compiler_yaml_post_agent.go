@@ -127,7 +127,7 @@ func (c *Compiler) collectPostAgentOutputs(data *WorkflowData, engine CodingAgen
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.SafeOutputsFilename.String())
 		// Processed agent output JSON produced by collect_ndjson_output.cjs
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.AgentOutputFilename.String())
-		if data.effectiveTools().Memory.Comment != nil {
+		if data.EffectiveTools().Memory.Comment != nil {
 			paths = append(paths, constants.TmpCommentMemoryDir)
 		}
 		// Custom safe-outputs jobs can declare additional agent-job filesystem paths

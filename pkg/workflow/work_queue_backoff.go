@@ -14,7 +14,7 @@ var workQueueBackoffLog = logger.New("workflow:work_queue_backoff")
 // usesPreActivationWorkQueueBackoff reports whether the backoff gate runs in
 // pre_activation. Scheduled workers gate inside their work_queue_schedule job.
 func usesPreActivationWorkQueueBackoff(data *WorkflowData) bool {
-	return data != nil && data.effectiveTools().WorkQueue.HasBackoff() && !isScheduledWorkQueueWorker(data)
+	return data != nil && data.EffectiveTools().WorkQueue.HasBackoff() && !isScheduledWorkQueueWorker(data)
 }
 
 // workQueueBackoffSchedules returns the ladder of doubled schedules for one
@@ -22,7 +22,7 @@ func usesPreActivationWorkQueueBackoff(data *WorkflowData) bool {
 // cannot be doubled again.
 func workQueueBackoffSchedules(source scheduleSource) ([]string, error) {
 	var schedules []string
-	fuzzy := source.fuzzyCron
+	fuzzy := source.FuzzyCron
 	for {
 		doubled, err := parser.DoubleSchedule(fuzzy)
 		if errors.Is(err, parser.ErrScheduleNotDoublable) {
@@ -31,7 +31,7 @@ func workQueueBackoffSchedules(source scheduleSource) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		cron, err := parser.ScatterSchedule(doubled, source.seed)
+		cron, err := parser.ScatterSchedule(doubled, source.Seed)
 		if err != nil {
 			return nil, err
 		}
@@ -48,7 +48,7 @@ func (c *Compiler) generateWorkQueueBackoffCheck(data *WorkflowData, steps []str
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckWorkQueueBackoffStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
-	steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.effectiveTools().WorkQueue.Backoff.Env))
+	steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env))
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          github-token: ${{ secrets.GITHUB_TOKEN }}\n")
 	steps = append(steps, "          script: |\n")

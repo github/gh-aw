@@ -59,7 +59,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 					GitHub:             &GitHubToolConfig{},
 					LSP:                lsp.Resolved{AgentServers: map[string]LSPServerConfig{"go": {}}, MCPExtensions: map[string]string{".go": "go"}},
 					Custom:             map[string]MCPServerConfig{"private": {Command: "private-mcp"}},
-					resolvedMCPServers: map[string]*MCPServerConfig{"private": {Command: "private-mcp"}},
+					ResolvedMCPServers: map[string]*MCPServerConfig{"private": {Command: "private-mcp"}},
 				},
 			}
 			data.Network = NetworkPermissions{
@@ -72,9 +72,9 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			data.ModelPolicy.Aliases = map[string][]string{"private-model": {"agent-model"}}
 
 			main := NewMainEngineRun(data)
-			require.Contains(t, main.engineVisibleTools(), "private")
+			require.Contains(t, main.EngineVisibleTools(), "private")
 			require.Equal(t, data.Tools.LSP, main.Tools.LSP)
-			require.NotContains(t, main.engineVisibleTools(), "lsp")
+			require.NotContains(t, main.EngineVisibleTools(), "lsp")
 			run := c.newDetectionEngineRun(data, engine)
 			assert.Equal(t, runPhaseDetection, run.phase)
 			assert.Equal(t, "detector-model", run.Model)
@@ -86,8 +86,8 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			assert.Equal(t, "v0.29.22", run.Slices.Sandbox.Agent.Version)
 			assert.NotContains(t, run.Slices.Sandbox.Agent.Mounts, "/agent:/agent:rw")
 			assert.Empty(t, run.SkipQuestions)
-			assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.engineVisibleTools())
-			assert.Empty(t, run.Tools.resolvedMCPServers)
+			assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.EngineVisibleTools())
+			assert.Empty(t, run.Tools.ResolvedMCPServers)
 			assert.Zero(t, run.Tools.LSP)
 			if engine.GetID() == "copilot" {
 				require.Equal(t, []string{"agent-model"}, run.Slices.ModelPolicy.Aliases["private-model"])

@@ -407,7 +407,7 @@ func TestConnectorPreSchemaBoundaryResolvesConnectorsAndPreservesSourceDocument(
 			require.NotNil(t, data.Connectors.Resolved["tracker"].Agent)
 			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
 			require.NotNil(t, data.Document.Source)
-			assert.Equal(t, authored.Frontmatter, data.Document.Source.Frontmatter, "SourceDocument must remain immutable across pre-schema connector preprocessing")
+			assert.Equal(t, authored.Frontmatter, data.Document.Source.Frontmatter(), "SourceDocument must remain immutable across pre-schema connector preprocessing")
 		})
 	}
 }

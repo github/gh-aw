@@ -16,7 +16,7 @@ import (
 // Unit and integration fixtures exercise defaults from YAML-shaped inputs.
 func (c *Compiler) applyDefaultTools(input map[string]any, outputs *SafeOutputsConfig, sandbox *SandboxConfig, network *NetworkPermissions) map[string]any {
 	tools := NewTools(input)
-	tools.applyDefaults(outputs, isSandboxEnabled(sandbox, network))
+	applyToolsDefaults(tools, outputs, isSandboxEnabled(sandbox, network))
 	return tools.ToMap()
 }
 
@@ -25,14 +25,14 @@ func TestEffectiveGitHubTools(t *testing.T) {
 	absent := NewTools(nil)
 	require.Nil(t, absent.GitHub)
 	require.NotContains(t, absent.ToMap(), "github")
-	absent.applyDefaults(nil, false)
+	applyToolsDefaults(absent, nil, false)
 	require.True(t, absent.GitHub.ReadOnly)
 	require.Equal(t, map[string]any{"read-only": true}, absent.ToMap()["github"])
 
 	disabled := NewTools(map[string]any{"github": false, "bash": false, "edit": false})
 	require.Equal(t, false, disabled.ToMap()["github"])
-	disabled.applyDefaults(nil, true)
-	disabled.applyDefaults(nil, true)
+	applyToolsDefaults(disabled, nil, true)
+	applyToolsDefaults(disabled, nil, true)
 	require.Nil(t, disabled.GitHub)
 	require.Equal(t, map[string]any{"edit": false}, disabled.ToMap())
 
@@ -65,20 +65,20 @@ func TestEffectiveToolProjections(t *testing.T) {
 			"docs":         map[string]any{"command": "docs-server", "allowed": []any{"search"}},
 			"web-fetch":    nil,
 		}),
-		webFetchFallback: true,
+		WebFetchFallback: true,
 	}
-	visible := data.engineVisibleTools()
+	visible := data.EngineVisibleTools()
 	require.Equal(t, []string{"bash", "docs", "github", "web-fetch"}, slices.Sorted(maps.Keys(visible)))
 	require.Equal(t, []string{"docs", "github"}, getMCPCLIExcludeFromAgentConfig(data))
 	require.Equal(t, []any{"echo", "docs:*", "github:*"}, withMountedCLIShellCommandsInRestrictedBash(data)["bash"])
-	require.Equal(t, []string{"docs", "github"}, data.gatewaySetupServers().names)
+	require.Equal(t, []string{"docs", "github"}, gatewaySetupServers(data).names)
 	require.Equal(t, []GHAWManifestMCPServer{
 		{Name: "docs", Tools: []string{"search"}},
 		{Name: "github", Tools: []string{"issue_read"}, ToolsSource: "allowed"},
 		{Name: "web-fetch", Tools: []string{"web_fetch"}},
-	}, data.manifestInventory())
+	}, manifestInventory(data))
 	visible["docs"].(map[string]any)["allowed"].([]any)[0] = "changed"
-	require.Equal(t, []string{"search"}, data.manifestInventory()[0].Tools)
+	require.Equal(t, []string{"search"}, manifestInventory(data)[0].Tools)
 }
 
 func TestEffectiveGitHubProjections(t *testing.T) {
@@ -97,15 +97,15 @@ func TestEffectiveGitHubProjections(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{Tools: NewTools(tc.input)}
 			if tc.defaults {
-				data.Tools.applyDefaults(nil, false)
+				applyToolsDefaults(data.Tools, nil, false)
 			}
 			if tc.dryRun {
 				data = compiler.dryRunWorkflowData(data)
 			}
-			setup := data.gatewaySetupServers()
-			inventory := data.manifestInventory()
-			declarations, _ := data.ManifestMCPDeclarations()
-			for _, tools := range []map[string]any{data.engineVisibleTools(), setup.tools, declarations} {
+			setup := gatewaySetupServers(data)
+			inventory := manifestInventory(data)
+			declarations, _ := ManifestMCPDeclarations(data)
+			for _, tools := range []map[string]any{data.EngineVisibleTools(), setup.tools, declarations} {
 				github, ok := tools["github"]
 				require.Equal(t, tc.enabled, ok)
 				if ok {
@@ -135,7 +135,7 @@ func TestEffectiveEditPolicyPreservesPiJSON(t *testing.T) {
 		{map[string]any{}, `{"edit":{}}`},
 	} {
 		tools := NewTools(map[string]any{"edit": tc.input})
-		tools.applyDefaults(nil, false)
+		applyToolsDefaults(tools, nil, false)
 		data := &WorkflowData{Tools: tools}
 		require.Equal(t, tc.want, piToolPolicyJSON(NewMainEngineRun(data)))
 	}
@@ -158,7 +158,7 @@ func TestEffectiveGitHubGuardSettings(t *testing.T) {
 			}
 			tools := NewTools(map[string]any{"github": github})
 			require.NoError(t, validateGitHubGuardPolicy(tools, "guard"))
-			tools.applyDefaults(nil, false)
+			applyToolsDefaults(tools, nil, false)
 			data := &WorkflowData{Tools: tools}
 			require.Empty(t, getGitHubFeatures(data.Tools.ToMap()["github"].(map[string]any)))
 			var yaml strings.Builder
@@ -237,8 +237,8 @@ Check tools.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowString(source, "servers.md")
 	require.NoError(t, err)
-	require.Contains(t, data.gatewaySetupServers().names, "edit")
-	require.Contains(t, data.gatewaySetupServers().names, "playwright")
+	require.Contains(t, gatewaySetupServers(data).names, "edit")
+	require.Contains(t, gatewaySetupServers(data).names, "playwright")
 	lock, err := compiler.CompileToYAML(data, "servers.md")
 	require.NoError(t, err)
 	require.Contains(t, lock, "custom-edit")

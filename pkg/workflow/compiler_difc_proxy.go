@@ -80,14 +80,14 @@ func hasDIFCGuardsConfigured(data *WorkflowData) bool {
 		difcProxyLog.Print("integrity-proxy disabled via tools.github.integrity-proxy: false, skipping DIFC proxy injection")
 		return false
 	}
-	return len(getGitHubGuardPolicies(data.effectiveTools().GitHub.toMap())) > 0
+	return len(getGitHubGuardPolicies(data.EffectiveTools().GitHub.ToMap())) > 0
 }
 
 // isIntegrityProxyEnabled returns true unless the user has explicitly disabled the DIFC proxy
 // by setting tools.github.integrity-proxy: false.
 // The proxy is enabled by default (opt-out model): absent or true → enabled; false → disabled.
 func isIntegrityProxyEnabled(data *WorkflowData) bool {
-	github := data.effectiveTools().GitHub
+	github := data.EffectiveTools().GitHub
 	return github == nil || github.IntegrityProxy == nil || *github.IntegrityProxy
 }
 
@@ -215,7 +215,7 @@ func writeProxyUpstreamEnv(sb *strings.Builder) {
 func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 	difcProxyLog.Print("Building Start DIFC proxy step YAML")
 
-	githubToolConfig := data.effectiveTools().GitHub.toMap()
+	githubToolConfig := data.EffectiveTools().GitHub.ToMap()
 
 	// Get MCP server token (same token the gateway uses for the GitHub MCP server)
 	customGitHubToken := getGitHubToken(githubToolConfig)
@@ -533,7 +533,7 @@ func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *WorkflowData
 func (c *Compiler) buildStartCliProxyStepYAML(data *WorkflowData) string {
 	difcProxyLog.Print("Building Start CLI proxy step YAML")
 
-	githubToolConfig := data.effectiveTools().GitHub.toMap()
+	githubToolConfig := data.EffectiveTools().GitHub.ToMap()
 
 	// Get token for the proxy
 	var resolvedToken string

@@ -65,6 +65,7 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 // CloseEntityType represents the type of entity being closed
@@ -76,16 +77,7 @@ const (
 	CloseEntityDiscussion  CloseEntityType = "discussion"
 )
 
-// CloseEntityConfig holds the configuration for a close entity operation
-type CloseEntityConfig struct {
-	BaseSafeOutputConfig             `yaml:",inline"`
-	SafeOutputTargetConfig           `yaml:",inline"`
-	SafeOutputFilterConfig           `yaml:",inline"`
-	SafeOutputDiscussionFilterConfig `yaml:",inline"` // Only used for discussions
-	StateReason                      string           `yaml:"state-reason,omitempty"`         // Only used for issues. Scalar: fixed reason. Mutually exclusive with AllowedStateReason.
-	AllowedStateReason               []string         `yaml:"allowed-state-reason,omitempty"` // Only used for issues. List: agent selects from this subset.
-	AllowBody                        *bool            `yaml:"allow-body,omitempty"`           // If false, any body provided by the agent is dropped with a warning; close proceeds without a comment
-}
+type CloseEntityConfig = model.CloseEntityConfig
 
 // CloseEntityJobParams holds the parameters needed to build a close entity job
 type CloseEntityJobParams struct {
@@ -259,10 +251,9 @@ var closeEntityRegistry = []closeEntityDefinition{
 	},
 }
 
-// Type aliases for backward compatibility
-type CloseIssuesConfig = CloseEntityConfig
-type ClosePullRequestsConfig = CloseEntityConfig
-type CloseDiscussionsConfig = CloseEntityConfig
+type CloseIssuesConfig = model.CloseIssuesConfig
+type ClosePullRequestsConfig = model.ClosePullRequestsConfig
+type CloseDiscussionsConfig = model.CloseDiscussionsConfig
 
 // parseCloseIssuesConfig handles close-issue configuration
 func (c *Compiler) parseCloseIssuesConfig(outputMap map[string]any) *CloseIssuesConfig {

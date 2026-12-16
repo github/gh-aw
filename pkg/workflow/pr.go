@@ -23,7 +23,7 @@ var directPRTargetExpression = regexp.MustCompile(`^\$\{\{\s*(?:inputs|github\.e
 // checkout_pr_branch.cjs fetches refs/pull/<n>/head (the untrusted PR head),
 // which replaces any safe base-SHA checkout and is inaccessible for fork PRs.
 func ShouldGeneratePRCheckoutStep(data *WorkflowData) bool {
-	if data.Checkout.Disabled || data.Triggers.pullRequestTargetOnly() || isPRCheckoutDisabled(data) {
+	if data.Checkout.Disabled || data.Triggers.PullRequestTargetOnly() || isPRCheckoutDisabled(data) {
 		return false
 	}
 	if !canRestoreAgentConfigFolders(data) {
@@ -77,8 +77,10 @@ func resolveAgentManifestPaths(registry *EngineRegistry, data *WorkflowData) (fo
 	files = []string{"AGENTS.md"}
 
 	var engine CodingAgentEngine
-	if data != nil && data.engineCatalog != nil {
-		engine = data.engineSettings().resolvedRuntime()
+	if data != nil && data.EngineDefinitions.ByID != nil {
+		run := engineSettings(data)
+		run.engineRegistry = registry
+		engine = run.resolvedRuntime()
 	}
 	if engine == nil && registry != nil {
 		engineID := strings.ToLower(resolveActivationEngineID(data))

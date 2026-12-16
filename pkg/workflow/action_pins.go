@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var actionPinsLog = logger.New("workflow:action_pins")
@@ -23,10 +24,7 @@ const exactPinMappingMarker = "__gh_aw_exact_pin__"
 
 // Type aliases — callers within pkg/workflow use these names directly.
 
-// ActionYAMLInput is defined in pkg/actionpins; aliased here so all files in
-// pkg/workflow (action_cache.go, safe_outputs_actions.go, …) can reference
-// the type without an explicit import.
-type ActionYAMLInput = actionpins.ActionYAMLInput
+type ActionYAMLInput = model.ActionYAMLInput
 
 // ActionPin is the pinned GitHub Action type from pkg/actionpins.
 type ActionPin = actionpins.ActionPin
@@ -98,6 +96,7 @@ type actionPinServices struct {
 	compiledVersion                      string
 	build                                *compilerBuild
 	allowedDomains                       func(*WorkflowData) (string, bool)
+	engineRegistry                       *EngineRegistry
 }
 
 func (p actionPinServices) effectiveCache() *ActionCache {
@@ -165,6 +164,7 @@ func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
 func (p actionPinServices) settings(input engineInput) *EngineRun {
 	run := engineSettings(input)
 	if _, workflow := input.(*WorkflowData); workflow && run != nil {
+		run.engineRegistry = p.engineRegistry
 		run.ActionPinMappings, run.ActionPinPrefixes = p.actions, p.prefixes
 		run.ContainerPinMappings = p.containers
 		run.StrictMode, run.AllowActionRefs, run.GHES = p.strict, p.allowRefs, p.ghes
@@ -739,7 +739,9 @@ func (c *Compiler) applyActionPinsToTypedSteps(steps []*WorkflowStep, data *Work
 	pins := c.pinServices()
 	if !c.compileState.active && data != nil {
 		pins.recordResolutionFailure = func(f GHAWManifestResolutionFailure) {
-			data.parseActionResolutionFailures = append(data.parseActionResolutionFailures, f)
+			data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, actionpins.ResolutionFailure{
+				Repo: f.Repo, Ref: f.Ref, ErrorType: actionpins.ResolutionErrorType(f.ErrorType),
+			})
 		}
 	}
 	return applyActionPinsToTypedStepsWithPins(steps, data, pins)

@@ -180,7 +180,7 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 
 func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
 	data := &WorkflowData{
-		enginePrerequisites: map[string]enginePrerequisites{
+		EnginePrerequisites: map[string]enginePrerequisites{
 			"detector": {PreAgentSteps: "- run: echo isolated\n  network:\n    allowed: []\n"},
 		},
 	}

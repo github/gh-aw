@@ -141,7 +141,7 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 				NoLogo:           tt.noLogo,
 			}))
 			require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
-				WorkQueuePolicies: WorkQueuePolicies{{Issues: data[0].effectiveTools().WorkQueue.EffectiveIssues()}},
+				WorkQueuePolicies: WorkQueuePolicies{{Issues: data[0].EffectiveTools().WorkQueue.EffectiveIssues()}},
 				WorkflowDir:       dir,
 				RepoConfig:        config,
 				NoLogo:            tt.noLogo,

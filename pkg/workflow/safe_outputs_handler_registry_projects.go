@@ -3,7 +3,7 @@ package workflow
 var createProjectHandler = staticSafeOutput[CreateProjectsConfig]{
 	key: "create-project", fieldName: "CreateProjects",
 	field:           func(cfg *SafeOutputsConfig) **CreateProjectsConfig { return &cfg.CreateProjects },
-	base:            (*CreateProjectsConfig).safeOutputBase,
+	base:            (*CreateProjectsConfig).SafeOutputBase,
 	parse:           (*Compiler).parseCreateProjectsConfig,
 	managerOptional: true,
 	permissions:     fixedPermissions[CreateProjectsConfig](NewPermissionsOrganizationProjWriteIssuesRead),
@@ -27,13 +27,13 @@ var createProjectHandler = staticSafeOutput[CreateProjectsConfig]{
 var updateProjectHandler = staticSafeOutput[UpdateProjectConfig]{
 	key: "update-project", fieldName: "UpdateProjects",
 	field:           func(cfg *SafeOutputsConfig) **UpdateProjectConfig { return &cfg.UpdateProjects },
-	base:            (*UpdateProjectConfig).safeOutputBase,
+	base:            (*UpdateProjectConfig).SafeOutputBase,
 	parse:           (*Compiler).parseUpdateProjectConfig,
 	managerOptional: true,
 	permissions:     fixedPermissions[UpdateProjectConfig](NewPermissionsOrganizationProjWriteIssuesRead),
 	constraints:     updateProjectConstraints,
-	repoTarget: func(c *UpdateProjectConfig) *repoTargetConfig {
-		return &repoTargetConfig{allowedRepos: c.AllowedRepos, targetRepoSlug: c.TargetRepoSlug}
+	repoTarget: func(c *UpdateProjectConfig) *SafeOutputTargetConfig {
+		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
 	build: func(_ *SafeOutputsConfig, c *UpdateProjectConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
@@ -56,7 +56,7 @@ var updateProjectHandler = staticSafeOutput[UpdateProjectConfig]{
 var createProjectStatusUpdateHandler = staticSafeOutput[CreateProjectStatusUpdateConfig]{
 	key: "create-project-status-update", fieldName: "CreateProjectStatusUpdates",
 	field:       func(cfg *SafeOutputsConfig) **CreateProjectStatusUpdateConfig { return &cfg.CreateProjectStatusUpdates },
-	base:        (*CreateProjectStatusUpdateConfig).safeOutputBase,
+	base:        (*CreateProjectStatusUpdateConfig).SafeOutputBase,
 	parse:       (*Compiler).parseCreateProjectStatusUpdateConfig,
 	permissions: fixedPermissions[CreateProjectStatusUpdateConfig](NewPermissionsOrganizationProjWrite, PermissionOrganizationProj),
 	constraints: createProjectStatusUpdateConstraints,

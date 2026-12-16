@@ -62,7 +62,7 @@ func (c *Compiler) applySizeAliasRouting(data *WorkflowData) {
 	}
 	authored := data.Model
 	data.Model = ""
-	data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, requested: "router/" + mode, sizeAlias: authored}
+	data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, Requested: "router/" + mode, SizeAlias: authored}
 	if reason := modelRoutingValidationFailure(c, data, conciseValidationReason); reason != "" {
 		data.Model = authored
 		data.Engine.ModelRouting = nil
@@ -153,7 +153,7 @@ func applyRouterModelValue(engineConfig *EngineConfig, model string, shortlist [
 			"a router value cannot be combined with engine.fallback-models",
 			"Remove engine.fallback-models, or pin a model and keep fixed fallback models.")
 	}
-	engineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, AllowedModels: shortlist, requested: model}
+	engineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, AllowedModels: shortlist, Requested: model}
 	modelRouterValueLog.Printf("Normalized model %q to model routing (goal=%s, mode=%s)", model, routerModelGoal, mode)
 	return "", nil
 }

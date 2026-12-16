@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var agenticEngineLog = logger.New("workflow:agentic_engine")
@@ -107,79 +108,7 @@ type Engine interface {
 	GetGHSkillAgentName() string
 }
 
-// EngineCapabilities captures optional engine features.
-// New capabilities should be added here so existing engines inherit the zero-value default.
-type EngineCapabilities struct {
-	// ToolsAllowlist reports whether the engine supports MCP tool allow-listing.
-	ToolsAllowlist bool
-
-	// MCP reports whether the engine supports MCP servers directly.
-	MCP bool
-
-	// MCPBootstrapWithFirewall requires proxy configuration even without servers.
-	MCPBootstrapWithFirewall bool
-
-	// MCPGatewayTopologyHost keeps the isolated gateway hostname instead of localhost.
-	MCPGatewayTopologyHost bool
-
-	// RemoteGitHubTokenAlias exposes the remote MCP token under the CLI's legacy name.
-	RemoteGitHubTokenAlias bool
-
-	// GitHubCLIProxy includes GitHub in explicit tools.cli-proxy mounts.
-	GitHubCLIProxy bool
-
-	// AutoMCPCLI augments active CLI mounts with GitHub, work-queue and custom servers.
-	AutoMCPCLI bool
-
-	// MaxTurns reports whether the engine supports the max-turns feature.
-	MaxTurns bool
-
-	// ContextWindow reports whether the engine supports the context-window feature.
-	ContextWindow bool
-
-	// WebSearch reports whether the engine has built-in support for the web-search tool.
-	WebSearch bool
-
-	// WebFetchFallback opts the engine into the built-in stdio web-fetch MCP server.
-	WebFetchFallback bool
-
-	// MaxContinuations reports whether the engine supports the max-continuations feature.
-	// When true, max-continuations > 1 enables autopilot/multi-run mode for the engine.
-	MaxContinuations bool
-
-	// NativeAgentFile reports whether the engine handles agent-file imports natively
-	// in its own execution steps (reading the file, stripping frontmatter, and prepending the
-	// content to the prompt at runtime). When false, the compiler is responsible for including
-	// the agent file content in prompt.txt during the activation job so that the engine just
-	// reads the standard /tmp/gh-aw/aw-prompts/prompt.txt as usual.
-	NativeAgentFile bool
-
-	// BareMode reports whether the engine supports the bare mode feature (engine.bare: true),
-	// which suppresses automatic loading of context and custom instructions. When false,
-	// specifying bare: true emits a warning and has no effect.
-	BareMode bool
-
-	// BashCommandAllowlist reports whether the engine enforces a bash command allowlist
-	// derived from tools.bash: [cmd1, cmd2, ...]. When true, the engine maps the
-	// allowlist to its own CLI syntax (e.g. --allowed-tools Bash(cmd), run_shell_command(cmd)).
-	// When false, a restricted tools.bash allowlist is silently ignored at runtime,
-	// so the compiler emits an error to prevent the allowlist illusion.
-	BashCommandAllowlist bool
-
-	// BashDisable reports whether the engine can fully refuse all bash/shell tool calls
-	// when tools.bash is completely disabled (tools.bash: false, or tools.bash: []).
-	// This is a coarser capability than BashCommandAllowlist: an engine may be unable to
-	// enforce a partial per-command allowlist yet still be able to turn shell execution
-	// off entirely (e.g. Codex's `features.shell_tool=false` config flag). When true, the
-	// compiler allows a fully-disabled tools.bash even if BashCommandAllowlist is false.
-	BashDisable bool
-
-	// Plugins reports whether the engine can install Agent Plugins.
-	Plugins bool
-
-	// DynamicWorkflows reports whether the engine supports loading saved dynamic workflows.
-	DynamicWorkflows bool
-}
+type EngineCapabilities = model.EngineCapabilities
 
 // PluginInstallationProvider generates installation steps for Agent Plugins.
 type PluginInstallationProvider interface {

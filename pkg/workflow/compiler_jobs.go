@@ -33,7 +33,7 @@ func (c *Compiler) isActivationJobNeeded() bool {
 // ensureDriveMemoryJobPermissions grants the preview drive and OIDC permissions only
 // to jobs containing compiler-generated drive-memory steps.
 func (c *Compiler) ensureDriveMemoryJobPermissions(data *WorkflowData) {
-	if data == nil || data.effectiveTools().Memory.Drive == nil || len(data.effectiveTools().Memory.Drive.Drives) == 0 {
+	if data == nil || data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
 	for _, job := range c.jobManager.GetAllJobs() {
@@ -270,7 +270,7 @@ func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []st
 	}
 	engineID := strings.ToLower(resolveActivationEngineID(data))
 	if engine, err := c.engineRegistry.GetEngine(engineID); err == nil {
-		for _, secretName := range engine.GetRequiredSecretNames(data.engineSettings()) {
+		for _, secretName := range engine.GetRequiredSecretNames(workflowEngineSettings(data)) {
 			envKeys[secretName] = struct{}{}
 		}
 	}
@@ -528,7 +528,7 @@ func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, lockF
 
 	// Determine if we need to add workflow_run repository safety check
 	var workflowRunRepoSafety string
-	if data.Triggers.workflowRun {
+	if data.Triggers.WorkflowRun {
 		workflowRunRepoSafety = c.buildWorkflowRunRepoSafetyCondition()
 		compilerJobsLog.Print("Adding workflow_run repository safety check")
 	}
@@ -623,7 +623,7 @@ func (c *Compiler) buildMemoryManagementJobs(data *WorkflowData) error {
 }
 
 func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.effectiveTools().Memory.Ledger == nil || !data.effectiveTools().Memory.Ledger.Enabled() {
+	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return "", nil
 	}
 	job, err := c.buildPushLedgerChangesJob(data, threatDetectionEnabled)
@@ -639,7 +639,7 @@ func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDe
 // buildPushRepoMemoryJobWrapper builds the push_repo_memory job if repo-memory is configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.effectiveTools().Memory.Repo == nil || len(data.effectiveTools().Memory.Repo.Memories) == 0 {
+	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return "", nil
 	}
 
@@ -668,7 +668,7 @@ func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetec
 // buildUpdateCacheMemoryJobWrapper builds the update_cache_memory job if cache-memory is configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.effectiveTools().Memory.Cache == nil || len(data.effectiveTools().Memory.Cache.Caches) == 0 {
+	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return "", nil
 	}
 
@@ -695,7 +695,7 @@ func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDe
 }
 
 func (c *Compiler) buildUpdateDriveMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.effectiveTools().Memory.Drive == nil || len(data.effectiveTools().Memory.Drive.Drives) == 0 || !threatDetectionEnabled {
+	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 || !threatDetectionEnabled {
 		return "", nil
 	}
 	job, err := c.buildUpdateDriveMemoryJob(data, threatDetectionEnabled)

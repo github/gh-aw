@@ -16,11 +16,11 @@ const pushRepoMemoryTimeoutMinutes = 10
 // This job runs after the agent job completes, unless agent success is required and it fails.
 // If threat detection is enabled, only runs if no threats were detected
 func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
-	if data.effectiveTools().Memory.Repo == nil || len(data.effectiveTools().Memory.Repo.Memories) == 0 {
+	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return nil, nil
 	}
 
-	repoMemoryLog.Printf("Building push_repo_memory job for %d memories (threatDetectionEnabled=%v)", len(data.effectiveTools().Memory.Repo.Memories), threatDetectionEnabled)
+	repoMemoryLog.Printf("Building push_repo_memory job for %d memories (threatDetectionEnabled=%v)", len(data.EffectiveTools().Memory.Repo.Memories), threatDetectionEnabled)
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	steps := c.buildPushRepoMemorySetupAndCheckoutSteps(data, setupActionRef)
@@ -31,7 +31,7 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 
 	permissions := NewPermissionsContentsRead()
 	environment := ""
-	for _, memory := range data.effectiveTools().Memory.Repo.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		if memory.GitHubAppForRead() != nil || memory.GitHubAppForWrite() != nil {
 			environment = c.indentYAMLLines(data.Environment, "    ")
 		}
@@ -74,7 +74,7 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          jobNeeds,
 		Steps:          steps,
-		Outputs:        buildPushRepoMemoryOutputs(data.effectiveTools().Memory.Repo.Memories),
+		Outputs:        buildPushRepoMemoryOutputs(data.EffectiveTools().Memory.Repo.Memories),
 	}, nil
 }
 
@@ -111,7 +111,7 @@ func (c *Compiler) buildPushRepoMemoryDownloadSteps(data *WorkflowData, hasConso
 			"          path: /tmp/gh-aw/safe-outputs-items\n",
 		)
 	}
-	for _, memory := range data.effectiveTools().Memory.Repo.Memories {
+	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		sanitizedID := SanitizeWorkflowIDForCacheKey(memory.ID)
 		var step strings.Builder
 		if memory.Wiki {

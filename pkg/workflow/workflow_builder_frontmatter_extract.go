@@ -14,7 +14,7 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")
 
 	workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
-	workflowData.Triggers.scheduleSources = slices.Clone(c.scheduleSources)
+	workflowData.Triggers.ScheduleSources = slices.Clone(c.scheduleSources)
 	workflowData.Permissions = extractPermissions(frontmatter)
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
 	if workflowData.Concurrency == "" {
@@ -28,7 +28,7 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 		return err
 	}
 	workflowData.If = ifCondition
-	workflowData.Triggers.workflowRunFilter = conclusionCondition
+	workflowData.Triggers.WorkflowRunFilter = conclusionCondition
 
 	workflowData.RunsOn = c.extractTopLevelYAMLSection(frontmatter, "runs-on")
 	if runsOn, ok := frontmatter["runs-on"]; ok {

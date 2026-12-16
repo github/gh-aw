@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -312,13 +313,13 @@ func TestCreateTokenIgnoresAuthoredSafeOutputs(t *testing.T) {
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{
 		Document: WorkflowDocument{
-			Source: &aw.Document{Frontmatter: map[string]any{
+			Source: model.NewSourceDocument(&aw.Document{Frontmatter: map[string]any{
 				"safe-outputs": map[string]any{
 					"create-pull-request": map[string]any{
 						"github-token": value,
 					},
 				},
-			}},
+			}}),
 		},
 	}))
 	assert.Contains(t, strings.Join(job.Steps, ""), "steps.create-token.outputs.token")

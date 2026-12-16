@@ -2,12 +2,7 @@ package workflow
 
 import "fmt"
 
-type repoTargetConfig struct {
-	allowedRepos   []string
-	targetRepoSlug string
-}
-
-type repoTargetAccessor func(*SafeOutputsConfig) *repoTargetConfig
+type repoTargetAccessor func(*SafeOutputsConfig) *SafeOutputTargetConfig
 
 // addRepoParameterIfNeeded adds a "repo" parameter to the tool's inputSchema
 // if the safe output configuration has allowed-repos entries or a wildcard "*" target-repo
@@ -27,7 +22,7 @@ func addRepoParameterIfNeeded(tool map[string]any, toolName string, safeOutputs 
 	}
 
 	// Only add repo parameter if allowed-repos has entries or target-repo is wildcard ("*")
-	if len(targetConfig.allowedRepos) == 0 && targetConfig.targetRepoSlug != "*" {
+	if len(targetConfig.AllowedRepos) == 0 && targetConfig.TargetRepoSlug != "*" {
 		safeOutputsConfigLog.Printf("Skipping repo parameter for tool %s: no allowed-repos and target-repo is not wildcard", toolName)
 		return
 	}
@@ -45,10 +40,10 @@ func addRepoParameterIfNeeded(tool map[string]any, toolName string, safeOutputs 
 
 	// Build repo parameter description
 	var repoDescription string
-	if targetConfig.targetRepoSlug == "*" {
+	if targetConfig.TargetRepoSlug == "*" {
 		repoDescription = "Target repository for this operation in 'owner/repo' format. Any repository can be targeted."
-	} else if targetConfig.targetRepoSlug != "" {
-		repoDescription = fmt.Sprintf("Target repository for this operation in 'owner/repo' format. Default is %q. Must be the target-repo or in the allowed-repos list.", targetConfig.targetRepoSlug)
+	} else if targetConfig.TargetRepoSlug != "" {
+		repoDescription = fmt.Sprintf("Target repository for this operation in 'owner/repo' format. Default is %q. Must be the target-repo or in the allowed-repos list.", targetConfig.TargetRepoSlug)
 	} else {
 		repoDescription = "Target repository for this operation in 'owner/repo' format. Must be the target-repo or in the allowed-repos list."
 	}
