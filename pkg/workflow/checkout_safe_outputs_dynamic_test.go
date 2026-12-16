@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -564,10 +565,10 @@ func verifyOptionalAppMintCondition(t *testing.T, condition string) {
 					replacer := strings.NewReplacer(
 						"!cancelled()", "true",
 						"needs.agent.result != 'skipped'", "true",
-						"contains(needs.agent.outputs.output_types, 'create_pull_request')", fmt.Sprint(create),
-						"contains(needs.agent.outputs.output_types, 'push_to_pull_request_branch')", fmt.Sprint(push),
-						"vars.CHECKOUT_APP_ID != ''", fmt.Sprint(idPresent),
-						"env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != ''", fmt.Sprint(keyPresent),
+						"contains(needs.agent.outputs.output_types, 'create_pull_request')", strconv.FormatBool(create),
+						"contains(needs.agent.outputs.output_types, 'push_to_pull_request_branch')", strconv.FormatBool(push),
+						"vars.CHECKOUT_APP_ID != ''", strconv.FormatBool(idPresent),
+						"env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != ''", strconv.FormatBool(keyPresent),
 					)
 					expr, err := parser.ParseExpr(replacer.Replace(inner))
 					require.NoError(t, err, "condition: %s", inner)

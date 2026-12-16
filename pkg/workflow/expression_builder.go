@@ -538,10 +538,10 @@ func injectStepCondition(steps []string, condition ConditionNode) []string {
 				existingCond := strings.TrimSpace(step[condStart:condEnd])
 				// `if: |` is a block scalar; don't try to rewrite it here.
 				if existingCond != "|" {
+					combined := fmt.Sprintf("        if: %s && (%s)\n", gate, existingCond)
 					if inner, ok := extractWrappedGitHubExpression(existingCond); ok {
-						existingCond = inner
+						combined = fmt.Sprintf("        if: %s\n", wrapGitHubExpression(fmt.Sprintf("(%s) && (%s)", gate, inner)))
 					}
-					combined := fmt.Sprintf("        if: %s\n", wrapGitHubExpression(fmt.Sprintf("(%s) && (%s)", gate, existingCond)))
 					out = append(out, step[:ifIdx+1]+combined+step[condEnd+1:])
 					continue
 				}

@@ -2176,7 +2176,7 @@ jobs:
             core.setOutput('paths', [...new Set(Object.values(state).flat().map(entry => entry.path))]);
       - name: Checkout repository (gh-aw default)
         continue-on-error: true
-        if: ${{ (always() && needs.agent.outputs.has_patch == 'true') && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha != '') }}
+        if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha != '')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -2185,7 +2185,7 @@ jobs:
           path: ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].path }}
       - name: Restore recorded checkout refs (1)
         continue-on-error: true
-        if: ${{ (always() && needs.agent.outputs.has_patch == 'true') && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha != '') }}
+        if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha != '')
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_CHECKOUT_SNAPSHOT: "${{ toJSON(fromJSON(steps.detection_checkout_state.outputs.state || '{}').root) }}"
@@ -2200,7 +2200,7 @@ jobs:
             for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH));
       - name: Checkout ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].repository }} into ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].path }}
         continue-on-error: true
-        if: ${{ (always() && needs.agent.outputs.has_patch == 'true') && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha != '') }}
+        if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha != '')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -2209,7 +2209,7 @@ jobs:
           path: ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].path }}
       - name: Restore recorded checkout refs (0)
         continue-on-error: true
-        if: ${{ (always() && needs.agent.outputs.has_patch == 'true') && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha != '') }}
+        if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha != '')
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_CHECKOUT_SNAPSHOT: "${{ toJSON(fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0) }}"
@@ -2224,7 +2224,7 @@ jobs:
             for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH));
       - name: Checkout ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_2[0].repository }} into ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_2[0].path }}
         continue-on-error: true
-        if: ${{ (always() && needs.agent.outputs.has_patch == 'true') && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_2[0].sha != '') }}
+        if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_2[0].sha != '')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -2233,7 +2233,7 @@ jobs:
           path: ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_2[0].path }}
       - name: Restore recorded checkout refs (2)
         continue-on-error: true
-        if: ${{ (always() && needs.agent.outputs.has_patch == 'true') && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_2[0].sha != '') }}
+        if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_2[0].sha != '')
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_CHECKOUT_SNAPSHOT: "${{ toJSON(fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_2) }}"
