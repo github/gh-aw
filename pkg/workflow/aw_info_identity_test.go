@@ -29,9 +29,11 @@ func TestAwInfoExecutingWorkflowIdentity(t *testing.T) {
 			root := testutil.TempDir(t, "aw-info-identity")
 			workflowsDir := filepath.Join(root, ".github", "workflows")
 			require.NoError(t, os.MkdirAll(workflowsDir, 0755))
+			config := `{"admission":true}`
 			if tt.ghes {
-				require.NoError(t, os.WriteFile(filepath.Join(root, RepoConfigFileName), []byte(`{"ghes":true}`), 0600))
+				config = `{"ghes":true,"admission":true}`
 			}
+			require.NoError(t, os.WriteFile(filepath.Join(root, RepoConfigFileName), []byte(config), 0600))
 
 			compile := func(name, markdown string) string {
 				path := filepath.Join(workflowsDir, name+".md")
@@ -77,21 +79,54 @@ func assertAwInfoIdentityContext(t *testing.T, lock, context string) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Steps []struct {
-				ID  string            `yaml:"id"`
-				Env map[string]string `yaml:"env"`
+				ID   string            `yaml:"id"`
+				Name string            `yaml:"name"`
+				Env  map[string]string `yaml:"env"`
 			} `yaml:"steps"`
 		} `yaml:"jobs"`
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
+	found := false
 	for _, step := range workflow.Jobs["activation"].Steps {
 		if step.ID == "generate_aw_info" {
 			assert.Equal(t, "${{ "+context+".workflow_ref }}", step.Env["GH_AW_INFO_WORKFLOW_ID"],
 				"run metadata must use the executing workflow, not the caller of a reusable workflow")
 			assert.Equal(t, "${{ "+context+".workflow_sha }}", step.Env["GH_AW_INFO_WORKFLOW_SHA"])
-			return
+			found = true
 		}
 	}
-	t.Fatal("generate_aw_info step not found")
+	require.True(t, found, "generate_aw_info step not found")
+	for job, name := range map[string]string{"activation": "Check workflow admission", "conclusion": "Report admission conclusion"} {
+		found = false
+		for _, step := range workflow.Jobs[job].Steps {
+			if step.Name == name {
+				assert.Equal(t, "${{ "+context+".workflow_ref }}", step.Env["GH_AW_INFO_WORKFLOW_ID"])
+				found = true
+			}
+		}
+		assert.True(t, found, "%s step not found", name)
+	}
+}
+
+func TestExecutingWorkflowContextFailsClosed(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.ghesArtifactCompat = true
+	for _, tt := range []struct {
+		name, triggers, want string
+	}{
+		{"direct", "on: push", "github"},
+		{"direct list", "on: [push, workflow_dispatch]", "github"},
+		{"callable", "on: [push, workflow_call]", "job"},
+		{"malformed", "on: [push, workflow_call", "job"},
+		{"missing on", "push: {}", "job"},
+		{"invalid list", "on: [push, 42]", "job"},
+		{"empty", "on: {}", "job"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{Triggers: TriggerSummary{YAML: tt.triggers}}
+			assert.Equal(t, tt.want, compiler.executingWorkflowContext(data))
+		})
+	}
 }
 
 func TestAwInfoCheckedInLocalSetupMetadata(t *testing.T) {
