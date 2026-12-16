@@ -159,6 +159,40 @@ func TestCompileParallelReplay(t *testing.T) {
 	assert.Equal(t, wantWarnings, warnings)
 }
 
+func TestCompileParallelPluginResolutionFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake gh is not supported on Windows")
+	}
+	prependFakeGH(t, `case "$*" in
+  *"/repos/example/plugin/commits/missing"*) echo 'plugin ref not found' >&2 ;;
+esac
+exit 1
+`)
+	files := directoryCompileFixture(t, "a-plugin", "b-plugin")
+	for _, file := range files {
+		const source = "---\non: workflow_dispatch\nplugins:\n  - example/plugin@missing\n---\nRun.\n"
+		require.NoError(t, os.WriteFile(file, []byte(source), 0o644))
+	}
+	run := func(workers int) string {
+		t.Helper()
+		var results []ValidationResult
+		config := CompileConfig{Workers: workers, JSONOutput: true}
+		stage := compilePipelineStage{compiler: createAndConfigureCompiler(config, len(files)), config: config, stats: &CompilationStats{}, results: &results}
+		require.NoError(t, stage.compile(t.Context(), files, false))
+		require.Len(t, results, len(files))
+		for i, result := range results {
+			require.Len(t, result.Errors, 1)
+			require.Contains(t, result.Errors[0].Message, filepath.Base(files[i])+":1:1:")
+			require.Contains(t, result.Errors[0].Message, "plugins[0]")
+			require.Contains(t, result.Errors[0].Message, "plugin ref not found")
+		}
+		output, err := json.Marshal(results)
+		require.NoError(t, err)
+		return string(output)
+	}
+	assert.Equal(t, run(1), run(4))
+}
+
 func TestCompileParallelActionCacheValidation(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fake gh is not supported on Windows")

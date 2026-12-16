@@ -26,7 +26,7 @@ type ActionResolver struct {
 	lookup            func(context.Context, string, string) (string, error)
 	inflight          singleflight.Group
 	mu                sync.Mutex
-	failedResolutions map[string]struct{} // tracks failed resolution attempts in current run (key: "repo@version")
+	failedResolutions map[string]error    // reuse the lookup error whether or not callers shared a flight
 	usedCacheKeys     map[string]struct{} // tracks cache keys that were hit or newly set during this run
 	resolvedUpstream  map[string]string   // keeps upstream results when Save removes duplicate aliases
 
@@ -44,7 +44,7 @@ func NewActionResolver(cache *ActionCache) *ActionResolver {
 	return &ActionResolver{
 		cache:             cache,
 		lookup:            resolveFromGitHub,
-		failedResolutions: make(map[string]struct{}),
+		failedResolutions: make(map[string]error),
 		usedCacheKeys:     make(map[string]struct{}),
 		resolvedUpstream:  make(map[string]string),
 	}
@@ -100,17 +100,16 @@ func (r *ActionResolver) mergeActionUsage(used *actionUsage) {
 	}
 }
 
-func (r *ActionResolver) previouslyFailed(cacheKey string) bool {
+func (r *ActionResolver) resolutionError(cacheKey string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	_, failed := r.failedResolutions[cacheKey]
-	return failed
+	return r.failedResolutions[cacheKey]
 }
 
-func (r *ActionResolver) markFailed(cacheKey string) {
+func (r *ActionResolver) markFailed(cacheKey string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.failedResolutions[cacheKey] = struct{}{}
+	r.failedResolutions[cacheKey] = err
 }
 
 // ResetResolutionMemo drops successful aliases remembered for the previous batch.
@@ -194,9 +193,9 @@ func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey
 	resolverLog.Printf("Resolving SHA for action: %s@%s", repo, version)
 	start := time.Now()
 
-	if r.previouslyFailed(cacheKey) {
+	if err := r.resolutionError(cacheKey); err != nil {
 		resolverLog.Printf("Skipping resolution for %s@%s: already failed in this run", repo, version)
-		return "", fmt.Errorf("previously failed to resolve %s@%s in this compilation run", repo, version)
+		return "", err
 	}
 
 	// Check cache first using the pre-computed key to avoid a second key allocation.
@@ -234,7 +233,7 @@ func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return "", err
 		}
-		r.markFailed(cacheKey)
+		r.markFailed(cacheKey, err)
 		resolverLog.Printf("Marked %s as failed, will not retry in this run", cacheKey)
 		return "", err
 	}
@@ -323,11 +322,19 @@ func resolveFromGitHub(ctx context.Context, repo, version string) (string, error
 	forceGitHubComGHEnv(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
-		// Tag lookup failed. The ref may be a branch name rather than a tag.
-		// Fall back to the commits endpoint, which resolves both branch and tag
-		// names as well as SHAs, so that authors can pin to branches (e.g. "main").
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("failed to resolve %s@%s: %w", repo, version, ctx.Err())
+		}
+		// Snapshot the tag deadline before the commits fallback gets its own budget.
+		// A successful fallback is usable even if the tag request timed out.
+		tagErr := callCtx.Err()
 		resolverLog.Printf("Tag lookup for %s@%s failed (%v); falling back to commits endpoint", repo, version, err)
-		return resolveRefViaCommitsEndpoint(ctx, baseRepo, repo, version)
+		sha, fallbackErr := resolveRefViaCommitsEndpoint(ctx, baseRepo, repo, version)
+		if tagErr != nil && fallbackErr != nil {
+			// Wrapping both errors would split one located JSON diagnostic into two.
+			return "", fmt.Errorf("%s (tag lookup: %w)", fallbackErr.Error(), tagErr)
+		}
+		return sha, fallbackErr
 	}
 
 	sha, objType, err := ParseTagRefTSV(string(output))
@@ -404,6 +411,9 @@ func resolveCommitRefSHA(ctx context.Context, repoSlug, ref string) (string, err
 	forceGitHubComGHEnv(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
+		if callCtx.Err() != nil {
+			return "", callCtx.Err()
+		}
 		return "", enrichGHError(err)
 	}
 	sha := strings.TrimSpace(string(output))
@@ -427,6 +437,9 @@ func peelTagObject(ctx context.Context, baseRepo, repo, version, sha string) (ne
 	forceGitHubComGHEnv(peelCtx, cmd)
 	output, peelErr := cmd.Output()
 	if peelErr != nil {
+		if peelCtx.Err() != nil {
+			peelErr = peelCtx.Err()
+		}
 		return "", "", fmt.Errorf("failed to peel annotated tag %s@%s: %w", repo, version, peelErr)
 	}
 	newSHA, objType, err = ParseTagRefTSV(string(output))
