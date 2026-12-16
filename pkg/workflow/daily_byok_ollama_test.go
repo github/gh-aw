@@ -151,7 +151,7 @@ func TestDailyBYOKOllamaDetectionUsesHostedProvider(t *testing.T) {
 	compiler := NewCompiler()
 	require.Equal(t, "claude", compiler.getThreatDetectionEngineID(data))
 	detector := bundledDetectorSetup(data, "claude")
-	assert.Empty(t, detector.EngineConfig.Env)
+	assert.Empty(t, detector.EngineConfig().Env)
 	assert.Equal(t, LLMProviderGitHub, NewClaudeEngine().ResolveLLMProvider(detector))
 	for name, build := range map[string]func(*WorkflowData) []string{
 		"external": compiler.buildExternalDetectorExecutionStep,

@@ -115,8 +115,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	// Resolve MCP gateway defaults on a local EngineRun before collecting Docker images
 	// without mutating workflowData.Slices.Sandbox.
 	pins := c.pinServices()
-	dockerRun := pins.settings(workflowData)
-	dockerRun.Slices.Sandbox = resolvedMCPGatewaySandbox(workflowData)
+	dockerRun := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 
 	// Collect all Docker images that will be used and generate download step
 	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.GetActionMode(), pins)

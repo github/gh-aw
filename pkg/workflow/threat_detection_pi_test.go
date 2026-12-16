@@ -98,20 +98,20 @@ func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	detector := bundledDetectorSetup(data, "pi")
-	require.Equal(t, LLMProviderOpenAI, detector.EngineConfig.LLMProvider)
-	require.Equal(t, data.Model, detector.Model)
-	require.Equal(t, "https://openrouter.ai/api/v1", detector.EngineConfig.Env["OPENAI_BASE_URL"])
-	require.Equal(t, "10000", detector.EngineConfig.Env["GH_AW_PI_GATEWAY_FALLBACK_PORT"])
-	require.Equal(t, defaultThreatDetectionMaxTurns, detector.Slices.Budgets.MaxRuns)
-	require.Empty(t, detector.EngineConfig.Command)
-	require.Empty(t, detector.EngineConfig.Driver)
-	require.JSONEq(t, `{"model":{"api":"openai-completions"}}`, detector.EngineConfig.Config)
-	require.True(t, detector.EngineConfig.Bare)
+	require.Equal(t, LLMProviderOpenAI, detector.EngineConfig().LLMProvider)
+	require.Equal(t, data.Model, detector.Model())
+	require.Equal(t, "https://openrouter.ai/api/v1", detector.EngineConfig().Env["OPENAI_BASE_URL"])
+	require.Equal(t, "10000", detector.EngineConfig().Env["GH_AW_PI_GATEWAY_FALLBACK_PORT"])
+	require.Equal(t, defaultThreatDetectionMaxTurns, detector.Budgets().MaxRuns)
+	require.Empty(t, detector.EngineConfig().Command)
+	require.Empty(t, detector.EngineConfig().Driver)
+	require.JSONEq(t, `{"model":{"api":"openai-completions"}}`, detector.EngineConfig().Config)
+	require.True(t, detector.EngineConfig().Bare)
 	require.Equal(t, "custom-pi", data.Engine.Command)
 	require.NotContains(t, data.Engine.Env, "GH_AW_PI_GATEWAY_SECRET_ENV")
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "pi"}
 	selected := bundledDetectorSetup(data, "pi")
-	require.Equal(t, LLMProviderOpenAI, selected.EngineConfig.LLMProvider, "an omitted provider inherits from the main Pi engine")
+	require.Equal(t, LLMProviderOpenAI, selected.EngineConfig().LLMProvider, "an omitted provider inherits from the main Pi engine")
 	content := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}, SafeOutputs: &SafeOutputsConfig{
 		ThreatDetection: &ThreatDetectionConfig{Model: "openrouter/vendor/model", EngineConfig: data.Engine},
 	}}), "")

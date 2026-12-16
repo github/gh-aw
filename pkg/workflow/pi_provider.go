@@ -36,7 +36,7 @@ var piNativeProviderKeys = map[string][]string{
 func piConfiguredProvider(input engineInput) string {
 	data := engineSettings(input)
 	if data != nil {
-		if provider, _, ok := strings.Cut(data.Model, "/"); ok {
+		if provider, _, ok := strings.Cut(data.Model(), "/"); ok {
 			switch strings.ToLower(provider) {
 			case "copilot", "github":
 				return "github-copilot"
@@ -54,7 +54,7 @@ func piConfiguredProvider(input engineInput) string {
 
 func piExecutionProvider(data *EngineRun) string {
 	provider := piConfiguredProvider(data)
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.LLMProvider == "" {
+	if data == nil || data.EngineConfig() == nil || data.EngineConfig().LLMProvider == "" {
 		return provider
 	}
 	switch provider {
@@ -77,9 +77,9 @@ func piExecutionProvider(data *EngineRun) string {
 func piProviderProfile(input engineInput) universalLLMBackendProfile {
 	data := engineSettings(input)
 	profile := piStaticProviderProfile(data)
-	if data != nil && data.EngineConfig != nil && data.EngineConfig.Auth != nil &&
-		data.EngineConfig.Auth.Type == "github-oidc" && isFirewallEnabled(data) &&
-		(data.EngineConfig.Auth.Provider != "azure" || isPiAzureOIDC(data)) {
+	if data != nil && data.EngineConfig() != nil && data.EngineConfig().Auth != nil &&
+		data.EngineConfig().Auth.Type == "github-oidc" && isFirewallEnabled(data) &&
+		(data.EngineConfig().Auth.Provider != "azure" || isPiAzureOIDC(data)) {
 		for _, name := range profile.coreSecretNames {
 			delete(profile.env, name)
 		}
@@ -103,7 +103,7 @@ func piStaticProviderProfile(data *EngineRun) universalLLMBackendProfile {
 			gatewayPort:     constants.GeminiLLMGatewayPort,
 		}
 	}
-	if !isFirewallEnabled(data) && data != nil && data.EngineConfig != nil && data.EngineConfig.LLMProvider == "" &&
+	if !isFirewallEnabled(data) && data != nil && data.EngineConfig() != nil && data.EngineConfig().LLMProvider == "" &&
 		provider != "github-copilot" && provider != "openai" && provider != "anthropic" {
 		keys := piNativeProviderKeys[provider]
 		env := make(map[string]string, len(keys))

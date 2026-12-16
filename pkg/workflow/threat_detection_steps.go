@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
 type detectionPromptInputs struct {
@@ -93,9 +94,9 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, prompt detectionPr
 		}
 	}
 
-	logData := newDetectionBase(data, "", c.detectorSetupPins())
-	logData.codexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, c.getExternalThreatDetectionEngineID(data))
-	steps = append(steps, c.buildCopyDetectionFirewallLogsStep(logData)...)
+	logData := detectionBaseOptions(data, "", c.detectorSetupPins())
+	logData.CodexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, c.getExternalThreatDetectionEngineID(data))
+	steps = append(steps, c.buildCopyDetectionFirewallLogsStep(agentrun.NewDetection(data, logData))...)
 	if len(data.SafeOutputs.ThreatDetection.PostSteps) > 0 {
 		steps = append(steps, c.buildCustomThreatDetectionSteps(data.SafeOutputs.ThreatDetection.PostSteps)...)
 	}
@@ -288,7 +289,7 @@ func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *EngineRun) []string 
 		fmt.Sprintf("          bash %q tree %s %s/logs\n", safeCopyScriptPath, proxyLogsDir, detectionFirewallLogsDir),
 		fmt.Sprintf("          bash %q tree %s %s/audit\n", safeCopyScriptPath, auditDir, detectionFirewallLogsDir),
 	}
-	if data.codexDetectorAWFSandbox {
+	if data.CodexDetectorAWFSandbox() {
 		steps = append(steps, fmt.Sprintf("          bash %q file \"%s/detection_harness_retry.json\" /tmp/gh-aw/threat-detection/detection_harness_retry.json\n", safeCopyScriptPath, detectorCandidateDir))
 	} else if isArcDindTopology(data) {
 		steps = append(steps, fmt.Sprintf("          bash %q file \"${RUNNER_TEMP}/gh-aw/sandbox/agent/detection_harness_retry.json\" /tmp/gh-aw/threat-detection/detection_harness_retry.json\n", safeCopyScriptPath))

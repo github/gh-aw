@@ -16,7 +16,7 @@ import (
 // The job downloads the agent artifact to access output files, then runs all threat detection
 // steps. It outputs detection_success and detection_conclusion for downstream jobs.
 // Returns nil if threat detection is not configured.
-func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolint:largefunc // Keep detection job assembly and its ordered setup steps together.
+func (c *Compiler) buildDetectionJob(data *WorkflowData, prompt detectionPromptInputs) (*Job, error) { //nolint:largefunc // Keep detection job assembly and its ordered setup steps together.
 	threatLog.Print("Building separate detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		threatLog.Print("Threat detection not configured, skipping detection job")
@@ -37,10 +37,6 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		return nil, err
 	}
 	detectionEngineID := c.getThreatDetectionEngineID(data)
-	prompt := detectionPromptInputs{
-		hasActivation: !c.compileState.activationJobOmitted,
-		bindings:      c.compileState.deferredPromptExpressions,
-	}
 	needs := []string{string(constants.AgentJobName)}
 	if prompt.hasActivation {
 		needs = append(needs, string(constants.ActivationJobName))
@@ -77,7 +73,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		if imported.behavior() == nil || imported.behavior().Execution == nil || imported.behavior().Execution.CommandName == "" {
 			return nil, fmt.Errorf("imported detection engine %q requires behaviors.execution.command-name", detectionEngineID)
 		}
-		prerequisiteJobs, err := detectorPrerequisiteJobs(data.EnginePrerequisites[detectionEngineID], detectionData.EngineConfig.Version, data.Jobs, needs)
+		prerequisiteJobs, err := detectorPrerequisiteJobs(data.EnginePrerequisites[detectionEngineID], detectionData.EngineConfig().Version, data.Jobs, needs)
 		if err != nil {
 			return nil, fmt.Errorf("imported detection engine %q prerequisites: %w", detectionEngineID, err)
 		}
@@ -262,11 +258,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
 	// - When observability.otlp.github-app is configured without app-id/private-key
 	//   credentials, id-token: write is also needed (mirrors validateOIDCPermissions).
-	detectionAuthData := bundledDetectorSetupWithPins(data, detectionEngineID, c.detectorSetupPins())
-	detectionAuthData.Model = inheritedDetectionModel(data, detectionEngineID)
-	if model := data.SafeOutputs.ThreatDetection.Model; model != "" {
-		detectionAuthData.Model = model
-	}
+	detectionAuthData := c.detectorAuthRun(data, detectionEngineID)
 	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
 	brokeredInference := engineEnabled && usesTokenBrokerInference(detectionAuthData)
 	if engineEnabled {
@@ -281,9 +273,9 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
 	// Custom steps do not need engine-derived token-minting permission.
-	if engineEnabled && detectionAuthData.EngineConfig != nil &&
-		detectionAuthData.EngineConfig.Auth != nil &&
-		detectionAuthData.EngineConfig.Auth.Type == "github-oidc" {
+	if engineEnabled && detectionAuthData.EngineConfig() != nil &&
+		detectionAuthData.EngineConfig().Auth != nil &&
+		detectionAuthData.EngineConfig().Auth.Type == "github-oidc" {
 		if !awfSupportsExcludeEnv(getFirewallConfig(detectionAuthData)) {
 			return nil, fmt.Errorf(
 				"safe-outputs.threat-detection.engine.auth.type: github-oidc requires AWF %s or newer to keep Actions OIDC credentials out of the agent container. Set sandbox.agent.version to %s or newer",

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
 var prLog = logger.New("workflow:pr")
@@ -76,11 +77,9 @@ func resolveAgentManifestPaths(registry *EngineRegistry, data *WorkflowData) (fo
 	folders = append(folders, ambientFolders(data)...)
 	files = []string{"AGENTS.md"}
 
-	var engine CodingAgentEngine
+	var engine agentrun.Runtime
 	if data != nil && data.EngineDefinitions.ByID != nil {
-		run := engineSettings(data)
-		run.engineRegistry = registry
-		engine = run.resolvedRuntime()
+		engine = actionPinServices{engineRegistry: registry}.settings(data).ResolvedRuntime()
 	}
 	if engine == nil && registry != nil {
 		engineID := strings.ToLower(resolveActivationEngineID(data))

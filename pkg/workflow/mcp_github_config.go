@@ -267,7 +267,7 @@ func isGitHubCLIModeEnabled(input engineInput) bool {
 	if data == nil {
 		return false
 	}
-	github := data.effectiveTools().GitHub
+	github := data.EffectiveTools().GitHub
 	return github != nil && isCLIProxyMode(string(github.Mode))
 }
 

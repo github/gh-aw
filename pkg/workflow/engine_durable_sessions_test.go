@@ -119,7 +119,7 @@ func TestDurableThreatDetectionStartsFresh(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
 			detection := bundledDetectorSetup(data, id)
-			require.Nil(t, detection.EngineConfig.Durable, "detection must not inherit the primary agent's continuation")
+			require.Nil(t, detection.EngineConfig().Durable, "detection must not inherit the primary agent's continuation")
 			text := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
 			require.NotContains(t, text, "GH_AW_DURABLE_STORAGE")
 			require.NotContains(t, text, durableSessionDirectory(id))

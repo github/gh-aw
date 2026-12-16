@@ -21,7 +21,7 @@ func systemPromptMode(input engineInput) string {
 	if data == nil {
 		return ""
 	}
-	mode, _ := data.features[systemPromptFeature].(string)
+	mode, _ := data.Features()[systemPromptFeature].(string)
 	return mode
 }
 

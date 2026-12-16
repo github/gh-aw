@@ -112,11 +112,11 @@ func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
 	return yaml.String()
 }
 
-func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
+func (c *Compiler) addStructuralDiffJob(data *WorkflowData, hasActivation bool) error {
 	if !data.EffectiveTools().LSP.StructuralDiffs {
 		return nil
 	}
-	if c.compileState.activationJobOmitted || data.SafeOutputs == nil || isWorkQueueParticipant(data) {
+	if !hasActivation || data.SafeOutputs == nil || isWorkQueueParticipant(data) {
 		return errors.New("structural diff capture requires a workflow with activation and unified-session publication")
 	}
 	languages, err := structuralDiffLanguages(data)

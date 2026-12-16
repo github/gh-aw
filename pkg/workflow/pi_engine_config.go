@@ -24,8 +24,8 @@ func piSessionSettings(input engineInput) piSessionConfig {
 	var parsed struct {
 		Session piSessionConfig `json:"session"`
 	}
-	if data != nil && data.EngineConfig != nil && data.EngineConfig.Config != "" {
-		if err := json.Unmarshal([]byte(data.EngineConfig.Config), &parsed); err != nil { //nolint:jsonunmarshalbytesconversion // Small configuration requires whole-document validation.
+	if data != nil && data.EngineConfig() != nil && data.EngineConfig().Config != "" {
+		if err := json.Unmarshal([]byte(data.EngineConfig().Config), &parsed); err != nil { //nolint:jsonunmarshalbytesconversion // Small configuration requires whole-document validation.
 			panic(fmt.Sprintf("BUG: invalid validated Pi configuration: %v", err))
 		}
 	}
@@ -43,7 +43,7 @@ func piToolPolicyJSON(data *EngineRun) string {
 				policy[name] = value
 			}
 		}
-		if data.effectiveTools().BashDisabled {
+		if data.EffectiveTools().BashDisabled {
 			policy["bash"] = false
 		}
 	}
@@ -141,8 +141,8 @@ func validatePiSessionConfig(raw json.RawMessage) error {
 
 func piRuntimeConfigJSON(data *EngineRun) string {
 	config := make(map[string]json.RawMessage)
-	if data.EngineConfig != nil && data.EngineConfig.Config != "" {
-		if err := json.Unmarshal([]byte(data.EngineConfig.Config), &config); err != nil || config == nil { //nolint:jsonunmarshalbytesconversion // Small configuration requires whole-document validation.
+	if data.EngineConfig() != nil && data.EngineConfig().Config != "" {
+		if err := json.Unmarshal([]byte(data.EngineConfig().Config), &config); err != nil || config == nil { //nolint:jsonunmarshalbytesconversion // Small configuration requires whole-document validation.
 			panic(fmt.Sprintf("BUG: invalid validated Pi configuration: %v", err))
 		}
 	}
@@ -171,23 +171,15 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *EngineRun) {
 	env["GH_AW_PI_CONFIG"] = piRuntimeConfigJSON(data)
 	applyModelAliasOverridesEnv(env, "GH_AW_PI_MODEL_ALIASES", data)
 	applyModelCatalogEnv(env, data)
-	childData := *data
-	if data.EngineConfig != nil {
-		childConfig := *data.EngineConfig
-		childConfig.Config = ""
-		childConfig.Args = nil
-		childConfig.Durable = nil
-		childData.EngineConfig = &childConfig
-	}
-	env["GH_AW_PI_SUBAGENT_ARGS"] = encodePiArgs(e.buildPiArgs(&childData))
-	if isExpression(systemPromptMode(data)) && data.promptIsolation == piLazyNativeSkillsIsolation {
+	env["GH_AW_PI_SUBAGENT_ARGS"] = encodePiArgs(e.buildPiArgs(data.ForSubagent()))
+	if isExpression(systemPromptMode(data)) && data.PromptIsolation() == piLazyNativeSkillsIsolation {
 		env["GH_AW_PI_LAZY_SUBAGENT_ARGS"] = encodePiArgs(piLazyNativeSkillArgs())
 	}
 	env["GH_AW_PI_TOOL_BUDGET_DIR"] = constants.TmpPiAgentDir + "/tool-budget"
-	if data.EngineConfig == nil {
+	if data.EngineConfig() == nil {
 		return
 	}
-	config := data.EngineConfig
+	config := data.EngineConfig()
 	if config.Durable != nil && config.Driver == "pi_agent_core_driver.cjs" {
 		env["GH_AW_PI_DRIVER"] = config.Driver
 	}
@@ -234,10 +226,10 @@ func piModelOverrides(args []string) []string {
 
 func applyPiToolPolicyEnv(env map[string]string, data *EngineRun) {
 	env["GH_AW_PI_TOOL_POLICY"] = piToolPolicyJSON(data)
-	if data.Slices.Budgets.MaxToolCalls != "" {
-		env["GH_AW_MAX_TOOL_CALLS"] = data.Slices.Budgets.MaxToolCalls
+	if data.Budgets().MaxToolCalls != "" {
+		env["GH_AW_MAX_TOOL_CALLS"] = data.Budgets().MaxToolCalls
 	}
-	if data.Slices.Budgets.MaxToolDenials != "" {
-		env["GH_AW_MAX_TOOL_DENIALS"] = data.Slices.Budgets.MaxToolDenials
+	if data.Budgets().MaxToolDenials != "" {
+		env["GH_AW_MAX_TOOL_DENIALS"] = data.Budgets().MaxToolDenials
 	}
 }

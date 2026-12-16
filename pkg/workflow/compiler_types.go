@@ -184,7 +184,6 @@ type compileState struct {
 	allowedDomainsReady       bool
 	allowedDomains            string // Agent policy only, never sanitization-only domains.
 	pullRequestTargetWarned   bool
-	activationJobOmitted      bool
 }
 
 type allowedDomain struct {

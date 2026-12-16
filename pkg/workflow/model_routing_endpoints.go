@@ -59,7 +59,7 @@ func engineUsesDeclarativeTierSelector(engineName string) bool {
 // piConfiguredModelEndpoint maps a static Pi engine.config.model.api value to its
 // canonical AWF routing endpoint path, or returns "" when unset or unmapped.
 func piConfiguredModelEndpoint(data *EngineRun) string {
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.Config == "" {
+	if data == nil || data.EngineConfig() == nil || data.EngineConfig().Config == "" {
 		return ""
 	}
 	var parsed struct {
@@ -67,7 +67,7 @@ func piConfiguredModelEndpoint(data *EngineRun) string {
 			API string `json:"api"`
 		} `json:"model"`
 	}
-	if err := decodeModelRoutingJSONDocument(data.EngineConfig.Config, &parsed); err != nil {
+	if err := decodeModelRoutingJSONDocument(data.EngineConfig().Config, &parsed); err != nil {
 		return ""
 	}
 	switch strings.TrimSpace(parsed.Model.API) {
@@ -83,7 +83,7 @@ func piConfiguredModelEndpoint(data *EngineRun) string {
 }
 
 func copilotSDKRoutingEndpoint(data *EngineRun) string {
-	if data != nil && isCopilotSDKMode(data) && data.EngineConfig != nil && data.EngineConfig.LLMProvider == LLMProviderAnthropic {
+	if data != nil && isCopilotSDKMode(data) && data.EngineConfig() != nil && data.EngineConfig().LLMProvider == LLMProviderAnthropic {
 		return "/v1/messages"
 	}
 	return ""
@@ -114,10 +114,10 @@ func modelRoutingEngineSupportedEffortsForWorkflow(engineName string, data *Engi
 	if !ok {
 		return nil
 	}
-	if len(cap.EffortMinVersions) == 0 || data == nil || data.EngineConfig == nil {
+	if len(cap.EffortMinVersions) == 0 || data == nil || data.EngineConfig() == nil {
 		return slices.Clone(cap.SupportedEfforts)
 	}
-	version := strings.TrimSpace(data.EngineConfig.Version)
+	version := strings.TrimSpace(data.EngineConfig().Version)
 	if version == "" || strings.EqualFold(version, "latest") {
 		return slices.Clone(cap.SupportedEfforts)
 	}

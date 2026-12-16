@@ -318,7 +318,11 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 		return err
 	}
 
-	if err := c.buildSafeOutputsAndEvalsJobs(data, markdownPath); err != nil {
+	prompt := detectionPromptInputs{
+		hasActivation: activationJobCreated,
+		bindings:      c.compileState.deferredPromptExpressions,
+	}
+	if err := c.buildSafeOutputsAndEvalsJobs(data, markdownPath, prompt); err != nil {
 		return err
 	}
 
@@ -367,8 +371,6 @@ func (c *Compiler) buildActivationAndMainJobs(data *WorkflowData, lockFilename s
 	if err != nil {
 		return false, err
 	}
-	c.compileState.activationJobOmitted = !activationJobCreated
-
 	if err := c.buildMainJobWrapper(data, activationJobCreated); err != nil {
 		return false, err
 	}
@@ -377,11 +379,11 @@ func (c *Compiler) buildActivationAndMainJobs(data *WorkflowData, lockFilename s
 }
 
 // buildSafeOutputsAndEvalsJobs builds optional post-agent evaluation/output jobs.
-func (c *Compiler) buildSafeOutputsAndEvalsJobs(data *WorkflowData, markdownPath string) error {
-	if err := c.addStructuralDiffJob(data); err != nil {
+func (c *Compiler) buildSafeOutputsAndEvalsJobs(data *WorkflowData, markdownPath string, prompt detectionPromptInputs) error {
+	if err := c.addStructuralDiffJob(data, prompt.hasActivation); err != nil {
 		return err
 	}
-	if err := c.buildSafeOutputsJobs(data, string(constants.AgentJobName), markdownPath); err != nil {
+	if err := c.buildSafeOutputsJobs(data, string(constants.AgentJobName), markdownPath, prompt); err != nil {
 		return fmt.Errorf("safe outputs jobs could not be built: %w. Check the safe-outputs configuration for valid job types", err)
 	}
 

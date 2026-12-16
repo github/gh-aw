@@ -796,7 +796,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 
 func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
 	data := engineSettings(input)
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.Env == nil {
+	if data == nil || data.EngineConfig() == nil || data.EngineConfig().Env == nil {
 		return ""
 	}
 
@@ -806,7 +806,7 @@ func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
 	}
 
 	for _, envVar := range envVars {
-		baseURL := data.EngineConfig.Env[envVar]
+		baseURL := data.EngineConfig().Env[envVar]
 		if baseURL == "" {
 			continue
 		}
