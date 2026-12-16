@@ -582,8 +582,9 @@ async function main(options = {}) {
 
   const piConfig = parsePiConfig();
   const overrides = piConfig.model || {};
-  const cliOverride = extractPiCLIModelOverride(process.env);
-  const standaloneCliThinking = extractPiCLIThinkingOverride(process.env);
+  const modelEnv = routingRequired && process.env.GH_AW_PI_BASELINE_ARGS ? { GH_AW_PI_ARGS: process.env.GH_AW_PI_BASELINE_ARGS } : process.env;
+  const cliOverride = extractPiCLIModelOverride(modelEnv);
+  const standaloneCliThinking = extractPiCLIThinkingOverride(modelEnv);
   const settingsThinking = typeof piConfig.settings?.defaultThinkingLevel === "string" ? piConfig.settings.defaultThinkingLevel.trim() : "";
   const requestedEffort = standaloneCliThinking || cliOverride?.thinking || settingsThinking;
   const legacyLaunch = fs.existsSync(path.join(agentDir, "mcp.json")) && !fs.existsSync(modelFile);

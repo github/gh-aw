@@ -179,17 +179,9 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *EngineRun) {
 		childConfig.Durable = nil
 		childData.EngineConfig = &childConfig
 	}
-	childArgs, err := json.Marshal(e.buildPiArgs(&childData))
-	if err != nil {
-		panic(fmt.Sprintf("BUG: cannot encode Pi sub-agent arguments: %v", err))
-	}
-	env["GH_AW_PI_SUBAGENT_ARGS"] = string(childArgs)
+	env["GH_AW_PI_SUBAGENT_ARGS"] = encodePiArgs(e.buildPiArgs(&childData))
 	if isExpression(systemPromptMode(data)) && data.promptIsolation == piLazyNativeSkillsIsolation {
-		lazyChildArgs, err := json.Marshal(piLazyNativeSkillArgs())
-		if err != nil {
-			panic(fmt.Sprintf("BUG: cannot encode Pi lazy sub-agent arguments: %v", err))
-		}
-		env["GH_AW_PI_LAZY_SUBAGENT_ARGS"] = string(lazyChildArgs)
+		env["GH_AW_PI_LAZY_SUBAGENT_ARGS"] = encodePiArgs(piLazyNativeSkillArgs())
 	}
 	env["GH_AW_PI_TOOL_BUDGET_DIR"] = constants.TmpPiAgentDir + "/tool-budget"
 	if data.EngineConfig == nil {
@@ -203,30 +195,41 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *EngineRun) {
 	if config.Command != "" {
 		env["GH_AW_PI_COMMAND"] = config.Command
 	}
-	piArgs := e.buildPiArgs(data)
-	scanArgs, _ := splitPiArgsAtDoubleDash(piArgs)
-	hasModelOrThinkingArg := false
-	skipValue := false
-	for _, arg := range scanArgs {
-		if skipValue {
-			skipValue = false
-			continue
-		}
-		if arg == "--thinking" || strings.HasPrefix(arg, "--thinking=") ||
-			arg == "--model" || strings.HasPrefix(arg, "--model=") ||
-			arg == "-m" || strings.HasPrefix(arg, "-m=") {
-			hasModelOrThinkingArg = true
-			break
-		}
-		skipValue = piValueFlags[arg]
+	routed := isModelRoutingEnabled(data)
+	overrides := piModelOverrides(config.Args)
+	if routed && len(overrides) > 0 {
+		// The routed CLI and RPC driver must never receive these as launch arguments.
+		env["GH_AW_PI_BASELINE_ARGS"] = encodePiArgs(overrides)
 	}
-	if config.Driver == "pi_rpc_driver.cjs" || hasModelOrThinkingArg {
-		encoded, err := json.Marshal(piArgs)
-		if err != nil {
-			panic(fmt.Sprintf("BUG: cannot encode Pi arguments: %v", err))
-		}
-		env["GH_AW_PI_ARGS"] = string(encoded)
+	if config.Driver == "pi_rpc_driver.cjs" || (!routed && len(overrides) > 0) {
+		env["GH_AW_PI_ARGS"] = encodePiArgs(e.buildPiArgs(data))
 	}
+}
+
+func encodePiArgs(args []string) string {
+	encoded, err := json.Marshal(args)
+	if err != nil {
+		panic(fmt.Sprintf("BUG: cannot encode Pi arguments: %v", err))
+	}
+	return string(encoded)
+}
+
+func piModelOverrides(args []string) []string {
+	flags, _ := splitPiArgsAtDoubleDash(args)
+	var overrides []string
+	for i := 0; i < len(flags); i++ {
+		key, _, inline := strings.Cut(flags[i], "=")
+		if key == "--thinking" || key == "--model" || key == "-m" {
+			overrides = append(overrides, flags[i])
+			if !inline && i+1 < len(flags) {
+				i++
+				overrides = append(overrides, flags[i])
+			}
+		} else if piValueFlags[flags[i]] {
+			i++
+		}
+	}
+	return overrides
 }
 
 func applyPiToolPolicyEnv(env map[string]string, data *EngineRun) {

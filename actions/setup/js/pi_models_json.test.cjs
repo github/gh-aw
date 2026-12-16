@@ -110,6 +110,41 @@ describe("pi_models_json.cjs", () => {
   });
 
   describe("AWF model routing", () => {
+    it.each([
+      { args: ["--model", "gpt-5.4"], selections: 0 },
+      { args: ["--thinking=high"], selections: 1 },
+    ])("uses $args only for the no-routing baseline", async ({ args, selections }) => {
+      process.env.GH_AW_MODEL_ROUTING = "1";
+      process.env.AWF_REFLECT_ENABLED = "1";
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE = path.join(tmpDir, "routed-model");
+      process.env.GH_AW_PI_BASELINE_ARGS = JSON.stringify(args);
+      fs.writeFileSync(path.join(tmpDir, "aw_info.json"), JSON.stringify({ engine_id: "pi", model: "router/balanced", model_config: { routing: { enabled: true } } }));
+      fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, JSON.stringify({ apiProxy: { routing: { endpoints: ["/responses"] } } }));
+      const reflectData = {
+        models_fetch_complete: true,
+        model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+        endpoints: [
+          {
+            provider: "copilot",
+            configured: true,
+            port: 10002,
+            models: ["gpt-5.4", "gpt-5.6-sol"],
+            routing_models: [{ model_id: "gpt-5.6-sol", candidate_metadata_complete: true, supported_endpoints: ["/responses"] }],
+          },
+        ],
+        routing: { status: "selected", selection: { provider: "github", wire_model: "gpt-5.6-sol", effort: "none", endpoint: "/responses" } },
+      };
+      const fetchSelectModel = vi.fn(async () => Response.json({ status: "selected", provider: "copilot", wire_model: "gpt-5.4", endpoint: "/responses", effort: "high", tier: "standard", selection_source: "tier_fallback" }));
+      await piModelsJson.main({ loadSDK, piSupportsMax: false, fetchReflect: async () => ({ ok: true, reflectData }), fetchSelectModel });
+      expect(fetchSelectModel).toHaveBeenCalledTimes(selections);
+      if (selections) expect(JSON.parse(fetchSelectModel.mock.calls[0][1].body)).toMatchObject({ effort_override: "high" });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "model-baseline.json"), "utf8")).model).toBe("gpt-5.4");
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "model-routing-selection.json"), "utf8"))).toMatchObject({ wire_model: "gpt-5.6-sol", mapped_effort: "off" });
+    });
+
     it.each(["/v1/messages", "/responses", "/chat/completions"])("preserves AWF's selected endpoint %s for catalog API resolution", endpoint => {
       const result = piModelsJson.resolvePiModelRouting({
         endpoints: [{ provider: "github", configured: true, models: ["routed-model"] }],
