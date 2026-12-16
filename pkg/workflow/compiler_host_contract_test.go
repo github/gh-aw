@@ -219,7 +219,6 @@ func TestDurableRetryIsolation(t *testing.T) {
 				require.NoError(t, wantErr)
 				require.NoError(t, err)
 				require.Equal(t, tc.name == "retry", strings.Contains(got, DurableRestoreStepName))
-				t.Logf("lock sha256: %x", sha256.Sum256([]byte(got)))
 			}
 			require.Equal(t, want, got)
 			require.Equal(t, fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:])

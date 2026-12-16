@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -32,11 +31,10 @@ func TestCompileDurableBuiltinEngines(t *testing.T) {
 				lock, err := os.ReadFile(filepath.Join(dir, "continuable.lock.yml"))
 				require.NoError(t, err)
 				text := string(lock)
-				t.Logf("lock sha256: %x", sha256.Sum256(lock))
 				assertStepOrderInSection(t, extractJobSection(text, "agent"),
 					"id: durable_checkpoint", "id: agentic_execution", "id: stage_durable_files",
 					"id: redact_secrets", "id: validate_durable_checkpoint", "id: upload_durable_checkpoint")
-				for _, expected := range []string{"GH_AW_DURABLE_RESUMED", "TRACEPARENT:", "Generate usage activity summary and unified session", "GH_AW_DURABLE_ENGINE:"} {
+				for _, expected := range []string{"Restore durable workflow state", "Stage durable session files", "Upload durable checkpoint artifact", "GH_AW_DURABLE_RESUMED", "TRACEPARENT:", "Generate usage activity summary and unified session", "GH_AW_DURABLE_ENGINE:"} {
 					require.Contains(t, text, expected)
 				}
 				require.Equal(t, 1, strings.Count(text, "- name: Restore durable workflow state"))
