@@ -3078,6 +3078,22 @@ describe("sendJobConclusionSpan", () => {
       expect(resource).not.toHaveProperty("deployment.environment");
     });
 
+    it("omits GenAI input tokens when cache inclusion is unknown", async () => {
+      vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", undefined);
+      readFileSpy.mockImplementation(filePath => {
+        if (filePath === "/tmp/gh-aw/aw_info.json") return JSON.stringify({ workflow_name: "CI", engine_id: "copilot", model: "gpt-4o" });
+        if (filePath === "/tmp/gh-aw/agent_usage.json") return JSON.stringify({ input_tokens: 10, output_tokens: 3, cache_read_tokens: 5, cache_write_tokens: 2 });
+        if (filePath === "/tmp/gh-aw/agent_output.json") return JSON.stringify({ items: [], errors: [] });
+        throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      });
+
+      await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs });
+
+      const agentPayload = JSON.parse(fetchMock.mock.calls[0][1].body);
+      const agentSpan = agentPayload.resourceSpans[0].scopeSpans[0].spans[0];
+      expect(agentSpan.attributes).not.toContainEqual(expect.objectContaining({ key: "gen_ai.usage.input_tokens" }));
+    });
+
     it.each(["gen_ai_compat", "gen_ai_v1"])("reports the BYOK endpoint host on run spans with opt-in %s", async optIn => {
       vi.stubEnv("OTEL_SEMCONV_STABILITY_OPT_IN", optIn);
       vi.stubEnv("GH_AW_INFO_GENAI_PROVIDER", "azure.ai.openai");

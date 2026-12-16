@@ -19,7 +19,7 @@ The built-in agent span changes shape, and several compatibility names are no lo
 | Agent span is a child of the conclusion span | Agent span is a sibling of the conclusion span |
 | `gen_ai.operation.name` = `chat` | `gen_ai.operation.name` = `invoke_agent` |
 | Successful spans have status `OK` | Successful spans have status `UNSET` |
-| `gen_ai.usage.input_tokens` keeps the source's meaning | `gen_ai.usage.input_tokens` includes cache-read and cache-write tokens once |
+| `gen_ai.usage.input_tokens` keeps the source's meaning | `gen_ai.usage.input_tokens` includes cache-read and cache-write tokens once when that total is known; otherwise it is omitted |
 | `gen_ai.system` | `gen_ai.provider.name` (some values differ, for example `github_models` → `github`) |
 | `gen_ai.workflow.name` | `gen_ai.agent.name` |
 | `gen_ai.usage.cache_creation.input_tokens` | `gen_ai.usage.cache_write.input_tokens` |
