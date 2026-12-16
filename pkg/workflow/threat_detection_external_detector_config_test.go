@@ -62,16 +62,16 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 				}
 				originalEnv := maps.Clone(data.Engine.Env)
 				detectionData := bundledDetectorSetup(data, detectionEngine)
-				if len(detectionData.EngineConfig.Env) != 1 || detectionData.EngineConfig.Env["DETECTION_FLAG"] != "detection-only" {
-					t.Fatalf("expected only detection-specific env, got %v", detectionData.EngineConfig.Env)
+				if len(detectionData.EngineConfig().Env) != 1 || detectionData.EngineConfig().Env["DETECTION_FLAG"] != "detection-only" {
+					t.Fatalf("expected only detection-specific env, got %v", detectionData.EngineConfig().Env)
 				}
-				if detectionData.EngineConfig.APITarget != "" {
+				if detectionData.EngineConfig().APITarget != "" {
 					t.Fatal("main API target must not cross engine identities")
 				}
-				if strings.Contains(strings.Join(detectionData.Slices.ModelPolicy.Aliases["sonnet"], ","), "main-only-model") {
+				if strings.Contains(strings.Join(detectionData.ModelPolicy().Aliases["sonnet"], ","), "main-only-model") {
 					t.Fatal("main model alias must not cross engine identities")
 				}
-				if len(detectionData.Slices.ModelPolicy.Aliases["sonnet"]) == 0 {
+				if len(detectionData.ModelPolicy().Aliases["sonnet"]) == 0 {
 					t.Fatal("built-in detection aliases must remain available")
 				}
 				for name, build := range map[string]func(*WorkflowData) []string{
@@ -96,8 +96,8 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 				override.Env["OPENAI_BASE_URL"] = "https://detection-provider.example.com/v1"
 				override.APITarget = "detection-target.example.com"
 				detectionData = bundledDetectorSetup(data, detectionEngine)
-				if detectionData.EngineConfig.Env["OPENAI_BASE_URL"] != override.Env["OPENAI_BASE_URL"] ||
-					detectionData.EngineConfig.APITarget != override.APITarget {
+				if detectionData.EngineConfig().Env["OPENAI_BASE_URL"] != override.Env["OPENAI_BASE_URL"] ||
+					detectionData.EngineConfig().APITarget != override.APITarget {
 					t.Fatal("explicit detection provider overrides must be preserved across engines")
 				}
 			})
@@ -211,10 +211,10 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 		t.Fatalf("expected Pi/OpenAI to use Codex detection, got %q", engineID)
 	}
 	detectionData := bundledDetectorSetup(data, engineID)
-	if len(detectionData.EngineConfig.Env) != 0 {
-		t.Fatalf("main engine environment must not cross engine IDs, got %v", detectionData.EngineConfig.Env)
+	if len(detectionData.EngineConfig().Env) != 0 {
+		t.Fatalf("main engine environment must not cross engine IDs, got %v", detectionData.EngineConfig().Env)
 	}
-	if detectionData.EngineConfig.APITarget != "" {
+	if detectionData.EngineConfig().APITarget != "" {
 		t.Fatal("main API target must not cross engine IDs")
 	}
 

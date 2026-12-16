@@ -491,11 +491,14 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	pins := c.pinServices()
 	installRun := pins.settings(data)
 	if HasMCPServers(data) {
-		installRun.Slices.Sandbox = resolvedMCPGatewaySandbox(data)
+		installRun = installRun.WithGatewaySandbox(resolvedMCPGatewaySandbox(data))
+	}
+	if _, gemini := engine.(*GeminiEngine); gemini {
+		installRun = geminiInstallRun(installRun)
 	}
 	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins)
-	if installRun.EngineConfig != nil {
-		c.compileState.installedEngineVersion = installRun.EngineConfig.Version
+	if installRun.EngineConfig() != nil {
+		c.compileState.installedEngineVersion = installRun.EngineConfig().Version
 		data = c.withInstalledEngineVersion(data)
 	}
 	c.compileState.durableExecutionPlan = nil

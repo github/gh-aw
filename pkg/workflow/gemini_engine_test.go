@@ -112,7 +112,7 @@ func TestGeminiEngineInstallation(t *testing.T) {
 		assert.Empty(t, steps, "Should skip installation when custom command is specified")
 	})
 
-	t.Run("default version is installed and recorded", func(t *testing.T) {
+	t.Run("default version is installed without changing the run", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			DisplayName: "test-workflow",
 			Engine:      &EngineConfig{},
@@ -120,7 +120,7 @@ func TestGeminiEngineInstallation(t *testing.T) {
 
 		run := NewMainEngineRun(workflowData)
 		steps := engine.GetInstallationSteps(run)
-		assert.Equal(t, string(constants.DefaultGeminiVersion), run.EngineConfig.Version)
+		assert.Empty(t, run.EngineConfig().Version)
 		assert.Empty(t, workflowData.Engine.Version)
 		assert.Contains(t, stepsToString(steps), "npm install -g @google/gemini-cli@"+string(constants.DefaultGeminiVersion))
 	})
@@ -852,7 +852,7 @@ func TestGeminiEngineWithoutVersion(t *testing.T) {
 
 	run := NewMainEngineRun(workflowData)
 	installSteps := engine.GetInstallationSteps(run)
-	require.Equal(t, string(constants.DefaultGeminiVersion), run.EngineConfig.Version)
+	require.Empty(t, run.EngineConfig().Version)
 
 	var installStep string
 	for _, step := range installSteps {

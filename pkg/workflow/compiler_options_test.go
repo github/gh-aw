@@ -55,7 +55,7 @@ func TestCompilerHostPolicyOnEngineRuns(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
 	pins := c.pinServices()
 	main := newMainEngineRun(data, pins)
-	assert.True(t, main.ValidateAWFConfig)
+	assert.True(t, main.ValidateAWFConfig())
 	ctx := pins.pinContext(main)
 	assert.True(t, ctx.StrictMode)
 	assert.True(t, ctx.AllowActionRefs)
@@ -69,7 +69,7 @@ func TestCompilerHostPolicyOnEngineRuns(t *testing.T) {
 	assert.Equal(t, "internal/checkout@v4", standalone.Mappings["actions/checkout@v4"])
 
 	detector := newDetectionBase(data, "copilot", pins)
-	assert.False(t, detector.ValidateAWFConfig)
+	assert.False(t, detector.ValidateAWFConfig())
 	assert.False(t, pins.pinContext(detector).AllowActionRefs)
 	assert.Empty(t, pins.pinContext(detector).Mappings)
 }

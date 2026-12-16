@@ -15,8 +15,8 @@ func (e *AgyEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) [
 func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
 	firewallEnabled := isFirewallEnabled(workflowData)
 	commandName := "agy"
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		commandName = workflowData.EngineConfig.Command
+	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
+		commandName = workflowData.EngineConfig().Command
 	}
 	engineCommand := fmt.Sprintf("%s %s %s", nodeRuntimeResolutionCommand,
 		path.Join(SetupActionDestinationShell, e.GetHarnessScriptName()), shellEscapeArg(commandName))
@@ -47,7 +47,7 @@ func (e *AgyEngine) buildExecutionCommand(workflowData *EngineRun, logFile, engi
 	if cliPath := GetMCPCLIPathSetup(workflowData); cliPath != "" {
 		engineCommand = fmt.Sprintf("%s && %s", cliPath, engineCommand)
 	}
-	allowedDomains := mergeDomainsWithNetworkToolsAndRuntimes(AgyDefaultDomains, &workflowData.Slices.Network, workflowData.EngineVisibleTools(), workflowData.Slices.Runtimes.Merged)
+	allowedDomains := mergeDomainsWithNetworkToolsAndRuntimes(AgyDefaultDomains, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 	allowedDomains = mergeAPITargetDomains(allowedDomains, explicitGeminiAPITargetHost(workflowData, e.GetID()))
 	return BuildAWFCommand(AWFCommandConfig{
 		EngineName:         e.GetID(),
@@ -81,7 +81,7 @@ func (e *AgyEngine) buildExecutionEnv(workflowData *EngineRun, firewallEnabled b
 		env["GH_AW_MCP_CONFIG"] = "${{ github.workspace }}/.agents/mcp_config.json"
 	}
 	injectWorkflowCallNetworkAllowedEnv(env, workflowData)
-	maps.Copy(env, workflowData.safeOutputEnv)
+	maps.Copy(env, workflowData.SafeOutputEnv())
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 	applyTraceContextEnvToMap(env)
@@ -91,8 +91,8 @@ func (e *AgyEngine) buildExecutionEnv(workflowData *EngineRun, firewallEnabled b
 	applyEngineAndAgentEnv(env, workflowData, agyLog)
 	applyModelAliasesEnv(env, workflowData)
 	applyDurableExecutionEnv(env, workflowData)
-	if workflowData.Model != "" {
-		env[e.GetModelEnvVarName()] = workflowData.Model
+	if workflowData.Model() != "" {
+		env[e.GetModelEnvVarName()] = workflowData.Model()
 	}
 	return env
 }

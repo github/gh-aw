@@ -94,7 +94,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 	if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
 		// Direct mode exposes function-backed exec_command, not the unsupported
 		// code-mode exec custom tool.
-		features["shell_tool"] = !workflowData.effectiveTools().BashDisabled
+		features["shell_tool"] = !workflowData.EffectiveTools().BashDisabled
 		features["code_mode"] = false
 		features["code_mode_only"] = false
 		config.Defaults["model_catalog_json"] = path.Join(codexHome(workflowData), "models.json")
@@ -110,8 +110,8 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 			"supports_websockets":  false,
 		}
 		configureCodexProxyAuthentication(proxy, workflowData)
-		if workflowData.Slices.Network.HostedWeb != nil &&
-			workflowData.Slices.Network.HostedWeb.Enabled && e.ResolveLLMProvider(workflowData) == LLMProviderOpenAI {
+		if workflowData.Network().HostedWeb != nil &&
+			workflowData.Network().HostedWeb.Enabled && e.ResolveLLMProvider(workflowData) == LLMProviderOpenAI {
 			proxy["supports_standalone_web_search"] = true
 		}
 		config.Defaults["model_providers"] = map[string]any{
@@ -119,9 +119,9 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 		}
 	}
 	config.Defaults["mcp_servers"] = codexNativeServerDefaults(workflowData, mcpTools)
-	if workflowData != nil && workflowData.EngineConfig != nil {
+	if workflowData != nil && workflowData.EngineConfig() != nil {
 		var err error
-		config.Overrides, err = parseCodexConfig(workflowData.EngineConfig.Config)
+		config.Overrides, err = parseCodexConfig(workflowData.EngineConfig().Config)
 		if err != nil {
 			return nil, err
 		}
@@ -160,20 +160,20 @@ func codexNativeServerDefaults(workflowData *EngineRun, mcpTools []string) map[s
 			"tool_timeout_sec":    int(constants.DefaultToolTimeout / time.Second),
 		}
 		if workflowData != nil {
-			if timeout := templatableIntValue(&workflowData.ToolsStartupTimeout); timeout > 0 {
+			if timeout := templatableIntValue(new(workflowData.ToolsStartupTimeout())); timeout > 0 {
 				server["startup_timeout_sec"] = timeout
 			}
-			if timeout := templatableIntValue(&workflowData.ToolsTimeout); timeout > 0 {
+			if timeout := templatableIntValue(new(workflowData.ToolsTimeout())); timeout > 0 {
 				server["tool_timeout_sec"] = timeout
 			}
 		}
 		if name == "github" && workflowData != nil {
 			userAgent := "github-agentic-workflow"
-			if workflowData.Name != "" {
-				userAgent = SanitizeArtifactIdentifier(workflowData.Name)
+			if workflowData.Name() != "" {
+				userAgent = SanitizeArtifactIdentifier(workflowData.Name())
 			}
-			if workflowData.EngineConfig != nil && workflowData.EngineConfig.UserAgent != "" {
-				userAgent = workflowData.EngineConfig.UserAgent
+			if workflowData.EngineConfig() != nil && workflowData.EngineConfig().UserAgent != "" {
+				userAgent = workflowData.EngineConfig().UserAgent
 			}
 			server["http_headers"] = map[string]any{"User-Agent": userAgent}
 		}
@@ -265,7 +265,7 @@ func validateCodexManagedConfig(config *codexNativeConfig, firewallEnabled, gith
 
 func codexHome(input engineInput) string {
 	workflowData := engineSettings(input)
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Durable != nil {
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Durable != nil {
 		return durableSessionDirectory("codex")
 	}
 	if home := getEngineEnvOverrides(workflowData)["CODEX_HOME"]; home != "" {
@@ -307,11 +307,15 @@ func isSafeCodexHome(home string) bool {
 
 func codexConfigEnv(workflowData *EngineRun) map[string]string {
 	result := make(map[string]string)
-	if workflowData == nil || workflowData.EngineConfig == nil {
+	if workflowData == nil {
 		return result
 	}
-	for name, value := range getEngineEnvOverrides(workflowData) {
-		if strings.Contains(workflowData.EngineConfig.Config, "${"+name+"}") {
+	config := workflowData.EngineConfig()
+	if config == nil {
+		return result
+	}
+	for name, value := range config.Env {
+		if strings.Contains(config.Config, "${"+name+"}") {
 			result[name] = value
 		}
 	}
@@ -338,7 +342,7 @@ func codexShellEnvironmentVars(workflowData *EngineRun) []string {
 				delete(names, name)
 			}
 		}
-		for _, name := range workflowData.Slices.ExcludedEnv.Names {
+		for _, name := range workflowData.ExcludedEnv().Names {
 			delete(names, name)
 		}
 	}

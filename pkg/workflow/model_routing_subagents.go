@@ -78,18 +78,18 @@ func hasRoutedSubAgentPrompt(agent inlineSubAgentRoutingInfo, engineID string) b
 // role collisions with agents that use the router.
 func inlineSubAgentRoutingMetadata(input engineInput) []inlineSubAgentRoutingInfo {
 	data := engineSettings(input)
-	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals || len(data.SubAgents) == 0 {
+	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals || len(data.SubAgents()) == 0 {
 		return nil
 	}
-	agents := make([]inlineSubAgentRoutingInfo, 0, len(data.SubAgents))
-	for _, agent := range data.SubAgents {
+	agents := make([]inlineSubAgentRoutingInfo, 0, len(data.SubAgents()))
+	for _, agent := range data.SubAgents() {
 		parsed, err := parser.ExtractFrontmatterFromContent(agent.Content)
 		if err != nil {
 			continue
 		}
 		rawModel, _ := parsed.Frontmatter["model"].(string)
 		role := agent.Name
-		if data.EngineConfig == nil || !strings.EqualFold(data.EngineConfig.ID, string(constants.CodexEngine)) {
+		if data.EngineConfig() == nil || !strings.EqualFold(data.EngineConfig().ID, string(constants.CodexEngine)) {
 			if explicitName, ok := parsed.Frontmatter["name"].(string); ok && strings.TrimSpace(explicitName) != "" {
 				role = strings.TrimSpace(explicitName)
 			}
@@ -133,14 +133,14 @@ func isDirectAutoAliasUnshadowed(mappings map[string][]string) bool {
 // prompts for staging. Explicit router roles always have priority.
 func implicitRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) []inlineSubAgentRoutingInfo {
 	data := engineSettings(input)
-	if data == nil || data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled {
+	if data == nil || data.EngineConfig() == nil || data.EngineConfig().ModelRoutingDisabled {
 		return nil
 	}
 	agents := inlineSubAgentRoutingMetadata(data)
 	if len(agents) == 0 {
 		return nil
 	}
-	provider, err := subagentRoutingWorkflowEligibility(data, data.EngineConfig.ID, nil)
+	provider, err := subagentRoutingWorkflowEligibility(data, data.EngineConfig().ID, nil)
 	if err != nil {
 		return nil
 	}
@@ -176,7 +176,7 @@ func implicitRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCach
 		}
 		return strings.Compare(a.name, b.name)
 	})
-	autoEnabled := isDirectAutoAliasUnshadowed(data.Slices.ModelPolicy.Aliases)
+	autoEnabled := isDirectAutoAliasUnshadowed(data.ModelPolicy().Aliases)
 	var admitted []inlineSubAgentRoutingInfo
 	for _, agent := range agents {
 		if len(admitted) >= remaining {
@@ -186,7 +186,7 @@ func implicitRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCach
 		if !isAuto && routableSizeAlias(data, agent.model) == "" {
 			continue
 		}
-		if !isValidRoutedSubAgentRole(agent.role) || roleCounts[agent.role] > 1 || !hasRoutedSubAgentPrompt(agent, data.EngineConfig.ID) {
+		if !isValidRoutedSubAgentRole(agent.role) || roleCounts[agent.role] > 1 || !hasRoutedSubAgentPrompt(agent, data.EngineConfig().ID) {
 			continue
 		}
 		admitted = append(admitted, agent)
@@ -314,7 +314,7 @@ func subagentRoutingProvider(input engineInput, engineName string) (string, erro
 
 	case string(constants.PiEngine):
 		p := piSubagentProvider(piExecutionProvider(data))
-		if data.Model == "" && len(data.Slices.ModelPolicy.Aliases[""]) > 0 {
+		if data.Model() == "" && len(data.ModelPolicy().Aliases[""]) > 0 {
 			p = piSubagentProvider(piReflectProviderName(resolvePiBackend(data)))
 		}
 		switch p {
@@ -371,13 +371,13 @@ func effectiveSubagentEnv(data *EngineRun, workflowEnv map[string]any, key strin
 			return strings.TrimSpace(value)
 		}
 	}
-	if data != nil && data.EngineConfig != nil {
-		if value, ok := data.EngineConfig.Env[key]; ok {
+	if data != nil && data.EngineConfig() != nil {
+		if value, ok := data.EngineConfig().Env[key]; ok {
 			return strings.TrimSpace(value)
 		}
 	}
-	if workflowEnv == nil && data != nil && data.Env != "" {
-		workflowEnv = parseEnvYAMLSection(data.Env)
+	if workflowEnv == nil && data != nil && data.Env() != "" {
+		workflowEnv = parseEnvYAMLSection(data.Env())
 	}
 	if value := workflowEnv[key]; value != nil {
 		return strings.TrimSpace(fmt.Sprint(value))
@@ -425,12 +425,12 @@ func validateSubagentRoutingEnv(data *WorkflowData, workflowEnv map[string]any) 
 // subagentRoutingWorkflowEligibility validates workflow-level eligibility for
 // host-staged sub-agent routing and returns the canonical AWF provider.
 func subagentRoutingWorkflowEligibility(data *EngineRun, engineName string, workflowEnv map[string]any) (string, error) {
-	if data == nil || data.EngineConfig == nil {
+	if data == nil || data.EngineConfig() == nil {
 		return "", NewValidationError("engine", "", "sub-agent model routing requires a built-in engine configuration",
 			"Set engine to copilot, claude, codex, or pi, or pin concrete sub-agent models.")
 	}
 	if engineName == "" {
-		engineName = data.EngineConfig.ID
+		engineName = data.EngineConfig().ID
 	}
 	engineID := strings.ToLower(engineName)
 	if builtinEnginePolicies[engineID].routing.defaultProvider == "" {
@@ -443,7 +443,7 @@ func subagentRoutingWorkflowEligibility(data *EngineRun, engineName string, work
 			"sub-agent model routing requires the AWF firewall",
 			"Enable the AWF sandbox, or pin concrete sub-agent models.")
 	}
-	if data.EngineConfig.ModelCatalogDisabled {
+	if data.EngineConfig().ModelCatalogDisabled {
 		return "", NewValidationError("engine.model-catalog", "false",
 			"sub-agent model routing requires the live model catalogue, which engine.model-catalog: false disables",
 			"Remove engine.model-catalog: false, or pin concrete sub-agent models.")
@@ -489,7 +489,7 @@ func subagentRoutingWorkflowEligibility(data *EngineRun, engineName string, work
 		return "", NewValidationError("sandbox.agent.args", "", "sub-agent model routing does not support custom runtime or Docker-in-Docker arguments",
 			"Use sandbox.agent.runtime to select a supported runtime, or pin concrete sub-agent models.")
 	}
-	config := data.EngineConfig
+	config := data.EngineConfig()
 	if config.IsInlineDefinition || config.InlineProviderID != "" || config.InlineProviderAuth != nil || config.InlineProviderRequest != nil ||
 		config.Command != "" || config.HarnessScript != "" || config.InlineDriver != nil {
 		return "", NewValidationError("engine", engineName,
@@ -524,7 +524,7 @@ func validateSubagentModelRouting(input engineInput, engineName string) error {
 		if isReservedRouterModelName(agent.model) {
 			routed = append(routed, agent)
 		}
-		for name, exp := range data.Slices.Experiments.Experiments {
+		for name, exp := range data.Experiments().Experiments {
 			if slices.ContainsFunc(exp.Variants, isReservedRouterModelName) &&
 				RewriteExperimentsReferenceForDownstreamJobs(agent.model, map[string][]string{name: exp.Variants}) != agent.model {
 				return NewValidationError("sub-agent model", agent.model, "router values are not supported as sub-agent experiment variants",
@@ -539,7 +539,7 @@ func validateSubagentModelRouting(input engineInput, engineName string) error {
 		return err
 	}
 	if engineName == "" {
-		engineName = data.EngineConfig.ID
+		engineName = data.EngineConfig().ID
 	}
 	if len(routed) > maxRoutedSubAgentRoles {
 		return NewValidationError("sub-agents", strconv.Itoa(len(routed)),

@@ -65,7 +65,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 			}
 		}
 	}
-	if workflowData != nil && workflowData.Slices.Enclaves.GitHubDelegationEnabled() {
+	if workflowData != nil && workflowData.Enclaves().GitHubDelegationEnabled() {
 		image := "ghcr.io/github/github-mcp-server:" + string(constants.DefaultGitHubMCPServerVersion)
 		if !setutil.Contains(imageSet, image) {
 			images = append(images, image)
@@ -74,7 +74,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 	}
 
 	// Safe outputs and ledger MCP servers share the published gh-aw node container.
-	if workflowData != nil && (workflowData.safeOutputsEnabled || workflowData.Slices.Memory.Repo.LedgerEntry() != nil) {
+	if workflowData != nil && (workflowData.SafeOutputsEnabled() || workflowData.Memory().Repo.LedgerEntry() != nil) {
 		image := constants.DefaultGhAwNodeImage
 		if !setutil.Contains(imageSet, image) {
 			images = append(images, image)
@@ -138,12 +138,12 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 
 	// Collect sandbox.mcp container (MCP gateway)
 	// Skip if sandbox is disabled (sandbox: false)
-	if workflowData != nil && workflowData.Slices.Sandbox.Configured() {
+	if workflowData != nil && workflowData.Sandbox().Configured() {
 		// Check if sandbox is disabled
-		sandboxDisabled := workflowData.Slices.Sandbox.AgentDisabled()
+		sandboxDisabled := workflowData.Sandbox().AgentDisabled()
 
-		if !sandboxDisabled && workflowData.Slices.Sandbox.MCP != nil {
-			mcpGateway := workflowData.Slices.Sandbox.MCP
+		if !sandboxDisabled && workflowData.Sandbox().MCP != nil {
+			mcpGateway := workflowData.Sandbox().MCP
 			if mcpGateway.Container != "" {
 				image := mcpGateway.Container
 				if mcpGateway.Version != "" {
@@ -217,7 +217,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 		authoritativePins = append(authoritativePins, GHAWManifestContainer{Image: image})
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
-	if tools := workflowData.effectiveTools(); tools.LSP.MCPEnabled() || tools.LSP.StructuralDiffs {
+	if tools := workflowData.EffectiveTools(); tools.LSP.MCPEnabled() || tools.LSP.StructuralDiffs {
 		pinned := workflowLSPImage(inventory)
 		pinnedImages = mergeDockerImages(pinnedImages, []string{pinned})
 		image, _, _ := strings.Cut(pinned, "@")

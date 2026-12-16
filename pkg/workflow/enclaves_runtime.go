@@ -11,7 +11,7 @@ import (
 
 func hasCloudHypervisorEnclaves(input engineInput) bool {
 	workflowData := engineSettings(input)
-	return workflowData != nil && workflowData.Slices.Enclaves.HasCloudHypervisor()
+	return workflowData != nil && workflowData.Enclaves().HasCloudHypervisor()
 }
 
 const selfHostedEnclaveRequirement = "self-hosted cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor and a verified AWF release newer than v0.29.30 that supports self-hosted enclaves; omit sandbox.agent.command and pin sandbox.agent.version, or use a GitHub-hosted Ubuntu x86_64 KVM runner"
@@ -203,7 +203,7 @@ func validateCloudHypervisorEnclaveVersion(firewallConfig *FirewallConfig, minVe
 func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bool {
 	env := make(map[string]string)
 	run := workflowEngineSettings(workflowData)
-	engine := run.resolvedRuntime()
+	engine := run.ResolvedRuntime()
 	if engine == nil && ResolveEngineID(run) == "" {
 		engine = NewCopilotEngine()
 	}

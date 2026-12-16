@@ -168,7 +168,7 @@ func (e *PiEngine) getDurableExecutionPlan(data *WorkflowData, logFile string, p
 }
 
 func applyDurableSessionEnv(env map[string]string, data *EngineRun) {
-	engine := data.EngineConfig.ID
+	engine := data.EngineConfig().ID
 	root := durableSessionDirectory(engine)
 	env["GH_AW_DURABLE_ENGINE"] = engine
 	env["GH_AW_DURABLE_SESSION_DIR"] = root

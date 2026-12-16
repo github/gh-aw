@@ -48,24 +48,24 @@ func normalizeLLMProvider(provider string) LLMProvider {
 
 func resolveEngineLLMProvider(input engineInput, defaultProvider LLMProvider) LLMProvider {
 	workflowData := engineSettings(input)
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.LLMProvider == "" {
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().LLMProvider == "" {
 		provider := normalizeLLMProvider(string(defaultProvider))
 		llmProviderLog.Printf("Resolved LLM provider from default: %s", provider)
 		return provider
 	}
-	provider := normalizeLLMProvider(string(workflowData.EngineConfig.LLMProvider))
+	provider := normalizeLLMProvider(string(workflowData.EngineConfig().LLMProvider))
 	llmProviderLog.Printf("Resolved LLM provider from engine config: %s", provider)
 	return provider
 }
 
 func resolveEngineLLMProviderFromModel(input engineInput, defaultProvider LLMProvider) LLMProvider {
 	workflowData := engineSettings(input)
-	if workflowData != nil && workflowData.EngineConfig != nil && len(workflowData.EngineConfig.FallbackModels) > 0 &&
-		workflowData.EngineConfig.LLMProvider == "" {
-		return fallbackModelProvider(workflowData.Model, defaultProvider)
+	if workflowData != nil && workflowData.EngineConfig() != nil && len(workflowData.EngineConfig().FallbackModels) > 0 &&
+		workflowData.EngineConfig().LLMProvider == "" {
+		return fallbackModelProvider(workflowData.Model(), defaultProvider)
 	}
-	if workflowData != nil && (workflowData.EngineConfig == nil || workflowData.EngineConfig.LLMProvider == "") &&
-		strings.HasPrefix(strings.ToLower(strings.TrimSpace(workflowData.Model)), "copilot/") {
+	if workflowData != nil && (workflowData.EngineConfig() == nil || workflowData.EngineConfig().LLMProvider == "") &&
+		strings.HasPrefix(strings.ToLower(strings.TrimSpace(workflowData.Model())), "copilot/") {
 		return LLMProviderGitHub
 	}
 	return resolveEngineLLMProvider(workflowData, defaultProvider)

@@ -109,7 +109,7 @@ func (p actionPinServices) effectiveCache() *ActionCache {
 	return nil
 }
 
-func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
+func runPinContext(d *EngineRun, pins actionPinServices) *actionpins.PinContext {
 	if d == nil {
 		return nil
 	}
@@ -118,15 +118,15 @@ func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
 		warnings = make(map[string]bool)
 	}
 	pinCtx := &actionpins.PinContext{
-		StrictMode:        d.StrictMode,
+		StrictMode:        d.StrictMode(),
 		EnforcePinned:     true,
-		AllowActionRefs:   d.AllowActionRefs,
-		GHES:              d.GHES,
+		AllowActionRefs:   d.AllowActionRefs(),
+		GHES:              d.GHES(),
 		Warnings:          warnings,
 		EmitWarning:       pins.emitWarning,
-		Mappings:          d.ActionPinMappings,
-		SourceVersions:    d.ActionPinSourceVersions,
-		ContainerMappings: d.ContainerPinMappings,
+		Mappings:          d.ActionPinMappings(),
+		SourceVersions:    d.ActionPinSourceVersions(),
+		ContainerMappings: d.ContainerPinMappings(),
 	}
 	if pins.recordResolutionFailure != nil {
 		pinCtx.RecordResolutionFailure = func(f actionpins.ResolutionFailure) {
@@ -137,7 +137,7 @@ func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
 			})
 		}
 	}
-	pinCtx.PrefixMappings = d.ActionPinPrefixes
+	pinCtx.PrefixMappings = d.ActionPinPrefixes()
 	// Only set Resolver if non-nil to avoid passing a typed nil interface value
 	// (which would be non-nil in actionpins but crash on method call).
 	if pins.resolver != nil {
@@ -159,22 +159,8 @@ func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
 	return pinCtx
 }
 
-// Only workflow projections inherit main-agent policy. A concrete role already
-// owns its grants; in particular, a detector inherits only container redirects.
-func (p actionPinServices) settings(input engineInput) *EngineRun {
-	run := engineSettings(input)
-	if _, workflow := input.(*WorkflowData); workflow && run != nil {
-		run.engineRegistry = p.engineRegistry
-		run.ActionPinMappings, run.ActionPinPrefixes = p.actions, p.prefixes
-		run.ContainerPinMappings = p.containers
-		run.StrictMode, run.AllowActionRefs, run.GHES = p.strict, p.allowRefs, p.ghes
-		run.ValidateAWFConfig = p.validateAWF
-	}
-	return run
-}
-
 func (p actionPinServices) pinContext(data engineInput) *actionpins.PinContext {
-	pinCtx := p.settings(data).pinContext(p)
+	pinCtx := runPinContext(p.settings(data), p)
 	if pinCtx != nil {
 		pinCtx.Ctx = ctxutil.OrBackground(p.ctx)
 	}
@@ -404,7 +390,7 @@ func resolveContainerImage(image string, data *WorkflowData) string {
 
 func resolveContainerImageWithPins(image string, input engineInput, pins actionPinServices) string {
 	data := pins.settings(input)
-	if data != nil && len(data.ContainerPinMappings) > 0 {
+	if data != nil && len(data.ContainerPinMappings()) > 0 {
 		pinCtx := pins.pinContext(data)
 		image = actionpins.ApplyContainerPinMapping(image, pinCtx)
 	}
@@ -445,7 +431,7 @@ func (pins actionPinServices) resolveGatewayContainerFromMappings(image string, 
 // suitable for runtime command generation where only the registry redirect is needed.
 func applyContainerPinMappingWithPins(image string, input engineInput, pins actionPinServices) string {
 	data := pins.settings(input)
-	if data == nil || len(data.ContainerPinMappings) == 0 {
+	if data == nil || len(data.ContainerPinMappings()) == 0 {
 		return image
 	}
 	return actionpins.ApplyContainerPinMapping(image, pins.pinContext(data))
@@ -476,9 +462,9 @@ func resolveActionPinWithPins(actionRepo, version string, input engineInput, gen
 				})
 			}
 		}
-		if _, mapped := data.ActionPinMappings[actionpins.FormatCacheKey(actionRepo, version)]; mapped {
+		if _, mapped := data.ActionPinMappings()[actionpins.FormatCacheKey(actionRepo, version)]; mapped {
 			pinCtx.GHES = false
-			pinCtx.Mappings = data.ActionPinMappings
+			pinCtx.Mappings = data.ActionPinMappings()
 		}
 	}
 	ref, err := actionpins.ResolveActionPin(actionRepo, version, pinCtx)
@@ -724,7 +710,7 @@ func (pins actionPinServices) hasExactActionPinMapping(actionRepo, version strin
 	if data == nil {
 		return false
 	}
-	_, ok := data.ActionPinMappings[actionpins.FormatCacheKey(actionRepo, version)]
+	_, ok := data.ActionPinMappings()[actionpins.FormatCacheKey(actionRepo, version)]
 	return ok
 }
 

@@ -36,12 +36,12 @@ import (
 func extractAPITargetHost(input engineInput, envVar string) string {
 	workflowData := engineSettings(input)
 	// Check if engine config and env are available
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Env == nil {
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().Env == nil {
 		return ""
 	}
 
 	// Get the custom base URL from engine.env
-	baseURL, exists := workflowData.EngineConfig.Env[envVar]
+	baseURL, exists := workflowData.EngineConfig().Env[envVar]
 	if !exists || baseURL == "" {
 		return ""
 	}
@@ -81,7 +81,7 @@ func extractAPIProxyTargetHost(workflowData *EngineRun, envVar string, firewallC
 		return host
 	}
 
-	if strings.HasPrefix(workflowData.EngineConfig.Env[envVar], "http://") {
+	if strings.HasPrefix(workflowData.EngineConfig().Env[envVar], "http://") {
 		return "http://" + host
 	}
 	return host
@@ -95,11 +95,11 @@ func extractAPIProxyTargetHost(workflowData *EngineRun, envVar string, firewallC
 // the configured base URL contains a path (e.g., Databricks serving endpoints, Azure OpenAI
 // deployments, or corporate LLM routers with path-based routing).
 func extractAPIBasePath(workflowData *EngineRun, envVar string) string {
-	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Env == nil {
+	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().Env == nil {
 		return ""
 	}
 
-	baseURL, exists := workflowData.EngineConfig.Env[envVar]
+	baseURL, exists := workflowData.EngineConfig().Env[envVar]
 	if !exists || baseURL == "" {
 		return ""
 	}
@@ -175,9 +175,9 @@ func GetCopilotAPITarget(workflowData *EngineRun) string {
 func resolveCopilotAPITarget(workflowData *EngineRun, preserveProviderHTTP bool) string {
 	awfHelpersLog.Print("Getting Copilot API target")
 	// Explicit engine.api-target takes precedence.
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
-		awfHelpersLog.Printf("Using explicit Copilot api-target: %s", workflowData.EngineConfig.APITarget)
-		return workflowData.EngineConfig.APITarget
+	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().APITarget != "" {
+		awfHelpersLog.Printf("Using explicit Copilot api-target: %s", workflowData.EngineConfig().APITarget)
+		return workflowData.EngineConfig().APITarget
 	}
 
 	// Fallback: derive from the well-known GITHUB_COPILOT_BASE_URL env var.
@@ -193,7 +193,7 @@ func resolveCopilotAPITarget(workflowData *EngineRun, preserveProviderHTTP bool)
 	if target == "" {
 		return ""
 	}
-	if preserveProviderHTTP && strings.HasPrefix(workflowData.EngineConfig.Env[constants.CopilotProviderBaseURL], "http://") {
+	if preserveProviderHTTP && strings.HasPrefix(workflowData.EngineConfig().Env[constants.CopilotProviderBaseURL], "http://") {
 		return "http://" + target
 	}
 	return target
