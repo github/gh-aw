@@ -200,7 +200,7 @@ func actionReferenceFromLine(line string) (string, bool) {
 	return ref, true
 }
 
-func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedDurableFiles bool) {
+func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
 	// Extract secret references from the generated YAML
 	secretReferences := CollectSecretReferences(yamlContent)
 	secretReferences = append(secretReferences, workflowCallSecretNames(data.Triggers.YAML)...)
@@ -220,14 +220,14 @@ func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlConten
 	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
-	durableCopilot := stagedDurableFiles && c.compileState.durableExecutionPlan != nil && data.Engine != nil && data.Engine.ID == "copilot"
+	durableCopilot := stagedPlan != nil && data.Engine != nil && data.Engine.ID == "copilot"
 	writeSecretRedactionScript(yaml, data, durableCopilot)
 
 	if durableCopilot || len(secretReferences) > 0 || len(dynamicSecretReferences) > 0 {
 		yaml.WriteString("        env:\n")
 	}
 	if durableCopilot {
-		generateCopilotCheckpointRedactionEnv(yaml, c.compileState.durableExecutionPlan)
+		generateCopilotCheckpointRedactionEnv(yaml, stagedPlan)
 	}
 	if len(secretReferences) > 0 {
 		writeSecretRedactionEnvironment(yaml, secretReferences, dynamicSecretReferences)

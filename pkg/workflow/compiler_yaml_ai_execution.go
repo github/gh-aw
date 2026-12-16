@@ -754,7 +754,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	if data.EffectiveTools().LSP.StructuralDiffs {
 		redactionSources += data.Env.YAML
 	}
-	c.generateTrackedSecretRedactionStep(yaml, redactionSources, data, true)
+	c.generateTrackedSecretRedactionStep(yaml, redactionSources, data, c.compileState.durableExecutionPlan)
 	c.generateStructuralSnapshotUpload(yaml, data)
 	c.generateDurableArtifactUpload(yaml, data)
 
