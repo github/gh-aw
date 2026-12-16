@@ -288,6 +288,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	compiler.ResetWarningCount()
 	trigger := document.Frontmatter["on"].(map[string]any)["pull_request_target"].(map[string]any)
 	trigger["acknowledge-risk"] = true
+	data.Document.Source = model.NewSourceDocument(document)
 	data.Triggers = summarizeTriggers(document.Frontmatter)
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
 	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
@@ -295,6 +296,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 
 	// Revalidate the same data in non-strict mode: only lint emits the advisory.
 	delete(trigger, "acknowledge-risk")
+	data.Document.Source = model.NewSourceDocument(document)
 	data.Triggers = summarizeTriggers(document.Frontmatter)
 	data.WorkflowPolicy.StrictDisabled = true
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
