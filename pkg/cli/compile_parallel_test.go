@@ -38,7 +38,7 @@ func TestCompileDirectoryWorkers(t *testing.T) {
 }
 
 func TestCompileParallelReplaysLocalIncludes(t *testing.T) {
-	for _, name := range []string{"missing lock", "symlink destination", "mixed-case hard link"} {
+	for _, name := range []string{"missing lock", "symlink destination", "alias.LOCK.YML", "alias.txt"} {
 		t.Run(name, func(t *testing.T) {
 			files := directoryCompileFixture(t, "a-target", "b-include")
 			lock := stringutil.MarkdownToLockFile(files[0])
@@ -54,8 +54,8 @@ func TestCompileParallelReplaysLocalIncludes(t *testing.T) {
 				}
 				baseline()
 			}
-			if name == "mixed-case hard link" {
-				include = "alias.LOCK.YML"
+			if strings.HasPrefix(name, "alias.") {
+				include = name
 				require.NoError(t, os.Link(lock, filepath.Join(filepath.Dir(lock), include)))
 			}
 			require.NoError(t, os.WriteFile(files[1], []byte("---\non: workflow_dispatch\n---\n@include "+include+"\n"), 0o644))
