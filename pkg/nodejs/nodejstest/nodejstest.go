@@ -23,7 +23,7 @@ var (
 // from this module.
 func WorkQueueCLI(t testing.TB) string {
 	t.Helper()
-	if path := os.Getenv("GH_AW_WORK_QUEUE_CLI"); path != "" {
+	if path := os.Getenv("GH_AW_WORK_QUEUE_CLI"); path != "" { //nolint:osgetenvlibrary // test helper: CI hands its prebuilt binary to every test process
 		return path
 	}
 	workQueueCLIOnce.Do(func() {

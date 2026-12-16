@@ -10,6 +10,7 @@ const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const { digest } = require("./strict_json.cjs");
+const { iterateJsonl } = require("./jsonl_helpers.cjs");
 
 const repository = "owner/repo";
 const WORKER_WORKFLOW = ".github/workflows/worker.lock.yml";
@@ -103,10 +104,7 @@ function workerQueue({ bound = true, runId = "200", runAttempt = 1, works = [wor
 
 /** The commits of a ledger text, one parsed JSON line each. @param {string} text */
 function ledgerCommits(text) {
-  return text
-    .split("\n")
-    .filter(line => line !== "")
-    .map(line => JSON.parse(line));
+  return [...iterateJsonl(text, { strict: true })];
 }
 
 /**

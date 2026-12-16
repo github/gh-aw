@@ -186,7 +186,7 @@ func readFailureNotes(filename string, runtime *Runtime) map[string]string {
 		if err := validateCancellationMessage(entry["message"]); err != nil {
 			return fail(err)
 		}
-		notes[handle] = entry["message"].(string)
+		notes[handle], _ = entry["message"].(string)
 	}
 	return notes
 }

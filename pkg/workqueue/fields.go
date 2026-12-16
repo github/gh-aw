@@ -13,7 +13,8 @@ type shape struct {
 }
 
 // fieldsOf derives the closed field sets of wire struct T from its json tags,
-// so the structs in types.go are the single schema source.
+// so the structs in types.go are the single schema source. It panics if T is
+// not a wire struct; callers pass only the package's own wire types.
 func fieldsOf[T any]() (required, optional []string) {
 	inferred, err := wireshape.Infer(reflect.TypeFor[T]())
 	if err != nil {

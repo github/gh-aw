@@ -306,7 +306,7 @@ func addTasks(ctx context.Context, runtime *Runtime, payload object, policy *Pol
 	}
 	workIDs := make([]string, len(works))
 	for index, work := range works {
-		workIDs[index] = work["work_id"].(string)
+		workIDs[index], _ = work["work_id"].(string)
 	}
 	client, err := runtime.GitHub(TokenQueue)
 	if err != nil {

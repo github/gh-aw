@@ -16,12 +16,16 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
 
 // OTLP/HTTP JSON export of queue spans (otlp.cjs#logSpan as queue code uses it):
 // one span "<name>.run" correlated with the run's trace, mirrored to
 // /tmp/gh-aw/otel.jsonl and posted to every GH_AW_OTLP_ENDPOINTS collector.
 // Export failures are warnings only.
+
+var otlpLog = logger.New("workqueue:telemetry")
 
 const (
 	otlpJSONLPath       = "/tmp/gh-aw/otel.jsonl"
@@ -251,7 +255,9 @@ func exportQueueSpan(getenv func(string) string, name string, attributes []telem
 		Version      string `json:"version"`
 	}
 	if data, err := os.ReadFile("/tmp/gh-aw/aw_info.json"); err == nil {
-		_ = json.Unmarshal(data, &awInfo)
+		if err := json.Unmarshal(data, &awInfo); err != nil {
+			otlpLog.Printf("aw_info.json is not valid JSON: %v", err)
+		}
 	}
 	scopeVersion, _ := awInfo.CLIVersion.(string)
 	for _, candidate := range []string{getenv("GH_AW_INFO_CLI_VERSION"), awInfo.AgentVersion, awInfo.Version, getenv("GH_AW_INFO_VERSION"), "unknown"} {
@@ -299,12 +305,7 @@ func exportQueueSpan(getenv func(string) string, name string, attributes []telem
 		fmt.Fprintln(os.Stderr, "[work-queue] Telemetry emission failed; queue state and publication are unchanged.")
 		return
 	}
-	if os.MkdirAll("/tmp/gh-aw", 0o755) == nil {
-		if file, err := os.OpenFile(otlpJSONLPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-			_, _ = file.Write(append(payload, '\n'))
-			_ = file.Close()
-		}
-	}
+	appendOTLPLine(payload)
 	for _, endpoint := range otlpEndpoints(getenv) {
 		postOTLPTraces(endpoint, payload)
 	}
@@ -315,12 +316,13 @@ func postOTLPTraces(endpoint otlpEndpoint, payload []byte) {
 	headers := otlpHeaders(endpoint.Headers)
 	rejectRedirects := false
 	for key, value := range headers {
-		lower := strings.ToLower(key)
-		if lower == "content-type" {
+		switch strings.ToLower(key) {
+		case "content-type":
 			delete(headers, key)
-		}
-		if (lower == "authorization" || lower == "x-sentry-auth") && otlpBearer.MatchString(value) {
-			rejectRedirects = true
+		case "authorization", "x-sentry-auth":
+			if otlpBearer.MatchString(value) {
+				rejectRedirects = true
+			}
 		}
 	}
 	client := &http.Client{Timeout: otlpExportTimeout}
@@ -341,25 +343,48 @@ func postOTLPTraces(endpoint otlpEndpoint, payload []byte) {
 		for key, value := range headers {
 			request.Header.Set(key, value)
 		}
-		response, err := client.Do(request)
+		status, err := sendOTLP(client, request)
 		if err != nil {
 			if attempt == 2 {
 				fmt.Fprintln(os.Stderr, "OTLP export error after 3 attempts: export failed")
 			}
 			continue
 		}
-		_ = response.Body.Close()
 		switch {
-		case response.StatusCode >= 200 && response.StatusCode <= 299:
+		case status >= 200 && status <= 299:
 			return
-		case response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden:
-			fmt.Fprintf(os.Stderr, "OTLP export authorization failed: HTTP %d. Check this collector's configured authorization header and write permissions; unchanged credentials will not be retried.\n", response.StatusCode)
+		case status == http.StatusUnauthorized || status == http.StatusForbidden:
+			fmt.Fprintf(os.Stderr, "OTLP export authorization failed: HTTP %d. Check this collector's configured authorization header and write permissions; unchanged credentials will not be retried.\n", status)
 			return
-		case rejectRedirects && response.StatusCode >= 300 && response.StatusCode <= 399:
+		case rejectRedirects && status >= 300 && status <= 399:
 			fmt.Fprintln(os.Stderr, "OTLP export redirect rejected; configure the collector URL directly")
 			return
 		case attempt == 2:
-			fmt.Fprintf(os.Stderr, "OTLP export failed after 3 attempts: HTTP %d\n", response.StatusCode)
+			fmt.Fprintf(os.Stderr, "OTLP export failed after 3 attempts: HTTP %d\n", status)
 		}
 	}
+}
+
+// sendOTLP performs one export request and returns the response status.
+func sendOTLP(client *http.Client, request *http.Request) (int, error) {
+	response, err := client.Do(request)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = response.Body.Close() }()
+	return response.StatusCode, nil
+}
+
+// appendOTLPLine mirrors a payload to the local OTLP JSONL file; failures are
+// ignored like every other export failure.
+func appendOTLPLine(payload []byte) {
+	if os.MkdirAll("/tmp/gh-aw", 0o755) != nil {
+		return
+	}
+	file, err := os.OpenFile(otlpJSONLPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer func() { _ = file.Close() }()
+	_, _ = file.Write(append(payload, '\n'))
 }

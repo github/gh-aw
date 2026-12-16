@@ -206,7 +206,7 @@ func pruneClaimBranches(ctx context.Context, runtime *Runtime, branch Branch, po
 				resource["claim_ref"] != "refs/heads/"+prefix+"/claims/"+namespace || !shaOK {
 				continue
 			}
-			ref := resource["claim_ref"].(string)
+			ref, _ := resource["claim_ref"].(string)
 			candidates[ref+"\x00"+sha] = claimPruneCandidate{claimID: claim.ClaimID, ref: ref, prefix: prefix, sha: sha}
 		}
 	}

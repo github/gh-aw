@@ -738,7 +738,10 @@ func RenderWorkQueue(state Projection, commit *QueueCommit, sha, branch, serverU
 // capping note. Summary failures only warn: the ledger write already succeeded.
 func WriteWorkQueueUpdateSummary(runtime *Runtime, state Projection, commit QueueCommit, sha, branch string) {
 	value, _ := updateSummaryCounts.LoadOrStore(runtime, new(int))
-	count := value.(*int)
+	count, ok := value.(*int)
+	if !ok {
+		return
+	}
 	if *count > maxUpdateSummaries {
 		return
 	}
