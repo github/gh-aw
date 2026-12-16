@@ -720,14 +720,13 @@ func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*
 	return applyActionPinsToTypedStepsWithPins(steps, data, actionPinServices{})
 }
 
-func (c *Compiler) applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
+// Source steps are pinned once, so their failures must travel with the parsed workflow.
+func (c *Compiler) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
 	pins := c.pinServices()
-	if !c.compileState.active && data != nil {
-		pins.recordResolutionFailure = func(f GHAWManifestResolutionFailure) {
-			data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, actionpins.ResolutionFailure{
-				Repo: f.Repo, Ref: f.Ref, ErrorType: actionpins.ResolutionErrorType(f.ErrorType),
-			})
-		}
+	pins.recordResolutionFailure = func(f GHAWManifestResolutionFailure) {
+		data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, actionpins.ResolutionFailure{
+			Repo: f.Repo, Ref: f.Ref, ErrorType: actionpins.ResolutionErrorType(f.ErrorType),
+		})
 	}
 	return applyActionPinsToTypedStepsWithPins(steps, data, pins)
 }
