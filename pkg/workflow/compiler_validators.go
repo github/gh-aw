@@ -156,25 +156,24 @@ func (c *Compiler) validatePromptTmpPaths(workflowData *WorkflowData, markdownPa
 	}
 }
 
-// validateFeatureConfig validates feature flags declared in the workflow frontmatter
-// and applies any action-mode override specified via the "action-mode" feature flag.
-func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPath string) error {
+// validateFeatureConfig returns the validated action-mode override, if any.
+func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPath string) (ActionMode, error) {
 	features := workflowData.WorkflowPolicy.Features
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
 		config := workflowData.SafeOutputs.ThreatDetection.EngineConfig
 		if config != nil && (config.Features != nil || config.FeaturesError != nil) {
-			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection.engine.features is not supported; configure engine.features on the main engine", nil)
+			return "", formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection.engine.features is not supported; configure engine.features on the main engine", nil)
 		}
 	}
-	if c.activePolicy(workflowData).DryRun {
+	if c.dryRun {
 		if err := validateDryRunFeatures(features); err != nil {
-			return formatCompilerError(markdownPath, "error", err.Error(), err)
+			return "", formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
 	// Validate feature flags
 	workflowLog.Printf("Validating feature flags")
 	if err := validateFeatures(workflowData); err != nil {
-		return formatCompilerError(markdownPath, "error", err.Error(), err)
+		return "", formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if message := codexDaybreakBlueAWFVersionWarning(workflowData); message != "" {
 		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
@@ -193,21 +192,16 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 		}
 	}
 
-	// Check for action-mode feature flag override
-	if features != nil {
-		if actionModeVal, exists := features["action-mode"]; exists {
-			if actionModeStr, ok := actionModeVal.(string); ok && actionModeStr != "" {
-				mode := ActionMode(actionModeStr)
-				if !mode.IsValid() {
-					return formatCompilerError(markdownPath, "error", fmt.Sprintf("invalid action-mode feature flag '%s'. Must be 'dev', 'release', or 'script'", actionModeStr), nil)
-				}
-				workflowLog.Printf("Overriding action mode from feature flag: %s", mode)
-				c.actionModeOverride = mode
-			}
-		}
+	value, _ := features["action-mode"].(string)
+	if value == "" {
+		return "", nil
 	}
-
-	return nil
+	mode := ActionMode(value)
+	if !mode.IsValid() {
+		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("invalid action-mode feature flag '%s'. Must be 'dev', 'release', or 'script'", value), nil)
+	}
+	workflowLog.Printf("Overriding action mode from feature flag: %s", mode)
+	return mode, nil
 }
 
 func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
@@ -255,7 +249,7 @@ func isUnsupportedDaybreakBlueVersion(version string) bool {
 // permission requirement, and dispatch/call-workflow configurations.
 // workflowPermissions is the *Permissions value returned by validatePermissions.
 func (c *Compiler) validateToolConfiguration(workflowData *WorkflowData, markdownPath string, workflowPermissions *Permissions) error {
-	if !c.activePolicy(workflowData).DryRun && explicitlyDisablesAuthorizationOIDC(workflowData.SafeOutputs) {
+	if !c.dryRun && explicitlyDisablesAuthorizationOIDC(workflowData.SafeOutputs) {
 		err := errors.New("safe-output authorization requires id-token: write; remove safe-outputs.id-token: none")
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}

@@ -187,14 +187,19 @@ func TestValidateFeatureConfig(t *testing.T) {
 				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
 
-			err := compiler.validateFeatureConfig(workflowData, markdownPath)
+			before := compiler.GetActionMode()
+			mode, err := compiler.validateFeatureConfig(workflowData, markdownPath)
+			assert.Equal(t, before, compiler.GetActionMode(), "validation must not change the host mode")
 			if tt.shouldError {
+				assert.Empty(t, mode)
 				require.Error(t, err, "Expected validateFeatureConfig to return an error")
 				if tt.errorContains != "" {
 					require.ErrorContains(t, err, tt.errorContains, "Error should contain expected message")
 				}
 			} else {
 				assert.NoError(t, err, "validateFeatureConfig should not return an error")
+				value, _ := tt.features["action-mode"].(string)
+				assert.Equal(t, ActionMode(value), mode)
 			}
 		})
 	}
@@ -234,7 +239,7 @@ func TestCodexDaybreakBlueAWFVersionWarning(t *testing.T) {
 			}
 
 			compiler := NewCompiler()
-			err := compiler.validateFeatureConfig(data, "test.md")
+			_, err := compiler.validateFeatureConfig(data, "test.md")
 			require.NoError(t, err)
 			if tt.wantWarning {
 				assert.Equal(t, 1, compiler.BatchReport().WarningCount)

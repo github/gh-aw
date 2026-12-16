@@ -28,7 +28,7 @@ func ValidateEnvironmentOverride(name string) error {
 }
 
 func (c *Compiler) applyEnvironmentOverride() error {
-	override := c.activePolicy(nil).Environment
+	override := c.environmentOverride
 	if err := ValidateEnvironmentOverride(override); err != nil {
 		return err
 	}
