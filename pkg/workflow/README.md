@@ -849,7 +849,9 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` once, and defer `FinishWorkerBatch()` until after all workers and replays finish. This restores live pin selection even if no outcome is accepted. Use `CloneForWorker()` for each file. Set its file context, parse and compile normally, and collect `WorkerOutcome()` even on failure. Leave the parent idle except for cloning until all workers finish. Injected callbacks must support concurrent calls.
 
-Merge accepted outcomes once in input order with `parent.MergeBatchState(outcome)`. This retains the first safe-update baseline before publishing pending output and returns whether a lock actually changed. Discarding an outcome drops its pending files, success message, batch notices and safe-update warnings. Advisory lookups share a failure cache, but only an accepted result can consume the warning. Other per-file stderr output is not buffered. The CLI does not yet dispatch workers.
+Parsing and compilation each start with fresh reads. `ReadOtherWorkflow()` reports only the last operation's lock observation. On every exit, including failure, a worker keeps the observed paths and flags without retaining the parser or job graph. `WorkerOutcome()` combines both operations so `LockChanges.RequiresReplay` can match an earlier write even when parsing found a missing include and compilation never ran. Protected verification tracks its resolved local files separately.
+
+Merge accepted outcomes once in input order with `parent.MergeBatchState(outcome)`. This retains the first safe-update baseline before publishing pending output and returns whether a lock actually changed. Discarding an outcome drops its pending files, success message, batch notices and safe-update warnings. Advisory lookups share a failure cache, but only an accepted result can consume the warning. Other per-file stderr output is not buffered.
 
 Constants (`MaxLockFileSize`) and action pin data are read-only after initialization and are safe for concurrent access.
 

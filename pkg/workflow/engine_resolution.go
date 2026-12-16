@@ -42,12 +42,11 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 		return nil, fmt.Errorf("failed to parse workflow frontmatter: %w", err)
 	}
 
-	// Engine setup registers declarations and temporarily binds strictness.
-	// Give it only the host inputs it needs, not an active parse or job graph.
-	catalog := c.workflowEngineCatalog(nil)
+	// Isolate registrations and strictness without starting a parse, which
+	// would rebind the shared import cache's active request.
 	resolver := Compiler{
-		workflowRun: workflowRun{engineCatalog: catalog, engineRegistry: catalog.registry},
-		importCache: cache, readOnly: c.readOnly,
+		workflowRun: c.newWorkflowRun(nil),
+		importCache: cache, readOnly: c.readOnly, ctx: cache.Context(), markdownPath: cleanPath,
 		gitRoot: c.gitRoot, repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
 		engineOverride: c.engineOverride, strictMode: c.strictMode, failFast: c.failFast,
 		diagnosticSink: c.diagnosticSink, verbose: c.verbose, quiet: c.quiet,

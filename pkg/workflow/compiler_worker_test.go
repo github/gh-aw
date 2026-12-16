@@ -79,9 +79,8 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "workflowRun":
 			require.NotSame(t, parent.engineCatalog, worker.engineCatalog)
 			require.NotSame(t, parent.engineRegistry, worker.engineRegistry)
-			require.NotSame(t, parent.jobManager, worker.jobManager)
-			require.NotSame(t, parent.stepOrderTracker, worker.stepOrderTracker)
-			require.NotSame(t, parent.artifactManager, worker.artifactManager)
+			require.Nil(t, worker.jobManager)
+			require.Nil(t, worker.stepOrderTracker)
 		case "importCache", "priorManifests", "actionPinWarnings",
 			"permissionWarningShown", "allowedDomainsCache", "worker":
 			require.False(t, b.IsNil(), "missing private state %s", name)
@@ -269,16 +268,7 @@ Run the task.
 	require.Len(t, parent.BatchReport().SafeUpdateWarnings, 2)
 	require.Contains(t, parent.BatchReport().SafeUpdateWarnings[0], "A_TOKEN")
 	require.Contains(t, parent.BatchReport().SafeUpdateWarnings[1], "B_TOKEN")
-	require.Equal(t, serial.BatchReport().SafeUpdateWarnings, parent.BatchReport().SafeUpdateWarnings)
-	require.Equal(t, serial.BatchReport().WarningCount, parent.BatchReport().WarningCount)
-	require.Equal(t, serial.BatchReport().ExperimentalWarnings, parent.BatchReport().ExperimentalWarnings)
-	require.Equal(t, serial.BatchReport().LowSeverityWarnings, parent.BatchReport().LowSeverityWarnings)
-	require.Equal(t, serial.BatchReport().FeatureUsage, parent.BatchReport().FeatureUsage)
-	require.Equal(t, serial.BatchReport().ScheduleWarnings, parent.BatchReport().ScheduleWarnings)
-	require.Equal(t, serial.BatchReport().CopilotTipNeeded, parent.BatchReport().CopilotTipNeeded)
-	require.Equal(t, serial.BatchReport().DefaultRoutingCount, parent.BatchReport().DefaultRoutingCount)
-	require.Equal(t, serial.BatchReport().Diagnostics, parent.BatchReport().Diagnostics)
-	require.Equal(t, serial.BatchReport().EngineReleaseDetails, parent.BatchReport().EngineReleaseDetails)
+	require.Equal(t, serial.BatchReport(), parent.BatchReport())
 	require.Equal(t, 1, parent.BatchReport().EngineReleaseMetadataWarnings)
 	parent.FinishWorkerBatch()
 	require.NotContains(t, parent.priorManifests, "discard.lock.yml")
@@ -317,11 +307,16 @@ func TestCompilerWorkerPermissionWarningReplay(t *testing.T) {
 	for range 2 {
 		worker := parent.CloneForWorker()
 		require.NoError(t, worker.CompileWorkflow("test.md"))
+		before := parent.BatchReport().WarningCount
 		_, err := parent.MergeBatchState(worker.WorkerOutcome())
 		require.NoError(t, err)
 		require.Positive(t, worker.BatchReport().WarningCount)
+		require.Equal(t, before+worker.BatchReport().WarningCount, parent.BatchReport().WarningCount)
 	}
+	parent.ResetWarningCount()
+	require.Zero(t, parent.BatchReport().WarningCount)
 	require.NoError(t, parent.CompileWorkflow("test.md"))
+	require.Positive(t, parent.BatchReport().WarningCount)
 	require.Equal(t, 1, strings.Count(output.String(), "Reduce the required toolsets"), output.String())
 }
 
@@ -502,6 +497,47 @@ func TestCompilerWorkerAliasedLocalInputs(t *testing.T) {
 	}
 }
 
+func TestCompilerWorkerCompletedReads(t *testing.T) {
+	dir := makeTestWorkflowsDir(t)
+	parent := NewCompiler(WithNoEmit(true))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	path := filepath.Join(dir, "reader.md")
+	writeWorkflowFile(t, dir, "reader.md", "---\non: workflow_dispatch\ninlined-imports: false\n---\n@include parsed.lock.yml\n<!-- {{#runtime-import hashed.lock.yml}} -->\n")
+	parsed := filepath.Join(dir, "parsed.lock.yml")
+	hashed := filepath.Join(dir, "hashed.lock.yml")
+
+	missing := parent.CloneForWorker()
+	_, err := missing.ParseWorkflowFile(path)
+	require.ErrorContains(t, err, "parsed.lock.yml")
+	failed := missing.WorkerOutcome()
+	writeWorkflowFile(t, dir, "parsed.lock.yml", "Instructions.\n")
+	var parseChange LockChanges
+	parseChange.Record(parsed)
+	require.True(t, parseChange.RequiresReplay(failed))
+
+	early := parent.CloneForWorker()
+	data, err := early.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	require.True(t, early.ReadOtherWorkflow())
+	data.EngineDefinitions.DeclaredRuntimes = []*EngineDefinition{{ID: "broken"}}
+	require.ErrorContains(t, early.CompileWorkflowData(data, path), "missing behaviors")
+	require.False(t, early.ReadOtherWorkflow(), "build setup failed before reading any lock")
+	outcome := early.WorkerOutcome()
+	require.True(t, outcome.ReadOtherWorkflow)
+	require.True(t, parseChange.RequiresReplay(outcome))
+
+	writeWorkflowFile(t, dir, "hashed.lock.yml", "Hash input.\n")
+	var hashChange LockChanges
+	hashChange.Record(hashed)
+	require.False(t, hashChange.RequiresReplay(outcome))
+	worker := parent.CloneForWorker()
+	require.NoError(t, worker.CompileWorkflow(path))
+	outcome = worker.WorkerOutcome()
+	require.True(t, parseChange.RequiresReplay(outcome))
+	require.True(t, hashChange.RequiresReplay(outcome))
+}
+
 func TestCompilerWorkerFailureReplay(t *testing.T) {
 	t.Chdir(t.TempDir())
 	parent := newHostContractCompiler(t, "file", "caller.md")
@@ -530,15 +566,19 @@ func TestCompilerWorkerFailureReplay(t *testing.T) {
 		parent.noEmit = noEmit
 		w := parent.CloneForWorker()
 		before := testutil.CaptureStderr(t, func() {
+			w.emitCountedWarning("before validation")
 			require.ErrorContains(t, w.CompileWorkflow("bad.md"), "expression size validation failed")
 		})
 		require.NotContains(t, before, "written to:")
 		require.NoFileExists(t, "bad.invalid.yml")
+		previous := parent.BatchReport().WarningCount
 		got := testutil.CaptureStderr(t, func() {
 			changed, err := parent.MergeBatchState(w.WorkerOutcome())
 			require.NoError(t, err)
 			require.False(t, changed)
 		})
+		require.Contains(t, got, "before validation")
+		require.Equal(t, previous+w.BatchReport().WarningCount, parent.BatchReport().WarningCount)
 		require.NoFileExists(t, "bad.lock.yml")
 		if noEmit {
 			require.NoFileExists(t, "bad.invalid.yml")
@@ -555,7 +595,7 @@ func TestCompilerWorkerDiagnosticThenSuccess(t *testing.T) {
 	parent := NewCompiler()
 	parent.PrepareWorkerBatch()
 	w := parent.CloneForWorker()
-	w.resetForParse("both.md")
+	w.resetForParse(w.inputsFor("both.md"))
 	out := w.workflowOutput()
 	// The host can receive diagnostic output before validation decides to continue.
 	before := testutil.CaptureStderr(t, func() {
