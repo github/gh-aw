@@ -346,7 +346,7 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 	if err := c.buildMainJobWrapper(data, activation); err != nil {
 		return err
 	}
-	data = c.withInstalledEngineVersion(data)
+	data = withInstalledEngineVersion(data, c.compileState.installedEngineVersion)
 	if err := c.addWorkQueueScheduleJob(data); err != nil {
 		return err
 	}
