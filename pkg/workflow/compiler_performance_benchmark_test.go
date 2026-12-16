@@ -310,14 +310,14 @@ Test validation performance.
 	}
 
 	// Warm up: run once before timing to prime one-time caches (schema compilation, etc.)
-	if err := compiler.validateWorkflowData(workflowData, testFile); err != nil {
+	if err := compiler.validateWorkflowData(compiler.engineBinding, workflowData, testFile); err != nil {
 		b.Fatal(err)
 	}
 
 	b.ResetTimer()
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := compiler.validateWorkflowData(workflowData, testFile); err != nil {
+		if err := compiler.validateWorkflowData(compiler.engineBinding, workflowData, testFile); err != nil {
 			b.Fatalf("validateWorkflowData failed: %v", err)
 		}
 	}

@@ -141,7 +141,7 @@ func TestPromptToolArtifactExamples(t *testing.T) {
 		},
 	}
 	compiler := NewCompiler()
-	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
+	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(compiler.engineBinding, data, "test.md") })
 	require.Zero(t, compiler.BatchReport().WarningCount)
 	require.Empty(t, output)
 	require.Equal(t, map[string]any{"bash": []any{"echo"}, "github": false}, data.Tools.ToMap())
@@ -206,7 +206,7 @@ func TestPromptToolArtifactExamples(t *testing.T) {
 			}
 			require.Equal(t, []promptToolRequirement{{server: "inventory", tool: "lookup", nativeMCP: true}}, promptToolRequirements(data.Prompt.ImportedMarkdown))
 			compiler := NewCompiler()
-			output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
+			output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(compiler.engineBinding, data, "test.md") })
 			require.Equal(t, 1, compiler.BatchReport().WarningCount)
 			require.Contains(t, output, "inventory(lookup)")
 			require.NotContains(t, output, "inventory(example)")
@@ -277,7 +277,7 @@ func TestPromptToolWarningsCountAndDeduplicate(t *testing.T) {
 		},
 	}
 	compiler := NewCompiler()
-	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
+	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(compiler.engineBinding, data, "test.md") })
 	require.Equal(t, 2, compiler.BatchReport().WarningCount)
 	require.Equal(t, 2, strings.Count(output, "Prompt explicitly requires"))
 	require.Contains(t, output, "test.md")
@@ -415,7 +415,7 @@ func TestPromptToolValidationChecksEveryQualifiedInvocation(t *testing.T) {
 	require.NoError(t, data.Tools.ParseError())
 
 	compiler := NewCompiler()
-	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
+	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(compiler.engineBinding, data, "test.md") })
 	require.Equal(t, 1, compiler.BatchReport().WarningCount)
 	require.Contains(t, output, "Prompt explicitly requires inventory(summary)")
 	require.NotContains(t, output, "Prompt explicitly requires inventory(findings)")
@@ -430,7 +430,7 @@ func TestPromptToolTaskFenceSortDenied(t *testing.T) {
 		},
 	}
 	compiler := NewCompiler()
-	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
+	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(compiler.engineBinding, data, "test.md") })
 	require.Equal(t, 1, compiler.BatchReport().WarningCount)
 	require.Contains(t, output, "shell(sort)")
 }
@@ -470,13 +470,13 @@ func TestPromptToolCustomCLITransport(t *testing.T) {
 	require.NoError(t, data.Tools.ParseError())
 	require.Contains(t, getMCPCLIExcludeFromAgentConfig(data), "inventory")
 	compiler := NewCompiler()
-	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
+	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(compiler.engineBinding, data, "test.md") })
 	require.Equal(t, 1, compiler.BatchReport().WarningCount)
 	require.Contains(t, output, "use the inventory CLI instead")
 	data.Tools.CLIProxy = false
 
 	compiler.ResetWarningCount()
-	output = testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, "test.md") })
+	output = testutil.CaptureStderr(t, func() { compiler.validatePromptTools(compiler.engineBinding, data, "test.md") })
 	require.Empty(t, output)
 	require.Zero(t, compiler.BatchReport().WarningCount)
 }
@@ -507,7 +507,7 @@ func TestPromptToolRuntimeImportsConfinedAndCommentAware(t *testing.T) {
 	}
 	compiler := NewCompiler()
 	compiler.markdownPath = mainPath
-	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(data, mainPath) })
+	output := testutil.CaptureStderr(t, func() { compiler.validatePromptTools(compiler.engineBinding, data, mainPath) })
 	require.Equal(t, 2, compiler.BatchReport().WarningCount)
 	require.Contains(t, output, "shell(curl example.com)")
 	require.Contains(t, output, "shell(wget example.com)")
