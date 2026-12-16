@@ -1,6 +1,6 @@
 # Bind declared engines to the compiling host
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-16
 - **PR:** [#89497](https://github.com/github/gh-aw/pull/89497)
@@ -14,13 +14,11 @@ what the workflow wants; the implementation has to come from the host that
 compiles it. These can be different hosts. For example, an editor may resolve
 a workflow and hand it to another host.
 
-Before this change, compile validation relied on state installed on the shared
-compiler. `resetForCompile` copied the workflow's declared definitions into
-the compiler's engine catalog and registered declared runtimes on the
-compiler's registry, and validators read that state through the compiler. A
-failed registration could leave the host partly changed for the next build,
-and validation and generation depended on mutable compiler state rather than
-one value for the build.
+Resolution records definitions and declared runtimes in the workflow, not
+the parser's executable adapters. Previously, compilation installed a working
+catalog on the compiler before registration finished. Cleanup restored the
+host even on failure, but validators depended on the currently installed
+catalog.
 
 ## Decision
 
@@ -33,17 +31,16 @@ Prepare one engine binding per build and pass it explicitly.
 - **During validation**, pass the binding to `validateWorkflowData` and to the
   validators that need engine resolution, instead of reading compiler-level
   registries.
-- **After validation succeeds**, store the binding on the compiler so
-  generation reuses it. Generation does not register declared runtimes again.
+- **After validation succeeds**, give the current run that same binding for
+  generation. Generation does not register declared runtimes again.
 - **On failure**, return the registration error from the build. The host's
   base registrations and the supplied `WorkflowData` are not changed, so the
   next build starts from the host's own state.
 
 ## Alternatives Considered
 
-- **Keep installing declared runtimes on the compiler and restore them on
-  every error path.** This keeps the shared mutable state that caused the
-  problem, and each new error path would need its own restore logic.
+- **Keep relying on cleanup to restore the compiler.** This leaves the
+  validators dependent on a particular sequence of mutations.
 - **Register declared runtimes again during generation.** Validation and
   generation could then resolve the same declaration differently, and the
   registration work would run twice per build.
@@ -66,15 +63,9 @@ Prepare one engine binding per build and pass it explicitly.
 
 **Negative**
 
-- The engine binding is now a parameter on about fifteen validation and
-  emission helpers. This adds churn, and a new validator that reads a
-  compiler-level registry instead of the binding would not be caught by the
-  compiler.
-- Test helpers need a shim (`resetForCompile` in
-  `compiler_test_helpers_test.go`) so builder fixtures that skip validation
-  still get a generation binding.
-- Issue #89491 asks for the difference between resolving declarations and
-  choosing implementations for one build to be documented. The PR's changed
-  files contain no documentation, so this remains open.
+- Validators that also use compiler services must take the binding explicitly.
+  Reading the compiler's catalog during validation would miss local declarations.
+- Generation still reads the current run. Builder tests that skip validation
+  must supply its binding directly.
 
-*Drafted by the Design Decision Gate; pending author review.*
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
