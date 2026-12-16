@@ -90,11 +90,16 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, other.durablePlan)
 	require.NotContains(t, strings.Join(flattenSteps(other.durablePlan.ExecutionSteps), "\n"), "GH_AW_INPUT_")
-	var execution strings.Builder
-	c.generateEngineExecutionSteps(&execution, data, agent, "test.log")
-	require.Contains(t, execution.String(), "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")
-	require.Equal(t, 1, strings.Count(execution.String(), "GH_AW_INPUT_REPO: ${{ inputs.repo }}"))
-	require.NotContains(t, execution.String(), "GH_AW_INPUT_OTHER")
+	for _, samples := range []bool{false, true} {
+		c.useSamples = samples
+		var execution strings.Builder
+		c.generateEngineExecutionSteps(&execution, data, agent, "test.log")
+		step := execution.String()
+		require.Equal(t, samples, strings.Contains(step, "Replay safe-outputs samples (deterministic)"))
+		require.Contains(t, step, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")
+		require.Equal(t, 1, strings.Count(step, "GH_AW_INPUT_REPO: ${{ inputs.repo }}"))
+		require.NotContains(t, step, "GH_AW_INPUT_OTHER")
+	}
 }
 
 func TestBuildToolsMetaRuntimeDataExtractsExpressions(t *testing.T) {
