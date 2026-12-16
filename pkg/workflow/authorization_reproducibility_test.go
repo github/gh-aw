@@ -23,6 +23,7 @@ func TestAuthorizationCompilerRejectsMutableDependencies(t *testing.T) {
 		{"local skill", "skills:\n  - .github/skills/local\n", ""},
 		{"remote action metadata", "safe-outputs:\n  actions:\n    notify:\n      uses: unknown/action@" + sha + "\n", "remote metadata fetching is disabled"},
 		{"inline action metadata", "safe-outputs:\n  actions:\n    notify:\n      uses: unknown/action@" + sha + "\n      inputs: {}\n", ""},
+		{"unresolved safe-output action", "safe-outputs:\n  actions:\n    notify:\n      uses: unknown/action@unresolved-ref\n      inputs: {}\n", "all action references to be pinned"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			root := t.TempDir()

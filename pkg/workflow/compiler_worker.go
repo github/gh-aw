@@ -33,7 +33,9 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w.writer = w.worker
 	w.importCache = nil // SetContext must not update the parent's handle.
 	w.SetContext(c.ctx)
-	w.resetForParse("")
+	w.workflowRun = w.newWorkflowRun(nil)
+	w.workflowReads = workflowReadRecorder{}
+	w.markdownPath = ""
 	w.workflowIdentifier = ""
 	w.fileTracker = nil // Only the parent runs post-processing generators.
 	w.allowedDomainsCache = make(map[string]allowedDomain)
@@ -54,6 +56,7 @@ type deferredWorkflowOutput struct {
 	lockFile, yaml string
 	replay         []func(*Compiler) error
 	actionUsage    actionUsage
+	reads          workflowReadRecorder
 }
 
 func (out *deferredWorkflowOutput) enqueue(effect func(*Compiler)) {
@@ -119,12 +122,33 @@ type WorkerOutcome struct {
 	fileContribution
 }
 
+// Transfer paths to the single-file worker, leaving the last operation's
+// flags available to ReadOtherWorkflow. The cache observes the same field
+// address across resets, not a particular operation's path map.
+func (c *Compiler) collectWorkflowReads() workflowReadRecorder {
+	if c.worker == nil {
+		return c.workflowReads
+	}
+	reads := &c.worker.reads
+	if reads.paths == nil {
+		reads.paths = c.workflowReads.paths
+	} else {
+		maps.Copy(reads.paths, c.workflowReads.paths)
+	}
+	c.workflowReads.paths = nil
+	reads.namedLock = reads.namedLock || c.workflowReads.namedLock
+	reads.unresolved = reads.unresolved || c.workflowReads.unresolved
+	return *reads
+}
+
 // WorkerOutcome transfers the worker's accumulated state after success or
 // failure, including parse errors. Do not reuse the worker afterwards.
 func (c *Compiler) WorkerOutcome() WorkerOutcome {
+	// Standalone helpers such as PrepareWorkQueuePolicy can also observe files.
+	reads := c.collectWorkflowReads()
 	return WorkerOutcome{
-		ReadOtherWorkflow: c.ReadOtherWorkflow(),
-		reads:             c.workflowReads,
+		ReadOtherWorkflow: reads.namedLock || reads.unresolved,
+		reads:             reads,
 		output:            c.worker,
 		markdownPath:      c.markdownPath,
 		fileContribution:  c.fileContribution,

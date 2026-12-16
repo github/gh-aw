@@ -21,7 +21,7 @@ func TestNoopCommentBodyOutputRequiresNoopStep(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 	}
-	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 	require.NoError(t, err)
 	if _, exists := job.Outputs["noop_comment_body"]; exists {
 		t.Error("Work-queue participants have no noop step and must not export its categorized body")
@@ -38,7 +38,7 @@ func TestCompletionCommentFooterMetadata(t *testing.T) {
 		Evals:       evals.Config{Questions: []evals.Question{{ID: "result", Question: "Done?"}}},
 	}
 	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
-	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 	require.NoError(t, err)
 	_, env, found := strings.Cut(strings.Join(job.Steps, ""), "        id: conclusion\n")
 	require.True(t, found)
@@ -72,7 +72,7 @@ func TestCompletionCommentWithoutDetectionJob(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true},
 		},
 	}
-	job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	require.NotContains(t, job.Needs, "detection")
@@ -140,7 +140,7 @@ func TestCompletionCommentPublicationInputs(t *testing.T) {
 					},
 				},
 			}
-			job, err := NewCompiler().buildConclusionJob(data, "agent", jobs)
+			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", jobs)
 			require.NoError(t, err)
 			var compiled struct {
 				Steps []struct {
@@ -227,7 +227,7 @@ func TestCompletionCommentFooterMetadataUsesMainJobName(t *testing.T) {
 					ReportIncomplete: &ReportIncompleteConfig{},
 				},
 			}
-			job, err := NewCompiler().buildConclusionJob(data, "custom-agent", nil)
+			job, err := newJobBuilderCompiler().buildConclusionJob(data, "custom-agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			require.Contains(t, job.Needs, "custom-agent")

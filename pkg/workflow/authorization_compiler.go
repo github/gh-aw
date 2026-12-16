@@ -44,9 +44,10 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 		authorizationCompilerLog.Printf("Rejecting snapshot source outside candidate root: path=%s, root=%s", path, c.gitRoot)
 		return nil, "", nil, errors.New("authorization source must be contained in the candidate snapshot")
 	}
-	c.SetWorkflowIdentifier(filepath.ToSlash(relative))
+	file := c.inputsFor(path)
+	file.identifier = filepath.ToSlash(relative)
 	c.importCache.SetLocalOnlyRoot(c.gitRoot)
-	data, err := c.ParseWorkflowFile(path)
+	data, err := c.parseFile(file)
 	if err != nil {
 		return nil, "", nil, err
 	}
@@ -58,7 +59,7 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 	}
 	var output memoryWorkflowOutput
 	defer c.finishRun(c.engineCatalog)
-	result, err := c.compileWorkflowData(data, path, &output)
+	result, err := c.compileWorkflowData(data, file, &output)
 	if err != nil {
 		return nil, "", nil, err
 	}
