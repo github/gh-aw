@@ -49,7 +49,9 @@ func (c *Compiler) resolveRunGating(
 func (c *Compiler) bindRunGating(cfg rungating.Resolved, markdownPath string) (rungating.Bound, string, error) {
 	inputs := rungating.BindInputs{Now: time.Now().UTC(), RefreshStopTime: c.refreshStopTime}
 	if cfg.NeedsLockStopTime() && !c.refreshStopTime {
-		inputs.ExistingLockStopTime = ExtractStopTimeFromLockFile(stringutil.MarkdownToLockFile(markdownPath))
+		lockFile := stringutil.MarkdownToLockFile(markdownPath)
+		c.workflowReads.recordPath(lockFile)
+		inputs.ExistingLockStopTime = ExtractStopTimeFromLockFile(lockFile)
 	}
 	if repo, err := c.loadRepoConfig(); err == nil && repo != nil {
 		inputs.RepoAdmissionOverride = repo.Admission

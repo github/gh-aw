@@ -366,7 +366,7 @@ func TestRepositoryArtifactMetadataGitIgnore(t *testing.T) {
 	scan := func() string {
 		t.Helper()
 		var found strings.Builder
-		scanRepositoryArtifactMetadata(context.Background(), root, func(content, kind string) {
+		scanRepositoryArtifactMetadata(context.Background(), new(workflowReadRecorder), root, func(content, kind string) {
 			require.Equal(t, "artifact", kind)
 			found.WriteString(content)
 		})

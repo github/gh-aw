@@ -430,6 +430,36 @@ func TestCompilerWorkerLockAliases(t *testing.T) {
 	require.False(t, changed.RequiresReplay(unrelated.WorkerOutcome()), "cleaning a symlink hop must not invent an alias")
 }
 
+func TestCompilerWorkerAliasedLocalInputs(t *testing.T) {
+	parent := NewFileCompiler(CompilerOptions{Approve: true}) // No filesystem safe-update baseline.
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	for _, tc := range []struct {
+		name, input, content, source string
+	}{
+		{"stop time", "reader.lock.yml", "GH_AW_STOP_TIME: 2030-12-31 23:59:59\n", "on:\n  workflow_dispatch:\n  stop-after: +48h"},
+		{"ledger schema", "schema.json", `{"type":"object"}`, "on: workflow_dispatch\ntools:\n  ledger:\n    items:\n      schema: schema.json"},
+		{"agent metadata", "../agents/reviewer.md", "---\nmodel: small\n---\nReview.", "on: workflow_dispatch"},
+		{"local action", "local/action.yaml", "name: local\ninputs:\n  item:\n    description: Item\n", "on: workflow_dispatch\nsafe-outputs:\n  actions:\n    local:\n      uses: ./local"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := makeTestWorkflowsDir(t)
+			lock := filepath.Join(dir, "earlier.lock.yml")
+			input := filepath.Join(dir, tc.input)
+			require.NoError(t, os.MkdirAll(filepath.Dir(input), 0o755))
+			writeWorkflowFile(t, dir, "earlier.lock.yml", tc.content)
+			require.NoError(t, os.Link(lock, input))
+			writeWorkflowFile(t, dir, "reader.md", "---\n"+tc.source+"\n---\nRun.\n")
+			worker := parent.CloneForWorker()
+			require.NoError(t, worker.CompileWorkflow(filepath.Join(dir, "reader.md")))
+			writeWorkflowFile(t, dir, "earlier.lock.yml", "on: push\n")
+			var changed LockChanges
+			changed.Record(lock)
+			require.True(t, changed.RequiresReplay(worker.WorkerOutcome()))
+		})
+	}
+}
+
 func TestCompilerWorkerFailureReplay(t *testing.T) {
 	t.Chdir(t.TempDir())
 	parent := newHostContractCompiler(t, "file", "caller.md")
