@@ -11,7 +11,8 @@ import (
 var resourceHostPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$`)
 
 // httpsAuthority parses an https URL with no credentials, port, query or
-// fragment and returns it with its lowercase host, or ok=false.
+// fragment whose lowercased host is a valid DNS name, or returns ok=false.
+// The host keeps its original case; callers lowercase it.
 func httpsAuthority(raw string) (*url.URL, bool) {
 	parsed, err := url.Parse(raw)
 	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.User != nil || parsed.Port() != "" ||
