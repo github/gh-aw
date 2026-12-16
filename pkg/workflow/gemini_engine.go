@@ -2,11 +2,11 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"maps"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
 var geminiLog = logger.New("workflow:gemini_engine")

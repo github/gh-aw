@@ -3,11 +3,11 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"maps"
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/jsonutil"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
 // Use the same provider selection and proxy profile as the main Pi job. The

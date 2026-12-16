@@ -2,13 +2,13 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"maps"
 	"path"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
 var codexEngineLog = logger.New("workflow:codex_engine")

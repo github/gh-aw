@@ -26,23 +26,10 @@ func connectorAzureMount(secret string) string {
 
 func connectorAzureReaderSecrets(input engineInput) []string {
 	data := engineSettings(input)
-	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals {
+	if data == nil {
 		return nil
 	}
-	var secrets []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors().Resolved) {
-		config := data.Connectors().Resolved[alias]
-		if config.Agent == nil {
-			continue
-		}
-		for _, secret := range config.Agent.Secrets() {
-			if config.AzureRoute(secret) != nil {
-				secrets = append(secrets, secret)
-			}
-		}
-	}
-	slices.Sort(secrets)
-	return slices.Compact(secrets)
+	return data.AzureReaderSecrets()
 }
 
 func connectorAzurePrivateDirEnv(index int) string {

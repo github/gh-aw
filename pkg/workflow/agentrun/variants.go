@@ -11,12 +11,14 @@ func (r EngineRun) WithModel(model string) *EngineRun {
 	return &r
 }
 
+// WithVersion selects an installation version for a configured engine.
 func (r EngineRun) WithVersion(version string) *EngineRun {
 	r.engineConfig = new(*r.engineConfig)
 	r.engineConfig.Version = version
 	return &r
 }
 
+// WithoutRouting constructs the fallback for a runtime-guarded routing config.
 func (r EngineRun) WithoutRouting() *EngineRun {
 	r.engineConfig = new(*r.engineConfig)
 	r.engineConfig.ModelRouting = nil
@@ -34,7 +36,9 @@ func (r EngineRun) ForSubagent() *EngineRun {
 }
 
 func (r EngineRun) WithGatewaySandbox(cfg sandbox.Config) *EngineRun {
-	r.sandbox = cfg.Clone()
+	if r.phase == "agent" {
+		r.sandbox.MCP = sandbox.Config{MCP: cfg.MCP}.Clone().MCP
+	}
 	return &r
 }
 

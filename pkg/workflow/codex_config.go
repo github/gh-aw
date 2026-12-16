@@ -307,11 +307,15 @@ func isSafeCodexHome(home string) bool {
 
 func codexConfigEnv(workflowData *EngineRun) map[string]string {
 	result := make(map[string]string)
-	if workflowData == nil || workflowData.EngineConfig() == nil {
+	if workflowData == nil {
 		return result
 	}
-	for name, value := range getEngineEnvOverrides(workflowData) {
-		if strings.Contains(workflowData.EngineConfig().Config, "${"+name+"}") {
+	config := workflowData.EngineConfig()
+	if config == nil {
+		return result
+	}
+	for name, value := range config.Env {
+		if strings.Contains(config.Config, "${"+name+"}") {
 			result[name] = value
 		}
 	}

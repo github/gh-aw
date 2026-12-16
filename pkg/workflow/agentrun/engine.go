@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
@@ -64,7 +65,8 @@ type EngineRun struct {
 	tools                                                     *model.ToolsConfig
 	webFetchFallback                                          bool
 	subAgents                                                 []parser.InlineSubAgent
-	connectors                                                model.ConnectorState
+	connectorInference                                        bool
+	connectorDomains, azureReaderSecrets                      []string
 	copilotRequestsWrite, admissionOutputs                    bool
 	timeoutMinutes, runsOn, container, servicePortExpressions string
 	actionPinSourceVersions                                   map[string]string
@@ -87,31 +89,82 @@ type EngineRun struct {
 }
 
 func NewMain(data *model.Workflow, opts MainOptions) *EngineRun {
+	r := MainSettings(data, snapshot(opts))
+	if r == nil {
+		return nil
+	}
+	r.engineConfig = snapshot(r.engineConfig)
+	r.engineDefinition = snapshot(r.engineDefinition)
+	r.tools = snapshot(r.tools)
+	r.subAgents = snapshot(r.subAgents)
+	r.actionPinSourceVersions = maps.Clone(r.actionPinSourceVersions)
+	r.skipQuestions = slices.Clone(r.skipQuestions)
+	r.features = snapshot(r.features)
+	r.modelPolicy = snapshot(r.modelPolicy)
+	r.network = r.network.Clone()
+	r.sandbox = r.sandbox.Clone()
+	r.enclaves = snapshot(r.enclaves)
+	r.excludedEnv = snapshot(r.excludedEnv)
+	r.experiments = snapshot(r.experiments)
+	r.mcpScripts = snapshot(r.mcpScripts)
+	r.plugins = snapshot(r.plugins)
+	r.runtimes = snapshot(r.runtimes)
+	r.tokenBroker = snapshot(r.tokenBroker)
+	return r
+}
+
+// MainSettings borrows the resolved model for synchronous policy checks.
+// Copy only what a check reads, not the full alias catalogue on every lookup.
+// Use NewMain for an execution that outlives the current model revision.
+func MainSettings(data *model.Workflow, opts MainOptions) *EngineRun {
 	if data == nil {
 		return nil
 	}
-	opts = snapshot(opts)
 	r := &EngineRun{
 		phase: "agent", host: opts.Host, main: opts,
 		name: data.DisplayName, workflowID: data.WorkflowID, model: data.Model,
-		engineConfig: snapshot(data.Engine), engineDefinition: snapshot(data.SelectedEngine()),
+		engineConfig: data.Engine, engineDefinition: data.SelectedEngine(),
 		promptPath: constants.AwPromptsFile, env: data.Env.YAML,
-		tools: snapshot(data.Tools), webFetchFallback: data.WebFetchFallback,
-		subAgents: snapshot(data.SubAgents), connectors: snapshot(data.Connectors),
+		tools: data.Tools, webFetchFallback: data.WebFetchFallback,
+		subAgents:            data.SubAgents,
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		timeoutMinutes:       data.TimeoutMinutes, runsOn: data.RunsOn, container: data.Container,
 		servicePortExpressions:  data.ServicePortExpressions,
-		actionPinSourceVersions: maps.Clone(data.Document.ActionPinSourceVersions),
-		skipQuestions:           slices.Clone(data.SkipIfDecision.Questions), admissionOutputs: data.Triggers.RunGating.Admission,
-		features: snapshot(data.WorkflowPolicy.Features), creditExpression: data.Budgets.EffectiveCreditExpression(),
-		modelPolicy: snapshot(data.ModelPolicy), network: data.Network.Clone(), sandbox: data.Sandbox.Clone(),
-		budgets: data.Budgets, enclaves: snapshot(data.Enclaves), excludedEnv: snapshot(data.ExcludedEnv),
-		experiments: snapshot(data.Experiments), mcpScripts: snapshot(data.MCPScripts),
-		plugins: snapshot(data.Plugins), runner: data.Runner, runtimes: snapshot(data.Runtimes),
-		tokenBroker: snapshot(data.TokenBroker),
+		actionPinSourceVersions: data.Document.ActionPinSourceVersions,
+		skipQuestions:           data.SkipIfDecision.Questions, admissionOutputs: data.Triggers.RunGating.Admission,
+		features: data.WorkflowPolicy.Features, creditExpression: data.Budgets.EffectiveCreditExpression(),
+		modelPolicy: data.ModelPolicy, network: data.Network, sandbox: data.Sandbox,
+		budgets: data.Budgets, enclaves: data.Enclaves, excludedEnv: data.ExcludedEnv,
+		experiments: data.Experiments, mcpScripts: data.MCPScripts,
+		plugins: data.Plugins, runner: data.Runner, runtimes: data.Runtimes, tokenBroker: data.TokenBroker,
 	}
 	r.modelPolicy.AdaptiveSetting.Enabled = opts.AdaptiveRouting
+	r.projectConnectors(data.Connectors)
 	return r
+}
+
+// A run needs the selected routes, never a connector plan or its private state.
+func (r *EngineRun) projectConnectors(state model.ConnectorState) {
+	for _, alias := range sliceutil.SortedKeys(state.Resolved) {
+		config := state.Resolved[alias]
+		if config == nil {
+			continue
+		}
+		if config.Inference != nil {
+			r.connectorInference = true
+			r.connectorDomains = append(r.connectorDomains, config.Inference.AllowedDomains...)
+		}
+		if config.Agent == nil || len(config.AzureOIDC) == 0 {
+			continue
+		}
+		for _, secret := range config.Agent.Secrets() {
+			if config.AzureRoute(secret) != nil {
+				r.azureReaderSecrets = append(r.azureReaderSecrets, secret)
+			}
+		}
+	}
+	slices.Sort(r.azureReaderSecrets)
+	r.azureReaderSecrets = slices.Compact(r.azureReaderSecrets)
 }
 
 // DetectionOptions cannot grant agent tools, MCP servers, or skip questions.
@@ -130,6 +183,7 @@ type DetectionOptions struct {
 	GitHubMode                                                         model.GitHubMCPMode
 }
 
+// NewDetection requires the resolved workflow supplying the inherited grants.
 func NewDetection(data *model.Workflow, opts DetectionOptions) *EngineRun {
 	r := &EngineRun{
 		phase: "detection", host: snapshot(opts.Host),
@@ -207,7 +261,9 @@ func (r *EngineRun) Env() string                               { return r.env }
 func (r *EngineRun) Tools() *model.ToolsConfig                 { return snapshot(r.tools) }
 func (r *EngineRun) WebFetchFallback() bool                    { return r.webFetchFallback }
 func (r *EngineRun) SubAgents() []parser.InlineSubAgent        { return snapshot(r.subAgents) }
-func (r *EngineRun) Connectors() model.ConnectorState          { return snapshot(r.connectors) }
+func (r *EngineRun) UsesConnectorInference() bool              { return r.connectorInference }
+func (r *EngineRun) ConnectorDomains() []string                { return slices.Clone(r.connectorDomains) }
+func (r *EngineRun) AzureReaderSecrets() []string              { return slices.Clone(r.azureReaderSecrets) }
 func (r *EngineRun) SafeOutputsConfigured() bool               { return r.main.SafeOutputsConfigured }
 func (r *EngineRun) SafeOutputsEnabled() bool                  { return r.main.SafeOutputsEnabled }
 func (r *EngineRun) BrokerTasks() bool                         { return r.main.BrokerTasks }

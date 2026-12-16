@@ -27,7 +27,7 @@ func (p actionPinServices) settings(input engineInput) *EngineRun {
 		if data == nil {
 			return nil
 		}
-		return agentrun.NewMain(data, p.mainOptions(data))
+		return agentrun.MainSettings(data, p.mainOptions(data))
 	case *EngineRun:
 		return data
 	case nil:
@@ -59,7 +59,7 @@ func (p actionPinServices) runHost() agentrun.Host {
 	}
 	return agentrun.Host{
 		ResolveRuntime: p.engineRegistry.runRuntime, EmitDiagnostic: p.emitDiagnostic,
-		EmittedVersion: version, ContainerPinMappings: maps.Clone(p.containers),
+		EmittedVersion: version, ContainerPinMappings: p.containers,
 	}
 }
 
