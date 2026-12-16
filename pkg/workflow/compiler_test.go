@@ -707,7 +707,7 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 			}
 			compiler := NewCompiler()
 			defer compiler.finishRun(compiler.engineCatalog)
-			require.NoError(t, compiler.resetForCompile(data, markdownPath))
+			require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor(markdownPath)))
 			require.NoError(t, compiler.populateWorkflowHashes(data, markdownPath))
 
 			yamlContent, _, _, err := compiler.generateAndValidateYAML(data, markdownPath, lockFile, compiler.workflowOutput())
