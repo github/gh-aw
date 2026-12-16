@@ -19,7 +19,7 @@ The issue sets these constraints: keep existing public include-resolution signat
 
 Carry the compilation context on the per-compiler `parser.ImportCache` handle. Bind it when the handle is created and whenever the compiler receives a new context. Callers without a cache or context keep background behavior.
 
-Use the context for both SHA resolution and file downloads. Bound the time spent waiting on pipes inherited by Git transport helpers. On Unix, cancel the Git process group so those helpers stop along with Git.
+Use the context for both SHA resolution and file downloads. Bound the time spent waiting on pipes inherited by Git transport helpers. On Unix, run Git in a separate session and cancel the group so helpers stop along with Git. On other platforms, cancellation stops the Git process and bounds the wait, but does not guarantee descendant termination.
 
 Return cancellation instead of retrying uncached, ignoring an optional import or skipping an import scan. Check cancellation before publishing a lock and after the last serial file or ordered replay.
 

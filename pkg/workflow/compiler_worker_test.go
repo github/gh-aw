@@ -124,6 +124,8 @@ func TestCompilerRemoteImportCancellation(t *testing.T) {
 
 	source := filepath.Join(c.gitRoot, "remote.md")
 	require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\nimports:\n  - "+spec+"\n---\nRun.\n"), 0o644))
+	_, err = c.ParseWorkflowFile(source)
+	require.ErrorIs(t, err, context.Canceled)
 	require.ErrorIs(t, c.CompileWorkflow(source), context.Canceled)
 	require.NoFileExists(t, stringutil.MarkdownToLockFile(source))
 }

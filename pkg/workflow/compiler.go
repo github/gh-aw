@@ -72,10 +72,6 @@ func (c *Compiler) compileWorkflow(markdownPath string) error {
 	workflowLog.Printf("Parsing workflow file")
 	workflowData, err := c.ParseWorkflowFile(markdownPath)
 	if err != nil {
-		// Formatted import diagnostics intentionally omit the underlying error chain.
-		if cancelErr := c.requestContext().Err(); cancelErr != nil {
-			return cancelErr
-		}
 		// ParseWorkflowFile already returns formatted compiler errors; pass them through.
 		if isFormattedCompilerError(err) {
 			return err
