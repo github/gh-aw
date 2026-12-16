@@ -799,6 +799,13 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 		return nil, formatCompilerError(markdownPath, "error", "YAML generation: "+err.Error(), err)
 	}
 	compileResult := c.buildCompileResult(workflowData)
+	report := postLintReport{markdownPath: markdownPath}
+	if isModelRoutingImplicit(workflowData) {
+		report.implicitEngine = new(workflowData.Engine.ID)
+	}
+	if outcome := workflowData.ModelPolicy.AutoRouting; outcome != nil {
+		report.autoRouting = new(*outcome)
+	}
 
 	// Enforce safe update mode: emit a warning prompt (not a hard error) when unapproved
 	// secrets or action changes are detected.  body* vars contain data collected from the
@@ -806,7 +813,6 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	//
 	// Emitting a warning instead of failing allows compilation to succeed so that the lock
 	// file is written and the agent receives the actionable guidance embedded in the warning.
-	var enforceErr error
 	if safeUpdateEnabled {
 		prTransition := PullRequestEventTransition{
 			OldHasPullRequest:           oldHasPR,
@@ -814,7 +820,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 			CurrentHasPullRequest:       workflowData.Triggers.HasPullRequest,
 			CurrentHasPullRequestTarget: workflowData.Triggers.HasPullRequestTarget,
 		}
-		enforceErr = EnforceSafeUpdate(SafeUpdateOptions{
+		if err := EnforceSafeUpdate(SafeUpdateOptions{
 			Manifest:                oldManifest,
 			SecretNames:             bodySecrets,
 			DynamicSecretReferences: compileResult.DynamicSecretReferences,
@@ -822,28 +828,15 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 			CurrentRedirect:         workflowData.Redirect,
 			PullRequestTransition:   prTransition,
 			MemoryValidationScripts: collectMemoryValidationScripts(workflowData),
-		})
-	}
-
-	// Publish these effects only after all lint diagnostics were written successfully.
-	publish := func(parent *Compiler) {
-		parent.reportDefaultModelRouting(workflowData, markdownPath)
-		parent.reportAutoModelRouting(workflowData, markdownPath)
-		if enforceErr != nil {
-			parent.AddSafeUpdateWarning(buildSafeUpdateWarningPrompt(enforceErr.Error()))
-			parent.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", enforceErr.Error()))
-			parent.IncrementWarningCount()
-		}
-
-		// Hardcoded generator actions aren't necessarily resolved from Markdown.
-		if resolver := parent.GetSharedActionResolver(); resolver != nil {
-			resolver.MarkCompilerGeneratedActionsAsUsed()
+		}); err != nil {
+			report.safeUpdateViolation = err.Error()
 		}
 	}
+
 	if c.worker != nil {
-		c.worker.enqueue(publish)
+		c.worker.enqueue(report.publish)
 	} else {
-		publish(c)
+		report.publish(c)
 	}
 
 	// Write output
@@ -852,6 +845,32 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	}
 	compileResult.LockFileChanged = wroteLock(output)
 	return compileResult, nil
+}
+
+// postLintReport owns the resolved routing decisions and violation text, not
+// the caller's workflow. Only after lint reporting succeeds does the accepting
+// compiler apply quiet/batch policy, count warnings and mark generated actions.
+type postLintReport struct {
+	markdownPath        string
+	implicitEngine      *string
+	autoRouting         *AutoModelRoutingOutcome
+	safeUpdateViolation string
+}
+
+func (r postLintReport) publish(c *Compiler) {
+	if r.implicitEngine != nil {
+		c.reportDefaultModelRouting(*r.implicitEngine, r.markdownPath)
+	}
+	c.reportAutoModelRouting(r.autoRouting, r.markdownPath)
+	if r.safeUpdateViolation != "" {
+		c.AddSafeUpdateWarning(buildSafeUpdateWarningPrompt(r.safeUpdateViolation))
+		c.emitCountedWarning(formatCompilerMessage(r.markdownPath, "warning", r.safeUpdateViolation))
+	}
+
+	// Hardcoded generator actions aren't necessarily resolved from Markdown.
+	if resolver := c.GetSharedActionResolver(); resolver != nil {
+		resolver.MarkCompilerGeneratedActionsAsUsed()
+	}
 }
 
 func workflowForCompile(data *WorkflowData) *WorkflowData {
