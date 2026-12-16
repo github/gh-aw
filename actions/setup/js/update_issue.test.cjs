@@ -953,6 +953,42 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     expect(published.split("\n\n", 1)[0]).toBe(table);
   });
 
+  it("replaces issue bodies with typed inline formatting and supported block elements", async () => {
+    const issue = { number: 100, title: "Test", body: "Old body to replace", html_url: "https://github.com/testowner/testrepo/issues/100" };
+    mockGithub.rest.issues.get.mockResolvedValue({ data: issue });
+    mockGithub.rest.issues.update.mockImplementation(async ({ body }) => ({ data: { ...issue, body } }));
+
+    const source = [
+      "<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.</p>",
+      "<h2>Heading</h2>",
+      "<blockquote><p>Quote</p></blockquote>",
+      "<ul><li>one</li><li>two</li></ul>",
+      "<ol><li>first</li><li>second</li></ol>",
+      "<hr>",
+      "<pre><code>literal</code></pre>",
+      "<table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>",
+    ].join("\n\n");
+    const expected = [
+      "Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run `copy()`<sup>1</sup> \u2014 safely.",
+      "## Heading",
+      "> Quote",
+      "- one\n- two",
+      "1. first\n2. second",
+      "---",
+      "```\nliteral\n```",
+      "| Key | Value |\n| --- | --- |\n| a | b |",
+    ].join("\n\n");
+    const { main } = await import("./update_issue.cjs");
+    const handler = await main({ target: "*" });
+    const result = await handler({ issue_number: 100, operation: "replace", body: source }, {});
+
+    expect(result.success).toBe(true);
+    expect(mockGithub.rest.issues.update).toHaveBeenCalledTimes(1);
+    const published = mockGithub.rest.issues.update.mock.calls[0][0].body;
+    expect(published.startsWith(`${expected}\n\n`)).toBe(true);
+    expect(published).not.toContain("Old body to replace");
+  });
+
   it("should apply 'prepend' operation: new content placed before existing body", async () => {
     let capturedBody;
 

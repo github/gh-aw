@@ -74,6 +74,8 @@ function plainNode(node) {
     case "emphasis":
     case "strike":
     case "subscript":
+    case "superscript":
+    case "keyboard":
       return plainNodes(node.children, "");
     case "task":
       return `[${node.checked ? "x" : " "}] ${plainNodes(node.children, "")}`;

@@ -14,7 +14,7 @@ const { TEMPORARY_ID_PATTERN } = require("./temporary_id.cjs");
  * @typedef {ReportProvenance & {type: "xml_marker", name: string, value?: string, fields?: ReportMarkerField[], compact?: boolean}} ReportXMLMarker
  * @typedef {ReportProvenance & {type: "json_marker", name: string, data: ReportData}} ReportJSONMarker
  * @typedef {ReportProvenance & {type: "closing_reference", action: "closes" | "fixes" | "resolves", target: {number: string | number, repository?: string}, enabled: boolean}} ReportClosingReference
- * @typedef {ReportProvenance & ({type: "text" | "code", value: string} | {type: "soft_break" | "hard_break" | "line_break" | "nonbreaking_space"} | ReportImage | {type: "mention", login: string} | {type: "issue_reference", number: string} | ReportClosingReference | {type: "strong" | "emphasis" | "strike" | "subscript", children: ReportInline[]} | {type: "link", url: string, children: ReportInline[]})} ReportInline
+ * @typedef {ReportProvenance & ({type: "text" | "code", value: string} | {type: "soft_break" | "hard_break" | "line_break" | "nonbreaking_space"} | ReportImage | {type: "mention", login: string} | {type: "issue_reference", number: string} | ReportClosingReference | {type: "strong" | "emphasis" | "strike" | "subscript" | "superscript" | "keyboard", children: ReportInline[]} | {type: "link", url: string, children: ReportInline[]})} ReportInline
  * @typedef {ReportProvenance & ({type: "paragraph", children: ReportInline[]} |
  *   {type: "heading", level: number, children: ReportInline[]} |
  *   {type: "code_block", value: string, language: string, fenceLength?: number} |
@@ -342,6 +342,8 @@ function normalizeInlines(nodes, depth, inLink = false, deferRedaction = false) 
       case "emphasis":
       case "strike":
       case "subscript":
+      case "superscript":
+      case "keyboard":
       case "link": {
         if (node.type === "link" && inLink) throw new TypeError("Report links cannot contain other links");
         const children = normalizeInlines(node.children, depth + 1, inLink || node.type === "link", true);
@@ -639,6 +641,10 @@ function renderInlines(nodes, html = false) {
         return html ? `<del>${renderInlines(node.children, true)}</del>` : `~~${renderInlines(node.children)}~~`;
       case "subscript":
         return `<sub>${renderInlines(node.children, true)}</sub>`;
+      case "superscript":
+        return `<sup>${renderInlines(node.children, true)}</sup>`;
+      case "keyboard":
+        return `<kbd>${renderInlines(node.children, true)}</kbd>`;
       case "link":
         return html ? `<a href="${escapeHTMLAttribute(node.url)}">${renderInlines(node.children, true)}</a>` : `[${renderInlines(node.children)}](${escapeURLDestination(node.url)})`;
     }

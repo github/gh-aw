@@ -172,11 +172,55 @@ describe("report HTML import boundary", () => {
     expect(renderReport(input).body).toBe("prod:&nbsp;never<br>stg:&nbsp;ready\n");
   });
 
+  it("imports safe inline HTML and named dash entities as typed formatting", () => {
+    const source = "<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.</p>";
+    const input = parse(source);
+    expect(input.children).toMatchObject([
+      {
+        type: "paragraph",
+        children: [
+          { type: "text", value: "Press " },
+          { type: "keyboard", children: [{ type: "text", value: "Ctrl" }] },
+          { type: "text", value: "+" },
+          { type: "keyboard", children: [{ type: "text", value: "C" }] },
+          { type: "text", value: ", then run " },
+          { type: "code", value: "copy()" },
+          { type: "superscript", children: [{ type: "text", value: "1" }] },
+          { type: "text", value: " \u2014 safely." },
+        ],
+      },
+    ]);
+    const body = renderReport(input).body;
+    expect(body).toBe("Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run `copy()`<sup>1</sup> \u2014 safely.\n");
+    expect(renderReport(parse(body)).body).toBe(body);
+    expect(renderReport(parse(sanitizeContent(source))).body).toBe(body);
+    const redacted = redactReport(input, node => node.type === "text" && node.value === "Ctrl");
+    expect(renderReport(redacted).body).not.toContain("<kbd>Ctrl</kbd>");
+    expect(renderReport(redacted).body).toContain("Content redacted.");
+  });
+
+  it.each([
+    ["<p>Paragraph</p>", "paragraph", "Paragraph\n"],
+    ["<h2>Heading</h2>", "heading", "### Heading\n"],
+    ["<blockquote><p>Quote</p></blockquote>", "quote", "> Quote\n"],
+    ["<ul><li>one</li><li>two</li></ul>", "list", "- one\n- two\n"],
+    ["<ol><li>one</li><li>two</li></ol>", "list", "1. one\n2. two\n"],
+    ["<hr>", "separator", "---\n"],
+    ["<pre><code><br>&nbsp;</code></pre>", "code_block", "```\n<br>&nbsp;\n```\n"],
+    ["<table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>", "table", "| Key | Value |\n| --- | --- |\n| a | b |\n"],
+  ])("imports attribute-free block markup %s as a typed %s", (source, type, expected) => {
+    const input = parse(source);
+    expect(input.children[0].type).toBe(type);
+    expect(renderReport(input).body).toBe(expected);
+    expect(renderReport(parse(expected)).body).toBe(expected);
+    expect(renderReport(parse(sanitizeContent(source))).body).toBe(expected);
+  });
+
   it("keeps line breaks and entities literal in code and escapes unsupported markup", () => {
-    const literal = "`<br>&nbsp;`\n\n```html\n<br>&nbsp;\n```";
+    const literal = "`<br>&nbsp;<kbd>x</kbd><sup>2</sup>&mdash;`\n\n```html\n<br>&nbsp;<kbd>x</kbd><sup>2</sup>&mdash;\n```";
     expect(renderReport(parse(literal)).body).toBe(`${literal}\n`);
-    expect(renderReport(parse('<br class="example"> <span>text</span> <script>code</script> &mdash; \\<br> \\&nbsp;')).body).toBe(
-      '&lt;br class="example"&gt; &lt;span&gt;text&lt;/span&gt; &lt;script&gt;code&lt;/script&gt; &amp;mdash; &lt;br&gt; &amp;nbsp;\n'
+    expect(renderReport(parse('<br class="example"> <span>text</span> <script>code</script> <p class="extra">paragraph</p> &unknown; \\<br> \\&nbsp; \\&mdash;')).body).toBe(
+      '&lt;br class="example"&gt; &lt;span&gt;text&lt;/span&gt; &lt;script&gt;code&lt;/script&gt; &lt;p class="extra"&gt;paragraph&lt;/p&gt; &amp;unknown; &lt;br&gt; &amp;nbsp; &amp;mdash;\n'
     );
   });
 

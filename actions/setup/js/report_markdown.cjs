@@ -355,8 +355,10 @@ function parseReportMarkdown(
         nodes.push(fromSource({ type: "hard_break" }));
       } else if ((match = /^\n/.exec(source))) {
         nodes.push(fromSource({ type: "soft_break" }));
-      } else if ((match = /^\\([\\`*_[\]{}()#+.!|<>~-]|&nbsp;)/.exec(source))) {
+      } else if ((match = /^\\([\\`*_[\]{}()#+.!|<>~-]|&(?:nbsp|mdash|ndash);)/.exec(source))) {
         text(match[1]);
+      } else if ((match = /^&(mdash|ndash);/i.exec(source))) {
+        text(match[1].toLowerCase() === "mdash" ? "\u2014" : "\u2013");
       } else if ((match = /^(close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s+((?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)?)(\\?)#([1-9]\d*)\b/i.exec(source)) && !/\w/.test(original[original.length - source.length - 1] || "")) {
         const verb = match[1].toLowerCase();
         if (!referenceAllowed(match[2])) nodes.push(fromSource({ type: "code", value: substitute(match[0]) }));
@@ -433,9 +435,13 @@ function parseReportMarkdown(
         }
         source = source.slice(autolink.length);
         continue;
-      } else if ((match = /^<sub>([\s\S]*?)<\/sub>/.exec(source))) {
+      } else if ((match = /^<code>([\s\S]*?)<\/code>/i.exec(source))) {
+        nodes.push(fromSource({ type: "code", value: substitute(match[1]) }));
+      } else if ((match = /^<(kbd|sup)>([\s\S]*?)<\/\1>/i.exec(source))) {
+        nodes.push(fromSource({ type: match[1].toLowerCase() === "kbd" ? "keyboard" : "superscript", children: inline(match[2], inlineDepth + 1, inLink) }));
+      } else if ((match = /^<sub>([\s\S]*?)<\/sub>/i.exec(source))) {
         nodes.push(fromSource({ type: "subscript", children: inline(match[1], inlineDepth + 1, inLink) }));
-      } else if ((match = /^<(em|i|strong|b|s|del)>([\s\S]*?)<\/\1>/.exec(source))) {
+      } else if ((match = /^<(em|i|strong|b|s|del)>([\s\S]*?)<\/\1>/i.exec(source))) {
         const type = ["em", "i"].includes(match[1]) ? "emphasis" : ["strong", "b"].includes(match[1]) ? "strong" : "strike";
         nodes.push(fromSource({ type, children: inline(match[2], inlineDepth + 1, inLink) }));
       } else if ((match = /^<br[ \t]*\/?>/i.exec(source))) {
@@ -488,11 +494,53 @@ function parseReportMarkdown(
   const isFieldLine = line => /^(?:\{\w+\}\s*)+$/.test(line.trim()) && (!inlineSlots || [...line.matchAll(/\{(\w+)\}/g)].some(field => !Object.hasOwn(inlineSlots, field[1])));
   const isBlockStart = line =>
     openingFence(line) ||
-    /^(?:#{1,6}\s|>|<details(?:\s+open)?>(?:\s*$|\s*<summary>)|<\/details>\s*$|[-*+]\s|\d+\.\s|---\s*$)/.test(line) ||
+    /^(?:#{1,6}\s|>|<details(?:\s+open)?>(?:\s*$|\s*<summary>)|<\/details>\s*$|[-*+]\s|\d+\.\s|---\s*$|<(?:p|h[1-6]|blockquote|ul|ol|pre|hr|table)(?:>|\/>))/i.test(line.trim()) ||
     isFieldLine(line) ||
     isBlockSlot(line) ||
     (allowMetadata && (/^(?:<!--|\[gh-aw-workflow-call-id\]: # ")/.test(line.trim()) || isReportReferenceDefinition(line))) ||
     (allowFlagMarkers && /^<!-- (?:gh-aw-threat-detected|gh-aw-threat-engine-error) -->$/.test(line.trim()));
+  /**
+   * Import an exact, attribute-free block wrapper. Unsupported or nested wrappers
+   * remain on the ordinary escaped-text path.
+   * @param {string} name
+   */
+  function htmlBlock(name) {
+    const source = lines.slice(index).join("\n");
+    const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = new RegExp(`^ {0,3}<${escapedName}>([\\s\\S]*?)<\\/${escapedName}>[ \\t]*(?=\\n|$)`, "i").exec(source);
+    if (!match || new RegExp(`<\\/?${escapedName}(?:\\s|>)`, "i").test(match[1])) return undefined;
+    index += match[0].split("\n").length;
+    return { content: match[1], raw: match[0] };
+  }
+  /** @param {string} source */
+  function htmlTable(source) {
+    const rows = [...source.matchAll(/<tr>([\s\S]*?)<\/tr>/gi)];
+    if (
+      !rows.length ||
+      source
+        .replace(/<\/?(?:thead|tbody)>/gi, "")
+        .replace(/<tr>[\s\S]*?<\/tr>/gi, "")
+        .trim()
+    )
+      return undefined;
+    const parsed = [];
+    for (const row of rows) {
+      const cells = [];
+      const tags = [];
+      const pattern = /<(th|td)>([\s\S]*?)<\/\1>/gi;
+      let end = 0;
+      for (const cell of row[1].matchAll(pattern)) {
+        if (row[1].slice(end, cell.index).trim()) return undefined;
+        tags.push(cell[1].toLowerCase());
+        cells.push(inline(cell[2].trim()));
+        end = cell.index + cell[0].length;
+      }
+      if (row[1].slice(end).trim() || !cells.length) return undefined;
+      parsed.push({ tags, cells });
+    }
+    if (!parsed[0].tags.every(tag => tag === "th") || parsed.slice(1).some(row => row.tags.some(tag => tag !== "td") || row.cells.length !== parsed[0].cells.length)) return undefined;
+    return { headers: parsed[0].cells, rows: parsed.slice(1).map(row => row.cells) };
+  }
   /** @param {string} line */
   function cells(line) {
     return line
@@ -598,6 +646,39 @@ function parseReportMarkdown(
       } else if ((match = /^(#{1,6})\s+(.+)$/.exec(line))) {
         nodes.push(fromSource({ type: "heading", level: Math.max(minimumHeadingLevel, match[1].length), children: inline(match[2]) }));
         index++;
+      } else if (/^<hr\s*\/?>$/i.test(line.trim())) {
+        nodes.push(fromSource({ type: "separator" }));
+        index++;
+      } else if ((match = htmlBlock("p"))) {
+        nodes.push(fromSource({ type: "paragraph", children: inline(match.content) }));
+      } else if ((match = htmlBlock("h1")) || (match = htmlBlock("h2")) || (match = htmlBlock("h3")) || (match = htmlBlock("h4")) || (match = htmlBlock("h5")) || (match = htmlBlock("h6"))) {
+        const level = Number(/^<h([1-6])>/i.exec(match.raw)?.[1] || 1);
+        nodes.push(fromSource({ type: "heading", level: Math.max(minimumHeadingLevel, level), children: inline(match.content) }));
+      } else if ((match = htmlBlock("blockquote"))) {
+        nodes.push(fromSource({ type: "quote", children: nested(match.content) }));
+      } else if ((match = htmlBlock("ul")) || (match = htmlBlock("ol"))) {
+        const ordered = /^<ol>/i.test(match.raw);
+        const pattern = /<li>([\s\S]*?)<\/li>/gi;
+        const items = [];
+        let end = 0;
+        let item;
+        let valid = true;
+        while ((item = pattern.exec(match.content))) {
+          if (match.content.slice(end, item.index).trim() || /<li(?:\s|>)/i.test(item[1])) {
+            valid = false;
+            break;
+          }
+          items.push(nested(item[1]));
+          end = item.index + item[0].length;
+        }
+        if (!items.length || match.content.slice(end).trim()) valid = false;
+        nodes.push(valid ? fromSource({ type: "list", ordered, items }) : fromSource({ type: "paragraph", children: inline(match.raw) }));
+      } else if ((match = htmlBlock("pre"))) {
+        const code = /^<code>([\s\S]*?)<\/code>$/i.exec(match.content);
+        nodes.push(fromSource({ type: "code_block", language: "", value: code ? code[1] : match.content }));
+      } else if ((match = htmlBlock("table"))) {
+        const table = htmlTable(match.content);
+        nodes.push(table ? fromSource({ type: "table", ...table }) : fromSource({ type: "paragraph", children: inline(match.raw) }));
       } else if ((match = /^<details(\s+open)?>\s*<summary>(.*)<\/summary>$/.exec(line.trim()))) {
         index++;
         nodes.push(fromSource({ type: "details", ...(match[1] ? { open: true } : {}), summary: summary(match[2]), children: blocks(true, detailsDepth + 1) }));
