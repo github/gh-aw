@@ -961,9 +961,11 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     const source = [
       "<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run <code>copy()</code><sup>1</sup> &mdash; safely.</p>",
       "<h2>Heading</h2>",
+      "  <h4>Indented heading</h4>",
       "<blockquote><p>Quote</p></blockquote>",
       "<ul><li>one</li><li>two</li></ul>",
       "<ol><li>first</li><li>second</li></ol>",
+      "  <ol><li>third</li><li>fourth</li></ol>",
       "<hr>",
       "<pre><code>literal</code></pre>",
       "<table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>",
@@ -971,9 +973,11 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     const expected = [
       "Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, then run `copy()`<sup>1</sup> \u2014 safely.",
       "## Heading",
+      "#### Indented heading",
       "> Quote",
       "- one\n- two",
       "1. first\n2. second",
+      "1. third\n2. fourth",
       "---",
       "```\nliteral\n```",
       "| Key | Value |\n| --- | --- |\n| a | b |",

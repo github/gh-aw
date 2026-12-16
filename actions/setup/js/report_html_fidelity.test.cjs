@@ -216,6 +216,26 @@ describe("report HTML import boundary", () => {
     expect(renderReport(parse(sanitizeContent(source))).body).toBe(expected);
   });
 
+  it.each([
+    ["  <h4>Indented heading</h4>", "heading", "#### Indented heading\n"],
+    ["  <ol><li>first</li><li>second</li></ol>", "list", "1. first\n2. second\n"],
+  ])("preserves indentation when importing %s", (source, type, expected) => {
+    const input = parse(source);
+    expect(input.children[0].type).toBe(type);
+    if (type === "list") expect(input.children[0].ordered).toBe(true);
+    expect(renderReport(input).body).toBe(expected);
+    expect(renderReport(parse(expected)).body).toBe(expected);
+    expect(renderReport(parse(sanitizeContent(source))).body).toBe(expected);
+  });
+
+  it("keeps many plain Markdown paragraphs on the ordinary import path", () => {
+    const source = Array.from({ length: 3000 }, (_, index) => `Plain paragraph ${index}`).join("\n\n");
+    const body = renderReport(parse(source)).body;
+
+    expect(body).toBe(`${source}\n`);
+    expect(parse(body).children).toHaveLength(3000);
+  });
+
   it("keeps line breaks and entities literal in code and escapes unsupported markup", () => {
     const literal = "`<br>&nbsp;<kbd>x</kbd><sup>2</sup>&mdash;`\n\n```html\n<br>&nbsp;<kbd>x</kbd><sup>2</sup>&mdash;\n```";
     expect(renderReport(parse(literal)).body).toBe(`${literal}\n`);

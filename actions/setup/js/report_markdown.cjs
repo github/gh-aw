@@ -510,7 +510,7 @@ function parseReportMarkdown(
     const match = new RegExp(`^ {0,3}<${escapedName}>([\\s\\S]*?)<\\/${escapedName}>[ \\t]*(?=\\n|$)`, "i").exec(source);
     if (!match || new RegExp(`<\\/?${escapedName}(?:\\s|>)`, "i").test(match[1])) return undefined;
     index += match[0].split("\n").length;
-    return { content: match[1], raw: match[0] };
+    return { tag: name, content: match[1], raw: match[0] };
   }
   /** @param {string} source */
   function htmlTable(source) {
@@ -565,6 +565,7 @@ function parseReportMarkdown(
         index++;
         continue;
       }
+      const htmlTag = /^ {0,3}<(p|h[1-6]|blockquote|ul|ol|pre|table)>/i.exec(line)?.[1].toLowerCase();
       if (inDetails && line.trim() === "</details>") {
         index++;
         break;
@@ -649,15 +650,15 @@ function parseReportMarkdown(
       } else if (/^<hr\s*\/?>$/i.test(line.trim())) {
         nodes.push(fromSource({ type: "separator" }));
         index++;
-      } else if ((match = htmlBlock("p"))) {
+      } else if (htmlTag === "p" && (match = htmlBlock("p"))) {
         nodes.push(fromSource({ type: "paragraph", children: inline(match.content) }));
-      } else if ((match = htmlBlock("h1")) || (match = htmlBlock("h2")) || (match = htmlBlock("h3")) || (match = htmlBlock("h4")) || (match = htmlBlock("h5")) || (match = htmlBlock("h6"))) {
-        const level = Number(/^<h([1-6])>/i.exec(match.raw)?.[1] || 1);
+      } else if (htmlTag?.startsWith("h") && (match = htmlBlock(htmlTag))) {
+        const level = Number(match.tag[1]);
         nodes.push(fromSource({ type: "heading", level: Math.max(minimumHeadingLevel, level), children: inline(match.content) }));
-      } else if ((match = htmlBlock("blockquote"))) {
+      } else if (htmlTag === "blockquote" && (match = htmlBlock("blockquote"))) {
         nodes.push(fromSource({ type: "quote", children: nested(match.content) }));
-      } else if ((match = htmlBlock("ul")) || (match = htmlBlock("ol"))) {
-        const ordered = /^<ol>/i.test(match.raw);
+      } else if ((htmlTag === "ul" || htmlTag === "ol") && (match = htmlBlock(htmlTag))) {
+        const ordered = match.tag === "ol";
         const pattern = /<li>([\s\S]*?)<\/li>/gi;
         const items = [];
         let end = 0;
@@ -673,10 +674,10 @@ function parseReportMarkdown(
         }
         if (!items.length || match.content.slice(end).trim()) valid = false;
         nodes.push(valid ? fromSource({ type: "list", ordered, items }) : fromSource({ type: "paragraph", children: inline(match.raw) }));
-      } else if ((match = htmlBlock("pre"))) {
+      } else if (htmlTag === "pre" && (match = htmlBlock("pre"))) {
         const code = /^<code>([\s\S]*?)<\/code>$/i.exec(match.content);
         nodes.push(fromSource({ type: "code_block", language: "", value: code ? code[1] : match.content }));
-      } else if ((match = htmlBlock("table"))) {
+      } else if (htmlTag === "table" && (match = htmlBlock("table"))) {
         const table = htmlTable(match.content);
         nodes.push(table ? fromSource({ type: "table", ...table }) : fromSource({ type: "paragraph", children: inline(match.raw) }));
       } else if ((match = /^<details(\s+open)?>\s*<summary>(.*)<\/summary>$/.exec(line.trim()))) {
