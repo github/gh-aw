@@ -1,6 +1,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"net/url"
 	"regexp"
 	"strings"
@@ -22,11 +23,10 @@ var (
 // provenanceReserved and provenanceGrouping are the reserved marker names
 // stripExecutionProvenance removes (the latter with grouping markers).
 var (
-	provenanceReserved          = regexp.MustCompile(`(?i)<!--[-!\s]*gh-aw-(?:execution|agentic-workflow)\s*:`)
-	provenanceGrouping          = regexp.MustCompile(`(?i)<!--[-!\s]*gh-aw-(?:execution|agentic-workflow|workflow-id|workflow-call-id|tracker-id|close-key|comment-type)\s*:`)
-	provenanceUnclosedReserved  = regexp.MustCompile(`(?i)(<!--[-!\s]*)gh-aw-((?:execution|agentic-workflow)\s*:)`)
-	provenanceUnclosedGrouping  = regexp.MustCompile(`(?i)(<!--[-!\s]*)gh-aw-((?:execution|agentic-workflow|workflow-id|workflow-call-id|tracker-id|close-key|comment-type)\s*:)`)
-	provenanceReservedMarkerSet = []string{"gh-aw-agentic-workflow", "gh-aw-execution"}
+	provenanceReserved         = regexp.MustCompile(`(?i)<!--[-!\s]*gh-aw-(?:execution|agentic-workflow)\s*:`)
+	provenanceGrouping         = regexp.MustCompile(`(?i)<!--[-!\s]*gh-aw-(?:execution|agentic-workflow|workflow-id|workflow-call-id|tracker-id|close-key|comment-type)\s*:`)
+	provenanceUnclosedReserved = regexp.MustCompile(`(?i)(<!--[-!\s]*)gh-aw-((?:execution|agentic-workflow)\s*:)`)
+	provenanceUnclosedGrouping = regexp.MustCompile(`(?i)(<!--[-!\s]*)gh-aw-((?:execution|agentic-workflow|workflow-id|workflow-call-id|tracker-id|close-key|comment-type)\s*:)`)
 )
 
 // stripExecutionProvenance removes reserved execution markers (with grouping,
@@ -80,6 +80,26 @@ func stripExecutionProvenance(body string, grouping bool) string {
 		position = end
 	}
 	return strings.TrimRightFunc(result.String(), isSpace)
+}
+
+// reportField is one key: value of a metadata marker.
+type reportField struct{ Key, Value string }
+
+// executionMetadata is the gh-aw-execution JSON marker, members in marker order.
+type executionMetadata struct {
+	Version       int           `json:"version"`
+	RepoID        string        `json:"repo_id"`
+	Repository    string        `json:"repository"`
+	AWWorkflowID  string        `json:"aw_workflow_id"`
+	RunID         string        `json:"run_id"`
+	RunAttempt    string        `json:"run_attempt"`
+	RunURL        string        `json:"run_url"`
+	PublishingJob publishingJob `json:"publishing_job"`
+}
+
+type publishingJob struct {
+	Key        string `json:"key"`
+	CheckRunID string `json:"check_run_id"`
 }
 
 // validModelIdentifier is validateModelIdentifier: a marker-safe model name, else "".
@@ -136,10 +156,10 @@ func agenticWorkflowMetadata(workflowName, runURL string, getenv func(string) st
 	return append(fields, reportField{Key: "run", Value: runURL})
 }
 
-// executionProvenanceBlocks are the parsed provenance markers of
+// executionProvenance writes, last, the provenance markers of
 // appendExecutionProvenance("", workflowName): the agentic-workflow marker and
 // the gh-aw-execution metadata. Missing or malformed run context fails.
-func executionProvenanceBlocks(workflowName string, getenv func(string) string) ([]*reportNode, error) {
+func (m *markdown) executionProvenance(workflowName string, getenv func(string) string) error {
 	required := func(name string) (string, error) {
 		value := getenv(name)
 		if value == "" || reportTrim(value) != value {
@@ -156,10 +176,10 @@ func executionProvenanceBlocks(workflowName string, getenv func(string) string) 
 	}
 	repository, err := required("GITHUB_REPOSITORY")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if !provenanceRepository.MatchString(repository) {
-		return nil, reportError("Invalid safe-output execution provenance: GITHUB_REPOSITORY must be owner/repo")
+		return reportError("Invalid safe-output execution provenance: GITHUB_REPOSITORY must be owner/repo")
 	}
 	serverURL := getenv("GITHUB_SERVER_URL")
 	if serverURL == "" {
@@ -167,7 +187,7 @@ func executionProvenanceBlocks(workflowName string, getenv func(string) string) 
 	}
 	server, err := url.Parse(serverURL)
 	if err != nil || !strings.EqualFold(server.Scheme, "https") || server.Host == "" || server.User != nil || (server.Path != "" && server.Path != "/") || server.RawQuery != "" || server.ForceQuery || server.Fragment != "" {
-		return nil, reportError("Invalid safe-output execution provenance: GITHUB_SERVER_URL must be an HTTPS origin")
+		return reportError("Invalid safe-output execution provenance: GITHUB_SERVER_URL must be an HTTPS origin")
 	}
 	host := strings.ToLower(server.Host)
 	if port := server.Port(); port == "443" {
@@ -183,19 +203,20 @@ func executionProvenanceBlocks(workflowName string, getenv func(string) string) 
 			read = numeric
 		}
 		if values[check.name], err = read(check.name); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	runURL := "https://" + host + "/" + repository + "/actions/runs/" + values["GITHUB_RUN_ID"]
-	metadata := &executionMetadata{
+	redact := func(value string) string { return redactDiagnosticText(value, m.text.secrets) }
+	metadata := executionMetadata{
 		Version:       1,
-		RepoID:        values["GITHUB_REPOSITORY_ID"],
-		Repository:    repository,
-		AWWorkflowID:  values["GH_AW_WORKFLOW_ID"],
-		RunID:         values["GITHUB_RUN_ID"],
-		RunAttempt:    values["GITHUB_RUN_ATTEMPT"],
-		RunURL:        runURL,
-		PublishingJob: publishingJob{Key: values["GITHUB_JOB"], CheckRunID: values["GH_AW_JOB_CHECK_RUN_ID"]},
+		RepoID:        redact(values["GITHUB_REPOSITORY_ID"]),
+		Repository:    redact(repository),
+		AWWorkflowID:  redact(values["GH_AW_WORKFLOW_ID"]),
+		RunID:         redact(values["GITHUB_RUN_ID"]),
+		RunAttempt:    redact(values["GITHUB_RUN_ATTEMPT"]),
+		RunURL:        redact(runURL),
+		PublishingJob: publishingJob{Key: redact(values["GITHUB_JOB"]), CheckRunID: redact(values["GH_AW_JOB_CHECK_RUN_ID"])},
 	}
 	// The marker is generated as one comment line and parsed back: its value runs
 	// to the first ", <key>: " field separator.
@@ -207,15 +228,23 @@ func executionProvenanceBlocks(workflowName string, getenv func(string) string) 
 		}
 		line.WriteString(part.Key + ": " + part.Value)
 	}
-	marker := &reportNode{Type: "xml_marker", Name: "gh-aw-agentic-workflow", hasValue: true, Tainted: reportProvenance(false)}
 	segments := provenanceSplitFields(strings.TrimPrefix(line.String(), "gh-aw-agentic-workflow: "))
-	marker.Value = segments[0]
-	marker.Fields = []reportField{}
+	var marker strings.Builder
+	value, err := m.text.markerValue(segments[0])
+	marker.WriteString("<!-- gh-aw-agentic-workflow: " + value)
 	for _, segment := range segments[1:] {
 		key, value, _ := strings.Cut(segment, ": ")
-		marker.Fields = append(marker.Fields, reportField{Key: key, Value: value})
+		normalized, fieldErr := m.text.markerValue(value)
+		err = cmp.Or(err, fieldErr)
+		marker.WriteString(", " + key + ": " + normalized)
 	}
-	return []*reportNode{marker, {Type: "json_marker", Name: "gh-aw-execution", Data: metadata, Tainted: reportProvenance(false)}}, nil
+	if err != nil {
+		return err
+	}
+	data, _ := marshalJSON(metadata) // a struct of strings cannot fail to encode
+	m.add(marker.String() + " -->")
+	m.add("<!-- gh-aw-execution: " + strings.NewReplacer("<", `\u003c`, ">", `\u003e`, "&", `\u0026`).Replace(string(data)) + " -->")
+	return nil
 }
 
 // provenanceSplitFields splits a marker value on /,\s+(?=[a-zA-Z0-9_-]+: )/.
@@ -238,37 +267,4 @@ func provenanceSplitFields(value string) []string {
 		index = spaces - 1
 	}
 	return append(parts, value[last:])
-}
-
-// provenanceStripMarkers removes reserved metadata markers, recursing into quotes,
-// details and lists.
-func provenanceStripMarkers(nodes []*reportNode) []*reportNode {
-	result := []*reportNode{}
-	for _, node := range nodes {
-		if (node.Type == "xml_marker" || node.Type == "json_marker") && (node.Name == provenanceReservedMarkerSet[0] || node.Name == provenanceReservedMarkerSet[1]) {
-			continue
-		}
-		copied := *node
-		switch node.Type {
-		case "quote", "details":
-			copied.Children = provenanceStripMarkers(node.Children)
-		case "list":
-			copied.Items = make([][]*reportNode, len(node.Items))
-			for index, item := range node.Items {
-				copied.Items[index] = provenanceStripMarkers(item)
-			}
-		}
-		result = append(result, &copied)
-	}
-	return result
-}
-
-// appendReportProvenance is appendReportExecutionProvenance: reserved markers
-// replaced by this run's trusted provenance.
-func appendReportProvenance(document report, workflowName string, getenv func(string) string) (report, error) {
-	provenance, err := executionProvenanceBlocks(workflowName, getenv)
-	if err != nil {
-		return report{}, err
-	}
-	return report{Title: document.Title, Children: append(provenanceStripMarkers(document.Children), provenance...)}, nil
 }

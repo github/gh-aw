@@ -242,7 +242,7 @@ func (p *issueProjector) labelCard(issue issueRecord, work *WorkState) error {
 
 // commentOnce comments once per marker (among the projector's recent comments)
 // on the exact Issue resourceID.
-func (p *issueProjector) commentOnce(number int, resourceID, marker string, body []*reportNode) (issueComment, issueRecord, error) {
+func (p *issueProjector) commentOnce(number int, resourceID, marker string, body func(*markdown)) (issueComment, issueRecord, error) {
 	issue, err := p.api.get(p.ctx, number)
 	if err != nil {
 		return issueComment{}, issueRecord{}, err
@@ -743,7 +743,7 @@ func (p *issueProjector) refreshCard(issue issueRecord, work *WorkState, budget 
 	if err != nil {
 		return err
 	}
-	stale := renderedDigest(issue.body()) != cardDigest(p.docs.text.cardBlocks(work, view), title) || issue.Title != title
+	stale := renderedDigest(issue.body()) != p.docs.cardDigest(work, view, title) || issue.Title != title
 	moved := issue.Status != nil && issue.statusCategory() != issueStatusCategory[work.State]
 	unlabelled := p.lacksPoolLabel(issue, work.Pool)
 	if !stale && !moved && !unlabelled {
@@ -776,7 +776,7 @@ func (p *issueProjector) refreshCard(issue issueRecord, work *WorkState, budget 
 }
 
 // closeWithComment comments once and closes a marked Issue.
-func (p *issueProjector) closeWithComment(issue issueRecord, marker string, body []*reportNode, reason string) error {
+func (p *issueProjector) closeWithComment(issue issueRecord, marker string, body func(*markdown), reason string) error {
 	if _, _, err := p.commentOnce(issue.Number, issue.ID.String(), marker, body); err != nil {
 		return err
 	}
