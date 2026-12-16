@@ -467,7 +467,13 @@ func cloneAndCheckoutSHA(ctx context.Context, repoURL, tmpDir, ref string) error
 			return fmt.Errorf("failed to clone repository: %w\nOutput: %s", err, string(output))
 		}
 	}
-	// ValidateGitRef above guarantees ref does not start with '-', so it remains a revision argument.
+	// A depth-one clone can miss the resolved commit if its branch or tag moved.
+	if err := gitutil.SourceCommandContext(ctx, repoURL, "-C", tmpDir, "cat-file", "-e", ref).Run(); err != nil {
+		remoteLog.Printf("Commit %s not found in clone (%v), fetching it directly", ref, err)
+		if output, err := gitutil.SourceCommandCombinedOutputContext(ctx, repoURL, "-C", tmpDir, "fetch", "--depth", "1", "origin", ref); err != nil {
+			return fmt.Errorf("failed to fetch commit %s: %w\nOutput: %s", ref, err, output)
+		}
+	}
 	checkoutCmd := gitutil.SourceCommandContext(ctx, repoURL, "-C", tmpDir, "checkout", "--detach", ref)
 	if output, err := checkoutCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("failed to checkout commit %s: %w\nOutput: %s", ref, err, string(output))
