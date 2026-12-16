@@ -21,6 +21,7 @@ ENTRY_POINTS = (
     ".github/skills/release-notes/SKILL.md",
     ".github/agents/developer.instructions.md",
     ".github/aw/instructions.md",
+    ".github/aw/install.md",
     ".github/aw/github-agentic-workflows.md",
     ".github/aw/create-agentic-workflow.md",
     ".github/aw/repo-factory.md",
