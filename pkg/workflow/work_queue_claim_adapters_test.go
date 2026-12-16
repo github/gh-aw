@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -117,7 +118,13 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 		DisplayName: "Claim adapter",
 		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 		Env: WorkflowEnv{
-			YAML: "env:\n  PRIVATE_TOKEN: ${{ secrets.WRITE_TOKEN }}\n  GITHUB_TOKEN: ${{ secrets.WRITE_TOKEN }}\n",
+			YAML: `env:
+  PRIVATE_TOKEN: ${{ secrets.WRITE_TOKEN }}
+  GITHUB_TOKEN: ${{ secrets.WRITE_TOKEN }}
+  GITHUB_REF: inherited
+  GH_AW_WORK_QUEUE_ENABLED: false
+  GH_AW_WORK_QUEUE_SNAPSHOT: inherited
+`,
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ClaimAdapters: map[string]*WorkQueueClaimAdapter{"custom": adapter},
@@ -139,6 +146,9 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.NotContains(t, job.Permissions.RenderToYAML(), "write")
 	require.Equal(t, `""`, job.Env["PRIVATE_TOKEN"])
 	require.Equal(t, `""`, job.Env["GITHUB_TOKEN"])
+	require.NotContains(t, job.Env, "GITHUB_REF")
+	require.Equal(t, `"true"`, job.Env["GH_AW_WORK_QUEUE_ENABLED"])
+	require.Equal(t, strconv.Quote(constants.WorkQueueSnapshotPath), job.Env["GH_AW_WORK_QUEUE_SNAPSHOT"])
 	require.Empty(t, job.Strategy)
 	steps := strings.Join(job.Steps, "")
 	require.Contains(t, steps, "work_queue_prepare_claim_adapter.cjs")
@@ -187,8 +197,10 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":["` + strings.Repeat("x", 7000) + `","` + strings.Repeat("y", 7000) + `","` + strings.Repeat("z", 7000) + `"]}`
 	require.Greater(t, len(compiler.compileState.features.queue.PolicyJSON), workQueuePolicyChunkBytes)
+	data.Env = WorkflowEnv{}
 	largePolicyJob, err := compiler.buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
 	require.NoError(t, err)
+	require.NotContains(t, largePolicyJob.Env, "PRIVATE_TOKEN")
 	var largePolicyCompiled struct {
 		Steps []struct {
 			ID  string

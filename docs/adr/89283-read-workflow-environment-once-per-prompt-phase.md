@@ -19,8 +19,13 @@ first, then uses the same values to check whether prompt references resolve
 to credentials. A name alone cannot distinguish a public region from one
 bound to a secret.
 
-After any dry-run filtering, prompt generation collects the remaining names
-once. Each step clears those names unless it has an explicit binding. For
+After any dry-run filtering, job generation reads the current environment
+once. Prompt steps, structural analysis and prepared work-queue jobs need
+only the names. Each keeps its own exceptions: structural analysis sets a
+fixed `PATH`, while queue jobs keep their queue settings. Checkout bindings
+in the system prompt also need the values to exclude credential references.
+
+Each prompt step clears inherited names unless it has an explicit binding. For
 example, if the main workflow overrides an imported `REGION`, a step that
 selects `${{ env.REGION }}` keeps that expression. Other steps clear `REGION`.
 

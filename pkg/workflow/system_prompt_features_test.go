@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -383,14 +382,11 @@ Say hello.
 }
 
 func TestSystemPromptCheckoutBindingAvailability(t *testing.T) {
-	data := &WorkflowData{
-		Env: WorkflowEnv{YAML: "env:\n  CHECKOUT_PATH: ${{ secrets.PRIVATE_VALUE }}\n"},
-		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
-			{Repository: "${{ steps.agent-only.outputs.repo }}", Path: "${{ env.CHECKOUT_PATH }}", Fetch: []string{"${{ needs.ready.outputs.ref }}", "${{ needs.later.outputs.ref }}"}},
-			{Repository: "${{ inputs.repositories }}", Path: "related", Multi: true},
-		}},
+	entries := []*CheckoutConfig{
+		{Repository: "${{ steps.agent-only.outputs.repo }}", Path: "${{ env.CHECKOUT_PATH }}", Fetch: []string{"${{ needs.ready.outputs.ref }}", "${{ needs.later.outputs.ref }}"}},
+		{Repository: "${{ inputs.repositories }}", Path: "related", Multi: true},
 	}
-	checkouts, bindings := systemPromptCheckouts(data, []string{"ready"})
+	checkouts, bindings := systemPromptCheckouts(entries, []string{"ready"}, map[string]any{"CHECKOUT_PATH": "${{ secrets.PRIVATE_VALUE }}"})
 	require.Len(t, checkouts, 2)
 	assert.Equal(t, false, checkouts[0]["repository"])
 	assert.Equal(t, false, checkouts[0]["path"])
