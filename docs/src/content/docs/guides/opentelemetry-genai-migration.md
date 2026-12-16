@@ -7,7 +7,7 @@ sidebar:
 
 gh-aw now exports built-in OpenTelemetry telemetry using the current [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/) by default. Earlier releases emitted the current shape only when a workflow set `OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_v1`. This guide shows how to find queries that depend on the earlier shape, keep them working during the move, and update them.
 
-No recompile is needed. The change is in the gh-aw runtime, so it applies to every workflow the next time it runs on a release that includes it.
+The change reaches a workflow when you upgrade gh-aw and recompile it, because compiled workflows pin the gh-aw setup action version. To keep the earlier shape from the first run on the new version, add the fallback below in the same recompile.
 
 ## What changes
 

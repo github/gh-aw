@@ -24,7 +24,7 @@ OpenTelemetry recommends that instrumentations not change their default and prov
 ## Alternatives Considered
 
 - **Follow the §6.7 schedule (deprecate first, flip in 2027).** Keeps the contract, but agent spans stay invisible to GenAI-aware backends for months.
-- **Compiler-injected default (`gen_ai_v1` in workflow `env:`).** Changes every lock file and still requires recompiling; the runtime default reaches all workflows on the next action release.
+- **Compiler-injected default (`gen_ai_v1` in workflow `env:`).** Adds the variable to every lock file and spreads the default across compiled output; a runtime default needs no compiler change and keeps one source of truth.
 - **A frontmatter field such as `observability.otlp.semconv`.** Adds schema surface for a temporary migration switch; the standard environment variable already covers it.
 - **A dual-emit (`/dup`) mode.** OpenTelemetry defines none for GenAI, and emitting both agent span shapes would double-count spans and token metrics.
 
@@ -32,5 +32,5 @@ OpenTelemetry recommends that instrumentations not change their default and prov
 
 - Default exports use `invoke_agent <workflow>` (`INTERNAL`, sibling of the conclusion span), status `UNSET` on success, cache-inclusive `gen_ai.usage.input_tokens`, and the scope `schemaUrl`. Compatibility-only attributes, `gen_ai.client.token.usage` and `deployment.environment` are no longer emitted by default.
 - Dashboards, alerts and cost queries keyed on `gh-aw.*.agent` spans, `gen_ai.system`, `gen_ai.client.token.usage` or the old input-token meaning must migrate (§6.7.1) or set `gen_ai_compat`.
-- Workflows that already set `gen_ai_v1` see no change. Workflows that set nothing change on the next runtime release without recompiling.
+- Workflows that already set `gen_ai_v1` see no change. Workflows that set nothing change when they are recompiled with a gh-aw release that includes this change, because compiled workflows pin the setup action version. Owners control the timing and can add `gen_ai_compat` in the same recompile.
 - GenAI mode tracks experimental upstream conventions, so later releases may change its output again.
