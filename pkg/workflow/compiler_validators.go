@@ -21,10 +21,10 @@ import (
 // embedded in the workflow's markdown content. It is the first validator called in
 // validateWorkflowData and guards against unsafe GitHub Actions expressions.
 func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath string) error {
-	if envMap := parseEnvYAMLSection(workflowData.Env.YAML); len(envMap) > 0 {
-		if err := validateTopLevelEnvExpressions(envMap); err != nil {
-			return formatCompilerError(markdownPath, "error", err.Error(), err)
-		}
+	// Both checks need the original values, before any dry-run filtering.
+	env := parseEnvYAMLSection(workflowData.Env.YAML)
+	if err := validateTopLevelEnvExpressions(env); err != nil {
+		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
 	// Check for secrets serialization expressions FIRST — before the general allowlist —
@@ -66,7 +66,7 @@ func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath 
 		}
 	}
 
-	if err := validatePromptSecretBindings(workflowData, c.collectRuntimeImportMarkdownForPromptExpressions(workflowData)); err != nil {
+	if err := validatePromptSecretBindings(&workflowData.Prompt, c.collectRuntimeImportMarkdownForPromptExpressions(workflowData), env); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	// Warn when the prompt explicitly references /tmp/ or /tmp/gh-aw/ directly instead

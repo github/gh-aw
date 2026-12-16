@@ -150,7 +150,9 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 		writePromptBashStep(yaml, "Validate prompt placeholders", "validate_prompt_placeholders.sh")
 	}
 	writePromptBashStep(yaml, "Print prompt", "print_prompt_summary.sh")
-	return writeCredentialFreePromptSteps(output, yaml.String(), data, promptContent)
+	// Prompt steps only need the names still inherited after dry-run filtering.
+	envNames := sliceutil.MapKeys(parseEnvYAMLSection(data.Env.YAML))
+	return writeCredentialFreePromptSteps(output, yaml.String(), envNames, promptContent)
 }
 
 func (c *Compiler) usesInlinePrompt() bool {
