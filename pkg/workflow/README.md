@@ -34,6 +34,8 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 You can parse several workflows on one compiler before compiling any of them. Each compile uses the parsed workflow's own engines and a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML. The compiler no longer stores resolved job dependencies on `WorkflowData`.
 
+Activation leaves placeholders for values that arrive later, such as a release ID from a custom job. The agent substitutes those values into its copy of the prompt. Threat detection uses the same bindings to stage the values separately as untrusted evidence. Only the original activation artifact supplies instructions. Without an activation job, detection stages no prompt; a failed activation download is an error, not a reason to use the agent's copy.
+
 ### Experimental Feature Catalog
 
 `pkg/workflow/data/experimental_features.json` is the single source of truth for

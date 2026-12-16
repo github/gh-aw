@@ -1016,8 +1016,9 @@ Do a basic task.
 	assert.Equal(t, freshHeader.String(), directHeader.String(), "direct generateManifestHeader must not reuse prior markdown metadata")
 	assert.NotContains(t, directHeader.String(), "Assist with release checks.")
 
-	directDetection := strings.Join(compiler.buildPrepareDetectionFilesStep(simpleData), "")
-	assert.NotContains(t, directDetection, "GH_AW_DEFERRED_", "direct buildPrepareDetectionFilesStep must not reuse prior deferred prompt expressions")
+	var substitution strings.Builder
+	compiler.generateDeferredPromptSubstitutionStep(&substitution, simpleData, nil)
+	assert.Empty(t, substitution.String(), "no deferred bindings means no substitution step")
 
 	// Reusing the same compiler for a simpler full compile matches a fresh compiler byte-for-byte.
 	reusedOutput, err := compiler.CompileToYAML(simpleData, "simple.md")
