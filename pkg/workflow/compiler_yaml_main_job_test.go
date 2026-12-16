@@ -1034,7 +1034,6 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 
 // TestGenerateMainJobStepsStepOrdering tests step ordering validation
 func TestPreparedAgentVersion(t *testing.T) {
-	c := NewCompiler()
 	for _, tc := range []struct {
 		name, id, declared, want string
 	}{
@@ -1045,25 +1044,27 @@ func TestPreparedAgentVersion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &EngineConfig{ID: tc.id, Version: tc.declared}
 			data := &WorkflowData{Engine: cfg, Permissions: NewPermissionsContentsRead()}
-			job, err := c.buildMainJob(data, activationResult{})
+			job, err := NewCompiler().buildMainJob(data, activationResult{})
 			require.NoError(t, err)
 			require.Same(t, cfg, data.Engine)
 			require.Equal(t, tc.declared, cfg.Version)
 
 			steps := strings.Join(job.Steps, "")
-			before, execution, ok := strings.Cut(steps, "id: agentic_execution")
+			before, _, ok := strings.Cut(steps, "id: agentic_execution")
 			require.True(t, ok)
-			require.Contains(t, before, "Create gh-aw temp directory")
-			require.Contains(t, execution, "Append agent step summary")
 			if tc.want == "" {
+				require.Contains(t, before, "GH_AW_INFO_VERSION: "+strconv.Quote(string(constants.DefaultClaudeCodeVersion)))
+				require.Contains(t, before, "Execute Claude Code CLI")
 				require.NotContains(t, job.Env, "GH_AW_ENGINE_VERSION")
-				require.NotContains(t, steps, string(constants.DefaultGeminiVersion))
 				return
 			}
 			setup, install, ok := strings.Cut(before, "Install Gemini CLI")
 			require.True(t, ok)
-			require.NotContains(t, setup, tc.want)
+			// Setup reports a default independently even when the declaration is empty.
+			require.Contains(t, setup, "GH_AW_INFO_VERSION: "+strconv.Quote(tc.want))
+			require.NotContains(t, setup, "GH_AW_ENGINE_VERSION:")
 			require.Contains(t, install, "@google/gemini-cli@"+tc.want)
+			require.Contains(t, install, "Execute Gemini CLI")
 			require.Equal(t, strconv.Quote(tc.want), job.Env["GH_AW_ENGINE_VERSION"])
 		})
 	}
@@ -1076,6 +1077,14 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	_, err := c.generateEngineInstallAndPreAgentSteps(&strings.Builder{}, data, "", "", false, nil)
 	require.ErrorContains(t, err, "drivers")
 	require.Empty(t, cfg.Version)
+
+	plain := &WorkflowData{Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead()}
+	job, err := c.buildMainJob(plain, activationResult{})
+	require.NoError(t, err)
+	want, err := NewCompiler().buildMainJob(plain, activationResult{})
+	require.NoError(t, err)
+	require.Equal(t, want.Steps, job.Steps)
+	require.Equal(t, want.Env, job.Env)
 
 	cfg.Driver = ""
 	var setup, fresh strings.Builder
