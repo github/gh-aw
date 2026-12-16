@@ -203,6 +203,14 @@ func TestResolveEffectiveEngineInspection(t *testing.T) {
 	require.EqualError(t, configErr, err.Error())
 }
 
+func TestResolveEffectiveEngineBatchNotice(t *testing.T) {
+	c := NewFileCompiler(CompilerOptions{BatchMode: true})
+	id, err := c.ResolveEffectiveEngineID("---\nengine: gemini\n---\n", filepath.Join(t.TempDir(), "main.md"))
+	require.NoError(t, err)
+	require.Equal(t, "gemini", id)
+	require.Equal(t, 1, c.BatchReport().FeatureUsage["gemini deprecation"])
+}
+
 func TestCompilerInterleavedEngineCatalog(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeWorkflowFile(t, ".", "first.md", hostContractEngine)

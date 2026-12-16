@@ -49,9 +49,9 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 		importCache: cache, readOnly: c.readOnly, ctx: cache.Context(), markdownPath: cleanPath,
 		gitRoot: c.gitRoot, repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
 		engineOverride: c.engineOverride, strictMode: c.strictMode, failFast: c.failFast,
-		diagnosticSink: c.diagnosticSink, verbose: c.verbose, quiet: c.quiet,
-		batchMode: c.batchMode, batchState: batchState{featureUsage: c.featureUsage},
+		diagnosticSink: c.diagnosticSink, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
 	}
+	resolver.featureUsage = c.featureUsage
 	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), dir, nil)
 	if err != nil {
 		return nil, err
