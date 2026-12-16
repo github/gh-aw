@@ -51,7 +51,6 @@ func (c *Compiler) CloneForWorker() *Compiler {
 type deferredWorkflowOutput struct {
 	lockFile, yaml string
 	replay         []func(*Compiler) error
-	lint           func(*Compiler) error
 	actionUsage    actionUsage
 }
 
@@ -115,9 +114,8 @@ type WorkerOutcome struct {
 	output                                                  *deferredWorkflowOutput
 	markdownPath                                            string
 	warningCount, experimentalWarnings, lowSeverityWarnings int
-	scheduleWarnings, safeUpdateWarnings                    []string
+	scheduleWarnings                                        []string
 	copilotTipNeeded                                        bool
-	defaultRoutingCount                                     int
 	featureUsage                                            map[string]int
 }
 
@@ -132,9 +130,7 @@ func (c *Compiler) WorkerOutcome() WorkerOutcome {
 		experimentalWarnings: c.experimentalWarnings,
 		lowSeverityWarnings:  c.lowSeverityWarnings,
 		scheduleWarnings:     c.scheduleWarnings,
-		safeUpdateWarnings:   c.safeUpdateWarnings,
 		copilotTipNeeded:     c.copilotTipNeeded,
-		defaultRoutingCount:  c.defaultRoutingCount,
 		featureUsage:         c.featureUsage,
 	}
 }
@@ -150,20 +146,13 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	c.experimentalWarnings += result.experimentalWarnings
 	c.lowSeverityWarnings += result.lowSeverityWarnings
 	c.scheduleWarnings = append(c.scheduleWarnings, result.scheduleWarnings...)
-	c.safeUpdateWarnings = append(c.safeUpdateWarnings, result.safeUpdateWarnings...)
 	c.copilotTipNeeded = c.copilotTipNeeded || result.copilotTipNeeded
-	c.defaultRoutingCount += result.defaultRoutingCount
 	for feature, count := range result.featureUsage {
 		c.featureUsage[feature] += count
 	}
 	c.actionResolver.mergeActionUsage(&out.actionUsage)
 	for _, replay := range out.replay {
 		if err := replay(c); err != nil {
-			return false, err
-		}
-	}
-	if out.lint != nil {
-		if err := out.lint(c); err != nil {
 			return false, err
 		}
 	}

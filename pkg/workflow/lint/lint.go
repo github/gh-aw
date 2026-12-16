@@ -213,8 +213,32 @@ func (r *Runner) Run(ctx context.Context, input Input) ([]Diagnostic, error) {
 	if input.Workflow == nil && input.Document == nil {
 		return nil, errors.New("workflow lint requires an Actions or AW AST")
 	}
-	var diagnostics []Diagnostic
 	suppressions, suppressionErr := r.commentSuppressions(input)
+	diagnostics, err := r.runRules(ctx, input, suppressions, suppressionErr)
+	return normalizeDiagnosticsPerformance(ctx, diagnostics), err
+}
+
+// PrepareWorkerLint runs local checks now. Only accepted workflows may advance
+// the shared reachability circuit breaker. Parse suppressions and normalize the
+// combined findings once, just as in Run.
+func (r *Runner) PrepareWorkerLint(ctx context.Context, input Input) func() ([]Diagnostic, error) {
+	suppressions, suppressionErr := r.commentSuppressions(input)
+	ordered := Input{Workflow: input.Workflow, Document: input.Document, SourcePath: input.SourcePath, CommitVerifier: input.CommitVerifier}
+	input.CommitVerifier = nil
+	diagnostics, err := r.runRules(ctx, input, suppressions, suppressionErr)
+	return func() ([]Diagnostic, error) {
+		if ordered.CommitVerifier != nil {
+			reachability := Runner{rules: []Rule{ImpostorCommitRule()}}
+			more, reachErr := reachability.runRules(ctx, ordered, suppressions, nil)
+			diagnostics = append(diagnostics, more...)
+			err = errors.Join(err, reachErr)
+		}
+		return normalizeDiagnosticsPerformance(ctx, diagnostics), err
+	}
+}
+
+func (r *Runner) runRules(ctx context.Context, input Input, suppressions lintSuppressions, suppressionErr error) ([]Diagnostic, error) {
+	var diagnostics []Diagnostic
 	failures := []error{suppressionErr}
 	region := trace.StartRegion(ctx, "workflow:lint")
 	defer region.End()
@@ -262,7 +286,6 @@ func (r *Runner) Run(ctx context.Context, input Input) ([]Diagnostic, error) {
 			diagnostics = append(diagnostics, diagnostic)
 		}
 	}
-	diagnostics = normalizeDiagnosticsPerformance(ctx, diagnostics)
 	return diagnostics, errors.Join(failures...)
 }
 
