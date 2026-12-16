@@ -110,7 +110,8 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 	compilerStringAPILog.Printf("ParseWorkflowString: extracted frontmatter with %d fields", len(result.Frontmatter))
 
 	// Preprocess schedule fields
-	if err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, content); err != nil {
+	schedules, err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, content)
+	if err != nil {
 		return nil, err
 	}
 	// Normalize connector syntax on the cloned frontmatter before the native
@@ -154,6 +155,7 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 	document.Location.Virtual = true
 	parsed.document = document
 	parsed.skills = skillsCfg
+	parsed.schedules = schedules
 	return parsed, nil
 }
 

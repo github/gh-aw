@@ -131,19 +131,17 @@ func (c *Compiler) currentInputs() fileInputs {
 // A run binds workflow-local declarations to the consuming host's adapters.
 // No job construction or validation state is shared between attempts.
 type workflowRun struct {
-	file                    *fileInputs
-	stringRun               bool
-	yamlOutput              bool
-	strictOverride          *bool
-	engineRegistry          *EngineRegistry
-	engineCatalog           *EngineCatalog
-	jobManager              *JobManager
-	stepOrderTracker        *StepOrderTracker
-	scheduleFriendlyFormats map[int]string
-	scheduleSources         []scheduleSource
-	wildcardAppTokenSteps   map[appTokenStepKey]bool
-	sandboxedSteps          sandboxedStepExpansion
-	compileState            compileState
+	file                  *fileInputs
+	stringRun             bool
+	yamlOutput            bool
+	strictOverride        *bool
+	engineRegistry        *EngineRegistry
+	engineCatalog         *EngineCatalog
+	jobManager            *JobManager
+	stepOrderTracker      *StepOrderTracker
+	wildcardAppTokenSteps map[appTokenStepKey]bool
+	sandboxedSteps        sandboxedStepExpansion
+	compileState          compileState
 }
 
 func (c *Compiler) newWorkflowRun(parsed *EngineCatalog) workflowRun {
