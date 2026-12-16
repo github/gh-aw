@@ -95,7 +95,7 @@ func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 }
 
 func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		Evals: evals.Config{

@@ -30,7 +30,7 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	}()
 
 	workflowData = workflowForCompile(workflowData)
-	if err := c.resetForCompile(workflowData, markdownPath); err != nil {
+	if err := c.resetForCompile(workflowData, c.inputsFor(markdownPath)); err != nil {
 		return "", err
 	}
 	if workflowData.EngineDefinitions.ByID == nil {
@@ -54,7 +54,7 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	if err != nil {
 		return "", err
 	}
-	c.reportAutoModelRouting(workflowData, markdownPath)
+	c.reportAutoModelRouting(workflowData.ModelPolicy.AutoRouting, markdownPath)
 
 	if _, err := output.writeLock(lockFile, yamlContent); err != nil {
 		return "", err
@@ -70,7 +70,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 
 	cleanPath := filepath.Clean(virtualPath)
 	defer c.finishRun(c.engineCatalog)
-	c.resetForParse(cleanPath)
+	c.resetForParse(c.inputsFor(cleanPath))
 
 	c.stringRun = true
 

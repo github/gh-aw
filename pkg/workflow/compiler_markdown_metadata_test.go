@@ -246,7 +246,7 @@ func TestCompilerActivationMarkdownMetadataQuoting(t *testing.T) {
 }
 
 func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	const header = "      - id: generate_aw_info\n        name: Run info\n        env:\n"
 	job := &Job{
 		Name: "activation",
@@ -266,7 +266,7 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 }
 
 func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	job, _, err := compiler.buildActivationJob(&WorkflowData{DisplayName: "Test", Prompt: PromptConfig{MarkdownContent: "# Work"}}, false, "", "test.lock.yml")
 	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(job))
@@ -283,7 +283,7 @@ func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 }
 
 func TestCompilerActivationMarkdownMetadataErrors(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{}}
 	require.NoError(t, compiler.embedActivationMarkdownMetadata(catalog), "an empty catalog embeds nothing")
 	catalog.Records = append(catalog.Records, GHAWMarkdownMetadataRecord{SHA256: strings.Repeat("a", 64), Kind: "artifact", Value: json.RawMessage(`{"model":"small"}`)})
