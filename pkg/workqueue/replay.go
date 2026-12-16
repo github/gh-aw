@@ -20,13 +20,13 @@ var opFields = map[string]shape{
 	"Dispatch":          shapeOf[DispatchOperation](),
 	"Bound":             shapeOf[BoundOperation](),
 	"Completion":        shapeOf[CompletionOperation](),
-	"ClaimCancellation": shapeOf[ClaimCancellationOperation](),
+	"ClaimCancellation": shapeOf[claimCancellationOperation](),
 	"WorkCancellation":  shapeOf[WorkCancellationOperation](),
 	"Release":           shapeOf[ReleaseOperation](),
 	"Checkpoint":        shapeOf[CheckpointOperation](),
 	"TrackerLink":       shapeOf[TrackerLinkOperation](),
-	"TrackerUpdate":     shapeOf[TrackerUpdateOperation](),
-	"WorkSteer":         shapeOf[WorkSteerOperation](),
+	"TrackerUpdate":     shapeOf[trackerUpdateOperation](),
+	"WorkSteer":         shapeOf[workSteerOperation](),
 }
 
 var commitShape = shapeOf[QueueCommit]()
@@ -144,9 +144,9 @@ func validateOperationFields(kind string, operation object) error {
 		if !isArray || slices.ContainsFunc(effects, func(effect any) bool { return !plainObject(effect) }) {
 			return queueError("request_invalid", "Completion effects must be an array of objects")
 		}
-		err = boundedBytes(effects, EffectsBytes, "Completion effects")
+		err = boundedBytes(effects, effectsBytes, "Completion effects")
 	case "ClaimCancellation":
-		if _, err = oneOf(operation["reason"], ClaimCancellationReasons, "ClaimCancellation"); err == nil && has(operation, "message") {
+		if _, err = oneOf(operation["reason"], claimCancellationReasons, "ClaimCancellation"); err == nil && has(operation, "message") {
 			err = validateCancellationMessage(operation["message"])
 		}
 	case "WorkCancellation":
@@ -223,7 +223,7 @@ func validateCommitRecord(value any, version int) (commitRecord, error) {
 			return commitRecord{}, err
 		}
 	}
-	if id != CommitID(previous, request.id) {
+	if id != commitID(previous, request.id) {
 		return commitRecord{}, queueError("ledger_invalid", "commit ID does not bind its predecessor and request")
 	}
 	var commit QueueCommit
@@ -397,7 +397,7 @@ func (state *Projection) admitContinuation(commit QueueCommit, operation operati
 			break
 		}
 	}
-	child, err := ContinuationChild(parent.WorkDefinition, *work.Continuation, approval)
+	child, err := continuationChild(parent.WorkDefinition, *work.Continuation, approval)
 	if err != nil {
 		return err
 	}
@@ -480,7 +480,7 @@ func (state *Projection) projectStats() {
 		}
 		for _, edge := range work.DependsOn {
 			if edge.Kind != "work" {
-				gates[work.GraphID+"\n"+GateKey(*edge.Resource, edge.Condition)] = struct{}{}
+				gates[work.GraphID+"\n"+gateKey(*edge.Resource, edge.Condition)] = struct{}{}
 			}
 		}
 	}
@@ -531,8 +531,8 @@ func replayValuesVersion(records []any, version int) (Projection, error) {
 	return state, nil
 }
 
-// ReplayRaw replays JSON commit records (one per element) in order.
-func ReplayRaw(records []json.RawMessage) (Projection, error) {
+// replayRaw replays JSON commit records (one per element) in order.
+func replayRaw(records []json.RawMessage) (Projection, error) {
 	values := make([]any, 0, len(records))
 	for _, record := range records {
 		value, err := decodeStrict(record)
@@ -544,8 +544,8 @@ func ReplayRaw(records []json.RawMessage) (Projection, error) {
 	return replayValues(values)
 }
 
-// Replay replays typed commits in order.
-func Replay(commits []QueueCommit) (Projection, error) {
+// replay replays typed commits in order.
+func replay(commits []QueueCommit) (Projection, error) {
 	values := make([]any, 0, len(commits))
 	for _, commit := range commits {
 		value, err := genericValue(commit)
@@ -595,8 +595,8 @@ func ReplayLedger(data []byte) (Projection, error) {
 	return state, nil
 }
 
-// Parse parses and validates a ledger, returning its commits in file order.
-func Parse(data []byte) ([]QueueCommit, error) {
+// parse parses and validates a ledger, returning its commits in file order.
+func parse(data []byte) ([]QueueCommit, error) {
 	state, err := ReplayLedger(data)
 	if err != nil {
 		return nil, err
@@ -606,7 +606,7 @@ func Parse(data []byte) ([]QueueCommit, error) {
 
 // Serialize replays commits and returns their canonical newline-terminated log.
 func Serialize(commits []QueueCommit) ([]byte, error) {
-	state, err := Replay(commits)
+	state, err := replay(commits)
 	if err != nil {
 		return nil, err
 	}

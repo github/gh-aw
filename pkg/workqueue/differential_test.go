@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,10 +13,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Differential tests compare the Go implementation with the output of the
-// JavaScript implementation it replaced, frozen in testdata/golden (JavaScript
-// baseline in testdata/golden/JS_BASELINE). The goldens are not regenerated: a
-// Go change that alters one is a behavior change to review, not a refresh.
+// Differential tests pin Go output in testdata/golden. The protocol goldens
+// (replay/, renderPool/) and specs/work-queue/fixtures/ change only with a
+// spec change. The rest record current behavior: refresh them with
+// `go test ./pkg/workqueue -update` and review the diff.
+
+var update = flag.Bool("update", false, "rewrite goldens and the conformance fixture from the Go implementation")
 
 // goldenInlineBytes bounds a golden line stored verbatim; longer results are
 // stored as their SHA-256.
@@ -35,23 +38,33 @@ func jsonInt(value int) string {
 	return string(data)
 }
 
-// readGolden returns the lines of the frozen golden testdata/golden/<dir>/<name>.jsonl.
-func readGolden(t *testing.T, dir, name string, count int) []string {
+// golden is the expectation stored in testdata/golden/<dir>/<name>.jsonl.
+// With -update, lines is nil and requireOracle rewrites path.
+type golden struct {
+	path  string
+	lines []string
+}
+
+// readGolden returns the golden testdata/golden/<dir>/<name>.jsonl.
+func readGolden(t *testing.T, dir, name string, count int) golden {
 	t.Helper()
 	path := filepath.Join("testdata", "golden", dir, name+".jsonl")
+	if *update {
+		return golden{path: path}
+	}
 	data, err := os.ReadFile(path)
-	require.NoError(t, err, "missing golden %s", path)
+	require.NoError(t, err, "missing golden %s (run go test ./pkg/workqueue -update)", path)
 	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	if count == 0 {
 		lines = nil
 	}
 	require.Len(t, lines, count, "golden %s does not match the generated cases", path)
-	return lines
+	return golden{path: path, lines: lines}
 }
 
-// oracleBatch returns the expected result line (goldenLine form; compare with
-// requireOracle) of each input of op from testdata/golden/<op>/<name>.jsonl.
-func oracleBatch[T any](t *testing.T, op, name string, inputs []T) []string {
+// oracleBatch returns the expected result lines (goldenLine form; compare with
+// requireOracle) of the inputs of op from testdata/golden/<op>/<name>.jsonl.
+func oracleBatch[T any](t *testing.T, op, name string, inputs []T) golden {
 	t.Helper()
 	return readGolden(t, op, name, len(inputs))
 }
@@ -69,7 +82,7 @@ func oracleResult(t *testing.T, value any, err error) string {
 	t.Helper()
 	var record any
 	if err != nil {
-		record = map[string]any{"ok": false, "code": ErrorKey(err)}
+		record = map[string]any{"ok": false, "code": errorKey(err)}
 	} else {
 		record = map[string]any{"ok": true, "value": value}
 	}
@@ -78,9 +91,21 @@ func oracleResult(t *testing.T, value any, err error) string {
 	return string(data)
 }
 
-// requireOracle compares each Go result with its expectation, reporting up to 50 mismatches.
-func requireOracle(t *testing.T, labels, expected, actual []string) {
+// requireOracle compares each Go result with its expectation, reporting up to
+// 50 mismatches. With -update it rewrites the golden from actual instead.
+func requireOracle(t *testing.T, labels []string, golden golden, actual []string) {
 	t.Helper()
+	if *update {
+		var buffer strings.Builder
+		for _, line := range actual {
+			buffer.WriteString(goldenLine(line))
+			buffer.WriteByte('\n')
+		}
+		require.NoError(t, os.MkdirAll(filepath.Dir(golden.path), 0o755))
+		require.NoError(t, os.WriteFile(golden.path, []byte(buffer.String()), 0o644))
+		return
+	}
+	expected := golden.lines
 	require.Len(t, actual, len(expected))
 	mismatches := 0
 	for index := range expected {

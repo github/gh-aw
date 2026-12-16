@@ -26,7 +26,7 @@ func TestBuildLedgerRPCBuildsAWorkerSnapshot(t *testing.T) {
 	request := func(input any) map[string]any {
 		data, err := json.Marshal(input)
 		require.NoError(t, err)
-		response := serveRPC(context.Background(), NewRuntime(nil, nil), "testing.build-ledger", data)
+		response := serveRPC(context.Background(), newRuntime(nil, nil), "testing.build-ledger", data)
 		require.Equal(t, true, response["ok"], "%v", response["error"])
 		return response["result"].(map[string]any)
 	}
@@ -49,7 +49,7 @@ func TestBuildLedgerRPCBuildsAWorkerSnapshot(t *testing.T) {
 
 	encoded, err := json.Marshal(bound["snapshot"])
 	require.NoError(t, err)
-	envelope, err := ParseSnapshotEnvelope(encoded)
+	envelope, err := parseSnapshotEnvelope(encoded)
 	require.NoError(t, err)
 	require.Equal(t, dispatchID, envelope.Worker["dispatch_id"])
 	claims := envelope.Worker["claims"].([]any)
@@ -74,7 +74,7 @@ func TestBuildLedgerRPCCheckpointReplacesTheLedger(t *testing.T) {
 		submit("n2", "11"),
 	}})
 	require.NoError(t, err)
-	response := serveRPC(context.Background(), NewRuntime(nil, nil), "testing.build-ledger", data)
+	response := serveRPC(context.Background(), newRuntime(nil, nil), "testing.build-ledger", data)
 	require.Equal(t, true, response["ok"], "%v", response["error"])
 	result := response["result"].(map[string]any)
 	ids := result["ids"].([]buildLedgerIDs)

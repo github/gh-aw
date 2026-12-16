@@ -107,7 +107,7 @@ func v5Cases(t *testing.T) map[string]string {
 	claimed, _ := testDispatchNext(t, submitted, testDispatchParameters(nil))
 	cancelled := appendTestCommit(t, submitted, testAdministrator, "cancel_work", map[string]any{"work_ids": []string{testWork(t, "a", nil).WorkID}, "reason": "operator"},
 		mustOps(t, map[string]any{"kind": "WorkCancellation", "work_id": testWork(t, "a", nil).WorkID, "reason": "operator"}))
-	state, err := Replay(submitted)
+	state, err := replay(submitted)
 	require.NoError(t, err)
 	checkpoint, err := CheckpointCommit(state, testReconciler, 2)
 	require.NoError(t, err)
@@ -144,7 +144,7 @@ func TestDifferentialStore(t *testing.T) {
 		for index, name := range names {
 			inputs[index] = map[string]any{"contents": cases[name], "actor": testAdministrator, "policy": storeTestPolicy, "at": 1234}
 			warnings := []string{}
-			conversion, err := ConvertV3Contents(cases[name], testAdministrator, &policy, func(message string) { warnings = append(warnings, message) }, 1234)
+			conversion, err := convertV3Contents(cases[name], testAdministrator, &policy, func(message string) { warnings = append(warnings, message) }, 1234)
 			actual[index] = oracleResult(t, map[string]any{"content": string(conversion.Content), "commits": len(conversion.Commits), "warnings": warnings}, err)
 		}
 		requireOracle(t, names, oracleBatch(t, "convertV3Contents", "cases", inputs), actual)
@@ -157,7 +157,7 @@ func TestDifferentialStore(t *testing.T) {
 		actual := make([]string, len(names))
 		for index, name := range names {
 			inputs[index] = map[string]any{"contents": cases[name], "actor": testAdministrator, "at": 5000}
-			content, err := ConvertV5Contents([]byte(cases[name]), testAdministrator, 5000)
+			content, err := convertV5Contents([]byte(cases[name]), testAdministrator, 5000)
 			actual[index] = oracleResult(t, string(content), err)
 		}
 		requireOracle(t, names, oracleBatch(t, "convertV5Contents", "cases", inputs), actual)
@@ -215,9 +215,9 @@ func TestDifferentialStore(t *testing.T) {
 		for index, env := range envs {
 			labels[index] = fmt.Sprint(env)
 			configInputs[index] = map[string]any{"env": env}
-			raw, err := ReadPolicyConfig(env)
+			raw, err := readPolicyConfig(env)
 			configActual[index] = oracleResult(t, raw, err)
-			read, err := ReadPolicyEnv(env)
+			read, err := readPolicyEnv(env)
 			envActual[index] = oracleResult(t, read != nil, err)
 		}
 		requireOracle(t, labels, oracleBatch(t, "readPolicyConfig", "cases", configInputs), configActual)
@@ -262,7 +262,7 @@ func TestDifferentialStore(t *testing.T) {
 		actual := make([]string, len(cases))
 		for index, actorCase := range cases {
 			labels[index] = fmt.Sprint(actorCase)
-			actor, err := (&Runtime{Env: actorCase.Env}).Actor(actorCase.Role)
+			actor, err := (&runtime{Env: actorCase.Env}).Actor(actorCase.Role)
 			actual[index] = oracleResult(t, actor, err)
 		}
 		requireOracle(t, labels, oracleBatch(t, "actorFromContext", "cases", cases), actual)
@@ -303,25 +303,25 @@ func TestDifferentialStore(t *testing.T) {
 			var err error
 			switch {
 			case len(item.GraphQLTypes) > 0:
-				graphQL := &GraphQLError{}
+				graphQL := &graphQLError{}
 				for _, kind := range item.GraphQLTypes {
-					graphQL.Errors = append(graphQL.Errors, GraphQLErrorItem{Type: kind, Message: "x"})
+					graphQL.Errors = append(graphQL.Errors, graphQLErrorItem{Type: kind, Message: "x"})
 				}
 				err = graphQL
 			case item.Code != "":
 				err = &ProtocolError{Code: item.Code, Message: strings.TrimPrefix(item.Message, item.Code+": ")}
 			case item.Transport:
-				err = &TransportError{Method: http.MethodGet, Path: "/x"}
+				err = &transportError{Method: http.MethodGet, Path: "/x"}
 			case item.Status != 0:
 				headers := http.Header{}
 				for key, value := range item.Headers {
 					headers.Set(key, value)
 				}
-				err = &HTTPError{Method: http.MethodGet, Path: "/x", Status: item.Status, Message: item.DataMessage, Headers: headers}
+				err = &httpError{Method: http.MethodGet, Path: "/x", Status: item.Status, Message: item.DataMessage, Headers: headers}
 			default:
 				err = plainError(item.Message)
 			}
-			actual[index] = oracleResult(t, ControlErrorCode(err), nil)
+			actual[index] = oracleResult(t, controlErrorCode(err), nil)
 		}
 		requireOracle(t, labels, oracleBatch(t, "queueControlErrorCode", "cases", cases), actual)
 	})

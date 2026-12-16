@@ -2,12 +2,12 @@ package workqueue
 
 import "slices"
 
-// GarbageWork plans the garbage of one pool at now (ms): available Work past its
+// garbageWork plans the garbage of one pool at now (ms): available Work past its
 // deadline, then available Work with a cancelled Work predecessor, counting earlier
 // dependency cancellations in this plan. Expired Work is not a failed predecessor
 // until its cancellation is committed. A non-nil candidates set restricts the plan
 // to those Work IDs. Both lists are in causal admission order.
-func GarbageWork(state Projection, pool string, now int64, candidates map[string]struct{}) (expired, unreachable []string) {
+func garbageWork(state Projection, pool string, now int64, candidates map[string]struct{}) (expired, unreachable []string) {
 	available := []*WorkState{}
 	for _, work := range state.Works {
 		if work.Pool != pool || work.State != "available" {

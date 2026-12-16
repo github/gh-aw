@@ -42,7 +42,7 @@ type buildLedgerSnapshot struct {
 // rpcBuildLedger builds a valid ledger: {ledger?, steps, snapshot?} →
 // {ledger, ids, snapshot?}. The snapshot is the worker activation snapshot of
 // snapshot.dispatch_id over the built ledger.
-func rpcBuildLedger(_ context.Context, _ *Runtime, request json.RawMessage) (any, error) {
+func rpcBuildLedger(_ context.Context, _ *runtime, request json.RawMessage) (any, error) {
 	var input struct {
 		Ledger   string               `json:"ledger"`
 		Steps    []buildLedgerStep    `json:"steps"`

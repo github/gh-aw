@@ -44,7 +44,7 @@ var (
 
 func init() {
 	spanExporter = exportQueueSpan
-	controlErrorType = ControlErrorCode
+	controlErrorType = controlErrorCode
 }
 
 type otlpValue map[string]any

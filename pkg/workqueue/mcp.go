@@ -36,7 +36,7 @@ const (
 
 // activationSnapshot is a loaded activation snapshot with its replayed projection.
 type activationSnapshot struct {
-	envelope   SnapshotEnvelope
+	envelope   snapshotEnvelope
 	projection Projection
 }
 
@@ -56,20 +56,20 @@ func loadActivationSnapshot(env map[string]string, path string) (activationSnaps
 		path = env["GH_AW_WORK_QUEUE_SNAPSHOT"]
 	}
 	if path == "" {
-		path = DefaultSnapshotPath
+		path = defaultSnapshotPath
 	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return activationSnapshot{}, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > MaxSnapshotParseBytes {
+	if !info.Mode().IsRegular() || info.Size() > maxSnapshotParseBytes {
 		return activationSnapshot{}, typeError("work queue snapshot exceeds its bounded input limit")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return activationSnapshot{}, err
 	}
-	envelope, err := ParseSnapshotEnvelope(data)
+	envelope, err := parseSnapshotEnvelope(data)
 	if err != nil {
 		return activationSnapshot{}, err
 	}
@@ -352,7 +352,7 @@ func stageControlIntent(options workQueueToolOptions, kind string, parameters an
 	if path == "" {
 		path = defaultIntentPath(options.env)
 	}
-	if err := StageIntent(path, intent); err != nil {
+	if err := stageIntent(path, intent); err != nil {
 		return nil, err
 	}
 	mcpLog.Printf("tool.intent.staged submit=%t", kind == "submit")
@@ -377,7 +377,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 		description: "Stage a bounded graph of immutable Work payloads. Omitted graph/node IDs default to the canonical payload hash and root; use explicit IDs for distinct nodes. Workers' children default to their own Work's graph, pool and priority. Trusted ingestion resolves dependencies and pool limits; staging grants no authority.",
 		schema:      `{"type":"object","properties":{"nodes":{"type":"array","minItems":1,"maxItems":256,"items":{"type":"object"}},"claim_handle":{"type":"string","minLength":1,"maxLength":256}},"required":["nodes"],"additionalProperties":false}`,
 		handler: func(args object) (any, error) {
-			if snapshot.envelope.Role == "worker" && !WorkerSubmitAllowed(options.env) {
+			if snapshot.envelope.Role == "worker" && !workerSubmitAllowed(options.env) {
 				return nil, plainError("work_queue_worker_submit_disabled")
 			}
 			if _, err := closed(args, []string{"nodes"}, []string{"claim_handle"}, "work_queue_submit", "ledger_invalid"); err != nil {
@@ -388,7 +388,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 				return nil, typeError("submission must contain 1 to 256 nodes")
 			}
 			for _, node := range nodes {
-				if _, err := ValidateStagedNode(node); err != nil {
+				if _, err := validateStagedNode(node); err != nil {
 					return nil, err
 				}
 			}
@@ -404,7 +404,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 		description: "Stage a bounded request for the trusted scheduler to claim the pool's next eligible Work (priority, then FIFO) and launch workers. Accepts no Work selector; returns the staged intent identity, not Claims.",
 		schema:      `{"type":"object","properties":{"pool":{"type":"string","minLength":1,"maxLength":256},"max_claims":{"type":"integer","minimum":1,"maximum":256},"max_dispatches":{"type":"integer","minimum":1,"maximum":256}},"required":["pool","max_claims","max_dispatches"],"additionalProperties":false}`,
 		handler: func(args object) (any, error) {
-			parameters, err := NormalizeDispatchParameters(args)
+			parameters, err := normalizeDispatchParameters(args)
 			if err != nil {
 				return nil, err
 			}
@@ -438,7 +438,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 			if path == "" {
 				path = finishIntentPath(options.env)
 			}
-			if _, err := StageFinishIntent(path, handle, text); err != nil {
+			if _, err := stageFinishIntent(path, handle, text); err != nil {
 				return nil, err
 			}
 			return object{"claim_handle": handle, "outcome": text, "status": "staged"}, nil
@@ -449,7 +449,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 	case "dispatcher":
 		tools = append(tools, submit, dispatch)
 	case "worker":
-		if WorkerSubmitAllowed(options.env) {
+		if workerSubmitAllowed(options.env) {
 			tools = append(tools, submit)
 		}
 		tools = append(tools, finish)
@@ -529,7 +529,7 @@ func mcpServerCommand() *cobra.Command {
 		Short: "Serve the agent-facing work queue MCP tools over stdio (GitHub Actions only)",
 		Args:  cobra.NoArgs, SilenceUsage: true, SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			runtime := NewRuntime(cmd.ErrOrStderr(), cmd.ErrOrStderr())
+			runtime := newRuntime(cmd.ErrOrStderr(), cmd.ErrOrStderr())
 			snapshot, err := loadActivationSnapshot(runtime.Env, "")
 			if err != nil {
 				logFailure(mcpLog, "server.start.failed", err)

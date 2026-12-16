@@ -269,8 +269,8 @@ func canonicalStringArray(values ...string) string {
 	return buffer.String()
 }
 
-// Canonical uses the contract's integer-only JSON profile and UTF-8 key order.
-func Canonical(data []byte) ([]byte, error) {
+// canonical uses the contract's integer-only JSON profile and UTF-8 key order.
+func canonical(data []byte) ([]byte, error) {
 	value, err := decodeStrict(data)
 	if err != nil {
 		return nil, err
@@ -287,7 +287,7 @@ func CanonicalValue(value any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Canonical(data)
+	return canonical(data)
 }
 
 // unwrapTypedValue follows interfaces and pointers; ok is false for nil or invalid values.
@@ -381,13 +381,4 @@ func sha256Text(text string) string {
 // NodeID binds a Work identity to its graph and node key.
 func NodeID(graphID, nodeKey string) string {
 	return sha256Text(canonicalStringObject(map[string]string{"graph_id": graphID, "node_key": nodeKey}))
-}
-
-// IndependentGraphID derives a graph identity from a canonical payload.
-func IndependentGraphID(payload []byte) (string, error) {
-	data, err := Canonical(payload)
-	if err != nil {
-		return "", err
-	}
-	return hashBytes(data), nil
 }

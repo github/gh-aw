@@ -455,7 +455,7 @@ func v6WorkOperations(tracked *v3Tracked, policy *PolicyEnv, warn func(string)) 
 		operation := map[string]any{
 			"kind": "Work", "work_id": v3Field(work, "work_id"), "graph_id": v3Field(work, "graph_id"), "node_key": v3Field(work, "node_key"),
 			"pool": v3Field(work, "pool"), "priority": priority, "worker_profile": v3Field(work, "worker_profile"),
-			"payload": v3Field(work, "payload"), "depends_on": dependsOn, "deadline": json.Number(strconv.Itoa(ConversionDeadlineMinutes)),
+			"payload": v3Field(work, "payload"), "depends_on": dependsOn, "deadline": json.Number(strconv.Itoa(conversionDeadlineMinutes)),
 		}
 		if subject := v3Field(work, "subject"); v3Defined(subject) {
 			operation["subject"] = subject
@@ -536,18 +536,18 @@ func v6WorkOperations(tracked *v3Tracked, policy *PolicyEnv, warn func(string)) 
 	return operations
 }
 
-// V3Conversion is the replacement v6 log of a v3 log.
-type V3Conversion struct {
+// v3Conversion is the replacement v6 log of a v3 log.
+type v3Conversion struct {
 	Content []byte
 	Commits []QueueCommit
 	State   Projection
 }
 
-// ConvertV3Contents builds the replacement v6 log (empty when no v3 Work is
+// convertV3Contents builds the replacement v6 log (empty when no v3 Work is
 // pending) of a v3 log as administrator actor at the informational time at; it
 // fails with ledger_invalid, before any write, when the v3 log cannot be
 // replayed completely.
-func ConvertV3Contents(contents string, actor Actor, policy *PolicyEnv, warn func(string), at int64) (V3Conversion, error) {
+func convertV3Contents(contents string, actor Actor, policy *PolicyEnv, warn func(string), at int64) (v3Conversion, error) {
 	var lines []string
 	for line := range strings.SplitSeq(contents, "\n") {
 		if line != "" {
@@ -556,10 +556,10 @@ func ConvertV3Contents(contents string, actor Actor, policy *PolicyEnv, warn fun
 	}
 	tracked, err := replayV3Work(lines)
 	if err != nil {
-		return V3Conversion{}, err
+		return v3Conversion{}, err
 	}
 	operations := v6WorkOperations(tracked, policy, warn)
-	conversion := V3Conversion{State: NewProjection(), Commits: []QueueCommit{}}
+	conversion := v3Conversion{State: NewProjection(), Commits: []QueueCommit{}}
 	for offset := 0; offset < len(operations); offset += OperationsPerCommit {
 		chunk := operations[offset:min(offset+OperationsPerCommit, len(operations))]
 		ids := make([]string, len(chunk))
@@ -567,20 +567,20 @@ func ConvertV3Contents(contents string, actor Actor, policy *PolicyEnv, warn fun
 		for index, operation := range chunk {
 			ids[index], _ = operation["work_id"].(string)
 			if encoded[index], err = Op(operation); err != nil {
-				return V3Conversion{}, err
+				return v3Conversion{}, err
 			}
 		}
 		request, err := NewRequest("migrate", actor, WorkIDsParameters{WorkIDs: ids})
 		if err != nil {
-			return V3Conversion{}, err
+			return v3Conversion{}, err
 		}
 		commit := BuildCommit(conversion.State, actor, request, encoded, at)
 		if conversion.State, err = AppendCommit(conversion.State, commit); err != nil {
-			return V3Conversion{}, err
+			return v3Conversion{}, err
 		}
 		line, err := CanonicalValue(commit)
 		if err != nil {
-			return V3Conversion{}, err
+			return v3Conversion{}, err
 		}
 		conversion.Commits = append(conversion.Commits, commit)
 		conversion.Content = append(append(conversion.Content, line...), '\n')

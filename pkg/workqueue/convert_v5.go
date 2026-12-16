@@ -7,9 +7,9 @@ import (
 // v5 → v6 conversion (work_queue_convert_v5.cjs): a settled v5 ledger becomes a
 // single v6 Checkpoint commit that preserves its records.
 
-// ConvertV5Contents converts a settled v5 ledger to a v6 log of one Checkpoint
+// convertV5Contents converts a settled v5 ledger to a v6 log of one Checkpoint
 // line, as administrator actor at conversion time at.
-func ConvertV5Contents(contents []byte, actor Actor, at int64) ([]byte, error) {
+func convertV5Contents(contents []byte, actor Actor, at int64) ([]byte, error) {
 	records, err := parseRecords(contents)
 	if err != nil {
 		return nil, err
@@ -34,11 +34,11 @@ func ConvertV5Contents(contents []byte, actor Actor, at int64) ([]byte, error) {
 	for _, work := range state.Works {
 		work.AdmittedAt = at
 		if work.State == "available" {
-			work.Deadline = ConversionDeadlineMinutes
+			work.Deadline = conversionDeadlineMinutes
 		}
 	}
 	retained := map[string]struct{}{}
-	for _, commit := range state.Transactions[max(0, len(state.Transactions)-RetainedRequests):] {
+	for _, commit := range state.Transactions[max(0, len(state.Transactions)-retainedRequests):] {
 		retained[commit.Request.ID] = struct{}{}
 	}
 	// Inherited checkpoint IDs have no ordering metadata; use canonical ID order.
@@ -48,7 +48,7 @@ func ConvertV5Contents(contents []byte, actor Actor, at int64) ([]byte, error) {
 	}
 	slices.Sort(inherited)
 	for _, id := range inherited {
-		if len(retained) >= RetainedRequests {
+		if len(retained) >= retainedRequests {
 			break
 		}
 		retained[id] = struct{}{}
@@ -58,7 +58,7 @@ func ConvertV5Contents(contents []byte, actor Actor, at int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	request, err := NewRequest("checkpoint", actor, CheckpointParameters{PriorTip: state.Tip})
+	request, err := NewRequest("checkpoint", actor, checkpointParameters{PriorTip: state.Tip})
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func ConvertV5Contents(contents []byte, actor Actor, at int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	commit := QueueCommit{Version: Version, ID: CommitID(nil, request.ID), Request: request, Actor: actor, At: at, Operations: []Operation{operation}}
+	commit := QueueCommit{Version: Version, ID: commitID(nil, request.ID), Request: request, Actor: actor, At: at, Operations: []Operation{operation}}
 	line, err := CanonicalValue(commit)
 	if err != nil {
 		return nil, err

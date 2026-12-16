@@ -22,10 +22,10 @@ func convertLedger(ctx context.Context, b Branch, current Snapshot, administrato
 // head, so the archived v3 log stays reachable; false when the head is not v3.
 func convertV3Ledger(ctx context.Context, b Branch, actor Actor, policy *PolicyEnv) (bool, error) {
 	actor.Role = "administrator"
-	if err := ValidateActor(actor); err != nil {
+	if err := validateActor(actor); err != nil {
 		return false, err
 	}
-	for range CASAttempts {
+	for range casAttempts {
 		current, err := b.readLedger(ctx, true)
 		if err != nil {
 			return false, err
@@ -33,7 +33,7 @@ func convertV3Ledger(ctx context.Context, b Branch, actor Actor, policy *PolicyE
 		if current.Protocol != 3 {
 			return false, nil
 		}
-		conversion, err := ConvertV3Contents(string(current.Data), actor, policy, func(message string) { b.warnf("%s", message) }, b.now())
+		conversion, err := convertV3Contents(string(current.Data), actor, policy, func(message string) { b.warnf("%s", message) }, b.now())
 		if err != nil {
 			return false, err
 		}
@@ -53,10 +53,10 @@ func convertV3Ledger(ctx context.Context, b Branch, actor Actor, policy *PolicyE
 // when the head is not v5.
 func convertV5Ledger(ctx context.Context, b Branch, actor Actor) (bool, error) {
 	actor.Role = "administrator"
-	if err := ValidateActor(actor); err != nil {
+	if err := validateActor(actor); err != nil {
 		return false, err
 	}
-	for range CASAttempts {
+	for range casAttempts {
 		current, err := b.readLedger(ctx, true)
 		if err != nil {
 			return false, err
@@ -64,7 +64,7 @@ func convertV5Ledger(ctx context.Context, b Branch, actor Actor) (bool, error) {
 		if current.Protocol != 5 {
 			return false, nil
 		}
-		content, err := ConvertV5Contents(current.Data, actor, b.now())
+		content, err := convertV5Contents(current.Data, actor, b.now())
 		if err != nil {
 			return false, err
 		}

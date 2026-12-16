@@ -34,8 +34,6 @@ const (
 	defaultFailureNotesPath = "/tmp/gh-aw/work-queue.failure-notes.jsonl"
 	// maxFailureNotesFileBytes bounds the failure-notes file.
 	maxFailureNotesFileBytes = 64 * 1024
-	// defaultEffectsPath holds the Claim effects of this job.
-	defaultEffectsPath = "/tmp/gh-aw/work-queue.effects.jsonl"
 )
 
 // failureNoteFields maps Claim-scoped output types that state why a worker did
@@ -65,13 +63,6 @@ func failureNotesPath(env map[string]string) string {
 	return defaultFailureNotesPath
 }
 
-func claimEffectsPath(env map[string]string) string {
-	if path := env["GH_AW_WORK_QUEUE_EFFECTS"]; path != "" {
-		return path
-	}
-	return defaultEffectsPath
-}
-
 // canonicalLength is the UTF-8 length of a value's canonical JSON.
 func canonicalLength(value any) int {
 	data, err := canonicalGeneric(value)
@@ -99,7 +90,7 @@ func cancellationMessage(text string) (string, bool) {
 	}
 	message := flat.String()
 	chars := []rune(message)
-	for end := min(len(chars), CancellationMessageBytes); canonicalLength(message) > CancellationMessageBytes; end-- {
+	for end := min(len(chars), cancellationMessageBytes); canonicalLength(message) > cancellationMessageBytes; end-- {
 		message = strings.TrimRightFunc(string(chars[:end]), jsSpace) + "…"
 	}
 	if validateCancellationMessage(message) != nil {
@@ -150,7 +141,7 @@ func stageFailureNote(handle string, messages []any, filename string) (bool, err
 
 // readFailureNotes returns staged failure notes by Claim handle; the later line
 // wins. An invalid file records no reason.
-func readFailureNotes(filename string, runtime *Runtime) map[string]string {
+func readFailureNotes(filename string, runtime *runtime) map[string]string {
 	notes := map[string]string{}
 	info, err := os.Lstat(filename)
 	if err != nil {
@@ -193,8 +184,8 @@ func readFailureNotes(filename string, runtime *Runtime) map[string]string {
 
 // finishIntentsOrFailed returns this run's finish outcomes by Claim handle; an
 // invalid file fails every Claim.
-func finishIntentsOrFailed(filename string, runtime *Runtime) map[string]string {
-	intents, err := ReadFinishIntents(filename)
+func finishIntentsOrFailed(filename string, runtime *runtime) map[string]string {
+	intents, err := readFinishIntents(filename)
 	if err != nil {
 		runtime.Warning("Work queue finish intents are invalid; every Claim fails: " + err.Error())
 		return map[string]string{}
@@ -242,8 +233,8 @@ func readClaimEffects(filename string) (map[string][]any, error) {
 
 // boundedEffects keeps delivery receipts when optional Claim cleanup metadata
 // exceeds the effect bound.
-func boundedEffects(entries []any, handle string, runtime *Runtime) []any {
-	if canonicalLength(entries) <= EffectsBytes {
+func boundedEffects(entries []any, handle string, runtime *runtime) []any {
+	if canonicalLength(entries) <= effectsBytes {
 		return entries
 	}
 	stripped := make([]any, len(entries))
@@ -265,11 +256,11 @@ func boundedEffects(entries []any, handle string, runtime *Runtime) []any {
 		copied["resource"] = kept
 		stripped[index] = copied
 	}
-	if canonicalLength(stripped) <= EffectsBytes {
-		runtime.Warning(fmt.Sprintf("Claim %s: optional Claim branch cleanup metadata exceeded %d bytes and was omitted", handle, EffectsBytes))
+	if canonicalLength(stripped) <= effectsBytes {
+		runtime.Warning(fmt.Sprintf("Claim %s: optional Claim branch cleanup metadata exceeded %d bytes and was omitted", handle, effectsBytes))
 		return stripped
 	}
-	runtime.Warning(fmt.Sprintf("Claim %s: %d recorded effects exceed %d bytes; the Completion records no effects", handle, len(entries), EffectsBytes))
+	runtime.Warning(fmt.Sprintf("Claim %s: %d recorded effects exceed %d bytes; the Completion records no effects", handle, len(entries), effectsBytes))
 	return []any{}
 }
 
@@ -296,11 +287,11 @@ func finishOperations(state Projection, dispatchID string, intents map[string]st
 		return nil, nil
 	}
 	if intents[claim.Handle] != "completed" {
-		cancellation, err := Op(ClaimCancellationOperation{Kind: "ClaimCancellation", WorkID: claim.WorkID, ClaimID: claim.ClaimID, Reason: "worker_failed", Message: notes[claim.Handle]})
+		cancellation, err := Op(claimCancellationOperation{Kind: "ClaimCancellation", WorkID: claim.WorkID, ClaimID: claim.ClaimID, Reason: "worker_failed", Message: notes[claim.Handle]})
 		if err != nil {
 			return nil, err
 		}
-		return append([]Operation{cancellation}, ExhaustedCancellation(state, claim, policy)...), nil
+		return append([]Operation{cancellation}, exhaustedCancellation(state, claim, policy)...), nil
 	}
 	list := effects[claim.Handle]
 	if list == nil {
@@ -364,7 +355,7 @@ func authorizerScript(env map[string]string) string {
 }
 
 // runContinuationAuthorizer runs one authorizer command with a JSON request.
-func runContinuationAuthorizer(ctx context.Context, runtime *Runtime, command string, request any) (json.RawMessage, error) {
+func runContinuationAuthorizer(ctx context.Context, runtime *runtime, command string, request any) (json.RawMessage, error) {
 	node := runtime.Getenv("GH_AW_NODE")
 	if node == "" {
 		node = "node"
@@ -410,7 +401,7 @@ func runContinuationAuthorizer(ctx context.Context, runtime *Runtime, command st
 }
 
 // authorizeContinuationAdmission authorizes request_continuation:admit for one successor.
-func authorizeContinuationAdmission(ctx context.Context, runtime *Runtime, requirement any, inputs object, handlerConfig object, config continuationConfig) (*continuationAdmission, error) {
+func authorizeContinuationAdmission(ctx context.Context, runtime *runtime, requirement any, inputs object, handlerConfig object, config continuationConfig) (*continuationAdmission, error) {
 	digest, err := admissionDigest(inputs)
 	if err != nil {
 		return nil, err
@@ -431,7 +422,7 @@ func authorizeContinuationAdmission(ctx context.Context, runtime *Runtime, requi
 }
 
 // recordAdmissionOutcome records the operation status of an admission; it never fails.
-func recordAdmissionOutcome(ctx context.Context, runtime *Runtime, admission *continuationAdmission, status string) {
+func recordAdmissionOutcome(ctx context.Context, runtime *runtime, admission *continuationAdmission, status string) {
 	if admission == nil {
 		return
 	}
@@ -449,7 +440,7 @@ type preparedContinuations struct {
 // prepareContinuations reads the routed request evidence and receipt for this
 // Dispatch's Claim and, when global authorization is configured, authorizes its
 // successor's admission now.
-func prepareContinuations(ctx context.Context, runtime *Runtime, queue Queue, dispatchID string, intents map[string]string, effects map[string][]any, policy *PolicyEnv) (*preparedContinuations, error) {
+func prepareContinuations(ctx context.Context, runtime *runtime, queue queue, dispatchID string, intents map[string]string, effects map[string][]any, policy *PolicyEnv) (*preparedContinuations, error) {
 	config, err := readContinuationConfig(runtime.Env)
 	if err != nil || config == nil {
 		return nil, err
@@ -616,17 +607,17 @@ func renderFinishSummary(env map[string]string, claims []*ClaimState) (string, e
 }
 
 // lifecycleStaged reports staged mode as safe_output_helpers.cjs isStagedMode does without a config.
-func lifecycleStaged(runtime *Runtime) bool {
+func lifecycleStaged(runtime *runtime) bool {
 	return runtime.Getenv("GH_AW_SAFE_OUTPUTS_STAGED") == "true" || runtime.Getenv("GH_AW_CLAIM_ADAPTER_STAGED") == "true"
 }
 
 // runFinishStep is `work-queue step finish`.
-func runFinishStep(ctx context.Context, runtime *Runtime, _ *cobra.Command) error {
+func runFinishStep(ctx context.Context, runtime *runtime, _ *cobra.Command) error {
 	event, err := runtime.Event()
 	if err != nil {
 		return err
 	}
-	reference, err := ReadInboundWorkQueueAssignment(event)
+	reference, err := readInboundWorkQueueAssignment(event)
 	if err != nil {
 		return err
 	}
@@ -639,12 +630,12 @@ func runFinishStep(ctx context.Context, runtime *Runtime, _ *cobra.Command) erro
 		return nil
 	}
 	dispatchID := reference.DispatchID
-	policy, err := ReadPolicyEnv(runtime.Env)
+	policy, err := readPolicyEnv(runtime.Env)
 	if err != nil {
 		return err
 	}
 	intents := finishIntentsOrFailed(finishIntentPath(runtime.Env), runtime)
-	raw, err := readClaimEffects(claimEffectsPath(runtime.Env))
+	raw, err := readClaimEffects(effectsFilePath(runtime.Env))
 	if err != nil {
 		return err
 	}
@@ -729,7 +720,7 @@ func runFinishStep(ctx context.Context, runtime *Runtime, _ *cobra.Command) erro
 		return err
 	}
 	if policy != nil && projectIssues != nil {
-		client, err := runtime.GitHub(TokenQueue)
+		client, err := runtime.GitHub(tokenQueue)
 		if err != nil {
 			runtime.Warning("Work queue Issue projection failed: " + err.Error())
 		} else {

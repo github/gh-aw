@@ -9,7 +9,7 @@ import (
 func TestSanitizeTextNeutralizesUntrustedMarkup(t *testing.T) {
 	input := "ping @octocat <b>x</b> fixes #12 http://evil.example/a https://github.com/o/r {{x}}"
 	want := "ping `@octocat` (b)x(/b) `fixes #12` (redacted) https://github.com/o/r \\{\\{x}}"
-	assert.Equal(t, want, SanitizeText(input, SanitizeOptions{WrapMentions: true, AllowedDomains: defaultAllowedDomains}))
+	assert.Equal(t, want, sanitizeText(input, sanitizeOptions{WrapMentions: true, AllowedDomains: builtinAllowedDomains}))
 }
 
 func TestSanitizeTextStages(t *testing.T) {
@@ -45,19 +45,19 @@ func TestSanitizeTextStages(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, SanitizeText(tc.input, SanitizeOptions{WrapMentions: tc.wrap, AllowedDomains: defaultAllowedDomains}))
+			assert.Equal(t, tc.want, sanitizeText(tc.input, sanitizeOptions{WrapMentions: tc.wrap, AllowedDomains: builtinAllowedDomains}))
 		})
 	}
 }
 
 func TestSanitizeTextTruncatesThenTrims(t *testing.T) {
-	assert.Equal(t, "a\n[Content truncated due to length]", SanitizeText("  abcdef  ", SanitizeOptions{MaxLength: 3, AllowedDomains: defaultAllowedDomains}))
-	assert.Equal(t, "ab😀", SanitizeText("ab😀", SanitizeOptions{MaxLength: 3, AllowedDomains: defaultAllowedDomains}))
+	assert.Equal(t, "a\n[Content truncated due to length]", sanitizeText("  abcdef  ", sanitizeOptions{MaxLength: 3, AllowedDomains: builtinAllowedDomains}))
+	assert.Equal(t, "ab😀", sanitizeText("ab😀", sanitizeOptions{MaxLength: 3, AllowedDomains: builtinAllowedDomains}))
 }
 
 func TestDefaultAllowedDomainsFromEnvironment(t *testing.T) {
 	env := map[string]string{"GH_AW_ALLOWED_DOMAINS": " Example.org ,,internal.test", "GITHUB_SERVER_URL": "https://ghe.example.com", "GITHUB_API_URL": "https://api.ghe.example.com"}
-	domains := DefaultAllowedDomains(func(name string) string { return env[name] })
+	domains := defaultAllowedDomains(func(name string) string { return env[name] })
 	assert.Equal(t, []string{"example.org", "internal.test", "ghe.example.com", "api.ghe.example.com"}, domains)
-	assert.Equal(t, "https://docs.example.org/a (redacted)", SanitizeText("https://docs.example.org/a https://github.com/o", SanitizeOptions{AllowedDomains: domains}))
+	assert.Equal(t, "https://docs.example.org/a (redacted)", sanitizeText("https://docs.example.org/a https://github.com/o", sanitizeOptions{AllowedDomains: domains}))
 }

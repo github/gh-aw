@@ -322,7 +322,7 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, adapterValue
 	repository, _ := adapter["target-repo"].(string)
 	owner, repo := splitRepository(repository)
 	prefix, _ := config["branch-prefix"].(string)
-	branch := prefix + "/claims/" + ClaimNamespace(x.identity)
+	branch := prefix + "/claims/" + claimNamespace(x.identity)
 	if _, err := x.assertAuthorized(ctx, message, !staged); err != nil {
 		return nil, err
 	}
@@ -361,7 +361,7 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, adapterValue
 	}
 	if _, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/ref/"+encodeURIComponent("heads/"+branch)); err == nil {
 		return nil, plainError("Code adapter cannot overwrite an existing Claim branch")
-	} else if HTTPStatus(err) != http.StatusNotFound {
+	} else if httpStatus(err) != http.StatusNotFound {
 		return nil, err
 	}
 	operations := slices.Clone(gitTreeWriteOps)

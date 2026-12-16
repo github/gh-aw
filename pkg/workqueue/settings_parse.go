@@ -200,7 +200,7 @@ func parseSettingsDeadline(raw json.RawMessage, property string) (int, error) {
 	default:
 		return 0, settingsError(property, `must be false or a duration such as "3 days", "12h" or "2 weeks", at most 365 days`)
 	}
-	if count > DeadlineMinutesMax/multiplier {
+	if count > deadlineMinutesMax/multiplier {
 		return 0, settingsError(property, `must be false or a duration such as "3 days", "12h" or "2 weeks", at most 365 days`)
 	}
 	minutes := count * multiplier
@@ -218,7 +218,7 @@ func resolvePoolDeadline(settings Settings, frequency string, explicit *int) int
 	}
 	cron, _, err := parser.ParseSchedule(frequency)
 	if err == nil && parser.IsDailySchedule(cron) {
-		return DailyDeadlineMinutes
+		return dailyDeadlineMinutes
 	}
 	return 0
 }

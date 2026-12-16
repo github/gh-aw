@@ -32,7 +32,7 @@ var (
 )
 
 // maxMemoryAssignmentFileBytes is the snapshot assignment bound plus a newline.
-const maxMemoryAssignmentFileBytes = AssignmentBytes + 16*1024 + 1
+const maxMemoryAssignmentFileBytes = assignmentBytes + 16*1024 + 1
 
 // jsNumberValue is a JSON number as a float64, or ok=false.
 func jsNumberValue(value any) (float64, bool) {
@@ -291,95 +291,95 @@ func readMemoryAssignment(filename string) (any, error) {
 	return decodeStrict(data)
 }
 
-// MemoryFile is one file of a prepared memory snapshot.
-type MemoryFile struct {
+// memoryFile is one file of a prepared memory snapshot.
+type memoryFile struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
 }
 
-// MemorySnapshot is a prepared memory snapshot.
-type MemorySnapshot struct {
-	Files []MemoryFile `json:"files"`
+// memorySnapshot is a prepared memory snapshot.
+type memorySnapshot struct {
+	Files []memoryFile `json:"files"`
 }
 
-// PrepareMemorySnapshot validates a Claim's memory output against its declarative
+// prepareMemorySnapshot validates a Claim's memory output against its declarative
 // configuration and returns the snapshot file. message is the raw message JSON
 // (its member order is the file's); assignment, when hasAssignment is false, is
 // read from GH_AW_CLAIM_ASSIGNMENT.
-func PrepareMemorySnapshot(env map[string]string, message json.RawMessage, configValue any, assignment any, hasAssignment bool) (MemorySnapshot, error) {
+func prepareMemorySnapshot(env map[string]string, message json.RawMessage, configValue any, assignment any, hasAssignment bool) (memorySnapshot, error) {
 	memoryLog.Print("memory.prepare.start")
 	config, err := closed(configValue, []string{"max_bytes", "path", "schema"}, nil, "declarative memory configuration", "ledger_invalid")
 	if err != nil {
-		return MemorySnapshot{}, err
+		return memorySnapshot{}, err
 	}
 	maxBytes, err := integer(config["max_bytes"], 1, 262144, "memory max_bytes")
 	if err != nil {
-		return MemorySnapshot{}, err
+		return memorySnapshot{}, err
 	}
 	filePath, ok := config["path"].(string)
 	if !ok || len(filePath) > 256 || strings.HasPrefix(filePath, "/") || path.Clean(filePath) != filePath || strings.HasPrefix(filePath, "../") || memoryPathForbidden.MatchString(filePath) ||
 		slices.ContainsFunc(strings.Split(filePath, "/"), func(component string) bool { return strings.EqualFold(component, ".git") }) || !strings.HasSuffix(filePath, ".json") {
-		return MemorySnapshot{}, plainError("Memory requires a fixed relative JSON path")
+		return memorySnapshot{}, plainError("Memory requires a fixed relative JSON path")
 	}
 	if err := validateMemorySchema(config["schema"], 0); err != nil {
-		return MemorySnapshot{}, err
+		return memorySnapshot{}, err
 	}
 	schema, _ := config["schema"].(object)
 	encodedSchema, err := stringifyCompact(schema)
 	if err != nil {
-		return MemorySnapshot{}, err
+		return memorySnapshot{}, err
 	}
 	if schema["type"] != "object" || len(encodedSchema) > 16384 {
-		return MemorySnapshot{}, plainError("Memory requires a bounded object schema")
+		return memorySnapshot{}, plainError("Memory requires a bounded object schema")
 	}
 	if !hasAssignment {
 		filename := env["GH_AW_CLAIM_ASSIGNMENT"]
 		if filename == "" {
-			return MemorySnapshot{}, plainError("Memory preparation requires the compiler-produced original Claim assignment")
+			return memorySnapshot{}, plainError("Memory preparation requires the compiler-produced original Claim assignment")
 		}
 		if assignment, err = readMemoryAssignment(filename); err != nil {
-			return MemorySnapshot{}, err
+			return memorySnapshot{}, err
 		}
 	}
-	normalizedAssignment, err := NormalizeAssignment(assignment)
+	normalizedAssignment, err := normalizeAssignment(assignment)
 	if err != nil {
-		return MemorySnapshot{}, err
+		return memorySnapshot{}, err
 	}
 	ordered, err := decodeOrdered(message)
 	if err != nil {
-		return MemorySnapshot{}, err
+		return memorySnapshot{}, err
 	}
-	normalized, err := NormalizeClaimScope(orderedGeneric(ordered), normalizedAssignment)
+	normalized, err := normalizeClaimScope(orderedGeneric(ordered), normalizedAssignment)
 	if err != nil {
-		return MemorySnapshot{}, err
+		return memorySnapshot{}, err
 	}
 	memory, present := normalized["memory"]
 	if err := assertMemoryData(memory, present, 0); err != nil {
-		return MemorySnapshot{}, err
+		return memorySnapshot{}, err
 	}
 	if err := validateMemoryValue(memory, schema, "memory"); err != nil {
-		return MemorySnapshot{}, err
+		return memorySnapshot{}, err
 	}
 	record, _ := memory.(object)
 	if workID, ok := record["work_id"]; ok && workID != assignmentMember(normalizedAssignment)["work_id"] {
-		return MemorySnapshot{}, plainError("Memory work_id conflicts with its original Claim")
+		return memorySnapshot{}, plainError("Memory work_id conflicts with its original Claim")
 	}
 	orderedMemory, _ := orderedMember(ordered, "memory")
 	content, err := jsStringify(orderedMemory)
 	if err != nil {
-		return MemorySnapshot{}, err
+		return memorySnapshot{}, err
 	}
 	content += "\n"
 	if int64(len(content)) > maxBytes {
-		return MemorySnapshot{}, plainError("Memory snapshot exceeds max-bytes")
+		return memorySnapshot{}, plainError("Memory snapshot exceeds max-bytes")
 	}
 	memoryLog.Printf("memory.prepare.complete bytes=%d", len(content))
-	return MemorySnapshot{Files: []MemoryFile{{Path: filePath, Content: content}}}, nil
+	return memorySnapshot{Files: []memoryFile{{Path: filePath, Content: content}}}, nil
 }
 
-// MemoryRestoreOptions locate a memory history: a legacy branch (with a fallback
+// memoryRestoreOptions locate a memory history: a legacy branch (with a fallback
 // base commit) plus per-Claim snapshot refs.
-type MemoryRestoreOptions struct {
+type memoryRestoreOptions struct {
 	Repository     string
 	RepositoryID   string
 	LegacyRef      string
@@ -407,9 +407,9 @@ func memoryRevision(value any) (string, error) {
 	return text, nil
 }
 
-// RestoreMemory reads a memory history: the legacy branch's JSON files and every
+// restoreMemory reads a memory history: the legacy branch's JSON files and every
 // Claim snapshot's memory file, each verified against its native blob identity.
-func RestoreMemory(ctx context.Context, client GitHub, options MemoryRestoreOptions) (map[string]any, error) {
+func restoreMemory(ctx context.Context, client gitHub, options memoryRestoreOptions) (map[string]any, error) {
 	owner, name := splitRepository(options.Repository)
 	base := "/repos/" + owner + "/" + name
 	native, err := restGet(ctx, client, base)
@@ -532,7 +532,7 @@ func RestoreMemory(ctx context.Context, client GitHub, options MemoryRestoreOpti
 		if legacyCommit, err = memoryRevision(target["sha"]); err != nil {
 			return nil, err
 		}
-	} else if HTTPStatus(err) != http.StatusNotFound {
+	} else if httpStatus(err) != http.StatusNotFound {
 		return nil, err
 	}
 	legacyEntries, err := readTree(legacyCommit)
@@ -549,7 +549,7 @@ func RestoreMemory(ctx context.Context, client GitHub, options MemoryRestoreOpti
 			legacyFiles = append(legacyFiles, file)
 		}
 	}
-	pages, err := Paginate(ctx, client, base+"/git/matching-refs/"+options.SnapshotPrefix+"?per_page=100", "", 0)
+	pages, err := paginate(ctx, client, base+"/git/matching-refs/"+options.SnapshotPrefix+"?per_page=100", "", 0)
 	if err != nil {
 		return nil, err
 	}

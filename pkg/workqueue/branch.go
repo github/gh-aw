@@ -200,12 +200,6 @@ func ledgerProtocol(data []byte) (int, bool) {
 	return version, true
 }
 
-// LedgerProtocol returns the protocol version of a canonical log, or 0 when unknown.
-func LedgerProtocol(data []byte) int {
-	version, _ := ledgerProtocol(data)
-	return version
-}
-
 func (b Branch) snapshot(ctx context.Context) (Snapshot, error) {
 	return b.readLedger(ctx, false)
 }
@@ -292,7 +286,7 @@ func (b Branch) ReadAt(ctx context.Context, sha string) (Snapshot, error) {
 }
 
 func (b Branch) checkActor(actor Actor) error {
-	if err := ValidateActor(actor); err != nil {
+	if err := validateActor(actor); err != nil {
 		return err
 	}
 	if !strings.EqualFold(actor.Repository, b.Remote) {
@@ -344,7 +338,7 @@ func (b Branch) publishOnce(ctx context.Context, actor Actor, kind string, param
 	if message == "" {
 		message = "work queue: " + request.Kind
 	}
-	for attempt := 1; attempt <= CASAttempts; attempt++ {
+	for attempt := 1; attempt <= casAttempts; attempt++ {
 		publicationAttempt(ctx)
 		current, err := b.snapshot(ctx)
 		if err != nil {
@@ -390,7 +384,7 @@ func (b Branch) publishOnce(ctx context.Context, actor Actor, kind string, param
 	if prior, committed := latest.State.CommittedRequest(request.ID); committed {
 		return newPublication(true, true, prior, latest.State, latest.Head, request), nil
 	}
-	return Publication{}, queueError("cas_exhausted", "work queue head changed on all %d publication attempts", CASAttempts)
+	return Publication{}, queueError("cas_exhausted", "work queue head changed on all %d publication attempts", casAttempts)
 }
 
 // writeFailureKind classifies a failed write for telemetry: a lost lease is a
@@ -440,7 +434,7 @@ func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines in
 	if err := validateQueueBranchName(b.Name); err != nil {
 		return CheckpointResult{}, err
 	}
-	if err := ValidateActor(actor); err != nil {
+	if err := validateActor(actor); err != nil {
 		return CheckpointResult{}, err
 	}
 	b, cleanup, err := b.open(ctx)
@@ -448,7 +442,7 @@ func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines in
 		return CheckpointResult{}, err
 	}
 	defer cleanup()
-	for range CASAttempts {
+	for range casAttempts {
 		current, err := b.snapshot(ctx)
 		if err != nil {
 			return CheckpointResult{}, err
@@ -485,7 +479,7 @@ func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines in
 		}
 		branchLog.Printf("checkpoint.publish.retry conflict=%t", errors.Is(err, errLedgerConflict))
 	}
-	return CheckpointResult{}, queueError("cas_exhausted", "work queue head changed on all %d checkpoint attempts", CASAttempts)
+	return CheckpointResult{}, queueError("cas_exhausted", "work queue head changed on all %d checkpoint attempts", casAttempts)
 }
 
 // checkpointRetainedClaims decodes the Claims a checkpoint commit keeps.

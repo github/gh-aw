@@ -134,7 +134,7 @@ func renderActivitySummary(snapshot activationSnapshot, current Projection) stri
 }
 
 // runSummaryStep is `work-queue step summary --snapshot <path>`.
-func runSummaryStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) error {
+func runSummaryStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) error {
 	path, _ := cmd.Flags().GetString("snapshot")
 	err := func() error {
 		snapshot, err := loadActivationSnapshot(runtime.Env, path)
@@ -152,7 +152,7 @@ func runSummaryStep(ctx context.Context, runtime *Runtime, cmd *cobra.Command) e
 		if len(latest.State.Transactions) == 0 {
 			latest.State.Repository = ""
 		}
-		return runtime.Summary(renderActivitySummary(snapshot, latest.State) + RenderWorkQueue(latest.State, nil, latest.Head, branch.Name, runtime.Getenv("GITHUB_SERVER_URL")))
+		return runtime.Summary(renderActivitySummary(snapshot, latest.State) + renderWorkQueue(latest.State, nil, latest.Head, branch.Name, runtime.Getenv("GITHUB_SERVER_URL")))
 	}()
 	if err == nil {
 		return nil

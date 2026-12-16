@@ -78,8 +78,8 @@ func adapterFieldRecord(adapter object, field string) any {
 	return object{}
 }
 
-// ValidateClaimAdapter checks a compiled Claim adapter configuration.
-func ValidateClaimAdapter(value any) (object, error) {
+// validateClaimAdapter checks a compiled Claim adapter configuration.
+func validateClaimAdapter(value any) (object, error) {
 	adapter, err := closed(value, claimAdapterRequired, claimAdapterOptional, "trusted Claim adapter", "ledger_invalid")
 	if err != nil {
 		return nil, err
@@ -156,9 +156,9 @@ func adapterDeclarations(adapter object) []string {
 	return declared
 }
 
-// PreparedAdapterPath is the Claim's prepared payload file of an adapter type.
-func PreparedAdapterPath(base, handle, kind string, assignment object) (string, error) {
-	directory, err := ClaimArtifactPath(base, handle, assignment)
+// preparedAdapterPath is the Claim's prepared payload file of an adapter type.
+func preparedAdapterPath(base, handle, kind string, assignment object) (string, error) {
+	directory, err := claimArtifactPath(base, handle, assignment)
 	if err != nil {
 		return "", err
 	}
@@ -168,7 +168,7 @@ func PreparedAdapterPath(base, handle, kind string, assignment object) (string, 
 // projectAdapterMessage projects a prepared payload onto the adapter's fixed
 // effect type, repository, mapped and fixed fields.
 func (x *claimExecution) projectAdapterMessage(message any, adapterValue any, payload object) (object, error) {
-	adapter, err := ValidateClaimAdapter(adapterValue)
+	adapter, err := validateClaimAdapter(adapterValue)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +199,7 @@ func (x *claimExecution) projectAdapterMessage(message any, adapterValue any, pa
 
 // loadPreparedPayload reads the Claim's prepared payload for message.
 func (x *claimExecution) loadPreparedPayload(message object, adapter object, filename string) (object, error) {
-	if err := AssertClaimArtifactFile(filename, filepath.Dir(filepath.Dir(filename)), x.identity.ClaimHandle, x.assignment); err != nil {
+	if err := assertClaimArtifactFile(filename, filepath.Dir(filepath.Dir(filename)), x.identity.ClaimHandle, x.assignment); err != nil {
 		return nil, err
 	}
 	info, err := os.Lstat(filename)
@@ -282,7 +282,7 @@ func (x *claimExecution) loadPreparedPayload(message object, adapter object, fil
 // projectClaimAdapter is the consuming half of a Claim adapter: the original
 // message's prepared payload projected onto the adapter's effect.
 func (x *claimExecution) projectClaimAdapter(message any, adapterValue any, kind, filename string) (object, error) {
-	adapter, err := ValidateClaimAdapter(jsonClone(adapterValue))
+	adapter, err := validateClaimAdapter(jsonClone(adapterValue))
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +298,7 @@ func (x *claimExecution) projectClaimAdapter(message any, adapterValue any, kind
 	scoped["repo"] = adapter["target-repo"]
 	if filename == "" {
 		messageType, _ := original["type"].(string)
-		if filename, err = PreparedAdapterPath(filepath.Join("/tmp/gh-aw/claim-adapters", kind, "0"), x.identity.ClaimHandle, messageType, x.assignment); err != nil {
+		if filename, err = preparedAdapterPath(filepath.Join("/tmp/gh-aw/claim-adapters", kind, "0"), x.identity.ClaimHandle, messageType, x.assignment); err != nil {
 			return nil, err
 		}
 	}
@@ -323,12 +323,12 @@ type preparedAdapter struct {
 // prepareAdapterContext writes the Claim's adapter input for its messages of kind.
 // orderedAssignment is the assignment as decoded from the snapshot (member order
 // kept); messages are agent output items (ordered objects).
-func prepareAdapterContext(ctx context.Context, rt *Runtime, client GitHub, orderedAssignment any, adapterValue any, index string, kind string, messages []any, artifactRoot string) (preparedAdapter, error) {
-	assignment, err := NormalizeAssignment(orderedGeneric(orderedAssignment))
+func prepareAdapterContext(ctx context.Context, rt *runtime, client gitHub, orderedAssignment any, adapterValue any, index string, kind string, messages []any, artifactRoot string) (preparedAdapter, error) {
+	assignment, err := normalizeAssignment(orderedGeneric(orderedAssignment))
 	if err != nil {
 		return preparedAdapter{}, err
 	}
-	adapter, err := ValidateClaimAdapter(adapterValue)
+	adapter, err := validateClaimAdapter(adapterValue)
 	if err != nil {
 		return preparedAdapter{}, err
 	}
@@ -346,7 +346,7 @@ func prepareAdapterContext(ctx context.Context, rt *Runtime, client GitHub, orde
 	handle := x.identity.ClaimHandle
 	selected := []any{}
 	for _, input := range messages {
-		message, err := NormalizeClaimScope(orderedGeneric(input), assignment)
+		message, err := normalizeClaimScope(orderedGeneric(input), assignment)
 		if err == nil && message["type"] == kind && message["claim_handle"] == handle {
 			ordered, ok := input.(*orderedObject)
 			if !ok {
@@ -376,17 +376,17 @@ func prepareAdapterContext(ctx context.Context, rt *Runtime, client GitHub, orde
 	if artifactRoot == "" {
 		artifactRoot = "/tmp/gh-aw"
 	}
-	directory, err := ClaimArtifactPath(artifactRoot, handle, assignment)
+	directory, err := claimArtifactPath(artifactRoot, handle, assignment)
 	if err != nil {
 		return preparedAdapter{}, err
 	}
 	if err := os.MkdirAll(filepath.Join(directory, "adapters"), 0o700); err != nil {
 		return preparedAdapter{}, err
 	}
-	if _, err := AssertClaimArtifactDirectory(directory, handle, assignment); err != nil {
+	if _, err := assertClaimArtifactDirectory(directory, handle, assignment); err != nil {
 		return preparedAdapter{}, err
 	}
-	outputFile, err := PreparedAdapterPath(artifactRoot, handle, kind, assignment)
+	outputFile, err := preparedAdapterPath(artifactRoot, handle, kind, assignment)
 	if err != nil {
 		return preparedAdapter{}, err
 	}

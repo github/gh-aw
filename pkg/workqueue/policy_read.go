@@ -17,9 +17,9 @@ var (
 	policyWorkerID     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 )
 
-// ReadPolicyConfig returns the protected policy JSON of env: GH_AW_WORK_QUEUE_POLICY,
+// readPolicyConfig returns the protected policy JSON of env: GH_AW_WORK_QUEUE_POLICY,
 // or its GH_AW_WORK_QUEUE_POLICY_PARTS chunks; "" when neither is set.
-func ReadPolicyConfig(env map[string]string) (string, error) {
+func readPolicyConfig(env map[string]string) (string, error) {
 	raw, hasRaw := env["GH_AW_WORK_QUEUE_POLICY"]
 	count, hasCount := env["GH_AW_WORK_QUEUE_POLICY_PARTS"]
 	parts := 0
@@ -61,9 +61,9 @@ func ReadPolicyConfig(env map[string]string) (string, error) {
 	return joined.String(), nil
 }
 
-// ReadPolicyEnv reads and validates the compiled policy of env; nil when absent.
-func ReadPolicyEnv(env map[string]string) (*PolicyEnv, error) {
-	raw, err := ReadPolicyConfig(env)
+// readPolicyEnv reads and validates the compiled policy of env; nil when absent.
+func readPolicyEnv(env map[string]string) (*PolicyEnv, error) {
+	raw, err := readPolicyConfig(env)
 	if err != nil || raw == "" {
 		return nil, err
 	}
@@ -127,7 +127,7 @@ func validatePolicyEnvJSON(raw []byte) error {
 	if _, err := closed(policy, []string{"version", "pending_limit", "issues", "effect_scope", "workers", "pools"}, []string{"prune_claim_branches"}, "work queue policy", "policy_invalid"); err != nil {
 		return err
 	}
-	if err := policyInteger(policy["pending_limit"], 1, MaxPendingWork, "pending_limit"); err != nil {
+	if err := policyInteger(policy["pending_limit"], 1, maxPendingWork, "pending_limit"); err != nil {
 		return err
 	}
 	if prune, present := policy["prune_claim_branches"]; present {
@@ -171,7 +171,7 @@ func validatePolicyEnvJSON(raw []byte) error {
 		if !policyWorkerID.MatchString(worker) || strings.Contains(worker, "..") {
 			return queueError("policy_invalid", "invalid worker %s", worker)
 		}
-		if _, err := policyIdentity(WorkerWorkflow(worker), "worker workflow", 256); err != nil {
+		if _, err := policyIdentity(workerWorkflow(worker), "worker workflow", 256); err != nil {
 			return err
 		}
 		if previous, _ := workers[max(0, index-1)].(string); index > 0 && previous >= worker {
@@ -203,7 +203,7 @@ func validatePolicyEnvJSON(raw []byte) error {
 			return err
 		}
 		if deadline, present := pool["deadline"]; present {
-			if err := policyInteger(deadline, 1, DeadlineMinutesMax, name+".deadline"); err != nil {
+			if err := policyInteger(deadline, 1, deadlineMinutesMax, name+".deadline"); err != nil {
 				return err
 			}
 		}
@@ -241,7 +241,7 @@ func jsParseInt(value string) string {
 
 // contextRepository is @actions/github Context.repo: GITHUB_REPOSITORY, else
 // the event payload's repository.
-func (r *Runtime) contextRepository() (string, string, error) {
+func (r *runtime) contextRepository() (string, string, error) {
 	if repository := r.Getenv("GITHUB_REPOSITORY"); repository != "" {
 		parts := strings.Split(repository, "/")
 		owner, name := parts[0], ""
@@ -264,7 +264,7 @@ func (r *Runtime) contextRepository() (string, string, error) {
 // Actor builds the publishing actor of role from the job's own context
 // (the GITHUB_* run environment). No API
 // call proves it: write access to the queue branch is the only authority.
-func (r *Runtime) Actor(role string) (Actor, error) {
+func (r *runtime) Actor(role string) (Actor, error) {
 	owner, name, err := r.contextRepository()
 	if err != nil {
 		return Actor{}, err

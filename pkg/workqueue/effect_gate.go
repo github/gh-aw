@@ -53,9 +53,9 @@ var expectedEffectFields = []string{"title", "body", "state", "state_reason", "m
 // gitEffectKinds are the native Git write kinds by Octokit method.
 var gitEffectKinds = map[string]string{"createBlob": "git_blob", "createTree": "git_tree", "createCommit": "git_commit", "createRef": "git_ref", "updateRef": "git_ref"}
 
-// RESTEffectCall is one REST call of a Claim effect client after Octokit
+// restEffectCall is one REST call of a Claim effect client after Octokit
 // resolved it (endpoint.merge / endpoint.parse).
-type RESTEffectCall struct {
+type restEffectCall struct {
 	// Names is the property path from the client root, e.g. rest.issues.update or request.
 	Names []string `json:"names"`
 	// Method is the resolved HTTP method.
@@ -126,9 +126,9 @@ func nativePathname(route string) (string, error) {
 	return strings.Join(segments, "/"), nil
 }
 
-// RepositoryFromRoute is the repository a REST route addresses: its concrete
+// repositoryFromRoute is the repository a REST route addresses: its concrete
 // /repos/{owner}/{repo} segment, else the owner and repo parameters of a templated route.
-func RepositoryFromRoute(env map[string]string, route string, parameters object) (string, error) {
+func repositoryFromRoute(env map[string]string, route string, parameters object) (string, error) {
 	approved, err := jsURL(envAPIRaw(env), "")
 	if err != nil {
 		return "", err
@@ -202,8 +202,8 @@ func assertAPIOrigin(env map[string]string, route string, parameters object) err
 	return nil
 }
 
-// RESTEffectKind classifies a REST write by its Octokit method and route.
-func RESTEffectKind(names []string, route string, parameters object) string {
+// restEffectKind classifies a REST write by its Octokit method and route.
+func restEffectKind(names []string, route string, parameters object) string {
 	name := names[len(names)-1]
 	namespace := ""
 	if len(names) > 1 {
@@ -349,7 +349,7 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		commentID = parameters["comment_id"]
 	}
 	if jsTruthy(commentID, true) {
-		repository, err := RepositoryFromRoute(env, route, parameters)
+		repository, err := repositoryFromRoute(env, route, parameters)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -388,7 +388,7 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 			return nil, nil, plainError("Claim resource number is invalid")
 		}
 		resolvedNumber = &value
-		repository, err := RepositoryFromRoute(env, route, parameters)
+		repository, err := repositoryFromRoute(env, route, parameters)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -419,7 +419,7 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 	if ref, ok := resource["ref"].(string); ok && headsTagsPattern.MatchString(ref) {
 		resource["ref"] = "refs/" + ref
 	}
-	repository, err := RepositoryFromRoute(env, route, parameters)
+	repository, err := repositoryFromRoute(env, route, parameters)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -433,7 +433,7 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		resolved, err := resolveRepositoryTarget(ctx, env, x.client, target)
 		return resolvedNumber, resolved, err
 	}
-	resolved, err := CanonicalResourceTarget(env, target)
+	resolved, err := canonicalResourceTarget(env, target)
 	return resolvedNumber, resolved, err
 }
 
@@ -472,7 +472,7 @@ func (x *claimExecution) authorizeTarget(ctx context.Context, repository string,
 		message["item_number"] = number
 		targetFields["number"] = number
 	}
-	target, err := CanonicalResourceTarget(x.rt.Env, targetFields)
+	target, err := canonicalResourceTarget(x.rt.Env, targetFields)
 	if err != nil {
 		return nil, err
 	}
@@ -490,19 +490,19 @@ func optionalNumber(number *int64) any {
 	return *number
 }
 
-// EffectRecord is the inventory entry of a gated write before it runs.
-type EffectRecord struct {
+// effectRecord is the inventory entry of a gated write before it runs.
+type effectRecord struct {
 	Repository any    `json:"repository"`
 	Number     any    `json:"number"`
 	Kind       string `json:"kind"`
 	Expected   object `json:"expected,omitempty"`
 }
 
-// EffectGate is the decision of the effect gate on one client call.
-type EffectGate struct {
+// effectGate is the decision of the effect gate on one client call.
+type effectGate struct {
 	// Kind is "read" (forwarded unchanged) or "write" (recorded, after authorization).
 	Kind    string        `json:"kind"`
-	Record  *EffectRecord `json:"record,omitempty"`
+	Record  *effectRecord `json:"record,omitempty"`
 	Targets []object      `json:"targets,omitempty"`
 	// CommitOnBranch marks a single createCommitOnBranch mutation, whose
 	// response commit is recorded with the effect.
@@ -510,7 +510,7 @@ type EffectGate struct {
 }
 
 // compiledRESTResources are the compiled adapter targets of a REST call, if any.
-func (x *claimExecution) compiledRESTResources(call RESTEffectCall) []object {
+func (x *claimExecution) compiledRESTResources(call restEffectCall) []object {
 	if targets := x.resourceEffects(strings.Join(call.Names, ".")); targets != nil {
 		return targets
 	}
@@ -522,31 +522,31 @@ func (x *claimExecution) compiledRESTResources(call RESTEffectCall) []object {
 
 // gateREST decides one REST call: reads pass, writes are resolved and every
 // target is authorized before the write is recorded.
-func (x *claimExecution) gateREST(ctx context.Context, call RESTEffectCall) (EffectGate, *int64, error) {
+func (x *claimExecution) gateREST(ctx context.Context, call restEffectCall) (effectGate, *int64, error) {
 	env := x.rt.Env
 	if call.Params == nil {
 		call.Params = object{}
 	}
 	if len(call.Names) > 0 && call.Names[0] == "paginate" {
 		if call.Method != http.MethodGet {
-			return EffectGate{}, nil, plainError("Claim effect clients only paginate explicit read endpoints")
+			return effectGate{}, nil, plainError("Claim effect clients only paginate explicit read endpoints")
 		}
-		return EffectGate{Kind: "read"}, nil, assertAPIOrigin(env, call.Route, call.Params)
+		return effectGate{Kind: "read"}, nil, assertAPIOrigin(env, call.Route, call.Params)
 	}
 	if err := assertAPIOrigin(env, call.Route, call.Params); err != nil {
-		return EffectGate{}, nil, err
+		return effectGate{}, nil, err
 	}
 	if call.Method == http.MethodGet || call.Method == http.MethodHead || call.Method == http.MethodOptions {
-		return EffectGate{Kind: "read"}, nil, nil
+		return effectGate{Kind: "read"}, nil, nil
 	}
 	if err := assertAPIOrigin(env, call.URL, call.Params); err != nil {
-		return EffectGate{}, nil, err
+		return effectGate{}, nil, err
 	}
-	repository, err := RepositoryFromRoute(env, call.URL, call.Params)
+	repository, err := repositoryFromRoute(env, call.URL, call.Params)
 	if err != nil {
-		return EffectGate{}, nil, err
+		return effectGate{}, nil, err
 	}
-	kind := RESTEffectKind(call.Names, call.Route, call.Params)
+	kind := restEffectKind(call.Names, call.Route, call.Params)
 	compiled := x.compiledRESTResources(call)
 	namespace, name := "", call.Names[len(call.Names)-1]
 	if len(call.Names) > 1 {
@@ -554,11 +554,11 @@ func (x *claimExecution) gateREST(ctx context.Context, call RESTEffectCall) (Eff
 	}
 	number, resource, err := x.resolveRESTResource(ctx, call.URL, call.Params, namespace, compiled)
 	if err != nil {
-		return EffectGate{}, nil, err
+		return effectGate{}, nil, err
 	}
 	pathname, err := nativePathname(call.URL)
 	if err != nil {
-		return EffectGate{}, nil, err
+		return effectGate{}, nil, err
 	}
 	treeMutation := (namespace == "git" && name == "createTree") || gitTreesPattern.MatchString(pathname)
 	stagedGitObject := (namespace == "git" && slices.Contains([]string{"createBlob", "createTree", "createCommit"}, name)) || gitObjectsPattern.MatchString(pathname)
@@ -571,25 +571,25 @@ func (x *claimExecution) gateREST(ctx context.Context, call RESTEffectCall) (Eff
 	if resources == nil {
 		resources = []object{resource}
 	}
-	gate := EffectGate{Kind: "write", Targets: []object{}}
+	gate := effectGate{Kind: "write", Targets: []object{}}
 	for _, target := range resources {
 		if compiled != nil {
 			for field, value := range resource {
 				if target[field] != value {
-					return EffectGate{}, nil, plainError("Native adapter operation conflicts with its independently resolved Claim target")
+					return effectGate{}, nil, plainError("Native adapter operation conflicts with its independently resolved Claim target")
 				}
 			}
 			for field := range target {
 				semanticSelector := (field == "path" && semanticFileAdapter) || (field == "ref" && (stagedGitObject || releaseAsset))
 				if _, ok := resource[field]; !ok && !semanticSelector {
-					return EffectGate{}, nil, plainError("Native adapter operation omits its protected Claim target selector")
+					return effectGate{}, nil, plainError("Native adapter operation omits its protected Claim target selector")
 				}
 			}
 		}
 		if !treeMutation || compiled != nil {
 			authorized, err := x.authorizeTarget(ctx, repository, optionalNumber(number), target)
 			if err != nil {
-				return EffectGate{}, nil, err
+				return effectGate{}, nil, err
 			}
 			gate.Targets = append(gate.Targets, authorized)
 		}
@@ -597,13 +597,13 @@ func (x *claimExecution) gateREST(ctx context.Context, call RESTEffectCall) (Eff
 	if treeMutation {
 		entries, ok := call.Params["tree"].([]any)
 		if !ok || len(entries) < 1 || len(entries) > 4096 {
-			return EffectGate{}, nil, plainError("Claim git tree requires a bounded concrete path set")
+			return effectGate{}, nil, plainError("Claim git tree requires a bounded concrete path set")
 		}
 		for _, value := range entries {
 			entry, _ := value.(object)
 			path, _ := entry["path"].(string)
 			if path == "" {
-				return EffectGate{}, nil, plainError("Claim git tree has an unresolved effect path")
+				return effectGate{}, nil, plainError("Claim git tree has an unresolved effect path")
 			}
 			matched := 0
 			for _, target := range resources {
@@ -616,16 +616,16 @@ func (x *claimExecution) gateREST(ctx context.Context, call RESTEffectCall) (Eff
 				scoped["path"] = path
 				authorized, err := x.authorizeTarget(ctx, repository, optionalNumber(number), scoped)
 				if err != nil {
-					return EffectGate{}, nil, err
+					return effectGate{}, nil, err
 				}
 				gate.Targets = append(gate.Targets, authorized)
 			}
 			if matched == 0 {
-				return EffectGate{}, nil, plainError("Claim git tree path is outside its protected adapter target set")
+				return effectGate{}, nil, plainError("Claim git tree path is outside its protected adapter target set")
 			}
 		}
 	}
-	record := &EffectRecord{Repository: repository, Number: nil, Kind: kind, Expected: object{}}
+	record := &effectRecord{Repository: repository, Number: nil, Kind: kind, Expected: object{}}
 	if number != nil {
 		record.Number = *number
 	}
@@ -657,7 +657,7 @@ func apiRequestPath(env map[string]string, requestURL string) string {
 }
 
 // restWrite gates, records and performs one REST call, returning its data.
-func (x *claimExecution) restWrite(ctx context.Context, call RESTEffectCall) (object, error) {
+func (x *claimExecution) restWrite(ctx context.Context, call restEffectCall) (object, error) {
 	gate, _, err := x.gateREST(ctx, call)
 	if err != nil {
 		return nil, err
@@ -668,13 +668,13 @@ func (x *claimExecution) restWrite(ctx context.Context, call RESTEffectCall) (ob
 		attempt = x.record(object{"repository": gate.Record.Repository, "number": gate.Record.Number, "kind": gate.Record.Kind, "expected": gate.Record.Expected, "outcome": "unknown"})
 	}
 	var data object
-	request := APIRequest{Method: call.Method, Path: apiRequestPath(x.rt.Env, call.URL)}
+	request := apiRequest{Method: call.Method, Path: apiRequestPath(x.rt.Env, call.URL)}
 	if call.Body != nil {
 		request.Body = call.Body
 	}
 	response, err := x.client.Do(ctx, request)
 	if err != nil {
-		claimsLog.Printf("effect.mutate.failed status=%d", HTTPStatus(err))
+		claimsLog.Printf("effect.mutate.failed status=%d", httpStatus(err))
 		return nil, err
 	}
 	if len(strings.TrimSpace(string(response.Body))) > 0 {
@@ -735,7 +735,7 @@ func (x *claimExecution) restCall(ctx context.Context, names []string, method, t
 		}
 	}
 	maps.Copy(merged, body)
-	call := RESTEffectCall{Names: names, Method: method, Route: template, URL: envAPIBase(x.rt.Env) + path, Params: merged}
+	call := restEffectCall{Names: names, Method: method, Route: template, URL: envAPIBase(x.rt.Env) + path, Params: merged}
 	if method != http.MethodGet && len(body) > 0 {
 		call.Body = body
 	}

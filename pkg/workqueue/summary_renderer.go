@@ -571,10 +571,10 @@ func summaryServerBase(serverURL string) string {
 	return "https://" + host
 }
 
-// RenderWorkQueue renders the step-summary view of state, focused on commit
+// renderWorkQueue renders the step-summary view of state, focused on commit
 // when non-nil; sha and branch name the queue branch commit the state was read
 // from or saved as; serverURL is GITHUB_SERVER_URL.
-func RenderWorkQueue(state Projection, commit *QueueCommit, sha, branch, serverURL string) string {
+func renderWorkQueue(state Projection, commit *QueueCommit, sha, branch, serverURL string) string {
 	v := summaryView{state: state, base: summaryServerBase(serverURL)}
 	var operations []map[string]any
 	if commit != nil {
@@ -733,10 +733,10 @@ func RenderWorkQueue(state Projection, commit *QueueCommit, sha, branch, serverU
 	return strings.Join(lines, "\n")
 }
 
-// WriteWorkQueueUpdateSummary appends the summary of one committed queue update
+// writeWorkQueueUpdateSummary appends the summary of one committed queue update
 // to the step summary: a heading before the first, at most eight entries and a
 // capping note. Summary failures only warn: the ledger write already succeeded.
-func WriteWorkQueueUpdateSummary(runtime *Runtime, state Projection, commit QueueCommit, sha, branch string) {
+func writeWorkQueueUpdateSummary(runtime *runtime, state Projection, commit QueueCommit, sha, branch string) {
 	value, _ := updateSummaryCounts.LoadOrStore(runtime, new(int))
 	count, ok := value.(*int)
 	if !ok {
@@ -748,7 +748,7 @@ func WriteWorkQueueUpdateSummary(runtime *Runtime, state Projection, commit Queu
 	*count++
 	markdown := updatesCapped
 	if *count-1 < maxUpdateSummaries {
-		markdown = RenderWorkQueue(state, &commit, sha, branch, runtime.Getenv("GITHUB_SERVER_URL"))
+		markdown = renderWorkQueue(state, &commit, sha, branch, runtime.Getenv("GITHUB_SERVER_URL"))
 		if *count == 1 {
 			markdown = updatesHeading + markdown
 		}
@@ -758,4 +758,4 @@ func WriteWorkQueueUpdateSummary(runtime *Runtime, state Projection, commit Queu
 	}
 }
 
-func init() { publishSummary = WriteWorkQueueUpdateSummary }
+func init() { publishSummary = writeWorkQueueUpdateSummary }

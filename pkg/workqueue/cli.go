@@ -40,7 +40,7 @@ type stepSpec struct {
 	name  string
 	short string
 	flags func(*cobra.Command)
-	run   func(ctx context.Context, runtime *Runtime, cmd *cobra.Command) error
+	run   func(ctx context.Context, runtime *runtime, cmd *cobra.Command) error
 }
 
 // steps lists every runtime step; each component registers its own in init.
@@ -74,7 +74,7 @@ func stepCommand() *cobra.Command {
 // runStep runs a step with the process runtime: a failure prints one error
 // annotation and exits 1.
 func runStep(cmd *cobra.Command, spec stepSpec) error {
-	runtime := NewRuntime(cmd.OutOrStdout(), cmd.ErrOrStderr())
+	runtime := newRuntime(cmd.OutOrStdout(), cmd.ErrOrStderr())
 	err := spec.run(cmd.Context(), runtime, cmd)
 	var exit *ExitError
 	if err == nil || errors.As(err, &exit) {

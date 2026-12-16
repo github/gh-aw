@@ -40,8 +40,8 @@ var (
 	clientMutationKey = regexp.MustCompile(`(?i)^(?:clientMutationId|client_mutation_id)$`)
 )
 
-// GraphMutationRoot is one root field of a mutation with its resolved arguments.
-type GraphMutationRoot struct {
+// graphMutationRoot is one root field of a mutation with its resolved arguments.
+type graphMutationRoot struct {
 	Field string `json:"field"`
 	Args  object `json:"args"`
 }
@@ -88,9 +88,9 @@ func graphTokens(query string) ([]string, error) {
 	return tokens, nil
 }
 
-// MutationArguments resolves the arguments each root field of a mutation actually
+// mutationArguments resolves the arguments each root field of a mutation actually
 // consumes; node and repository arguments must be variable-bound.
-func MutationArguments(query string, variables object) ([]GraphMutationRoot, error) {
+func mutationArguments(query string, variables object) ([]graphMutationRoot, error) {
 	tokens, err := graphTokens(query)
 	if err != nil {
 		return nil, err
@@ -256,7 +256,7 @@ func MutationArguments(query string, variables object) ([]GraphMutationRoot, err
 			}
 		}
 	}
-	roots := []GraphMutationRoot{}
+	roots := []graphMutationRoot{}
 	var selection func(depth int) error
 	selection = func(depth int) error {
 		if depth > 32 {
@@ -284,7 +284,7 @@ func MutationArguments(query string, variables object) ([]GraphMutationRoot, err
 				return err
 			}
 			if depth == 0 {
-				roots = append(roots, GraphMutationRoot{Field: field, Args: args})
+				roots = append(roots, graphMutationRoot{Field: field, Args: args})
 			}
 			if at() == "{" {
 				if err := selection(depth + 1); err != nil {
@@ -449,7 +449,7 @@ func graphCommitTargets(field string, input object) ([]string, []string, error) 
 // gateGraphMutation authorizes every repository, node, ref and path a mutation
 // writes; it returns the repositories touched and the authorized targets.
 func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, variables object) ([]string, []object, error) {
-	roots, err := MutationArguments(query, variables)
+	roots, err := mutationArguments(query, variables)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -582,7 +582,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 			idValues[index] = id
 		}
 		var response any
-		if err := GraphQL(ctx, x.client, effectNodeQuery, map[string]any{"ids": idValues}, &response); err != nil {
+		if err := graphQL(ctx, x.client, effectNodeQuery, map[string]any{"ids": idValues}, &response); err != nil {
 			return nil, nil, err
 		}
 		data, err := requestObject(response, true)
@@ -696,7 +696,7 @@ func graphEffectIdentity(query string, variables, response any) (string, error) 
 func (x *claimExecution) graphCall(ctx context.Context, query string, variables object) (any, error) {
 	if !isGraphMutation(query) {
 		var response any
-		return response, GraphQL(ctx, x.client, query, variables, &response)
+		return response, graphQL(ctx, x.client, query, variables, &response)
 	}
 	repositories, _, err := x.gateGraphMutation(ctx, query, variables)
 	if err != nil {
@@ -709,8 +709,8 @@ func (x *claimExecution) graphCall(ctx context.Context, query string, variables 
 	claimsLog.Printf("effect.mutate.start graphql=true repositories=%d", len(repositories))
 	attempt := x.record(object{"repository": repository, "number": nil, "kind": "graphql", "outcome": "unknown"})
 	var response any
-	if err := GraphQL(ctx, x.client, query, variables, &response); err != nil {
-		claimsLog.Printf("effect.mutate.failed status=%d", HTTPStatus(err))
+	if err := graphQL(ctx, x.client, query, variables, &response); err != nil {
+		claimsLog.Printf("effect.mutate.failed status=%d", httpStatus(err))
 		return nil, err
 	}
 	id, err := graphEffectIdentity(query, variables, response)
@@ -719,7 +719,7 @@ func (x *claimExecution) graphCall(ctx context.Context, query string, variables 
 	}
 	attempt.fields["id"] = id
 	attempt.fields["outcome"] = "succeeded"
-	if roots, err := MutationArguments(query, variables); err == nil && len(roots) == 1 && roots[0].Field == "createCommitOnBranch" {
+	if roots, err := mutationArguments(query, variables); err == nil && len(roots) == 1 && roots[0].Field == "createCommitOnBranch" {
 		data, _ := response.(object)
 		commit, _ := data["createCommitOnBranch"].(object)
 		inner, _ := commit["commit"].(object)

@@ -27,7 +27,7 @@ func (state *Projection) applyOperation(kind string, operation Operation, commit
 		if err := json.Unmarshal(operation, &observation); err != nil {
 			return err
 		}
-		state.Observations[GateKey(observation.Resource, observation.Condition)] = observation
+		state.Observations[gateKey(observation.Resource, observation.Condition)] = observation
 		return nil
 	case "Claim":
 		return decodeAndApply(operation, commit, state.applyClaim)
@@ -117,7 +117,7 @@ func (state *Projection) applyClaim(operation ClaimOperation, commit QueueCommit
 		return queueError("request_invalid", "dispatch_next parameters omit the Work's worker profile")
 	}
 	if approval := approvalGate(work.WorkDefinition); approval != nil {
-		if observation, ok := state.Observations[GateKey(*approval.Resource, approval.Condition)]; !ok || observation.State != "ready" {
+		if observation, ok := state.Observations[gateKey(*approval.Resource, approval.Condition)]; !ok || observation.State != "ready" {
 			return queueError("approval_required", "an issue-routed continuation needs its ready approval")
 		}
 	}
@@ -206,7 +206,7 @@ func (state *Projection) applyCompletion(operation CompletionOperation, commit Q
 	return nil
 }
 
-func (state *Projection) applyClaimCancellation(operation ClaimCancellationOperation, commit QueueCommit) error {
+func (state *Projection) applyClaimCancellation(operation claimCancellationOperation, commit QueueCommit) error {
 	claim, err := state.requireClaim(operation.ClaimID)
 	if err != nil {
 		return err
@@ -311,7 +311,7 @@ func (state *Projection) applyTrackerLink(operation TrackerLinkOperation, _ Queu
 	return nil
 }
 
-func (state *Projection) applyTrackerUpdate(operation TrackerUpdateOperation, _ QueueCommit) error {
+func (state *Projection) applyTrackerUpdate(operation trackerUpdateOperation, _ QueueCommit) error {
 	work, err := state.requireWork(operation.WorkID)
 	if err != nil {
 		return err
@@ -337,7 +337,7 @@ func (state *Projection) applyTrackerUpdate(operation TrackerUpdateOperation, _ 
 	return nil
 }
 
-func (state *Projection) applyWorkSteer(operation WorkSteerOperation, _ QueueCommit) error {
+func (state *Projection) applyWorkSteer(operation workSteerOperation, _ QueueCommit) error {
 	work, err := state.requireWork(operation.WorkID)
 	if err != nil {
 		return err
@@ -348,8 +348,8 @@ func (state *Projection) applyWorkSteer(operation WorkSteerOperation, _ QueueCom
 	if slices.ContainsFunc(work.Steering, func(entry WorkSteering) bool { return entry.CommentID == operation.CommentID }) {
 		return nil
 	}
-	if len(work.Steering) >= SteerMessages {
-		return queueError("resource_limit", "Work carries at most %d steering messages", SteerMessages)
+	if len(work.Steering) >= steerMessages {
+		return queueError("resource_limit", "Work carries at most %d steering messages", steerMessages)
 	}
 	// Clip: Projection.Clone copies WorkState by value, so an in-place append would alias clones.
 	work.Steering = append(slices.Clip(work.Steering), WorkSteering{CommentID: operation.CommentID, Message: operation.Message})

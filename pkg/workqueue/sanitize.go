@@ -10,19 +10,19 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// SanitizeOptions bounds and shapes SanitizeText.
-type SanitizeOptions struct {
+// sanitizeOptions bounds and shapes SanitizeText.
+type sanitizeOptions struct {
 	// MaxLength bounds the result in runes (0 is DefaultSanitizeMaxLength).
 	MaxLength int
 	// WrapMentions code-wraps @login and @org/team mentions.
 	WrapMentions bool
 	// AllowedDomains are the URL hosts kept (with their subdomains); nil is
-	// DefaultAllowedDomains of this process.
+	// defaultAllowedDomains of this process.
 	AllowedDomains []string
 }
 
-// DefaultSanitizeMaxLength bounds sanitized text.
-const DefaultSanitizeMaxLength = 524288
+// defaultSanitizeMaxLength bounds sanitized text.
+const defaultSanitizeMaxLength = 524288
 
 const sanitizeTruncationNotice = "\n[Content truncated due to length]"
 
@@ -36,13 +36,13 @@ var (
 	sanitizeTemplates   = strings.NewReplacer("{{", `\{\{`, "${", `\$\{`, "<%=", `\<%=`, "{#", `\{\#`, "{%", `\{\%`)
 )
 
-// defaultAllowedDomains are the GitHub domains every sanitized text may link.
-var defaultAllowedDomains = []string{"github.com", "github.io", "githubusercontent.com", "githubassets.com", "github.dev", "codespaces.new"}
+// builtinAllowedDomains are the GitHub domains every sanitized text may link.
+var builtinAllowedDomains = []string{"github.com", "github.io", "githubusercontent.com", "githubassets.com", "github.dev", "codespaces.new"}
 
-// DefaultAllowedDomains is GH_AW_ALLOWED_DOMAINS (comma list), else the GitHub
+// defaultAllowedDomains is GH_AW_ALLOWED_DOMAINS (comma list), else the GitHub
 // domains, plus the hosts of GITHUB_SERVER_URL and GITHUB_API_URL.
-func DefaultAllowedDomains(getenv func(string) string) []string {
-	domains := defaultAllowedDomains
+func defaultAllowedDomains(getenv func(string) string) []string {
+	domains := builtinAllowedDomains
 	if configured := getenv("GH_AW_ALLOWED_DOMAINS"); strings.TrimSpace(configured) != "" {
 		domains = nil
 		for domain := range strings.SplitSeq(configured, ",") {
@@ -59,11 +59,11 @@ func DefaultAllowedDomains(getenv func(string) string) []string {
 	return domains
 }
 
-// SanitizeText neutralizes untrusted text for Issue cards, boards and the MCP
+// sanitizeText neutralizes untrusted text for Issue cards, boards and the MCP
 // read view: normalization, invisible and control characters, HTML comments and
 // tags, non-allowlisted URLs, closing references, template syntax and (optionally)
 // mentions, then the length bound.
-func SanitizeText(text string, options SanitizeOptions) string {
+func sanitizeText(text string, options sanitizeOptions) string {
 	text = norm.NFKC.String(strings.ToValidUTF8(text, "\uFFFD"))
 	text = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
 	text = sanitizeANSI.ReplaceAllString(text, "")
@@ -72,7 +72,7 @@ func SanitizeText(text string, options SanitizeOptions) string {
 	text = strings.NewReplacer("<", "(", ">", ")").Replace(text)
 	domains := options.AllowedDomains
 	if domains == nil {
-		domains = DefaultAllowedDomains(os.Getenv)
+		domains = defaultAllowedDomains(os.Getenv)
 	}
 	text = sanitizeURL.ReplaceAllStringFunc(text, func(raw string) string {
 		if allowedURL(raw, domains) {
@@ -88,7 +88,7 @@ func SanitizeText(text string, options SanitizeOptions) string {
 	}
 	limit := options.MaxLength
 	if limit <= 0 {
-		limit = DefaultSanitizeMaxLength
+		limit = defaultSanitizeMaxLength
 	}
 	if utf8.RuneCountInString(text) > limit {
 		runes := []rune(text)

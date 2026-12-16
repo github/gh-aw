@@ -28,7 +28,7 @@ func scheduledTask(worker, pool, runID, schedule string) object {
 // submittedByEarlierAttempt reports whether an earlier attempt of this run
 // already submitted its Work: a checkpoint can drop settled Work, so the
 // stable Work ID alone does not stop a rerun from running the mission again.
-func submittedByEarlierAttempt(ctx context.Context, runtime *Runtime, client GitHub) (bool, error) {
+func submittedByEarlierAttempt(ctx context.Context, runtime *runtime, client gitHub) (bool, error) {
 	attempts, err := strconv.ParseFloat(jsParseInt(runtime.Getenv("GITHUB_RUN_ATTEMPT")), 64)
 	if err != nil {
 		return false, nil
@@ -45,7 +45,7 @@ func submittedByEarlierAttempt(ctx context.Context, runtime *Runtime, client Git
 			} `json:"jobs"`
 		}
 		path := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/actions/runs/" + url.PathEscape(contextRunID(runtime)) + "/attempts/" + strconv.Itoa(attempt) + "/jobs?per_page=100"
-		if _, err := RESTJSON(ctx, client, http.MethodGet, path, nil, &data); err != nil {
+		if _, err := restjson(ctx, client, http.MethodGet, path, nil, &data); err != nil {
 			return false, err
 		}
 		if data.Jobs == nil {
@@ -63,7 +63,7 @@ func submittedByEarlierAttempt(ctx context.Context, runtime *Runtime, client Git
 
 // runScheduleStep is the entry point of a compiled work_queue_schedule job.
 // Queue errors (pending limit, unapproved profile, missing policy) fail the step.
-func runScheduleStep(ctx context.Context, runtime *Runtime) error {
+func runScheduleStep(ctx context.Context, runtime *runtime) error {
 	worker, pool := runtime.Getenv("GH_AW_WORKFLOW_ID"), runtime.Getenv("GH_AW_WORK_QUEUE_SCHEDULE_POOL")
 	if worker == "" || pool == "" {
 		return queueError("schedule_invalid", "GH_AW_WORKFLOW_ID or GH_AW_WORK_QUEUE_SCHEDULE_POOL is missing; recompile the workflow")
@@ -79,7 +79,7 @@ func runScheduleStep(ctx context.Context, runtime *Runtime) error {
 		runtime.Info("Work queue schedule: staged mode; Work for " + worker + " not submitted")
 		return nil
 	}
-	client, err := runtime.GitHub(TokenQueue)
+	client, err := runtime.GitHub(tokenQueue)
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func runScheduleStep(ctx context.Context, runtime *Runtime) error {
 		runtime.Info("Work queue schedule: an earlier attempt of run " + runID + " already submitted Work for " + worker + "; not submitting again")
 		return nil
 	}
-	backoff, err := ParseBackoffConfig(runtime.Getenv("GH_AW_WORK_QUEUE_BACKOFF"))
+	backoff, err := parseBackoffConfig(runtime.Getenv("GH_AW_WORK_QUEUE_BACKOFF"))
 	if err != nil {
 		return err
 	}

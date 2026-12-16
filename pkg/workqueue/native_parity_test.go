@@ -12,9 +12,9 @@ import (
 )
 
 // Differential replay (D1): the Go engine must produce the canonical projection,
-// wire and decision, or reject with the code, that the JavaScript engine produced
-// (frozen in testdata/golden/replay) for the shared ledgers and systematic
-// mutations of their commits.
+// wire and decision, or reject with the code, pinned by the protocol golden
+// testdata/golden/replay for the shared ledgers and systematic mutations of
+// their commits.
 
 type parityInput struct {
 	Transactions []any               `json:"transactions"`
@@ -200,8 +200,11 @@ func TestDifferentialReplay(t *testing.T) {
 	t.Logf("differential cases: %d", len(inputs))
 	expected := oracleBatch(t, "replay", "fixtures", inputs)
 	for index, rule := range rules {
-		want, native := expected[len(inputs)-len(rules)+index], goReplayCommand(t, rule.input)
-		require.True(t, oracleMatches(want, native), "%s\n go: %.300s\n golden: %.300s", rule.input.label, native, want)
+		native := goReplayCommand(t, rule.input)
+		if !*update {
+			want := expected.lines[len(inputs)-len(rules)+index]
+			require.True(t, oracleMatches(want, native), "%s\n go: %.300s\n golden: %.300s", rule.input.label, native, want)
+		}
 		if rule.code == "" {
 			require.False(t, strings.HasPrefix(native, `{"ok":true,"value":{"error"`), "go: %s: %s", rule.input.label, native)
 			continue
@@ -277,7 +280,7 @@ func reservedByCases(t *testing.T, checkpoint any) []groupedDispatchCase {
 	otherAttempt := buildTestCommit(t, log, rerun, "launch", DispatchIDParameters{DispatchID: dispatchID}, started)
 
 	submitted := testSubmit(t, nil, testWork(t, "a", nil))
-	state, err := Replay(submitted)
+	state, err := replay(submitted)
 	require.NoError(t, err)
 	parameters := testDispatchParameters(nil)
 	request, err := NewRequest("dispatch_next", testAdministrator, parameters)
@@ -375,7 +378,7 @@ func pruningLedger(t *testing.T) ([]QueueCommit, map[string]WorkDefinition) {
 	works["z"] = testWork(t, "z", after(works["y"]))
 	parameters := testDispatchParameters(nil)
 	grant := func(log []QueueCommit, actor Actor, values ...any) ([]QueueCommit, []string) {
-		state, err := Replay(log)
+		state, err := replay(log)
 		require.NoError(t, err)
 		request, err := NewRequest("dispatch_next", actor, parameters)
 		require.NoError(t, err)
@@ -419,9 +422,9 @@ func windowLedger(t *testing.T) ([]QueueCommit, QueueCommit, QueueCommit) {
 	parameters := CancelWorkParameters{WorkIDs: []string{w.WorkID}, Reason: "operator"}
 	cancel := mustOps(t, WorkCancellationOperation{Kind: "WorkCancellation", WorkID: w.WorkID, Reason: "operator"})
 	log := appendTestCommit(t, testSubmit(t, nil, w, dependent), testProducer, "cancel_work", parameters, cancel)
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
-	for run := range RetainedRequests + 8 {
+	for run := range retainedRequests + 8 {
 		actor := testProducer
 		actor.RunID = strconv.Itoa(1000 + run)
 		request, err := NewRequest("cancel_work", actor, parameters)
@@ -441,7 +444,7 @@ func windowLedger(t *testing.T) ([]QueueCommit, QueueCommit, QueueCommit) {
 func pruningCases(t *testing.T) []groupedDispatchCase {
 	t.Helper()
 	log, works := pruningLedger(t)
-	state, err := Replay(log)
+	state, err := replay(log)
 	require.NoError(t, err)
 	built, err := CheckpointCommit(state, testReconciler, 1)
 	require.NoError(t, err)
@@ -452,7 +455,7 @@ func pruningCases(t *testing.T) []groupedDispatchCase {
 	sort.Strings(retained)
 	require.Equal(t, retained, sortedKeys(snapshot["works"].(object)))
 	require.Equal(t, retained, sortedKeys(snapshot["work_creators"].(object)))
-	require.Equal(t, []string{GateKey(issueResource("71"), "completed")}, sortedKeys(snapshot["observations"].(object)))
+	require.Equal(t, []string{gateKey(issueResource("71"), "completed")}, sortedKeys(snapshot["observations"].(object)))
 	require.Len(t, snapshot["claims"], 2)
 	require.Len(t, snapshot["dispatches"], 2)
 
@@ -460,7 +463,7 @@ func pruningCases(t *testing.T) []groupedDispatchCase {
 	parameters := testDispatchParameters(nil)
 	granted, decision := testDispatchNext(t, []QueueCommit{built}, parameters)
 	require.Len(t, decision.Dispatches, 1)
-	grantedState, err := Replay(granted)
+	grantedState, err := replay(granted)
 	require.NoError(t, err)
 	assignment, err := AssignmentForDispatch(grantedState, decision.Dispatches[0])
 	require.NoError(t, err)
@@ -468,9 +471,9 @@ func pruningCases(t *testing.T) []groupedDispatchCase {
 	require.Equal(t, works["y"].WorkID, assignment.Claims[0].ResultRefs[0].WorkID)
 
 	// Once the projector records the terminal comment, the next checkpoint drops `backed`.
-	comment := mustOps(t, TrackerUpdateOperation{Kind: "TrackerUpdate", WorkID: works["backed"].WorkID, UpdateID: "IC_9"})
+	comment := mustOps(t, trackerUpdateOperation{Kind: "TrackerUpdate", WorkID: works["backed"].WorkID, UpdateID: "IC_9"})
 	commented := appendTestCommit(t, []QueueCommit{built}, testProjector, "tracker_link", TrackerLinkParameters{Operations: comment}, comment)
-	commentedState, err := Replay(commented)
+	commentedState, err := replay(commented)
 	require.NoError(t, err)
 	next, err := CheckpointCommit(commentedState, testReconciler, 1)
 	require.NoError(t, err)
@@ -527,20 +530,20 @@ func pruningCases(t *testing.T) []groupedDispatchCase {
 				}
 			}
 		}),
-		tamper("requests at the window", "", func(state object) { state["requests"] = requests(RetainedRequests) }),
-		tamper("requests over the window", "checkpoint_invalid", func(state object) { state["requests"] = requests(RetainedRequests + 1) }),
+		tamper("requests at the window", "", func(state object) { state["requests"] = requests(retainedRequests) }),
+		tamper("requests over the window", "checkpoint_invalid", func(state object) { state["requests"] = requests(retainedRequests + 1) }),
 	}
 
 	windowLog, oldest, newest := windowLedger(t)
-	windowState, err := Replay(windowLog)
+	windowState, err := replay(windowLog)
 	require.NoError(t, err)
 	windowCheckpoint, err := CheckpointCommit(windowState, testReconciler, 1)
 	require.NoError(t, err)
 	window := checkpointStateOf(t, windowCheckpoint)["requests"].([]any)
-	require.Len(t, window, RetainedRequests)
+	require.Len(t, window, retainedRequests)
 	require.NotContains(t, window, oldest.Request.ID)
 	require.Contains(t, window, newest.Request.ID)
-	restored, err := Replay([]QueueCommit{windowCheckpoint})
+	restored, err := replay([]QueueCommit{windowCheckpoint})
 	require.NoError(t, err)
 	resend := func(original QueueCommit) []any {
 		return genericCommits(t, windowCheckpoint, BuildCommit(restored, original.Actor, original.Request, original.Operations, 1))

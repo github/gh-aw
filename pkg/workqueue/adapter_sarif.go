@@ -141,7 +141,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, config object, messag
 	if driver == "" {
 		driver = "GitHub Agentic Workflows Security Scanner"
 	}
-	prefix := "gh-aw/claims/" + ClaimNamespace(x.identity)
+	prefix := "gh-aw/claims/" + claimNamespace(x.identity)
 	maximum, maximumOK := configNumber(config, "max", 128)
 	if !hasRef || !nativeRevisionPattern.MatchString(revision) || !trustedRefPattern.MatchString(ref) {
 		return nil, plainError("Queue code scanning requires a trusted ref and immutable native revision")
@@ -170,7 +170,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, config object, messag
 		return nil, plainError("Queue code scanning finding is malformed")
 	}
 	file, _ := message["file"].(string)
-	target, err := CanonicalResourceTarget(x.rt.Env, object{"repository": repository, "ref": ref, "path": file})
+	target, err := canonicalResourceTarget(x.rt.Env, object{"repository": repository, "ref": ref, "path": file})
 	if err != nil {
 		return nil, err
 	}

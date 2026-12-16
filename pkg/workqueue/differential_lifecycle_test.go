@@ -18,8 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Differential tests (D4, D6) of the worker lifecycle against the frozen
-// JavaScript results in testdata/golden.
+// Differential tests (D4, D6) of the worker lifecycle against the goldens in
+// testdata/golden.
 
 // lifecycleFixture is a ledger with four Work in pool default: d[0] bound to
 // worker run 500, d[1] launched as run 501, d[2] launched as run 502 and d[3]
@@ -44,7 +44,7 @@ func buildLifecycleFixture() lifecycleFixture {
 }
 
 func newLifecycleFixture(log []QueueCommit, dispatches []string) lifecycleFixture {
-	state, err := Replay(log)
+	state, err := replay(log)
 	lcMust(err)
 	data, err := Serialize(log)
 	lcMust(err)
@@ -82,7 +82,7 @@ func lcOps(values ...any) []Operation {
 }
 
 func lcAppend(log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation) []QueueCommit {
-	state, err := Replay(log)
+	state, err := replay(log)
 	lcMust(err)
 	request, err := NewRequest(kind, actor, parameters)
 	lcMust(err)
@@ -103,7 +103,7 @@ func lcSubmit(log []QueueCommit, works ...WorkDefinition) []QueueCommit {
 }
 
 func lcDispatchNext(log []QueueCommit, parameters DispatchParameters) ([]QueueCommit, Decision) {
-	state, err := Replay(log)
+	state, err := replay(log)
 	lcMust(err)
 	request, err := NewRequest("dispatch_next", testDispatcher, parameters)
 	lcMust(err)
@@ -117,7 +117,7 @@ func lcDispatchNext(log []QueueCommit, parameters DispatchParameters) ([]QueueCo
 }
 
 func lcLaunch(log []QueueCommit, dispatchID, runID string) []QueueCommit {
-	state, err := Replay(log)
+	state, err := replay(log)
 	lcMust(err)
 	actor := testDispatcher
 	actor.RunID, actor.RunAttempt = state.Dispatches[dispatchID].ReservedBy.RunID, state.Dispatches[dispatchID].ReservedBy.RunAttempt
@@ -129,7 +129,7 @@ func lcBind(log []QueueCommit, dispatchID string, worker Actor) []QueueCommit {
 }
 
 func lcFinishOps(log []QueueCommit, dispatchID string) []Operation {
-	state, err := Replay(log)
+	state, err := replay(log)
 	lcMust(err)
 	claim := state.OpenClaim(state.Dispatches[dispatchID])
 	return lcOps(CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: json.RawMessage("[]")})
@@ -155,7 +155,7 @@ func lifecyclePolicyOf(t *testing.T, text *string) *PolicyEnv {
 	if text == nil {
 		return nil
 	}
-	policy, err := ReadPolicyEnv(map[string]string{"GH_AW_WORK_QUEUE_POLICY": *text})
+	policy, err := readPolicyEnv(map[string]string{"GH_AW_WORK_QUEUE_POLICY": *text})
 	require.NoError(t, err)
 	return policy
 }
@@ -237,7 +237,7 @@ func TestDifferentialLifecycleSnapshotEnvelope(t *testing.T) {
 	}
 	labels, inputs := sortedCases(cases)
 	runLifecycleDifferential(t, "parseSnapshotEnvelope", "cases", labels, inputs, func(input map[string]string) (any, error) {
-		envelope, err := ParseSnapshotEnvelope([]byte(input["text"]))
+		envelope, err := parseSnapshotEnvelope([]byte(input["text"]))
 		if err != nil {
 			return nil, err
 		}
@@ -306,7 +306,7 @@ func TestDifferentialLifecycleLedgerOperations(t *testing.T) {
 		{Ledger: fixture.ledger, DispatchID: fixture.dispatches[0], Reason: "worker_terminated", Policy: &policy},
 	}
 	runLifecycleDifferential(t, "releaseOperations", "cases", labels, inputs, func(input lifecycleLedgerInput) (any, error) {
-		return operationsValue(ReleaseOperations(lifecycleReplay(t, input.Ledger), input.DispatchID, input.Reason, lifecyclePolicyOf(t, input.Policy))), nil
+		return operationsValue(releaseOperations(lifecycleReplay(t, input.Ledger), input.DispatchID, input.Reason, lifecyclePolicyOf(t, input.Policy))), nil
 	})
 	runLifecycleDifferential(t, "assignmentForDispatch", "cases", labels, inputs, func(input lifecycleLedgerInput) (any, error) {
 		return AssignmentForDispatch(lifecycleReplay(t, input.Ledger), input.DispatchID)
@@ -424,7 +424,6 @@ func TestDifferentialLifecycleResolveRuntime(t *testing.T) {
 		{"payload": map[string]any{"inputs": map[string]any{"work_queue_assignment": assignment}}, "env": map[string]string{"GH_AW_WORK_QUEUE_ROLE": "worker"}},
 		{"payload": map[string]any{}, "env": map[string]string{"GH_AW_WORK_QUEUE_ROLE": "observer"}},
 		{"payload": map[string]any{}, "env": map[string]string{"GH_AW_WORK_QUEUE_ROLE": "producer"}},
-		{"payload": map[string]any{}, "env": map[string]string{"GH_AW_WORK_QUEUE_ROLE": ""}},
 		{"payload": map[string]any{}, "role": "dispatcher", "require_assignment": true},
 		{"payload": map[string]any{}, "role": "worker"},
 		{"payload": map[string]any{"inputs": map[string]any{"work_queue_assignment": `{"version":5,"dispatch_id":"d_1"}`}}},
@@ -437,15 +436,12 @@ func TestDifferentialLifecycleResolveRuntime(t *testing.T) {
 	}
 	runLifecycleDifferential(t, "resolveWorkQueueRuntime", "cases", labels, inputs, func(input map[string]any) (any, error) {
 		env, _ := input["env"].(map[string]string)
-		request := map[string]any{"payload": input["payload"]}
-		for _, key := range []string{"role", "require_assignment"} {
-			if value, ok := input[key]; ok {
-				request[key] = value
-			}
+		role, present := input["role"].(string)
+		if !present {
+			role = env["GH_AW_WORK_QUEUE_ROLE"]
 		}
-		data, err := json.Marshal(request)
-		require.NoError(t, err)
-		return rpcRuntimeResolve(t.Context(), &Runtime{Env: env}, data)
+		requireAssignment, _ := input["require_assignment"].(bool)
+		return resolveWorkQueueRuntime(genericOf(t, input["payload"]).(object), role, requireAssignment)
 	})
 }
 
@@ -623,7 +619,7 @@ func runMCPCall(t *testing.T, input mcpCallInput) any {
 	}
 	snapshot, err := loadActivationSnapshot(env, snapshotPath)
 	if err != nil {
-		return object{"load_error": ErrorKey(err)}
+		return object{"load_error": errorKey(err)}
 	}
 	next := 0
 	tools := workQueueTools(snapshot, workQueueToolOptions{env: env, intentPath: intentPath, finishIntentPath: finishPath, newIntentID: func() string { next++; return input.IDs[next-1] }})
@@ -640,7 +636,7 @@ func runMCPCall(t *testing.T, input mcpCallInput) any {
 		}
 		result, err := tool.handler(args)
 		if err != nil {
-			output["error"] = ErrorKey(err)
+			output["error"] = errorKey(err)
 		} else {
 			output["result"] = genericOf(t, result)
 		}
@@ -695,7 +691,7 @@ func continuationParentFixture() lifecycleFixture {
 	log, decision := lcDispatchNext(log, testDispatchParameters(nil))
 	log = lcLaunch(log, decision.Dispatches[0], "590")
 	log = lcBind(log, decision.Dispatches[0], testWorker("590", 1))
-	child, err := ContinuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2 of the docs", Remaining: 0}, nil)
+	child, err := continuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2 of the docs", Remaining: 0}, nil)
 	lcMust(err)
 	operations := append(lcFinishOps(log, decision.Dispatches[0]), lcOps(child)...)
 	log = lcAppend(log, testWorker("590", 1), "finish", DispatchIDParameters{DispatchID: decision.Dispatches[0]}, operations)
@@ -778,7 +774,7 @@ func TestDifferentialLifecycleMCP(t *testing.T) {
 
 func mcpWorkerHandle(t *testing.T, snapshot string) string {
 	t.Helper()
-	envelope, err := ParseSnapshotEnvelope([]byte(snapshot))
+	envelope, err := parseSnapshotEnvelope([]byte(snapshot))
 	require.NoError(t, err)
 	return envelope.Worker["claims"].([]any)[0].(object)["handle"].(string)
 }

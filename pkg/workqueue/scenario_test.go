@@ -20,8 +20,8 @@ import (
 
 // Differential scenarios (D5) run scripted multi-step jobs in process against a
 // fake GitHub seeded with the scenario's data. After every step the report
-// {exit, outputs, summary, files, ledger, api_writes} must equal the frozen
-// JavaScript report in testdata/golden/scenario/<name>.jsonl.
+// {exit, outputs, summary, files, ledger, api_writes} must equal the
+// golden report in testdata/golden/scenario/<name>.jsonl.
 
 const scenarioRepository = "owner/repo"
 
@@ -61,8 +61,8 @@ type scenarioReport struct {
 }
 
 // scenarioEntries are Go entries that are not runtime steps.
-var scenarioEntries = map[string]func(ctx context.Context, runtime *Runtime, step scenarioStep) error{
-	"operator_submit_work": func(ctx context.Context, runtime *Runtime, step scenarioStep) error {
+var scenarioEntries = map[string]func(ctx context.Context, runtime *runtime, step scenarioStep) error{
+	"operator_submit_work": func(ctx context.Context, runtime *runtime, step scenarioStep) error {
 		var options struct {
 			Actor Actor `json:"actor"`
 			Work  struct {
@@ -91,7 +91,7 @@ var scenarioEntries = map[string]func(ctx context.Context, runtime *Runtime, ste
 		}
 		return runtime.SetOutput("publication", string(data))
 	},
-	"operator_read": func(ctx context.Context, runtime *Runtime, _ scenarioStep) error {
+	"operator_read": func(ctx context.Context, runtime *runtime, _ scenarioStep) error {
 		branch, err := runtime.Branch()
 		if err != nil {
 			return err
@@ -243,11 +243,11 @@ func runGoScenario(t *testing.T, sc scenario) []string {
 	for index, step := range sc.Steps {
 		prepareScenarioStep(t, step, dir)
 		uuids := scenarioUUIDs()
-		runtime := &Runtime{
+		runtime := &runtime{
 			Env: scenarioEnv(t, sc, step, dir), Out: io.Discard, Err: io.Discard,
 			Now:     func() time.Time { return time.UnixMilli(step.Now) },
 			NewUUID: func() string { id := uuids[0]; uuids = uuids[1:]; return id },
-			NewGitHub: func(string) (GitHub, error) {
+			NewGitHub: func(string) (gitHub, error) {
 				return fake, nil
 			},
 			openStore: func(context.Context, string, string, string) (ledgerStore, error) { return fake.store(), nil },
@@ -264,7 +264,7 @@ func runGoScenario(t *testing.T, sc scenario) []string {
 	return reports
 }
 
-func runScenarioEntry(ctx context.Context, runtime *Runtime, step scenarioStep) error {
+func runScenarioEntry(ctx context.Context, runtime *runtime, step scenarioStep) error {
 	if entry, ok := scenarioEntries[step.Entry]; ok {
 		return entry(ctx, runtime, step)
 	}

@@ -7,8 +7,8 @@ import (
 	"slices"
 )
 
-// Roles are closed; replay checks only repository identity and the per-operation role table.
-var Roles = []string{"administrator", "producer", "dispatcher", "worker", "reconciler", "projector", "observer"}
+// roles are closed; replay checks only repository identity and the per-operation role table.
+var roles = []string{"administrator", "producer", "dispatcher", "worker", "reconciler", "projector", "observer"}
 
 var (
 	repositoryPattern      = regexp.MustCompile(`^[^/\s]+/[^/\s]+$`)
@@ -18,7 +18,7 @@ var (
 
 // Closed cancellation and release reasons.
 var (
-	ClaimCancellationReasons = []string{"worker_failed", "worker_terminated", "launch_failed", "run_terminal", "run_missing", "operator"}
+	claimCancellationReasons = []string{"worker_failed", "worker_terminated", "launch_failed", "run_terminal", "run_missing", "operator"}
 	WorkCancellationReasons  = []string{"attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete", "deadline_exceeded", "dependency_failed"}
 	ReleaseReasons           = []string{"launch_failed", "worker_terminated", "run_terminal", "run_missing", "operator"}
 )
@@ -50,7 +50,7 @@ var requestKinds = map[string]requestKind{
 	"finish":       {[]string{"Completion", "ClaimCancellation", "WorkCancellation", "Work"}, parametersOf[DispatchIDParameters]()},
 	"release":      {[]string{"Release", "WorkCancellation"}, parametersOf[ReleaseParameters]()},
 	"cancel_work":  {[]string{"WorkCancellation"}, parametersOf[CancelWorkParameters]()},
-	"checkpoint":   {[]string{"Checkpoint"}, parametersOf[CheckpointParameters]()},
+	"checkpoint":   {[]string{"Checkpoint"}, parametersOf[checkpointParameters]()},
 	"tracker_link": {[]string{"TrackerLink", "TrackerUpdate", "WorkSteer"}, parametersOf[TrackerLinkParameters]()},
 	"migrate":      {[]string{"Work"}, parametersOf[WorkIDsParameters]()},
 }
@@ -84,7 +84,7 @@ func validateActorValue(value any) (object, string, error) {
 		return nil, "", err
 	}
 	role, ok := actor["role"].(string)
-	if !ok || !slices.Contains(Roles, role) {
+	if !ok || !slices.Contains(roles, role) {
 		return nil, "", queueError("request_invalid", "unsupported actor role")
 	}
 	if err := validateActorCoordinates(actor); err != nil {
@@ -128,8 +128,8 @@ func validateActorCoordinates(actor object) error {
 	return nil
 }
 
-// ValidateActor checks a typed actor against the closed v5 actor rules.
-func ValidateActor(actor Actor) error {
+// validateActor checks a typed actor against the closed v5 actor rules.
+func validateActor(actor Actor) error {
 	value, err := genericValue(actor)
 	if err != nil {
 		return err
@@ -315,8 +315,8 @@ func NewRequest(kind string, actor Actor, parameters any) (Request, error) {
 	return request, nil
 }
 
-// CommitID is `q_` + sha256(previous ? previous + "\n" + request : request).
-func CommitID(previous *string, requestID string) string {
+// commitID is `q_` + sha256(previous ? previous + "\n" + request : request).
+func commitID(previous *string, requestID string) string {
 	if previous != nil && *previous != "" {
 		return "q_" + sha256Text(*previous+"\n"+requestID)
 	}
@@ -333,7 +333,7 @@ func tipPointer(tip string) *string {
 // BuildCommit builds the next commit for a request; at is informational only.
 func BuildCommit(state Projection, actor Actor, request Request, operations []Operation, at int64) QueueCommit {
 	previous := tipPointer(state.Tip)
-	return QueueCommit{Version: Version, ID: CommitID(previous, request.ID), Previous: previous, Request: request, Actor: actor, At: at, Operations: operations}
+	return QueueCommit{Version: Version, ID: commitID(previous, request.ID), Previous: previous, Request: request, Actor: actor, At: at, Operations: operations}
 }
 
 // Op canonicalizes one typed operation.

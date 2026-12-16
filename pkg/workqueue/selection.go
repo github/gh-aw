@@ -13,8 +13,8 @@ func FIFOCompare(a, b Position) int {
 	return a.Operation - b.Operation
 }
 
-// ClaimIdentity derives deterministic Claim/Dispatch identities: one Claim per Dispatch.
-func ClaimIdentity(requestID, workID string) (claimID, dispatchID, handle string) {
+// claimIdentity derives deterministic Claim/Dispatch identities: one Claim per Dispatch.
+func claimIdentity(requestID, workID string) (claimID, dispatchID, handle string) {
 	seed := sha256Text(requestID + "\n" + workID)
 	return "c_" + seed + "_1", "d_" + seed + "_1", "h1"
 }
@@ -108,7 +108,7 @@ func PlanDispatch(state Projection, parameters DispatchParameters, requestID str
 			decision.Reason = "claim_budget_reached"
 			break
 		}
-		claimID, dispatchID, handle := ClaimIdentity(requestID, work.WorkID)
+		claimID, dispatchID, handle := claimIdentity(requestID, work.WorkID)
 		decision.Operations = append(decision.Operations, ClaimOperation{Kind: "Claim", WorkID: work.WorkID, ClaimID: claimID, DispatchID: dispatchID, Handle: handle})
 		decision.Dispatches = append(decision.Dispatches, dispatchID)
 		dispatches++

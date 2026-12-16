@@ -20,54 +20,54 @@ var intentsLog = logger.New("workqueue:intents")
 
 // Staged intent bounds and versions.
 const (
-	IntentVersion  = 6
-	MaxIntentBytes = 4 * 1024 * 1024
-	MaxIntents     = 256
+	intentVersion  = 6
+	maxIntentBytes = 4 * 1024 * 1024
+	maxIntents     = 256
 )
 
-// FinishOutcomes are the outcomes a worker may stage for its Claim.
-var FinishOutcomes = []string{"completed", "failed"}
+// finishOutcomes are the outcomes a worker may stage for its Claim.
+var finishOutcomes = []string{"completed", "failed"}
 
 var (
 	finishIntentFields = []string{"version", "claim_handle", "outcome"}
-	// IntentKinds are the staged control request kinds.
-	IntentKinds = []string{"submit", "dispatch_next"}
+	// intentKinds are the staged control request kinds.
+	intentKinds = []string{"submit", "dispatch_next"}
 	// stagedNodeOptional are the fields a staged Work node may carry; the trusted
 	// publisher fills the rest.
 	stagedNodeOptional = []string{"graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"}
 )
 
-// WorkerSubmitAllowed reports GH_AW_WORK_QUEUE_ALLOW_SUBMIT; older compiled
+// workerSubmitAllowed reports GH_AW_WORK_QUEUE_ALLOW_SUBMIT; older compiled
 // workers omit the flag and may submit children.
-func WorkerSubmitAllowed(env map[string]string) bool {
+func workerSubmitAllowed(env map[string]string) bool {
 	value, ok := env["GH_AW_WORK_QUEUE_ALLOW_SUBMIT"]
 	return !ok || value == "true"
 }
 
-// IntentError is one rejected staged intent line.
-type IntentError struct {
+// intentError is one rejected staged intent line.
+type intentError struct {
 	Line     int    `json:"line"`
 	IntentID string `json:"intent_id,omitempty"`
 	Reason   string `json:"reason"`
 }
 
-// IntentBatch is the parsed staged intents: valid intents in first-staged
+// intentBatch is the parsed staged intents: valid intents in first-staged
 // order, and every rejected line. Identical duplicate lines collapse;
 // conflicting lines for one intent ID are rejected.
-type IntentBatch struct {
+type intentBatch struct {
 	Intents []object
-	Errors  []IntentError
+	Errors  []intentError
 }
 
-// ReadStagedIntentBatch parses a staged control intent file.
-func ReadStagedIntentBatch(filename string) (IntentBatch, error) {
+// readStagedIntentBatch parses a staged control intent file.
+func readStagedIntentBatch(filename string) (intentBatch, error) {
 	text, err := readIntentText(filename)
 	if err != nil {
-		return IntentBatch{}, err
+		return intentBatch{}, err
 	}
 	lines, err := intentLines(text)
 	if err != nil {
-		return IntentBatch{}, err
+		return intentBatch{}, err
 	}
 	type staged struct {
 		intent object
@@ -76,7 +76,7 @@ func ReadStagedIntentBatch(filename string) (IntentBatch, error) {
 	ids := map[string]staged{}
 	order := []string{}
 	invalid := map[string]bool{}
-	errs := []IntentError{}
+	errs := []intentError{}
 	for index, line := range lines {
 		if blankLine(line) {
 			continue
@@ -89,7 +89,7 @@ func ReadStagedIntentBatch(filename string) (IntentBatch, error) {
 			if intentID != "" {
 				invalid[intentID] = true
 			}
-			errs = append(errs, IntentError{Line: number, IntentID: intentID, Reason: reason})
+			errs = append(errs, intentError{Line: number, IntentID: intentID, Reason: reason})
 			continue
 		}
 		previous, seen := ids[intentID]
@@ -102,18 +102,18 @@ func ReadStagedIntentBatch(filename string) (IntentBatch, error) {
 		after, _ := canonicalGeneric(intent)
 		if !bytes.Equal(before, after) {
 			invalid[intentID] = true
-			errs = append(errs, IntentError{Line: number, IntentID: intentID, Reason: "work_queue_intent_conflict"})
+			errs = append(errs, intentError{Line: number, IntentID: intentID, Reason: "work_queue_intent_conflict"})
 		}
 	}
-	batch := IntentBatch{Intents: []object{}}
+	batch := intentBatch{Intents: []object{}}
 	for _, id := range order {
 		if invalid[id] {
-			errs = append(errs, IntentError{Line: ids[id].line, IntentID: id, Reason: "work_queue_intent_conflict"})
+			errs = append(errs, intentError{Line: ids[id].line, IntentID: id, Reason: "work_queue_intent_conflict"})
 			continue
 		}
 		batch.Intents = append(batch.Intents, ids[id].intent)
 	}
-	slices.SortStableFunc(errs, func(a, b IntentError) int { return a.Line - b.Line })
+	slices.SortStableFunc(errs, func(a, b intentError) int { return a.Line - b.Line })
 	batch.Errors = errs
 	return batch, nil
 }
@@ -134,7 +134,7 @@ func parseStagedIntent(line string, intentID *string) (object, string) {
 		return nil, "work_queue_intent_invalid"
 	}
 	kind, _ := record["kind"].(string)
-	if version, ok := record["version"].(json.Number); !ok || string(version) != "6" || !slices.Contains(IntentKinds, kind) {
+	if version, ok := record["version"].(json.Number); !ok || string(version) != "6" || !slices.Contains(intentKinds, kind) {
 		return nil, "work_queue_intent_invalid"
 	}
 	if has(record, "claim_handle") {
@@ -145,14 +145,14 @@ func parseStagedIntent(line string, intentID *string) (object, string) {
 	return record, ""
 }
 
-// ReadStagedIntents is ReadStagedIntentBatch failing on any rejected line.
-func ReadStagedIntents(filename string) ([]object, error) {
-	batch, err := ReadStagedIntentBatch(filename)
+// readStagedIntents is ReadStagedIntentBatch failing on any rejected line.
+func readStagedIntents(filename string) ([]object, error) {
+	batch, err := readStagedIntentBatch(filename)
 	if err != nil {
 		return nil, err
 	}
 	if len(batch.Errors) > 0 {
-		if slices.ContainsFunc(batch.Errors, func(e IntentError) bool { return e.Reason == "work_queue_intent_conflict" }) {
+		if slices.ContainsFunc(batch.Errors, func(e intentError) bool { return e.Reason == "work_queue_intent_conflict" }) {
 			return nil, plainError("work_queue_intent_conflict")
 		}
 		return nil, plainError("work_queue_intent_invalid")
@@ -166,7 +166,7 @@ func appendIntentLine(filename, line string) error {
 	if info, err := os.Stat(filename); err == nil {
 		size = info.Size()
 	}
-	if int64(len(line))+1+size > MaxIntentBytes {
+	if int64(len(line))+1+size > maxIntentBytes {
 		return plainError("work_queue_intent_limit")
 	}
 	if err := os.MkdirAll(filepath.Dir(filename), 0o755); err != nil {
@@ -183,13 +183,13 @@ func appendIntentLine(filename, line string) error {
 	return os.Chmod(filename, 0o644)
 }
 
-// StageIntent appends one canonical staged intent.
-func StageIntent(filename string, intent object) error {
-	intents, err := ReadStagedIntents(filename)
+// stageIntent appends one canonical staged intent.
+func stageIntent(filename string, intent object) error {
+	intents, err := readStagedIntents(filename)
 	if err != nil {
 		return err
 	}
-	if len(intents) >= MaxIntents {
+	if len(intents) >= maxIntents {
 		return plainError("work_queue_intent_limit")
 	}
 	line, err := canonicalGeneric(intent)
@@ -199,8 +199,8 @@ func StageIntent(filename string, intent object) error {
 	return appendIntentLine(filename, string(line))
 }
 
-// ValidateStagedNode validates one staged Work node.
-func ValidateStagedNode(value any) (object, error) {
+// validateStagedNode validates one staged Work node.
+func validateStagedNode(value any) (object, error) {
 	node, err := closed(value, []string{"payload"}, stagedNodeOptional, "submitted Work", "work_queue_intent_invalid")
 	if err != nil {
 		return nil, err
@@ -230,16 +230,16 @@ func planSubmitIntentID(parameters any) (string, error) {
 	return "plan:" + hashBytes(data) + ":submit", nil
 }
 
-// StagePlanIntents stages the deterministic submission of a trusted plan
+// stagePlanIntents stages the deterministic submission of a trusted plan
 // {version:1, nodes:[…]}; restaging the same plan is a no-op.
-func StagePlanIntents(filename string, plan any) ([]object, error) {
+func stagePlanIntents(filename string, plan any) ([]object, error) {
 	record, _ := plan.(object)
 	nodes, ok := record["nodes"].([]any)
 	if version, isNumber := record["version"].(json.Number); !isNumber || string(version) != "1" || !ok || len(nodes) < 1 || len(nodes) > OperationsPerCommit {
 		return nil, plainError("work_queue_plan_invalid")
 	}
 	for _, node := range nodes {
-		if _, err := ValidateStagedNode(node); err != nil {
+		if _, err := validateStagedNode(node); err != nil {
 			return nil, err
 		}
 	}
@@ -249,7 +249,7 @@ func StagePlanIntents(filename string, plan any) ([]object, error) {
 		return nil, err
 	}
 	intents := []object{{"version": json.Number("6"), "intent_id": id, "kind": "submit", "parameters": parameters}}
-	previous, err := ReadStagedIntents(filename)
+	previous, err := readStagedIntents(filename)
 	if err != nil {
 		return nil, err
 	}
@@ -265,7 +265,7 @@ func StagePlanIntents(filename string, plan any) ([]object, error) {
 	}
 	for _, intent := range intents {
 		if !slices.ContainsFunc(previous, func(existing object) bool { return existing["intent_id"] == intent["intent_id"] }) {
-			if err := StageIntent(filename, intent); err != nil {
+			if err := stageIntent(filename, intent); err != nil {
 				return nil, err
 			}
 		}
@@ -273,14 +273,14 @@ func StagePlanIntents(filename string, plan any) ([]object, error) {
 	return intents, nil
 }
 
-// ValidatePreparedPlanIntentBatch requires a batch holding plan intents to be
+// validatePreparedPlanIntentBatch requires a batch holding plan intents to be
 // exactly one intact staged plan submit; it returns the failure code or "".
-func ValidatePreparedPlanIntentBatch(intents []object, errs []IntentError) string {
+func validatePreparedPlanIntentBatch(intents []object, errs []intentError) string {
 	hasPlan := slices.ContainsFunc(intents, func(intent object) bool {
 		id, _ := intent["intent_id"].(string)
 		return strings.HasPrefix(id, "plan:")
 	}) ||
-		slices.ContainsFunc(errs, func(e IntentError) bool { return strings.HasPrefix(e.IntentID, "plan:") })
+		slices.ContainsFunc(errs, func(e intentError) bool { return strings.HasPrefix(e.IntentID, "plan:") })
 	if !hasPlan {
 		return ""
 	}
@@ -299,38 +299,38 @@ func ValidatePreparedPlanIntentBatch(intents []object, errs []IntentError) strin
 	return ""
 }
 
-// DispatchIntent is a staged dispatch_next request; the publisher adds pool limits.
-type DispatchIntent struct {
+// dispatchIntent is a staged dispatch_next request; the publisher adds pool limits.
+type dispatchIntent struct {
 	Pool          string `json:"pool"`
 	MaxClaims     int    `json:"max_claims"`
 	MaxDispatches int    `json:"max_dispatches"`
 }
 
-// NormalizeDispatchParameters validates staged dispatch_next parameters.
-func NormalizeDispatchParameters(value any) (DispatchIntent, error) {
+// normalizeDispatchParameters validates staged dispatch_next parameters.
+func normalizeDispatchParameters(value any) (dispatchIntent, error) {
 	parameters, err := closed(value, []string{"pool", "max_claims", "max_dispatches"}, nil, "dispatch_next intent", "work_queue_intent_invalid")
 	if err != nil {
-		return DispatchIntent{}, err
+		return dispatchIntent{}, err
 	}
 	pool, err := identity(parameters["pool"], "pool")
 	if err != nil {
-		return DispatchIntent{}, err
+		return dispatchIntent{}, err
 	}
 	claims, err := integer(parameters["max_claims"], 1, OperationsPerCommit, "max_claims")
 	if err != nil {
-		return DispatchIntent{}, err
+		return dispatchIntent{}, err
 	}
 	dispatches, err := integer(parameters["max_dispatches"], 1, OperationsPerCommit, "max_dispatches")
 	if err != nil {
-		return DispatchIntent{}, err
+		return dispatchIntent{}, err
 	}
-	return DispatchIntent{Pool: pool, MaxClaims: int(claims), MaxDispatches: int(dispatches)}, nil
+	return dispatchIntent{Pool: pool, MaxClaims: int(claims), MaxDispatches: int(dispatches)}, nil
 }
 
-// NormalizeSubmitParameters builds v6 Work operations from a staged submission.
+// normalizeSubmitParameters builds v6 Work operations from a staged submission.
 // Defaults: graph_id = payload digest, node_key "root", pool "default",
 // priority 3, profile = the first approved worker, deadline = the pool's.
-func NormalizeSubmitParameters(value any, policy *PolicyEnv) ([]object, error) {
+func normalizeSubmitParameters(value any, policy *PolicyEnv) ([]object, error) {
 	parameters, err := closed(value, []string{"nodes"}, nil, "submit intent", "work_queue_intent_invalid")
 	if err != nil {
 		return nil, err
@@ -341,7 +341,7 @@ func NormalizeSubmitParameters(value any, policy *PolicyEnv) ([]object, error) {
 	}
 	works := make([]object, 0, len(nodes))
 	for _, value := range nodes {
-		node, err := ValidateStagedNode(value)
+		node, err := validateStagedNode(value)
 		if err != nil {
 			return nil, err
 		}
@@ -355,12 +355,12 @@ func NormalizeSubmitParameters(value any, policy *PolicyEnv) ([]object, error) {
 		}
 		nodeKey := stagedString(node, "node_key", "root")
 		pool := stagedString(node, "pool", "default")
-		poolEnv, err := PoolEnvOf(policy, pool)
+		poolEnv, err := poolEnvOf(policy, pool)
 		if err != nil {
 			return nil, err
 		}
 		profile := stagedString(node, "worker_profile", policy.Workers[0])
-		if !PolicyAllowsWorker(policy, pool, profile) {
+		if !policyAllowsWorker(policy, pool, profile) {
 			return nil, queueError("work_queue_profile_not_approved", "worker profile %s is not configured for pool %s", profile, pool)
 		}
 		workID := NodeID(graphID, nodeKey)
@@ -394,15 +394,15 @@ func stagedString(node object, field, fallback string) string {
 	return fallback
 }
 
-// StageFinishIntent stages one Claim's outcome; restaging the same outcome is a no-op.
-func StageFinishIntent(filename, claimHandle, outcome string) (bool, error) {
+// stageFinishIntent stages one Claim's outcome; restaging the same outcome is a no-op.
+func stageFinishIntent(filename, claimHandle, outcome string) (bool, error) {
 	if _, err := identity(claimHandle, "Claim handle"); err != nil {
 		return false, err
 	}
-	if !slices.Contains(FinishOutcomes, outcome) {
+	if !slices.Contains(finishOutcomes, outcome) {
 		return false, typeError("outcome must be completed or failed")
 	}
-	intents, err := ReadFinishIntents(filename)
+	intents, err := readFinishIntents(filename)
 	if err != nil {
 		return false, err
 	}
@@ -415,7 +415,7 @@ func StageFinishIntent(filename, claimHandle, outcome string) (bool, error) {
 		}
 		return false, plainError("work_queue_finish_conflict")
 	}
-	line, err := CanonicalValue(FinishIntent{Version: IntentVersion, ClaimHandle: claimHandle, Outcome: outcome})
+	line, err := CanonicalValue(finishIntent{Version: intentVersion, ClaimHandle: claimHandle, Outcome: outcome})
 	if err != nil {
 		return false, err
 	}
@@ -431,14 +431,14 @@ func readIntentText(filename string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !info.Mode().IsRegular() || info.Size() > MaxIntentBytes {
+	if !info.Mode().IsRegular() || info.Size() > maxIntentBytes {
 		return "", plainError("work_queue_intent_limit")
 	}
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return "", err
 	}
-	if len(data) > MaxIntentBytes {
+	if len(data) > maxIntentBytes {
 		return "", plainError("work_queue_intent_limit")
 	}
 	if !utf8.Valid(data) {
@@ -456,7 +456,7 @@ func intentLines(text string) ([]string, error) {
 		lines[index] = strings.TrimSuffix(line, "\r")
 		if !blankLine(lines[index]) {
 			nonblank++
-			if nonblank > MaxIntents {
+			if nonblank > maxIntents {
 				return nil, plainError("work_queue_intent_limit")
 			}
 		}
@@ -474,9 +474,9 @@ func jsWhitespace(r rune) bool {
 	return r == '\uFEFF' || unicode.Is(unicode.Zs, r) || r == '\t' || r == '\n' || r == '\v' || r == '\f' || r == '\r' || r == '\u2028' || r == '\u2029'
 }
 
-// ReadFinishIntents reads staged Claim outcomes in first-staged order. A
+// readFinishIntents reads staged Claim outcomes in first-staged order. A
 // malformed or conflicting line fails the whole file.
-func ReadFinishIntents(filename string) ([]FinishIntent, error) {
+func readFinishIntents(filename string) ([]finishIntent, error) {
 	text, err := readIntentText(filename)
 	if err != nil {
 		return nil, err
@@ -485,7 +485,7 @@ func ReadFinishIntents(filename string) ([]FinishIntent, error) {
 	if err != nil {
 		return nil, err
 	}
-	intents := []FinishIntent{}
+	intents := []finishIntent{}
 	for _, line := range lines {
 		if blankLine(line) {
 			continue
@@ -504,12 +504,12 @@ func ReadFinishIntents(filename string) ([]FinishIntent, error) {
 			return nil, invalid
 		}
 		outcome, _ := record["outcome"].(string)
-		if version, ok := record["version"].(json.Number); !ok || string(version) != "6" || !slices.Contains(FinishOutcomes, outcome) {
+		if version, ok := record["version"].(json.Number); !ok || string(version) != "6" || !slices.Contains(finishOutcomes, outcome) {
 			return nil, invalid
 		}
-		index := slices.IndexFunc(intents, func(intent FinishIntent) bool { return intent.ClaimHandle == handle })
+		index := slices.IndexFunc(intents, func(intent finishIntent) bool { return intent.ClaimHandle == handle })
 		if index < 0 {
-			intents = append(intents, FinishIntent{Version: IntentVersion, ClaimHandle: handle, Outcome: outcome})
+			intents = append(intents, finishIntent{Version: intentVersion, ClaimHandle: handle, Outcome: outcome})
 		} else if intents[index].Outcome != outcome {
 			return nil, invalid
 		}

@@ -100,7 +100,7 @@ func TestDifferentialClaimNormalization(t *testing.T) {
 		for _, value := range values {
 			cases = append(cases, claimCase{label: value[:min(len(value), 80)], input: map[string]any{"value": claimJSON(t, value)}})
 		}
-		runClaimCases(t, "normalizeAssignment", cases, func(input map[string]any) (any, error) { return NormalizeAssignment(input["value"]) })
+		runClaimCases(t, "normalizeAssignment", cases, func(input map[string]any) (any, error) { return normalizeAssignment(input["value"]) })
 	})
 	t.Run("normalizeClaimScope", func(t *testing.T) {
 		messages := []string{
@@ -115,7 +115,7 @@ func TestDifferentialClaimNormalization(t *testing.T) {
 		}
 		cases = append(cases, claimCase{label: "invalid assignment", input: map[string]any{"message": map[string]any{}, "assignment": map[string]any{}}})
 		runClaimCases(t, "normalizeClaimScope", cases, func(input map[string]any) (any, error) {
-			return NormalizeClaimScope(input["message"], input["assignment"])
+			return normalizeClaimScope(input["message"], input["assignment"])
 		})
 	})
 	worker := claimTestSnapshot("worker", claimTestAssignment, "")
@@ -173,13 +173,13 @@ func TestDifferentialClaimNormalization(t *testing.T) {
 				return nil, err
 			}
 			env := claimTestEnv(input)
-			return NormalizeRuntimeMessage(input["message"], scope, "", queueEnabled(env), env["GH_AW_WORK_QUEUE_ROLE"])
+			return normalizeRuntimeMessage(input["message"], scope, "", queueEnabled(env), env["GH_AW_WORK_QUEUE_ROLE"])
 		})
 	})
 }
 
 // readClaimTestScope reads the Claim context of a case (snapshot text, event).
-func readClaimTestScope(t *testing.T, input map[string]any) (*ClaimScope, error) {
+func readClaimTestScope(t *testing.T, input map[string]any) (*claimScope, error) {
 	t.Helper()
 	env := claimTestEnv(input)
 	if snapshot, ok := input["snapshot"].(string); ok {
@@ -190,7 +190,7 @@ func readClaimTestScope(t *testing.T, input map[string]any) (*ClaimScope, error)
 		env["GH_AW_WORK_QUEUE_SNAPSHOT"] = filepath.Join(t.TempDir(), "absent.json")
 	}
 	event, present := input["event"].(map[string]any)
-	return ReadClaimScopeContext(&Runtime{Env: env}, event, present)
+	return readClaimScopeContext(&runtime{Env: env}, event, present)
 }
 
 // remarshalCanonical converts a typed result to its generic JSON form.
@@ -228,7 +228,7 @@ func TestDifferentialClaimEffects(t *testing.T) {
 			cases = append(cases, claimCase{label: entry.route, input: map[string]any{"env": entry.env, "route": entry.route, "params": claimJSON(t, entry.params)}})
 		}
 		runClaimCases(t, "repositoryFromRoute", cases, func(input map[string]any) (any, error) {
-			return RepositoryFromRoute(claimTestEnv(input), input["route"].(string), input["params"].(map[string]any))
+			return repositoryFromRoute(claimTestEnv(input), input["route"].(string), input["params"].(map[string]any))
 		})
 	})
 	t.Run("mutationArguments", func(t *testing.T) {
@@ -256,7 +256,7 @@ func TestDifferentialClaimEffects(t *testing.T) {
 			cases = append(cases, claimCase{label: entry.query, input: map[string]any{"query": entry.query, "variables": claimJSON(t, entry.variables)}})
 		}
 		runClaimCases(t, "mutationArguments", cases, func(input map[string]any) (any, error) {
-			return MutationArguments(input["query"].(string), input["variables"].(map[string]any))
+			return mutationArguments(input["query"].(string), input["variables"].(map[string]any))
 		})
 	})
 	t.Run("effectLine", func(t *testing.T) {
@@ -274,7 +274,7 @@ func TestDifferentialClaimEffects(t *testing.T) {
 			cases = append(cases, claimCase{label: effect, input: map[string]any{"effect": claimJSON(t, effect)}})
 		}
 		runClaimCases(t, "effectLine", cases, func(input map[string]any) (any, error) {
-			line, err := EffectLine(input["effect"].(map[string]any))
+			line, err := effectLine(input["effect"].(map[string]any))
 			if err != nil {
 				return nil, err
 			}
@@ -317,7 +317,7 @@ func TestDifferentialClaimEffects(t *testing.T) {
 			cases = append(cases, claimCase{label: entry.resource, input: map[string]any{"env": entry.env, "resource": claimJSON(t, entry.resource)}})
 		}
 		runClaimCases(t, "validateEffectResource", cases, func(input map[string]any) (any, error) {
-			return ValidateEffectResource(claimTestEnv(input), input["resource"])
+			return validateEffectResource(claimTestEnv(input), input["resource"])
 		})
 	})
 	t.Run("canonicalResourceTarget", func(t *testing.T) {
@@ -339,7 +339,7 @@ func TestDifferentialClaimEffects(t *testing.T) {
 			cases = append(cases, claimCase{label: target, input: map[string]any{"resource": claimJSON(t, target)}})
 		}
 		runClaimCases(t, "canonicalResourceTarget", cases, func(input map[string]any) (any, error) {
-			return CanonicalResourceTarget(claimTestEnv(input), input["resource"])
+			return canonicalResourceTarget(claimTestEnv(input), input["resource"])
 		})
 	})
 	t.Run("gitPushRepository", func(t *testing.T) {
@@ -367,7 +367,7 @@ func TestDifferentialClaimEffects(t *testing.T) {
 			cases = append(cases, claimCase{label: entry.url, input: map[string]any{"env": entry.env, "url": entry.url}})
 		}
 		runClaimCases(t, "gitPushRepository", cases, func(input map[string]any) (any, error) {
-			return GitPushRepository(claimTestEnv(input), input["url"].(string))
+			return gitPushRepository(claimTestEnv(input), input["url"].(string))
 		})
 	})
 }
@@ -423,7 +423,7 @@ func TestDifferentialClaimMemoryAndAdapters(t *testing.T) {
 			message, err := json.Marshal(input["message"])
 			require.NoError(t, err)
 			assignment, hasAssignment := input["assignment"]
-			return PrepareMemorySnapshot(claimTestEnv(input), message, input["config"], assignment, hasAssignment)
+			return prepareMemorySnapshot(claimTestEnv(input), message, input["config"], assignment, hasAssignment)
 		})
 	})
 	t.Run("validateAdapter", func(t *testing.T) {
@@ -465,7 +465,7 @@ func TestDifferentialClaimMemoryAndAdapters(t *testing.T) {
 			cases = append(cases, claimCase{label: adapter[:min(len(adapter), 120)], input: map[string]any{"adapter": claimJSON(t, adapter)}})
 		}
 		runClaimCases(t, "validateAdapter", cases, func(input map[string]any) (any, error) {
-			_, err := ValidateClaimAdapter(input["adapter"])
+			_, err := validateClaimAdapter(input["adapter"])
 			return true, err
 		})
 	})

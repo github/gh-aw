@@ -37,7 +37,7 @@ func claimMust(err error) {
 }
 
 func claimAppend(log []QueueCommit, actor Actor, kind string, parameters any, operations ...any) []QueueCommit {
-	state, err := Replay(log)
+	state, err := replay(log)
 	claimMust(err)
 	request, err := NewRequest(kind, actor, parameters)
 	claimMust(err)
@@ -66,7 +66,7 @@ func newClaimScenarioFixture(payload map[string]any) claimScenarioFixture {
 		works, ids = append(works, work), append(ids, work.WorkID)
 	}
 	log := claimAppend(nil, testProducer, "submit", WorkIDsParameters{WorkIDs: ids}, works...)
-	state, err := Replay(log)
+	state, err := replay(log)
 	claimMust(err)
 	parameters := DispatchParameters{Pool: "default", MaxClaims: 16, MaxDispatches: 16, Concurrency: 16, Profiles: testProfiles}
 	request, err := NewRequest("dispatch_next", testDispatcher, parameters)
@@ -78,7 +78,7 @@ func newClaimScenarioFixture(payload map[string]any) claimScenarioFixture {
 		claims = append(claims, operation)
 	}
 	log = claimAppend(log, testDispatcher, "dispatch_next", parameters, claims...)
-	state, err = Replay(log)
+	state, err = replay(log)
 	claimMust(err)
 	fixture := claimScenarioFixture{assignments: map[string]string{}, runs: map[string]string{}}
 	byName := map[string]string{}
@@ -97,7 +97,7 @@ func newClaimScenarioFixture(payload map[string]any) claimScenarioFixture {
 		actor := testDispatcher
 		actor.RunID, actor.RunAttempt = state.Dispatches[dispatchID].ReservedBy.RunID, state.Dispatches[dispatchID].ReservedBy.RunAttempt
 		log = claimAppend(log, actor, "launch", DispatchIDParameters{DispatchID: dispatchID}, DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: runID, Revision: testRevision})
-		current, err := Replay(log)
+		current, err := replay(log)
 		claimMust(err)
 		assignment, err := AssignmentForDispatch(current, dispatchID)
 		claimMust(err)
@@ -109,7 +109,7 @@ func newClaimScenarioFixture(payload map[string]any) claimScenarioFixture {
 		}
 		worker := testWorker(runID, 1)
 		log = claimAppend(log, worker, "bind", DispatchIDParameters{DispatchID: dispatchID}, BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: runID, RunAttempt: 1})
-		current, err = Replay(log)
+		current, err = replay(log)
 		claimMust(err)
 		claim := current.OpenClaim(current.Dispatches[dispatchID])
 		switch name {
@@ -172,32 +172,32 @@ func claimScenarioFailure(err error) map[string]any {
 	if code := ErrorCode(err); code != "" {
 		result["code"] = code
 	}
-	if status := HTTPStatus(err); status != 0 {
+	if status := httpStatus(err); status != 0 {
 		result["message"] = fmt.Sprintf("HTTP %d", status)
 	}
-	var denied *ClaimDeniedError
+	var denied *claimDeniedError
 	if ok := asClaimDenied(err, &denied); ok {
 		result["state"], result["suppressed"] = denied.State, denied.Suppressed
 	}
 	return result
 }
 
-func asClaimDenied(err error, target **ClaimDeniedError) bool {
+func asClaimDenied(err error, target **claimDeniedError) bool {
 	return errors.As(err, target)
 }
 
 // runClaimScenario runs fn in the snapshot Claim's execution, publishing output
 // "result" and appending the recorded effects.
-func runClaimScenario(ctx context.Context, rt *Runtime, step scenarioStep, fn func(x *claimExecution) map[string]any) error {
+func runClaimScenario(ctx context.Context, rt *runtime, step scenarioStep, fn func(x *claimExecution) map[string]any) error {
 	payload, present, err := runEventPayload(rt)
 	if err != nil {
 		return err
 	}
-	scope, err := ReadClaimScopeContext(rt, payload, present)
+	scope, err := readClaimScopeContext(rt, payload, present)
 	if err != nil {
 		return err
 	}
-	client, err := rt.GitHub(TokenQueue)
+	client, err := rt.GitHub(tokenQueue)
 	if err != nil {
 		return err
 	}
@@ -215,7 +215,7 @@ func runClaimScenario(ctx context.Context, rt *Runtime, step scenarioStep, fn fu
 	if err := rt.SetOutput("result", string(data)); err != nil {
 		return err
 	}
-	_, err = AppendClaimEffects(x.effectRecords(), effectsFilePath(rt.Env))
+	_, err = appendClaimEffects(x.effectRecords(), effectsFilePath(rt.Env))
 	return err
 }
 
@@ -231,7 +231,7 @@ func claimOption(value any) any {
 
 func init() {
 	defer fakeScope("claims")()
-	scenarioEntries["claim_authorize"] = func(ctx context.Context, rt *Runtime, step scenarioStep) error {
+	scenarioEntries["claim_authorize"] = func(ctx context.Context, rt *runtime, step scenarioStep) error {
 		step.Options = claimDirOptions(rt, step.Options)
 		return runClaimScenario(ctx, rt, step, func(x *claimExecution) map[string]any {
 			resource, hasResource := step.Options["resource"]
@@ -248,7 +248,7 @@ func init() {
 			return map[string]any{"ok": true, "message": message, "proof": proofValue}
 		})
 	}
-	scenarioEntries["claim_effect"] = func(ctx context.Context, rt *Runtime, step scenarioStep) error {
+	scenarioEntries["claim_effect"] = func(ctx context.Context, rt *runtime, step scenarioStep) error {
 		step.Options = claimDirOptions(rt, step.Options)
 		return runClaimScenario(ctx, rt, step, func(x *claimExecution) map[string]any {
 			x.targetRepository, _ = step.Options["target_repository"].(string)
@@ -287,7 +287,7 @@ func init() {
 			return map[string]any{"ok": true, "value": value}
 		})
 	}
-	scenarioEntries["effect_execute"] = func(ctx context.Context, rt *Runtime, step scenarioStep) error {
+	scenarioEntries["effect_execute"] = func(ctx context.Context, rt *runtime, step scenarioStep) error {
 		step.Options = claimDirOptions(rt, step.Options)
 		return runClaimScenario(ctx, rt, step, func(x *claimExecution) map[string]any {
 			config, _ := claimOption(step.Options["config"]).(map[string]any)
@@ -494,9 +494,9 @@ func init() {
 		handle := fixture.handle("open")
 		var assignment map[string]any
 		claimMust(json.Unmarshal([]byte(fixture.assignments["open"]), &assignment))
-		identity, err := ClaimIdentityOf(handle, assignment)
+		identity, err := claimIdentityOf(handle, assignment)
 		claimMust(err)
-		namespace := ClaimNamespace(identity)
+		namespace := claimNamespace(identity)
 		restAdapter := map[string]any{"mode": "prepared", "effect-type": "github_rest", "target-repo": scenarioRepository, "field-map": map[string]any{"issue_number": "issue", "body": "text"}, "request": map[string]any{"method": "POST", "route": "/repos/{owner}/{repo}/issues/{issue_number}/comments", "permission": "issues"}}
 		graphAdapter := map[string]any{"mode": "prepared", "effect-type": "github_graphql", "target-repo": scenarioRepository, "field-map": map[string]any{"body": "text"}, "graphql": map[string]any{"mutation": "addThing", "input-type": "AddThingInput", "response-field": "thing", "resource-type": "Thing", "repository-field": "repository.nameWithOwner", "repository-input": "repositoryId", "permission": "issues"}}
 		memoryAdapter := map[string]any{"mode": "script", "effect-type": "git_tree", "target-repo": scenarioRepository, "field-map": map[string]any{"files": "files"}, "git-tree": map[string]any{"orphan-memory-path": "memory.json", "branch-prefix": "memory/claims-test"}}
@@ -526,7 +526,7 @@ func mustJSON(value any) string {
 }
 
 // claimDirOptions substitutes the step directory for $DIR in step options.
-func claimDirOptions(rt *Runtime, options map[string]any) map[string]any {
+func claimDirOptions(rt *runtime, options map[string]any) map[string]any {
 	data, _ := json.Marshal(options)
 	dir, _ := json.Marshal(filepath.Dir(rt.Getenv("RUNNER_TEMP")))
 	var substituted map[string]any

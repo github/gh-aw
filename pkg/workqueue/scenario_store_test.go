@@ -10,7 +10,7 @@ import (
 // a concurrent writer wins the first compare-and-swap.
 
 func init() {
-	scenarioEntries["operator_convert"] = func(ctx context.Context, runtime *Runtime, _ scenarioStep) error {
+	scenarioEntries["operator_convert"] = func(ctx context.Context, runtime *runtime, _ scenarioStep) error {
 		queue, err := runtime.OpenQueue("administrator", nil)
 		if err != nil {
 			return err
@@ -50,7 +50,7 @@ func init() {
 	}
 	scenarios["S17_v5_converted_concurrently"] = func() scenario {
 		submitted := storeScenarioSubmit("a")
-		converted, err := ConvertV5Contents([]byte(storeScenarioV5(submitted)), testAdministrator, 15_000)
+		converted, err := convertV5Contents([]byte(storeScenarioV5(submitted)), testAdministrator, 15_000)
 		if err != nil {
 			panic(err)
 		}
@@ -66,7 +66,7 @@ func storeScenarioSubmit(keys ...string) []QueueCommit {
 
 // storeScenarioSubmitOn returns the submit commit of keys extending log.
 func storeScenarioSubmitOn(log []QueueCommit, keys ...string) []QueueCommit {
-	state, err := Replay(log)
+	state, err := replay(log)
 	if err != nil {
 		panic(err)
 	}

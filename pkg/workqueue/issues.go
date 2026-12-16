@@ -105,7 +105,7 @@ func issueDependencyBlocker(state Projection, work *WorkState) *issueBlocker {
 			}
 			continue
 		}
-		observation, ok := state.Observations[GateKey(*edge.Resource, edge.Condition)]
+		observation, ok := state.Observations[gateKey(*edge.Resource, edge.Condition)]
 		if !ok {
 			return &issueBlocker{Reason: "external_unobserved", Resource: edge.Resource, Condition: edge.Condition}
 		}
@@ -119,15 +119,15 @@ func issueDependencyBlocker(state Projection, work *WorkState) *issueBlocker {
 // issueProjector is one projection pass.
 type issueProjector struct {
 	ctx        context.Context
-	runtime    *Runtime
+	runtime    *runtime
 	api        issueAPI
-	queue      Queue
+	queue      queue
 	policy     *PolicyEnv
 	config     IssuesEnv
 	docs       issueDocuments
 	repository string
 	branch     string
-	result     *IssueProjection
+	result     *issueProjection
 
 	current Projection
 	// version counts replacements of current (positions are recomputed per version).
@@ -304,7 +304,7 @@ func (p *issueProjector) viewOf(work *WorkState) issueCardView {
 		}
 		p.endedByWID = issueEndedAttempts(p.current)
 	}
-	view := issueCardView{Repository: p.repository, Branch: p.branch, Position: p.positions[work.WorkID], MaxAttempts: MaxAttemptsFor(p.policy, work.Pool), Attempts: p.endedByWID[work.WorkID]}
+	view := issueCardView{Repository: p.repository, Branch: p.branch, Position: p.positions[work.WorkID], MaxAttempts: maxAttemptsFor(p.policy, work.Pool), Attempts: p.endedByWID[work.WorkID]}
 	if board, ok := p.boards[work.Pool]; ok {
 		view.Board = new(board.Number)
 	}
@@ -438,11 +438,11 @@ func (p *issueProjector) projection(work *WorkState, marked map[string]issueReco
 			return nil
 		}
 		return func() error {
-			comment, _, err := p.commentOnce(number, resourceID, issueCommentMarker(work.WorkID, "claim-"+claim.ClaimID), claimComment(work, claim, dispatch, p.repository, MaxAttemptsFor(p.policy, work.Pool)))
+			comment, _, err := p.commentOnce(number, resourceID, issueCommentMarker(work.WorkID, "claim-"+claim.ClaimID), claimComment(work, claim, dispatch, p.repository, maxAttemptsFor(p.policy, work.Pool)))
 			if err != nil {
 				return err
 			}
-			return p.link(TrackerUpdateOperation{Kind: "TrackerUpdate", WorkID: work.WorkID, UpdateID: comment.ID, ClaimID: claim.ClaimID}, func(latest Projection) bool {
+			return p.link(trackerUpdateOperation{Kind: "TrackerUpdate", WorkID: work.WorkID, UpdateID: comment.ID, ClaimID: claim.ClaimID}, func(latest Projection) bool {
 				current := latest.Claims[claim.ClaimID]
 				return current == nil || current.TrackerUpdate == ""
 			})
@@ -473,7 +473,7 @@ func (p *issueProjector) projection(work *WorkState, marked map[string]issueReco
 			if issue.State == "open" {
 				p.result.Closed++
 			}
-			if err := p.link(TrackerUpdateOperation{Kind: "TrackerUpdate", WorkID: work.WorkID, UpdateID: comment.ID}, func(latest Projection) bool {
+			if err := p.link(trackerUpdateOperation{Kind: "TrackerUpdate", WorkID: work.WorkID, UpdateID: comment.ID}, func(latest Projection) bool {
 				current := latest.Works[work.WorkID]
 				return current == nil || current.TrackerUpdate == ""
 			}); err != nil {
@@ -506,8 +506,8 @@ func (p *issueProjector) sortedWorks(keep func(*WorkState) bool) []*WorkState {
 // ProjectIssues projects the queue onto Issues after a publication (best effort:
 // every failure becomes a warning). state is the published projection, or nil
 // to load the queue as the projector.
-func ProjectIssues(ctx context.Context, runtime *Runtime, client GitHub, policy *PolicyEnv, state *Projection) IssueProjection {
-	result := IssueProjection{Warnings: []string{}}
+func ProjectIssues(ctx context.Context, runtime *runtime, client gitHub, policy *PolicyEnv, state *Projection) issueProjection {
+	result := issueProjection{Warnings: []string{}}
 	if policy == nil || policy.Issues == nil {
 		return result
 	}
@@ -519,7 +519,7 @@ func ProjectIssues(ctx context.Context, runtime *Runtime, client GitHub, policy 
 	return result
 }
 
-func (p *issueProjector) run(client GitHub, state *Projection) error {
+func (p *issueProjector) run(client gitHub, state *Projection) error {
 	owner, repo, err := p.runtime.Repository()
 	if err != nil {
 		return err

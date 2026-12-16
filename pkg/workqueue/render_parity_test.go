@@ -83,10 +83,10 @@ func TestDifferentialRender(t *testing.T) {
 	labels := make([]string, len(inputs))
 	actual := make([]string, len(inputs))
 	for index, input := range inputs {
-		state, err := ReplayRaw(input.Transactions)
+		state, err := replayRaw(input.Transactions)
 		require.NoError(t, err, input.label)
 		labels[index] = input.label
-		actual[index] = oracleResult(t, RenderPool(state, input.Pool), nil)
+		actual[index] = oracleResult(t, renderPool(state, input.Pool), nil)
 	}
 	requireOracle(t, labels, expected, actual)
 }
