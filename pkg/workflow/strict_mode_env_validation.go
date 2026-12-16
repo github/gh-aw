@@ -62,7 +62,7 @@ func (c *Compiler) validateEnvSecrets(frontmatter map[string]any) error {
 
 func (c *Compiler) validateEarlyEnvSecrets(frontmatter map[string]any) error {
 	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return engineResolution{c, c.engineRegistrations}.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine)
+	return engineResolution{c, c.engineBinding}.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine)
 }
 
 func (c engineResolution) validateEarlyEnvSecretsForEngine(frontmatter map[string]any, mainEngine decodedMainEngine) error {
@@ -87,7 +87,7 @@ func (c *Compiler) validateEnvSecretsWithModels(frontmatter map[string]any, mode
 		return err
 	}
 	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return engineResolution{c, c.engineRegistrations}.validateEngineEnvSecrets(mainEngine, models)
+	return engineResolution{c, c.engineBinding}.validateEngineEnvSecrets(mainEngine, models)
 }
 
 func (c engineResolution) validateEngineEnvSecrets(mainEngine decodedMainEngine, models map[string][]string) error {
@@ -144,7 +144,7 @@ func (c engineResolution) validateResolvedEngineEnvSecrets(ctx *workflowBuildCon
 // getEngineBaseEnvVarKeys returns the set of env var key names that the named engine
 // supports as defined in the AWF specification. These keys are allowed to carry secrets
 // in engine.env overrides.
-func (c engineRegistrations) getEngineBaseEnvVarKeys(engineID string) map[string]struct {
+func (c engineBinding) getEngineBaseEnvVarKeys(engineID string) map[string]struct {
 } {
 	if engineID == "" {
 		return nil

@@ -77,7 +77,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "actionAdvisories", "actionCache", "actionResolver", "ownerTypeCache", "engineReleaseCache", "engineReleaseClient":
 			require.False(t, a.IsNil(), "unprepared service %s", name)
 			require.True(t, a.Equal(b), "not sharing synchronized service %s", name)
-		case "engineRegistrations":
+		case "engineBinding":
 			require.NotSame(t, parent.engineCatalog, worker.engineCatalog)
 			require.NotSame(t, parent.engineRegistry, worker.engineRegistry)
 		case "importCache", "priorManifests", "actionPinWarnings",
@@ -792,8 +792,8 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 				},
 			}
 			w.repositoryPins.containers = map[string]string{source: target}
-			require.NoError(t, w.validateBYOKProviderHostAllowlist(data, "test.md"))
-			require.NoError(t, w.validateWIFEngineAuth(data))
+			require.NoError(t, w.validateBYOKProviderHostAllowlist(w.engineBinding, data, "test.md"))
+			require.NoError(t, w.validateWIFEngineAuth(w.engineBinding, data))
 			job, err := w.buildDetectionJob(data, activationResult{hasActivation: true})
 			require.NoError(t, err)
 			require.NotNil(t, job)

@@ -21,7 +21,7 @@ var orchestratorEngineLog = logger.New("workflow:compiler_orchestrator_engine")
 
 // engineSetupResult holds the results of engine configuration and validation
 type engineSetupResult struct {
-	engines          engineRegistrations
+	engines          engineBinding
 	engineSetting    string
 	model            string
 	engineConfig     *EngineConfig
@@ -40,11 +40,11 @@ type engineSetupResult struct {
 
 type engineResolution struct {
 	*Compiler
-	engines engineRegistrations
+	engines engineBinding
 }
 
 func (c *Compiler) newEngineResolution() engineResolution {
-	return engineResolution{Compiler: c, engines: c.newEngineRegistrations()}
+	return engineResolution{Compiler: c, engines: c.newEngineBinding()}
 }
 
 func (c engineResolution) enginePins() actionPinServices {
@@ -255,7 +255,7 @@ func frontmatterDeclaresImports(frontmatter map[string]any) bool {
 	return false
 }
 
-func (c engineRegistrations) validateAndRegisterInlineEngineConfig(engineConfig *EngineConfig) error {
+func (c engineBinding) validateAndRegisterInlineEngineConfig(engineConfig *EngineConfig) error {
 	if engineConfig == nil || !engineConfig.IsInlineDefinition {
 		return nil
 	}

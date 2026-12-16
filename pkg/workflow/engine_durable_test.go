@@ -226,7 +226,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		c.SetContext(ctx)
-		resolution := engineResolution{c, c.engineRegistrations}
+		resolution := engineResolution{c, c.engineBinding}
 		require.NoError(t, resolution.validateEngineDurable(&data))
 		_, err := os.Stat(logFile)
 		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")

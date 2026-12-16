@@ -373,7 +373,7 @@ func (e *CodexEngine) renderConfigurationStep(input engineInput, mcpTools []stri
 	return FormatStepWithCommandAndEnv([]string{"      - name: Configure Codex"}, command, env), nil
 }
 
-func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error {
+func (c *Compiler) validateCodexCompatibility(engines engineBinding, workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.Engine == nil {
 		return nil
 	}
@@ -382,7 +382,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 	if engineID == "" {
 		engineID = config.ID
 	}
-	engine, err := c.getAgenticEngine(engineID)
+	engine, err := engines.getAgenticEngine(engineID)
 	if err != nil {
 		return err
 	}

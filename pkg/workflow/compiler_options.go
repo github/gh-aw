@@ -137,7 +137,7 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 		repositorySlug: o.RepositorySlug, repositorySlugLocked: o.RepositorySlugLocked,
 		fileTracker: o.FileTracker, actionAdvisories: o.ActionAdvisoryChecker, configuredModelValidator: o.ConfiguredModelValidator,
 	}
-	c.engineRegistrations = c.newEngineRegistrations()
+	c.engineBinding = c.newEngineBinding()
 	return c
 }
 

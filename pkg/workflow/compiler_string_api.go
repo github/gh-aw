@@ -30,20 +30,22 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	}()
 
 	workflowData = workflowForCompile(workflowData)
-	if err := c.resetForCompile(workflowData, c.inputsFor(markdownPath)); err != nil {
+	engines, err := c.startCompile(workflowData, c.inputsFor(markdownPath))
+	if err != nil {
 		return "", err
 	}
 	if workflowData.EngineDefinitions.ByID == nil {
-		workflowData.EngineDefinitions.ByID = c.engineCatalog.definitions
+		workflowData.EngineDefinitions.ByID = engines.engineCatalog.definitions
 	}
 
 	c.yamlOutput = true
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
-	if err := c.validateWorkflowData(workflowData, markdownPath); err != nil {
+	if err := c.validateWorkflowData(engines, workflowData, markdownPath); err != nil {
 		return "", err
 	}
+	c.engineBinding = engines
 
 	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
 		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)

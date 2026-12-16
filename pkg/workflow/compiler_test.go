@@ -640,7 +640,7 @@ func TestValidateWorkflowData(t *testing.T) {
 
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
-			err := compiler.validateWorkflowData(tt.workflowData, markdownPath)
+			err := compiler.validateWorkflowData(compiler.engineBinding, tt.workflowData, markdownPath)
 
 			if tt.shouldError {
 				require.Error(t, err, "Expected validation to fail")

@@ -49,7 +49,7 @@ func TestValidateBYOKProviderHostAllowlist(t *testing.T) {
 					},
 				}
 				compiler := NewFileCompiler(CompilerOptions{StrictMode: strict})
-				err := compiler.validateBYOKProviderHostAllowlist(data, "workflow.md")
+				err := compiler.validateBYOKProviderHostAllowlist(compiler.engineBinding, data, "workflow.md")
 				if tt.wantError {
 					require.Error(t, err)
 					assert.Contains(t, err.Error(), "COPILOT_PROVIDER_BASE_URL")
@@ -152,7 +152,8 @@ func TestBYOKProviderHostEffectiveEnvironments(t *testing.T) {
 			if tt.detector != nil {
 				data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: tt.detector}
 			}
-			err := NewCompiler().validateBYOKProviderHostAllowlist(data, "workflow.md")
+			compiler := NewCompiler()
+			err := compiler.validateBYOKProviderHostAllowlist(compiler.engineBinding, data, "workflow.md")
 			if tt.wantTarget == "" {
 				require.NoError(t, err)
 			} else {

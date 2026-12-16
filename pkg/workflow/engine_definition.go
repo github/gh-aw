@@ -101,7 +101,7 @@ func (c *EngineCatalog) clone() *EngineCatalog {
 
 // Only source declarations and a detached selected definition travel with the
 // workflow. The rendering host supplies adapters and its own lookup policy.
-func (c engineRegistrations) workflowEngineDefinitions(base *EngineCatalog, selected string) EngineDefinitions {
+func (c engineBinding) workflowEngineDefinitions(base *EngineCatalog, selected string) EngineDefinitions {
 	defs := EngineDefinitions{ByID: make(map[string]*EngineDefinition), DeclaredRuntimes: c.engineCatalog.declaredRuntimes}
 	for id, def := range c.engineCatalog.definitions {
 		if def != base.Get(id) {
