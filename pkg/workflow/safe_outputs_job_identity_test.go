@@ -53,7 +53,7 @@ func TestSafeOutputsPublishingJobIdentity(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{
 				DisplayName: "Reusable Publisher",
 				Triggers:    TriggerSummary{YAML: tc.on},
@@ -136,7 +136,7 @@ func TestSafeOutputsReplayPublishingJobIdentity(t *testing.T) {
 }
 
 func TestCustomSafeOutputsPublishingJobIdentity(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		DisplayName: "Reusable Custom Publisher",
 		Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:"},

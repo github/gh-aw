@@ -150,8 +150,8 @@ func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefi
 	}
 	now := c.releaseCheckTime()
 	metadata := c.engineReleaseMetadata(target, offline)
-	if c.ctx != nil && c.ctx.Err() != nil {
-		return c.ctx.Err()
+	if err := c.requestContext().Err(); err != nil {
+		return err
 	}
 	if metadata.err != nil {
 		c.warnEngineReleaseCooldown(target, markdownPath, metadata.err)
