@@ -11,14 +11,14 @@ Spec version 0.8.0 added `OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_v1`. Without that
 
 Because the shape is opt-in, backends that follow OpenTelemetry GenAI conventions, such as Azure Monitor's agent views and queries keyed on `invoke_agent` spans, see no agent spans from default gh-aw exports, even though the metrics already use the current names. The §6.7 schedule's published-release precondition for changing the default is not met: this spec pins semantic-conventions-genai commit `e6658f1`, which has no release tag. This ADR proceeds with the default change in a major release because gh-aw has no long-lived consumers outside workflow telemetry and the previous output remains available through `gen_ai_compat`.
 
-OpenTelemetry recommends that instrumentations not change their default and provides no GenAI `/dup` mode; HTTP used `http`/`http/dup` and changed the default only in a major release. gh-aw has no long-lived consumers outside workflow telemetry, and the legacy output can be restored with a single environment variable, so waiting for the full schedule costs more than it protects.
+OpenTelemetry recommends that instrumentations not change their default and provides no GenAI `/dup` mode; HTTP used `http`/`http/dup` and changed the default only in a major release. gh-aw has no long-lived consumers outside workflow telemetry, and the legacy output can be restored with a single environment variable, so waiting for the full schedule costs more than it protects. Waiting for an upstream release would not make the output stable either, because GenAI mode already tracks the experimental conventions at a pinned commit and is the shape GenAI-aware backends query today.
 
 ## Decision
 
 - Make GenAI mode the runtime default. `isGenAiV1()` returns true unless `OTEL_SEMCONV_STABILITY_OPT_IN` contains `gen_ai_compat`.
 - Add `gen_ai_compat` as the opt-out. It restores the pre-0.12.0 default export exactly (T-OT-020) and takes precedence over any other GenAI value in the list.
 - Keep accepting `gen_ai_v1` and accept OpenTelemetry's `gen_ai_latest_experimental`; both select GenAI mode and are not required. `gen_ai_v1` users see no change; earlier releases ignored `gen_ai_latest_experimental`, so workflows that set only that value change like the default.
-- Release the change as a major (breaking) change and amend spec §6.7 to supersede the version 0.8.0 schedule. Compatibility-only names are not removed.
+- Release the change as a major (breaking) change and amend spec §6.7 to supersede the version 0.8.0 schedule, including its upstream-release precondition. Record the change as the only exception to the §2.3 additive rule. Compatibility-only names are not removed.
 - Keep the switch in the JavaScript runtime only. The compiler does not inject or validate the variable, so no lock files change and no frontmatter field is added.
 
 ## Alternatives Considered
