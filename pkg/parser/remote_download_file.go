@@ -33,7 +33,7 @@ import (
 // - ref: Git reference (branch, tag, or commit SHA)
 // Returns the file content as bytes or an error if the file cannot be retrieved.
 func DownloadFileFromGitHub(ctx context.Context, owner, repo, path, ref string) ([]byte, error) {
-	return downloadFileFromGitHubWithDepth(ctx, owner, repo, path, ref, 0, "")
+	return downloadFileFromGitHub(ctx, owner, repo, path, ref)
 }
 
 // DownloadFileFromGitHubForHost downloads a file from a GitHub repository using the GitHub API,
@@ -345,6 +345,9 @@ func downloadFileViaGit(ctx context.Context, owner, repo, path, ref, host string
 	// developer; exec.CommandContext with separate args (not shell execution) prevents shell injection.
 	archiveOutput, err := gitutil.SourceCommandOutputContext(ctx, repoURL, "archive", "--remote="+repoURL, ref, "--", path)
 	if err != nil {
+		if cancelErr := ctx.Err(); cancelErr != nil {
+			return nil, cancelErr
+		}
 		// If git archive fails, try with git clone + git show as a fallback
 		return downloadFileViaGitClone(ctx, owner, repo, path, ref, host)
 	}

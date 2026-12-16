@@ -77,7 +77,7 @@ func (stage *compilePipelineStage) compile(ctx context.Context, files []string, 
 		*stage.results = append(*stage.results, result.validationResult)
 		writeMCPCompileProgress(stage.config.MCPProgressFile, *stage.results)
 	}
-	return nil
+	return ctx.Err()
 }
 
 func (c CompileConfig) directoryWorkers(files int) int {

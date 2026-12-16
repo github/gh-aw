@@ -48,13 +48,19 @@ func resolveRefToSHAViaGit(ctx context.Context, owner, repo, ref, host string) (
 	// Try to resolve the ref using git ls-remote.
 	// ValidateGitRef above guarantees ref does not begin with '-' before it is passed
 	// as a separate argument, so no extra separator is needed here.
-	cmd := exec.CommandContext(ctx, "git", "ls-remote", repoURL, ref, ref+"^{}")
-	output, err := cmd.Output()
+	lookup := func(name string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, "git", "ls-remote", repoURL, name, name+"^{}")
+		gitutil.ConfigureRemoteCancellation(ctx, cmd)
+		return cmd.Output()
+	}
+	output, err := lookup(ref)
 	if err != nil {
 		// If exact ref doesn't work, try with refs/heads/ and refs/tags/ prefixes
 		for _, prefix := range []string{"refs/heads/", "refs/tags/"} {
-			cmd = exec.CommandContext(ctx, "git", "ls-remote", repoURL, prefix+ref, prefix+ref+"^{}")
-			output, err = cmd.Output()
+			if err := ctx.Err(); err != nil {
+				return "", err
+			}
+			output, err = lookup(prefix + ref)
 			if err == nil && len(output) > 0 {
 				break
 			}

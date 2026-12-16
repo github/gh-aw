@@ -534,6 +534,9 @@ func (c *Compiler) workflowOutput() workflowOutput {
 }
 
 func (c *Compiler) writeWorkflowOutput(output workflowOutput, lockFile, yamlContent, markdownPath string) error {
+	if err := c.requestContext().Err(); err != nil {
+		return err
+	}
 	size, err := output.writeLock(lockFile, yamlContent)
 	if err != nil || c.worker != nil {
 		return err
