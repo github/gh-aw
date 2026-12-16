@@ -94,6 +94,12 @@ func TestDurableAgentPreparation(t *testing.T) {
 	agent, err := prepare()
 	require.NoError(t, err)
 	require.Same(t, engine.plan, agent.durablePlan)
+
+	// Preparing a different job must not clear the first agent's execution steps.
+	ordinary := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID()}}
+	other, err := c.generateEngineInstallAndPreAgentSteps(&strings.Builder{}, ordinary, "", "", false, nil)
+	require.NoError(t, err)
+	require.Nil(t, other.durablePlan)
 	var execution strings.Builder
 	c.generateEngineExecutionSteps(&execution, data, agent, constants.AgentStdioLogPath)
 	require.Equal(t, "      - name: Continue session\n", execution.String())

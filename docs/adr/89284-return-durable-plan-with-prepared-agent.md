@@ -1,38 +1,32 @@
 # ADR-89284: Return the durable plan with the prepared agent
 
 **Date**: 2026-12-16\
-**Status**: Draft\
-**Deciders**: rabeckett (PR author), pending review
+**Status**: Accepted\
+**Deciders**: rabeckett (PR author)
 
 ---
 
 ### Context
 
-A durable engine supplies a `DurableExecutionPlan` with execution steps, installation steps, and session files. Before this change, the plan was stored on compiler-wide state (`compileState.durableExecutionPlan`). `generateEngineInstallAndPreAgentSteps` cleared that field, then set it when the workflow declared `durable`. Restore, execution, file staging, secret redaction, and artifact upload all read the shared field.
+An engine that can resume a session supplies installation steps, execution steps and a list of session files. The compiler used to store that plan in per-compile state. Preparing another agent on the same compiler cleared the previous plan, even if the first agent had not run yet.
 
-Because one compiler instance can run several compiles, a failed compile or an earlier workflow could leave a plan behind. Tests had to reset the field by hand (`redaction_upload_gating_test.go`). Issue #89277 asks for the plan to belong to the main agent that uses it, with no compiler-wide copy or reset. The plan must still be computed before MCP setup, because its cached execution steps must not inherit safe-output input variables.
+This decision supersedes only the durable plan placement in [ADR-87476](87476-move-compile-scratch-data-into-per-compile-state.md). Other per-compile state is unchanged.
 
 ### Decision
 
-Compute the validated plan once inside `generateEngineInstallAndPreAgentSteps`, through a new `validatedDurablePlan` helper. That helper rejects empty execution steps and validates session files. Return the plan on `preparedAgent.durablePlan`, and remove `compileState.durableExecutionPlan`.
+Main agent preparation builds the durable plan once, after installation selects an engine version and before MCP setup selects safe-output input variables. Those variables must not appear in the prepared execution steps. Parsing still checks the engine declaration independently so invalid workflows keep their original diagnostics.
 
-Pass the plan explicitly to `generateDurableArtifactRestore`, `generateEngineExecutionSteps`, `generateDurableFileStage`, `generateTrackedSecretRedactionStep`, and `generateDurableArtifactUpload`. A nil plan means no durable steps are emitted. The `writeFilesEnv` helper centralizes `GH_AW_DURABLE_FILES` encoding.
+Preparation rejects a missing plan, empty execution steps or invalid file paths for a durable workflow. It returns the validated plan on `preparedAgent.durablePlan`. Only ordinary jobs proceed without one.
 
-The plan's lifetime is one main-job preparation. Passing it explicitly means a failed compile, a retry, and a non-durable compile do not depend on each other, and no cleanup is needed.
+The plan lasts through restore, execution, staging, redaction, validation and checkpoint upload for that main job. Threat detection starts a fresh session.
 
 ### Alternatives Considered
 
-1. **Keep the compiler field and reset it on every compile path.** Rejected. It remains shared mutable state that every path must reset correctly. The diff already shows tests manipulating `compileState` directly.
-2. **Recompute the plan in each consumer from engine and workflow data.** Rejected. It multiplies `GetDurableExecutionPlan` calls per compile. The new `TestDurableAgentPreparation` asserts exactly one call. Separate calls could also drift from the execution steps pinned before MCP setup.
+1. **Reset the compiler field between workflows.** This protects sequential compiles but still ties execution to whichever agent was prepared last.
+2. **Rebuild the plan at execution time.** This repeats engine work and can include inputs that were unavailable before MCP setup.
 
 ### Consequences
 
-**Positive**
-- A failed durable compile, its retry, and a fresh non-durable compile all start from empty state. `TestDurableRetryIsolation` compares output and diagnostics against fresh compilers.
-- Restore, execution, staging, redaction, and upload share one plan value, and the engine is queried once per prepared agent.
-- Compiler state loses one field, and durable file encoding lives in one helper.
+Callers must pass the prepared agent to execution. In return, a failed compile needs no plan cleanup, and a second preparation cannot replace the first agent's steps. Checkpoint formats, retention and sample replay do not change.
 
-**Negative**
-- `generateEngineExecutionSteps` now takes a `*preparedAgent`, so callers and tests must construct one. Call sites in `compiler_string_api_test.go` and `copilot_exit_code_annotation_test.go` were updated.
-- Durable gating now depends on the plan being non-nil instead of `data.Engine.Durable`. The copilot staging condition dereferences `data.Engine.ID` without the earlier nil check, so callers must keep the plan and engine configuration consistent.
-- Ordering is a constraint: the plan must still be computed before MCP setup to keep existing lock bytes unchanged.
+*Reviewed by the PR author.*
