@@ -248,6 +248,7 @@ func TestCompileUnsignedCheckoutAppPush(t *testing.T) {
 			{"dynamic wildcard", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/*]", "    signed-commits: false\n", "read"},
 			{"dynamic unrelated", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [other/*]", "    signed-commits: false\n", "read"},
 			{"overwritten path", "repository: org/target", "    signed-commits: false\n", "read"},
+			{"later expression path", "repository: org/target", "    signed-commits: false\n", "read"},
 			{"submodules", "repository: org/target\n    submodules: recursive", "    signed-commits: false\n", "read"},
 			{"lfs", "repository: org/target\n    lfs: true", "    signed-commits: false\n", "read"},
 			{"signed", "repository: org/target", "    signed-commits: true\n", "read"},
@@ -296,11 +297,14 @@ Test checkout credentials.
 				if tc.name == "overwritten path" {
 					source = strings.Replace(source, "path: unrelated", "path: ./target", 1)
 				}
+				if tc.name == "later expression path" {
+					source = strings.Replace(source, "path: unrelated", "path: ${{ inputs.repositories }}", 1)
+				}
 				workflowPath := filepath.Join(t.TempDir(), "checkout.md")
 				require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o644))
 				var diagnostics strings.Builder
 				require.NoError(t, NewCompiler(WithDiagnosticSink(&diagnostics)).CompileWorkflow(workflowPath))
-				if tc.name == "dynamic multiple" || tc.name == "dynamic variable" || tc.name == "dynamic wildcard" || tc.name == "single expression" || tc.name == "overwritten path" {
+				if tc.name == "dynamic multiple" || tc.name == "dynamic variable" || tc.name == "dynamic wildcard" || tc.name == "single expression" || tc.name == "overwritten path" || tc.name == "later expression path" {
 					require.Contains(t, diagnostics.String(), "No contents: write grant was added for unresolved or overwritten checkouts")
 				} else {
 					require.NotContains(t, diagnostics.String(), "No contents: write grant was added for unresolved or overwritten checkouts")

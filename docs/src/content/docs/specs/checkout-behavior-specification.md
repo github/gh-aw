@@ -106,6 +106,8 @@ preservation to that same path. Other paths for that repository MUST NOT inherit
 the grant or preservation exemption.
 An earlier checkout whose normalized destination path is overwritten by a later
 checkout MUST NOT receive the grant.
+The compiler MUST also withhold the grant when a later runtime-dependent path
+could overwrite that destination.
 
 The optimization MUST NOT apply when the checkout enables submodules or LFS.
 In those cases, the compiler MUST leave the existing permission request

@@ -78,7 +78,11 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 		checkoutPath, knownPath := knownCheckoutPushPath(entry)
 		if !knownPath || slices.ContainsFunc(cm.ordered[i+1:], func(later *resolvedCheckout) bool {
 			laterPath, known := knownCheckoutPushPath(later)
-			return known && laterPath == checkoutPath
+			if known {
+				return laterPath == checkoutPath
+			}
+			return strings.Contains(later.key.path, "${{") ||
+				strings.HasPrefix(checkoutPath, path.Clean(later.key.path)+"/")
 		}) {
 			limitedDynamicScope = true
 			continue
