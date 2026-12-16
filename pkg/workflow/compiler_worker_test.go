@@ -133,7 +133,7 @@ func TestCompilerWorkerBatchSnapshot(t *testing.T) {
 }
 
 func TestCompilerWorkerOrderedMerge(t *testing.T) {
-	paths := []string{"a.md", "b.md", "discard.md"}
+	paths := []string{"a.md", "b.md", "discard.md", "discard2.md"}
 	setup := func(options ...CompilerOption) *Compiler {
 		t.Chdir(t.TempDir())
 		for _, path := range paths {
@@ -142,6 +142,12 @@ func TestCompilerWorkerOrderedMerge(t *testing.T) {
 on: workflow_dispatch
 engine: copilot
 strict: true
+redirect: owner/repo/workflows/new-location.md@main
+sandbox:
+  agent:
+    config:
+      filesystem:
+        allow-write: ["/tmp/gh-aw/agent"]
 jobs:
   helper:
     runs-on: ubuntu-latest
@@ -219,6 +225,9 @@ Run the task.
 	require.Empty(t, stderr)
 	got := captured.String()
 	require.Equal(t, want, got)
+	require.Equal(t, 2, strings.Count(got, "sandbox.agent.config.filesystem.allow-write is ignored"))
+	require.Equal(t, 2, strings.Count(got, "workflow redirect configured"))
+	require.NotContains(t, got, "discard")
 	for _, once := range []string{"shared tip", "is outdated", "Action pin mapping applied", "Could not validate engine.cooldown"} {
 		require.Equal(t, 1, strings.Count(got, once), once)
 	}
