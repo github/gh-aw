@@ -347,7 +347,8 @@ func prepareMemorySnapshot(env map[string]string, message json.RawMessage, confi
 	if workID, ok := record["work_id"]; ok && workID != assignmentMember(normalizedAssignment)["work_id"] {
 		return memorySnapshot{}, plainError("Memory work_id conflicts with its original Claim")
 	}
-	encoded, err := canonicalGeneric(original.(object)["memory"])
+	originalMessage, _ := original.(object)
+	encoded, err := canonicalGeneric(originalMessage["memory"])
 	if err != nil {
 		return memorySnapshot{}, err
 	}
