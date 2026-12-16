@@ -100,7 +100,7 @@ func TestWorkQueueCapturedDiagnosticsFromCheckpoint(t *testing.T) {
 		require.NoError(t, err)
 		return snapshot.Current
 	}
-	original, folded := parse(fixture.log.jsonl()), parse(string(compacted))
+	original, folded := parse(fixture.log.jsonl()), parse(compacted)
 	assert.Equal(t, original.Assignment, folded.Assignment, "a checkpoint preserves the bound assignment")
 	assert.Equal(t, checkpoint.ID, folded.Tip)
 	assert.Equal(t, original.Diagnostics.ClaimsByState, folded.Diagnostics.ClaimsByState)
