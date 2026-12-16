@@ -789,6 +789,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 ## Design Decisions
 
+- **Workflow environment defaults**: After import resolution, `WorkflowEnv.Sources` credits only variables declared by the workflow or its imports. Telemetry supplies ordered defaults for local metrics or configured exporters. `withWorkflowEnvDefaults` appends missing entries without rewriting authored YAML. Generated entries are visible to lookups but get no source annotation in the lock header.
 - **Dry-run workflow environment**: Validation reads the original declarations. Before building jobs, `filterDryRunWorkflowEnv` returns a `WorkflowEnv` with the filtered YAML and a separate copy of its source annotations. Lookups and rendering use that YAML, and the lock header lists only surviving authored names. Removing an imported telemetry endpoint leaves a local `REGION` override attributed to the main workflow. The caller can compile the original input again.
 - **File-per-domain decomposition**: Each validation concern and job-builder lives in its own file. The 300-line limit is enforced by convention; validation files exceeding it SHOULD be split.
 - **Functional compiler options**: `CompilerOption` functions follow the standard Go functional-options pattern, keeping `NewCompiler` signature stable as options are added.

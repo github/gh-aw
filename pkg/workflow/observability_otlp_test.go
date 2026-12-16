@@ -280,6 +280,60 @@ func TestInjectOTLPConfig_MetricsDefaultsOnAndAllowsOverrides(t *testing.T) {
 	}
 }
 
+func TestInjectOTLPConfig_OrderedDefaults(t *testing.T) {
+	compiler := NewCompiler()
+	local := &WorkflowData{Observability: observability.Resolved{State: observability.StateDisabled}}
+	compiler.injectOTLPConfig(local)
+	require.Equal(t, WorkflowEnv{YAML: "env:\n  GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}"}, local.Env)
+	local.Env.YAML = "env:\n  GH_AW_OTEL_METRICS: 'false'\n"
+	compiler.injectOTLPConfig(local)
+	require.Equal(t, "env:\n  GH_AW_OTEL_METRICS: 'false'\n", local.Env.YAML)
+
+	const authored = `env:
+  OTEL_SERVICE_NAME: 'shared: service'
+  OTEL_EXPORTER_OTLP_ENDPOINT: https://authored.example.com
+  OTEL_RESOURCE_ATTRIBUTES: 'key=value'`
+	sources := map[string]string{
+		"OTEL_SERVICE_NAME":           "shared.md",
+		"OTEL_EXPORTER_OTLP_ENDPOINT": "(main workflow)",
+		"OTEL_RESOURCE_ATTRIBUTES":    "(main workflow)",
+	}
+	data := &WorkflowData{
+		Env: WorkflowEnv{YAML: authored, Sources: maps.Clone(sources)},
+		Observability: observability.Resolved{
+			State: observability.StateConfigured,
+			Endpoints: []observability.ResolvedEndpoint{
+				{URL: "https://a.example.com", Headers: "x=a"},
+				{URL: "https://b.example.com", Headers: "x=b"},
+			},
+			EffectiveIfMissing: "warn",
+			Attributes:         map[string]string{"team": "O'Brien"},
+		},
+	}
+	const expected = authored + `
+  OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}
+  GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}
+  OTEL_EXPORTER_OTLP_HEADERS: x=a
+  GH_AW_OTLP_ALL_HEADERS: x=a,x=b
+  GH_AW_OTLP_LOGS_ENABLED: ${{ vars.GH_AW_OTLP_LOGS_ENABLED }}
+  GH_AW_OTLP_LOGS_MAX_BYTES: ${{ vars.GH_AW_OTLP_LOGS_MAX_BYTES }}
+  GH_AW_OTLP_ENDPOINTS: '[{"url":"https://a.example.com","headers":"x=a"},{"url":"https://b.example.com","headers":"x=b"}]'
+  GH_AW_OTLP_IF_MISSING: warn
+  GH_AW_OTLP_ATTRIBUTES: '{"team":"O''Brien"}'`
+	for range 2 {
+		compiler.injectOTLPConfig(data)
+		require.Equal(t, WorkflowEnv{YAML: expected, Sources: sources}, data.Env)
+	}
+	view := readWorkflowEnv(data.Env)
+	assert.Equal(t, "shared: service", view.values["OTEL_SERVICE_NAME"])
+	assert.Equal(t, `{"team":"O'Brien"}`, view.values["GH_AW_OTLP_ATTRIBUTES"])
+	assert.Contains(t, view.names, "GH_AW_OTLP_ALL_HEADERS")
+	data.Observability = data.Observability.DryRun()
+	data.Env = WorkflowEnv{}
+	compiler.injectOTLPConfig(data)
+	assert.Empty(t, data.Env)
+}
+
 // TestInjectOTLPConfig verifies that injectOTLPConfig correctly modifies WorkflowData.
 func TestInjectOTLPConfig(t *testing.T) {
 	newCompiler := func() *Compiler { return &Compiler{} }

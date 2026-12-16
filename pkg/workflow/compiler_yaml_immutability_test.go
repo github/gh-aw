@@ -113,6 +113,7 @@ func TestCompileWorkflowDataIsReadOnlyAcrossDryRun(t *testing.T) {
 env:
   REGION: imported
   OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com
+  OTEL_SERVICE_NAME: imported-service
   ZONE: east
 ---
 `)
@@ -158,6 +159,11 @@ Review the repository for ${{ env.REGION }} and report an issue.
 	assert.NotEqual(t, first, dry, "dry run must render a different lock")
 	assert.Contains(t, string(first), "#   - OTEL_EXPORTER_OTLP_ENDPOINT: shared.md")
 	assert.NotContains(t, string(dry), "#   - OTEL_EXPORTER_OTLP_ENDPOINT:")
+	assert.Contains(t, string(first), "#   - OTEL_SERVICE_NAME: shared.md")
+	assert.NotContains(t, string(dry), "#   - OTEL_SERVICE_NAME:")
+	assert.Contains(t, string(first), "  OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}")
+	assert.NotContains(t, string(first), "#   - OTEL_EXPORTER_OTLP_PROTOCOL:")
+	assert.NotContains(t, string(dry), "  OTEL_EXPORTER_OTLP_PROTOCOL:")
 	for _, lock := range []string{string(first), string(dry)} {
 		assert.Contains(t, lock, "#   - REGION: (main workflow)")
 		assert.Contains(t, lock, "#   - ZONE: shared.md")
