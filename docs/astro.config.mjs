@@ -483,6 +483,7 @@ export default defineConfig({
             { label: "Safe Rollout in Organizations", link: "/guides/safe-rollout/" },
             { label: "Sharing Workflows in Organizations", link: "/guides/sharing-workflows/" },
             { label: "Measuring Impact", link: "/guides/measuring-impact/" },
+            { label: "Migrating to GenAI Semantic Conventions", link: "/guides/opentelemetry-genai-migration/" },
             {
               label: "Agentic Automation Workshop",
               link: "https://githubnext.github.io/gh-aw-workshop/",
