@@ -281,7 +281,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	nextDocument, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
 	require.NoError(t, err)
 	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{
-		Document: WorkflowDocument{Source: nextDocument},
+		Document: WorkflowDocument{Source: model.NewSourceDocument(nextDocument)},
 	}, content, "next.md"))
 	require.Equal(t, 2, compiler.BatchReport().WarningCount)
 

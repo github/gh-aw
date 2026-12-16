@@ -4,7 +4,6 @@ package workflow
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
