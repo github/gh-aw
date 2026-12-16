@@ -36,6 +36,10 @@ jobs:
       if: steps.changes.outputs.skip != 'true'
       with:
         go-version-file: go.mod
+        # Keep race-instrumented build artifacts separate from ordinary Go jobs.
+        cache-dependency-path: |
+          go.sum
+          .github/workflows/compiler-race.yml
 
     - name: Run compiler race tests
       if: steps.changes.outputs.skip != 'true'
