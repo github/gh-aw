@@ -116,6 +116,7 @@ For each Sentry event/span and Grafana span, derive:
 
 - **Workflow name** using first non-empty of confirmed fields:
   - `gh-aw.workflow.name` (canonical span/resource attribute)
+  - `gen_ai.agent.name`
   - `gen_ai.workflow.name`
   - `github.workflow`
   - `github.workflow_ref`
@@ -129,7 +130,7 @@ For each Sentry event/span and Grafana span, derive:
   - `gh_aw.run_id`
 - **AIC value**: use a finite non-negative numeric `gh-aw.aic`, including an explicit zero. Only use legacy aliases if raw telemetry confirms their meaning and numeric type; never substitute USD cost or token counts.
 - On **both backends**, absent, invalid, or unqueryable AIC is **unknown**, never `0`. Count only confirmed numeric values as events with AIC data.
-- Cost-owning jobs are `agent`, `detection`, and engine-named jobs. Cost is emitted on the dedicated agent span (`gh-aw.agent.agent`) when present, otherwise on the owning job's conclusion span. Do not require AIC on individual `gen_ai.chat`/tool spans or downstream non-owning jobs.
+- Cost-owning jobs are `agent`, `detection`, and engine-named jobs. Cost is emitted on the dedicated agent span when present (`invoke_agent <workflow>` by default, or `gh-aw.agent.agent` from runs that set `OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_compat` and from older runs), otherwise on the owning job's conclusion span. Do not require AIC on individual `gen_ai.chat`/tool spans or downstream non-owning jobs.
 - Correlate cost and workflow identity on the same span using `gh-aw.workflow.name`, `gh-aw.run.id`, `gh-aw.repository`, and resource `github.workflow_ref`. Deduplicate mirrored spans by trace ID and span ID; do not sum both backends or collapse distinct cost-owning jobs into one run record.
 
 ## Analysis Requirements
