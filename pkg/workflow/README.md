@@ -34,6 +34,8 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 You can parse several workflows on one compiler before compiling any of them. Each compile uses the parsed workflow's own engines and a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML. The compiler no longer stores resolved job dependencies on `WorkflowData`.
 
+For engine inspection, use `ResolveEffectiveEngineID` for upgrade setup or `ResolveEffectiveEngineConfig` for settings with routing-goal validation. Both apply engine-stage checks, host overrides and import policy without validating the whole workflow or building jobs. Imported engine registrations stay local to the query, so inspection can run between parsing and compiling another workflow.
+
 Only the agent job stages durable session files and passes its plan to redaction. Redaction uses the staged files only for Copilot. Safe-output and work-queue jobs pass no plan, even when the agent is durable, because they redact their own logs.
 
 During activation, prompt construction leaves placeholders for values that arrive later, such as a release ID from a custom job. It returns the bindings with the activation result. The agent and detection receive the same bindings: the agent substitutes the values into its copy of the prompt, while detection waits for the producer jobs and stages their values separately as untrusted evidence.
