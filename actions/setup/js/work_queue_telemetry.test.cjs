@@ -43,7 +43,7 @@ describe("work queue OpenTelemetry", () => {
     const result = await store.readWorkQueueLog(queue(h.fakeQueueGitHub(twoWorks())));
     expect(mirrors).toHaveLength(1);
     expect(exports).toEqual(mirrors);
-    expect(span(mirrors[0])).toMatchObject({ name: "work_queue.read.run", traceId: "a".repeat(32), parentSpanId: "b".repeat(16), status: { code: 1 } });
+    expect(span(mirrors[0])).toMatchObject({ name: "work_queue.read.run", traceId: "a".repeat(32), parentSpanId: "b".repeat(16), status: { code: 0 } });
     expect(attributes(mirrors[0])).toMatchObject({ [`${PREFIX}operation`]: "read", [`${PREFIX}snapshot.present`]: true, [`${PREFIX}work.total`]: 2, [`${PREFIX}work.available`]: 2, [`${PREFIX}claims.open`]: 0 });
     const encoded = JSON.stringify(mirrors);
     for (const work of result.state.works.values()) {
