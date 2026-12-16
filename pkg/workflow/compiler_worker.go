@@ -112,30 +112,22 @@ func (c *Compiler) recordDiagnostic(d CompilerDiagnostic) {
 // WorkerOutcome retains one attempted file's effects independently of its
 // compile result. Discard it without merging to drop a speculative attempt.
 type WorkerOutcome struct {
-	ReadOtherWorkflow                                       bool
-	reads                                                   workflowReadRecorder
-	output                                                  *deferredWorkflowOutput
-	markdownPath                                            string
-	warningCount, experimentalWarnings, lowSeverityWarnings int
-	scheduleWarnings                                        []string
-	copilotTipNeeded                                        bool
-	featureUsage                                            map[string]int
+	ReadOtherWorkflow bool
+	reads             workflowReadRecorder
+	output            *deferredWorkflowOutput
+	markdownPath      string
+	fileContribution
 }
 
 // WorkerOutcome transfers the worker's accumulated state after success or
 // failure, including parse errors. Do not reuse the worker afterwards.
 func (c *Compiler) WorkerOutcome() WorkerOutcome {
 	return WorkerOutcome{
-		ReadOtherWorkflow:    c.ReadOtherWorkflow(),
-		reads:                c.workflowReads,
-		output:               c.worker,
-		markdownPath:         c.markdownPath,
-		warningCount:         c.warningCount,
-		experimentalWarnings: c.experimentalWarnings,
-		lowSeverityWarnings:  c.lowSeverityWarnings,
-		scheduleWarnings:     c.scheduleWarnings,
-		copilotTipNeeded:     c.copilotTipNeeded,
-		featureUsage:         c.featureUsage,
+		ReadOtherWorkflow: c.ReadOtherWorkflow(),
+		reads:             c.workflowReads,
+		output:            c.worker,
+		markdownPath:      c.markdownPath,
+		fileContribution:  c.fileContribution,
 	}
 }
 
@@ -146,14 +138,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	if out == nil || c.worker != nil {
 		return false, errors.New("worker outcomes must be merged on the parent compiler")
 	}
-	c.warningCount += result.warningCount
-	c.experimentalWarnings += result.experimentalWarnings
-	c.lowSeverityWarnings += result.lowSeverityWarnings
-	c.scheduleWarnings = append(c.scheduleWarnings, result.scheduleWarnings...)
-	c.copilotTipNeeded = c.copilotTipNeeded || result.copilotTipNeeded
-	for feature, count := range result.featureUsage {
-		c.featureUsage[feature] += count
-	}
+	c.addFileContribution(result.fileContribution)
 	c.actionResolver.mergeActionUsage(&out.actionUsage)
 	for _, replay := range out.replay {
 		if err := replay(c); err != nil {
