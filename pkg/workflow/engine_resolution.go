@@ -42,7 +42,10 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 
 	// Inspect with fresh parse state without replacing the active workflow's engines or schedule.
 	resolver := *c
-	resolver.resetForParse(c.inputsFor(cleanPath))
+	// The import cache is shared, so inspection must keep the active request.
+	file := c.currentInputs()
+	file.path = cleanPath
+	resolver.resetForParse(file)
 	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), filepath.Dir(cleanPath), nil)
 	if err != nil {
 		return nil, err

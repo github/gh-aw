@@ -1,7 +1,7 @@
 # ADR-89454: Bind Repository and Request Inputs at File Entry
 
 **Date**: 2026-12-16\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Linked issue**: [#89441](https://github.com/github/gh-aw/issues/89441)\
 **Related**: [ADR-89288](89288-propagate-compilation-cancellation-into-remote-imports.md)
@@ -10,42 +10,27 @@
 
 ### Context
 
-`gh aw` compiles many workflow files with one `Compiler`, either serially or through worker clones. Per-file work reads compiler fields that callers can change between files: the workflow identifier and repository slug (set by `SetWorkflowIdentifier` and `SetRepositorySlug`) and the request context (set by `SetContext`). Schedule seeding, repository owner-type and visibility checks, same-repository dispatch validation, action-cache marking, and cancellation checks all read these fields. A value changed for a later file can therefore affect an earlier file's schedule, repository-dependent diagnostics, or cancellation. Callers have to know when each value is current.
+The CLI reuses a compiler across files. It selects the repository-relative workflow name and checks the file's remote before parsing. A locked `--schedule-seed` wins over the remote. A missing remote leaves the configured repository unchanged. Post-processing also needs the configured repository, and dry-run comparison restores the prior repository after scanning.
 
-Issue #89441 sets these constraints. Scheduling uses the inputs selected at entry. A `--schedule-seed` still wins over a detected remote for each file. Direct-caller defaults, missing remotes, virtual paths, and explicit seeds keep their behavior. Owner tips, visibility warnings, and same-repository dispatch decisions use the same repository as scheduling. Cancellation reaches the same lookups without canceling a later independent request. The scattering algorithm, command options, public setters, repository discovery, and worker scheduling stay unchanged.
-
-ADR-89288 already binds the compile context to the import cache so that remote-import cancellation works. This decision narrows which context and repository values each file operation uses.
+Reading those defaults throughout a build lets a change intended for the next file affect the current one. For example, a callback can select a canceled request after parsing starts. That must not interrupt current imports or prevent the current lock from being written.
 
 ### Decision
 
-Snapshot the per-file inputs when a file operation starts:
+Capture the path, schedule identifier, effective repository and request context in `fileInputs` at each file or string entry point. A combined compile passes the same values to parsing and building. Separate calls take the receiving compiler's defaults independently. The resolved workflow does not carry its parser's request into another host.
 
-- `fileInputs` holds the file path, workflow identifier, repository slug, and request context.
-- `inputsFor(path)` builds the snapshot from the receiving compiler's current defaults.
-- `parseFile`, `compileWorkflowData`, `resetForParse`, and `resetForCompile` receive the snapshot. `startRun(file)` stores it as the active run's `file` and sets the import-cache context from it.
-- Schedule normalization, owner-type and visibility checks, same-repository dispatch validation, action-cache marking, and request-context lookups read `currentInputs()`. That returns the active snapshot or, when there is none, the current defaults.
-- `SetWorkflowIdentifier`, `SetRepositorySlug`, and `SetContext` still set defaults. While a file is active they do not change its snapshot.
-- Public entry points (`ParseWorkflowFile`, `CompileWorkflow`, `CompileWorkflowDataWithResult`, and the string APIs) keep their signatures and snapshot defaults on entry.
-- `CloneForWorker` resets run state directly instead of calling `resetForParse("")`, so a worker clone starts with no active file snapshot.
+Keep the snapshot on the active `workflowRun`. Schedule scattering, owner and visibility checks, dispatch validation and lookups use that snapshot. Engine inspection uses its own path but keeps the active request because it shares the import cache. Setters change the defaults for future calls, not the active snapshot.
 
 ### Alternatives Considered
 
-1. **Create a fresh compiler for each file.** This gives each file its own state. The current design shares caches, batch warning lists, and engine registrations across files, and `resetForParse` already preserves them. A fresh compiler per file would rebuild that shared state for every file.
-2. **Pass every per-file value explicitly through each helper and remove the compiler's per-file fields.** This removes hidden state, but it changes the signatures of helpers such as `repositoryOwnerIsIndividualUser`, `computeRepositoryVisibility`, and `shouldSkipLocalDispatchWorkflowValidation`, and of the callers that reach them. The chosen design keeps one active snapshot on the compiler, so those helpers keep their signatures.
-
-Resetting the setter-driven fields before each file was not chosen. The issue states that callers should not have to track when each value is current.
+- **Create a fresh compiler for every file.** This would require rebuilding or transferring caches, warning state and engine registrations even for serial calls.
+- **Save and restore all defaults around a call.** Restoring the old values would discard deliberate changes made for the next request.
 
 ### Consequences
 
-Positive:
-- Scheduling, owner-type and visibility checks, and dispatch validation for one file use the same repository.
-- A canceled request applies only to the lookups of its own file. Later independent requests are not canceled. New tests in `compiler_mutators_test.go` cover this.
-- Existing helper and public signatures are unchanged.
+`finishRun` replaces the entire run, clearing its file snapshot on success or error, and binds the import cache to the latest default request. Standalone checks then use the current defaults. The public API, scattering algorithm, discovery rules and worker scheduling are unchanged.
 
-Negative:
-- The active snapshot is mutable compiler state. In this revision `startRun` sets `c.file` and nothing in `pkg/workflow` clears it. After the first run, standalone checks keep reading the last file's snapshot, and `SetContext` stops updating the import cache because `c.file != nil`. This conflicts with the documented rule in `compiler_types.go` that standalone checks use the current defaults. This must be fixed, or the rule must be corrected, before the ADR is accepted.
-- Every run start must be paired with `finishRun`. Callers that skip it leave a stale snapshot behind.
+Each entry point must arrange teardown. The compiler still supports one active operation at a time; parallel files use separate workers.
 
 ---
 
-Generated by the Design Decision Gate. Pending author review.
+Generated by the Design Decision Gate and reviewed by the PR author.

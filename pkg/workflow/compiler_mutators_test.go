@@ -74,11 +74,14 @@ func TestCompileWorkflowKeepsRequestThroughBothOperations(t *testing.T) {
 	cancel()
 	c.configuredModelValidator = func(*WorkflowData) []string {
 		c.SetContext(next)
+		_, err := c.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", "inspected.md")
+		require.NoError(t, err)
 		assert.NoError(t, c.getSharedImportCache().Context().Err())
 		return nil
 	}
 	require.NoError(t, c.CompileWorkflow("run.md"))
 	require.FileExists(t, "run.lock.yml")
+	require.ErrorIs(t, c.getSharedImportCache().Context().Err(), context.Canceled)
 	c.configuredModelValidator = nil
 	_, err := c.ParseWorkflowFile("run.md")
 	require.ErrorIs(t, err, context.Canceled)
