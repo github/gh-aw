@@ -23,7 +23,7 @@ The package is the only implementation of the queue. Engine files (`codec.go`, `
 
 ## Tests
 
-Differential tests (`differential_*_test.go`) compare Go output byte for byte with goldens in `testdata/golden/<op>/`. `go test ./pkg/workqueue -update` rewrites every golden and `specs/work-queue/fixtures/canonical-prefix.json` (generator in `fixture_generator_test.go`) from the Go implementation. The protocol goldens (`replay/`, `renderPool/`) and the conformance fixture change only with a specification change; review any other golden diff as a behavior change. `branch_git_test.go` exercises the Git transport against a local bare repository; `stress_test.go` (build tag `stress`) runs long lifecycle, saturation and history workloads.
+Differential tests (`differential_*_test.go`) compare Go output byte for byte with goldens in `testdata/golden/<op>/`. `go test ./pkg/workqueue -update` rewrites every golden from the Go implementation. The fixtures under `specs/work-queue/fixtures/` are a static contract that `shared_native_fixtures_test.go` checks and nothing regenerates. The protocol goldens (`replay/`, `renderPool/`) and the fixtures change only with a specification change; review any other golden diff as a behavior change. `branch_git_test.go` exercises the Git transport against a local bare repository; `stress_test.go` (build tag `stress`) runs long lifecycle, saturation and history workloads.
 
 ## Public API
 
