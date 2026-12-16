@@ -170,6 +170,10 @@ engine:
   context-window: 1000000
 strict: true
 redirect: owner/repo/workflows/new-location.md@main
+tools:
+  lsp:
+    languages: [typescript]
+    agent: true
 sandbox:
   agent:
     config:
@@ -253,6 +257,7 @@ Run the task.
 	got := captured.String()
 	require.Equal(t, want, got)
 	require.Equal(t, 2, strings.Count(got, "does not support context-window"))
+	require.Equal(t, 2, strings.Count(got, "'tools.lsp.agent: true' is deprecated"))
 	require.Equal(t, 2, strings.Count(got, "sandbox.agent.config.filesystem.allow-write is ignored"))
 	require.Equal(t, 2, strings.Count(got, "workflow redirect configured"))
 	require.NotContains(t, got, "discard")
