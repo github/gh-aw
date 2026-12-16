@@ -246,9 +246,12 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.Equal(t, 2, strings.Count(all, "GH_AW_WORK_QUEUE_EFFECTS: /tmp/gh-aw/work-queue.effects.jsonl"))
 	require.Equal(t, "${{ steps.work_queue_finish.outputs.work_queue_outcome }}", outputs["work_queue_outcome"])
 
-	dispatcher := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{
-		BaseSafeOutputConfig: BaseSafeOutputConfig{GitHubToken: "${{ secrets.LAUNCH_TOKEN }}"}, Workflows: []string{"worker"},
-	}}}
+	dispatcher := &WorkflowData{
+		Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()},
+		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{
+			BaseSafeOutputConfig: BaseSafeOutputConfig{GitHubToken: "${{ secrets.LAUNCH_TOKEN }}"}, Workflows: []string{"worker"},
+		}},
+	}
 	require.NoError(t, validateWorkQueueConfiguration(dispatcher))
 	controlSteps, err = compiler.buildWorkQueueControlProcessingStep(dispatcher)
 	require.NoError(t, err)

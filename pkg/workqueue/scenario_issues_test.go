@@ -27,6 +27,7 @@ const issueScenarioViewer = 41898282
 // comments), "planning_statuses", "permissions" (login → permission response),
 // "viewer" (account ID).
 func init() {
+	defer fakeScope("issues")()
 	repo := `/repos/([^/]+)/([^/]+)`
 	issue := func(f *fakeGitHub, number string) map[string]any {
 		issue, _ := f.object("issues")[number].(map[string]any)

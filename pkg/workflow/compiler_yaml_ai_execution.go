@@ -746,16 +746,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, agent *preparedA
 		c.generateLogParsing(yaml, data, engine)
 	}
 
-	if isWorkQueueEnabled(data) {
-		yaml.WriteString("      - name: Collect work queue intents\n")
-		yaml.WriteString("        if: always()\n")
-		for _, line := range workQueueStepEnv(workQueueCLIDefaultToken, nil) {
-			yaml.WriteString(line)
-		}
-		for _, line := range workQueueStepRun("collect-intents") {
-			yaml.WriteString(line)
-		}
-	}
+	buildWorkQueueAgentSteps(data.EffectiveTools().WorkQueue).beforeRedaction.writeTo(yaml)
 
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded

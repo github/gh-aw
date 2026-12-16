@@ -10,14 +10,7 @@ import (
 	"os"
 	"slices"
 	"unicode/utf8"
-
-	"github.com/github/gh-aw/pkg/logger"
 )
-
-var claimsLog = logger.New("workqueue:claims")
-
-// DefaultSnapshotPath is the activation snapshot of a job.
-const DefaultSnapshotPath = "/tmp/gh-aw/work-queue.snapshot.json"
 
 // maxClaimSnapshotFileBytes bounds the snapshot file a Claim context reads.
 const maxClaimSnapshotFileBytes = 162 * 1024 * 1024

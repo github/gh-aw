@@ -20,6 +20,18 @@ const { spawnSync } = require("child_process");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { execLocalGitSync: execGitSync } = require("./git_helpers.cjs");
 const { scopedArtifactFilename } = require("./work_queue_client.cjs");
+const { normalizeCommitSHA } = require("./commit_sha_helpers.cjs");
+
+/** @param {unknown} value @param {string} cwd */
+function resolveVerifiedBaseSha(value, cwd) {
+  const sha = normalizeCommitSHA(value);
+  if (!sha) return "";
+  try {
+    return execGitSync(["rev-parse", "--verify", `${sha}^{commit}`], { cwd, suppressLogs: true }).trim();
+  } catch {
+    return "";
+  }
+}
 
 /**
  * Debug logging helper - logs to stderr when DEBUG env var matches

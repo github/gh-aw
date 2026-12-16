@@ -725,7 +725,7 @@ jobs:
           script: "const fs = require(\"node:fs\");\nconst path = require(\"node:path\");\nconst actions = path.join(process.env.RUNNER_TEMP, \"gh-aw/actions\");\nconst { listOpenPullFiles, selectAssignedCluster } = require(path.join(actions, \"code_scanning_portfolio.cjs\"));\nif (process.env.GH_AW_WORK_QUEUE_ROLE !== \"worker\") throw new Error(\"Code scanning fixer runs only as a work-queue worker\");\nconst assignment = JSON.parse(fs.readFileSync(\"/tmp/gh-aw/work-queue.snapshot.json\", \"utf8\")).worker;\nif (!assignment) throw new Error(\"Code scanning fixer requires an open work-queue assignment\");\nconst pulls = await listOpenPullFiles(github, context.repo);\nconst selection = selectAssignedCluster({ assignment, pulls, repository: `${context.repo.owner}/${context.repo.repo}` });\nfs.mkdirSync(\"/tmp/gh-aw/agent\", { recursive: true });\nfs.writeFileSync(\"/tmp/gh-aw/agent/alert-selection.json\", JSON.stringify(selection));\nfs.writeFileSync(\"/tmp/gh-aw/agent/open-pull-files.json\", JSON.stringify(pulls.map(({ number, files }) => ({ number, files }))));\ncore.info(`Code scanning cluster: ${selection.alerts.length} alert(s) to fix, ${selection.covered_alerts.length} covered by open pull requests`);"
 
       - name: Download container images
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" alpine:latest ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6 ghcr.io/github/gh-aw-firewall/agent:0.29.30@sha256:c308ffd19ffe31e9680ce46daef002da13a6907f0ed41faeefa952e60ab2ac93 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.30@sha256:e42eb1a59baaaa689968a463af827d4b3cd652b11dc6d8497a349dddd9fa5c38 ghcr.io/github/gh-aw-firewall/router:0.29.30@sha256:04591fb7ad16e445674bfa887ce04edc73c89421bef042534bc6933ecb45c244 ghcr.io/github/gh-aw-firewall/squid:0.29.30@sha256:51d54d366103b77ed61d5a41f7216b549d3ee00f38d169c4272fb21e3af69355
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" alpine:latest ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6 ghcr.io/github/gh-aw-firewall/agent:0.29.31@sha256:903a3159f30e644f69b5b101424d8bad259ad3da8254b4a59a5b0aa1699f0b69 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.31@sha256:e80a649e96fdd3a4070b6cda1b5270c9b1e186649d127a4672be1480abcd4d1a ghcr.io/github/gh-aw-firewall/router:0.29.31@sha256:4ad9267699cad3ecafeeea2084004c9d203c4b33d07bf71127094d54d3f15aea ghcr.io/github/gh-aw-firewall/squid:0.29.31@sha256:2556810408fdd0ed0d465d50e5f64128ed471815b3832d8e82976519575807bd
       - name: Prepare Safe Outputs Directories
         run: |
           mkdir -p "${RUNNER_TEMP}/gh-aw/safeoutputs"
@@ -953,7 +953,7 @@ jobs:
 
           mkdir -p "$HOME/.copilot"
           GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
-          cat << GH_AW_MCP_CONFIG_8c2b3db99ad2039a_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
+          cat << GH_AW_MCP_CONFIG_919a32a05cbb18f4_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
           {
             "mcpServers": {
               "github": {
@@ -1032,7 +1032,15 @@ jobs:
                   "GH_AW_WORK_QUEUE_ROLE": "worker"
                 },
                 "entrypoint": "${RUNNER_TEMP}/gh-aw/gh-aw",
-                "entrypointArgs": ["work-queue", "mcp-server"]
+                "entrypointArgs": ["work-queue", "mcp-server"],
+                "guard-policies": {
+                  "write-sink": {
+                    "accept": [
+                      "*"
+                    ],
+                    "sink-visibility": "${GH_AW_SINK_VISIBILITY}"
+                  }
+                }
               }
             },
             "gateway": {
@@ -1048,7 +1056,7 @@ jobs:
               }
             }
           }
-          GH_AW_MCP_CONFIG_8c2b3db99ad2039a_EOF
+          GH_AW_MCP_CONFIG_919a32a05cbb18f4_EOF
       - name: Mount MCP servers as CLIs
         id: mount-mcp-clis
         continue-on-error: true

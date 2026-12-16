@@ -33,6 +33,8 @@ type scenario struct {
 	// GitHub is the fake's canned data ("repository", "runs", "issues", "fail", ...).
 	GitHub map[string]any `json:"github,omitempty"`
 	Steps  []scenarioStep `json:"steps"`
+	// scope is the fake route scope of the scenario's file (scenarioScopes).
+	scope string
 }
 
 type scenarioStep struct {
@@ -235,6 +237,7 @@ func collectScenarioReport(t *testing.T, fake *fakeGitHub, dir string, exit int)
 func runGoScenario(t *testing.T, sc scenario) []string {
 	t.Helper()
 	fake := newFakeGitHub(scenarioRepository, DefaultBranch, cloneData(t, sc.GitHub), sc.Ledger)
+	fake.scope = sc.scope
 	dir := t.TempDir()
 	reports := make([]string, len(sc.Steps))
 	for index, step := range sc.Steps {

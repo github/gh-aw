@@ -48,6 +48,6 @@ func (c *Compiler) generateWorkQueueBackoffCheck(data *WorkflowData, steps []str
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckWorkQueueBackoffStepID))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, "          GH_AW_WORK_QUEUE_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n")
-	steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.Slices.WorkQueue.Backoff.Env))
+	steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env))
 	return append(steps, workQueueStepRun("backoff")...)
 }

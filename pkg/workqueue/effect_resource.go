@@ -195,16 +195,6 @@ func splitRepository(repository string) (string, string) {
 	return owner, name
 }
 
-// encodeURIComponent is JavaScript's encodeURIComponent.
-func encodeURIComponent(value string) string {
-	escaped := url.QueryEscape(value)
-	escaped = strings.ReplaceAll(escaped, "+", "%20")
-	for _, keep := range []string{"!", "'", "(", ")", "*"} {
-		escaped = strings.ReplaceAll(escaped, url.QueryEscape(keep), keep)
-	}
-	return escaped
-}
-
 // restGet reads one REST object.
 func restGet(ctx context.Context, client gitHub, path string) (object, error) {
 	var data object

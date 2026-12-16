@@ -844,7 +844,7 @@ jobs:
         shell: "/bin/bash -pc \"set -- \\\"$1\\\" \\\"GITHUB_WORKSPACE=$GITHUB_WORKSPACE\\\"; PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; umask 077; start=$(date +%s%3N); d=; trap 'status=$?; if [[ -d \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-events\\\" && ! -L \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-events\\\" ]]; then end=$(date +%s%3N); if [[ $start =~ ^[0-9]+$ && $end =~ ^[0-9]+$ ]]; then printf \\\"%s\\\\t%s\\\\n\\\" \\\"$status\\\" \\\"$((end-start))\\\" > \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-events/step-$GH_AW_AWF_STEP_INDEX.tsv\\\"; else echo \\\"::warning::Could not record sandboxed run step timing\\\" >&2; fi; fi; [ -z \\\"$d\\\" ] || rm -rf \\\"$d\\\"; exit \\\"$status\\\"' EXIT; d=$(mktemp -d \\\"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\\\") && mkdir \\\"$d/home\\\" \\\"$d/docker\\\" \\\"$d/input\\\" \\\"$d/tmp\\\" && cp \\\"$1\\\" \\\"$d/input/step\\\" && shift && printf '%s\\000' \\\"$@\\\" > \\\"$d/input/env\\\" && printf '%s' \\\"$GH_AW_AWF_CONFIG\\\" > \\\"$d/config.json\\\" && set -f && /usr/bin/env -i \\\"PATH=$PATH\\\" \\\"HOME=$HOME\\\" \\\"GITHUB_WORKSPACE=$GITHUB_WORKSPACE\\\" \\\"RUNNER_TEMP=$RUNNER_TEMP\\\" \\\"TMPDIR=$d/tmp\\\" \\\"DOCKER_CONFIG=$d/docker\\\" \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-awf/bin/awf\\\" --config \\\"$d/config.json\\\" --home \\\"$d/home\\\" --mount \\\"$d/input:/tmp/gh-aw-sandboxed-run:ro\\\" $GH_AW_AWF_MOUNTS -- \\\"$GH_AW_AWF_RUN\\\"\" awf {0}"
 
       - name: Download container images
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" alpine:latest ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6 ghcr.io/oraios/serena:1.7.0@sha256:6c9459e4246a39c9deaa4f23fb05a526ac6e237b24c8e84a927a098fa1ab6730 ghcr.io/github/gh-aw-firewall/agent:0.29.30@sha256:c308ffd19ffe31e9680ce46daef002da13a6907f0ed41faeefa952e60ab2ac93 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.30@sha256:e42eb1a59baaaa689968a463af827d4b3cd652b11dc6d8497a349dddd9fa5c38 ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.30@sha256:79708a6e9abc8d575cbddd60341a27b3907db0dc2226fb62a434bf5e7d32f2f6 ghcr.io/github/gh-aw-firewall/router:0.29.30@sha256:04591fb7ad16e445674bfa887ce04edc73c89421bef042534bc6933ecb45c244 ghcr.io/github/gh-aw-firewall/squid:0.29.30@sha256:51d54d366103b77ed61d5a41f7216b549d3ee00f38d169c4272fb21e3af69355
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" alpine:latest ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6 ghcr.io/oraios/serena:1.7.0@sha256:6c9459e4246a39c9deaa4f23fb05a526ac6e237b24c8e84a927a098fa1ab6730 ghcr.io/github/gh-aw-firewall/agent:0.29.31@sha256:903a3159f30e644f69b5b101424d8bad259ad3da8254b4a59a5b0aa1699f0b69 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.31@sha256:e80a649e96fdd3a4070b6cda1b5270c9b1e186649d127a4672be1480abcd4d1a ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.31@sha256:aa4fda30715a88f9b48f8e00b2d6e8074f7890db332ec616cdf02a7dfc622576 ghcr.io/github/gh-aw-firewall/router:0.29.31@sha256:4ad9267699cad3ecafeeea2084004c9d203c4b33d07bf71127094d54d3f15aea ghcr.io/github/gh-aw-firewall/squid:0.29.31@sha256:2556810408fdd0ed0d465d50e5f64128ed471815b3832d8e82976519575807bd
       - name: Prepare Safe Outputs Directories
         run: |
           mkdir -p "${RUNNER_TEMP}/gh-aw/safeoutputs"
@@ -1081,7 +1081,7 @@ jobs:
 
           mkdir -p "$HOME/.copilot"
           GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
-          cat << GH_AW_MCP_CONFIG_14704138a65807cc_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
+          cat << GH_AW_MCP_CONFIG_9038dfce5f3d590e_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
           {
             "mcpServers": {
               "safeoutputs": {
@@ -1177,7 +1177,15 @@ jobs:
                   "GH_AW_WORK_QUEUE_ROLE": "worker"
                 },
                 "entrypoint": "${RUNNER_TEMP}/gh-aw/gh-aw",
-                "entrypointArgs": ["work-queue", "mcp-server"]
+                "entrypointArgs": ["work-queue", "mcp-server"],
+                "guard-policies": {
+                  "write-sink": {
+                    "accept": [
+                      "*"
+                    ],
+                    "sink-visibility": "${GH_AW_SINK_VISIBILITY}"
+                  }
+                }
               }
             },
             "gateway": {
@@ -1193,7 +1201,7 @@ jobs:
               }
             }
           }
-          GH_AW_MCP_CONFIG_14704138a65807cc_EOF
+          GH_AW_MCP_CONFIG_9038dfce5f3d590e_EOF
       - name: Mount MCP servers as CLIs
         id: mount-mcp-clis
         continue-on-error: true

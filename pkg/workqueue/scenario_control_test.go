@@ -103,6 +103,7 @@ func stagedIntent(id, kind string, parameters any) string {
 }
 
 func init() {
+	defer fakeScope("control")()
 	repo := `/repos/([^/]+)/([^/]+)`
 	// Worker launch: the created run is canned under "runs" (read back through
 	// the run route of scenario_lifecycle_test.go); "launches" lists
