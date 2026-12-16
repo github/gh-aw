@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -533,7 +534,7 @@ Prompt
 	if err != nil {
 		t.Fatal(err)
 	}
-	wd.Document.Source = doc
+	wd.Document.Source = model.NewSourceDocument(doc)
 
 	got := buildFrontmatterFromWorkflowData(wd)
 	if _, ok := got["mcp-scripts"]; !ok {

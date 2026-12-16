@@ -35,6 +35,15 @@ type documentSource struct {
 	resolvedYAML string
 }
 
+// Clone returns an editable copy of the document and its source coordinates.
+func (document *Document) Clone() *Document {
+	copy := *document
+	copy.Frontmatter = cloneMapping(document.Frontmatter)
+	copy.Location.FrontmatterLines = slices.Clone(document.Location.FrontmatterLines)
+	copy.Location.FieldLines = maps.Clone(document.Location.FieldLines)
+	return &copy
+}
+
 // Parse accepts main workflows, shared imports, redirect placeholders, and
 // plain Markdown. Semantic workflow validation happens during compilation.
 func Parse(content string, options ...parser.FrontmatterOption) (*Document, error) {

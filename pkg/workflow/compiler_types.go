@@ -151,6 +151,8 @@ type CompileResult struct {
 	ActionResolutionFailures []GHAWManifestResolutionFailure
 	CompiledVersion          string
 	RuntimeRequirements      []RuntimeRequirement
+	FrontmatterHash          string
+	BodyHash                 string
 }
 
 // compileState holds per-compile scratch state and caches that exist only during

@@ -248,7 +248,7 @@ imports:
     types:
       - opened
 # skip-if-match: is:issue is:open label:blocked # Skip-if-match processed as search check in pre-activation job`, data.Triggers.YAML)
-		assert.NotContains(t, data.Document.Source.Frontmatter["on"], "skip-if-match")
+		assert.NotContains(t, data.Document.Source.Frontmatter()["on"], "skip-if-match")
 
 		output, err := c.CompileToYAML(data, workflowFile)
 		require.NoError(t, err)
@@ -295,7 +295,7 @@ imports:
 # skip-if-match: # Skip-if-match processed as search check in pre-activation job
 # max: 2
 # query: is:issue is:open label:blocked`, data.Triggers.YAML)
-		assert.NotContains(t, data.Document.Source.Frontmatter["on"], "skip-if-match")
+		assert.NotContains(t, data.Document.Source.Frontmatter()["on"], "skip-if-match")
 
 		output, err := c.CompileToYAML(data, workflowFile)
 		require.NoError(t, err)

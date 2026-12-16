@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
@@ -27,6 +26,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 )
 
@@ -36,16 +36,16 @@ type WorkflowMetadata struct {
 
 // WorkflowDocument records the input and its dependencies, not the authored source: key.
 type WorkflowDocument struct {
-	Source                    *aw.Document      // Authored source before preprocessing, import merging, or defaults
-	FrontmatterYAML           string            // raw frontmatter YAML content (rendered as comment in lock file for reference)
-	ResolvedFrontmatterYAML   string            // self-contained frontmatter for reparsing imported constant aliases
-	FrontmatterHash           string            // SHA-256 hash of frontmatter (computed before job building, used to derive stable heredoc delimiters)
-	RoutingFrontmatterHash    string            // SHA-256 hash of task-defining frontmatter excluding routing tier, goal, and adaptive settings
-	BodyHash                  string            // SHA-256 hash of the markdown body (computed before job building)
-	FrontmatterFieldLines     map[string]int    // absolute 1-based line numbers of top-level frontmatter keys in the source file (populated by parser)
-	RawMarkdown               string            // raw markdown body before include expansion, used for frontmatter hash computation without re-reading the file
-	ImportedFiles             []string          // list of files imported via imports field (rendered as comment in lock file)
-	ImportedMetadataDocuments map[string]string // compiler-resolved raw imports for JSON metadata generation
+	Source                    *model.SourceDocument // Authored source before preprocessing, import merging, or defaults
+	FrontmatterYAML           string                // raw frontmatter YAML content (rendered as comment in lock file for reference)
+	ResolvedFrontmatterYAML   string                // self-contained frontmatter for reparsing imported constant aliases
+	FrontmatterHash           string                // SHA-256 hash of frontmatter (computed before job building, used to derive stable heredoc delimiters)
+	RoutingFrontmatterHash    string                // SHA-256 hash of task-defining frontmatter excluding routing tier, goal, and adaptive settings
+	BodyHash                  string                // SHA-256 hash of the markdown body (computed before job building)
+	FrontmatterFieldLines     map[string]int        // absolute 1-based line numbers of top-level frontmatter keys in the source file (populated by parser)
+	RawMarkdown               string                // raw markdown body before include expansion, used for frontmatter hash computation without re-reading the file
+	ImportedFiles             []string              // list of files imported via imports field (rendered as comment in lock file)
+	ImportedMetadataDocuments map[string]string     // compiler-resolved raw imports for JSON metadata generation
 	routingHashImports        []parser.RoutingHashImport
 	IncludedFiles             []string          // list of files included via @include directives (rendered as comment in lock file)
 	ImportInputs              map[string]any    // input values from imports with inputs (for github.aw.inputs.* substitution)
@@ -157,7 +157,7 @@ type WorkflowData struct {
 // Decode the YAML before scanning so quoted and folded scalars are preserved.
 func (d *WorkflowData) authoredFrontmatter() (map[string]any, error) {
 	if d.Document.Source != nil {
-		return d.Document.Source.Frontmatter, nil
+		return d.Document.Source.Frontmatter(), nil
 	}
 	text := d.Document.ResolvedFrontmatterYAML
 	if text == "" {

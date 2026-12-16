@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/aw"
@@ -46,10 +47,9 @@ func TestParseWorkflowDocumentEditsAndTypedConfig(t *testing.T) {
 	assert.Contains(t, data.Document.RawMarkdown, "Use the edited prompt.")
 	require.NotNil(t, data.Document.Source)
 	assert.Equal(t, "Edited document", data.Name)
-	assert.Equal(t, "copilot", data.Document.Source.Frontmatter["engine"])
+	assert.Equal(t, "copilot", data.Document.Source.Frontmatter()["engine"])
 	require.NotNil(t, data.SafeOutputs)
-	assert.NotSame(t, document, data.Document.Source)
-	assert.Equal(t, document.Frontmatter, data.Document.Source.Frontmatter)
+	assert.Equal(t, document.Frontmatter, data.Document.Source.Frontmatter())
 }
 
 func TestDocumentConfigurationMatchesFileCompiler(t *testing.T) {
@@ -105,8 +105,8 @@ func TestSourceDocumentRetainedBeforePreprocessing(t *testing.T) {
 			}
 			require.NoError(t, err)
 			require.NotNil(t, data.Document.Source)
-			assert.Equal(t, "daily", data.Document.Source.Frontmatter["on"])
-			emitted, err := aw.Emit(data.Document.Source)
+			assert.Equal(t, "daily", data.Document.Source.Frontmatter()["on"])
+			emitted, err := aw.Emit(data.Document.Source.Snapshot())
 			require.NoError(t, err)
 			assert.Equal(t, source, emitted)
 		})
@@ -149,7 +149,12 @@ func TestSourceDocumentHashes(t *testing.T) {
 	source := adaptiveRoutingSource(" workflow_dispatch", "inlined-imports: true\nmodel-routing:\n  adaptive: true\n")
 	want := compileAdaptiveRouting(t, source, "", nil)
 	require.NoError(t, want.err)
-	require.NotEmpty(t, want.data.Document.RoutingFrontmatterHash)
+	wantMetadata, _, err := ExtractMetadataFromLockFile(want.lock)
+	require.NoError(t, err)
+	require.NotNil(t, wantMetadata)
+	generationPattern := regexp.MustCompile(`GH_AW_ROUTING_GENERATION: "[0-9a-f]{64}:[0-9a-f]{64}"`)
+	wantGeneration := generationPattern.FindString(want.lock)
+	require.NotEmpty(t, wantGeneration)
 
 	for _, mode := range []string{"file", "string", "dry-run", "parsed text", "disk fallback"} {
 		t.Run(mode, func(t *testing.T) {
@@ -164,14 +169,17 @@ func TestSourceDocumentHashes(t *testing.T) {
 			default:
 				data.Document.FrontmatterYAML = "on: workflow_dispatch"
 			}
-			_, err := compiler.CompileToYAML(data, path)
+			lock, err := compiler.CompileToYAML(data, path)
 			require.NoError(t, err)
-			assert.Equal(t, want.data.Document.FrontmatterHash, data.Document.FrontmatterHash)
-			assert.Equal(t, want.data.Document.BodyHash, data.Document.BodyHash)
+			metadata, _, err := ExtractMetadataFromLockFile(lock)
+			require.NoError(t, err)
+			require.NotNil(t, metadata)
+			assert.Equal(t, wantMetadata.FrontmatterHash, metadata.FrontmatterHash)
+			assert.Equal(t, wantMetadata.BodyHash, metadata.BodyHash)
 			if mode == "dry-run" {
-				assert.Empty(t, data.Document.RoutingFrontmatterHash)
+				assert.Empty(t, generationPattern.FindString(lock))
 			} else {
-				assert.Equal(t, want.data.Document.RoutingFrontmatterHash, data.Document.RoutingFrontmatterHash)
+				assert.Equal(t, wantGeneration, generationPattern.FindString(lock))
 			}
 		})
 	}

@@ -17,7 +17,7 @@ func compileSBOMPath(lockFile string) string {
 	return strings.TrimSuffix(lockFile, ".yml") + ".cdx.json"
 }
 
-func validateCompileSBOMSource(lockFile string, data *workflow.WorkflowData) error {
+func validateCompileSBOMSource(lockFile string, result *workflow.CompileResult) error {
 	if _, err := os.Stat(compileSBOMPath(lockFile)); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	} else if err != nil {
@@ -31,7 +31,7 @@ func validateCompileSBOMSource(lockFile string, data *workflow.WorkflowData) err
 	if err != nil {
 		return err
 	}
-	if metadata == nil || metadata.BodyHash != data.Document.BodyHash || metadata.FrontmatterHash != data.Document.FrontmatterHash {
+	if metadata == nil || metadata.BodyHash != result.BodyHash || metadata.FrontmatterHash != result.FrontmatterHash {
 		return fmt.Errorf("stale workflow SBOM %s: source no longer matches the recorded workflow body/frontmatter; regenerate with gh aw compile --sbom", compileSBOMPath(lockFile))
 	}
 	return nil

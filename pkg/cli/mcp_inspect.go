@@ -329,7 +329,7 @@ func buildFrontmatterFromWorkflowData(workflowData *workflow.WorkflowData) map[s
 
 	// Start from immutable SourceDocument to preserve top-level keys like safe-outputs, mcp-scripts, on, etc.
 	if workflowData != nil && workflowData.Document.Source != nil {
-		maps.Copy(frontmatter, workflowData.Document.Source.FrontmatterResult().Frontmatter)
+		maps.Copy(frontmatter, workflowData.Document.Source.Frontmatter())
 	}
 
 	if workflowData == nil {

@@ -102,7 +102,7 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 		c.workflowReads = workflowReadRecorder{}
 	}
 	c.workflowRun = c.newWorkflowRun(workflowData.engineCatalog)
-	c.stringRun = workflowData.Document.Source != nil && workflowData.Document.Source.Location.Virtual
+	c.stringRun = workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual()
 	c.sandboxedSteps.count = workflowData.sandboxedAgentStepCount
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
@@ -175,6 +175,8 @@ func (c *Compiler) buildCompileResult(data *WorkflowData) *CompileResult {
 		ActionResolutionFailures: failures,
 		CompiledVersion:          c.compiledVersionForEmission(),
 		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.runtimeRequirements),
+		FrontmatterHash:          data.Document.FrontmatterHash,
+		BodyHash:                 data.Document.BodyHash,
 	}
 }
 
@@ -670,13 +672,9 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 		workflowLog.Printf("Compilation completed in %v", time.Since(startTime))
 	}()
 
+	workingData := workflowForCompile(workflowData)
+	workflowData = &workingData
 	c.resetForCompile(workflowData, markdownPath)
-
-	// Direct callers can reuse WorkflowData and change RunsOn between compiles.
-	// Parsed workflows already distinguish explicit runners from defaults.
-	if workflowData.Document.Source == nil {
-		workflowData.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(workflowData.RunsOn))
-	}
 
 	// Generate lock file name
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
@@ -833,4 +831,14 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	}
 
 	return compileResult, nil
+}
+
+func workflowForCompile(data *WorkflowData) WorkflowData {
+	// Source hashes and direct-caller runner metadata belong to this attempt.
+	// Parsed workflows already distinguish explicit runners from defaults.
+	working := *data
+	if working.Document.Source == nil {
+		working.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(working.RunsOn))
+	}
+	return working
 }

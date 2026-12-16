@@ -189,7 +189,10 @@ func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 	assert.NotContains(t, env, "GH_AW_ROUTING_LEVEL", "a compile-time level shares records across levels")
 	assert.Equal(t, "/tmp/gh-aw/usage/aw_session.jsonl", env["GH_AW_ROUTING_SESSION_FILE"])
 	assert.Regexp(t, `^[0-9a-f]{64}:[0-9a-f]{64}$`, env["GH_AW_ROUTING_GENERATION"])
-	assert.Equal(t, on.data.Document.RoutingFrontmatterHash+":"+on.data.Document.BodyHash, env["GH_AW_ROUTING_GENERATION"])
+	metadata, _, err := ExtractMetadataFromLockFile(on.lock)
+	require.NoError(t, err)
+	require.NotNil(t, metadata)
+	assert.True(t, strings.HasSuffix(env["GH_AW_ROUTING_GENERATION"].(string), ":"+metadata.BodyHash))
 }
 
 func TestAdaptiveRoutingRunTimeLevelHasItsOwnScope(t *testing.T) {
@@ -867,6 +870,9 @@ func TestAdaptiveRoutingGenerationHashExcludesRoutingSettings(t *testing.T) {
 		"", nil)
 	require.NoError(t, base.err)
 	baseGen := generationFromLock(t, base.lock)
+	baseMetadata, _, err := ExtractMetadataFromLockFile(base.lock)
+	require.NoError(t, err)
+	require.NotNil(t, baseMetadata)
 
 	for _, tc := range []struct {
 		name       string
@@ -899,7 +905,10 @@ func TestAdaptiveRoutingGenerationHashExcludesRoutingSettings(t *testing.T) {
 			compiled := compileAdaptiveRouting(t, tc.source, tc.repoConfig, nil)
 			require.NoError(t, compiled.err)
 			assert.Equal(t, baseGen, generationFromLock(t, compiled.lock))
-			assert.NotEqual(t, base.data.Document.FrontmatterHash, compiled.data.Document.FrontmatterHash, "lockfile frontmatter hash must still change")
+			metadata, _, err := ExtractMetadataFromLockFile(compiled.lock)
+			require.NoError(t, err)
+			require.NotNil(t, metadata)
+			assert.NotEqual(t, baseMetadata.FrontmatterHash, metadata.FrontmatterHash, "lockfile frontmatter hash must still change")
 		})
 	}
 

@@ -267,9 +267,12 @@ func (c *Compiler) computeWorkflowHashes(data *WorkflowData, markdownPath string
 		cache := c.getSharedImportCache()
 
 		frontmatter, body := data.Document.FrontmatterYAML, data.Document.RawMarkdown
-		if doc := data.Document.Source; doc != nil && doc.Location.FrontmatterStart > 0 {
-			frontmatter = strings.Join(doc.Location.FrontmatterLines, "\n")
-			body = strings.TrimSpace(doc.Markdown)
+		if doc := data.Document.Source; doc != nil {
+			location := doc.Location()
+			if location.FrontmatterStart > 0 {
+				frontmatter = strings.Join(location.FrontmatterLines, "\n")
+				body = strings.TrimSpace(doc.Markdown())
+			}
 		}
 		// The parser's map-based hash APIs need only the resolved inline policy.
 		hashSettings := map[string]any{"inlined-imports": data.Prompt.InlinedImports}

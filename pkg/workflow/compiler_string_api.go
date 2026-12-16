@@ -29,12 +29,12 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 		workflowLog.Printf("CompileToYAML completed in %v", time.Since(startTime))
 	}()
 
+	workingData := workflowForCompile(workflowData)
+	workflowData = &workingData
 	c.resetForCompile(workflowData, markdownPath)
 	if workflowData.engineCatalog == nil {
-		bound := *workflowData
-		bound.engineCatalog = c.engineCatalog
-		bound.engineDefinition = c.engineCatalog.Get(ResolveEngineID(workflowData))
-		workflowData = &bound
+		workflowData.engineCatalog = c.engineCatalog
+		workflowData.engineDefinition = c.engineCatalog.Get(ResolveEngineID(workflowData))
 	}
 
 	c.yamlOutput = true

@@ -272,10 +272,9 @@ func (c *Compiler) lintPolicyDocument(data *WorkflowData) *aw.Document {
 	if data.Document.Source == nil {
 		return nil
 	}
-	document := *data.Document.Source
-	document.Frontmatter = data.Document.Source.FrontmatterResult().Frontmatter
+	document := data.Document.Source.Snapshot()
 	document.Frontmatter["strict"] = c.workflowStrict(data)
-	return &document
+	return document
 }
 
 func safeOutputLintJobs(data *WorkflowData) []string {
