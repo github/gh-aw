@@ -15,6 +15,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { canonicalProviderName, reflectProviderAliases } = require("./provider_names.cjs");
 const { isValidAWFWireModel } = require("./awf_wire_model.cjs");
 const { buildProviderCatalog, isModelCatalogDisabled, loadModelAliasMap, resolveConfiguredModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { normalizeClaudeModel } = require("./model_fallback.cjs");
 const { readBoundedRegularFile } = require("./validate_recovery_envelopes.cjs");
 
 /** Model IDs, aliases and policy patterns, such as `github-copilot/*haiku*`. */
@@ -184,7 +185,7 @@ async function recordRoutedBaseline(options) {
   const configured = String(info.model || "").trim();
   const displayDefault = (engine === "claude" || engine === "pi") && configured === "agent";
   const useDefault = !configured || displayDefault || configured === "auto" || isRouterModelValue(configured);
-  const model = useDefault ? options.runtimeModel?.trim() || "" : configured;
+  const model = useDefault ? options.runtimeModel?.trim() || (info.model_authored === true ? configured : "") : configured;
   const effective = isRouterModelValue(model) ? "" : model;
   const automatic = parseAutomaticModelSelector(effective, { aliasMap, engineProvider: provider });
   try {
@@ -198,7 +199,8 @@ async function recordRoutedBaseline(options) {
     } else {
       const resolved = resolveConfiguredModel({ configuredModel: effective, aliasMap, provider, reflectData, logger });
       if (resolved.provider !== provider) return;
-      baseline = splitModelIdentifier(resolved.modelId).base;
+      const modelId = engine === "claude" ? normalizeClaudeModel(resolved.modelId, provider, env, { reflectData, logger }) : resolved.modelId;
+      baseline = splitModelIdentifier(modelId).base;
     }
     if (!isConcreteBaseline(baseline) || !buildProviderCatalog({ provider, reflectData }).includes(baseline)) return;
     fs.writeFileSync(path.join(root, BASELINE_FILE), JSON.stringify({ engine, provider, model: baseline }), { flag: "wx" });

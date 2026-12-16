@@ -145,6 +145,33 @@ describe("pi_models_json.cjs", () => {
       expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "model-routing-selection.json"), "utf8"))).toMatchObject({ wire_model: "gpt-5.6-sol", mapped_effort: "off" });
     });
 
+    it.each([
+      { args: ["--model", "gpt-5.4"], aliases: {}, baseline: "gpt-5.4" },
+      { args: [], aliases: { "": ["copilot/gpt-5.4"] }, baseline: "gpt-5.4" },
+      { args: [], aliases: {}, baseline: null },
+    ])("resolves non-legacy baseline without a model selector: $args $aliases", async ({ args, aliases, baseline }) => {
+      process.env.GH_AW_MODEL_ROUTING = "1";
+      process.env.AWF_REFLECT_ENABLED = "1";
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE = path.join(tmpDir, "routed-model");
+      process.env.GH_AW_PI_BASELINE_ARGS = JSON.stringify(args);
+      process.env.GH_AW_PI_MODEL_ALIASES = JSON.stringify(aliases);
+      fs.writeFileSync(path.join(tmpDir, "aw_info.json"), JSON.stringify({ engine_id: "pi", model: "router/balanced", model_config: { routing: { enabled: true } } }));
+      fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, JSON.stringify({ apiProxy: { routing: { endpoints: ["/responses"] } } }));
+      const reflectData = {
+        endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-5.4", "gpt-5.6-sol"], routing_models: [{ model_id: "gpt-5.6-sol", candidate_metadata_complete: true, supported_endpoints: ["/responses"] }] }],
+        routing: { status: "selected", selection: { provider: "github", wire_model: "gpt-5.6-sol", effort: "none", endpoint: "/responses" } },
+      };
+      const fetchSelectModel = vi.fn();
+      await piModelsJson.main({ loadSDK, piSupportsMax: false, fetchReflect: async () => ({ ok: true, reflectData }), fetchSelectModel });
+      expect(fetchSelectModel).not.toHaveBeenCalled();
+      const baselinePath = path.join(tmpDir, "model-baseline.json");
+      expect(fs.existsSync(baselinePath)).toBe(baseline !== null);
+      if (baseline) expect(JSON.parse(fs.readFileSync(baselinePath, "utf8")).model).toBe(baseline);
+    });
+
     it.each(["/v1/messages", "/responses", "/chat/completions"])("preserves AWF's selected endpoint %s for catalog API resolution", endpoint => {
       const result = piModelsJson.resolvePiModelRouting({
         endpoints: [{ provider: "github", configured: true, models: ["routed-model"] }],

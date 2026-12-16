@@ -203,6 +203,9 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		// rather than via the needs context.
 		infoModel := activationModelExpression(data)
 		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: \"%s\"\n", infoModel)
+		if isModelRoutingEnabled(data) && (data.Model == "auto" || data.Model == "agent" || containsExpression(data.Model)) {
+			yaml.WriteString("          GH_AW_INFO_MODEL_AUTHORED: \"true\"\n")
+		}
 		// When the model expression resolves empty, the harness uses GH_AW_MODEL_FALLBACK.
 		// Publish the same fallback so activation checks the model the harness will use.
 		if policy.agentVar != "" && containsExpression(data.Model) && !isModelRoutingUnconditional(data) {

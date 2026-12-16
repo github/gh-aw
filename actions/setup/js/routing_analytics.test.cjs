@@ -221,6 +221,39 @@ describe("routing analytics in aw_session.jsonl", () => {
   });
 
   it.each([
+    ["copilot", "auto", { auto: ["copilot/other"] }, "", "other"],
+    ["claude", "agent", { agent: ["copilot/other"] }, "", "other"],
+    ["pi", "agent", { agent: ["copilot/other"] }, "", "other"],
+    ["claude", "agent", { agent: ["copilot/other"] }, "claude-sonnet-5.5", "claude-sonnet-5.5"],
+  ])("resolves authored %s %s and honors runtime overrides", async (engine, model, aliases, runtimeModel, expected) => {
+    const run = baselineRun(engine, model);
+    run.env.GH_AW_MODEL_ALIASES = JSON.stringify(aliases);
+    const infoPath = path.join(run.env.GH_AW_TMP_DIR, "aw_info.json");
+    const info = JSON.parse(fs.readFileSync(infoPath, "utf8"));
+    info.model_authored = true;
+    fs.writeFileSync(infoPath, JSON.stringify(info));
+    const fetchImpl = vi.fn();
+    await recordRoutedBaseline({ ...run, runtimeModel, fetchImpl });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(persistModelConfigBaseline(run.env)).toBe(expected);
+  });
+
+  it("normalizes Claude model pins before checking the live catalogue", async () => {
+    const run = baselineRun("claude", "claude-opus-5-5", false);
+    run.reflectData.endpoints[0].models.push("claude-opus-5.5");
+    fs.writeFileSync(path.join(run.env.GH_AW_TMP_DIR, "agent/awf-reflect.json"), JSON.stringify(run.reflectData));
+    await recordRoutedBaseline(run);
+    expect(persistModelConfigBaseline(run.env)).toBe("claude-opus-5.5");
+  });
+
+  it.each(["claude", "pi"])("uses the default alias rather than the display model for omitted %s model", async engine => {
+    const run = baselineRun(engine, "agent", false);
+    run.env.GH_AW_MODEL_ALIASES = JSON.stringify({ "": ["copilot/other"], agent: ["copilot/claude-sonnet-5.5"] });
+    await recordRoutedBaseline(run);
+    expect(persistModelConfigBaseline(run.env)).toBe("other");
+  });
+
+  it.each([
     ["declarative", "aider", false],
     ["no selector", "copilot", false],
     ["disabled catalogue", "codex", false],

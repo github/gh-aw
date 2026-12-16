@@ -172,6 +172,7 @@ async function main(core, ctx, githubClient) {
     },
     created_at: new Date().toISOString(),
   };
+  if (process.env.GH_AW_INFO_MODEL_AUTHORED === "true") awInfo.model_authored = true;
   if (awInfo.dry_run) {
     core.warning("Dry-run disables compiler-managed GitHub mutations only. Custom scripts/jobs, agent shell commands, external MCP servers, and custom credentials are not verified read-only.");
   }

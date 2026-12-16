@@ -595,7 +595,7 @@ async function main(options = {}) {
     const result = resolvePiModelRouting(reflectData, overrides.api, routingEndpoints);
     if (result.error || !result.selection) throw new Error(`${result.error || "AWF model routing selection is missing"}; refusing to start Pi`);
     routingSelection = result.selection;
-    if (!legacyLaunch && canUseAWFMainModelSelector(reflectData)) {
+    if (!legacyLaunch) {
       await recordRoutedBaseline({
         engine: "pi",
         provider,
