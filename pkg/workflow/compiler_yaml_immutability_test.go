@@ -112,6 +112,7 @@ func TestCompileWorkflowDataIsReadOnlyAcrossDryRun(t *testing.T) {
 env:
   REGION: imported
   OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com
+  ZONE: east
 ---
 `)
 	writeWorkflowFile(t, ".", path, `---
@@ -152,6 +153,7 @@ Review the repository for ${{ env.REGION }} and report an issue.
 	assert.NotContains(t, string(dry), "#   - OTEL_EXPORTER_OTLP_ENDPOINT:")
 	for _, lock := range []string{string(first), string(dry)} {
 		assert.Contains(t, lock, "#   - REGION: (main workflow)")
+		assert.Contains(t, lock, "#   - ZONE: shared.md")
 		assert.Contains(t, lock, "  REGION: local")
 		assert.Contains(t, extractWorkflowStepByName(t, lock, "Print prompt"), `REGION: ""`)
 	}

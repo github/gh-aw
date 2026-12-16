@@ -320,11 +320,23 @@ Review ${{ env.REGION }}.
 	const message = "prompt expression env.REGION references a credential; prompt creation has no secrets available. Use a non-secret environment variable or pass credentials only to the step that needs them"
 	require.EqualError(t, err, formatCompilerError(path, "error", message, nil).Error())
 
-	data.Env.YAML = "env:\n  REGION: updated\n  NOTES: |\n    first\n    second\n"
+	data.Env.YAML = "env:\n  REGION: updated\n  OTEL_SERVICE_NAME: custom\n  NOTES: |\n    first\n    second\n"
 	updated, err := compile()
 	require.NoError(t, err)
 	require.Contains(t, updated, "  REGION: updated")
 	require.Contains(t, extractWorkflowStepByName(t, updated, "Print prompt"), `NOTES: ""`)
+
+	require.Contains(t, updated, "  OTEL_SERVICE_NAME: custom")
+	compiler.dryRun = true
+	dry, err := compile()
+	require.NoError(t, err)
+	require.Contains(t, dry, "  NOTES: |\n    first\n    second\n")
+	require.NotContains(t, dry, "  OTEL_SERVICE_NAME: custom")
+	require.NotContains(t, extractWorkflowStepByName(t, dry, "Print prompt"), "OTEL_SERVICE_NAME:")
+	compiler.dryRun = false
+	again, err := compile()
+	require.NoError(t, err)
+	require.Equal(t, updated, again)
 }
 
 // TestWasmGolden_RoundTrip verifies that compiling the same input twice produces
