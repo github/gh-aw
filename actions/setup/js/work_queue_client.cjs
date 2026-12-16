@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+// @safe-outputs-exempt SEC-005 — a Claim adapter's target-repo is the literal repository pkg/workqueue/adapters.go validates ("fixed repository scope"); projection fixes that destination and assertClaimAuthorized enforces the per-Claim profile allowlist before effects.
 
 /**
  * JavaScript seam of the Go work queue runtime (`gh aw work-queue rpc <op>`).
