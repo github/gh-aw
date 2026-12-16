@@ -13,8 +13,8 @@ import (
 // dispatcher uses it): the dispatcher's OTLP trace and setup span, so the
 // worker's spans join the tick that launched it.
 
-// launchAwContextInput is JSON.stringify({otel_trace_id, otel_parent_span_id})
-// of the run's aw_context. It fails as buildAwContext does when the run's
+// launchAwContextInput is the JSON {otel_trace_id, otel_parent_span_id} of the
+// run's aw_context. It fails as buildAwContext does when the run's
 // inbound aw_context carries an invalid webhook context.
 func launchAwContextInput(runtime *runtime, payload object) (string, error) {
 	if err := validateInboundWebhookContext(readInboundAwContext(payload)); err != nil {
@@ -35,7 +35,7 @@ func parseInboundAwContext(raw any) object {
 	case object:
 		return value
 	case string:
-		trimmed := strings.TrimFunc(value, jsWhitespace)
+		trimmed := strings.TrimFunc(value, isSpace)
 		if trimmed == "" {
 			return nil
 		}
@@ -91,7 +91,7 @@ func validateInboundWebhookContext(awContext object) error {
 	for _, value := range deliveries {
 		delivery, ok := value.(object)
 		id, isString := delivery["delivery_id"].(string)
-		if !ok || !isString || strings.TrimFunc(id, jsWhitespace) == "" || slices.ContainsFunc(mapKeys(delivery), func(key string) bool { return key != "delivery_id" && key != "payload" }) {
+		if !ok || !isString || isBlank(id) || slices.ContainsFunc(mapKeys(delivery), func(key string) bool { return key != "delivery_id" && key != "payload" }) {
 			return webhookRejection("each webhook delivery must contain a non-empty delivery_id and an inline payload, without per-delivery event overrides")
 		}
 		payload, ok := delivery["payload"].(object)

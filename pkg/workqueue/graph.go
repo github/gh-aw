@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 )
 
 var (
@@ -259,11 +258,6 @@ func workPayloadBytes(node object) (int, error) {
 	return total, nil
 }
 
-// jsSpace reports whether r is in JavaScript's `\s` class.
-func jsSpace(r rune) bool {
-	return r == 0xFEFF || r != 0x85 && unicode.IsSpace(r)
-}
-
 // validateContinuationValue is the structural validation of a Work `continuation`.
 func validateContinuationValue(value any) error {
 	continuation, err := closed(value, continuationShape.required, continuationShape.optional, "continuation", "request_invalid")
@@ -278,7 +272,7 @@ func validateContinuationValue(value any) error {
 	if !ok {
 		return queueError("invalid_unicode", "strings must contain valid Unicode scalar values")
 	}
-	if strings.IndexFunc(message, func(r rune) bool { return !jsSpace(r) }) < 0 {
+	if strings.IndexFunc(message, func(r rune) bool { return !isSpace(r) }) < 0 {
 		return queueError("request_invalid", "continuation message must be nonblank")
 	}
 	if len(message) > continuationMessageBytes {
@@ -301,7 +295,7 @@ func validateMessage(value any, limit int, name string) error {
 	if !ok {
 		return queueError("invalid_unicode", "strings must contain valid Unicode scalar values")
 	}
-	if strings.IndexFunc(message, func(r rune) bool { return !jsSpace(r) }) < 0 {
+	if strings.IndexFunc(message, func(r rune) bool { return !isSpace(r) }) < 0 {
 		return queueError("request_invalid", "%s must be nonblank", name)
 	}
 	return boundedBytes(message, limit, name)

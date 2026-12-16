@@ -3,7 +3,6 @@
 package workqueue
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -108,7 +107,7 @@ func dependencyCredentialBindings(raw string) (map[string]dependencyCredential, 
 	if !ok || len(record) > 64 {
 		return nil, plainError("E001: work_queue_dependency_credentials_invalid")
 	}
-	for _, repository := range orderedObjectKeys([]byte(raw)) {
+	for _, repository := range slices.Sorted(maps.Keys(record)) {
 		variable, ok := record[repository].(string)
 		if !dependencyCredentialRepo.MatchString(repository) || !ok || !dependencyCredentialEnvVar.MatchString(variable) {
 			return nil, plainError("work_queue_dependency_credentials_invalid")
@@ -120,51 +119,6 @@ func dependencyCredentialBindings(raw string) (map[string]dependencyCredential, 
 		bindings[key] = dependencyCredential{repository: repository, variable: variable}
 	}
 	return bindings, nil
-}
-
-// orderedObjectKeys lists the members of a strictly valid top-level JSON object
-// in JavaScript Object.keys order: integer-like keys ascending, then the rest
-// in document order.
-func orderedObjectKeys(data []byte) []string {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return nil
-	}
-	integers, others := []string{}, []string{}
-	for decoder.More() {
-		token, err := decoder.Token()
-		if err != nil {
-			return nil
-		}
-		key, _ := token.(string)
-		var skipped json.RawMessage
-		if err := decoder.Decode(&skipped); err != nil {
-			return nil
-		}
-		if arrayIndexKey(key) {
-			integers = append(integers, key)
-		} else {
-			others = append(others, key)
-		}
-	}
-	slices.SortFunc(integers, func(a, b string) int {
-		x, y := arrayIndexValue(a), arrayIndexValue(b)
-		return int(x) - int(y)
-	})
-	return append(integers, others...)
-}
-
-// arrayIndexKey reports a JavaScript array-index property name.
-func arrayIndexKey(key string) bool {
-	if key == "0" {
-		return true
-	}
-	if key == "" || key[0] < '1' || key[0] > '9' {
-		return false
-	}
-	value, err := strconv.ParseUint(key, 10, 32)
-	return err == nil && value < 4294967295
 }
 
 // newCompilerDependencyResolver is createCompilerDependencyResolver: the queue's
@@ -253,7 +207,7 @@ func newCompilerDependencyResolver(runtime *runtime, jobClient gitHub) (*depende
 func dependencyURL(raw string) (*url.URL, error) {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return nil, typeError("Invalid URL")
+		return nil, plainError("Invalid URL")
 	}
 	return parsed, nil
 }
@@ -274,7 +228,7 @@ func dependencyKey(resource object) (string, error) {
 	}
 	repository, ok := resource["repository"].(string)
 	if !ok {
-		return "", jsMethodError(resource["repository"], has(resource, "repository"), "resource.repository", "toLowerCase")
+		return "", queueError("request_invalid", "resource.repository must be a string")
 	}
 	number, err := nativeID(resource["number"], "external resource number")
 	if err != nil {
@@ -295,50 +249,13 @@ func dependencyCanonical(record, resource object, copied ...string) (string, err
 	return string(data), err
 }
 
-// jsMethodError is the TypeError of calling method on a non-string JSON value.
-func jsMethodError(value any, present bool, expression, method string) error {
-	switch {
-	case !present:
-		return typeError("Cannot read properties of undefined (reading '" + method + "')")
-	case value == nil:
-		return typeError("Cannot read properties of null (reading '" + method + "')")
-	}
-	return typeError(expression + "." + method + " is not a function")
-}
-
-// jsStringValue is JavaScript String(value) of a JSON value; absent is "undefined".
-func jsStringValue(value any, present bool) string {
-	if !present {
-		return "undefined"
-	}
-	switch value := value.(type) {
-	case nil:
-		return "null"
-	case string:
-		return value
-	case bool:
-		return strconv.FormatBool(value)
-	case json.Number:
-		return value.String()
-	case []any:
-		parts := make([]string, len(value))
-		for index, item := range value {
-			if item != nil {
-				parts[index] = jsStringValue(item, true)
-			}
-		}
-		return strings.Join(parts, ",")
-	}
-	return "[object Object]"
-}
-
 // allowedScope is the readable repository scope of a reference.
 func (resolver *dependencyResolver) allowedScope(resource object) (dependencyScope, error) {
 	kind, _ := resource["kind"].(string)
 	host, hostOK := resource["host"].(string)
-	repository, hasRepository := resource["repository"]
-	if (kind != "issue" && kind != "pull_request") || !hostOK || !dependencyHostPattern.MatchString(host) || !dependencyRepoPattern.MatchString(jsStringValue(repository, hasRepository)) {
-		return dependencyScope{}, typeError("external_resource_invalid")
+	name := memberString(resource, "repository")
+	if (kind != "issue" && kind != "pull_request") || !hostOK || !dependencyHostPattern.MatchString(host) || !dependencyRepoPattern.MatchString(name) {
+		return dependencyScope{}, plainError("external_resource_invalid")
 	}
 	if _, err := nativeID(resource["number"], "external resource number"); err != nil {
 		return dependencyScope{}, err
@@ -348,11 +265,7 @@ func (resolver *dependencyResolver) allowedScope(resource object) (dependencySco
 		conditions = []string{"completed", "closed", "approved"}
 	}
 	if condition, ok := resource["condition"].(string); !ok || !slices.Contains(conditions, condition) {
-		return dependencyScope{}, typeError("external_condition_invalid")
-	}
-	name, ok := repository.(string)
-	if !ok {
-		return dependencyScope{}, jsMethodError(repository, hasRepository, "resource.repository", "toLowerCase")
+		return dependencyScope{}, plainError("external_condition_invalid")
 	}
 	for _, scope := range resolver.scopes {
 		if scope.Host == host && strings.EqualFold(scope.Repository, name) {
@@ -490,9 +403,9 @@ func (e *dependencyStatusError) Error() string { return "external read failed" }
 
 // dependencyFailureCode maps an unreadable reference to its external_* code.
 func dependencyFailureCode(err error) string {
-	var script *scriptError
-	if errors.As(err, &script) && dependencyExternalCode.MatchString(script.Message) {
-		return script.Message
+	var input *inputError
+	if errors.As(err, &input) && dependencyExternalCode.MatchString(input.Message) {
+		return input.Message
 	}
 	status := httpStatus(err)
 	var statusErr *dependencyStatusError
@@ -515,7 +428,7 @@ func dependencyFailureCode(err error) string {
 // Observation, or the code it failed with; API failures never fail the call.
 func (resolver *dependencyResolver) resolve(ctx context.Context, resources []object, maxResources, maxReads int) (dependencyResolution, error) {
 	if maxResources < 1 || maxResources > 256 || maxReads < 1 || maxReads > 512 {
-		return dependencyResolution{}, typeError("external_resolver_budget_invalid")
+		return dependencyResolution{}, plainError("external_resolver_budget_invalid")
 	}
 	resolution := dependencyResolution{results: map[string]dependencyResult{}}
 	normalized := map[string]object{}
@@ -530,7 +443,7 @@ func (resolver *dependencyResolver) resolve(ctx context.Context, resources []obj
 		normalized[key] = resource
 	}
 	if len(resolution.keys) > maxResources {
-		return dependencyResolution{}, typeError("external_resolver_budget_exceeded")
+		return dependencyResolution{}, plainError("external_resolver_budget_exceeded")
 	}
 	repositories := map[string]object{}
 	spend := func() error {
@@ -649,8 +562,7 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 	if kind == "pull_request" {
 		baseRef, _ := data["base"].(object)
 		baseRepo, _ := baseRef["repo"].(object)
-		id, present := baseRepo["id"]
-		if jsStringValue(id, present) != repositoryID {
+		if id, ok := memberInt(baseRepo, "id"); !ok || strconv.FormatInt(id, 10) != repositoryID {
 			return nil, nil, plainError("external_resource_type_mismatch")
 		}
 	}
@@ -663,7 +575,7 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 				return nil, err
 			}
 			if !client.collaborators {
-				return nil, typeError("client.rest.repos.getCollaboratorPermissionLevel is not a function")
+				return nil, queueError("request_invalid", "approved condition requires collaborator permission reads")
 			}
 			return dependencyGet(ctx, client.client, base+"/collaborators/"+url.PathEscape(login)+"/permission")
 		})

@@ -336,7 +336,7 @@ func (s *gitLedgerStore) tree(ctx context.Context, sha string) ([]gitTreeEntry, 
 		mode := fmt.Sprintf("%06s", string(data[offset:space]))
 		name := data[space+1 : nul]
 		if !utf8.Valid(name) {
-			return nil, typeError("The encoded data was not valid for encoding utf-8")
+			return nil, queueError("request_invalid", "queue Git tree entry name must be valid UTF-8")
 		}
 		kind := "blob"
 		switch mode {

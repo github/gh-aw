@@ -602,7 +602,7 @@ func loadPartitionedAgentOutput(rt *runtime, scope *claimScope) ([]any, bool, st
 		rt.Info(message)
 		return nil, false, message
 	}
-	if strings.TrimFunc(string(data), jsWhitespace) == "" {
+	if isBlank(string(data)) {
 		rt.Info("Agent output content is empty")
 		return nil, false, ""
 	}

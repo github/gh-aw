@@ -77,6 +77,14 @@ func oracleMatches(expected, actual string) bool {
 	return goldenLine(actual) == expected
 }
 
+// errorKey identifies a failure for comparison: the protocol code, else the message.
+func errorKey(err error) string {
+	if code := ErrorCode(err); code != "" {
+		return code
+	}
+	return err.Error()
+}
+
 // oracleResult renders a Go result as a golden line.
 func oracleResult(t *testing.T, value any, err error) string {
 	t.Helper()

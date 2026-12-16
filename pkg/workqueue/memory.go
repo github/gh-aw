@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
 	"os"
 	"path"
@@ -33,22 +32,6 @@ var (
 
 // maxMemoryAssignmentFileBytes is the snapshot assignment bound plus a newline.
 const maxMemoryAssignmentFileBytes = assignmentBytes + 16*1024 + 1
-
-// jsNumberValue is a JSON number as a float64, or ok=false.
-func jsNumberValue(value any) (float64, bool) {
-	switch value := value.(type) {
-	case json.Number:
-		number, err := strconv.ParseFloat(string(value), 64)
-		return number, err == nil
-	case int64:
-		return float64(value), true
-	case int:
-		return float64(value), true
-	case float64:
-		return value, true
-	}
-	return 0, false
-}
 
 // validateMemorySchema checks the declarative JSON-schema subset of memory.
 func validateMemorySchema(value any, depth int) error {
@@ -104,16 +87,16 @@ func validateMemorySchema(value any, depth int) error {
 	}
 	for _, key := range []string{"minLength", "maxLength", "minItems", "maxItems"} {
 		if bound, ok := schema[key]; ok {
-			number, isNumber := jsNumberValue(bound)
-			if !isNumber || number != math.Trunc(number) || number < 0 {
+			number, isNumber := safeInteger(bound)
+			if !isNumber || number < 0 {
 				return plainError("Memory length bounds must be nonnegative integers")
 			}
 		}
 	}
 	for _, key := range []string{"minimum", "maximum"} {
 		if bound, ok := schema[key]; ok {
-			if number, isNumber := jsNumberValue(bound); !isNumber || math.IsInf(number, 0) || math.IsNaN(number) {
-				return plainError("Memory numeric bounds must be finite numbers")
+			if _, isNumber := safeInteger(bound); !isNumber {
+				return plainError("Memory numeric bounds must be safe integers")
 			}
 		}
 	}
@@ -131,8 +114,8 @@ func validateMemorySchema(value any, depth int) error {
 		seen := []string{}
 		for _, choice := range list {
 			key := fmt.Sprintf("%T:%v", choice, choice)
-			if number, ok := jsNumberValue(choice); ok {
-				key = "number:" + strconv.FormatFloat(number, 'g', -1, 64)
+			if number, ok := safeInteger(choice); ok {
+				key = "number:" + strconv.FormatInt(number, 10)
 			}
 			if slices.Contains(seen, key) {
 				return plainError("Memory enum choices must be unique")
@@ -155,7 +138,7 @@ func assertMemoryData(value any, present bool, depth int) error {
 	case nil, bool, string:
 		return nil
 	case json.Number:
-		if _, ok := jsSafeInteger(value); !ok || string(value) == "-0" {
+		if _, ok := safeInteger(value); !ok || string(value) == "-0" {
 			return plainError("Memory numbers must be safe integers; encode fractional or exact quantities as strings")
 		}
 		return nil
@@ -185,7 +168,7 @@ func validateMemoryValue(value any, schema object, location string) error {
 	fail := func(reason string) error { return plainError(location + ": " + reason) }
 	record, isObject := value.(object)
 	list, isArray := value.([]any)
-	number, isNumber := jsNumberValue(value)
+	number, isNumber := safeInteger(value)
 	text, isString := value.(string)
 	_, isBool := value.(bool)
 	var valid bool
@@ -195,7 +178,7 @@ func validateMemoryValue(value any, schema object, location string) error {
 	case "array":
 		valid = isArray
 	case "integer":
-		valid = isNumber && number == math.Trunc(number)
+		valid = isNumber
 	case "null":
 		valid = value == nil
 	case "string":
@@ -210,7 +193,7 @@ func validateMemoryValue(value any, schema object, location string) error {
 	}
 	if choices, ok := schema["enum"].([]any); ok {
 		if !slices.ContainsFunc(choices, func(choice any) bool {
-			if choiceNumber, ok := jsNumberValue(choice); ok {
+			if choiceNumber, ok := safeInteger(choice); ok {
 				return isNumber && choiceNumber == number
 			}
 			return choice == value
@@ -219,27 +202,27 @@ func validateMemoryValue(value any, schema object, location string) error {
 		}
 	}
 	if isNumber {
-		if minimum, ok := jsNumberValue(schema["minimum"]); ok && number < minimum {
+		if minimum, ok := memberInt(schema, "minimum"); ok && number < minimum {
 			return fail("is below minimum")
 		}
-		if maximum, ok := jsNumberValue(schema["maximum"]); ok && number > maximum {
+		if maximum, ok := memberInt(schema, "maximum"); ok && number > maximum {
 			return fail("exceeds maximum")
 		}
 	}
 	if isString {
-		length := float64(utf8.RuneCountInString(text))
-		if minimum, ok := jsNumberValue(schema["minLength"]); ok && length < minimum {
+		length := int64(utf8.RuneCountInString(text))
+		if minimum, ok := memberInt(schema, "minLength"); ok && length < minimum {
 			return fail("is shorter than minLength")
 		}
-		if maximum, ok := jsNumberValue(schema["maxLength"]); ok && length > maximum {
+		if maximum, ok := memberInt(schema, "maxLength"); ok && length > maximum {
 			return fail("exceeds maxLength")
 		}
 	}
 	if isArray {
-		if minimum, ok := jsNumberValue(schema["minItems"]); ok && float64(len(list)) < minimum {
+		if minimum, ok := memberInt(schema, "minItems"); ok && int64(len(list)) < minimum {
 			return fail("has fewer than minItems")
 		}
-		if maximum, ok := jsNumberValue(schema["maxItems"]); ok && float64(len(list)) > maximum {
+		if maximum, ok := memberInt(schema, "maxItems"); ok && int64(len(list)) > maximum {
 			return fail("exceeds maxItems")
 		}
 		if items, ok := schema["items"].(object); ok {
@@ -286,7 +269,7 @@ func readMemoryAssignment(filename string) (any, error) {
 		return nil, plainError("Memory preparation requires a readable bounded regular original assignment file")
 	}
 	if !utf8.Valid(data) {
-		return nil, typeError("The encoded data was not valid for encoding utf-8")
+		return nil, queueError("request_invalid", "original Claim assignment must be valid UTF-8")
 	}
 	return decodeStrict(data)
 }
@@ -415,7 +398,7 @@ func restoreMemory(ctx context.Context, client gitHub, options memoryRestoreOpti
 	if err != nil {
 		return nil, err
 	}
-	if native["full_name"] != options.Repository || jsString(native["id"]) != options.RepositoryID {
+	if native["full_name"] != options.Repository || scalarText(native["id"]) != options.RepositoryID {
 		return nil, plainError("Memory history repository identity differs from its protected configuration")
 	}
 	bytesRead := 0
@@ -463,7 +446,7 @@ func restoreMemory(ctx context.Context, client gitHub, options memoryRestoreOpti
 	}
 	readBlob := func(entry object) (map[string]any, error) {
 		if size, ok := entry["size"]; ok {
-			number, isNumber := jsSafeInteger(size)
+			number, isNumber := safeInteger(size)
 			if !isNumber || number < 0 || number > memoryHistoryFileLimit {
 				return nil, plainError("Memory history file exceeds its protected byte limit")
 			}
@@ -473,13 +456,13 @@ func restoreMemory(ctx context.Context, client gitHub, options memoryRestoreOpti
 		if err != nil {
 			return nil, err
 		}
-		size, sizeOK := jsSafeInteger(data["size"])
+		size, sizeOK := safeInteger(data["size"])
 		encodedContent, _ := data["content"].(string)
 		if data["sha"] != sha || data["encoding"] != "base64" || !sizeOK || size < 0 || size > memoryHistoryFileLimit {
 			return nil, plainError("Memory history has an invalid native blob readback")
 		}
 		encoded := strings.Map(func(r rune) rune {
-			if jsWhitespace(r) {
+			if isSpace(r) {
 				return -1
 			}
 			return r
@@ -509,7 +492,7 @@ func restoreMemory(ctx context.Context, client gitHub, options memoryRestoreOpti
 		if strings.HasSuffix(entryPath, ".jsonl") {
 			for line := range strings.SplitSeq(content, "\n") {
 				line = strings.TrimSuffix(line, "\r")
-				if strings.TrimFunc(line, jsWhitespace) == "" {
+				if isBlank(line) {
 					continue
 				}
 				if _, err := decodeStrict([]byte(line)); err != nil {
@@ -563,7 +546,7 @@ func restoreMemory(ctx context.Context, client gitHub, options memoryRestoreOpti
 		}
 		refs = append(refs, value)
 	}
-	slices.SortFunc(refs, func(a, b object) int { return strings.Compare(jsString(a["ref"]), jsString(b["ref"])) })
+	slices.SortFunc(refs, func(a, b object) int { return strings.Compare(memberString(a, "ref"), memberString(b, "ref")) })
 	prefix := "refs/" + options.SnapshotPrefix
 	seenRefs := []string{}
 	snapshots := []any{}

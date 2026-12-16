@@ -44,7 +44,7 @@ func init() {
 // non-object configuration is empty.
 func parseControlConfig(raw string, present bool) (object, error) {
 	if !present {
-		return nil, typeError(`"undefined" is not valid JSON`)
+		return nil, queueError("request_invalid", "GH_AW_WORK_QUEUE_CONTROL_CONFIG is not set")
 	}
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.UseNumber()
@@ -77,7 +77,6 @@ func runControlsStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 	if budgetText == "" {
 		budgetText = "1"
 	}
-	budget, _ := jsNumberFromString(budgetText)
 	if !controlStagedMode(runtime.Env, options.config) {
 		if token, ok := runtime.LookupEnv("GH_AW_WORK_QUEUE_TOKEN"); ok && !dependencyReadToken(token) {
 			return plainError("work_queue_publisher_credential_token_invalid")
@@ -106,7 +105,7 @@ func runControlsStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 			return err
 		}
 	}
-	return options.runControls(ctx, &budget)
+	return options.runControls(ctx, budgetText)
 }
 
 // rpcDispatchIntent serves dispatch_workflow's work_queue_dispatch_next:

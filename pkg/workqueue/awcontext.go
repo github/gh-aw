@@ -17,7 +17,7 @@ var legacyAssignmentKeys = []string{"work_queue_claim", "work_claim", "work_queu
 
 // parseWorkQueueAssignment parses a work_queue_assignment input (a JSON string or object).
 func parseWorkQueueAssignment(raw any) (workQueueAssignmentInput, error) {
-	invalid := typeError("work_queue_assignment_invalid")
+	invalid := plainError("work_queue_assignment_invalid")
 	value := raw
 	if text, ok := raw.(string); ok {
 		parsed, err := decodeStrict([]byte(text))
@@ -44,7 +44,7 @@ func readAwContextAssignment(awContext object) (*workQueueAssignmentInput, error
 	}
 	for _, key := range []string{"work_queue", "work_claim", "work_queue_claim"} {
 		if has(awContext, key) {
-			return nil, typeError("legacy scalar work queue assignments are unsupported")
+			return nil, plainError("legacy scalar work queue assignments are unsupported")
 		}
 	}
 	if !has(awContext, "work_queue_assignment") {
@@ -68,10 +68,10 @@ func readInboundWorkQueueAssignment(payload object) (*workQueueAssignmentInput, 
 		}
 		source, ok := raw.(object)
 		if !ok {
-			return nil, typeError("work queue input context must be an object")
+			return nil, plainError("work queue input context must be an object")
 		}
 		if slices.ContainsFunc(legacyAssignmentKeys, func(key string) bool { return has(source, key) }) {
-			return nil, typeError("legacy scalar work queue assignments are unsupported")
+			return nil, plainError("legacy scalar work queue assignments are unsupported")
 		}
 		if has(source, "work_queue_assignment") {
 			assignment, err := parseWorkQueueAssignment(source["work_queue_assignment"])
@@ -90,7 +90,7 @@ func readInboundWorkQueueAssignment(payload object) (*workQueueAssignmentInput, 
 			}
 			context, ok := embedded.(object)
 			if !ok {
-				return nil, typeError("work queue input context must be an object")
+				return nil, plainError("work queue input context must be an object")
 			}
 			assignment, err := readAwContextAssignment(context)
 			if err != nil {
@@ -102,7 +102,7 @@ func readInboundWorkQueueAssignment(payload object) (*workQueueAssignmentInput, 
 		}
 	}
 	if len(assignments) > 1 {
-		return nil, typeError("work_queue_assignment must have exactly one source")
+		return nil, plainError("work_queue_assignment must have exactly one source")
 	}
 	if len(assignments) == 0 {
 		return nil, nil
@@ -124,7 +124,7 @@ func resolveWorkQueueRuntime(payload object, role string, requireAssignment bool
 		return workQueueRuntimeRole{}, err
 	}
 	if role != "" && !slices.Contains(snapshotRoles, role) {
-		return workQueueRuntimeRole{}, typeError("work_queue_runtime_role_invalid")
+		return workQueueRuntimeRole{}, plainError("work_queue_runtime_role_invalid")
 	}
 	if requireAssignment && role != "" && role != "worker" {
 		return workQueueRuntimeRole{}, plainError("work_queue_runtime_role_conflict")

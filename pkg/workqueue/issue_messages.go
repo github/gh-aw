@@ -81,7 +81,7 @@ func issueClip(text string, limit int) string {
 	if len(runes) <= limit {
 		return text
 	}
-	return strings.TrimRightFunc(string(runes[:limit-1]), jsWhitespace) + "…"
+	return strings.TrimRightFunc(string(runes[:limit-1]), isSpace) + "…"
 }
 
 // issueOrdinal is the English ordinal of a positive integer.
@@ -141,7 +141,7 @@ func (t issueText) boardTitle(pool string, config IssuesEnv) string {
 	return config.TitlePrefix + " " + t.inline(pool) + " board"
 }
 
-// Node constructors (the JavaScript object literals; see writeCardDigestNode).
+// Node constructors.
 
 func issueLiteral(value string) *reportNode {
 	return &reportNode{Type: "text", Value: value, Tainted: reportProvenance(false)}
@@ -643,7 +643,13 @@ func issueWorkflowName(getenv func(string) string) string {
 // issueFooterContextOf is the @actions/github context of the job environment.
 func issueFooterContextOf(getenv func(string) string) issueFooterContext {
 	owner, repo, _ := strings.Cut(getenv("GITHUB_REPOSITORY"), "/")
-	return issueFooterContext{Workflow: getenv("GITHUB_WORKFLOW"), ServerURL: getenv("GITHUB_SERVER_URL"), RunID: jsParseInt(getenv("GITHUB_RUN_ID")), RunAttempt: jsParseInt(getenv("GITHUB_RUN_ATTEMPT")), Owner: owner, Repo: repo}
+	decimal := func(name string) string {
+		if value := getenv(name); decimalPattern.MatchString(value) {
+			return value
+		}
+		return ""
+	}
+	return issueFooterContext{Workflow: getenv("GITHUB_WORKFLOW"), ServerURL: getenv("GITHUB_SERVER_URL"), RunID: decimal("GITHUB_RUN_ID"), RunAttempt: decimal("GITHUB_RUN_ATTEMPT"), Owner: owner, Repo: repo}
 }
 
 // workQueueFooter is the run attribution of projector Issues and comments:
@@ -664,20 +670,12 @@ func workQueueFooter(context issueFooterContext, getenv func(string) string) []*
 		server = "https://github.com"
 	}
 	server = strings.TrimRight(server, "/")
-	runID := context.RunID
-	if runID == "" || runID == "0" || runID == "NaN" {
-		runID = getenv("GITHUB_RUN_ID")
-		if runID == "" {
-			runID = "undefined"
+	runURL := server + "/" + context.Owner + "/" + context.Repo + "/actions"
+	if context.RunID != "" {
+		runURL += "/runs/" + context.RunID
+		if context.RunAttempt != "" {
+			runURL += "/attempts/" + context.RunAttempt
 		}
-	}
-	attempt := context.RunAttempt
-	if attempt == "" || attempt == "0" || attempt == "NaN" {
-		attempt = getenv("GITHUB_RUN_ATTEMPT")
-	}
-	runURL := server + "/" + context.Owner + "/" + context.Repo + "/actions/runs/" + runID
-	if attempt != "" {
-		runURL += "/attempts/" + attempt
 	}
 	fields := agenticWorkflowMetadata(workflowName, runURL, getenv)
 	return []*reportNode{

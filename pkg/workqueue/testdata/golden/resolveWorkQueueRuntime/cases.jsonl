@@ -1,13 +1,13 @@
 {"ok":true,"value":{"assignment":null,"role":"dispatcher"}}
-{"code":"Error: work_queue_assignment_required","ok":false}
+{"code":"work_queue_assignment_required","ok":false}
 {"ok":true,"value":{"assignment":{"dispatch_id":"d_1","version":6},"role":"worker"}}
-{"code":"Error: work_queue_observer_assignment_forbidden","ok":false}
-{"code":"Error: work_queue_runtime_role_conflict","ok":false}
+{"code":"work_queue_observer_assignment_forbidden","ok":false}
+{"code":"work_queue_runtime_role_conflict","ok":false}
 {"ok":true,"value":{"assignment":{"dispatch_id":"d_1","version":6},"role":"worker"}}
 {"ok":true,"value":{"assignment":null,"role":"observer"}}
-{"code":"TypeError: work_queue_runtime_role_invalid","ok":false}
-{"code":"Error: work_queue_runtime_role_conflict","ok":false}
-{"code":"Error: work_queue_assignment_required","ok":false}
-{"code":"TypeError: work_queue_assignment_invalid","ok":false}
-{"code":"TypeError: legacy scalar work queue assignments are unsupported","ok":false}
+{"code":"work_queue_runtime_role_invalid","ok":false}
+{"code":"work_queue_runtime_role_conflict","ok":false}
+{"code":"work_queue_assignment_required","ok":false}
+{"code":"work_queue_assignment_invalid","ok":false}
+{"code":"legacy scalar work queue assignments are unsupported","ok":false}
 {"ok":true,"value":{"assignment":{"dispatch_id":"d_2","version":6},"role":"worker"}}

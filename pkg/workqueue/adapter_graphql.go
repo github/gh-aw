@@ -115,7 +115,7 @@ func graphNodeIdentity(id any) (string, error) {
 func (x *claimExecution) executeGraphQLAdapter(ctx context.Context, adapterValue any, message object, staged bool) (object, error) {
 	adapter, ok := jsonClone(adapterValue).(object)
 	if !ok {
-		return nil, typeError("Cannot read properties of undefined (reading 'graphql')")
+		return nil, queueError("request_invalid", "Claim adapter must be an object")
 	}
 	if err := validateGraphQLAdapter(adapter); err != nil {
 		return nil, err

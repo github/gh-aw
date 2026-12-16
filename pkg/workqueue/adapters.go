@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
+	"strconv"
 )
 
 var (
@@ -51,13 +51,13 @@ func builtinTargetNumber(message object) error {
 			continue
 		}
 		text, isText := value.(string)
-		number, isNumber := jsSafeInteger(value)
+		number, isNumber := safeInteger(value)
 		_, isJSONNumber := value.(json.Number)
 		if isJSONNumber && !isNumber || isNumber && number < 1 || !isNumber && !isJSONNumber && (!isText || !nativeDecimalPattern.MatchString(text)) {
 			return plainError("Native builtin Claim effect requires a positive canonical resource number")
 		}
 		if isNumber {
-			text = jsNumberString(number)
+			text = strconv.FormatInt(number, 10)
 		}
 		if !slices.Contains(numbers, text) {
 			numbers = append(numbers, text)
@@ -67,14 +67,6 @@ func builtinTargetNumber(message object) error {
 		return plainError("Native builtin Claim effect contains conflicting explicit resource numbers")
 	}
 	return nil
-}
-
-// adapterFieldRecord is `adapter[field] || {}`.
-func adapterFieldRecord(adapter object, field string) any {
-	if value := adapter[field]; jsTruthy(value, true) {
-		return value
-	}
-	return object{}
 }
 
 // validateClaimAdapter checks a compiled Claim adapter configuration.
@@ -93,8 +85,8 @@ func validateClaimAdapter(value any) (object, error) {
 	}
 	allowed := builtinAdapterFields(kind)
 	for _, name := range []string{"field-map", "expected"} {
-		fields, ok := adapterFieldRecord(adapter, name).(object)
-		if !ok {
+		fields, ok := adapter[name].(object)
+		if !ok && adapter[name] != nil {
 			return nil, plainError("Unknown trusted Claim adapter effect field")
 		}
 		for field := range fields {
@@ -103,8 +95,8 @@ func validateClaimAdapter(value any) (object, error) {
 			}
 		}
 	}
-	fieldMap, _ := adapterFieldRecord(adapter, "field-map").(object)
-	expected, _ := adapterFieldRecord(adapter, "expected").(object)
+	fieldMap, _ := adapter["field-map"].(object)
+	expected, _ := adapter["expected"].(object)
 	for _, source := range fieldMap {
 		if text, ok := source.(string); !ok || !adapterMessageField.MatchString(text) {
 			return nil, plainError("Trusted Claim adapter field mappings must be explicit message fields")
@@ -330,8 +322,11 @@ func prepareAdapterContext(ctx context.Context, rt *runtime, client gitHub, assi
 	if err != nil {
 		return preparedAdapter{}, err
 	}
-	slot, ok := jsSafeIntegerFromString(index)
-	if !ok || slot < 0 || slot > 15 {
+	slot, ok := parseSafeInteger(index)
+	if !ok {
+		return preparedAdapter{}, queueError("request_invalid", "GH_AW_CLAIM_ADAPTER_INDEX must be a decimal integer")
+	}
+	if slot < 0 || slot > 15 {
 		return preparedAdapter{}, plainError("ERR_VALIDATION: Claim adapter slot must be within the original bounded assignment")
 	}
 	if slot != 0 {
@@ -415,13 +410,4 @@ func writeExclusiveFile(path, content string, mode os.FileMode) error {
 		return err
 	}
 	return file.Close()
-}
-
-// jsSafeIntegerFromString is Number(text) restricted to safe integers.
-func jsSafeIntegerFromString(text string) (int64, bool) {
-	trimmed := strings.TrimFunc(text, jsWhitespace)
-	if trimmed == "" {
-		return 0, text == "" || trimmed == ""
-	}
-	return jsSafeInteger(json.Number(trimmed))
 }

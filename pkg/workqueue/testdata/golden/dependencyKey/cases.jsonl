@@ -2,10 +2,10 @@
 {"ok":true,"value":"{\"condition\":\"completed\",\"host\":\"github.com\",\"kind\":\"issue\",\"number\":\"5\",\"repository\":\"owner/repo\"}"}
 {"ok":true,"value":"{\"condition\":\"merged\",\"host\":\"github.com\",\"kind\":\"pull_request\",\"repository_id\":\"1\",\"resource_id\":\"77\"}"}
 {"ok":true,"value":"{\"condition\":\"approved\",\"host\":\"github.com\",\"kind\":\"issue\",\"repository_id\":\"12\",\"resource_id\":\"13\"}"}
-{"code":"TypeError: external repository ID must be a lossless positive canonical integer","ok":false}
+{"code":"external repository ID must be a lossless positive canonical integer","ok":false}
 {"code":"codec_invalid","ok":false}
-{"code":"TypeError: external resource number must be a lossless positive canonical integer","ok":false}
-{"code":"TypeError: Cannot read properties of undefined (reading 'toLowerCase')","ok":false}
-{"code":"TypeError: Cannot read properties of null (reading 'toLowerCase')","ok":false}
-{"code":"TypeError: resource.repository.toLowerCase is not a function","ok":false}
+{"code":"external resource number must be a lossless positive canonical integer","ok":false}
+{"code":"request_invalid","ok":false}
+{"code":"request_invalid","ok":false}
+{"code":"request_invalid","ok":false}
 {"code":"codec_invalid","ok":false}

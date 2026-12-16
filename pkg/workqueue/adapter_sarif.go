@@ -7,7 +7,6 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"net/http"
 	"regexp"
 	"slices"
@@ -27,16 +26,23 @@ func configString(config object, key string) string {
 	return value
 }
 
-// configNumber is Number(config[key] || fallback) as a safe integer (ok=false otherwise).
+// configNumber is config[key] as a safe integer (a JSON number or a decimal
+// string), or fallback when it is absent, null, 0 or "".
 func configNumber(config object, key string, fallback int64) (int64, bool) {
-	value := config[key]
-	if !jsTruthy(value, true) {
+	switch value := config[key].(type) {
+	case nil:
+		return fallback, true
+	case string:
+		if value == "" {
+			return fallback, true
+		}
+		return parseSafeInteger(value)
+	}
+	number, ok := memberInt(config, key)
+	if ok && number == 0 {
 		return fallback, true
 	}
-	if text, ok := value.(string); ok {
-		return jsSafeIntegerFromString(text)
-	}
-	return jsSafeInteger(value)
+	return number, ok
 }
 
 // gzipBase64 is zlib.gzipSync(bytes).toString("base64").
@@ -52,7 +58,7 @@ func gzipBase64(data []byte) (string, error) {
 	return base64.StdEncoding.EncodeToString(buffer.Bytes()), nil
 }
 
-// sarifFinding is one SARIF result in JSON.stringify member order.
+// sarifFinding is one SARIF result, members in SARIF document order.
 type sarifFinding struct {
 	RuleID    string          `json:"ruleId"`
 	Message   sarifText       `json:"message"`
@@ -102,14 +108,9 @@ func safeRelativePath(value any) bool {
 		!slices.ContainsFunc(strings.Split(text, "/"), func(part string) bool { return part == "" || part == "." || part == ".." })
 }
 
-// positiveSafeInteger reports a JavaScript safe integer >= 1.
+// positiveSafeInteger reports a safe integer >= 1.
 func positiveSafeInteger(value any) (int64, bool) {
-	if _, ok := value.(json.Number); !ok {
-		if _, ok := value.(int64); !ok {
-			return 0, false
-		}
-	}
-	number, ok := jsSafeInteger(value)
+	number, ok := safeInteger(value)
 	return number, ok && number >= 1
 }
 
@@ -174,8 +175,8 @@ func (x *claimExecution) executeSARIF(ctx context.Context, config object, messag
 	if workflow == "" {
 		workflow = "workflow"
 	}
-	suffix, _ := message["ruleIdSuffix"].(string)
-	if !jsTruthy(message["ruleIdSuffix"], true) {
+	suffix := memberString(message, "ruleIdSuffix")
+	if suffix == "" {
 		suffix = "security-finding"
 	}
 	level := severity

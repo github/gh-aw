@@ -120,8 +120,7 @@ func (r *runtime) APIURL() (string, error) {
 		return "", err
 	}
 	if !trusted {
-		//nolint:staticcheck // ST1005: message is byte-identical to the former JavaScript error, pinned by goldens.
-		return "", errors.New("Work queue requires GITHUB_API_URL on the GitHub host")
+		return "", plainError("Work queue requires GITHUB_API_URL on the GitHub host")
 	}
 	return strings.TrimSuffix(apiURL, "/"), nil
 }
@@ -185,16 +184,23 @@ func (r *runtime) Branch() (Branch, error) {
 	return branch, nil
 }
 
-// RunID and RunAttempt identify this workflow run.
-func (r *runtime) RunID() string { return r.Getenv("GITHUB_RUN_ID") }
-
-// RunAttempt is GITHUB_RUN_ATTEMPT, defaulting to 1.
-func (r *runtime) RunAttempt() int {
-	attempt, err := strconv.Atoi(r.Getenv("GITHUB_RUN_ATTEMPT"))
-	if err != nil {
-		return 1
+// RunID is GITHUB_RUN_ID, a positive canonical decimal.
+func (r *runtime) RunID() (string, error) {
+	id := r.Getenv("GITHUB_RUN_ID")
+	if _, ok := parseSafeInteger(id); !ok || !decimalPattern.MatchString(id) {
+		return "", queueError("request_invalid", "GITHUB_RUN_ID must be a positive decimal integer")
 	}
-	return attempt
+	return id, nil
+}
+
+// RunAttempt is GITHUB_RUN_ATTEMPT, a positive decimal.
+func (r *runtime) RunAttempt() (int, error) {
+	text := r.Getenv("GITHUB_RUN_ATTEMPT")
+	attempt, err := strconv.Atoi(text)
+	if err != nil || !decimalPattern.MatchString(text) {
+		return 0, queueError("request_invalid", "GITHUB_RUN_ATTEMPT must be a positive decimal integer")
+	}
+	return attempt, nil
 }
 
 // Event returns the decoded GITHUB_EVENT_PATH payload, or an empty object.

@@ -10,7 +10,7 @@
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"ok":true,"value":{"host":"ghe.example.com","repository":"o/r"}}
-{"code":"Error: Work queue requires a valid GITHUB_SERVER_URL","ok":false}
+{"code":"Work queue requires a valid GITHUB_SERVER_URL","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}

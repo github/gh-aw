@@ -7,6 +7,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -93,7 +94,7 @@ func adapterStagedResult(handle string) object {
 func (x *claimExecution) executeRESTAdapter(ctx context.Context, adapterValue any, message object, staged bool) (object, error) {
 	adapter, ok := jsonClone(adapterValue).(object)
 	if !ok {
-		return nil, typeError("Cannot read properties of undefined (reading 'request')")
+		return nil, queueError("request_invalid", "Claim adapter must be an object")
 	}
 	if err := validateRESTAdapter(adapter); err != nil {
 		return nil, err
@@ -126,8 +127,8 @@ func (x *claimExecution) executeRESTAdapter(ctx context.Context, adapterValue an
 	route := routeTemplateField.ReplaceAllStringFunc(template, func(field string) string {
 		value := values[field[1:len(field)-1]]
 		text, isText := value.(string)
-		if _, isNumber := jsSafeInteger(value); isNumber {
-			text, isText = jsString(value), true
+		if number, isNumber := safeInteger(value); isNumber {
+			text, isText = strconv.FormatInt(number, 10), true
 		}
 		if !isText || utf16Length(text) > 256 || !restRouteSelector.MatchString(text) || text == "." || text == ".." {
 			failure = plainError("Trusted REST route requires a bounded concrete selector")

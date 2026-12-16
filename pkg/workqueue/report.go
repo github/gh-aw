@@ -92,7 +92,7 @@ func reportProvenance(tainted bool) *bool {
 	return &reportFalse
 }
 
-// reportError is a JavaScript TypeError/Error of the report pipeline (message only).
+// reportError is a failure of the report pipeline (message only).
 func reportError(message string) error { return errors.New(message) }
 
 // reportText normalizes report strings with the secrets of one publication.
@@ -255,7 +255,7 @@ func reportCollapse(value string) string {
 	var out strings.Builder
 	space := false
 	for _, char := range value {
-		if jsWhitespace(char) {
+		if isSpace(char) {
 			if !space {
 				out.WriteByte(' ')
 			}
@@ -268,7 +268,7 @@ func reportCollapse(value string) string {
 	return out.String()
 }
 
-func reportTrim(value string) string { return strings.TrimFunc(value, jsWhitespace) }
+func reportTrim(value string) string { return strings.TrimFunc(value, isSpace) }
 
 // title is normalizeReportTitle: one line of at most 256 code points.
 func (r reportText) title(value string) (string, error) {
@@ -289,7 +289,7 @@ func (r reportText) url(value string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if normalized != value || strings.ContainsFunc(value, func(char rune) bool { return char == '\\' || jsWhitespace(char) }) {
+	if normalized != value || strings.ContainsFunc(value, func(char rune) bool { return char == '\\' || isSpace(char) }) {
 		return "", reportError("Report links must contain a canonical HTTPS URL")
 	}
 	parsed, err := url.Parse(value)
@@ -813,7 +813,7 @@ func (r reportText) render(document report) (string, string, error) {
 		return "", "", err
 	}
 	body := reportTrim(renderReportBlocks(prepared.Children)) + "\n"
-	return prepared.Title, strings.TrimRightFunc(body, jsWhitespace), nil
+	return prepared.Title, strings.TrimRightFunc(body, isSpace), nil
 }
 
 // reportMentionEnd returns the end of a mention at index (an @ not preceded by

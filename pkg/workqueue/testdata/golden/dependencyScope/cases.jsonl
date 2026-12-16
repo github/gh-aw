@@ -1,12 +1,12 @@
 {"ok":true,"value":{"host":"github.com","repository":"Owner/Repo"}}
 {"ok":true,"value":{"host":"github.com","repository":"other/lib"}}
-{"code":"Error: external_not_allowlisted","ok":false}
-{"code":"Error: external_not_allowlisted","ok":false}
-{"code":"TypeError: external_resource_invalid","ok":false}
-{"code":"TypeError: external_resource_invalid","ok":false}
-{"code":"TypeError: external_resource_invalid","ok":false}
-{"code":"TypeError: resource.repository.toLowerCase is not a function","ok":false}
-{"code":"TypeError: external resource number must be a lossless positive canonical integer","ok":false}
-{"code":"TypeError: external_condition_invalid","ok":false}
-{"code":"TypeError: external_condition_invalid","ok":false}
-{"code":"TypeError: external_resource_invalid","ok":false}
+{"code":"external_not_allowlisted","ok":false}
+{"code":"external_not_allowlisted","ok":false}
+{"code":"external_resource_invalid","ok":false}
+{"code":"external_resource_invalid","ok":false}
+{"code":"external_resource_invalid","ok":false}
+{"code":"external_resource_invalid","ok":false}
+{"code":"external resource number must be a lossless positive canonical integer","ok":false}
+{"code":"external_condition_invalid","ok":false}
+{"code":"external_condition_invalid","ok":false}
+{"code":"external_resource_invalid","ok":false}

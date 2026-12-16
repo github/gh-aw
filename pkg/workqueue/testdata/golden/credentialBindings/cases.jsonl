@@ -1,14 +1,14 @@
 {"ok":true,"value":[]}
 {"ok":true,"value":[]}
 {"code":"codec_invalid","ok":false}
-{"code":"Error: E001: work_queue_dependency_credentials_invalid","ok":false}
-{"code":"Error: E001: work_queue_dependency_credentials_invalid","ok":false}
-{"code":"Error: E001: work_queue_dependency_credentials_invalid","ok":false}
+{"code":"E001: work_queue_dependency_credentials_invalid","ok":false}
+{"code":"E001: work_queue_dependency_credentials_invalid","ok":false}
+{"code":"E001: work_queue_dependency_credentials_invalid","ok":false}
 {"bytes":4993,"sha256":"df54c519231ca153abd2e8a1eec581ba014ea37a19a33b671dec14647bd813d0"}
 {"ok":true,"value":[{"repository":"o/r","variable":"GH_AW_WORK_QUEUE_DEPENDENCY_READ_TOKEN_0"},{"repository":"other/lib","variable":"GH_AW_WORK_QUEUE_DEPENDENCY_READ_TOKEN_1"}]}
-{"code":"Error: work_queue_dependency_credentials_invalid","ok":false}
-{"code":"Error: work_queue_dependency_credentials_invalid","ok":false}
-{"code":"Error: work_queue_dependency_credentials_invalid","ok":false}
-{"code":"Error: work_queue_dependency_credentials_invalid","ok":false}
-{"code":"Error: work_queue_dependency_credentials_conflict","ok":false}
-{"code":"Error: work_queue_dependency_credentials_invalid","ok":false}
+{"code":"work_queue_dependency_credentials_invalid","ok":false}
+{"code":"work_queue_dependency_credentials_invalid","ok":false}
+{"code":"work_queue_dependency_credentials_invalid","ok":false}
+{"code":"work_queue_dependency_credentials_invalid","ok":false}
+{"code":"work_queue_dependency_credentials_conflict","ok":false}
+{"code":"work_queue_dependency_credentials_invalid","ok":false}

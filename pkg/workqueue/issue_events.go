@@ -4,7 +4,6 @@ package workqueue
 
 import (
 	"context"
-	"encoding/json"
 	"strconv"
 	"strings"
 )
@@ -29,18 +28,6 @@ func issueEventObject(payload map[string]any, key string) map[string]any {
 	return object
 }
 
-// issueMember is String(object[key]) as a template literal renders it.
-func issueMember(object map[string]any, key string) string {
-	value, present := object[key]
-	return jsText(value, present)
-}
-
-// issueMemberTruthy is the JavaScript truthiness of object[key].
-func issueMemberTruthy(object map[string]any, key string) bool {
-	value, present := object[key]
-	return jsTruthy(value, present)
-}
-
 // issueBackedWork is the Work tracked by the native Issue issueID in repository.
 func issueBackedWork(state Projection, repository, issueID string) *WorkState {
 	for _, work := range state.Works {
@@ -62,9 +49,9 @@ func cancelClosedIssue(ctx context.Context, runtime *runtime, client gitHub, eve
 		return issueEventResult{Status: "ignored"}, nil
 	}
 	issue := issueEventObject(payload, "issue")
-	_, hasID := issue["id"]
-	number, numberErr := strconv.ParseInt(issueMember(issue, "number"), 10, 64)
-	if _, isNumber := issue["number"].(json.Number); issue == nil || issueMemberTruthy(issue, "pull_request") || !hasID || !isNumber || numberErr != nil || number > maxSafeInteger || number < -maxSafeInteger {
+	issueID := scalarText(issue["id"])
+	number, isNumber := memberInt(issue, "number")
+	if issue == nil || issue["pull_request"] != nil || issueID == "" || !isNumber {
 		return issueEventResult{}, queueError("issue_binding_invalid", "Issue closure event has no Issue")
 	}
 	owner, repo, err := runtime.Repository()
@@ -72,7 +59,6 @@ func cancelClosedIssue(ctx context.Context, runtime *runtime, client gitHub, eve
 		return issueEventResult{}, err
 	}
 	repository := owner + "/" + repo
-	issueID := issueMember(issue, "id")
 	queue, err := runtime.OpenQueue("producer", nil)
 	if err != nil {
 		return issueEventResult{}, err
@@ -152,13 +138,10 @@ func steerIssueWork(ctx context.Context, runtime *runtime, client gitHub, eventN
 	issue := issueEventObject(payload, "issue")
 	comment := issueEventObject(payload, "comment")
 	user := issueEventObject(comment, "user")
-	if eventName != "issue_comment" || payload["action"] != "created" || issue == nil || issueMemberTruthy(issue, "pull_request") || comment == nil || user["type"] == "Bot" {
+	if eventName != "issue_comment" || payload["action"] != "created" || issue == nil || issue["pull_request"] != nil || comment == nil || user["type"] == "Bot" {
 		return issueEventResult{Status: "ignored"}, nil
 	}
-	body := ""
-	if value := comment["body"]; value != nil {
-		body = issueMember(comment, "body")
-	}
+	body := memberString(comment, "body")
 	message := reportTrim(strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n"))
 	if message == "" {
 		return issueEventResult{Status: "ignored"}, nil
@@ -175,16 +158,16 @@ func steerIssueWork(ctx context.Context, runtime *runtime, client gitHub, eventN
 	if err != nil {
 		return issueEventResult{}, err
 	}
-	work := issueBackedWork(snapshot.State, owner+"/"+repo, issueMember(issue, "id"))
+	work := issueBackedWork(snapshot.State, owner+"/"+repo, scalarText(issue["id"]))
 	if work == nil {
 		return issueEventResult{Status: "unbound"}, nil
 	}
 	api := issueAPI{client: client, owner: owner, repo: repo}
-	commentID := issueMember(comment, "id")
-	login := issueMember(user, "login")
+	commentID := scalarText(comment["id"])
+	login := scalarText(user["login"])
 	// Any permission lookup failure denies.
 	if role, err := api.permission(ctx, login); err != nil || !role.MatchesRepositoryRole(issueSteeringRoles) {
-		runtime.Info("Comment " + commentID + " on Issue #" + issueMember(issue, "number") + " is not from a writer; Work " + work.WorkID + " is not steered")
+		runtime.Info("Comment " + commentID + " on Issue #" + scalarText(issue["number"]) + " is not from a writer; Work " + work.WorkID + " is not steered")
 		return issueEventResult{Status: "unauthorized"}, nil
 	}
 	react := func(content string) {

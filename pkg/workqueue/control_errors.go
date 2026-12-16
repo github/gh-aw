@@ -100,12 +100,6 @@ func controlErrorCode(err error) string {
 			return code
 		}
 	}
-	var script *scriptError
-	if errors.As(err, &script) {
-		if _, ok := controlErrorExplanations[script.Message]; ok {
-			return script.Message
-		}
-	}
 	if _, ok := controlErrorExplanations[err.Error()]; ok {
 		return err.Error()
 	}

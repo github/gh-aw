@@ -8,13 +8,13 @@
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"ok":true,"value":{"type":"noop"}}
-{"code":"TypeError: only a worker snapshot carries an assignment","ok":false}
+{"code":"only a worker snapshot carries an assignment","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"ok":true,"value":{"type":"noop"}}
 {"code":"claim_scope_invalid","ok":false}
 {"ok":true,"value":{"type":"noop"}}
 {"code":"ledger_invalid","ok":false}
-{"code":"TypeError: work queue snapshot must be protocol v6","ok":false}
+{"code":"work queue snapshot must be protocol v6","ok":false}
 {"code":"work_queue_snapshot_invalid","ok":false}
 {"code":"codec_invalid","ok":false}
 {"ok":true,"value":{"claim_handle":"h1","type":"report_missing_tool"}}
@@ -27,13 +27,13 @@
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
-{"code":"TypeError: only a worker snapshot carries an assignment","ok":false}
+{"code":"only a worker snapshot carries an assignment","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"ok":true,"value":{"claim_handle":"h1","type":"report_missing_tool"}}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"ledger_invalid","ok":false}
-{"code":"TypeError: work queue snapshot must be protocol v6","ok":false}
+{"code":"work queue snapshot must be protocol v6","ok":false}
 {"code":"work_queue_snapshot_invalid","ok":false}
 {"code":"codec_invalid","ok":false}
 {"ok":true,"value":{"claim_handle":"h2","type":"add_comment"}}
@@ -46,13 +46,13 @@
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
-{"code":"TypeError: only a worker snapshot carries an assignment","ok":false}
+{"code":"only a worker snapshot carries an assignment","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"ok":true,"value":{"claim_handle":"h2","type":"add_comment"}}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"ledger_invalid","ok":false}
-{"code":"TypeError: work queue snapshot must be protocol v6","ok":false}
+{"code":"work queue snapshot must be protocol v6","ok":false}
 {"code":"work_queue_snapshot_invalid","ok":false}
 {"code":"codec_invalid","ok":false}
 {"ok":true,"value":{"type":"work_queue_submit"}}
@@ -65,13 +65,13 @@
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
-{"code":"TypeError: only a worker snapshot carries an assignment","ok":false}
+{"code":"only a worker snapshot carries an assignment","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}
 {"code":"ledger_invalid","ok":false}
-{"code":"TypeError: work queue snapshot must be protocol v6","ok":false}
+{"code":"work queue snapshot must be protocol v6","ok":false}
 {"code":"work_queue_snapshot_invalid","ok":false}
 {"code":"codec_invalid","ok":false}
 {"code":"claim_scope_invalid","ok":false}

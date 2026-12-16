@@ -35,7 +35,7 @@ func readBoundedInput(data []byte, limit int, limitCode, invalidCode string) err
 		return queueError(limitCode, "input exceeds %d bytes", limit)
 	}
 	if !utf8.Valid(data) {
-		return queueError(invalidCode, "input is not valid UTF-8: The encoded data was not valid for encoding utf-8")
+		return queueError(invalidCode, "input must be valid UTF-8")
 	}
 	return nil
 }

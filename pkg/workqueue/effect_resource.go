@@ -127,18 +127,14 @@ func validateEffectResource(env map[string]string, resource any) (object, error)
 // nativeDecimalIdentity is a lossless positive native ID: a safe integer or a
 // canonical decimal string.
 func nativeDecimalIdentity(value any) (string, error) {
-	if number, ok := jsSafeInteger(value); ok {
-		value = jsNumberString(number)
+	if number, ok := safeInteger(value); ok {
+		value = strconv.FormatInt(number, 10)
 	}
 	text, ok := value.(string)
 	if !ok || !nativeDecimalPattern.MatchString(text) {
 		return "", plainError("Claim effect target requires a lossless positive native identity")
 	}
 	return text, nil
-}
-
-func jsNumberString(number int64) string {
-	return strconv.FormatInt(number, 10)
 }
 
 // canonicalResourceTarget converts an independently resolved native target into
@@ -267,7 +263,7 @@ func resolveParentResourceTarget(ctx context.Context, env map[string]string, cli
 	}
 	kind := resource["kind"]
 	repository, _ := resource["repository"].(string)
-	if kind == "issue" && jsTruthy(data["pull_request"], true) {
+	if kind == "issue" && data["pull_request"] != nil {
 		pull, _ := data["pull_request"].(object)
 		if pull == nil || pull["url"] != envAPIBase(env)+"/repos/"+repository+"/pulls/"+number {
 			return nil, plainError("Claim Pull Request target cannot be independently resolved")
@@ -298,7 +294,7 @@ func resolveParentResourceTarget(ctx context.Context, env map[string]string, cli
 	}
 	if kind == "pull_request" {
 		if base, ok := data["base"].(object); ok {
-			if repo, ok := base["repo"].(object); ok && jsTruthy(base["repo"], true) {
+			if repo, ok := base["repo"].(object); ok {
 				if repo["full_name"] != target["repository"] {
 					return nil, plainError("Claim Pull Request repository identity mismatch")
 				}
@@ -325,13 +321,13 @@ func gitPushRepository(env map[string]string, remote string) (string, error) {
 	}
 	expected, err := url.Parse(serverURL)
 	if err != nil {
-		return "", typeError("Invalid URL")
+		return "", plainError("Invalid URL")
 	}
 	var hostname, pathname string
 	if gitRemoteURLPattern.MatchString(remote) {
 		parsed, err := url.Parse(remote)
 		if err != nil {
-			return "", typeError("Invalid URL")
+			return "", plainError("Invalid URL")
 		}
 		hostname, pathname = parsed.Hostname(), parsed.EscapedPath()
 		if urlPort(parsed) != urlPort(expected) {

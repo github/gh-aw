@@ -6,7 +6,7 @@
 {"ok":true,"value":{"state":"unknown"}}
 {"ok":true,"value":{"state":"unknown"}}
 {"ok":true,"value":{"state":"unknown"}}
-{"code":"Error: external_resource_type_mismatch","ok":false}
+{"code":"external_resource_type_mismatch","ok":false}
 {"ok":true,"value":{"merge_commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged":true,"state":"ready"}}
 {"ok":true,"value":{"merged":true,"state":"unknown"}}
 {"ok":true,"value":{"merged":true,"state":"unknown"}}

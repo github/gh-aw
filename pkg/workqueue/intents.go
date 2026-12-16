@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -78,7 +77,7 @@ func readStagedIntentBatch(filename string) (intentBatch, error) {
 	invalid := map[string]bool{}
 	errs := []intentError{}
 	for index, line := range lines {
-		if blankLine(line) {
+		if isBlank(line) {
 			continue
 		}
 		number := index + 1
@@ -400,7 +399,7 @@ func stageFinishIntent(filename, claimHandle, outcome string) (bool, error) {
 		return false, err
 	}
 	if !slices.Contains(finishOutcomes, outcome) {
-		return false, typeError("outcome must be completed or failed")
+		return false, plainError("outcome must be completed or failed")
 	}
 	intents, err := readFinishIntents(filename)
 	if err != nil {
@@ -454,7 +453,7 @@ func intentLines(text string) ([]string, error) {
 	nonblank := 0
 	for index, line := range lines {
 		lines[index] = strings.TrimSuffix(line, "\r")
-		if !blankLine(lines[index]) {
+		if !isBlank(lines[index]) {
 			nonblank++
 			if nonblank > maxIntents {
 				return nil, plainError("work_queue_intent_limit")
@@ -462,16 +461,6 @@ func intentLines(text string) ([]string, error) {
 		}
 	}
 	return lines, nil
-}
-
-// blankLine mirrors JavaScript String.prototype.trim() emptiness.
-func blankLine(line string) bool {
-	return strings.TrimFunc(line, jsWhitespace) == ""
-}
-
-// jsWhitespace is the JavaScript WhiteSpace and LineTerminator set.
-func jsWhitespace(r rune) bool {
-	return r == '\uFEFF' || unicode.Is(unicode.Zs, r) || r == '\t' || r == '\n' || r == '\v' || r == '\f' || r == '\r' || r == '\u2028' || r == '\u2029'
 }
 
 // readFinishIntents reads staged Claim outcomes in first-staged order. A
@@ -487,7 +476,7 @@ func readFinishIntents(filename string) ([]finishIntent, error) {
 	}
 	intents := []finishIntent{}
 	for _, line := range lines {
-		if blankLine(line) {
+		if isBlank(line) {
 			continue
 		}
 		invalid := plainError("work_queue_finish_intent_invalid")

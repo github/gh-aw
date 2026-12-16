@@ -1,14 +1,14 @@
 {"ok":true,"value":false}
 {"ok":true,"value":true}
-{"code":"Error: work-queue: protected Policy configuration must be a nonempty JSON string","ok":false}
-{"code":"Error: work-queue: Policy chunks require GH_AW_WORK_QUEUE_POLICY_PARTS","ok":false}
-{"code":"Error: work-queue: conflicting complete and chunked Policy configuration","ok":false}
-{"code":"Error: work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256","ok":false}
-{"code":"Error: work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256","ok":false}
-{"code":"Error: work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256","ok":false}
-{"code":"Error: work-queue: missing or extra protected Policy chunks","ok":false}
+{"code":"work-queue: protected Policy configuration must be a nonempty JSON string","ok":false}
+{"code":"work-queue: Policy chunks require GH_AW_WORK_QUEUE_POLICY_PARTS","ok":false}
+{"code":"work-queue: conflicting complete and chunked Policy configuration","ok":false}
+{"code":"work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256","ok":false}
+{"code":"work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256","ok":false}
+{"code":"work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256","ok":false}
+{"code":"work-queue: missing or extra protected Policy chunks","ok":false}
 {"ok":true,"value":true}
-{"code":"Error: work-queue: missing or invalid protected Policy chunk 1","ok":false}
-{"code":"Error: work-queue: missing or invalid protected Policy chunk 0","ok":false}
+{"code":"work-queue: missing or invalid protected Policy chunk 1","ok":false}
+{"code":"work-queue: missing or invalid protected Policy chunk 0","ok":false}
 {"code":"codec_invalid","ok":false}
 {"code":"policy_invalid","ok":false}

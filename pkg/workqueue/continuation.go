@@ -257,11 +257,6 @@ type routedRequest struct {
 	ClaimHandle   *string `json:"claim_handle,omitempty"`
 }
 
-// jsTrimmedBlank reports whether s is empty after JavaScript String.prototype.trim.
-func jsTrimmedBlank(s string) bool {
-	return strings.IndexFunc(s, func(r rune) bool { return !jsSpace(r) }) < 0
-}
-
 // routedRequestInvalid reports field or message violations of a collected request.
 func routedRequestInvalid(item object) bool {
 	for key := range item {
@@ -270,7 +265,7 @@ func routedRequestInvalid(item object) bool {
 		}
 	}
 	message, ok := item["message"].(string)
-	return !ok || jsTrimmedBlank(message) || len(message) > maxRoutedMessageBytes
+	return !ok || isBlank(message) || len(message) > maxRoutedMessageBytes
 }
 
 // collectRoutedRequest returns the one collected request of this scope, bound to
@@ -281,7 +276,7 @@ func collectRoutedRequest(items any, assignment any, hasAssignment bool) (*route
 		return nil, routeError("continuation_request_invalid")
 	}
 	var handle *string
-	if hasAssignment && jsTruthy(assignment, true) {
+	if hasAssignment && assignment != nil {
 		record, _ := assignment.(object)
 		claims, ok := record["claims"].([]any)
 		if !ok || len(claims) != 1 {
@@ -519,11 +514,12 @@ func readHandlerConfig(env map[string]string) (object, error) {
 // admissionRequirement is the global authorization requirement of a routed
 // continuation, or nil.
 func admissionRequirement(handlerConfig object) any {
-	if routed, ok := handlerConfig["request_continuation"].(object); ok && jsTruthy(routed["authorization"], true) {
-		return routed["authorization"]
+	routed, _ := handlerConfig["request_continuation"].(object)
+	if authorization, ok := routed["authorization"].(object); ok {
+		return authorization
 	}
-	if jsTruthy(handlerConfig["authorization"], true) {
-		return handlerConfig["authorization"]
+	if authorization, ok := handlerConfig["authorization"].(object); ok {
+		return authorization
 	}
 	return nil
 }

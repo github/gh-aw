@@ -32,7 +32,6 @@ type rpcErrorFields interface {
 
 type rpcError struct {
 	Code       string `json:"code"`
-	Name       string `json:"name,omitempty"`
 	Message    string `json:"message"`
 	State      string `json:"state,omitempty"`
 	Suppressed *bool  `json:"suppressed,omitempty"`
@@ -71,10 +70,6 @@ func serveRPC(ctx context.Context, runtime *runtime, op string, request []byte) 
 
 func rpcFailure(err error) map[string]any {
 	failure := rpcError{Code: ErrorCode(err), Message: err.Error()}
-	var script *scriptError
-	if errors.As(err, &script) {
-		failure.Name = script.Name
-	}
 	var fields rpcErrorFields
 	if errors.As(err, &fields) {
 		extra := fields.RPCFields()

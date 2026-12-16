@@ -70,8 +70,8 @@ type restEffectCall struct {
 	Body any `json:"body"`
 }
 
-// jsURL is new URL(value, base): an absolute URL or one resolved against base.
-func jsURL(value, base string) (*url.URL, error) {
+// parseURL parses an absolute URL, or one resolved against base.
+func parseURL(value, base string) (*url.URL, error) {
 	parsed, err := url.Parse(value)
 	if err == nil && base != "" && !parsed.IsAbs() {
 		var root *url.URL
@@ -85,8 +85,8 @@ func jsURL(value, base string) (*url.URL, error) {
 	return parsed, nil
 }
 
-// jsOrigin is URL.origin.
-func jsOrigin(parsed *url.URL) string {
+// urlOrigin is the URL origin: scheme, host and non-default port.
+func urlOrigin(parsed *url.URL) string {
 	origin := strings.ToLower(parsed.Scheme) + "://" + strings.ToLower(parsed.Hostname())
 	if port := urlPort(parsed); port != "" {
 		origin += ":" + port
@@ -94,8 +94,8 @@ func jsOrigin(parsed *url.URL) string {
 	return origin
 }
 
-// jsPathname is URL.pathname ("/" for an empty path).
-func jsPathname(parsed *url.URL) string {
+// urlPathname is the escaped URL path ("/" for an empty path).
+func urlPathname(parsed *url.URL) string {
 	if path := parsed.EscapedPath(); path != "" {
 		return path
 	}
@@ -107,11 +107,11 @@ func nativePathname(route string) (string, error) {
 	target := routeMethodPrefix.ReplaceAllString(route, "")
 	pathname := target
 	if absoluteHTTPPattern.MatchString(target) {
-		parsed, err := jsURL(target, "")
+		parsed, err := parseURL(target, "")
 		if err != nil {
 			return "", err
 		}
-		pathname = jsPathname(parsed)
+		pathname = urlPathname(parsed)
 	} else if index := strings.IndexAny(target, "?#"); index >= 0 {
 		pathname = target[:index]
 	}
@@ -129,16 +129,16 @@ func nativePathname(route string) (string, error) {
 // repositoryFromRoute is the repository a REST route addresses: its concrete
 // /repos/{owner}/{repo} segment, else the owner and repo parameters of a templated route.
 func repositoryFromRoute(env map[string]string, route string, parameters object) (string, error) {
-	approved, err := jsURL(envAPIRaw(env), "")
+	approved, err := parseURL(envAPIRaw(env), "")
 	if err != nil {
 		return "", err
 	}
 	if absoluteHTTPPattern.MatchString(route) {
-		absolute, err := jsURL(route, "")
+		absolute, err := parseURL(route, "")
 		if err != nil {
 			return "", err
 		}
-		if jsOrigin(absolute) != jsOrigin(approved) {
+		if urlOrigin(absolute) != urlOrigin(approved) {
 			return "", plainError("Claim effects cannot use an unapproved API origin")
 		}
 	}
@@ -146,7 +146,7 @@ func repositoryFromRoute(env map[string]string, route string, parameters object)
 	if err != nil {
 		return "", err
 	}
-	prefix := strings.TrimSuffix(jsPathname(approved), "/")
+	prefix := strings.TrimSuffix(urlPathname(approved), "/")
 	pathname := decoded
 	if prefix != "" && strings.HasPrefix(decoded, prefix+"/") {
 		pathname = decoded[len(prefix):]
@@ -172,13 +172,13 @@ func envAPIRaw(env map[string]string) string {
 
 // assertAPIOrigin refuses base URL overrides and foreign-origin routes.
 func assertAPIOrigin(env map[string]string, route string, parameters object) error {
-	approved, err := jsURL(envAPIRaw(env), "")
+	approved, err := parseURL(envAPIRaw(env), "")
 	if err != nil {
 		return err
 	}
 	if base, ok := parameters["baseUrl"]; ok {
 		text, _ := base.(string)
-		parsed, err := jsURL(text, "")
+		parsed, err := parseURL(text, "")
 		if err != nil {
 			return err
 		}
@@ -191,11 +191,11 @@ func assertAPIOrigin(env map[string]string, route string, parameters object) err
 		return plainError("Claim clients cannot use an unapproved API origin")
 	}
 	if schemePattern.MatchString(target) {
-		parsed, err := jsURL(target, "")
+		parsed, err := parseURL(target, "")
 		if err != nil {
 			return err
 		}
-		if jsOrigin(parsed) != jsOrigin(approved) {
+		if urlOrigin(parsed) != urlOrigin(approved) {
 			return plainError("Claim clients cannot use an unapproved API origin")
 		}
 	}
@@ -217,7 +217,7 @@ func restEffectKind(names []string, route string, parameters object) string {
 		return "code_coverage"
 	case namespace == "codeScanning" && name == "uploadSarif":
 		return "sarif"
-	case jsTruthy(parameters["comment_id"], true) || commentNamePattern.MatchString(name) || commentsRoutePattern.MatchString(route):
+	case scalarText(parameters["comment_id"]) != "" || commentNamePattern.MatchString(name) || commentsRoutePattern.MatchString(route):
 		return "comment"
 	case namespace == "pulls":
 		return "pull_request"
@@ -235,41 +235,6 @@ func restEffectKind(names []string, route string, parameters object) string {
 		return "pull_request"
 	}
 	return "unknown"
-}
-
-// jsString is String(value) of a generic JSON scalar.
-func jsString(value any) string {
-	switch value := value.(type) {
-	case string:
-		return value
-	case nil:
-		return "undefined"
-	case bool:
-		if value {
-			return "true"
-		}
-		return "false"
-	case int64:
-		return jsNumberString(value)
-	case int:
-		return jsNumberString(int64(value))
-	}
-	data, _ := canonicalGeneric(value)
-	return strings.Trim(string(data), `"`)
-}
-
-// firstTruthy is JavaScript `a || b || c`: the first truthy value, else the last.
-func firstTruthy(record object, keys ...string) (any, bool) {
-	var last any
-	present := false
-	for _, key := range keys {
-		value, ok := record[key]
-		if jsTruthy(value, true) {
-			return value, true
-		}
-		last, present = value, ok
-	}
-	return last, present && last != nil
 }
 
 // resolveRESTResource independently resolves the native target of a REST write:
@@ -312,7 +277,7 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		if existing, ok := resource["ref"]; ok {
 			text, ok := existing.(string)
 			if !ok {
-				return nil, nil, typeError("resource.ref.replace is not a function")
+				return nil, nil, queueError("request_invalid", "resource.ref must be a string")
 			}
 			if strings.TrimPrefix(text, "refs/") != strings.TrimPrefix(match[1], "refs/") {
 				return nil, nil, plainError("Claim native ref conflicts with its request selector")
@@ -339,7 +304,12 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 	if match := concreteNumberPattern.FindStringSubmatch(pathname); match != nil {
 		number, hasNumber = match[1], true
 	} else if !concrete {
-		number, hasNumber = firstTruthy(parameters, "issue_number", "pull_number", "discussion_number")
+		for _, key := range []string{"issue_number", "pull_number", "discussion_number"} {
+			if value := parameters[key]; value != nil {
+				number, hasNumber = value, true
+				break
+			}
+		}
 	}
 	commentRoute := commentRoutePattern.FindStringSubmatch(pathname)
 	var commentID any
@@ -348,7 +318,11 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 	} else if !concrete {
 		commentID = parameters["comment_id"]
 	}
-	if jsTruthy(commentID, true) {
+	if commentID != nil {
+		commentText := scalarText(commentID)
+		if commentText == "" {
+			return nil, nil, queueError("request_invalid", "comment_id must be a string or an integer")
+		}
 		repository, err := repositoryFromRoute(env, route, parameters)
 		if err != nil {
 			return nil, nil, err
@@ -362,11 +336,11 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		if pulls {
 			collection, parentField = "pulls", "pull_request_url"
 		}
-		data, err := restGet(ctx, x.client, "/repos/"+owner+"/"+name+"/"+collection+"/comments/"+encodeURIComponent(jsString(commentID)))
+		data, err := restGet(ctx, x.client, "/repos/"+owner+"/"+name+"/"+collection+"/comments/"+encodeURIComponent(commentText))
 		if err != nil {
 			return nil, nil, err
 		}
-		if data == nil || jsString(data["id"]) != jsString(commentID) {
+		if data == nil || scalarText(data["id"]) != commentText {
 			return nil, nil, plainError("Claim comment target identity mismatch")
 		}
 		parent, _ := data[parentField].(string)
@@ -383,7 +357,7 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		if err != nil {
 			return nil, nil, err
 		}
-		value, ok := jsSafeInteger(jsonNumber(identity))
+		value, ok := safeInteger(jsonNumber(identity))
 		if !ok || value < 1 {
 			return nil, nil, plainError("Claim resource number is invalid")
 		}
@@ -402,7 +376,7 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		if err != nil {
 			return nil, nil, err
 		}
-		if actual, ok := jsSafeInteger(data["number"]); data == nil || !ok || actual != value {
+		if actual, ok := safeInteger(data["number"]); data == nil || !ok || actual != value {
 			return nil, nil, plainError("Claim effect parent identity mismatch")
 		}
 		parent, err := resolveParentResourceTarget(ctx, env, x.client, object{"repository": repository, "kind": kind, "number": value}, data)
@@ -468,7 +442,7 @@ func (x *claimExecution) authorizeTarget(ctx context.Context, repository string,
 	targetFields := object{}
 	maps.Copy(targetFields, resource)
 	targetFields["repository"] = repository
-	if jsTruthy(number, true) {
+	if number != nil {
 		message["item_number"] = number
 		targetFields["number"] = number
 	}
@@ -686,18 +660,18 @@ func (x *claimExecution) restWrite(ctx context.Context, call restEffectCall) (ob
 	}
 	if attempt != nil {
 		attempt.fields["outcome"] = "succeeded"
-		if jsTruthy(data["number"], true) {
+		if number, ok := memberInt(data, "number"); ok && number != 0 {
 			attempt.fields["number"] = data["number"]
 		}
-		if jsTruthy(data["id"], true) {
-			attempt.fields["id"] = jsString(data["id"])
+		if id := scalarText(data["id"]); id != "" && id != "0" {
+			attempt.fields["id"] = id
 		}
 		if strings.HasPrefix(gate.Record.Kind, "git_") {
 			nested, _ := data["object"].(object)
-			if jsTruthy(data["sha"], true) {
-				attempt.fields["id"] = jsString(data["sha"])
-			} else if jsTruthy(nested["sha"], true) {
-				attempt.fields["id"] = jsString(nested["sha"])
+			if sha := memberString(data, "sha"); sha != "" {
+				attempt.fields["id"] = sha
+			} else if sha := memberString(nested, "sha"); sha != "" {
+				attempt.fields["id"] = sha
 			}
 		}
 	}
@@ -717,7 +691,12 @@ func (x *claimExecution) restCall(ctx context.Context, names []string, method, t
 			failure = plainError("Claim native request is missing its " + key + " parameter")
 			return ""
 		}
-		return encodeURIComponent(jsString(value))
+		text := scalarText(value)
+		if text == "" {
+			failure = queueError("request_invalid", "Claim native request parameter %s must be a non-empty string or an integer", key)
+			return ""
+		}
+		return encodeURIComponent(text)
 	})
 	if failure != nil {
 		return nil, failure
