@@ -13,22 +13,6 @@ import (
 
 var replayLog = logger.New("workqueue:replay")
 
-var opFields = map[string]shape{
-	"Work":              workShape,
-	"Observation":       shapeOf[ObservationOperation](),
-	"Claim":             shapeOf[ClaimOperation](),
-	"Dispatch":          shapeOf[DispatchOperation](),
-	"Bound":             shapeOf[BoundOperation](),
-	"Completion":        shapeOf[CompletionOperation](),
-	"ClaimCancellation": shapeOf[claimCancellationOperation](),
-	"WorkCancellation":  shapeOf[WorkCancellationOperation](),
-	"Release":           shapeOf[ReleaseOperation](),
-	"Checkpoint":        shapeOf[CheckpointOperation](),
-	"TrackerLink":       shapeOf[TrackerLinkOperation](),
-	"TrackerUpdate":     shapeOf[trackerUpdateOperation](),
-	"WorkSteer":         shapeOf[workSteerOperation](),
-}
-
 var commitShape = shapeOf[QueueCommit]()
 
 var operationIdentityFields = []string{"work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "comment_id", "update_id", "prior_tip"}
@@ -96,11 +80,11 @@ type operationRecord struct {
 func validateOperationValue(value any) (operationRecord, error) {
 	operation, ok := value.(map[string]any)
 	kind, isString := operation["kind"].(string)
-	fields, known := opFields[kind]
+	strategy, known := operationKinds[kind]
 	if !ok || !isString || !known {
 		return operationRecord{}, queueError("request_invalid", "unknown queue operation")
 	}
-	if _, err := closed(operation, fields.required, fields.optional, kind, "request_invalid"); err != nil {
+	if _, err := closed(operation, strategy.shape.required, strategy.shape.optional, kind, "request_invalid"); err != nil {
 		return operationRecord{}, err
 	}
 	record := operationRecord{value: operation, kind: kind}
@@ -116,53 +100,10 @@ func validateOperationValue(value any) (operationRecord, error) {
 			record.workID = text
 		}
 	}
-	return record, validateOperationFields(kind, operation)
-}
-
-// validateOperationFields applies the per-kind field rules of one operation.
-func validateOperationFields(kind string, operation object) error {
-	var err error
-	switch kind {
-	case "Work":
-		_, err = validateWorkValue(operation)
-	case "Observation":
-		err = validateObservationValue(operation)
-	case "Dispatch":
-		if operation["state"] != "started" {
-			err = queueError("request_invalid", "a Dispatch operation records only the started launch")
-		} else if _, err = decimal(operation["run_id"], "launched run ID", "request_invalid"); err == nil {
-			if revision, named := operation["revision"].(string); !named || !revisionPattern.MatchString(revision) {
-				err = queueError("request_invalid", "a started Dispatch records the launched run's full commit revision")
-			}
-		}
-	case "Bound":
-		if _, err = decimal(operation["run_id"], "bound run ID", "request_invalid"); err == nil {
-			_, err = integer(operation["run_attempt"], 1, 4096, "bound run attempt")
-		}
-	case "Completion":
-		effects, isArray := operation["effects"].([]any)
-		if !isArray || slices.ContainsFunc(effects, func(effect any) bool { return !plainObject(effect) }) {
-			return queueError("request_invalid", "Completion effects must be an array of objects")
-		}
-		err = boundedBytes(effects, effectsBytes, "Completion effects")
-	case "ClaimCancellation":
-		if _, err = oneOf(operation["reason"], claimCancellationReasons, "ClaimCancellation"); err == nil && has(operation, "message") {
-			err = validateCancellationMessage(operation["message"])
-		}
-	case "WorkCancellation":
-		_, err = oneOf(operation["reason"], WorkCancellationReasons, "WorkCancellation")
-	case "Release":
-		_, err = oneOf(operation["reason"], ReleaseReasons, "Release")
-	case "Checkpoint":
-		if !plainObject(operation["state"]) {
-			err = queueError("checkpoint_invalid", "checkpoint requires a projection state object")
-		}
-	case "TrackerLink":
-		_, err = validateTrackerValue(operation["tracker"])
-	case "WorkSteer":
-		err = validateSteerMessage(operation["message"])
+	if strategy.validate == nil {
+		return record, nil
 	}
-	return err
+	return record, strategy.validate(operation)
 }
 
 func authorizeOperation(role, requestKind string, operation operationRecord) error {
@@ -171,7 +112,7 @@ func authorizeOperation(role, requestKind string, operation operationRecord) err
 		return queueError("request_invalid", "%s cannot carry %s", requestKind, kind)
 	}
 	unauthorized := queueError("unauthorized_operation", "%s cannot publish %s through %s", role, kind, requestKind)
-	if !slices.Contains(operationRoles[kind], role) {
+	if !slices.Contains(operationKinds[kind].roles, role) {
 		return unauthorized
 	}
 	if kind == "WorkCancellation" && (role == "worker" && requestKind != "finish" || role == "dispatcher" && requestKind != "launch") {

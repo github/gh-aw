@@ -253,6 +253,6 @@ func handleIssueEvent(ctx context.Context, runtime *runtime) error {
 	if err != nil {
 		return err
 	}
-	ProjectIssues(ctx, runtime, projector, policy, nil)
+	projectQueueIssues(ctx, runtime, projector, policy, nil)
 	return nil
 }

@@ -10,10 +10,6 @@ import (
 // rpc testing.build-ledger: valid ledgers for the JavaScript residue tests,
 // built in memory by the engine (no I/O).
 
-func init() {
-	registerRPC("testing.build-ledger", rpcBuildLedger)
-}
-
 // buildLedgerStep is one commit of testing.build-ledger: a request with explicit
 // operations, a planned dispatch_next when plan is set, or (kind "checkpoint")
 // a checkpoint commit that replaces the ledger built so far.

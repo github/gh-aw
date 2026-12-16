@@ -13,30 +13,6 @@ import (
 // Commands and rpc operations of the worker lifecycle: activation snapshot,
 // finish, termination, maintenance, conclusion summary and the MCP server.
 
-func init() {
-	registerStep(stepSpec{name: "snapshot", short: "Bind this run's Dispatch and write the activation snapshot",
-		flags: func(cmd *cobra.Command) {
-			cmd.Flags().Bool("require-assignment", false, "Require a work_queue_assignment (worker runs)")
-			cmd.Flags().String("visible-work-ids-file", "", "JSON array of the Work IDs the snapshot exposes")
-		},
-		run: runSnapshotStep})
-	registerStep(stepSpec{name: "finish", short: "Publish the finish commit of this run's Claim", run: runFinishStep})
-	registerStep(stepSpec{name: "terminate", short: "Release this worker run's Dispatch when it still holds an open Claim", run: runTerminateStep})
-	registerStep(stepSpec{name: "maintain", short: "Release abandoned Dispatches and checkpoint the ledger",
-		flags: func(cmd *cobra.Command) {
-			cmd.Flags().Bool("project-issues", false, "Project queue state onto Issues afterwards")
-		},
-		run: runMaintainStep})
-	registerStep(stepSpec{name: "summary", short: "Summarize queue activity since the activation snapshot",
-		flags: func(cmd *cobra.Command) {
-			cmd.Flags().String("snapshot", "", "Activation snapshot file")
-		},
-		run: runSummaryStep})
-
-	registerRPC("finish.failure-note", rpcFailureNote)
-	registerRPC("continuation.assert-budget", rpcAssertBudget)
-}
-
 // rpcFailureNote stages {claim_handle, messages, file?} as a failure note.
 func rpcFailureNote(_ context.Context, runtime *runtime, request json.RawMessage) (any, error) {
 	var input struct {

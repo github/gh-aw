@@ -9,26 +9,10 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 )
-
-func init() {
-	registerStep(stepSpec{name: "prepare-claim-adapter", short: "Prepare one Claim adapter's input artifact", run: runPrepareClaimAdapter})
-	registerRPC("claim.context", rpcClaimContext)
-	registerRPC("claim.normalize", rpcClaimNormalize)
-	registerRPC("claim.authorize", rpcClaimAuthorize)
-	registerRPC("claim.artifact", rpcClaimArtifact)
-	registerRPC("effect.gate", rpcEffectGate)
-	registerRPC("effect.resources", rpcEffectResources)
-	registerRPC("effect.append", rpcEffectAppend)
-	registerRPC("effect.execute", rpcEffectExecute)
-	registerRPC("adapter.project", rpcAdapterProject)
-	registerRPC("git.authorize-push", rpcGitAuthorizePush)
-	registerRPC("memory.prepare", rpcMemoryPrepare)
-}
 
 // claimStagedMode is isStagedMode: the safe-output or adapter staged flag, or
 // a templatable-true config staged value.
@@ -446,24 +430,25 @@ type claimEffectRequest struct {
 	Staged  bool
 }
 
+// effectExecutor runs one kind of Claim-scoped native effect.
+type effectExecutor func(x *claimExecution, ctx context.Context, request claimEffectRequest, staged bool) (object, error)
+
+var effectExecutors = map[string]effectExecutor{
+	"github_rest":    (*claimExecution).executeRESTAdapter,
+	"github_graphql": (*claimExecution).executeGraphQLAdapter,
+	"git_tree":       (*claimExecution).executeGitTreeAdapter,
+	"sarif":          (*claimExecution).executeSARIF,
+	"code_coverage":  (*claimExecution).executeCoverage,
+	"upload_asset":   (*claimExecution).executeUploadAsset,
+}
+
 // executeClaimEffect runs one Claim-scoped native effect handler.
 func (x *claimExecution) executeClaimEffect(ctx context.Context, request claimEffectRequest) (object, error) {
-	staged := request.Staged || claimStagedMode(x.rt.Env, request.Config)
-	switch request.Kind {
-	case "github_rest":
-		return x.executeRESTAdapter(ctx, request.Adapter, request.Message, staged)
-	case "github_graphql":
-		return x.executeGraphQLAdapter(ctx, request.Adapter, request.Message, staged)
-	case "git_tree":
-		return x.executeGitTreeAdapter(ctx, request.Adapter, request.Message, staged)
-	case "sarif":
-		return x.executeSARIF(ctx, request.Config, request.Message, staged)
-	case "code_coverage":
-		return x.executeCoverage(ctx, request.Config, request.Message, staged)
-	case "upload_asset":
-		return x.executeUploadAsset(ctx, request.Config, request.Message, staged)
+	execute, ok := effectExecutors[request.Kind]
+	if !ok {
+		return nil, queueError("request_invalid", "unsupported Claim effect %q", request.Kind)
 	}
-	return nil, plainError("Unsupported Claim effect handler " + strconv.Quote(request.Kind))
+	return execute(x, ctx, request, request.Staged || claimStagedMode(x.rt.Env, request.Config))
 }
 
 func rpcEffectExecute(ctx context.Context, rt *runtime, request json.RawMessage) (any, error) {

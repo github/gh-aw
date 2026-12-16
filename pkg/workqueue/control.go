@@ -683,9 +683,6 @@ func planDispatchWithObservations(state Projection, parameters DispatchParameter
 
 // projectAfterControls is the best-effort Issue projection after committed controls.
 func (o *controlOptions) projectAfterControls(ctx context.Context) {
-	if projectIssues == nil {
-		return
-	}
 	policy, err := o.requirePolicy()
 	var client gitHub
 	if err == nil {
@@ -696,7 +693,7 @@ func (o *controlOptions) projectAfterControls(ctx context.Context) {
 		o.runtime.Warning("Work queue Issue projection failed; maintenance retries it.")
 		return
 	}
-	projectIssues(ctx, o.runtime, client, policy, nil)
+	projectQueueIssues(ctx, o.runtime, client, policy, nil)
 }
 
 // intentMessage is {intent_id, ...parameters} as JavaScript spreads it.

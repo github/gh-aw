@@ -115,7 +115,8 @@ func positiveSafeInteger(value any) (int64, bool) {
 }
 
 // executeSARIF uploads one code scanning finding as a Claim-namespaced SARIF.
-func (x *claimExecution) executeSARIF(ctx context.Context, config object, message object, staged bool) (object, error) {
+func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectRequest, staged bool) (object, error) {
+	config, message := effect.Config, effect.Message
 	handle := x.identity.ClaimHandle
 	repository := configString(config, "target-repo")
 	if repository == "" {

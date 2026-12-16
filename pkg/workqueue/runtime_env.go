@@ -44,6 +44,9 @@ type runtime struct {
 	Outputs   map[string]string
 	Summaries []string
 
+	// summaryUpdates counts the queue update summaries this command wrote.
+	summaryUpdates int
+
 	// branch overrides DefaultBranch; openStore overrides the Git ledger store (tests).
 	branch    string
 	openStore func(ctx context.Context, repository, branch, token string) (ledgerStore, error)

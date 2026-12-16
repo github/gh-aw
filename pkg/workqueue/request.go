@@ -61,22 +61,6 @@ var (
 	requestShape = shapeOf[Request]()
 )
 
-var operationRoles = map[string][]string{
-	"Work":              {"producer", "dispatcher", "administrator", "worker"},
-	"Observation":       {"dispatcher", "administrator"},
-	"Claim":             {"dispatcher", "administrator"},
-	"Dispatch":          {"dispatcher", "administrator"},
-	"Bound":             {"worker"},
-	"Completion":        {"worker"},
-	"ClaimCancellation": {"worker"},
-	"WorkCancellation":  {"producer", "administrator", "reconciler", "worker", "dispatcher"},
-	"Release":           {"dispatcher", "reconciler", "administrator"},
-	"Checkpoint":        {"administrator", "reconciler"},
-	"TrackerLink":       {"projector"},
-	"TrackerUpdate":     {"projector"},
-	"WorkSteer":         {"projector"},
-}
-
 // validateActorValue validates a generic actor and returns it with its role.
 func validateActorValue(value any) (object, string, error) {
 	actor, err := closed(value, actorShape.required, actorShape.optional, "actor", "request_invalid")

@@ -33,11 +33,9 @@ type telemetryAttribute struct {
 	Value any
 }
 
-// spanExporter exports one queue span and controlErrorType classifies a failure;
-// both are set by otlp.go and nil in WASM builds, where nothing is observed.
-var controlErrorType func(error) string
-
-var spanExporter func(getenv func(string) string, name string, attributes []telemetryAttribute, start, end time.Time, isError bool)
+// spanExporter exports one queue span: OTLP (otlp.go), or nothing in WASM
+// builds (telemetry_wasm.go). Tests replace it.
+var spanExporter = defaultSpanExporter
 
 // telemetryResult is what an observed operation reports about its verified result.
 type telemetryResult struct {
@@ -149,7 +147,7 @@ func telemetryErrorType(err error) string {
 	if code := ErrorCode(err); containsString(telemetryQueueErrors, code) {
 		return code
 	}
-	return controlErrorType(err)
+	return telemetryControlErrorType(err)
 }
 
 // observeQueueOperation runs execute as queue operation operation of repository's
@@ -159,7 +157,7 @@ func observeQueueOperation(ctx context.Context, getenv func(string) string, repo
 		getenv = os.Getenv
 	}
 	traceID := getenv("GITHUB_AW_OTEL_TRACE_ID")
-	if spanExporter == nil || !telemetryTraceIDPattern.MatchString(traceID) || traceID == strings.Repeat("0", 32) {
+	if !telemetryTraceIDPattern.MatchString(traceID) || traceID == strings.Repeat("0", 32) {
 		_, err := execute(ctx)
 		return err
 	}

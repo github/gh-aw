@@ -42,11 +42,6 @@ var (
 	otlpBearer           = regexp.MustCompile(`(?i)^\s*bearer\s+\S`)
 )
 
-func init() {
-	spanExporter = exportQueueSpan
-	controlErrorType = controlErrorCode
-}
-
 type otlpValue map[string]any
 
 type otlpAttribute struct {
@@ -245,8 +240,11 @@ func otlpTracesURL(endpoint string) string {
 	return base + "/v1/traces" + suffix
 }
 
-// exportQueueSpan emits one queue operation span.
-func exportQueueSpan(getenv func(string) string, name string, attributes []telemetryAttribute, start, end time.Time, isError bool) {
+// telemetryControlErrorType is the control classification of a failure.
+func telemetryControlErrorType(err error) string { return controlErrorCode(err) }
+
+// defaultSpanExporter emits one queue operation span over OTLP.
+func defaultSpanExporter(getenv func(string) string, name string, attributes []telemetryAttribute, start, end time.Time, isError bool) {
 	traceID := getenv("GITHUB_AW_OTEL_TRACE_ID")
 	var awInfo struct {
 		Staged       bool   `json:"staged"`

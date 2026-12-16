@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -32,7 +31,6 @@ var (
 	summaryHostPattern       = regexp.MustCompile(`^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])$`)
 	summaryControlPattern    = regexp.MustCompile("[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 	summaryEscaper           = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;", "`", "&#96;", "|", "&#124;")
-	updateSummaryCounts      sync.Map
 )
 
 // summaryStatus are the task status words of the step summary.
@@ -724,19 +722,14 @@ func renderWorkQueue(state Projection, commit *QueueCommit, sha, branch, serverU
 // to the step summary: a heading before the first, at most eight entries and a
 // capping note. Summary failures only warn: the ledger write already succeeded.
 func writeWorkQueueUpdateSummary(runtime *runtime, state Projection, commit QueueCommit, sha, branch string) {
-	value, _ := updateSummaryCounts.LoadOrStore(runtime, new(int))
-	count, ok := value.(*int)
-	if !ok {
+	if runtime.summaryUpdates > maxUpdateSummaries {
 		return
 	}
-	if *count > maxUpdateSummaries {
-		return
-	}
-	*count++
+	runtime.summaryUpdates++
 	markdown := updatesCapped
-	if *count-1 < maxUpdateSummaries {
+	if runtime.summaryUpdates-1 < maxUpdateSummaries {
 		markdown = renderWorkQueue(state, &commit, sha, branch, runtime.Getenv("GITHUB_SERVER_URL"))
-		if *count == 1 {
+		if runtime.summaryUpdates == 1 {
 			markdown = updatesHeading + markdown
 		}
 	}
@@ -744,5 +737,3 @@ func writeWorkQueueUpdateSummary(runtime *runtime, state Projection, commit Queu
 		runtime.Warning("Queue update committed, but its step summary could not be written. Publication and Claim accounting are unchanged.")
 	}
 }
-
-func init() { publishSummary = writeWorkQueueUpdateSummary }

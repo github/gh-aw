@@ -87,7 +87,8 @@ func configStrings(config object, key string, fallback []string) []string {
 }
 
 // executeUploadAsset publishes one staged asset on the Claim's asset branch.
-func (x *claimExecution) executeUploadAsset(ctx context.Context, config object, message object, staged bool) (object, error) {
+func (x *claimExecution) executeUploadAsset(ctx context.Context, effect claimEffectRequest, staged bool) (object, error) {
+	config, message := effect.Config, effect.Message
 	handle := x.identity.ClaimHandle
 	repository := configString(config, "target-repo")
 	if repository == "" {

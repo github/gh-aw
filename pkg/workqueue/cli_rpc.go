@@ -19,10 +19,24 @@ const maxRPCRequestBytes = 256 * 1024 * 1024
 // rpcHandler serves one `work-queue rpc <op>` request of the JavaScript seam.
 type rpcHandler func(ctx context.Context, runtime *runtime, request json.RawMessage) (any, error)
 
-// rpcOps lists every rpc operation; each component registers its own in init.
-var rpcOps = map[string]rpcHandler{}
-
-func registerRPC(op string, handler rpcHandler) { rpcOps[op] = handler }
+// rpcOps lists every rpc operation.
+var rpcOps = map[string]rpcHandler{
+	"adapter.project":            rpcAdapterProject,
+	"claim.artifact":             rpcClaimArtifact,
+	"claim.authorize":            rpcClaimAuthorize,
+	"claim.context":              rpcClaimContext,
+	"claim.normalize":            rpcClaimNormalize,
+	"continuation.assert-budget": rpcAssertBudget,
+	"control.dispatch-intent":    rpcDispatchIntent,
+	"effect.append":              rpcEffectAppend,
+	"effect.execute":             rpcEffectExecute,
+	"effect.gate":                rpcEffectGate,
+	"effect.resources":           rpcEffectResources,
+	"finish.failure-note":        rpcFailureNote,
+	"git.authorize-push":         rpcGitAuthorizePush,
+	"memory.prepare":             rpcMemoryPrepare,
+	"testing.build-ledger":       rpcBuildLedger,
+}
 
 // rpcErrorFields carries the extra error properties the JavaScript caller
 // rethrows (e.g. a claim proof's state and suppressed flag).
