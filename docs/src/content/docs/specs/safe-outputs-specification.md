@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.41.0<br>
+**Version**: 1.42.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-15<br>
+**Publication Date**: 2026-12-16<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -3295,13 +3295,24 @@ safe-outputs:
 
 ##### Signed Commit Delivery Requirements
 
-These requirements apply to `create_pull_request` and `push_to_pull_request_branch` when rebasing stale commits before GraphQL signed delivery.
+These requirements apply to `create_pull_request` and `push_to_pull_request_branch` signed delivery, including new-branch GraphQL publication and rebasing stale commits before GraphQL signed delivery.
 
 **SCD-001**: After a successful rebase onto the current GraphQL parent, `HEAD` MUST remain attached to the checked-out delivery branch, and that named branch MUST point to the rebased tip. A rebase MUST NOT leave the named branch at its pre-rebase tip while advancing a detached `HEAD`.
 
 **SCD-002**: If GraphQL signing subsequently fails and direct git-push fallback is permitted, the fallback MUST push the rebased named branch, not its pre-rebase tip. A remote branch seeded at the current GraphQL parent MUST receive the rebased changes without requiring a force push or ref deletion to compensate for a stale local branch.
 
 **SCD-003**: Rebase attachment MUST NOT broaden fallback policy or change signing defaults, credential selection, or head-repository routing. When the shared delivery helper is invoked with `allowGitPushFallback: false`, a signed-delivery failure MUST fail without attempting an unsigned push. Unsupported commit shapes and policy violations MUST continue to refuse unsigned fallback.
+
+**SCD-004 — Confirmed recovery of an unacknowledged new-branch publication**: For a new signed GraphQL `create_pull_request` branch publication where the target branch is required to be absent and execution is not a staged replay, the implementation MUST include a unique per-publication `GH-AW-Publication-ID` trailer in the submitted commit body. If the GraphQL mutation fails with a server, transient, or fetch error, the implementation MAY reconcile the publication only by reading the target branch and verifying all of the following:
+
+1. The branch head is a valid commit different from the expected parent.
+2. The commit has exactly one parent, equal to the expected head OID.
+3. GitHub reports the commit signature as verified.
+4. The complete commit message, including the publication-ID trailer, exactly matches the submitted message.
+5. The resulting tree differs from the expected parent by exactly the submitted additions and deletions, using the transformed addition contents actually submitted to GraphQL.
+6. A second branch read returns the same head OID.
+
+If any verification step is absent, fails, is mismatched, or the branch remains unchanged or is advanced by a competing commit, the publication MUST be treated as unconfirmed. An unconfirmed publication MUST fail the `create_pull_request` operation and MUST NOT create the pull request, create a fallback issue, replay the commit, or publish a CI-trigger empty commit. Existing replacement, staged-replay, and REST delivery behavior MUST remain unchanged.
 
 **Conformance Evidence**: The real-git regression in `actions/setup/js/push_signed_commits.test.cjs` advances the base, seeds the remote delivery branch at that base, and simulates GraphQL signing failure with fallback enabled. It verifies attached `HEAD`, the updated named branch, advanced-base ancestry, and delivery of both agent and upstream file contents.
 
@@ -8886,6 +8897,10 @@ safe-outputs:
 ## Appendix F: Document History
 
 ### Changelog Alignment (Reviewer, Status-Comment, and Hardening Updates)
+
+**Version 1.42.0** (2026-12-16):
+
+- **Added**: SCD-004 requirements for recovering a new signed GraphQL `create_pull_request` publication after a lost server, transient, or fetch acknowledgement only when the unique publication trailer, exact parent, GitHub-verified signature, exact message, exact transformed tree delta, and stable branch head are confirmed.
 
 This specification revision aligns with directly relevant `CHANGELOG.md` entries and with the current reviewer/status-comment PR updates:
 
