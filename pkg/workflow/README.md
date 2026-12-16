@@ -849,6 +849,8 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` once, and defer `FinishWorkerBatch()` until after all workers and replays finish. This restores live pin selection even if no outcome is accepted. Use `CloneForWorker()` for each file. Set its file context, parse and compile normally, and collect `WorkerOutcome()` even on failure. Leave the parent idle except for cloning until all workers finish. Injected callbacks must support concurrent calls.
 
+When adding a `Compiler` field, classify it in `TestCompilerWorkerFieldOwnership`. Workers inherit configured settings, the repository snapshot (including load errors), immutable registrations and synchronized lookup services. They share the import directory, not the handle. Keep read observations, prior-manifest maps, warnings, action usage and pending output private to each attempt. Only the parent tracks created files and runs post-processing.
+
 Parsing and compilation each start with fresh reads. `ReadOtherWorkflow()` reports only the last operation's lock observation. On every exit, including failure, a worker keeps the observed paths and flags without retaining the parser or job graph. `WorkerOutcome()` combines both operations so `LockChanges.RequiresReplay` can match an earlier write even when parsing found a missing include and compilation never ran. Protected verification tracks its resolved local files separately.
 
 Each pending lock keeps the original Markdown path alongside its destination and YAML. The parent uses that source path for the success message, even if the lock is unchanged or `--no-emit` is set. Collecting the outcome does not need the worker's current file.

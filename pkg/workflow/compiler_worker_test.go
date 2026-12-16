@@ -29,6 +29,7 @@ import (
 func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	parent := NewCompiler(WithVerbose(true), WithEngineOverride("copilot"), WithVersion("v1.2.3"), WithDefaultGHHost("ghe.example.com"))
 	parent.ctx, parent.gitRoot = t.Context(), t.TempDir()
+	parent.stringInput = true
 	parent.quiet, parent.batchMode, parent.lint, parent.noEmit = true, true, true, true
 	parent.readOnly, parent.verifyAuthorization, parent.strictMode, parent.allowActionRefs = true, true, true, true
 	parent.approve, parent.forceStaged, parent.dryRun, parent.trialMode = true, true, true, true
@@ -47,7 +48,12 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	parent.priorManifests["old.lock.yml"] = &GHAWManifest{}
 	parent.engineReleaseWarnings = map[string]bool{"old": true}
 	parent.getSharedImportCache()
+	require.NoError(t, os.MkdirAll(filepath.Join(parent.gitRoot, filepath.Dir(RepoConfigFileName)), 0o755))
+	writeWorkflowFile(t, parent.gitRoot, RepoConfigFileName, `{`)
+	parent.writer = io.Discard
 	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	require.Error(t, parent.repoConfigErr)
 	worker := parent.CloneForWorker()
 
 	src, dst := reflect.ValueOf(parent).Elem(), reflect.ValueOf(worker).Elem()
@@ -61,7 +67,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			require.Equal(t, parent.ctx.Done(), worker.ctx.Done())
 			require.Nil(t, parent.ctx.Value(actionUsageKey{}))
 			require.Same(t, &worker.worker.actionUsage, worker.ctx.Value(actionUsageKey{}))
-		case "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost", "baseCatalog",
+		case "stringInput", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost", "baseCatalog",
 			"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode",
 			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
 			"trialLogicalRepoSlug", "useSamples", "refreshStopTime", "forceRefreshActionPins", "failFast",
@@ -91,8 +97,6 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "batchState":
 			require.Equal(t, newBatchState(), worker.batchState)
 			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
-		case "stringInput":
-			require.True(t, a.Equal(b))
 		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
@@ -520,15 +524,38 @@ func TestCompilerWorkerSnapshotDependencies(t *testing.T) {
 	parent := NewAuthorizationVerificationCompiler(root)
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
-	for _, name := range []string{"first", "second"} {
-		imported := name + "-shared.md"
+	writeSource := func(name, imported string) {
 		writeWorkflowFile(t, root, imported, "Shared instructions.\n")
 		writeWorkflowFile(t, root, name+".md", "---\non: workflow_dispatch\nengine: copilot\nimports: ["+imported+"]\npermissions:\n  contents: read\n---\nDo the task.\n")
+	}
+	writeSource("first", "discarded.md")
+	writeSource("second", "second-shared.md")
+	type attempt struct {
+		dependencies []string
+		outcome      WorkerOutcome
+		err          error
+	}
+	compile := func(name string) attempt {
 		w := parent.CloneForWorker()
 		_, _, dependencies, err := w.CompileAuthorizationSnapshot(filepath.Join(root, name+".md"))
-		require.NoError(t, err)
-		require.Equal(t, []string{filepath.Join(root, imported)}, dependencies)
-		_, err = parent.MergeBatchState(w.WorkerOutcome())
+		return attempt{dependencies, w.WorkerOutcome(), err}
+	}
+	var first, second attempt
+	var wg sync.WaitGroup
+	wg.Go(func() { first = compile("first") })
+	wg.Go(func() { second = compile("second") })
+	wg.Wait()
+	require.NoError(t, first.err)
+	require.NoError(t, second.err)
+	require.Equal(t, []string{filepath.Join(root, "discarded.md")}, first.dependencies)
+	require.Equal(t, []string{filepath.Join(root, "second-shared.md")}, second.dependencies)
+
+	writeSource("first", "retry.md")
+	retry := compile("first")
+	require.NoError(t, retry.err)
+	require.Equal(t, []string{filepath.Join(root, "retry.md")}, retry.dependencies)
+	for _, result := range []attempt{retry, second} {
+		_, err := parent.MergeBatchState(result.outcome)
 		require.NoError(t, err)
 	}
 	require.Empty(t, parent.importCache.ResolvedLocalFiles())
