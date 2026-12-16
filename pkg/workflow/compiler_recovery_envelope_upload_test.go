@@ -15,7 +15,7 @@ import (
 )
 
 func TestRecoveryEnvelopeValidationFollowsAllSecretMasks(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		SecretMasking: secretmasking.Config{Steps: []map[string]any{
 			{"id": "custom_mask", "run": "echo masking"},
@@ -53,7 +53,7 @@ func TestRecoveryEnvelopeValidationGatesStagingUploads(t *testing.T) {
 }
 
 func TestFinalRecoveryEnvelopeValidationGatesBothAgentUploads(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 	var output strings.Builder
 	compiler.generateAgentOutputFallbackUpload(&output, data, "", false)

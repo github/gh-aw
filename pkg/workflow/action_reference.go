@@ -182,13 +182,14 @@ func (c *Compiler) resolveSetupReference(data *WorkflowData, hasActionTag bool, 
 	if c.actionResolver != nil {
 		resolver = c.actionResolver
 	}
+	ctx := c.currentInputs().ctx
 	if c.actionTag != "" {
-		return resolveSetupActionRef(c.ctx, c.GetActionMode(), c.version, c.actionTag, resolver, c.effectiveActionsRepo())
+		return resolveSetupActionRef(ctx, c.GetActionMode(), c.version, c.actionTag, resolver, c.effectiveActionsRepo())
 	}
 	if !hasActionTag {
-		return resolveSetupActionRef(c.ctx, c.GetActionMode(), c.version, "", resolver, c.effectiveActionsRepo())
+		return resolveSetupActionRef(ctx, c.GetActionMode(), c.version, "", resolver, c.effectiveActionsRepo())
 	}
-	return resolveSetupActionRef(c.ctx, ActionModeAction, c.version, frontmatterActionTag, resolver, c.effectiveActionsRepo())
+	return resolveSetupActionRef(ctx, ActionModeAction, c.version, frontmatterActionTag, resolver, c.effectiveActionsRepo())
 }
 
 func (c *Compiler) resolveReleaseActionReference(localActionPath string, data *WorkflowData) string {

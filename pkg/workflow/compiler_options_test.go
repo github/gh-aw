@@ -51,10 +51,10 @@ func TestCompilerHostPolicyOnEngineRuns(t *testing.T) {
 	c := NewFileCompiler(CompilerOptions{Validate: true, StrictMode: true, AllowActionRefs: true, GHESCompat: true})
 	c.gitRoot = t.TempDir()
 	writeAWJSON(t, c.gitRoot, `{"action_pins":{"actions/checkout@v4":"internal/checkout@v4"}}`)
-	c.resetForParse("example.md")
+	c.resetForParse(c.inputsFor("example.md"))
 	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
 	pins := c.pinServices()
-	main := newMainEngineRun(data, pins)
+	main := newMainEngineRun(data, pins, nil)
 	assert.True(t, main.ValidateAWFConfig())
 	ctx := pins.pinContext(main)
 	assert.True(t, ctx.StrictMode)

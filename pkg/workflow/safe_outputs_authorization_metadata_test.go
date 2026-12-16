@@ -41,7 +41,7 @@ func TestCustomJobStagingWithoutAuthorization(t *testing.T) {
 				raw["staged"] = test.global
 			}
 			config := authorizationTestConfig(t, raw)
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			_, err := compiler.buildSafeJobs(&WorkflowData{SafeOutputs: config}, false)
 			require.NoError(t, err)
 			job, exists := compiler.jobManager.GetJob("notify")

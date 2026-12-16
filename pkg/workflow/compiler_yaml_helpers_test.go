@@ -126,7 +126,7 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			compiler := NewCompiler()
 			data := tt.setupData()
 
-			err := compiler.buildJobsAndValidate(data, "test.md")
+			_, err := compiler.buildJobsAndValidate(data, "test.md")
 
 			if tt.shouldError && err == nil {
 				t.Errorf("buildJobsAndValidate() expected error but got none")

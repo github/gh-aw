@@ -35,6 +35,7 @@ func TestGenerateGHESHostConfigurationStep(t *testing.T) {
 
 func TestGHESHostStepInCustomJobs(t *testing.T) {
 	compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
+	compiler.startJobTracking()
 
 	data := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -69,6 +70,7 @@ func TestGHESHostStepInCustomJobs(t *testing.T) {
 
 func TestGHESHostStepNotInReusableWorkflowJobs(t *testing.T) {
 	compiler := NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease})
+	compiler.startJobTracking()
 
 	data := &WorkflowData{
 		DisplayName: "test-workflow",

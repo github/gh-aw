@@ -9,13 +9,14 @@ import (
 	"github.com/github/gh-aw/pkg/scanfindings"
 )
 
-// SetContext sets the context used for network operations such as SHA resolution.
+// SetContext sets the default for subsequent operations. An active file keeps
+// its request, including the cancellation signal used by remote imports.
 func (c *Compiler) SetContext(ctx context.Context) {
 	if c.worker != nil {
 		ctx = context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, &c.worker.actionUsage)
 	}
 	c.ctx = ctx
-	if c.importCache != nil {
+	if c.importCache != nil && c.file == nil {
 		c.importCache.SetContext(ctx)
 	}
 }
@@ -46,7 +47,7 @@ func (c *Compiler) requestContext() context.Context {
 	if c == nil {
 		return context.Background()
 	}
-	return context.WithValue(ctxutil.OrBackground(c.ctx), defaultGHHostKey{}, c.defaultGHHost)
+	return context.WithValue(ctxutil.OrBackground(c.currentInputs().ctx), defaultGHHostKey{}, c.defaultGHHost)
 }
 
 // IsNoEmit reports whether compilation skips generating lock files.
@@ -120,13 +121,13 @@ func (c *Compiler) ResetWarningCount() {
 	c.engineReleaseDetails = nil
 }
 
-// SetWorkflowIdentifier sets the identifier for the current workflow being compiled
-// This is used for deterministic schedule scattering
+// SetWorkflowIdentifier sets the default schedule identity until replaced.
 func (c *Compiler) SetWorkflowIdentifier(identifier string) {
 	c.workflowIdentifier = identifier
 }
 
-// SetRepositorySlug sets the repository slug for schedule scattering
+// SetRepositorySlug sets the default for scheduling, repository checks and
+// post-processing. Parsing and compiling do not clear or replace this default.
 func (c *Compiler) SetRepositorySlug(slug string) {
 	c.repositorySlug = slug
 }
@@ -221,7 +222,7 @@ func (c *Compiler) getSharedImportCache() *parser.ImportCache {
 			baseDir = cwd
 		}
 		c.importCache = parser.NewImportCache(baseDir)
-		c.importCache.SetContext(c.ctx)
+		c.importCache.SetContext(c.currentInputs().ctx)
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
 	c.importCache.SetReadOnly(c.readOnly)
@@ -279,7 +280,6 @@ func (c *Compiler) pinServices() actionPinServices {
 	services.recordGeneratedRef = c.recordGeneratedActionRef
 	services.recordResolutionFailure = c.recordActionResolutionFailure
 	services.recordDockerImages = c.recordDockerImages
-	services.safeOutputsInputEnvVars = c.compileState.safeOutputsInputEnvVars
 	services.compiledVersion = c.compiledVersionForEmission()
 	services.build = &c.compilerBuild
 	services.allowedDomains = c.cachedAllowedDomains

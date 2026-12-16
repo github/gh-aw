@@ -273,7 +273,7 @@ type workQueueDispatcherWorkflowBuild struct {
 func buildWorkQueueDispatcherOTLPEnv(workflowName, workflowID string) string {
 	data := &WorkflowData{DisplayName: workflowName, WorkflowID: workflowID}
 	resolved, _ := observability.Resolve(observability.Config{}, nil, nil)
-	return "env:\n" + buildOTLPConfigEnvLines(data, resolved, resolved.PrimaryEndpoint().URL, otelServiceName(data)) + "\n\n"
+	return withWorkflowEnvDefaults(data.Env, otlpEnvDefaults(data, resolved)).YAML + "\n\n"
 }
 
 // writeWorkQueueDispatcherSetupSteps emits the setup step with the job name and workflow

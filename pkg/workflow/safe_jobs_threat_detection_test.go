@@ -119,7 +119,7 @@ func TestSafeOutputsJobsRespectExplicitThreatDetectionTrue(t *testing.T) {
 // TestSafeOutputsJobsDependOnDetectionJob verifies that custom safe-output jobs
 // depend on both the agent job and the detection job when threat detection is enabled
 func TestSafeOutputsJobsDependOnDetectionJob(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -180,7 +180,7 @@ func TestSafeOutputsJobsDependOnDetectionJob(t *testing.T) {
 // TestSafeOutputsJobsDoNotDependOnDetectionWhenDisabled verifies that custom safe-output jobs
 // do NOT depend on the detection job when threat detection is disabled
 func TestSafeOutputsJobsDoNotDependOnDetectionWhenDisabled(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 
 	workflowData := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -264,7 +264,7 @@ func TestSafeJobsThreatDetectionCondition(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, userCondition := range []string{"", "github.repository == 'github/gh-aw'"} {
 				t.Run("if="+userCondition, func(t *testing.T) {
-					c := NewCompiler()
+					c := newJobBuilderCompiler()
 					data := &WorkflowData{
 						DisplayName: "test-workflow",
 						SafeOutputs: &SafeOutputsConfig{

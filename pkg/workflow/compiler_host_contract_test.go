@@ -170,6 +170,47 @@ func TestCompilerUsesRenderingHostsAdapter(t *testing.T) {
 	require.NotContains(t, output, "Parser config")
 }
 
+func TestResolveEffectiveEngineInspection(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeWorkflowFile(t, ".", "shared.md", hostContractEngine)
+	catalog := NewEngineCatalog(NewEngineRegistry())
+	catalog.Register(&EngineDefinition{ID: "host-engine", RuntimeID: "claude"})
+	c := NewCompiler(WithEngineCatalog(catalog))
+	for _, tc := range []struct {
+		name, fields, id, version string
+	}{
+		{"local", "engine: host-engine", "host-engine", ""},
+		{"import", "imports: [shared.md]", "harness-engine", "1.45.0"},
+		{"workflow override", "imports: [shared.md]\nengine: {id: harness-engine, version: '2.0.0'}", "harness-engine", "2.0.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := "---\n" + tc.fields + "\n---\nRun.\n"
+			id, err := c.ResolveEffectiveEngineID(source, "main.md")
+			require.NoError(t, err)
+			require.Equal(t, tc.id, id)
+			config, err := c.ResolveEffectiveEngineConfig(source, "main.md")
+			require.NoError(t, err)
+			require.Equal(t, id, config.ID)
+			require.Equal(t, tc.version, config.Version)
+			require.Nil(t, c.engineCatalog.Get("harness-engine"))
+			require.False(t, c.engineRegistry.IsValidEngine("harness-engine"))
+		})
+	}
+	const missing = "---\nimports: [missing.md]\n---\nRun.\n"
+	_, err := c.ResolveEffectiveEngineID(missing, "main.md")
+	require.ErrorContains(t, err, "missing.md")
+	_, configErr := c.ResolveEffectiveEngineConfig(missing, "main.md")
+	require.EqualError(t, configErr, err.Error())
+}
+
+func TestResolveEffectiveEngineBatchNotice(t *testing.T) {
+	c := NewFileCompiler(CompilerOptions{BatchMode: true})
+	id, err := c.ResolveEffectiveEngineID("---\nengine: gemini\n---\n", filepath.Join(t.TempDir(), "main.md"))
+	require.NoError(t, err)
+	require.Equal(t, "gemini", id)
+	require.Equal(t, 1, c.BatchReport().FeatureUsage["gemini deprecation"])
+}
+
 func TestCompilerInterleavedEngineCatalog(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeWorkflowFile(t, ".", "first.md", hostContractEngine)
@@ -188,6 +229,12 @@ Run the task.
 	require.NoError(t, err)
 	_, err = c.ParseWorkflowString(strings.ReplaceAll(source, "first.md", "second.md"), "b.md")
 	require.NoError(t, err)
+	host := c.engineCatalog
+	config, err := c.ResolveEffectiveEngineConfig("---\nimports: [second.md]\n---\n", "inspect.md")
+	require.NoError(t, err)
+	require.Equal(t, "harness-engine", config.ID)
+	require.Same(t, host, c.engineCatalog)
+	require.Nil(t, host.Get("harness-engine"))
 	got, err := c.CompileToYAML(a, "a.md")
 	require.NoError(t, err)
 	want, err := compileContractHost(newHostContractCompiler(t, "string", "a.md"), "string", "a.md", source)
@@ -226,6 +273,50 @@ func TestDurableRetryIsolation(t *testing.T) {
 	}
 }
 
+func TestSafeOutputInputSetupRetry(t *testing.T) {
+	t.Chdir(t.TempDir())
+	// Use different releases so the batch's once-per-release warnings match fresh compilers.
+	const source = `---
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        type: string
+engine: claude
+strict: false
+safe-outputs:
+  create-pull-request:
+    target-repo: example/${{ inputs.repo }}
+sandbox:
+  mcp:
+    version: "v0.4.34"
+mcp-servers:
+  example:
+    type: http
+    url: https://example.com/mcp
+    ca-cert-file: ca.pem
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", "valid.md")
+	_, err := compileContractHost(c, "string", "bad.md", source)
+	require.ErrorContains(t, err, "requires MCP Gateway v0.4.35")
+	failed := newHostContractCompiler(t, "string", "bad.md")
+	_, wantErr := compileContractHost(failed, "string", "bad.md", source)
+	require.EqualError(t, wantErr, err.Error())
+	require.Equal(t, failed.BatchReport().Diagnostics, c.BatchReport().Diagnostics)
+	const valid = "---\non: workflow_dispatch\nengine: copilot\nsafe-outputs:\n  create-issue:\n    max: 1\n---\nRun the task.\n"
+	start := len(c.BatchReport().Diagnostics)
+	got, err := compileContractHost(c, "string", "valid.md", valid)
+	require.NoError(t, err)
+	fresh := newHostContractCompiler(t, "string", "valid.md")
+	want, err := compileContractHost(fresh, "string", "valid.md", valid)
+	require.NoError(t, err)
+	require.NotContains(t, got, "GH_AW_INPUT_REPO")
+	require.Equal(t, want, got)
+	require.Equal(t, fresh.BatchReport().Diagnostics, c.BatchReport().Diagnostics[start:])
+}
+
 func TestCompilerFailedRunIsolation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const source = `---
@@ -260,6 +351,8 @@ Run the task.
 	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
 	_, err = compileContractHost(c, "string", "bad.md", bad+strings.Repeat("x", MaxExpressionSize+1))
 	require.ErrorContains(t, err, "expression size validation failed")
+	require.Nil(t, c.jobManager)
+	require.Nil(t, c.stepOrderTracker)
 	before := len(c.BatchReport().Diagnostics)
 	got, err := c.CompileToYAML(data, "valid.md")
 	require.NoError(t, err)

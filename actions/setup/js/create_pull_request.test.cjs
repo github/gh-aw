@@ -5647,6 +5647,7 @@ describe("create_pull_request - branch-prefix config", () => {
       expect(createCall.owner).toBe("test-owner");
       expect(createCall.repo).toBe("test-repo");
       expect(createCall.head).toMatch(/^fork-owner:my-feature(?:-[0-9a-f]+)?$/);
+      expect(createCall).not.toHaveProperty("maintainer_can_modify");
       expect(result).toMatchObject({ repo: "test-owner/test-repo", head_repo: "fork-owner/test-repo", commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
       expect(require("./safe_output_manifest.cjs").extractCreatedItemFromResult("create_pull_request", result)).toMatchObject({ repo: "test-owner/test-repo", head_repo: "fork-owner/test-repo" });
     } finally {
@@ -5667,6 +5668,43 @@ describe("create_pull_request - branch-prefix config", () => {
     const createCall = global.github.rest.pulls.create.mock.calls[0][0];
     expect(createCall.head).toMatch(/^test-owner:my-feature(?:-[0-9a-f]+)?$/);
     expect(createCall.head_repo).toBe("test-owner/docs-automation");
+  });
+
+  it.each([
+    ["fork-owner/test-repo", "fork-owner:my-feature", { head_repo: "fork-owner/test-repo", maintainer_can_modify: false }],
+    ["test-owner/docs-automation", "test-owner:my-feature", { head_repo: "test-owner/docs-automation", maintainer_can_modify: false }],
+    ["test-owner/test-repo", "my-feature", {}],
+  ])("scopes maintainer edits on creation from %s with a dedicated head credential", async (headRepo, head, expectedExtraFields) => {
+    const forkClient = { rest: { pulls: { create: vi.fn() } } };
+    const getOctokit = vi.fn(token => (token === "upstream-pr" ? global.github : forkClient));
+    vi.stubGlobal("getOctokit", getOctokit);
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({
+        allow_empty: true,
+        preserve_branch_name: true,
+        "head-repo": headRepo,
+        "github-token": "upstream-pr",
+        "head-github-token": "fork-publish",
+        allowed_repos: ["test-owner/test-repo", headRepo],
+      });
+
+      const result = await handler({ title: "Test PR", body: "body", branch: "my-feature" }, {});
+
+      expect(result.success).toBe(true);
+      expect(getOctokit).toHaveBeenCalledWith("upstream-pr", expect.anything());
+      expect(getOctokit).toHaveBeenCalledWith("fork-publish");
+      expect(require("./push_signed_commits.cjs").pushSignedCommits).toHaveBeenCalledWith(expect.objectContaining({ githubClient: forkClient }));
+      expect(forkClient.rest.pulls.create).not.toHaveBeenCalled();
+      expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+      const request = global.github.rest.pulls.create.mock.calls[0][0];
+      expect(request).toMatchObject({ owner: "test-owner", repo: "test-repo", head, ...expectedExtraFields });
+      if (headRepo === "test-owner/test-repo") {
+        expect(request).not.toHaveProperty("maintainer_can_modify");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("should normalize an invalid branch-prefix and emit a warning", async () => {

@@ -1015,8 +1015,9 @@ async function main(config = {}) {
       }
       core.info(`Resolved head repository: ${pushRepo}`);
     }
-    const pushRemoteUrl = pushRepo.toLowerCase() === itemRepo.toLowerCase() ? "" : `${(process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "")}/${pushRepo}.git`;
-    const getPullRequestHeadRef = branch => (pushRepo.toLowerCase() === itemRepo.toLowerCase() ? branch : `${pushRepoParts.owner}:${branch}`);
+    const headRepo = pushRepo.toLowerCase() === itemRepo.toLowerCase() ? undefined : pushRepo;
+    const pushRemoteUrl = headRepo ? `${(process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "")}/${headRepo}.git` : "";
+    const getPullRequestHeadRef = branch => (headRepo ? `${pushRepoParts.owner}:${branch}` : branch);
 
     // Resolve base branch for this target repository
     // Use config value if set, otherwise resolve dynamically for the specific target repo
@@ -1917,7 +1918,7 @@ async function main(config = {}) {
           githubClient,
           repoParts,
           branchName: getPullRequestHeadRef(branchName),
-          headRepo: pushRepo.toLowerCase() === itemRepo.toLowerCase() ? undefined : pushRepo,
+          headRepo,
           baseBranch,
           expectedRemoteHead,
           previousRemoteHead,
@@ -2790,7 +2791,8 @@ async function main(config = {}) {
           title,
           body,
           branchName: getPullRequestHeadRef(branchName),
-          headRepo: pushRepo.toLowerCase() === itemRepo.toLowerCase() ? undefined : pushRepo,
+          headRepo,
+          disableMaintainerEdits: Boolean(headRepo && headGitHubToken),
           baseBranch,
           draft,
           existingPullRequest,

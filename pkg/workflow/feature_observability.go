@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -353,150 +352,54 @@ func appendObservabilityAllowedDomains(workflowData *WorkflowData, resolved obse
 	}
 }
 
-// workflowEnvHasKey reports whether the given top-level key is already defined in a
-// workflow's raw `env:` block text. Used to avoid emitting a duplicate YAML mapping key
-// (which would produce an invalid workflow) when the compiler injects OTLP env vars that
-// a user may have already defined in their own env: block.
-func workflowEnvHasKey(env, key string) bool {
-	if env == "" {
-		return false
-	}
-	pattern := `(?m)^\s*` + regexp.QuoteMeta(key) + `:`
-	matched, err := regexp.MatchString(pattern, env)
-	return err == nil && matched
-}
-
-// buildOTLPHeaderEnvLines returns the workflow env: lines carrying OTLP header values.
-// OTEL_EXPORTER_OTLP_HEADERS holds the first endpoint headers (backward compat) and
-// GH_AW_OTLP_ALL_HEADERS holds all endpoint headers comma-joined (used for masking).
-// existingEnv is the workflow's user-defined env: block (before OTLP injection); keys
-// already present there are skipped to avoid emitting a duplicate YAML mapping key.
-func buildOTLPHeaderEnvLines(resolved observability.Resolved, existingEnv string) string {
-	var lines string
-	if firstHeaders := resolved.PrimaryEndpoint().Headers; firstHeaders != "" {
-		if workflowEnvHasKey(existingEnv, "OTEL_EXPORTER_OTLP_HEADERS") {
-			otlpLog.Printf("Skipping OTEL_EXPORTER_OTLP_HEADERS injection: already defined by user")
-		} else {
-			lines += "\n  OTEL_EXPORTER_OTLP_HEADERS: " + firstHeaders
-			otlpLog.Printf("Injected OTEL_EXPORTER_OTLP_HEADERS env var")
-		}
-	}
-	if allHeaders := resolved.AllHeaders(); allHeaders != "" && len(resolved.Endpoints) > 1 {
-		if workflowEnvHasKey(existingEnv, "GH_AW_OTLP_ALL_HEADERS") {
-			otlpLog.Printf("Skipping GH_AW_OTLP_ALL_HEADERS injection: already defined by user")
-		} else {
-			lines += "\n  GH_AW_OTLP_ALL_HEADERS: " + allHeaders
-			otlpLog.Printf("Injected GH_AW_OTLP_ALL_HEADERS env var for %d endpoints", len(resolved.Endpoints))
-		}
-	}
-	return lines
-}
-
-// buildOTLPPayloadEnvLines returns the workflow env: lines carrying the encoded OTLP
-// endpoint list, the resolved if-missing policy, and the custom span attributes.
-// JSON values are single-quoted so YAML parsers do not interpret a leading '[' or '{'
-// as a collection node rather than a plain string.
-// existingEnv is the workflow's user-defined env: block (before OTLP injection); keys
-// already present there are skipped to avoid emitting a duplicate YAML mapping key.
-func buildOTLPPayloadEnvLines(resolved observability.Resolved, existingEnv string) string {
-	var lines string
-	if !workflowEnvHasKey(existingEnv, "GH_AW_OTLP_LOGS_ENABLED") {
-		lines += "\n  GH_AW_OTLP_LOGS_ENABLED: ${{ vars.GH_AW_OTLP_LOGS_ENABLED }}"
-	}
-	if !workflowEnvHasKey(existingEnv, "GH_AW_OTLP_LOGS_MAX_BYTES") {
-		lines += "\n  GH_AW_OTLP_LOGS_MAX_BYTES: ${{ vars.GH_AW_OTLP_LOGS_MAX_BYTES }}"
-	}
-	if encoded := resolved.EncodeEndpoints(); encoded != "" {
-		if workflowEnvHasKey(existingEnv, "GH_AW_OTLP_ENDPOINTS") {
-			otlpLog.Printf("Skipping GH_AW_OTLP_ENDPOINTS injection: already defined by user")
-		} else {
-			lines += "\n  GH_AW_OTLP_ENDPOINTS: '" + escapeYAMLSingleQuoted(encoded) + "'"
-			otlpLog.Printf("Injected GH_AW_OTLP_ENDPOINTS env var")
-		}
-	}
-	if ifMissingMode := resolved.EffectiveIfMissing; ifMissingMode == "warn" || ifMissingMode == "ignore" {
-		if workflowEnvHasKey(existingEnv, "GH_AW_OTLP_IF_MISSING") {
-			otlpLog.Printf("Skipping GH_AW_OTLP_IF_MISSING injection: already defined by user")
-		} else {
-			lines += "\n  GH_AW_OTLP_IF_MISSING: " + ifMissingMode
-			otlpLog.Printf("Injected GH_AW_OTLP_IF_MISSING env var (%s)", ifMissingMode)
-		}
-	}
-	if encoded := resolved.EncodeAttributes(); encoded != "" {
-		if workflowEnvHasKey(existingEnv, "GH_AW_OTLP_ATTRIBUTES") {
-			otlpLog.Printf("Skipping GH_AW_OTLP_ATTRIBUTES injection: already defined by user")
-		} else {
-			lines += "\n  GH_AW_OTLP_ATTRIBUTES: '" + escapeYAMLSingleQuoted(encoded) + "'"
-			otlpLog.Printf("Injected GH_AW_OTLP_ATTRIBUTES env var (%d custom attributes)", len(resolved.Attributes))
-		}
-	}
-	return lines
-}
-
 func (c *Compiler) injectOTLPConfig(workflowData *WorkflowData) {
 	resolved := resolvedObservability(workflowData)
-	if resolved.IsSuppressed() {
+	defaults := otlpEnvDefaults(workflowData, resolved)
+	if len(defaults) == 0 {
 		return
 	}
-	if resolved.IsDisabled() {
-		injectLocalOTLPMetricsDefault(workflowData)
-		return
-	}
-	firstEndpoint := resolved.PrimaryEndpoint().URL
-	if firstEndpoint == "" {
-		return
-	}
-
-	otlpLog.Printf("Injecting OTLP configuration: %d endpoint(s)", len(resolved.Endpoints))
-
-	// 1. Add all static OTLP endpoint domains to the firewall allowlist.
 	appendObservabilityAllowedDomains(workflowData, resolved)
-
-	serviceName := otelServiceName(workflowData)
-	otlpEnvLines := buildOTLPConfigEnvLines(workflowData, resolved, firstEndpoint, serviceName)
-
-	if otlpEnvLines == "" {
-		otlpLog.Printf("No OTLP env vars injected: all keys already defined by user")
-	} else if workflowData.Env.YAML == "" {
-		workflowData.Env.YAML = "env:\n" + otlpEnvLines
-	} else {
-		workflowData.Env.YAML = workflowData.Env.YAML + "\n" + otlpEnvLines
-	}
-	otlpLog.Printf("Injected OTEL env vars into workflow env block")
+	workflowData.Env = withWorkflowEnvDefaults(workflowData.Env, defaults)
 }
 
-func injectLocalOTLPMetricsDefault(workflowData *WorkflowData) {
-	existingEnv := workflowData.Env.YAML
-	if workflowEnvHasKey(existingEnv, compilerenv.OTLPMetrics) {
-		return
+func otlpEnvDefaults(data *WorkflowData, resolved observability.Resolved) []workflowEnvDefault {
+	metrics := workflowEnvDefault{compilerenv.OTLPMetrics, fmt.Sprintf("${{ vars.%s || 'true' }}", compilerenv.OTLPMetrics)}
+	if resolved.IsDisabled() {
+		return []workflowEnvDefault{metrics}
 	}
-	metricsLine := fmt.Sprintf("  %s: ${{ vars.%s || 'true' }}", compilerenv.OTLPMetrics, compilerenv.OTLPMetrics)
-	if workflowData.Env.YAML == "" {
-		workflowData.Env.YAML = "env:\n" + metricsLine
-	} else {
-		workflowData.Env.YAML += "\n" + metricsLine
+	primary := resolved.PrimaryEndpoint()
+	if primary.URL == "" {
+		return nil
 	}
-}
 
-func buildOTLPConfigEnvLines(workflowData *WorkflowData, resolved observability.Resolved, endpoint, serviceName string) string {
-	existingEnv := workflowData.Env.YAML
-	var envKeyLines []string
-	addEnvLine := func(key, line string) {
-		if workflowEnvHasKey(existingEnv, key) {
-			otlpLog.Printf("Skipping %s injection: already defined by user", key)
-			return
-		}
-		envKeyLines = append(envKeyLines, line)
+	defaults := []workflowEnvDefault{
+		{"OTEL_EXPORTER_OTLP_ENDPOINT", primary.URL},
+		{compilerenv.OTLPProtocol, fmt.Sprintf("${{ vars.%s }}", compilerenv.OTLPProtocol)},
+		metrics,
+		{"OTEL_SERVICE_NAME", otelServiceName(data)},
+		{"OTEL_RESOURCE_ATTRIBUTES", "'" + escapeYAMLSingleQuoted(otelResourceAttributes(data)) + "'"},
 	}
-	addEnvLine("OTEL_EXPORTER_OTLP_ENDPOINT", "  OTEL_EXPORTER_OTLP_ENDPOINT: "+endpoint)
-	addEnvLine(compilerenv.OTLPProtocol, fmt.Sprintf("  %s: ${{ vars.%s }}", compilerenv.OTLPProtocol, compilerenv.OTLPProtocol))
-	addEnvLine(compilerenv.OTLPMetrics, fmt.Sprintf("  %s: ${{ vars.%s || 'true' }}", compilerenv.OTLPMetrics, compilerenv.OTLPMetrics))
-	addEnvLine("OTEL_SERVICE_NAME", "  OTEL_SERVICE_NAME: "+serviceName)
-	addEnvLine("OTEL_RESOURCE_ATTRIBUTES", "  OTEL_RESOURCE_ATTRIBUTES: '"+escapeYAMLSingleQuoted(otelResourceAttributes(workflowData))+"'")
-	otlpEnvLines := strings.Join(envKeyLines, "\n")
-	otlpEnvLines += buildOTLPHeaderEnvLines(resolved, existingEnv)
-	otlpEnvLines += buildOTLPPayloadEnvLines(resolved, existingEnv)
-	return strings.TrimPrefix(otlpEnvLines, "\n")
+	if primary.Headers != "" {
+		defaults = append(defaults, workflowEnvDefault{"OTEL_EXPORTER_OTLP_HEADERS", primary.Headers})
+	}
+	if headers := resolved.AllHeaders(); headers != "" && len(resolved.Endpoints) > 1 {
+		defaults = append(defaults, workflowEnvDefault{"GH_AW_OTLP_ALL_HEADERS", headers})
+	}
+	defaults = append(defaults,
+		workflowEnvDefault{"GH_AW_OTLP_LOGS_ENABLED", "${{ vars.GH_AW_OTLP_LOGS_ENABLED }}"},
+		workflowEnvDefault{"GH_AW_OTLP_LOGS_MAX_BYTES", "${{ vars.GH_AW_OTLP_LOGS_MAX_BYTES }}"},
+	)
+	// Quote JSON so YAML treats collections as strings.
+	if encoded := resolved.EncodeEndpoints(); encoded != "" {
+		defaults = append(defaults, workflowEnvDefault{"GH_AW_OTLP_ENDPOINTS", "'" + escapeYAMLSingleQuoted(encoded) + "'"})
+	}
+	if mode := resolved.EffectiveIfMissing; mode == "warn" || mode == "ignore" {
+		defaults = append(defaults, workflowEnvDefault{"GH_AW_OTLP_IF_MISSING", mode})
+	}
+	if encoded := resolved.EncodeAttributes(); encoded != "" {
+		defaults = append(defaults, workflowEnvDefault{"GH_AW_OTLP_ATTRIBUTES", "'" + escapeYAMLSingleQuoted(encoded) + "'"})
+	}
+	return defaults
 }
 
 func otelServiceName(workflowData *WorkflowData) string {
