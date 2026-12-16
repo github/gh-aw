@@ -101,6 +101,13 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	}
 	require.Same(t, parent.priorManifests["old.lock.yml"], worker.priorManifests["old.lock.yml"])
 	require.Equal(t, parent.importCache.GetCacheDir(), worker.importCache.GetCacheDir())
+	require.Same(t, parent.ctx, parent.importCache.Context())
+	require.Same(t, worker.ctx, worker.importCache.Context())
+	next, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	worker.SetContext(next)
+	require.Equal(t, next.Done(), worker.importCache.Context().Done())
+	require.Same(t, parent.ctx, parent.importCache.Context())
 	_, err := worker.importCache.Set("owner", "repo", "shared.md", "sha", []byte("data"))
 	require.ErrorContains(t, err, "read-only import cache")
 }

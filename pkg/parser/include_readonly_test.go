@@ -180,6 +180,43 @@ func TestWritableRemoteIncludeCacheRefreshesBranch(t *testing.T) {
 	})
 }
 
+func TestRemoteIncludeGitCancellation(t *testing.T) {
+	originalFactory, originalResolve, originalDownload := createRESTClientForHostFunc, resolveRefToSHAViaGitFunc, downloadFileViaGitFunc
+	t.Cleanup(func() {
+		createRESTClientForHostFunc, resolveRefToSHAViaGitFunc, downloadFileViaGitFunc = originalFactory, originalResolve, originalDownload
+	})
+	createRESTClientForHostFunc = func(string) (*api.RESTClient, error) {
+		return nil, errors.New("unauthorized: authentication required")
+	}
+	cache := NewImportCache(t.TempDir())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	cache.SetContext(ctx)
+	resolveRefToSHAViaGitFunc = func(request context.Context, _, _, _, _ string) (string, error) {
+		cancel()
+		require.ErrorIs(t, request.Err(), context.Canceled)
+		return "", errors.New("interrupted git lookup")
+	}
+	downloadFileViaGitFunc = func(context.Context, string, string, string, string, string) ([]byte, error) {
+		t.Fatal("canceled lookup must not start an uncached download")
+		return nil, nil
+	}
+	_, err := ResolveIncludePath("myorg.ghe.com/owner/repo/shared.md@main", "", cache)
+	require.ErrorIs(t, err, context.Canceled)
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	cache.SetContext(ctx)
+	downloadFileViaGitFunc = func(request context.Context, _, _, _, _, _ string) ([]byte, error) {
+		stop()
+		require.ErrorIs(t, request.Err(), context.Canceled)
+		return nil, errors.New("interrupted git download")
+	}
+	_, err = ResolveIncludePath("owner/repo/shared.md@0123456789abcdef0123456789abcdef01234567", "", cache)
+	require.ErrorIs(t, err, context.Canceled)
+	require.NoDirExists(t, cache.GetCacheDir())
+}
+
 func TestRemoteIncludeLateDownloadPreservesPublishedFile(t *testing.T) {
 	originalFactory, originalDownload := createRESTClientForHostFunc, downloadFileViaGitFunc
 	t.Cleanup(func() {

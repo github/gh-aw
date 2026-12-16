@@ -33,7 +33,7 @@ import (
 // - ref: Git reference (branch, tag, or commit SHA)
 // Returns the file content as bytes or an error if the file cannot be retrieved.
 func DownloadFileFromGitHub(ctx context.Context, owner, repo, path, ref string) ([]byte, error) {
-	return downloadFileFromGitHubWithDepth(ctx, owner, repo, path, ref, 0, "")
+	return downloadFileFromGitHub(ctx, owner, repo, path, ref)
 }
 
 // DownloadFileFromGitHubForHost downloads a file from a GitHub repository using the GitHub API,
