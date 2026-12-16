@@ -467,9 +467,9 @@ func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *Work
 }
 
 func (c *Compiler) externalDetectorSetupData(data *WorkflowData, engineID string) *EngineRun {
-	d := bundledDetectorSetupWithPins(data, engineID, c.pinServices())
-	c.resolveDetectorVersion(data, d.EngineConfig())
-	return d
+	opts := bundledDetectorOptions(data, engineID, c.pinServices())
+	c.resolveDetectorVersion(data, opts.EngineConfig)
+	return agentrun.NewDetection(data, opts)
 }
 
 func (c *Compiler) resolveDetectorVersion(data *WorkflowData, config *EngineConfig) {

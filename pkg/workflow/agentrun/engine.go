@@ -165,14 +165,17 @@ func NewDetection(data *model.Workflow, opts DetectionOptions) *EngineRun {
 
 // NewEvalsEngine projects the legacy engine rendering path. Standalone
 // Decisions uses NewDecisions and never receives an engine configuration.
-func NewEvalsEngine(data *model.Workflow, host Host) *EngineRun {
+func NewEvalsEngine(data *model.Workflow, host Host, proxy model.GitHubMCPMode) *EngineRun {
 	r := &EngineRun{
-		phase: "evals", host: host, model: data.Model,
+		phase: "evals", host: snapshot(host), model: data.Model,
 		sandbox: data.Sandbox.Clone(), budgets: data.Budgets,
 		admissionOutputs: data.Triggers.RunGating.Admission,
 	}
 	if data.Engine != nil {
 		r.engineConfig = &model.EngineConfig{ID: data.Engine.ID, LLMProvider: data.Engine.LLMProvider}
+	}
+	if proxy != "" {
+		r.tools = &model.ToolsConfig{GitHub: &model.GitHubToolConfig{Mode: proxy, ReadOnly: true}}
 	}
 	return r
 }

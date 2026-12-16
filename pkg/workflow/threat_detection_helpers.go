@@ -175,10 +175,14 @@ func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
 }
 
 func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
+	return agentrun.NewDetection(data, bundledDetectorOptions(data, engineID, pins))
+}
+
+func bundledDetectorOptions(data *WorkflowData, engineID string, pins actionPinServices) detectorSettings {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
-	run := newDetectorSetup(data, engineID, pins)
-	configureBundledDetector(data, &run)
-	return agentrun.NewDetection(data, run)
+	opts := newDetectorSetup(data, engineID, pins)
+	configureBundledDetector(data, &opts)
+	return opts
 }
 
 func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
@@ -192,12 +196,11 @@ func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
 }
 
 func (c *Compiler) detectorAuthRun(data *WorkflowData, id string) *EngineRun {
-	run := bundledDetectorSetupWithPins(data, id, c.detectorSetupPins())
-	model := data.SafeOutputs.ThreatDetection.Model
-	if model == "" {
-		model = inheritedDetectionModel(data, id)
+	opts := bundledDetectorOptions(data, id, c.detectorSetupPins())
+	if data.SafeOutputs.ThreatDetection.Model == "" {
+		opts.Model = inheritedDetectionModel(data, id)
 	}
-	return run.WithModel(model)
+	return agentrun.NewDetection(data, opts)
 }
 
 func configureBundledDetector(data *WorkflowData, d *detectorSettings) {

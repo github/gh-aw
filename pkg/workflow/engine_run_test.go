@@ -9,18 +9,19 @@ import (
 )
 
 func testRun(phase string, data *WorkflowData) *EngineRun {
+	var proxy GitHubMCPMode
+	if tools := data.EffectiveTools(); tools.GitHub != nil {
+		proxy = tools.GitHub.Mode
+	}
 	switch phase {
 	case runPhaseDetection:
 		opts := detectorSettings{
 			Host: actionPinServices{}.runHost(), EngineConfig: data.Engine, Model: data.Model,
-			Agent: data.Sandbox.Agent, Firewall: data.Network.Firewall, Budgets: data.Budgets,
-		}
-		if tools := data.EffectiveTools(); tools.GitHub != nil {
-			opts.GitHubMode = tools.GitHub.Mode
+			Agent: data.Sandbox.Agent, Firewall: data.Network.Firewall, Budgets: data.Budgets, GitHubMode: proxy,
 		}
 		return agentrun.NewDetection(data, opts)
 	case runPhaseEvals:
-		return agentrun.NewEvalsEngine(data, actionPinServices{}.runHost())
+		return agentrun.NewEvalsEngine(data, actionPinServices{}.runHost(), proxy)
 	default:
 		return NewMainEngineRun(data)
 	}
